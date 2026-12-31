@@ -3,21 +3,21 @@
 import {
   AGENT_LAUNCH_CHAT_OPTIONS_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY
-} from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
+} from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import type {
   AgentLaunchPlacement,
   AgentLaunchPrompt,
   AgentLaunchResult
-} from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
-import { AGENT_LAUNCH_TAB_CLOSED_CODE } from '../../../../src/shared/agent-launch/contracts/agent-launch-tab-closed'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
+import { AGENT_LAUNCH_TAB_CLOSED_CODE } from '#shared/agent-launch/contracts/agent-launch-tab-closed'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { agentLaunchReplayRun } from '../../new-workspace/creation/mobile-workspace-create-operations'
 import { agentLaunchExistingParams, readAgentLaunchSupport } from './agent-launch-request'
 import {
   classifyAgentLaunchReplayRefusal,
   isAgentLaunchReservationTakenRefusal
-} from '../../../../src/shared/agent-launch/contracts/agent-launch-replay-refusal'
+} from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
 import { sendReplayingAmbiguousDelivery } from '../../new-workspace/creation/replay-on-ambiguous-delivery'
 import { structuredSessionOperationId } from '../native-chat/agent-session/structured-session-operation-id'
 import { rememberMobileCreatedStructuredSession } from '../native-chat/agent-session/mobile-created-structured-sessions'
@@ -30,7 +30,7 @@ import {
 
 // Why: the host waits up to 60s for a terminal agent to become ready before pasting the prompt,
 // so a prompted launch must outlive that wait or the phone reports a launch that is still running.
-export const PROMPTED_AGENT_LAUNCH_TIMEOUT_MS = 90_000
+const PROMPTED_AGENT_LAUNCH_TIMEOUT_MS = 90_000
 
 export const AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE =
   'Update Orca on this host to start an agent from your phone.'

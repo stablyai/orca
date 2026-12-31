@@ -1,6 +1,6 @@
 import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { ClaudeStatusLineWindow } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import {
   CLAUDE_NON_SUBSCRIPTION_ENV,
   isNonSubscriptionEnvInUse

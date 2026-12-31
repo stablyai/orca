@@ -54,14 +54,14 @@ const lastByOwner = new WeakMap<
   Map<WorkspaceSessionPartitionId, LastPartition>
 >()
 
-export type SavedPartitionReadOptions = {
+type SavedPartitionReadOptions = {
   /** Session the caller expects `owner` to hold when supplying a scoped `written` hint. */
   expectedPreviousSession?: WorkspaceSessionState
   /** Scoped workspaces known written since `expectedPreviousSession`, or 'whole' when unscoped. */
   written?: ReadonlySet<string> | 'whole'
 }
 
-export type SavedPartitionReadResult = {
+type SavedPartitionReadResult = {
   load: PartitionLoad
   /** Reloaded workspace keys when incrementally updated; `[]` on cache hit; `null` on whole/unindexed load. */
   changedKeys: readonly string[] | null

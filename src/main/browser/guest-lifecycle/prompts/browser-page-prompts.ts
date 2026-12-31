@@ -8,8 +8,8 @@ import type {
   BrowserPagePromptResponse,
   BrowserPagePromptResult,
   BrowserStreamedPagePromptKind
-} from '../../../../shared/browser/prompts/browser-page-prompt'
-import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../shared/browser/site-settings/browser-site-permission'
+} from '#shared/browser/prompts/browser-page-prompt'
+import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site-settings/browser-site-permission'
 import { isBrowserPagePromptQuiet, quietBrowserPagePrompts } from './browser-page-prompt-quiet'
 import {
   closeStreamedBrowserPagePrompt,

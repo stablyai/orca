@@ -182,7 +182,7 @@ function addressesOwnRuntime(executionHostScope: ExecutionHostScope | undefined)
   )
 }
 
-export function webAiVaultUnavailableResult(executionHostId: ExecutionHostId): AiVaultListResult {
+function webAiVaultUnavailableResult(executionHostId: ExecutionHostId): AiVaultListResult {
   return {
     sessions: [],
     issues: [

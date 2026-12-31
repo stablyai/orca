@@ -35,7 +35,7 @@ export function makePtyDataPayload(
   return payload
 }
 
-export function getPtyPayloadCharCount(payload: { data: string; rawLength?: number }): number {
+function getPtyPayloadCharCount(payload: { data: string; rawLength?: number }): number {
   return Math.max(0, payload.rawLength ?? payload.data.length)
 }
 

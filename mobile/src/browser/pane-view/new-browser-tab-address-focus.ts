@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // A blank tab made from + opens with its address field focused, once; revisiting it later doesn't.
 // Marked when the create reply lands, which can be after the tab's pane has already mounted.

@@ -52,3 +52,10 @@ describe('tab titles with an acronym', () => {
     })
   })
 })
+
+it('finds a tab by a typed title with a standalone dash', () => {
+  // Why: the lone `-` token matched no field, so typing the exact title found nothing.
+  const NO_PATHS = { secondary: [], container: [] }
+  expect(match('Release Notes - Q4.md', NO_PATHS, 'Release Notes - Q4.md')).not.toBeNull()
+  expect(match('-', NO_PATHS, 'Release Notes - Q4.md')).toBeNull()
+})

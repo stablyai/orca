@@ -12,7 +12,7 @@ import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../a
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
 import { resolveSelectedProjectGitMemberIds } from './worktree-project-members'
 
-export type ProjectCreateTarget = {
+type ProjectCreateTarget = {
   repoSelector: string
   /** Repo ids can be shared across hosts. */
   repoHostId: string

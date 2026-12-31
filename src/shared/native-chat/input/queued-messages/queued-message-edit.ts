@@ -34,7 +34,7 @@ export type QueuedMessageEdit = {
   skills?: AgentJournalSkillRef[]
 }
 
-export type QueuedMessageEditResult =
+type QueuedMessageEditResult =
   | { ok: true; body: AgentJournalMessageItem }
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 

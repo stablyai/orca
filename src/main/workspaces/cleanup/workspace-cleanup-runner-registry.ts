@@ -28,7 +28,7 @@ export function getWorkspaceCleanupRunner(
   return runners.get(runtime)
 }
 
-export function requireWorkspaceCleanupRunner(runtime: OrcaRuntimeService): WorkspaceCleanupRunner {
+function requireWorkspaceCleanupRunner(runtime: OrcaRuntimeService): WorkspaceCleanupRunner {
   const runner = runners.get(runtime)
   if (!runner) {
     throw new Error('Workspace cleanup is not running on this host.')

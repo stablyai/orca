@@ -1,22 +1,22 @@
 /** Desktop prepares distro-local account homes for orcad. Patch caller-built launches/plain shells, agent.launch accountEnv, and capability-advertised agent-session creates; leave bare-command Settings defaults untouched. */
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { posix } from 'node:path'
 import {
   AGENT_LAUNCH_ACCOUNT_ENV_KEYS,
   AgentLaunchAccountEnv
-} from '../../../shared/agent-launch/startup/agent-launch-account-env'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/agent-launch/startup/agent-launch-account-env'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   wslOrcadHostDistro,
   type WslOrcadHostCapabilityVerdict
 } from './wsl-orcad-host-environments'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
+type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
 export type WslOrcadAccountEnvDependencies = {
   /** `ClaudeRuntimeAuthService.prepareForClaudeLaunch`: waits for a first account setup. */
@@ -46,7 +46,7 @@ export function getWslOrcadAccountEnvDependencies(): WslOrcadAccountEnvDependenc
   return installed
 }
 
-export class WslOrcadAccountEnvError extends Error {
+class WslOrcadAccountEnvError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'WslOrcadAccountEnvError'
@@ -161,11 +161,9 @@ function envPatchPlan(method: string, params: Record<string, unknown>): EnvPatch
   return callerBuiltLaunch || plainShell ? { field: 'env', agent: launchAgent } : null
 }
 
-export type WslOrcadAccountEnvResult =
-  | { ok: true; params: unknown }
-  | { ok: false; message: string }
+type WslOrcadAccountEnvResult = { ok: true; params: unknown } | { ok: false; message: string }
 
-export type WslOrcadAccountEnvCall = {
+type WslOrcadAccountEnvCall = {
   environmentId: string
   method: string
   params: unknown

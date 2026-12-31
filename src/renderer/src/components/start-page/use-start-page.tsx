@@ -46,6 +46,7 @@ const NO_WORKSPACES: readonly Worktree[] = []
 export type StartPageTaskSource = {
   submitted?: React.RefObject<NativeChatComposerDraft | null>
   draftScopeKey: string
+  projectStart?: boolean
   threadListOnly: boolean
   render: StartPageComposerProps['task']['render']
 }
@@ -373,6 +374,7 @@ export function useStartPage(args: StartPageArgs) {
     ? {
         quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
         draftScopeKey: taskBox.draftScopeKey,
+        showOnlySelectedProject: taskBox.projectStart && !noProject.hasChoice,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,

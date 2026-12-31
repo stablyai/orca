@@ -4,7 +4,7 @@ import { useAppStore } from '../../../store/index'
 import { resolveNativeChatLeafTitleAgent } from './native-chat-leaf-title-agent'
 import { useTerminalPaneStoreActions } from '../controller/use-terminal-pane-store-actions'
 import { selectUnifiedTerminalTabFields } from '../controller/tab-state/terminal-unified-tab-lookup'
-import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
+import { canToggleNativeChat } from '#shared/native-chat/native-chat-availability'
 import {
   nativeChatLaunchAgentForLeaf,
   resolveNativeChatLeafRoute,

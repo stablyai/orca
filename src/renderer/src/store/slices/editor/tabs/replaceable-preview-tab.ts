@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { editorTabNeedsSavePrompt } from './editor-tab-close-target'
 import { isEditorTabContentType } from './editor-tab-content-type'
 

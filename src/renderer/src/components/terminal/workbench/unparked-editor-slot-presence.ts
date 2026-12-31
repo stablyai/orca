@@ -30,7 +30,7 @@ export function hasUnparkedEditorSlot(worktreeId: string): boolean {
   return unparkedCountByWorktree.has(worktreeId)
 }
 
-export function markEditorSlotUnparked(worktreeId: string): () => void {
+function markEditorSlotUnparked(worktreeId: string): () => void {
   const becameActive = !unparkedCountByWorktree.has(worktreeId)
   unparkedCountByWorktree.set(worktreeId, (unparkedCountByWorktree.get(worktreeId) ?? 0) + 1)
   if (becameActive) {

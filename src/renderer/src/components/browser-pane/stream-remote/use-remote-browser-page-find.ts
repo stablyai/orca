@@ -28,7 +28,7 @@ type RemoteFindStep =
   | { kind: 'stop' }
 
 /** The find bar's target for a page searched on its host, one step at a time so each Enter press is its own step. */
-export function createRemoteBrowserFindTarget(send: RemoteFindSend): BrowserFindTarget {
+function createRemoteBrowserFindTarget(send: RemoteFindSend): BrowserFindTarget {
   const listeners = new Set<(event: BrowserFindResultEvent) => void>()
   let lastRequestId = 0
   let searching = false

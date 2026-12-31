@@ -1,11 +1,11 @@
-export const SKILL_INSTALL_CAPABILITY = 'skills.install.v1' as const
+const SKILL_INSTALL_CAPABILITY = 'skills.install.v1' as const
 export const SKILL_INSTALL_RESULT_V2_CAPABILITY = 'skills.install-result.v2' as const
 export const SKILL_INSTALL_CANCEL_CAPABILITY = 'skills.install-cancel.v1' as const
-export const SKILL_UPLOAD_CAPABILITY = 'skills.upload.v1' as const
-export const SKILL_MANAGEMENT_CAPABILITY = 'skills.manage.v1' as const
-export const SKILL_BUNDLE_INSTALL_CAPABILITY = 'skills.install.bundle.v1' as const
-export const SKILL_INSTALL_PROGRESS_CAPABILITY = 'skills.install-progress.v1' as const
-export const SKILL_INSTALL_PROVIDERS_CAPABILITY = 'skills.install-providers.v1' as const
+const SKILL_UPLOAD_CAPABILITY = 'skills.upload.v1' as const
+const SKILL_MANAGEMENT_CAPABILITY = 'skills.manage.v1' as const
+const SKILL_BUNDLE_INSTALL_CAPABILITY = 'skills.install.bundle.v1' as const
+const SKILL_INSTALL_PROGRESS_CAPABILITY = 'skills.install-progress.v1' as const
+const SKILL_INSTALL_PROVIDERS_CAPABILITY = 'skills.install-providers.v1' as const
 
 /** Gates `knownDigests`: strict older hosts reject the whole request instead of ignoring the field. */
 export const SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY = 'skills.install-known-digests.v1' as const
@@ -13,7 +13,7 @@ export const SKILL_INSTALL_KNOWN_DIGESTS_CAPABILITY = 'skills.install-known-dige
 export const SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE =
   'Update Orca on the selected machine to install shared skills.'
 
-export const SKILL_DELETE_CAPABILITY = 'skills.delete.v1' as const
+const SKILL_DELETE_CAPABILITY = 'skills.delete.v1' as const
 
 /** skills.planBundledOrca/executeBundledOrca v1 freezes op/reason enums; unknown values render “Needs attention”. */
 export const BUNDLED_ORCA_SKILL_CAPABILITY = 'skills.bundled-orca.v1' as const

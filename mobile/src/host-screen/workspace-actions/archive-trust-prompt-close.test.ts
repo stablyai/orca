@@ -70,6 +70,7 @@ vi.mock('react-native-reanimated', async () => {
 vi.mock('react-native-gesture-handler', () => {
   const pan = () => {
     const gesture = {
+      enabled: () => gesture,
       activeOffsetY: () => gesture,
       simultaneousWithExternalGesture: () => gesture,
       onBegin: (begin: unknown) => Object.assign(gesture, { begin }),
@@ -84,7 +85,18 @@ vi.mock('react-native-gesture-handler', () => {
     GestureHandlerRootView: 'GestureHandlerRootView'
   }
 })
-vi.mock('lucide-react-native', () => ({ Check: 'Check' }))
+vi.mock('lucide-react-native', () => ({
+  ArrowUp: 'ArrowUp',
+  Check: 'Check',
+  ChevronDown: 'ChevronDown',
+  ChevronLeft: 'ChevronLeft',
+  ChevronRight: 'ChevronRight',
+  ChevronsUpDown: 'ChevronsUpDown',
+  Play: 'Play',
+  RotateCcw: 'RotateCcw',
+  ShieldCheck: 'ShieldCheck',
+  X: 'X'
+}))
 vi.mock('../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 vi.mock('../../layout/responsive-layout', () => ({
   useResponsiveLayout: () => ({ isWideLayout: false, modalMaxWidth: 0 })
@@ -141,7 +153,7 @@ function press(label: string): Promise<void> {
   while (node && String(node.type) !== 'Pressable') {
     node = node.parent
   }
-  return settle(() => node?.props.onPress())
+  return settle(() => node?.props.onPress({ nativeEvent: { pageX: 0, pageY: 0 } }))
 }
 const drag = (distance: number) =>
   settle(() => {
@@ -155,6 +167,7 @@ const drag = (distance: number) =>
   })
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
   phone.ends = []
   phone.scrolledTo = []
   phone.canSpeak = true
@@ -207,11 +220,14 @@ beforeEach(async () => {
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()
+  // Up long enough that a backdrop tap is no longer the second half of the one that opened it.
+  vi.advanceTimersByTime(400)
   phone.scrolledTo = []
 })
 
 afterEach(() => {
   act(() => screen.unmount())
+  vi.useRealTimers()
 })
 
 it.each([

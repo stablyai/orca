@@ -46,6 +46,20 @@ type Field = {
   question: AgentJournalQuestion
 }
 
+// An agent can ask again only if the hidden field accepts the note as text.
+function acceptsNotShownAnswer(property: Property | undefined): boolean {
+  return (
+    property?.type === 'string' &&
+    !property.enum &&
+    !property.oneOf &&
+    property.format === undefined &&
+    property.pattern === undefined &&
+    property.const === undefined &&
+    (property.minLength ?? 0) <= NOT_SHOWN_ANSWER.length &&
+    (typeof property.maxLength !== 'number' || property.maxLength >= NOT_SHOWN_ANSWER.length)
+  )
+}
+
 function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
@@ -192,20 +206,24 @@ export function acpFormElicitationPresentation(
   const properties = requestedSchema.properties
   const required = new Set(requestedSchema.required)
   const { keys, otherKeys, otherChoiceKeys } = pairFormFields(properties, required)
-  if (keys.length === 0) {
+  const shown = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)
+  const noteKey = (key: string): string | undefined => {
+    const field = otherKeys.get(key) ?? key
+    return acceptsNotShownAnswer(properties[field]) ? field : undefined
+  }
+  if (
+    shown.length === 0 ||
+    requestedSchema.required?.some((key) => !shown.includes(key) && noteKey(key) === undefined)
+  ) {
     throw unsupportedForm()
   }
-  // A choice the card cuts off can't be picked, or typed without a text box. A hidden optional field is left out.
-  const cutsOffChoices = (key: string, index: number): boolean =>
-    (index < MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS || required.has(key)) &&
-    !otherKeys.has(key) &&
-    listedChoiceCount(properties[key]!) > MAX_JOURNAL_PROMPT_OPTIONS
-  if (!writeIns && keys.some(cutsOffChoices)) {
-    throw unsupportedForm()
-  }
-  const fields: Field[] = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS).map((key, index) => {
+  const fields: Field[] = shown.map((key, index) => {
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
+    // A choice the card cuts off can't be picked, or typed without a text box.
+    if (!writeIns && !otherKey && listedChoiceCount(property) > MAX_JOURNAL_PROMPT_OPTIONS) {
+      throw unsupportedForm()
+    }
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
     if (required.has(key) && !choices && isNumberField(property) && !hasNumberAnswer(property)) {
       throw unsupportedForm()
@@ -302,18 +320,13 @@ export function acpFormElicitationPresentation(
         }
       }
       for (const key of keys.slice(MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS)) {
-        const otherKey = otherKeys.get(key)
-        if (otherKey) {
-          content[otherKey] = NOT_SHOWN_ANSWER
-          if (otherChoiceKeys.has(key)) {
-            content[key] = properties[key]!.type === 'array' ? [OTHER_CHOICE] : OTHER_CHOICE
-          }
-        } else if (
-          properties[key]!.type === 'string' &&
-          !properties[key]!.enum &&
-          !properties[key]!.oneOf
-        ) {
-          content[key] = NOT_SHOWN_ANSWER
+        const field = noteKey(key)
+        if (field === undefined) {
+          continue
+        }
+        content[field] = NOT_SHOWN_ANSWER
+        if (otherChoiceKeys.has(key)) {
+          content[key] = properties[key]!.type === 'array' ? [OTHER_CHOICE] : OTHER_CHOICE
         }
       }
       return { action: 'accept', content }

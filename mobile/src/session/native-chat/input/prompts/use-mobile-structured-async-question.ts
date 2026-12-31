@@ -3,10 +3,10 @@ import {
   formatAskAnswer,
   type AskAnswerSelection,
   type NativeChatAnswerSendHooks
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import { nativeChatAnswerSendIntent } from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import type { QueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { nativeChatAnswerSendIntent } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { useMobileStructuredAgentSession } from '../../agent-session/use-mobile-structured-agent-session'
 
 export type MobileStructuredAskSession = Pick<
