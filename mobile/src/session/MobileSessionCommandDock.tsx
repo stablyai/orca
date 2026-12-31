@@ -72,12 +72,14 @@ export type MobileSessionCommandDockController = Pick<
 export function MobileSessionCommandDock({
   controller,
   keptPane,
+  signInSaved,
   hostName,
   terminalHeight,
   onOverlapChange
 }: {
   controller: MobileSessionCommandDockController
   keptPane: MobileKeptPane
+  signInSaved?: (id: string) => void
   hostName: string | null
   terminalHeight: number
   /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
@@ -140,6 +142,7 @@ export function MobileSessionCommandDock({
       account={keptPane.account}
       hostName={hostName}
       place="terminal"
+      signInSaved={signInSaved}
       sending={keptPane.starting}
       onSend={keptPane.start}
     />

@@ -356,3 +356,12 @@ it('interrupts only the terminal turns the question counted', async () => {
   expect(started).toEqual(['asked'])
   expect(await answer.status()).toMatchObject({ skipped: { changed: 3 } })
 })
+
+it('offers limited terminals without a usage reading but sends nothing without proof of room', async () => {
+  const fixture = setup(false)
+  vi.mocked(fixture.runtime.parts.host.accounts.usageRateLimits).mockReturnValue(null)
+  const answer = await question(fixture, 2)
+  expect(await answer()).toEqual({ action: 'admitted' })
+  await vi.waitFor(async () => expect(await answer.status()).toMatchObject({ done: true }))
+  expect(fixture.sent).toEqual([])
+})

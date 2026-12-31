@@ -290,7 +290,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
-    cut && this.deps.host.adapter?.usageLimitWork?.(id)?.schedule
+    // A paused chat rests instead of showing as working until Resume.
+    cut &&
+    (this.deps.host.chatPaused?.(id) || this.deps.host.adapter?.usageLimitWork?.(id)?.schedule)
       ? false
       : (this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false)
 
@@ -317,6 +319,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
     if (cut && cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)) {
       return undefined
+    }
+    if (cut && this.deps.host.chatPaused?.(id) && this.onwardPending(id, cut)) {
+      return 'moved'
     }
     if (verdict === 'held' && (!cut || !this.holds.isSwitchedMove(id, cut))) {
       return 'held'

@@ -167,7 +167,7 @@ export function createAccountSwitchController(
           const currentAfter = adapter.after()
           const candidates = batch.filter((candidate) => {
             const current = waiting.has(candidate)
-              ? 'defer'
+              ? verdicts.deferSchedule(candidate.id, candidate.cut)
               : candidate.cut.turnEndedAt > currentAfter && check(candidate)
             if (current === 'defer') {
               deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))

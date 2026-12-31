@@ -32,7 +32,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const { store } = host.deps
   const canonical = createChatOrcaSessionIdResolver()
   const ids =
-    counted?.keys() ??
+    (batch.pressed ? [batch.pressed] : counted?.keys()) ??
     new Map(tabs.openUsageLimitChats(store).map((id) => [canonical(id), id])).values()
   const owner = (id: string) => chatMoveAssignment(runtime.parts.orchestration.openedDb, id)
   const keyFor = (id: string) => {
@@ -84,7 +84,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     }
     return { record, session, writer }
   }
-  const inspect = async (id: string, listed?: string) => {
+  const inspect = async (id: string, starting?: boolean, listed?: string) => {
     const open = () => pick.running() && tabs.isUsageLimitChatOpen(store, id)
     const key = open() && (listed ?? keyFor(id))
     if (!key || (counted && counted.get(id) !== key)) {
@@ -115,12 +115,13 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       auto: provider !== 'claude' && pick.auto
     })
     if (reserved.size) {
-      const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))
+      const usable = cut?.eligible && (await (room ??= quotaCheck(pick, starting)))
       if (usable && usable(cut.source, cut.model) && keyFor(id) === key) {
         const cutIds = new Set([cut.cutId])
         return {
           key,
           live: false,
+          limitTurn: cut.turnItemId,
           run: async () => {
             const selection = { provider, switchedAt, current, assignment, usable, cutIds }
             const accepted = selected.continueOne(id, selection)
@@ -198,7 +199,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   for (const id of ids) {
     const listed = counted ? undefined : keyFor(id)
     if (counted || listed) {
-      rows.set(id, () => inspect(id, listed || undefined))
+      rows.set(id, (starting) => inspect(id, starting, listed || undefined))
     }
   }
   if (rows.size) {
@@ -213,13 +214,17 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   batch.stayed = (id) => tabs.isUsageLimitChatOpen(store, id) && !!keyFor(id)
 }
 
-export async function quotaCheck(pick: Pick) {
+export async function quotaCheck(pick: Pick, starting = false) {
   const { runtime, provider, accountId, current, adapter } = pick
   const service = runtime.parts.host.accounts.usageRateLimits()
-  if (!service || !current()) {
+  if (!current() || (starting && !service)) {
     return
   }
-  const room = await selectedAccountRoom(service, pick, current, adapter?.targetHold)
+  // Only a known limit rules out an offer. Sending still requires proof of room.
+  const room =
+    starting && service
+      ? await selectedAccountRoom(service, pick, current, adapter?.targetHold)
+      : undefined
   return (source: string | null, model?: string, group?: string) => {
     const demand = deriveAccountQuotaDemand({ provider, model, group })
     const now = Date.now()
@@ -227,7 +232,7 @@ export async function quotaCheck(pick: Pick) {
       source !== accountId &&
       pick.running() &&
       adapter?.targetHold?.(accountId, demand, now) === undefined &&
-      room(demand, now)
+      (!room || room(demand, now))
     )
   }
 }

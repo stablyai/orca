@@ -56,6 +56,9 @@ export const SelectAccountParams = lazyZodSchema(() =>
 
 export const SelectClaudeAccountParams = lazyZodSchema(() =>
   SelectAccountParams.extend({
+    limitedChat: z
+      .object({ sessionId: z.string().min(1), turnItemId: z.string().min(1) })
+      .optional(),
     // The web client moves running sessions in its own window; older hosts strip this.
     movesRunningSessions: z.literal(true).optional(),
     // The client asks about running sessions itself; older hosts strip this and follow runningSessions.

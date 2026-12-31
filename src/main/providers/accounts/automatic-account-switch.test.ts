@@ -661,3 +661,26 @@ it('does not make a person wait on their own chat message behind a mid-switch st
   expect(await h.runSwitch([cut], Date.now())).toMatchObject({ movedTo: 'b@example.invalid' })
   expect(h.vault().selectedAccountId).toBe('b')
 })
+
+it('reports a held reply while a manual account move blocks automatic switching', async () => {
+  const t = await startLateChat('claude', ['a', 'b'], 'a', {})
+  const drained = Promise.withResolvers<boolean>()
+  try {
+    const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+    t.adapter.switch = async (req) => ({
+      reasons: [],
+      afterMoves: drained.promise,
+      deferred: req.cuts
+    })
+    t.enable()
+    await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+    const notice = t.host.usageLimitContinue.noticeAt(SESSION, root)
+    for (const at of [2000, 75000, 150000]) {
+      t.setClock(NOW + at)
+      await t.sweep()
+    }
+    expect(await Promise.race([notice, Promise.resolve('silent')])).toBe('held')
+  } finally {
+    drained.resolve(true)
+  }
+})

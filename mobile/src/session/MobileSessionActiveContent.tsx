@@ -32,8 +32,7 @@ import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
-import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
+import type { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { useAnnounceShownToast } from '../components/feedback/use-toast-announcer'
 import { MobileSessionContentState } from './MobileSessionContentState'
@@ -46,12 +45,20 @@ export function MobileSessionActiveContent(props: {
   controller: MobileSessionActiveContentController
   /** The line above the keys says why this terminal has not started. */
   accountLineShown: boolean
+  chatAccounts: ReturnType<typeof useChatAccountSignIn>
   hostTitle: string
   /** Null where the phone lacks the name of the server that runs this workspace. */
   hostName: string | null
   onTerminalHeightChange: (height: number) => void
 }) {
-  const { controller, accountLineShown, hostTitle, hostName, onTerminalHeightChange } = props
+  const {
+    controller,
+    chatAccounts,
+    accountLineShown,
+    hostTitle,
+    hostName,
+    onTerminalHeightChange
+  } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
@@ -134,15 +141,6 @@ export function MobileSessionActiveContent(props: {
     () => (client ? { client, worktreeId } : undefined),
     [client, worktreeId]
   )
-  const openNativeChatAccounts = useOpenHostAccounts(controller.route.router, hostId)
-  // Accounts open on the paired host, so a chat another server runs offers none.
-  const chatAccounts = useChatAccountSignIn({
-    client,
-    onPairedHost: executionHost === undefined,
-    hostName: hostTitle,
-    onSignedIn: showToast,
-    openAccounts: openNativeChatAccounts
-  })
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
@@ -226,6 +224,7 @@ export function MobileSessionActiveContent(props: {
                   comments: diffComments,
                   sendingCommentIds: sendingDiffCommentIds,
                   busy: diffCommentBusy,
+                  onStart: () => void controller.documentReaders.readFileTab(activeFileTab),
                   onAdd: addDiffCommentForFile,
                   onDelete: deleteDiffCommentForFile,
                   onCopyAll: copyDiffCommentsToClipboard,
@@ -441,7 +440,6 @@ export function MobileSessionActiveContent(props: {
               </MobileAgentMessageProvider>
             </MobileNativeChatDictationPreviewContext.Provider>
             {terminalLinks.terminalLinkSheet}
-            {chatAccounts.sheet}
             {toast}
           </ChatDockHeightContext>
         )}

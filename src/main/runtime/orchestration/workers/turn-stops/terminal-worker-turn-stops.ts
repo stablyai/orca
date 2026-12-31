@@ -126,7 +126,7 @@ export class TerminalWorkerTurnStops {
       return
     }
     const { db, target } = resolved
-    if (this.readPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
+    if (readWorkerPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
       observeWorker(db, target, { presence: 'working', newTurn: true }, this.deps)
     }
   }
@@ -143,10 +143,8 @@ export class TerminalWorkerTurnStops {
     }
   }
 
-  private readonly readPresence = readWorkerPresence
-
   pendingReportGeneration(db: OrchestrationDb, id: string, fence: string) {
-    const prior = this.readPresence(db, id)
+    const prior = readWorkerPresence(db, id)
     return prior?.report && prior.fence === fence ? prior.generation : undefined
   }
 
