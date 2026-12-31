@@ -8,7 +8,12 @@ import {
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { namedOrCallerBot } from '../bots/access/caller-bot'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  isNativeLocalLocation,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
+import { readStructuredAgentSessionRecord } from '../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   SECRET_REQUEST_WAIT_DEFAULT_MS,
@@ -89,6 +94,22 @@ function requirePerson(ctx: RpcContext): void {
 
 const NO_PROJECT =
   'This workspace belongs to no project on this host. Name one with --project, or use --scope once.'
+
+/** The workspace of the chat the host verified the call came from, else the one the caller names:
+ *  a native chat gets no ORCA_WORKTREE_ID, and a named project needs no workspace. */
+function callerWorktreeId(
+  params: Pick<SecretRequestCreateParams, 'projectId' | 'worktreeId'>,
+  ctx: RpcContext
+): string | undefined {
+  if (params.projectId || ctx.pairedDeviceId !== undefined) {
+    return params.worktreeId
+  }
+  const sessionId = sessionCallerOf(ctx.orchestrationCaller)?.sessionId
+  const location = sessionId ? readStructuredAgentSessionRecord(sessionId)?.location : undefined
+  return location && isNativeLocalLocation(location) && location.workspaceKind === 'git-worktree'
+    ? location.workspaceId
+    : params.worktreeId
+}
 
 function projectOf(
   params: Pick<SecretRequestCreateParams, 'projectId' | 'worktreeId'>,
@@ -214,7 +235,8 @@ export const SECRET_REQUEST_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: SecretRequestCreateParams,
-    handler: async (params, ctx): Promise<SecretRequestCreateResult> => {
+    handler: async (asked, ctx): Promise<SecretRequestCreateResult> => {
+      const params = { ...asked, worktreeId: callerWorktreeId(asked, ctx) }
       const target = targetOf(params, ctx)
       if (target.scope === 'verify' && !(await verifyStore.has(params.name))) {
         throw notSet(params.name)

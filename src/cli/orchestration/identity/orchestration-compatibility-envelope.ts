@@ -35,13 +35,15 @@ export function createChatCallerEvidence(
 
 /** Methods whose calling agent session the host reads: a launch, which it records in the caller's
  *  chat (older hosts ignore the evidence), a send, which must not start a stopped WSL distro for an
- *  agent, and automation, item and connector post writes, which act for that session. */
+ *  agent, automation, item and connector post writes, which act for that session, and a secret
+ *  request, which keeps the answer in that chat's project. */
 const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
   'agent.launch',
   'agent.launchReplay',
   'agent.send',
   'automation.create',
   'automation.update',
+  'secretRequests.create',
   ...BOT_ITEM_WRITE_METHOD_NAMES,
   ...CONNECTOR_POST_METHOD_NAMES
 ])
