@@ -25671,7 +25671,7 @@
           "gitUnknown": "Git 상태를 읽을 수 없음",
           "wslStopped": "WSL 배포판이 실행 중이 아님",
           "archiveUnavailable": "보관할 수 없음",
-          "archiveScript": "보관 스크립트 있음",
+          "archiveScript": "보관 스크립트가 있을 수 있음",
           "removing": "이미 제거 중",
           "folderWorkspaceSibling": "이 워크스페이스의 다른 저장소가 아직 사용 중입니다",
           "waiting": "대기 중",
