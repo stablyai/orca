@@ -105,6 +105,12 @@ const SHUTDOWN_FLUSH_TIMEOUT_MS = 500
 
 let sink: LocalFileSink | null = null
 let consent: ObservabilityConsent | null = null
+let beforeShutdownFlush: (() => void) | null = null
+
+/** Registers a callback run just before orderly shutdown closes the active trace sink. */
+export function setBeforeObservabilityShutdown(hook: (() => void) | null): void {
+  beforeShutdownFlush = hook
+}
 
 function installLocalSink(filePath: string): void {
   try {
@@ -153,6 +159,9 @@ export function closeObservabilityOnExit(): void {
 
 export async function shutdownObservability(): Promise<void> {
   setSecurePathHardeningReporter(null)
+  const flush = beforeShutdownFlush
+  beforeShutdownFlush = null
+  flush?.()
   // Stop new tracer writes before closing and flushing the sink.
   setActiveSink(null)
   // Beside the trace flush, not before it: an update quit gives both one second.

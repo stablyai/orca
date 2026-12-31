@@ -53,6 +53,8 @@ export type EventLoopStallSummaryOptions = {
   idle?: EventLoopIdleTicks
   windowMs: number
   reportableMaxGapMs: number
+  /** Flush the window as soon as a counted gap reaches this length, instead of waiting for windowMs. */
+  immediateReportGapMs?: number
   /** Longer gaps are treated as sleep and not counted; unset counts every gap. */
   maxCountedGapMs?: number
   /** False keeps a reportable window open, e.g. while startup has no trace sink yet. */
@@ -168,6 +170,7 @@ export function createEventLoopStallSummary(
   startedWallAt?: number
 ): {
   tick: (now: number, cpuMs?: number, wallNow?: number) => number
+  flush: (now: number, cpuMs?: number, wallNow?: number) => void
   pause: () => void
   resume: (now: number, cpuMs?: number, wallNow?: number) => void
 } {
@@ -216,8 +219,10 @@ export function createEventLoopStallSummary(
     }
   }
 
-  const endWindowWhenDue = (now: number): void => {
-    if (now - window.startedAtMs < options.windowMs) {
+  const endWindowWhenDue = (now: number, force = false): void => {
+    const immediate =
+      options.immediateReportGapMs !== undefined && window.maxGapMs >= options.immediateReportGapMs
+    if (!force && !immediate && now - window.startedAtMs < options.windowMs) {
       return
     }
     if (
@@ -228,7 +233,7 @@ export function createEventLoopStallSummary(
       if (!canReport()) {
         return
       }
-      if (window.recheck) {
+      if (!force && !immediate && window.recheck) {
         window.heldSinceMs = now
         return
       }
@@ -239,8 +244,8 @@ export function createEventLoopStallSummary(
 
   // The first tick measures a gap too: only calls running past its due time count.
   syncCalls?.reset(startedAt + intervalMs)
-  return {
-    tick: (now, cpuMs = 0, wallNow) => {
+  const summary = {
+    tick: (now: number, cpuMs = 0, wallNow?: number): number => {
       const reading = power
         ? { suspendCount: power.suspendCount(), timestamps: power.timestamps() }
         : null
@@ -288,11 +293,15 @@ export function createEventLoopStallSummary(
       endWindowWhenDue(now)
       return intervalMs
     },
+    flush: (now: number, cpuMs = 0, wallNow?: number): void => {
+      summary.tick(now, cpuMs, wallNow)
+      endWindowWhenDue(now, true)
+    },
     // System sleep stops timers without blocking the loop; never count it as a stall.
     pause: () => {
       paused = true
     },
-    resume: (now, cpuMs, wallNow) => {
+    resume: (now: number, cpuMs?: number, wallNow?: number) => {
       paused = false
       // Calls before the suspend belong to no interval this tick will measure.
       syncCalls?.reset(now + intervalMs)
@@ -302,4 +311,5 @@ export function createEventLoopStallSummary(
       lastSuspendCount = power?.suspendCount() ?? lastSuspendCount
     }
   }
+  return summary
 }

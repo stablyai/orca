@@ -2,6 +2,8 @@ import { appendFile } from 'node:fs/promises'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { setBeforeObservabilityShutdown } from '../observability/index'
+import { setSlowRpcEventLoopGapReader } from '../observability/slow-rpc-trace'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { createLayoutFallbackWindowTracker } from '#shared/workspace-layout/layout-fallback-counters'
 import {
@@ -38,10 +40,56 @@ const MAIN_STALL_SUMMARY: EventLoopStallSummaryOptions = {
   tickMs: TICK_MS,
   windowMs: 60_000,
   reportableMaxGapMs: 100,
+  immediateReportGapMs: 2_000,
   // Missed sleep events (Windows clocks run on through sleep) must not read as hour-long stalls.
   maxCountedGapMs: 60_000,
   canReport: hasActiveTraceSink
 }
+const GAP_RING_SIZE = 32
+const gapRing = new Float64Array(GAP_RING_SIZE * 3)
+let gapRingCursor = 0
+let gapRingCount = 0
+let probeExpectedAtMs = 0
+let activeStallFlusher: (() => void) | null = null
+
+const isCountedGap = (gapMs: number): boolean =>
+  gapMs >= MAIN_STALL_SUMMARY.reportableMaxGapMs &&
+  gapMs < (MAIN_STALL_SUMMARY.maxCountedGapMs ?? 60_000)
+
+function recordGap(startMs: number, endMs: number, gapMs: number): void {
+  if (!isCountedGap(gapMs)) {
+    return
+  }
+  const base = gapRingCursor * 3
+  gapRing[base] = startMs
+  gapRing[base + 1] = endMs
+  gapRing[base + 2] = gapMs
+  gapRingCursor = (gapRingCursor + 1) % GAP_RING_SIZE
+  gapRingCount = Math.min(gapRingCount + 1, GAP_RING_SIZE)
+}
+
+/** Longest recorded or currently overdue event-loop gap overlapping `[startMs, endMs]`. */
+export function maxEventLoopGapBetween(
+  startMs: number,
+  endMs: number,
+  now = performance.now()
+): number {
+  let maxGap = 0
+  for (let i = 0; i < gapRingCount; i++) {
+    const b = i * 3
+    if (gapRing[b]! <= endMs && gapRing[b + 1]! >= startMs && gapRing[b + 2]! > maxGap) {
+      maxGap = gapRing[b + 2]!
+    }
+  }
+  const pending = probeExpectedAtMs > 0 ? now - probeExpectedAtMs : 0
+  if (isCountedGap(pending) && probeExpectedAtMs <= endMs && now >= startMs) {
+    maxGap = Math.max(maxGap, pending)
+  }
+  return Math.round(maxGap)
+}
+
+/** Flush any reportable open stall window before orderly shutdown closes the trace sink. */
+export const flushEventLoopStallProbe = (): void => activeStallFlusher?.()
 /** Long enough to fit a SQL statement's leading clause, short enough to keep the span small. */
 const SYNC_CALL_LABEL_CHARS = 160
 
@@ -171,7 +219,7 @@ function createDelayReport(
 }
 
 /**
- * Main always traces a once-a-minute stall summary so a support capture shows main stalls;
+ * Main and orcad trace event-loop stall summaries so local logs show freezes;
  * the per-second histogram file stays opt-in for perf runs and keeps a fixed tick.
  */
 export function startEventLoopDelayProbe(
@@ -186,41 +234,56 @@ export function startEventLoopDelayProbe(
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
   const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
-  const stallSummary =
-    processKind === 'main'
-      ? createEventLoopStallSummary(
-          startedAt,
-          {
-            ...MAIN_STALL_SUMMARY,
-            ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
-            syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
-            onWindowReset: fallbacks?.reset,
-            power: {
-              suspendCount: systemSuspendCount,
-              timestamps: getSystemPowerTimestamps
-            }
-          },
-          traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
-          startedWallAt
-        )
-      : null
-  if (!delayReport && !stallSummary) {
-    return
-  }
-  if (stallSummary) {
-    recordSyncCallsOnThisThread(true)
-    subscribeSystemPowerLifecycle({
-      onSuspend: stallSummary.pause,
-      onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
-    })
-  }
-  const schedule = (delayMs: number): void => {
-    setTimeout(() => {
+  const stallSummary = createEventLoopStallSummary(
+    startedAt,
+    {
+      ...MAIN_STALL_SUMMARY,
+      ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
+      syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
+      onWindowReset: fallbacks?.reset,
+      power: { suspendCount: systemSuspendCount, timestamps: getSystemPowerTimestamps }
+    },
+    traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
+    startedWallAt
+  )
+  recordSyncCallsOnThisThread(true)
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let paused = false
+  const unsubPower = subscribeSystemPowerLifecycle({
+    onSuspend: () => {
+      paused = true
+      probeExpectedAtMs = 0
+      stallSummary.pause()
+    },
+    onResume: () => {
+      paused = false
       const now = performance.now()
-      const nextDelayMs = stallSummary?.tick(now, mainThreadCpuMs(), Date.now()) ?? TICK_MS
+      probeExpectedAtMs = now + TICK_MS
+      stallSummary.resume(now, mainThreadCpuMs(), Date.now())
+    }
+  })
+  const schedule = (delayMs: number, baseNow: number): void => {
+    probeExpectedAtMs = paused ? 0 : baseNow + delayMs
+    timer = setTimeout(() => {
+      const now = performance.now()
+      if (!paused && probeExpectedAtMs > 0) {
+        recordGap(probeExpectedAtMs, now, now - probeExpectedAtMs)
+      }
+      const nextDelayMs = stallSummary.tick(now, mainThreadCpuMs(), Date.now())
       delayReport?.(now)
-      schedule(nextDelayMs)
-    }, delayMs).unref?.()
+      schedule(nextDelayMs, now)
+    }, delayMs)
+    timer.unref?.()
   }
-  schedule(TICK_MS)
+  setSlowRpcEventLoopGapReader(maxEventLoopGapBetween)
+  activeStallFlusher = () => {
+    clearTimeout(timer ?? undefined)
+    unsubPower()
+    probeExpectedAtMs = 0
+    activeStallFlusher = null
+    setBeforeObservabilityShutdown(null)
+    stallSummary.flush(performance.now(), mainThreadCpuMs(), Date.now())
+  }
+  setBeforeObservabilityShutdown(activeStallFlusher)
+  schedule(TICK_MS, startedAt)
 }
