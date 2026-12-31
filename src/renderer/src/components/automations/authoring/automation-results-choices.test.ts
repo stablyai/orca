@@ -180,22 +180,22 @@ it('checks the saved place an editor reads only after it opened', async () => {
 })
 
 it('drops the answers of another computer that has the same bot', async () => {
-  const here: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  const computers: ExecutionHostId[] = [LOCAL_EXECUTION_HOST_ID, 'runtime:env-b']
   const { result, rerender } = renderHook(
-    (hostId: ExecutionHostId) =>
+    (at: number) =>
       useBotResultPlaces({
         botId: 'bot-1',
         canList: true,
-        hostId,
+        hostId: computers[at]!,
         search: '',
         saved: 'slack:T1:C2'
       }),
-    { initialProps: here }
+    { initialProps: 0 }
   )
   await pass(0)
   await waiting.shift()!.answer({ places: [slack('C1', '#here')], saved: { gone: true } })
   expect(result.current).toMatchObject({ loading: false, saved: { gone: true } })
-  rerender('runtime:env-b')
+  rerender(1)
   expect(result.current).toMatchObject({ listed: null, loading: true, saved: undefined })
 })
 
