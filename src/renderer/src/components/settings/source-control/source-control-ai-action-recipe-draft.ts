@@ -7,6 +7,8 @@ import type { SourceControlAiModelEdits } from '#shared/source-control/ai/settin
 import {
   DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
   SOURCE_CONTROL_ACTION_IDS,
+  SOURCE_CONTROL_LAUNCH_ACTION_IDS,
+  SOURCE_CONTROL_TEXT_ACTION_IDS,
   type SourceControlActionLaunchPreferences,
   type SourceControlActionRecipe,
   type SourceControlActionId
@@ -27,7 +29,48 @@ export type ActionRecipeDraftState = {
   baseValues: Record<SourceControlActionId, ActionRecipeDraftValue>
 }
 
-function readActionRecipeInputValue(
+export function textActionRecipeDraftPatch(
+  draft: ActionRecipeDraftValue,
+  base: ActionRecipeDraftValue
+): Pick<SourceControlActionRecipe, 'commandInputTemplate' | 'agentArgs'> {
+  const { commandInputTemplate } = draft
+  return {
+    ...(commandInputTemplate !== base.commandInputTemplate ? { commandInputTemplate } : {}),
+    ...((draft.agentArgs ?? '') === (base.agentArgs ?? '') ? {} : { agentArgs: draft.agentArgs })
+  }
+}
+
+export function followPersistedRecipeValues(
+  current: ActionRecipeDraftState,
+  persisted: ActionRecipeDraftState['values']
+): ActionRecipeDraftState {
+  const values = { ...persisted }
+  for (const id of SOURCE_CONTROL_TEXT_ACTION_IDS) {
+    const draft = current.values[id]
+    const base = current.baseValues[id]
+    if (draft === base) {
+      continue
+    }
+    values[id] = {
+      ...persisted[id],
+      ...textActionRecipeDraftPatch(draft, base),
+      ...(draft.modelEdits?.length
+        ? { modelChoice: draft.modelChoice, modelEdits: draft.modelEdits }
+        : {})
+    }
+  }
+  // Launch choice offsets refer to the exact argument string in the same document.
+  for (const id of SOURCE_CONTROL_LAUNCH_ACTION_IDS) {
+    const draft = current.values[id]
+    const base = current.baseValues[id]
+    if (draft !== base && JSON.stringify(draft) !== JSON.stringify(base)) {
+      values[id] = draft
+    }
+  }
+  return { values, baseValues: persisted }
+}
+
+export function readActionRecipeInputValue(
   config: SourceControlAiSettings,
   actionId: SourceControlActionId
 ): ActionRecipeDraftValue {
@@ -49,12 +92,17 @@ function readActionRecipeInputValue(
 export function readActionRecipeInputValues(
   config: SourceControlAiSettings
 ): Record<SourceControlActionId, ActionRecipeDraftValue> {
-  return Object.fromEntries(
-    SOURCE_CONTROL_ACTION_IDS.map((actionId) => [
-      actionId,
-      readActionRecipeInputValue(config, actionId)
-    ])
-  ) as Record<SourceControlActionId, ActionRecipeDraftValue>
+  const read = (id: SourceControlActionId) => readActionRecipeInputValue(config, id)
+  return {
+    commitMessage: read('commitMessage'),
+    pullRequest: read('pullRequest'),
+    branchName: read('branchName'),
+    fixCommitFailure: read('fixCommitFailure'),
+    fixPushFailure: read('fixPushFailure'),
+    fixChecks: read('fixChecks'),
+    resolveConflicts: read('resolveConflicts'),
+    resolveComments: read('resolveComments')
+  }
 }
 
 export function serializeActionRecipeInputValues(
