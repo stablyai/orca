@@ -34,8 +34,9 @@ export function useCommentBoxOverKeyboard(below: number, bottomInset: number) {
       scrollRef.current?.scrollToEnd({ animated: false })
     }
   }
-  // A comment that joins the page moves the box within the same frame.
-  useLayoutEffect(holdEnd)
+  // A comment that joins the page, or goes back in the box, moves the box within the same frame.
+  // A microtask, as the box grows to its words only after this effect.
+  useLayoutEffect(() => queueMicrotask(holdEnd))
   return {
     column: { ref: columnRef, ride },
     lift,

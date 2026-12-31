@@ -4,6 +4,7 @@ import {
   liveResumeRecord,
   liveResumeRecordChange,
   recordLaunchConfigForStatus,
+  savedConversationAccount,
   statusRetainsResumableIdentity,
   type ResumeRecordStatus,
   type ResumeRecordTab
@@ -74,7 +75,7 @@ function statusLaunchConfig(
 ): SleepingAgentLaunchConfig | undefined {
   return statement === undefined && keepsEarlier
     ? recordLaunchConfigForStatus(existing, status)
-    : (statement ?? undefined)
+    : (statement ?? savedConversationAccount(existing, status))
 }
 
 /** A sleep's snapshot of this session waits for its wake; a status from no Orca launch neither

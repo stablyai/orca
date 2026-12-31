@@ -384,6 +384,8 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
           'taken_over',
           'identity_missing',
           'storage',
+          'keychain_refused',
+          'keychain_timeout',
           'plan_multiple',
           'plan_unrecognized',
           'no_plan',
