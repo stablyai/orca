@@ -49,6 +49,10 @@ it('links a bare address in angle brackets without the brackets, but not code, s
       { start: 57, end: 60, bold: true }
     ]
   })
+  expect(await markdownToDocText(String.raw`<https://example.test/a?x=1\&amp;y=2>`)).toMatchObject({
+    text: String.raw`https://example.test/a?x=1\&y=2`,
+    spans: [{ start: 0, end: 31, link: String.raw`https://example.test/a?x=1\&y=2` }]
+  })
   expect(await markdownToDocText('a < b > c, <div> **end**')).toMatchObject({
     text: 'a < b > c, <div> end',
     spans: [{ start: 17, end: 20, bold: true }]

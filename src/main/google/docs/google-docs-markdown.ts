@@ -23,11 +23,9 @@ export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[
 // CommonMark's ASCII punctuation: the characters a backslash escapes.
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+const AMPERSAND_REFERENCE = /&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);/g
 // Decode in one pass so an escaped ampersand cannot start a character reference.
-const LINK_ESCAPE = new RegExp(
-  `${ESCAPED_PUNCTUATION.source}|&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);`,
-  'g'
-)
+const LINK_ESCAPE = new RegExp(`${ESCAPED_PUNCTUATION.source}|${AMPERSAND_REFERENCE.source}`, 'g')
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
 const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
 // A path such as `app/[[...slug]]/page.tsx` nests two deep.
@@ -125,9 +123,7 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
     }
     if (whole.startsWith('<')) {
       // Backslashes are literal in an autolink; only an ampersand reference is decoded.
-      const address = line
-        .slice(match.index + 1, last - 1)
-        .replace(LINK_ESCAPE, (escape, punctuation?: string) => (punctuation ? escape : '&'))
+      const address = line.slice(match.index + 1, last - 1).replace(AMPERSAND_REFERENCE, '&')
       text += address
       spans.push({ start, end: offset + text.length, link: address })
       continue
