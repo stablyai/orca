@@ -6,6 +6,15 @@ export const MAX_SAMPLE_GAP_MS = 50
 export const MAX_ROW_JUMP_PX = 3
 
 export type VisibleFold = { key: string; count: number }
+export type RowJump = { key: string; fromTop: number; toTop: number; deltaPx: number; ms: number }
+export type FoldMutation = { key: string; counts: number[] }
+export type LoadingEpisode = {
+  startMs: number
+  endMs: number | null
+  dwellMs: number | null
+  labels: string[]
+}
+export type SamplingMeasuredResult = { maxSampleGapMs: number | null; productViolations: string[] }
 
 export type TranscriptFrame = {
   ms: number
@@ -30,22 +39,6 @@ export type TranscriptFrame = {
   needsYouRowVisible: boolean
 }
 
-export type LoadingEpisode = {
-  startMs: number
-  endMs: number | null
-  dwellMs: number | null
-  labels: string[]
-}
-export type LoadingSignSummary = {
-  maxSimultaneousLabels: number
-  minSpacingPx: number | null
-  completedDwellMs: number[]
-  minCompletedDwellMs: number | null
-  episodes: LoadingEpisode[]
-  flashCount: number
-}
-export type RowJump = { key: string; fromTop: number; toTop: number; deltaPx: number; ms: number }
-export type FoldMutation = { key: string; counts: number[] }
 export type OpenEvaluationOptions = {
   scenarioName?: string
   preCurrentMs?: number
@@ -54,6 +47,28 @@ export type OpenEvaluationOptions = {
   maxBlankGapPx?: number
   minDwellMs?: number
   maxSampleGapMs?: number
+}
+
+export async function runWithSamplingRetry<T extends SamplingMeasuredResult>(
+  label: string,
+  runOnce: (attempt: number) => Promise<T>,
+  maxSampleGapLimit = MAX_SAMPLE_GAP_MS
+) {
+  const exceeded = (r: T) => r.maxSampleGapMs === null || r.maxSampleGapMs > maxSampleGapLimit
+  let attempts = 1
+  let result = await runOnce(attempts)
+  if (exceeded(result)) {
+    attempts = 2
+    result = await runOnce(attempts)
+  }
+  const couldNotMeasure = exceeded(result)
+  const violations = couldNotMeasure
+    ? [
+        `${label}could not measure: max sample gap ${String(result.maxSampleGapMs)}ms > ${maxSampleGapLimit}ms after ${attempts} attempts`,
+        ...result.productViolations
+      ]
+    : [...result.productViolations]
+  return { result, attempts, retried: attempts > 1, couldNotMeasure, violations }
 }
 
 export function mulberry32(seed: number): () => number {
@@ -77,10 +92,7 @@ export function computeMaxSampleGapMs(frames: readonly TranscriptFrame[]): numbe
   return maxGap
 }
 
-export function analyzeLoadingSign(
-  frames: readonly TranscriptFrame[],
-  endMs?: number
-): LoadingSignSummary {
+export function analyzeLoadingSign(frames: readonly TranscriptFrame[], endMs?: number) {
   const scoped = frames.filter((f) => f.hasTranscript && (endMs === undefined || f.ms <= endMs))
   let maxSimultaneousLabels = 0
   let minSpacingPx: number | null = null
@@ -115,6 +127,32 @@ export function analyzeLoadingSign(
   }
 }
 
+export function evaluateLoadingTrigger(
+  label: string,
+  frames: readonly TranscriptFrame[],
+  forbidDrop = false,
+  minDwellMs = MIN_LOADING_DWELL_MS
+) {
+  const maxSampleGapMs = computeMaxSampleGapMs(frames)
+  const s = analyzeLoadingSign(frames)
+  const productViolations = [
+    s.maxSimultaneousLabels > 1 ? `${s.maxSimultaneousLabels} simultaneous loading signs` : '',
+    s.minSpacingPx !== null && s.minSpacingPx < 0
+      ? `negative latest-loading spacing ${String(s.minSpacingPx)}px`
+      : '',
+    forbidDrop && (s.flashCount > 0 || s.completedDwellMs.length > 0)
+      ? `dropped while waiting (${JSON.stringify(s.episodes)})`
+      : '',
+    !forbidDrop && s.flashCount > 0 ? `loading sign flashed ${s.flashCount} time(s)` : '',
+    !forbidDrop && s.minCompletedDwellMs !== null && s.minCompletedDwellMs < minDwellMs
+      ? `dwell ${String(s.minCompletedDwellMs)}ms < ${minDwellMs}ms`
+      : ''
+  ]
+    .filter(Boolean)
+    .map((m) => `Check 2 (${label}): ${m}`)
+  return { maxSampleGapMs, productViolations, ...s }
+}
+
 export function evaluateSlowChatOpen(
   frames: readonly TranscriptFrame[],
   options: OpenEvaluationOptions
@@ -123,12 +161,12 @@ export function evaluateSlowChatOpen(
   const maxBlankGapPx = options.maxBlankGapPx ?? MAX_BLANK_GAP_PX
   const minDwellMs = options.minDwellMs ?? MIN_LOADING_DWELL_MS
   const maxSampleGapLimit = options.maxSampleGapMs ?? MAX_SAMPLE_GAP_MS
-  const violations: string[] = []
+  const productViolations: string[] = []
   const maxSampleGapMs = computeMaxSampleGapMs(frames)
   const emptyPaneFrames = frames.filter((f) => !f.hasTranscript).length
-
+  const flag = (cond: boolean, msg: string) => cond && productViolations.push(`${prefix}${msg}`)
   if (frames.length === 0) {
-    violations.push(`${prefix}Check 1: 0 frames sampled — observer captured no frames`)
+    flag(true, 'Check 1: 0 frames sampled — observer captured no frames')
     return {
       frames: 0,
       maxSampleGapMs: null,
@@ -139,46 +177,23 @@ export function evaluateSlowChatOpen(
       rowJumps: [],
       sawEarlierLabel: false,
       sixFailuresDumpedMidOpen: false,
-      violations
+      productViolations,
+      violations: [...productViolations]
     }
   }
-
-  if (
-    options.checkSamplingRate !== false &&
-    maxSampleGapMs !== null &&
-    maxSampleGapMs > maxSampleGapLimit
-  ) {
-    violations.push(
-      `${prefix}Sampling coverage: max sample gap ${maxSampleGapMs}ms > ${maxSampleGapLimit}ms`
-    )
-  }
-
-  const peakGapAnywhere = Math.max(...frames.map((f) => f.maxGapAnywhere))
-  const peakTopGap = Math.max(...frames.map((f) => f.topGap))
-  const peakBottomGap = Math.max(...frames.map((f) => f.bottomGap))
-  const peakMiddleGap = Math.max(...frames.map((f) => f.middleGap))
-  if (peakGapAnywhere > maxBlankGapPx) {
-    violations.push(
-      `${prefix}Check 1: blank gap ${peakGapAnywhere}px (top=${peakTopGap}, mid=${peakMiddleGap}, bot=${peakBottomGap}, emptyFrames=${emptyPaneFrames}) > ${maxBlankGapPx}px`
-    )
-  }
-
+  const peak = (fn: (f: TranscriptFrame) => number) => Math.max(...frames.map(fn))
+  const peakGapAnywhere = peak((f) => f.maxGapAnywhere)
+  flag(
+    peakGapAnywhere > maxBlankGapPx,
+    `Check 1: blank gap ${peakGapAnywhere}px (top=${peak((f) => f.topGap)}, mid=${peak((f) => f.middleGap)}, bot=${peak((f) => f.bottomGap)}, emptyFrames=${emptyPaneFrames}) > ${maxBlankGapPx}px`
+  )
   const loading = analyzeLoadingSign(frames, options.preCurrentMs)
-  if (loading.maxSimultaneousLabels > 1) {
-    violations.push(`${prefix}Check 2: ${loading.maxSimultaneousLabels} simultaneous loading signs`)
-  }
-  if (loading.minSpacingPx !== null && loading.minSpacingPx < 0) {
-    violations.push(`${prefix}Check 2: negative latest-loading spacing ${loading.minSpacingPx}px`)
-  }
-  if (loading.flashCount > 0) {
-    violations.push(
-      `${prefix}Check 2: loading sign flashed ${loading.flashCount} time(s), episodes=${JSON.stringify(loading.episodes)}`
-    )
-  }
-  if (loading.minCompletedDwellMs !== null && loading.minCompletedDwellMs < minDwellMs) {
-    violations.push(
-      `${prefix}Check 2: loading sign dwell ${loading.minCompletedDwellMs}ms < ${minDwellMs}ms`
-    )
+  const preFrames =
+    options.preCurrentMs === undefined
+      ? frames
+      : frames.filter((f) => f.ms <= options.preCurrentMs!)
+  for (const v of evaluateLoadingTrigger('open', preFrames, false, minDwellMs).productViolations) {
+    flag(true, v.replace('Check 2 (open): ', 'Check 2: '))
   }
 
   const openFrames = frames.filter((f) => f.hasTranscript && f.ms <= options.openSettledMs)
@@ -204,8 +219,9 @@ export function evaluateSlowChatOpen(
     foldMutations.push({ key: 'visible-fold', counts: bottomFoldSeries })
   }
   for (const mut of foldMutations) {
-    violations.push(
-      `${prefix}Check 3: visible fold "${mut.key}" count mutated during open (${mut.counts.join(' -> ')})`
+    flag(
+      true,
+      `Check 3: visible fold "${mut.key}" count mutated during open (${mut.counts.join(' -> ')})`
     )
   }
 
@@ -244,15 +260,14 @@ export function evaluateSlowChatOpen(
   }
   if (rowJumps.length > 0) {
     const first = rowJumps[0]!
-    violations.push(
-      `${prefix}Check 3 (row jump): visible row "${first.key}" jumped ${first.deltaPx}px (${first.fromTop} -> ${first.toTop}) at ${first.ms}ms (${rowJumps.length} jump frame(s))`
+    flag(
+      true,
+      `Check 3 (row jump): visible row "${first.key}" jumped ${first.deltaPx}px (${first.fromTop} -> ${first.toTop}) at ${first.ms}ms (${rowJumps.length} jump frame(s))`
     )
   }
 
   const sawEarlierLabel = openFrames.some((f) => f.loadingLabels.some((l) => /earlier/i.test(l)))
-  if (sawEarlierLabel) {
-    violations.push(`${prefix}Check 4: "Loading earlier messages" appeared during initial open`)
-  }
+  flag(sawEarlierLabel, 'Check 4: "Loading earlier messages" appeared during initial open')
 
   const sixFailureFrame = transcriptFrames.find((f) => new Set(f.scheduledFailureKeys).size >= 6)
   const sixFailuresDumpedMidOpen =
@@ -261,9 +276,19 @@ export function evaluateSlowChatOpen(
       (f) =>
         f.ms < sixFailureFrame.ms && f.rowKeys.length > 0 && f.scheduledFailureKeys.length === 0
     )
-  if (sixFailuresDumpedMidOpen) {
-    violations.push(
-      `${prefix}Check 6: sudden mid-open dump of 6 historical scheduled failures at ${sixFailureFrame!.ms}ms after real rows were already shown`
+  flag(
+    sixFailuresDumpedMidOpen,
+    `Check 6: sudden mid-open dump of 6 historical scheduled failures at ${sixFailureFrame?.ms ?? 0}ms after real rows were already shown`
+  )
+
+  const violations = [...productViolations]
+  if (
+    options.checkSamplingRate !== false &&
+    maxSampleGapMs !== null &&
+    maxSampleGapMs > maxSampleGapLimit
+  ) {
+    violations.unshift(
+      `${prefix}could not measure: max sample gap ${maxSampleGapMs}ms > ${maxSampleGapLimit}ms`
     )
   }
 
@@ -277,6 +302,7 @@ export function evaluateSlowChatOpen(
     rowJumps,
     sawEarlierLabel,
     sixFailuresDumpedMidOpen,
+    productViolations,
     violations
   }
 }

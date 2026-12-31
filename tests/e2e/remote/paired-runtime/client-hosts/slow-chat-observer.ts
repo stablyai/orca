@@ -1,6 +1,6 @@
 // High-frequency renderer DOM observer for slow paired Home Chat Electron E2E.
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
-import type { TranscriptFrame, VisibleFold } from './slow-chat-evaluator'
+import type { TranscriptFrame } from './slow-chat-evaluator'
 
 export * from './slow-chat-evaluator'
 
@@ -26,19 +26,19 @@ export async function enableUnthrottledRendererSampling(app: ElectronApplication
 
 export async function clickSidebarBot(page: Page, name: string): Promise<void> {
   const ok = await page.evaluate((botName) => {
+    const inRail = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.left < 320 && r.width > 0
+    }
     const direct = Array.from(
       document.querySelectorAll<HTMLElement>('button, [role="button"]')
-    ).find((el) => el.innerText.trim() === botName && el.getBoundingClientRect().left < 320)
+    ).find((el) => el.innerText.trim() === botName && inRail(el))
     if (direct) {
       direct.click()
       return true
     }
     const label = Array.from(document.querySelectorAll<HTMLElement>('*')).find(
-      (el) =>
-        el.children.length === 0 &&
-        el.textContent?.trim() === botName &&
-        el.getBoundingClientRect().left < 320 &&
-        el.getBoundingClientRect().width > 0
+      (el) => el.children.length === 0 && el.textContent?.trim() === botName && inRail(el)
     )
     const group = label?.parentElement?.parentElement?.parentElement
     const homeBtn =
@@ -47,11 +47,8 @@ export async function clickSidebarBot(page: Page, name: string): Promise<void> {
         /Home Chat/i.test(b.textContent ?? '')
       )
     const target = homeBtn ?? label?.parentElement?.parentElement ?? null
-    if (!target) {
-      return false
-    }
-    target.click()
-    return true
+    target?.click()
+    return Boolean(target)
   }, name)
   if (!ok) {
     throw new Error(`Sidebar button for bot "${name}" was not found`)
@@ -135,34 +132,37 @@ export async function startTranscriptObserver(
         document.querySelectorAll<HTMLElement>('[data-native-chat-scroll]')
       ).find((el) => isVisible(el) && el.querySelector('[data-native-chat-transcript-column]'))
       const column = scroller?.querySelector<HTMLElement>('[data-native-chat-transcript-column]')
+      const frame: TranscriptFrame = {
+        ms,
+        reason,
+        hasTranscript: false,
+        topGap: 0,
+        middleGap: 0,
+        bottomGap: 0,
+        maxGapAnywhere: 0,
+        scrollTop: 0,
+        foldCounts: [],
+        folds: [],
+        rowKeys: [],
+        rowTops: {},
+        scheduledFailureKeys: [],
+        skeletonVisible: false,
+        loadingLabels: [],
+        latestSpacingPx: null,
+        workerErrorVisible,
+        workerDockText,
+        needsYouPillShown: false,
+        needsYouRowVisible: false
+      }
       if (!scroller || !column) {
         const pane = document.querySelector<HTMLElement>(
           '[data-native-chat-scroll], [data-native-chat-pane], main'
         )
-        const ph = pane ? Math.round(pane.getBoundingClientRect().height) : 0
-        const h = ph > 0 ? ph : Math.max(1, Math.round(window.innerHeight))
-        frames.push({
-          ms,
-          reason,
-          hasTranscript: false,
-          topGap: h,
-          middleGap: 0,
-          bottomGap: h,
-          maxGapAnywhere: h,
-          scrollTop: 0,
-          foldCounts: [],
-          folds: [],
-          rowKeys: [],
-          rowTops: {},
-          scheduledFailureKeys: [],
-          skeletonVisible: false,
-          loadingLabels: [],
-          latestSpacingPx: null,
-          workerErrorVisible,
-          workerDockText,
-          needsYouPillShown: false,
-          needsYouRowVisible: false
-        })
+        const h =
+          Math.round(pane?.getBoundingClientRect().height ?? 0) ||
+          Math.max(1, Math.round(window.innerHeight))
+        frame.topGap = frame.bottomGap = frame.maxGapAnywhere = h
+        frames.push(frame)
         return
       }
 
@@ -174,37 +174,36 @@ export async function startTranscriptObserver(
       }
       const rowsWithRect: { el: HTMLElement; rect: DOMRect; clipped: [number, number] }[] = []
       for (const el of column.querySelectorAll<HTMLElement>('[data-native-chat-row-key]')) {
-        if (isRowConcealed(el)) {
-          continue
-        }
-        const rect = el.getBoundingClientRect()
-        const clipped = rect.width > 0 && rect.height > 0 ? clip(rect) : null
-        if (clipped) {
-          rowsWithRect.push({ el, rect, clipped })
+        if (!isRowConcealed(el)) {
+          const rect = el.getBoundingClientRect()
+          const clipped = rect.width > 0 && rect.height > 0 ? clip(rect) : null
+          if (clipped) {
+            rowsWithRect.push({ el, rect, clipped })
+          }
         }
       }
-      const loadingEls = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '[data-native-chat-latest-loading], [data-native-chat-older-history]'
+      const qVis = (root: ParentNode, sel: string, pred: (el: HTMLElement) => boolean) =>
+        Array.from(root.querySelectorAll<HTMLElement>(sel)).filter(
+          (el) => isVisible(el) && pred(el)
         )
-      ).filter(
-        (el) => isVisible(el) && /Loading (latest|earlier|chat|messages)/i.test(readText(el))
+      const loadingEls = qVis(
+        document,
+        '[data-native-chat-latest-loading], [data-native-chat-older-history]',
+        (el) => /Loading (latest|earlier|chat|messages)/i.test(readText(el))
       )
       const latestEl = loadingEls.find((el) => el.hasAttribute('data-native-chat-latest-loading'))
-      const placeholderEls = Array.from(
-        scroller.querySelectorAll<HTMLElement>(
-          '[data-native-chat-placeholder-line], [data-native-chat-skeleton-line], [data-native-chat-loading-placeholder], [data-slot="skeleton"], .animate-pulse'
-        )
-      ).filter((el) => isVisible(el) && hasInk(el))
-      const statusEls = Array.from(
-        document.querySelectorAll<HTMLElement>(
-          '[data-native-chat-latest-loading], [data-native-chat-older-history], [data-native-chat-activity-line]'
-        )
-      ).filter((el) => isVisible(el) && readText(el).length > 0)
+      const placeholderEls = qVis(
+        scroller,
+        '[data-native-chat-placeholder-line], [data-native-chat-skeleton-line], [data-native-chat-loading-placeholder], [data-slot="skeleton"], .animate-pulse',
+        hasInk
+      )
+      const statusEls = qVis(
+        document,
+        '[data-native-chat-latest-loading], [data-native-chat-older-history], [data-native-chat-activity-line]',
+        (el) => readText(el).length > 0
+      )
 
-      const intervals: [number, number][] = rowsWithRect
-        .filter((r) => hasInk(r.el))
-        .map((r) => r.clipped)
+      const intervals = rowsWithRect.filter((r) => hasInk(r.el)).map((r) => r.clipped)
       for (const el of [...placeholderEls, ...statusEls]) {
         const c = clip(el.getBoundingClientRect())
         if (c) {
@@ -221,20 +220,21 @@ export async function startTranscriptObserver(
           prev[1] = b
         }
       }
-      const topGap =
+      frame.hasTranscript = true
+      frame.topGap =
         merged.length > 0
           ? Math.max(0, Math.round(merged[0]![0] - bounds.top))
           : Math.round(bounds.height)
-      const bottomGap =
+      frame.bottomGap =
         merged.length > 0
           ? Math.max(0, Math.round(bounds.bottom - merged.at(-1)![1]))
           : Math.round(bounds.height)
-      let middleGap = 0
       for (let i = 1; i < merged.length; i += 1) {
-        middleGap = Math.max(middleGap, Math.round(merged[i]![0] - merged[i - 1]![1]))
+        frame.middleGap = Math.max(frame.middleGap, Math.round(merged[i]![0] - merged[i - 1]![1]))
       }
+      frame.maxGapAnywhere = Math.max(frame.topGap, frame.middleGap, frame.bottomGap)
+      frame.scrollTop = Math.round(scroller.scrollTop)
 
-      const folds: VisibleFold[] = []
       column
         .querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
         .forEach((el, idx) => {
@@ -246,26 +246,23 @@ export async function startTranscriptObserver(
             r.width > 0 && r.height > 0 && clip(r) ? Number.parseInt(readText(el), 10) : Number.NaN
           if (Number.isFinite(count)) {
             const rowEl = el.closest<HTMLElement>('[data-native-chat-row-key]')
-            folds.push({ key: rowEl?.dataset.nativeChatRowKey || `fold-slot-${idx}`, count })
+            frame.folds.push({ key: rowEl?.dataset.nativeChatRowKey || `fold-slot-${idx}`, count })
+            frame.foldCounts.push(count)
           }
         })
 
-      const rowKeys: string[] = []
-      const rowTops: Record<string, number> = {}
-      const scheduledFailureKeys: string[] = []
-      let needsYouRowVisible = false
       for (const { el, rect } of rowsWithRect) {
         const key = el.dataset.nativeChatRowKey ?? ''
-        rowKeys.push(key)
+        frame.rowKeys.push(key)
         if (key) {
-          rowTops[key] = Math.round(rect.top - bounds.top)
+          frame.rowTops[key] = Math.round(rect.top - bounds.top)
         }
         const text = readText(el)
         if (/Scheduled/i.test(text) && /couldn['’]t finish/i.test(text)) {
-          scheduledFailureKeys.push(key)
+          frame.scheduledFailureKeys.push(key)
         }
-        if (!needsYouRowVisible && /Needs you|Which collection/i.test(text)) {
-          needsYouRowVisible = true
+        if (!frame.needsYouRowVisible && /Needs you|Which collection/i.test(text)) {
+          frame.needsYouRowVisible = true
         }
       }
 
@@ -273,40 +270,21 @@ export async function startTranscriptObserver(
         '[data-native-chat-needs-you-island][data-shown="true"]'
       )
       const textLabels = loadingEls.map(readText)
-      const skeletonVisible =
+      frame.skeletonVisible =
         placeholderEls.length > 0 &&
         !placeholderEls.some((el) => el.closest('[data-native-chat-latest-loading]'))
-      const colRect = column.getBoundingClientRect()
-      frames.push({
-        ms,
-        reason,
-        hasTranscript: true,
-        topGap,
-        middleGap,
-        bottomGap,
-        maxGapAnywhere: Math.max(topGap, middleGap, bottomGap),
-        scrollTop: Math.round(scroller.scrollTop),
-        foldCounts: folds.map((f) => f.count),
-        folds,
-        rowKeys,
-        rowTops,
-        scheduledFailureKeys,
-        skeletonVisible,
-        loadingLabels: skeletonVisible ? [...textLabels, 'loading-skeleton'] : textLabels,
-        latestSpacingPx: latestEl
-          ? Math.round(latestEl.getBoundingClientRect().top - colRect.bottom)
-          : null,
-        workerErrorVisible,
-        workerDockText,
-        needsYouPillShown: Boolean(pillEl && isVisible(pillEl)),
-        needsYouRowVisible
-      })
+      frame.loadingLabels = frame.skeletonVisible ? [...textLabels, 'loading-skeleton'] : textLabels
+      frame.latestSpacingPx = latestEl
+        ? Math.round(latestEl.getBoundingClientRect().top - column.getBoundingClientRect().bottom)
+        : null
+      frame.needsYouPillShown = Boolean(pillEl && isVisible(pillEl))
+      frames.push(frame)
     }
 
     const onSelection = (): void => sample('selection')
     const observer = new MutationObserver(() => {
       const now = performance.now()
-      if (now - lastSampleAt >= 10) {
+      if (now - lastSampleAt >= 8) {
         lastSampleAt = now
         sample('mutation')
       }
@@ -316,25 +294,23 @@ export async function startTranscriptObserver(
       if (stopped) {
         return
       }
-      start = performance.now()
-      lastSampleAt = start
+      start = lastSampleAt = performance.now()
       document.addEventListener('selectionchange', onSelection)
       observer.observe(document.querySelector('main') ?? document.body, {
         childList: true,
         characterData: true,
         subtree: true
       })
-      timerId = window.setInterval(() => ((lastSampleAt = performance.now()), sample('timer')), 16)
+      timerId = window.setInterval(() => ((lastSampleAt = performance.now()), sample('timer')), 10)
       sample('timer')
     }
     if (afterClick) {
       const mc = new MessageChannel()
-      mc.port1.onmessage = () => begin()
+      mc.port1.onmessage = begin
       mc.port2.postMessage(null)
     } else {
       begin()
     }
-
     window.__slowChatObserverLatest = () => frames.at(-1) ?? null
     window.__slowChatObserverStop = () => {
       stopped = true
@@ -348,21 +324,18 @@ export async function startTranscriptObserver(
   }, Boolean(options?.clickSidebarBot))
 }
 
-export async function stopTranscriptObserver(page: Page): Promise<TranscriptFrame[]> {
-  return page.evaluate(() => window.__slowChatObserverStop?.() ?? [])
-}
+export const stopTranscriptObserver = (page: Page): Promise<TranscriptFrame[]> =>
+  page.evaluate(() => window.__slowChatObserverStop?.() ?? [])
 
-export async function observeRendererWindow(page: Page, durationMs: number): Promise<void> {
+export const observeRendererWindow = async (page: Page, durationMs: number): Promise<void> => {
   await page.evaluate(
     (ms) =>
       new Promise<void>((resolve) => {
         const deadline = performance.now() + ms
-        const timer = window.setInterval(() => {
-          if (performance.now() >= deadline) {
-            window.clearInterval(timer)
-            resolve()
-          }
-        }, 16)
+        const t = window.setInterval(
+          () => performance.now() >= deadline && (window.clearInterval(t), resolve()),
+          16
+        )
       }),
     durationMs
   )

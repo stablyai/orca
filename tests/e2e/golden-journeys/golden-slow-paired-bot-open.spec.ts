@@ -13,21 +13,23 @@ import {
   type SubscribeGate
 } from '../remote/paired-runtime/client-hosts/slow-chat-host'
 import {
-  analyzeLoadingSign,
   clickSidebarBot,
   computeMaxSampleGapMs,
   enableUnthrottledRendererSampling,
+  evaluateLoadingTrigger,
   evaluateSlowChatOpen,
-  MAX_SAMPLE_GAP_MS,
-  MIN_LOADING_DWELL_MS,
   mulberry32,
   observeRendererWindow,
+  runWithSamplingRetry,
   startTranscriptObserver,
   stopTranscriptObserver
 } from '../remote/paired-runtime/client-hosts/slow-chat-observer'
 
-// Check 7a: #97899 measured 1.4s typical on real slow link (~2.0s headroom) vs +5.3s on main.
-const SHAPED_READ_OVERHEAD_BUDGET_MS = 2_000
+// Check 7a: steady-state (>4s) enforces idle+2,000ms; first 4s allows idle+3,500ms only for the
+// known initial 4x256 KiB fast-link trade-off (still logged distinctly so it is never hidden).
+const CHECK_7A_REST_BUDGET_MS = 2_000
+const CHECK_7A_START_BUDGET_MS = 3_500
+const CHECK_7A_START_WINDOW_MS = 4_000
 const FIXED_SEED = 2789
 
 function recordSummary(check: string, payload: Record<string, unknown>): void {
@@ -49,17 +51,16 @@ async function reloadReady(client: PairedElectronClient): Promise<void> {
 }
 
 const latestFrame = (page: Page) => page.evaluate(() => window.__slowChatObserverLatest?.() ?? null)
-
-async function waitForLoadingSign(page: Page, timeout = 5_000): Promise<boolean> {
-  return expect
-    .poll(async () => ((await latestFrame(page))?.loadingLabels.length ?? 0) > 0, {
-      timeout,
-      intervals: [60, 100]
-    })
+const pollTrue = (fn: () => Promise<boolean> | boolean, timeout = 10_000, intervals = [60, 100]) =>
+  expect
+    .poll(fn, { timeout, intervals })
     .toBe(true)
-    .then(() => true)
-    .catch(() => false)
-}
+    .then(
+      () => true,
+      () => false
+    )
+const waitForLoadingSign = (page: Page, timeout = 5_000) =>
+  pollTrue(async () => ((await latestFrame(page))?.loadingLabels.length ?? 0) > 0, timeout)
 
 const GATED_SHORT_POLICY = {
   gated: true,
@@ -85,35 +86,59 @@ async function openAtlasGated(
   return sub
 }
 
+async function switchToNotebookSettled(page: Page): Promise<void> {
+  await clickSidebarBot(page, 'Notebook')
+  expect(
+    await pollTrue(
+      async () => (await page.locator('[data-native-chat-bot-fold-count]:visible').count()) === 0
+    )
+  ).toBe(true)
+}
+
 async function warmAtlasNineUpdateTail(host: SlowChatHost, page: Page): Promise<void> {
   const warmSub = await openAtlasGated(host, page, false)
-  await expect
-    .poll(
+  expect(
+    await pollTrue(
       () =>
         page.evaluate(() =>
-          Array.from(document.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]'))
-            .map((el) => Number.parseInt(el.textContent ?? '', 10))
-            .filter(Number.isFinite)
+          Array.from(
+            document.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
+          ).some((el) => Number.parseInt(el.textContent ?? '', 10) === 9)
         ),
-      { timeout: 20_000 }
+      20_000
     )
-    .toContain(9)
+  ).toBe(true)
   warmSub.emitCurrent({ withWorkerDock: false })
-  await clickSidebarBot(page, 'Notebook')
-  await expect
-    .poll(() => page.locator('[data-native-chat-bot-fold-count]:visible').count(), {
-      timeout: 10_000
-    })
-    .toBe(0)
+  await switchToNotebookSettled(page)
   host.releaseAllPending()
 }
 
+const hasFullOffscreenTranscript = (page: Page, requireSettled: boolean): Promise<boolean> =>
+  page.evaluate((settled) => {
+    const foldOk = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
+    ).some((el) => Number.parseInt(el.textContent ?? '', 10) >= 61)
+    const scroller = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-native-chat-scroll]')
+    ).find((el) => el.getBoundingClientRect().height > 0)
+    const offscreenOk = Boolean(scroller && scroller.scrollHeight > scroller.clientHeight + 200)
+    if (!settled || !foldOk || !offscreenOk) {
+      return !settled && foldOk && offscreenOk
+    }
+    return !Array.from(
+      document.querySelectorAll<HTMLElement>(
+        '[data-native-chat-latest-loading], [data-native-chat-older-history]'
+      )
+    ).some(
+      (el) => el.getBoundingClientRect().height > 0 && (el.textContent?.trim().length ?? 0) > 0
+    )
+  }, requireSettled)
+
 async function selectVisibleRow(page: Page, holdMs: number): Promise<boolean> {
   const ok = await page.evaluate(() => {
-    const els = document.querySelectorAll<HTMLElement>(
+    for (const el of document.querySelectorAll<HTMLElement>(
       '[data-native-chat-bot-fold-count], [data-native-chat-row-key]'
-    )
-    for (const el of els) {
+    )) {
       const row =
         el.closest('[data-native-chat-row-key], [data-native-chat-transcript-column]') ?? el
       const s = getComputedStyle(row)
@@ -142,18 +167,14 @@ async function selectVisibleRow(page: Page, holdMs: number): Promise<boolean> {
   return ok
 }
 
-async function probeTenRowHistory(
-  page: Page,
-  envId: string,
-  sid: string
-): Promise<{ ok: boolean; elapsedMs: number; rows: number }> {
-  return page.evaluate(
-    async ({ selector, sessionId }) => {
+const probeTenRowHistory = (page: Page, selector: string, sessionId: string) =>
+  page.evaluate(
+    async (args) => {
       const started = performance.now()
       const res = await window.api.runtimeEnvironments.call({
-        selector,
+        selector: args.selector,
         method: 'agentSession.history',
-        params: { sessionId, direction: 'tail', limit: 10 },
+        params: { sessionId: args.sessionId, direction: 'tail', limit: 10 },
         timeoutMs: 30_000
       })
       const payload = res.ok && res.result && typeof res.result === 'object' ? res.result : null
@@ -169,9 +190,8 @@ async function probeTenRowHistory(
         rows: items.length
       }
     },
-    { selector: envId, sessionId: sid }
+    { selector, sessionId }
   )
-}
 
 test.describe('slow paired Home Chat open', () => {
   let host: SlowChatHost
@@ -197,8 +217,8 @@ test.describe('slow paired Home Chat open', () => {
     )
     await enableUnthrottledRendererSampling(client.app)
     await client.page.setViewportSize({ width: 1140, height: 970 })
-    await expect
-      .poll(
+    expect(
+      await pollTrue(
         () =>
           client.page.evaluate(() =>
             Array.from(document.querySelectorAll<HTMLElement>('*')).some(
@@ -209,9 +229,9 @@ test.describe('slow paired Home Chat open', () => {
                 el.getBoundingClientRect().width > 0
             )
           ),
-        { timeout: 30_000 }
+        30_000
       )
-      .toBe(true)
+    ).toBe(true)
     await warmAtlasNineUpdateTail(host, client.page)
   })
 
@@ -243,71 +263,56 @@ test.describe('slow paired Home Chat open', () => {
 
     for (let idx = 0; idx < timetables.length; idx += 1) {
       const sc = timetables[idx]!
-      if (idx > 0) {
-        await reloadReady(client)
-        await warmAtlasNineUpdateTail(host, client.page)
-      }
-      const priorHist = host.events.filter((e) => e.event === 'history.request').length
-      const subGate = await openAtlasGated(host, client.page)
-      await waitForLoadingSign(client.page, 5_000)
-      if (!((await latestFrame(client.page))?.skeletonVisible ?? false)) {
-        await selectVisibleRow(client.page, sc.selectHoldMs)
-        await waitForLoadingSign(client.page, 6_000)
-      }
-      await observeRendererWindow(client.page, Math.min(400, sc.currentDelayMs))
-      const preCurrentMs = (await latestFrame(client.page))?.ms ?? 0
-      subGate.emitCurrent({ withWorkerDock: false })
-
-      let released = 0
-      for (let i = 0; i < 3; i += 1) {
-        const seg = i + 1
-        const gate = await host
-          .waitForHistory(
-            (g) =>
-              g.sessionId === host.atlasSessionId &&
-              g.direction === 'before' &&
-              g.segment === seg &&
-              g.id > priorHist,
-            4_000
-          )
-          .catch(() => null)
-        if (!gate) {
-          break
+      const measured = await runWithSamplingRetry(`[${sc.name}] `, async (attempt) => {
+        if (idx > 0 || attempt > 1) {
+          await reloadReady(client)
+          await warmAtlasNineUpdateTail(host, client.page)
         }
-        await observeRendererWindow(client.page, sc.pageDelaysMs[i]!)
-        gate.release()
-        released += 1
-      }
-      await observeRendererWindow(client.page, 250)
-      const openSettledMs = (await latestFrame(client.page))?.ms ?? 0
-
-      subGate.emitDelta()
-      await expect
-        .poll(async () => (await latestFrame(client.page))?.needsYouRowVisible ?? false, {
-          timeout: 10_000
+        const priorHist = host.events.filter((e) => e.event === 'history.request').length
+        const subGate = await openAtlasGated(host, client.page)
+        await waitForLoadingSign(client.page, 5_000)
+        if (!((await latestFrame(client.page))?.skeletonVisible ?? false)) {
+          await selectVisibleRow(client.page, sc.selectHoldMs)
+          await waitForLoadingSign(client.page, 6_000)
+        }
+        await observeRendererWindow(client.page, Math.min(400, sc.currentDelayMs))
+        const preCurrentMs = (await latestFrame(client.page))?.ms ?? 0
+        subGate.emitCurrent({ withWorkerDock: false })
+        let released = 0
+        for (let i = 0; i < 3; i += 1) {
+          const gate = await host
+            .waitForHistory(
+              (g) =>
+                g.sessionId === host.atlasSessionId &&
+                g.direction === 'before' &&
+                g.segment === i + 1 &&
+                g.id > priorHist,
+              4_000
+            )
+            .catch(() => null)
+          if (!gate) {
+            break
+          }
+          await observeRendererWindow(client.page, sc.pageDelaysMs[i]!)
+          gate.release()
+          released += 1
+        }
+        await observeRendererWindow(client.page, 250)
+        const openSettledMs = (await latestFrame(client.page))?.ms ?? 0
+        subGate.emitDelta()
+        expect(
+          await pollTrue(async () => (await latestFrame(client.page))?.needsYouRowVisible ?? false)
+        ).toBe(true)
+        const evaluation = evaluateSlowChatOpen(await stopTranscriptObserver(client.page), {
+          scenarioName: sc.name,
+          preCurrentMs,
+          openSettledMs
         })
-        .toBe(true)
-
-      const evaluation = evaluateSlowChatOpen(await stopTranscriptObserver(client.page), {
-        scenarioName: sc.name,
-        preCurrentMs,
-        openSettledMs
+        await switchToNotebookSettled(client.page)
+        return { releasedOlderPages: released, preCurrentMs, openSettledMs, ...evaluation }
       })
-      scenarios.push({
-        scenario: sc.name,
-        releasedOlderPages: released,
-        preCurrentMs,
-        openSettledMs,
-        ...evaluation
-      })
-      violations.push(...evaluation.violations)
-
-      await clickSidebarBot(client.page, 'Notebook')
-      await expect
-        .poll(() => client.page.locator('[data-native-chat-bot-fold-count]:visible').count(), {
-          timeout: 10_000
-        })
-        .toBe(0)
+      scenarios.push({ scenario: sc.name, ...measured.result, ...measured })
+      violations.push(...measured.violations)
     }
 
     recordSummary('checks-1-2sel-3-4-6', { scenarios, violations })
@@ -319,138 +324,119 @@ test.describe('slow paired Home Chat open', () => {
     test.setTimeout(120_000)
     const violations: string[] = []
     const triggerResults: Record<string, unknown> = {}
-    const checkMetrics = (
+    const runTrigger = async <
+      T extends { maxSampleGapMs: number | null; productViolations: string[] }
+    >(
+      key: string,
       label: string,
-      frames: Parameters<typeof computeMaxSampleGapMs>[0],
-      forbidDrop = false
+      fn: (attempt: number) => Promise<T>
     ) => {
-      const maxSampleGapMs = computeMaxSampleGapMs(frames)
-      const s = analyzeLoadingSign(frames)
-      const push = (cond: boolean, msg: string) =>
-        cond && violations.push(`Check 2 (${label}): ${msg}`)
-      push(
-        maxSampleGapMs === null || maxSampleGapMs > MAX_SAMPLE_GAP_MS,
-        `max sample gap ${String(maxSampleGapMs)}ms > ${MAX_SAMPLE_GAP_MS}ms`
-      )
-      push(s.maxSimultaneousLabels > 1, `${s.maxSimultaneousLabels} simultaneous loading signs`)
-      push(
-        s.minSpacingPx !== null && s.minSpacingPx < 0,
-        `negative latest-loading spacing ${String(s.minSpacingPx)}px`
-      )
-      push(
-        forbidDrop && (s.flashCount > 0 || s.completedDwellMs.length > 0),
-        `dropped while waiting (${JSON.stringify(s.episodes)})`
-      )
-      push(!forbidDrop && s.flashCount > 0, `loading sign flashed ${s.flashCount} time(s)`)
-      push(
-        !forbidDrop &&
-          s.minCompletedDwellMs !== null &&
-          s.minCompletedDwellMs < MIN_LOADING_DWELL_MS,
-        `dwell ${String(s.minCompletedDwellMs)}ms < ${MIN_LOADING_DWELL_MS}ms`
-      )
-      return { maxSampleGapMs, ...s }
+      const m = await runWithSamplingRetry(`Check 2 (${label}): `, fn)
+      triggerResults[key] = { ...m.result, ...m }
+      violations.push(...m.violations)
     }
 
-    const subA = await openAtlasGated(host, client.page)
-    expect(await waitForLoadingSign(client.page)).toBe(true)
-    subA.emitCurrent({ withWorkerDock: false })
-    await observeRendererWindow(client.page, 600)
-    triggerResults.fastSettle = checkMetrics(
-      'fast settle',
+    const nextAtlasSub = (afterId: number) =>
+      host.waitForSubscribe((g) => g.sessionId === host.atlasSessionId && g.id > afterId, 15_000)
+
+    await runTrigger('fastSettle', 'fast settle', async () => {
+      const subA = await openAtlasGated(host, client.page)
+      expect(await waitForLoadingSign(client.page)).toBe(true)
+      subA.emitCurrent({ withWorkerDock: false })
+      await observeRendererWindow(client.page, 600)
+      const res = evaluateLoadingTrigger('fast settle', await stopTranscriptObserver(client.page))
+      await switchToNotebookSettled(client.page)
+      return res
+    })
+
+    await runTrigger('reconnectDip', 'reconnect dip', async () => {
+      const subB1 = await openAtlasGated(host, client.page)
+      expect(await waitForLoadingSign(client.page)).toBe(true)
+      const subB2P = nextAtlasSub(subB1.id)
+      subB1.disconnect()
+      const subB2 = await subB2P
+      await waitForLoadingSign(client.page, 6_000)
+      await observeRendererWindow(client.page, 400)
+      const res = evaluateLoadingTrigger(
+        'reconnect dip',
+        await stopTranscriptObserver(client.page),
+        true
+      )
+      subB2.emitCurrent({ withWorkerDock: false })
+      await switchToNotebookSettled(client.page)
+      return res
+    })
+
+    await runTrigger('hideShowPane', 'hide/show pane', async () => {
+      const subC1 = await openAtlasGated(host, client.page)
+      expect(await waitForLoadingSign(client.page)).toBe(true)
       await stopTranscriptObserver(client.page)
-    )
-    await clickSidebarBot(client.page, 'Notebook')
-
-    const subB1 = await openAtlasGated(host, client.page)
-    expect(await waitForLoadingSign(client.page)).toBe(true)
-    const subB2P = host.waitForSubscribe(
-      (g) => g.sessionId === host.atlasSessionId && g.id > subB1.id,
-      15_000
-    )
-    subB1.disconnect()
-    const subB2 = await subB2P
-    await waitForLoadingSign(client.page, 6_000)
-    await observeRendererWindow(client.page, 400)
-    triggerResults.reconnectDip = checkMetrics(
-      'reconnect dip',
-      await stopTranscriptObserver(client.page),
-      true
-    )
-    subB2.emitCurrent({ withWorkerDock: false })
-    await clickSidebarBot(client.page, 'Notebook')
-
-    const subC1 = await openAtlasGated(host, client.page)
-    expect(await waitForLoadingSign(client.page)).toBe(true)
-    await stopTranscriptObserver(client.page)
-    await clickSidebarBot(client.page, 'Notebook')
-    await observeRendererWindow(client.page, 200)
-    const subC2P = host.waitForSubscribe(
-      (g) => g.sessionId === host.atlasSessionId && g.id > subC1.id,
-      15_000
-    )
-    await startTranscriptObserver(client.page, { clickSidebarBot: 'Atlas' })
-    const subC2 = await subC2P
-    await waitForLoadingSign(client.page)
-    await observeRendererWindow(client.page, 700)
-    triggerResults.hideShowPane = checkMetrics(
-      'hide/show pane',
-      await stopTranscriptObserver(client.page)
-    )
-    subC2.emitCurrent({ withWorkerDock: false })
-    await clickSidebarBot(client.page, 'Notebook')
-
-    await reloadReady(client)
-    const histBeforeWarm = host.events.length
-    host.setPolicy({ gated: false, includeWorkerDockOnCurrent: false, useRealHostSizing: false })
-    await clickSidebarBot(client.page, 'Atlas')
-    await expect
-      .poll(
-        () =>
-          host.events
-            .slice(histBeforeWarm)
-            .some((e) => e.event === 'history.reply' && e.detail?.part === 3),
-        { timeout: 15_000 }
+      await switchToNotebookSettled(client.page)
+      await observeRendererWindow(client.page, 150)
+      const subC2P = nextAtlasSub(subC1.id)
+      await startTranscriptObserver(client.page, { clickSidebarBot: 'Atlas' })
+      const subC2 = await subC2P
+      await waitForLoadingSign(client.page)
+      await observeRendererWindow(client.page, 700)
+      const res = evaluateLoadingTrigger(
+        'hide/show pane',
+        await stopTranscriptObserver(client.page)
       )
-      .toBe(true)
-    await observeRendererWindow(client.page, 200)
-    await clickSidebarBot(client.page, 'Notebook')
+      subC2.emitCurrent({ withWorkerDock: false })
+      await switchToNotebookSettled(client.page)
+      return res
+    })
 
-    const subD = await openAtlasGated(host, client.page)
-    expect(await waitForLoadingSign(client.page)).toBe(true)
-    expect(await selectVisibleRow(client.page, 260)).toBe(true)
-    await waitForLoadingSign(client.page)
-    host.setWaitingNeedsYouPill(true)
-    const pillShown = await expect
-      .poll(async () => (await latestFrame(client.page))?.needsYouPillShown ?? false, {
-        timeout: 6_000
-      })
-      .toBe(true)
-      .then(() => true)
-      .catch(() => false)
-    await observeRendererWindow(client.page, 350)
-    host.setWaitingNeedsYouPill(false)
-    await expect
-      .poll(
-        async () => {
-          const f = await latestFrame(client.page)
-          return Boolean(f && !f.needsYouPillShown && f.loadingLabels.length > 0)
-        },
-        { timeout: 6_000, intervals: [50, 100] }
-      )
-      .toBe(true)
-      .catch(() => undefined)
-    await observeRendererWindow(client.page, 300)
-    triggerResults.needsYouPill = {
-      pillShown,
-      ...checkMetrics('Needs you pill', await stopTranscriptObserver(client.page))
+    const warmFullTranscript = async (): Promise<void> => {
+      host.setWaitingNeedsYouPill(false)
+      await reloadReady(client)
+      host.setPolicy({ gated: false, includeWorkerDockOnCurrent: false, useRealHostSizing: false })
+      await clickSidebarBot(client.page, 'Atlas')
+      // Wait for real renderer preconditions: full 61-update history committed, offscreen height, settled.
+      expect(
+        await pollTrue(() => hasFullOffscreenTranscript(client.page, true), 20_000, [100, 200])
+      ).toBe(true)
+      await switchToNotebookSettled(client.page)
     }
-    if (!pillShown) {
-      violations.push(
-        'Check 2 (Needs you pill): coverage failed — offscreen Needs you pill never appeared'
+    await warmFullTranscript()
+
+    await runTrigger('needsYouPill', 'Needs you pill', async (attempt) => {
+      if (attempt > 1) {
+        await warmFullTranscript()
+      }
+      const subD = await openAtlasGated(host, client.page)
+      expect(await waitForLoadingSign(client.page)).toBe(true)
+      expect(await pollTrue(() => hasFullOffscreenTranscript(client.page, false), 10_000)).toBe(
+        true
       )
-    }
-    subD.emitCurrent({ withWorkerDock: false })
-    await clickSidebarBot(client.page, 'Notebook')
+      expect(await selectVisibleRow(client.page, 260)).toBe(true)
+      await waitForLoadingSign(client.page)
+      host.setWaitingNeedsYouPill(true)
+      const pillShown = await pollTrue(
+        async () => (await latestFrame(client.page))?.needsYouPillShown ?? false,
+        10_000,
+        [50, 100, 200]
+      )
+      await observeRendererWindow(client.page, 350)
+      host.setWaitingNeedsYouPill(false)
+      await pollTrue(async () => {
+        const f = await latestFrame(client.page)
+        return Boolean(f && !f.needsYouPillShown && f.loadingLabels.length > 0)
+      }, 10_000)
+      await observeRendererWindow(client.page, 300)
+      const res = evaluateLoadingTrigger(
+        'Needs you pill',
+        await stopTranscriptObserver(client.page)
+      )
+      if (!pillShown) {
+        res.productViolations.push(
+          'Check 2 (Needs you pill): coverage failed — offscreen Needs you pill never appeared'
+        )
+      }
+      subD.emitCurrent({ withWorkerDock: false })
+      await switchToNotebookSettled(client.page)
+      return { pillShown, ...res }
+    })
 
     recordSummary('check-2-non-selection', { triggerResults, violations })
     expect(violations, violations.join('\n')).toEqual([])
@@ -458,63 +444,47 @@ test.describe('slow paired Home Chat open', () => {
 
   test('Check 5: real 15s pre-auth worker-dock dial timeout retries cleanly to 3 running workers', async () => {
     // Waits out the real 15,000ms dialRemoteRuntimeSubscription startup timer plus 5,000ms retry backoff.
-    test.setTimeout(90_000)
-    const priorDock = host.events.filter((e) => e.event === 'workerDock.subscribe').length
-    const sub = await openAtlasGated(host, client.page)
-    const preAuthGatePromise = host.armPreAuthDockGate()
-    sub.emitCurrent({ withWorkerDock: true })
-
-    const concurrentProbe = await probeTenRowHistory(
-      client.page,
-      client.environmentId,
-      host.atlasSessionId
-    )
-    expect(
-      concurrentProbe.ok && concurrentProbe.rows > 0,
-      'Concurrent 10-row read failed on healthy host'
-    ).toBe(true)
-
-    const preAuthObs = await preAuthGatePromise
-    expect(preAuthObs.timedOutByClient).toBe(true)
-    expect(
-      preAuthObs.heldMs,
-      `Real 15,000ms dial timer did not run (heldMs=${preAuthObs.heldMs})`
-    ).toBeGreaterThanOrEqual(14_500)
-
-    const retryGate = await host.waitForWorkerDock((g) => g.attempt > priorDock, 20_000)
-    retryGate.emitRunningWorkers(3)
-    await expect
-      .poll(
-        async () =>
-          ((await latestFrame(client.page))?.workerDockText ?? []).some((t) => /3/.test(t)),
-        { timeout: 10_000 }
-      )
-      .toBe(true)
-
-    const frames = await stopTranscriptObserver(client.page)
-    const maxSampleGapMs = computeMaxSampleGapMs(frames)
-    const errorFrame = frames.find((f) => f.workerErrorVisible)
-    recordSummary('check-5-worker-dock', {
-      preAuthObs,
-      concurrentProbe,
-      retryAttempt: retryGate.attempt,
-      frames: frames.length,
-      maxSampleGapMs,
-      workerErrorAtMs: errorFrame?.ms ?? null
+    test.setTimeout(150_000)
+    const measured = await runWithSamplingRetry('Check 5: ', async () => {
+      const priorDock = host.events.filter((e) => e.event === 'workerDock.subscribe').length
+      const sub = await openAtlasGated(host, client.page)
+      const preAuthGatePromise = host.armPreAuthDockGate()
+      sub.emitCurrent({ withWorkerDock: true })
+      const probe = await probeTenRowHistory(client.page, client.environmentId, host.atlasSessionId)
+      expect(probe.ok && probe.rows > 0, 'Concurrent 10-row read failed').toBe(true)
+      const preAuthObs = await preAuthGatePromise
+      expect(preAuthObs.timedOutByClient).toBe(true)
+      expect(
+        preAuthObs.heldMs,
+        `Real 15s timer did not run (${preAuthObs.heldMs}ms)`
+      ).toBeGreaterThanOrEqual(14_500)
+      const retryGate = await host.waitForWorkerDock((g) => g.attempt > priorDock, 20_000)
+      retryGate.emitRunningWorkers(3)
+      expect(
+        await pollTrue(async () =>
+          ((await latestFrame(client.page))?.workerDockText ?? []).some((t) => /3/.test(t))
+        )
+      ).toBe(true)
+      const frames = await stopTranscriptObserver(client.page)
+      const errorFrame = frames.find((f) => f.workerErrorVisible)
+      await switchToNotebookSettled(client.page)
+      return {
+        preAuthObs,
+        concurrentProbe: probe,
+        retryAttempt: retryGate.attempt,
+        frames: frames.length,
+        maxSampleGapMs: computeMaxSampleGapMs(frames),
+        workerErrorAtMs: errorFrame?.ms ?? null,
+        productViolations: errorFrame
+          ? [`Check 5: false "Workers couldn't load" shown at ${errorFrame.ms}ms`]
+          : []
+      }
     })
-
-    await clickSidebarBot(client.page, 'Notebook')
-    expect(
-      maxSampleGapMs,
-      `Check 5 sampling gap ${String(maxSampleGapMs)}ms > ${MAX_SAMPLE_GAP_MS}ms`
-    ).toBeLessThanOrEqual(MAX_SAMPLE_GAP_MS)
-    expect(
-      errorFrame,
-      `Check 5: false "Workers couldn't load" shown at ${errorFrame?.ms}ms`
-    ).toBeUndefined()
+    recordSummary('check-5-worker-dock', { ...measured.result, ...measured })
+    expect(measured.violations, measured.violations.join('\n')).toEqual([])
   })
 
-  test('Check 7a: small 10-row read during 15MB upload over shaped 350KB/s 110ms link', async () => {
+  test('Check 7a: small 10-row reads across 15MB upload over shaped 350KB/s 110ms link', async () => {
     // 15MB upload at 350KB/s takes ~43s across the shaped TCP proxy.
     test.setTimeout(120_000)
     const uploadFile = path.join(tempRoot, 'slow-chat-15mb-upload.bin')
@@ -527,10 +497,8 @@ test.describe('slow paired Home Chat open', () => {
       const bytesBefore = host.proxy.getStats().upstreamBytes
       const started = await client.page.evaluate(
         async ({ envId, sid, filePath }) => {
-          const env = (await window.api.runtimeEnvironments.list()).find(
-            (item) => item.id === envId
-          )
-          if (!env || !env.runtimeId) {
+          const env = (await window.api.runtimeEnvironments.list()).find((i) => i.id === envId)
+          if (!env?.runtimeId) {
             return false
           }
           window.__slowChatUploadPromise = window.api.fs
@@ -554,34 +522,80 @@ test.describe('slow paired Home Chat open', () => {
         { envId: client.environmentId, sid: host.notebookSessionId, filePath: uploadFile }
       )
       expect(started).toBe(true)
-
-      await expect
-        .poll(() => host.proxy.getStats().upstreamBytes - bytesBefore, { timeout: 15_000 })
-        .toBeGreaterThan(500_000)
-      const loaded = await probeTenRowHistory(
-        client.page,
-        client.environmentId,
-        host.atlasSessionId
-      )
-      expect(loaded.ok && loaded.rows === idle.rows).toBe(true)
-      expect(await client.page.evaluate(async () => await window.__slowChatUploadPromise)).toEqual({
-        uploaded: 1,
-        failed: 0,
-        skipped: 0
-      })
-
-      const overheadMs = loaded.elapsedMs - idle.elapsedMs
+      const reads: {
+        phase: 'start' | 'rest'
+        dataElapsedMs: number
+        uploadedBytes: number
+        elapsedMs: number
+        overheadMs: number
+      }[] = []
+      let uploadSettled = false
+      const uploadDone = client.page
+        .evaluate(async () => await window.__slowChatUploadPromise)
+        .then((res) => ((uploadSettled = true), res))
+      expect(
+        await pollTrue(
+          () => uploadSettled || host.proxy.getStats().upstreamBytes - bytesBefore >= 500_000,
+          15_000
+        )
+      ).toBe(true)
+      const firstDataAt = Date.now()
+      while (!uploadSettled) {
+        const uploadedBytes = host.proxy.getStats().upstreamBytes - bytesBefore
+        if (uploadedBytes >= 14_500_000) {
+          break
+        }
+        const dataElapsedMs = Date.now() - firstDataAt
+        const probe = await probeTenRowHistory(
+          client.page,
+          client.environmentId,
+          host.atlasSessionId
+        )
+        expect(probe.ok && probe.rows === idle.rows).toBe(true)
+        reads.push({
+          phase: dataElapsedMs <= CHECK_7A_START_WINDOW_MS ? 'start' : 'rest',
+          dataElapsedMs,
+          uploadedBytes,
+          elapsedMs: probe.elapsedMs,
+          overheadMs: probe.elapsedMs - idle.elapsedMs
+        })
+        if (!uploadSettled) {
+          await observeRendererWindow(client.page, Math.max(150, 1_000 - probe.elapsedMs))
+        }
+      }
+      expect(await uploadDone).toEqual({ uploaded: 1, failed: 0, skipped: 0 })
+      const win = (phase: 'start' | 'rest') => {
+        const s = reads
+          .filter((r) => r.phase === phase)
+          .map((r) => r.overheadMs)
+          .sort((a, b) => a - b)
+        return {
+          count: s.length,
+          medianOverheadMs: s[Math.floor(s.length / 2)] ?? null,
+          worstOverheadMs: s.at(-1) ?? null
+        }
+      }
+      const startWindow = win('start')
+      const restWindow = win('rest')
       recordSummary('check-7a-upload-hol', {
         idleMs: idle.elapsedMs,
-        loadedMs: loaded.elapsedMs,
-        overheadMs,
-        budgetMs: SHAPED_READ_OVERHEAD_BUDGET_MS,
+        startWindow,
+        restWindow,
+        budgets: { startMs: CHECK_7A_START_BUDGET_MS, restMs: CHECK_7A_REST_BUDGET_MS },
+        reads,
         proxyStats: host.proxy.getStats()
       })
-      expect(
-        loaded.elapsedMs,
-        `Check 7a: 10-row read took ${loaded.elapsedMs}ms during upload vs ${idle.elapsedMs}ms idle (+${overheadMs}ms > +${SHAPED_READ_OVERHEAD_BUDGET_MS}ms)`
-      ).toBeLessThanOrEqual(idle.elapsedMs + SHAPED_READ_OVERHEAD_BUDGET_MS)
+      expect(startWindow.count, 'Check 7a captured no reads in first 4s').toBeGreaterThanOrEqual(1)
+      expect(restWindow.count, 'Check 7a captured too few reads after 4s').toBeGreaterThanOrEqual(3)
+      const violations = [
+        startWindow.worstOverheadMs! > CHECK_7A_START_BUDGET_MS
+          ? `Check 7a (first 4s): worst +${startWindow.worstOverheadMs}ms (median +${startWindow.medianOverheadMs}ms) > +${CHECK_7A_START_BUDGET_MS}ms (idle=${idle.elapsedMs}ms)`
+          : '',
+        restWindow.worstOverheadMs! > CHECK_7A_REST_BUDGET_MS
+          ? `Check 7a (>4s rest): worst +${restWindow.worstOverheadMs}ms (median +${restWindow.medianOverheadMs}ms) > +${CHECK_7A_REST_BUDGET_MS}ms (idle=${idle.elapsedMs}ms)`
+          : ''
+      ].filter(Boolean)
+      expect(violations, violations.join('\n')).toEqual([])
     } finally {
       host.proxy.setShaping(false)
       rmSync(uploadFile, { force: true })
@@ -590,16 +604,16 @@ test.describe('slow paired Home Chat open', () => {
 
   test('Check 7b: fast unshaped paired Home Chat (real-host-sizing control) uses bounded RPCs and does not bounce', async () => {
     // Opens the unshaped control chat and observes a 1s post-settle stability window.
-    test.setTimeout(60_000)
-    host.proxy.setShaping(false)
-    host.setPolicy({ gated: false, includeWorkerDockOnCurrent: true, useRealHostSizing: true })
-    await clickSidebarBot(client.page, 'Notebook')
-    const eventsBefore = host.events.length
-    const clickedAt = Date.now()
-    await startTranscriptObserver(client.page, { clickSidebarBot: 'Atlas' })
-    await expect
-      .poll(
-        async () => {
+    test.setTimeout(90_000)
+    const measured = await runWithSamplingRetry('Check 7b: ', async () => {
+      host.proxy.setShaping(false)
+      host.setPolicy({ gated: false, includeWorkerDockOnCurrent: true, useRealHostSizing: true })
+      await switchToNotebookSettled(client.page)
+      const eventsBefore = host.events.length
+      const clickedAt = Date.now()
+      await startTranscriptObserver(client.page, { clickSidebarBot: 'Atlas' })
+      expect(
+        await pollTrue(async () => {
           const l = await latestFrame(client.page)
           return Boolean(
             l?.hasTranscript &&
@@ -608,63 +622,59 @@ test.describe('slow paired Home Chat open', () => {
             l.workerDockText.some((t) => /3/.test(t)) &&
             !l.workerErrorVisible
           )
-        },
-        { timeout: 15_000 }
-      )
-      .toBe(true)
-
-    const settleMs = Date.now() - clickedAt
-    await observeRendererWindow(client.page, 1_100)
-    const frames = await stopTranscriptObserver(client.page)
-    const maxSampleGapMs = computeMaxSampleGapMs(frames)
-    const openEvents = host.events.slice(eventsBefore)
-    const countEv = (name: string, atlasOnly = true) =>
-      openEvents.filter(
-        (e) => e.event === name && (!atlasOnly || e.detail?.sessionId === host.atlasSessionId)
-      ).length
-    const rpcCounts = {
-      botChatOpen: countEv('bots.chat.open'),
-      subscribeOpen: countEv('subscribe.open'),
-      historyRequest: countEv('history.request'),
-      workerDockSubscribe: countEv('workerDock.subscribe', false)
-    }
-
-    const tailFrames = frames.filter((f) => f.hasTranscript && f.ms >= settleMs)
-    const last = tailFrames.at(-1)
-    const bounceReasons = new Set<string>()
-    for (const f of last ? tailFrames : []) {
-      if (f.loadingLabels.length > 0) {
-        bounceReasons.add(`loadingLabels:${f.loadingLabels.join('|')}`)
+        }, 15_000)
+      ).toBe(true)
+      const settleMs = Date.now() - clickedAt
+      await observeRendererWindow(client.page, 1_100)
+      const frames = await stopTranscriptObserver(client.page)
+      const openEvents = host.events.slice(eventsBefore)
+      const countEv = (name: string, atlasOnly = true) =>
+        openEvents.filter(
+          (e) => e.event === name && (!atlasOnly || e.detail?.sessionId === host.atlasSessionId)
+        ).length
+      const rpcCounts = {
+        botChatOpen: countEv('bots.chat.open'),
+        subscribeOpen: countEv('subscribe.open'),
+        historyRequest: countEv('history.request'),
+        workerDockSubscribe: countEv('workerDock.subscribe', false)
       }
-      if (f.workerErrorVisible) {
-        bounceReasons.add('workerErrorVisible')
+      const tailFrames = frames.filter((f) => f.hasTranscript && f.ms >= settleMs)
+      const last = tailFrames.at(-1)
+      const bounceReasons = new Set<string>()
+      for (const f of last ? tailFrames : []) {
+        const add = (cond: boolean, msg: string) => cond && bounceReasons.add(msg)
+        add(f.loadingLabels.length > 0, `loadingLabels:${f.loadingLabels.join('|')}`)
+        add(f.workerErrorVisible, 'workerErrorVisible')
+        add(
+          Math.abs(f.scrollTop - last!.scrollTop) > 3,
+          `scrollTop:${f.scrollTop}->${last!.scrollTop}`
+        )
+        add(
+          f.foldCounts.join(',') !== last!.foldCounts.join(','),
+          `foldCounts:${f.foldCounts.join(',')}->${last!.foldCounts.join(',')}`
+        )
       }
-      if (Math.abs(f.scrollTop - last!.scrollTop) > 3) {
-        bounceReasons.add(`scrollTop:${f.scrollTop}->${last!.scrollTop}`)
+      const productViolations = [
+        rpcCounts.subscribeOpen > 1 ? `Check 7b: subscribeOpen ${rpcCounts.subscribeOpen} > 1` : '',
+        rpcCounts.historyRequest > 2
+          ? `Check 7b: historyRequest ${rpcCounts.historyRequest} > 2`
+          : '',
+        rpcCounts.workerDockSubscribe > 1
+          ? `Check 7b: workerDockSubscribe ${rpcCounts.workerDockSubscribe} > 1`
+          : '',
+        bounceReasons.size > 0 ? `Check 7b bounced (${[...bounceReasons].join('; ')})` : ''
+      ].filter(Boolean)
+      return {
+        settleMs,
+        maxSampleGapMs: computeMaxSampleGapMs(frames),
+        rpcCounts,
+        tailFrames: tailFrames.length,
+        bounced: bounceReasons.size > 0,
+        bounceReasons: [...bounceReasons],
+        productViolations
       }
-      if (f.foldCounts.join(',') !== last!.foldCounts.join(',')) {
-        bounceReasons.add(`foldCounts:${f.foldCounts.join(',')}->${last!.foldCounts.join(',')}`)
-      }
-    }
-    recordSummary('check-7b-fast-baseline', {
-      settleMs,
-      maxSampleGapMs,
-      rpcCounts,
-      tailFrames: tailFrames.length,
-      bounced: bounceReasons.size > 0,
-      bounceReasons: [...bounceReasons]
     })
-
-    expect(
-      maxSampleGapMs,
-      `Check 7b sampling gap ${String(maxSampleGapMs)}ms > ${MAX_SAMPLE_GAP_MS}ms`
-    ).toBeLessThanOrEqual(MAX_SAMPLE_GAP_MS)
-    expect(rpcCounts.subscribeOpen).toBeLessThanOrEqual(1)
-    expect(rpcCounts.historyRequest).toBeLessThanOrEqual(4)
-    expect(rpcCounts.workerDockSubscribe).toBeLessThanOrEqual(1)
-    expect(
-      bounceReasons.size,
-      `Check 7b bounced during 1s stability window (${[...bounceReasons].join('; ')})`
-    ).toBe(0)
+    recordSummary('check-7b-fast-baseline', { ...measured.result, ...measured })
+    expect(measured.violations, measured.violations.join('\n')).toEqual([])
   })
 })

@@ -1,6 +1,10 @@
-// Self-test proving slow-chat-observer's 4 mandatory small-fake cases (3 fail, 1 passes).
+// Self-test proving slow-chat-observer's 4 mandatory small-fake cases and 50ms retry semantics.
 import { describe, expect, it } from 'vitest'
-import { evaluateSlowChatOpen, type TranscriptFrame } from './slow-chat-evaluator'
+import {
+  evaluateSlowChatOpen,
+  runWithSamplingRetry,
+  type TranscriptFrame
+} from './slow-chat-evaluator'
 
 const mk = (ms: number, over: Partial<TranscriptFrame> = {}): TranscriptFrame => ({
   ms,
@@ -119,5 +123,26 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
       sixFailuresDumpedMidOpen: false,
       violations: []
     })
+  })
+
+  it('Sampling retry: single >50ms gap retries once and passes when retry is <=50ms', async () => {
+    const gaps = [68, 34]
+    expect(
+      await runWithSamplingRetry('[retry-pass] ', async (a) => ({
+        maxSampleGapMs: gaps[a - 1]!,
+        productViolations: []
+      }))
+    ).toMatchObject({ attempts: 2, retried: true, couldNotMeasure: false, violations: [] })
+  })
+
+  it('Sampling retry: double >50ms gap fails with "could not measure" without masking product failures', async () => {
+    const gaps = [66, 58]
+    const out = await runWithSamplingRetry('[retry-fail] ', async (a) => ({
+      maxSampleGapMs: gaps[a - 1]!,
+      productViolations: ['[retry-fail] Check 1: blank gap 712px > 80px']
+    }))
+    expect(out).toMatchObject({ attempts: 2, couldNotMeasure: true })
+    expect(out.violations[0]).toContain('could not measure')
+    expect(out.violations).toContain('[retry-fail] Check 1: blank gap 712px > 80px')
   })
 })
