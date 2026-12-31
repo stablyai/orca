@@ -1,18 +1,11 @@
-import { sha256 } from '@noble/hashes/sha256'
-import { bytesToHex } from '@noble/hashes/utils'
 import { readNativeNotificationData } from '../payload-identity/native-notification-data'
 import * as Notifications from 'expo-notifications'
 import { readOrcaPushPayload, type OrcaPushPayload } from '../payload-identity/push-payload'
-import { rememberPushDismissals, wasPushDismissed } from './push-dismissal-watermarks'
-
-const REDACTED_PUSH_ID_PATTERN = /^redacted:[0-9a-f]{64}$/
-
-// Socket dismissals carry raw host ids, while redacted gateway pushes carry `redacted:<sha256(id)>`.
-function dismissNotificationIds(notificationId: string): readonly string[] {
-  return REDACTED_PUSH_ID_PATTERN.test(notificationId)
-    ? [notificationId]
-    : [notificationId, `redacted:${bytesToHex(sha256(notificationId))}`]
-}
+import {
+  redactedPushNotificationId,
+  rememberPushDismissals,
+  wasPushDismissed
+} from './push-dismissal-watermarks'
 
 async function dismissMatchingPresentedPushes(
   matches: (payload: OrcaPushPayload) => boolean | Promise<boolean>
@@ -55,7 +48,8 @@ export async function dismissPresentedPushNotification(
   hostFingerprint: string,
   fence?: { notificationEpoch?: string; notificationSeq?: number }
 ): Promise<void> {
-  const matchingIds = dismissNotificationIds(notificationId)
+  const redacted = redactedPushNotificationId(notificationId)
+  const matchingIds = redacted === notificationId ? [notificationId] : [notificationId, redacted]
   if (fence) {
     await rememberPushDismissals(
       matchingIds.map((id) => ({
@@ -72,12 +66,14 @@ export async function dismissPresentedPushNotification(
     }
     return (
       payload.notificationId !== undefined &&
-      matchingIds.includes(payload.notificationId) &&
       (fence?.notificationEpoch && fence.notificationSeq !== undefined
         ? payload.notificationEpoch === fence.notificationEpoch &&
           payload.notificationSeq !== undefined &&
           payload.notificationSeq <= fence.notificationSeq
-        : payload.notificationEpoch === undefined && payload.notificationSeq === undefined)
+        : payload.notificationEpoch === undefined && payload.notificationSeq === undefined) &&
+      (matchingIds.includes(payload.notificationId) ||
+        (notificationId === redacted &&
+          redactedPushNotificationId(payload.notificationId) === redacted))
     )
   })
 }

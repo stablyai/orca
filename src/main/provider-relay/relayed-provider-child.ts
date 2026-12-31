@@ -59,6 +59,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         claim: () => this.output.recordTaking.claim(),
         taken: () => this.output.recordTaking.taken(),
         uncounted: () => this.output.recordTaking.uncounted(),
+        stopped: () => this.output.recordTaking.stopped?.(),
         seq: () => this.output.recordTaking.seq?.() ?? null
       }
     }
@@ -225,6 +226,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.killed = true
     void this.close(signal === 'SIGKILL' ? 'brief' : undefined)
     return true
+  }
+
+  async captureBeforeDelete(): Promise<void> {
+    await this.options.channel.captureBeforeDelete(this.relayId)
   }
 
   async close(grace?: 'brief'): Promise<void> {

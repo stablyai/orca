@@ -15,20 +15,22 @@ import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-tar
 import {
   botWorkerLineRowKey,
   sidebarRevealTargetKey
-} from '../../../../../shared/sidebar-list/sidebar-reveal-target'
+} from '#shared/sidebar-list/sidebar-reveal-target'
 import {
   findBotsRevealElement,
   planBotsRevealTarget,
   wantedDepth,
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
+import { botsFolded } from './reveal-bot-sidebar-row'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './rows/bot-sidebar-virtual-scroll'
 import type { BotHomeWorkersEntry } from './ordering/use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
-export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
+const BOTS_REVEAL_MAX_WAIT_MS = 10_000
 
 type LiveRequest = {
   request: BotsRevealRequest
@@ -221,7 +223,7 @@ export function useBotsSidebarReveal(
       const folds = keyboardBot ? store.collapsedGroups : undefined
       const plan = planBotsRevealTarget(target, entriesRef.current, folds, detail?.keepFolds)
       for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
+        if (key === BOTS_GROUP_KEY ? botsFolded(store) : store.collapsedGroups.has(key)) {
           store.toggleCollapsedGroup(key)
         }
       }

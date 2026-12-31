@@ -1,6 +1,6 @@
 // Telegram is on by default, signed in or not. Set ORCA_TELEGRAM_CONNECTOR=0 (or false) locally,
 // or let Orca Cloud send bots.telegramConnector=false for a signed-in account to turn it off.
-import { ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG } from '../../shared/orca-profiles/orca-cloud-capabilities'
+import { ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
 import {
   isActiveCloudFlagOff,
   onTeamCapabilitiesInvalidated

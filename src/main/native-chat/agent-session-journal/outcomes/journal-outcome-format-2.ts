@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import { admitOutcomeFormat1, type AdmittedOutcome } from './journal-outcome-format-1'
 import {

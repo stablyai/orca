@@ -13,7 +13,7 @@ type QuartoMonaco = {
   >
 }
 
-export const QUARTO_LANGUAGE_ID = 'quarto'
+const QUARTO_LANGUAGE_ID = 'quarto'
 
 const markdownTokenizer = markdownLanguage.tokenizer
 
@@ -21,7 +21,7 @@ const markdownTokenizer = markdownLanguage.tokenizer
 const CLOSING_FENCE = '^\\s*$S2`*\\s*$'
 
 // Extend Markdown so bundled rules and embedded tokenizers stay authoritative.
-export const quartoMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const quartoMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   ...markdownLanguage,
   tokenPostfix: '.qmd',
   start: 'quartoStart',

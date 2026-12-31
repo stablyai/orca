@@ -169,6 +169,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   /** See `StructuredAgentSessionHostDeps.onMessageAdmitted`. */
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+  onSessionTabsChanged?: () => void
+  botWorkspaceCheck?: () => (location: AgentSessionRecord['location']) => boolean
   /** See `StructuredAgentSessionHostDeps.onSessionTabHidden`. */
   onSessionTabHidden?: StructuredAgentSessionHostDeps['onSessionTabHidden']
   /** See `StructuredAgentSessionHostDeps.onPermissionPicked`. */
@@ -188,6 +190,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** The account home a structured launch would pin right now, for catalog
    *  reads with no session record. Absent disables the catalog surface. */
   resolveAgentAccountHome?: RuntimeAgentAccountHomeResolver
+  openCodeProfileStatus?: StructuredAgentSessionHostDeps['openCodeProfileStatus']
   resolveSwitchAccountHome?: StructuredAgentSessionHostDeps['resolveSwitchAccountHome']
   canSwitchAntigravityAccount?: StructuredAgentSessionHostDeps['canSwitchAntigravityAccount']
   /** See `StructuredAgentSessionHostDeps.launchAccountHome`. */

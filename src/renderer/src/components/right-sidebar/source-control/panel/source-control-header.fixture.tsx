@@ -1,11 +1,8 @@
 import { useState } from 'react'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type {
-  GitBranchLineTotal,
-  GitStatusEntry
-} from '../../../../../../shared/git/status/git-status-types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
+import type { GitBranchLineTotal, GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BranchPicker } from '../branches/BranchPicker'
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
@@ -13,7 +10,11 @@ import { GitGraphOpenButton } from '../sync/git-graph-open-button'
 import { SourceControlChangeScopeBar } from './change-scope-bar'
 import { ALL_CHANGES_SCOPE, type SourceControlChangeScope } from './change-scope'
 import { SourceControlHeaderOverflowMenu } from './header-overflow-menu'
-import { SourceControlHeaderToolbar } from './header-toolbar'
+import { CompareUnavailable } from '../sync/compare-summary'
+import {
+  shouldShowSourceControlCompareUnavailableCard,
+  SourceControlHeaderToolbar
+} from './header-toolbar'
 import { OperationRow } from './operation-row'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import type { SourceControlPanelReadyProps } from './panel-props'
@@ -32,7 +33,7 @@ type Scenario = {
   behind?: number
   ahead?: number
   lines?: { added: number; removed: number } | null
-  compare?: 'ready' | 'loading' | 'error'
+  compare?: 'ready' | 'loading' | 'error' | 'no-merge-base' | 'invalid-base' | 'unborn-head'
   review?: 'create' | 'creating' | 'disabled' | 'unlinked' | HostedReviewFixtureKey | null
   filterExpanded?: boolean
   filterQuery?: string
@@ -88,6 +89,13 @@ function summaryFor(scenario: Scenario): GitBranchCompareSummary {
   if (scenario.compare === 'error') {
     return { ...base, status: 'error', errorMessage: 'Could not read origin/main' }
   }
+  if (
+    scenario.compare === 'no-merge-base' ||
+    scenario.compare === 'invalid-base' ||
+    scenario.compare === 'unborn-head'
+  ) {
+    return { ...base, baseRef: 'refs/remotes/origin/main', status: scenario.compare }
+  }
   return { ...base, status: 'ready' }
 }
 
@@ -107,6 +115,14 @@ function Panel(scenario: Scenario) {
       )
     : null
   const summary = hasGit ? summaryFor(scenario) : null
+  const compareFailureShownBelow =
+    changeScope.kind === 'all' &&
+    shouldShowSourceControlCompareUnavailableCard(
+      summary,
+      files.length > 0,
+      false,
+      Boolean(filterQuery.trim())
+    )
   const lines = scenario.lines === undefined ? { added: 1530, removed: 145 } : scenario.lines
   const branchLineTotal: GitBranchLineTotal | null =
     hasGit && lines ? { ...lines, mergeBase: 'm1' } : null
@@ -204,6 +220,7 @@ function Panel(scenario: Scenario) {
             />
           ) : null
         }
+        compareFailureShownBelow={compareFailureShownBelow}
         graphControl={
           isFolderCard ? (
             <GitGraphOpenButton
@@ -237,6 +254,9 @@ function Panel(scenario: Scenario) {
             />
           </div>
           <FixtureFileRows files={files} viewMode={viewMode} />
+          {summary && compareFailureShownBelow ? (
+            <CompareUnavailable summary={summary} onChangeBaseRef={() => {}} onRetry={() => {}} />
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -318,6 +338,35 @@ export const compareLoading = defineFixture({
 export const compareFailed = defineFixture({
   width: panelWidth(264),
   render: () => <Panel compare="error" />
+})
+export const compareUnrelated = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel clean lines={null} review="open" compare="no-merge-base" />
+})
+export const compareUnrelatedWithChanges = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel lines={null} review="open" compare="no-merge-base" />
+})
+export const compareInvalidBase = defineFixture({
+  width: panelWidth(220),
+  render: () => <Panel clean lines={null} review="open" compare="invalid-base" />
+})
+export const compareUnbornHead = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel clean lines={null} review={null} compare="unborn-head" />
+})
+export const compareErrorClean = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel clean lines={null} review="open" compare="error" />
+})
+export const compareInvalidBaseScopeMenu = defineFixture({
+  width: panelWidth(264),
+  render: () => <Panel clean lines={null} review="open" compare="invalid-base" />,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLElement>('[data-testid="source-control-change-scope-trigger"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
 })
 export const nothingToShow = defineFixture({
   width: panelWidth(264),

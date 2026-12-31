@@ -4,6 +4,7 @@ import type net from 'node:net'
 import { release } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import { connectMacOSProviderSocket } from './macos-native-provider-socket'
 import {
   reapMacOSProviderProcess,
@@ -150,7 +151,10 @@ function spawnProvider(
   if (process.env[COMPUTER_SIDECAR_DEV_BUILD_ENV] === '1') {
     args.push('--self-responsible')
   }
-  const provider = spawn(helperExecutablePath, args, { detached: true, stdio: 'ignore' })
+  // Sidecar runtime flags can make an Electron app launched by the helper start as plain Node.
+  const env = { ...process.env }
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
+  const provider = spawn(helperExecutablePath, args, { detached: true, stdio: 'ignore', env })
   provider.unref()
   return provider
 }

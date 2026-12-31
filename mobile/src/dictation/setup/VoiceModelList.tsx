@@ -9,7 +9,6 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import {
-  cloudModelNeedsKey,
   dictationModelLabel,
   dictationModelRowAction,
   isModelInFlight,
@@ -22,6 +21,8 @@ type Props = {
   // Disabled mirrors desktop: the model list greys out when dictation is off.
   disabled: boolean
   busyAction: { modelId: string; type: 'download' | 'select' | 'delete' } | null
+  /** Why the last action on a model failed, said on its row. */
+  failure?: { modelId: string; message: string } | null
   onUseModel: (model: MobileSpeechModel) => void
   onDownload: (model: MobileSpeechModel) => void
   onDelete: (model: MobileSpeechModel) => void
@@ -55,7 +56,7 @@ function modelMeta(model: MobileSpeechModel, t: Translate, intlLocale: string): 
   return formatSize(model.sizeBytes, t, intlLocale)
 }
 
-/** "Recommended · 142 MB", or what the row can't do yet ("Needs an OpenAI key"). */
+/** "Recommended · 142 MB", or what the row still needs ("Needs an OpenAI key…"). */
 function modelSubtitle(
   model: MobileSpeechModel,
   needsKey: boolean,
@@ -64,7 +65,12 @@ function modelSubtitle(
 ): string {
   const parts = [
     model.recommended ? t('components.voiceModelList.recommended', 'Recommended') : '',
-    needsKey ? cloudModelNeedsKey(t) : modelMeta(model, t, intlLocale)
+    needsKey
+      ? t(
+          'components.voiceModelList.needsKey',
+          'Needs an OpenAI key. Add it in Orca on your computer.'
+        )
+      : modelMeta(model, t, intlLocale)
   ]
   return parts.filter(Boolean).join(' · ')
 }
@@ -75,6 +81,7 @@ export function VoiceModelList({
   setup,
   disabled,
   busyAction,
+  failure,
   onUseModel,
   onDownload,
   onDelete
@@ -96,12 +103,22 @@ export function VoiceModelList({
           const rowBusy = busyAction?.modelId === model.id
           const ready = action === 'in-use' || action === 'use'
           const label = dictationModelLabel(model, t)
+          const failed = rowBusy
+            ? undefined
+            : failure?.modelId === model.id
+              ? failure.message
+              : model.status === 'error'
+                ? t('settings.voiceSettingsScreen.downloadFailed', 'Download failed')
+                : undefined
           const row = (guardPress: (onPress: () => void) => () => void) => (
             <ListRow
               title={label}
               subtitle={
-                modelSubtitle(model, action === 'needs-api-key', t, intlLocale) || undefined
+                failed ??
+                (modelSubtitle(model, action === 'needs-api-key', t, intlLocale) || undefined)
               }
+              subtitleColor={failed === undefined ? undefined : colors.statusRed}
+              subtitleLines={3}
               selected={ready ? action === 'in-use' : undefined}
               busy={anyBusy}
               accessory={
@@ -112,7 +129,7 @@ export function VoiceModelList({
                 ) : undefined
               }
               accessibilityLabel={
-                action === 'download'
+                action === 'download' && failed === undefined
                   ? t('components.voiceModelList.downloadModel', 'Download {{label}}', { label })
                   : undefined
               }

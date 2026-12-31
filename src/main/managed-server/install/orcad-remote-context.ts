@@ -1,5 +1,5 @@
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRuntimeTarget } from '../lifecycle/orcad-runtime-target'
@@ -25,7 +25,7 @@ import {
 } from '../host-state/orcad-machine-claim-command'
 import { execOrcadRemote, type OrcadRemoteExecTarget } from './orcad-remote-runtime-control'
 import { readRemoteHomeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -37,7 +37,8 @@ import { detectRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platf
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import {
   clearSshHostPlatformWindowsShellEvidence,
-  rememberSshHostPlatform
+  rememberSshHostPlatform,
+  sshHostPlatformProbeTicket
 } from '../../ssh/remote-host/ssh-host-platform-memo'
 
 const earlyHosts = new WeakMap<object, RemoteHostPlatform>()
@@ -91,10 +92,13 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
     ) => Promise<OrcadActivationRecord>
   } = {}
 ): Promise<OrcadRemoteContext<Target>> {
+  const platformTicket = sshHostPlatformProbeTicket(target.id)
   if (!detectedHost && !isWslOrcadHostTarget(target)) {
     clearSshHostPlatformWindowsShellEvidence(target.id)
   }
-  const host = detectedHost ?? (await detectRemoteHostPlatform(connection, { signal }))
+  const neverWindows = isWslOrcadHostTarget(target)
+  const host =
+    detectedHost ?? (await detectRemoteHostPlatform(connection, { signal, neverWindows }))
   if (!host) {
     throw new OrcadHostUnsupportedError(
       isWslOrcadHostTarget(target)
@@ -129,12 +133,12 @@ export async function resolveOrcadRemoteContext<Target extends OrcadHostTarget =
               return output
             }
             // The fallbacks run exactly as the default exec would.
-            return execCommand(connection, command, { signal })
+            return execCommand(connection, command, { signal, readOnly: true })
           }
         })
   }).catch(tagFailure)
   if (!isWslOrcadHostTarget(target)) {
-    rememberSshHostPlatform(target.id, host, serverTarget)
+    rememberSshHostPlatform(target.id, host, serverTarget, platformTicket)
   }
   if (isWindowsRemoteHost(host)) {
     // Prepare pinned Node before even reading activation state on Windows.

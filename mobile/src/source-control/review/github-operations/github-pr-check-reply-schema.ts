@@ -1,11 +1,11 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import type {
   PRCheckAnnotation,
   PRCheckJob,
   PRCheckRunDetails,
   PRCheckStep
-} from '../../../../../src/shared/github/checks/check-types'
+} from '#shared/github/checks/check-types'
 import { prCount, prText } from './github-pr-entity-reply-schema'
 
 // Require check name; default optional details because hosts may omit fields the panel renders unguarded.

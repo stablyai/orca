@@ -1,3 +1,4 @@
+import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { resizeNativePty } from '../../pty/resize-native-pty'
 import { existsSync } from 'node:fs'
@@ -143,6 +144,7 @@ export async function listLocalPtyProcesses(ptyIds?: readonly string[]): Promise
     cwd: ptyInitialCwd.get(id) ?? '',
     title: proc.process || getPtyShellName(id) || 'shell',
     ...(ptyWorktreeId.get(id) ? { worktreeId: ptyWorktreeId.get(id) } : {}),
+    ...openCodeTerminalProfile(proc),
     ...(ptyTerminalHandle.get(id) ? { terminalHandle: ptyTerminalHandle.get(id) } : {}),
     ...(ptyWslDistroById.has(id) ? { wslDistro: ptyWslDistroById.get(id) ?? null } : {}),
     ...(ptyWslGuestRootById.has(id) ? { wslGuestRoot: ptyWslGuestRootById.get(id) } : {})

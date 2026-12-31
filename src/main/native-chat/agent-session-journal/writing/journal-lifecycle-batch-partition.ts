@@ -1,4 +1,4 @@
-import { journalRowSchemaVersion } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { journalRowSchemaVersion } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   journalLifecycleMutationRow,
   journalLifecycleMutationItemId
@@ -14,7 +14,7 @@ import {
   MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS
 } from '../durable-rows/journal-row-schema'
 
-export type JournalLifecycleMutationChunk<T = JournalLifecycleMutationInput> = {
+type JournalLifecycleMutationChunk<T = JournalLifecycleMutationInput> = {
   settlementId: string
   mutations: T[]
 }

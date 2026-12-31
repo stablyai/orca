@@ -1,4 +1,4 @@
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   claudeMessageIdentity,
   claudeRecord,
@@ -7,6 +7,8 @@ import {
   type ClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
+
+export type ClaudeReusedMessageIds = { has: (messageId: string) => boolean }
 
 /**
  * Marks each message id the rows show on more than one message. The Messages API issues an id
@@ -39,7 +41,7 @@ export function createClaudeReusedMessageIdObserver() {
 export function claudeTranscriptAssistantIdentities(
   envelope: ClaudeMessageEnvelope,
   row: Record<string, unknown>,
-  reusedIds?: { has: (messageId: string) => boolean }
+  reusedIds?: ClaudeReusedMessageIds
 ): { source: AgentJournalItemIdentity | null; frame: AgentJournalItemIdentity } {
   const source =
     envelope.messageId &&

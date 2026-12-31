@@ -2,13 +2,15 @@
 // #78581: a WSL host's server crashed while its distro kept running, and nothing on the host was open
 // on this computer, so no request ever brought it back. Real service and phone gate; fake WSL side.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import type * as ConnectionRecord from './wsl-host-connection-record'
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
 import { WslHostService } from './wsl-host-service'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   markRuntimeEnvironmentManuallyDisconnected
@@ -170,6 +172,22 @@ it('waits for a connect already running and answers from it, never starting anot
   wsl.connecting = false
   await vi.advanceTimersByTimeAsync(200)
   await refused
+  expect(connect).toHaveBeenCalledOnce()
+})
+
+it('refuses a terminal that asks before its window reports open work so that it asks again', async () => {
+  const { connect, created, environmentId } = await crashedHost()
+  const early: unknown = await created.ensureForRuntimeCall(environmentId).catch((e: unknown) => e)
+  if (!(early instanceof RemoteRuntimeClientError)) {
+    throw new Error('expected a coded refusal')
+  }
+  expect(isRecoverableRemoteRuntimeConnectionError(early)).toBe(true)
+  // A stream's refusal crosses IPC as text only.
+  expect(isRecoverableRemoteRuntimeConnectionError({ message: early.message })).toBe(true)
+  expect(connect).not.toHaveBeenCalled()
+
+  created.setVisibleWork([environmentId])
+  await created.ensureForRuntimeCall(environmentId)
   expect(connect).toHaveBeenCalledOnce()
 })
 

@@ -19,23 +19,35 @@ import {
   advanceRuntimeEnvironmentTransportGeneration,
   onRuntimeEnvironmentTransportGenerationRetired
 } from './connections/runtime-environment-transport-generation'
+import { setSharedControlSshTunnelPreparation } from './connections/runtime-environment-shared-control-policy'
 import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
+import { answersTeammateViewHere } from './teammate-view/teammate-view-channel'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
 import { keptSharedHostEnvironmentIds } from '#shared/remote-runtime/pairing/shared-host-keys'
-import {
-  clientHostRouteIdentities,
-  hasLoadedPairedRuntimeBrowserClientHosts
-} from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { clientHostRouteIdentities } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   createRemovedRuntimeEnvironmentReconciler,
   type RemovedRuntimeEnvironmentReconciler
 } from './catalog/runtime-environment-removed-transports'
-import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  listRuntimeEnvironmentTransportIds,
+  retireRemoteRuntimeTransports
+} from './connections/runtime-environment-transport-retirement'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
-import { retireMobileDesktopRelayEnvironment } from './mobile-relay/runtime-environment-mobile-relay-hosts'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge/desktop-browser-bridge-reconcile'
+
+type DesktopRetirement = {
+  retireMobileDesktopRelayEnvironment(id: string): void
+  retireBrowserClientHost?(id: string): Promise<void>
+}
+let desktop: DesktopRetirement | undefined
+export function setSavedServerDesktopRetirement(value: DesktopRetirement): void {
+  desktop = value
+}
 
 /** Streams windows hold open, by subscription id. */
 export const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
@@ -97,7 +109,8 @@ onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
 
 /** Servers anything on this desktop holds open: sockets, status owners, streams, browser routes.
  *  Setups still pending are not listed: their key is the renderer's selector until they resolve,
- *  and each re-checks its server's pairing before it registers. */
+ *  and each re-checks its server's pairing before it registers. A teammate view this computer
+ *  answers itself reaches no server. */
 function listHeldEnvironmentIds(): Set<string> {
   const held = listRuntimeEnvironmentTransportIds()
   for (const subscription of remoteRuntimeSubscriptions.values()) {
@@ -105,6 +118,11 @@ function listHeldEnvironmentIds(): Set<string> {
   }
   for (const environmentId of clientHostRouteIdentities.keys()) {
     held.add(environmentId)
+  }
+  for (const environmentId of held) {
+    if (answersTeammateViewHere(environmentId)) {
+      held.delete(environmentId)
+    }
   }
   return held
 }
@@ -116,23 +134,10 @@ export async function invalidateRuntimeEnvironmentTransport(environmentId: strin
   advanceRuntimeEnvironmentTransportGeneration(environmentId)
   closeRemoteRuntimeRequestConnection(environmentId)
   closeSubscriptionsForEnvironment(environmentId)
-  retireMobileDesktopRelayEnvironment(environmentId)
+  desktop?.retireMobileDesktopRelayEnvironment(environmentId)
   resetDesktopBrowserBridgeEnvironment(environmentId)
   await reactivateRuntimeEnvironmentStatus(environmentId)
-  if (!hasLoadedPairedRuntimeBrowserClientHosts()) {
-    return
-  }
-  const { retirePairedRuntimeBrowserClientHostEnvironment } =
-    await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
-  return retirePairedRuntimeBrowserClientHostEnvironment(
-    environmentId,
-    new Error('Runtime environment transport was invalidated')
-  ).then(
-    () => undefined,
-    (error) => {
-      console.warn('[runtime-environments] browser client host retirement failed:', error)
-    }
-  )
+  return desktop?.retireBrowserClientHost?.(environmentId)
 }
 
 /** CLI update/rollback re-pairing needs a new status owner to publish the saved revision to renderers. */
@@ -163,6 +168,16 @@ export function savedRuntimeEnvironmentsStarted(): boolean {
 /** A share ended or was removed: its host's saved session goes now, not at a later restart. */
 export function retireStateOfEndedSharedHosts(): Promise<void> {
   return retireRemovedHosts?.() ?? Promise.resolve()
+}
+
+export function closeSharedHosts(shared: ReadonlySet<string>): void {
+  // A teammate view holds its own socket, separate from the shared agent's.
+  for (const id of listHeldEnvironmentIds()) {
+    if (shared.has(id) || (isTeammateViewOwner(id) && !pairedTeammateViewHost(id))) {
+      retireRemoteRuntimeTransports(id)
+      closeSubscriptionsForEnvironment(id)
+    }
+  }
 }
 
 /** Saved servers' status and removal, owned by main whether or not a window opens (headless serve). */
@@ -211,6 +226,11 @@ export async function startSavedRuntimeEnvironments(
     },
     connectRequested: (environmentId) =>
       forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)
+  })
+  setSharedControlSshTunnelPreparation(async (environmentId) => {
+    const { reopenSshTunnelBeforeControlDial } =
+      await import('./managed-orcad/runtime-environment-control-tunnel')
+    await reopenSshTunnelBeforeControlDial(getUserDataPath(), environmentId)
   })
   const launchReady = (async () => {
     await hostInitialization

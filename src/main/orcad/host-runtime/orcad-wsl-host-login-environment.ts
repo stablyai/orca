@@ -1,5 +1,6 @@
 // WSL exec skips shell setup; hydrate login-shell credentials/proxies before git and daemon startup.
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { SHELL_NETWORK_ENVIRONMENT_KEYS } from '../../shell-environment/sign-in-network-environment'
 import { PROBE_MARKER_ENV_VAR } from '../../shell-environment/hydrate-shell-path'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 
@@ -12,17 +13,7 @@ const WSL_HOST_LOGIN_ENV_NAMES: readonly string[] = [
   'GIT_SSH_VARIANT',
   'GIT_CONFIG_GLOBAL',
   'GNUPGHOME',
-  'HTTPS_PROXY',
-  'https_proxy',
-  'HTTP_PROXY',
-  'http_proxy',
-  'ALL_PROXY',
-  'all_proxy',
-  'NO_PROXY',
-  'no_proxy',
-  'SSL_CERT_FILE',
-  'SSL_CERT_DIR',
-  'NODE_EXTRA_CA_CERTS',
+  ...SHELL_NETWORK_ENVIRONMENT_KEYS,
   'GIT_SSL_CAINFO',
   'CURL_CA_BUNDLE',
   'REQUESTS_CA_BUNDLE',

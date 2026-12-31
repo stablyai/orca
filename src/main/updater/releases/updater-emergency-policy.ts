@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { getVersionChannel } from '../../../shared/updater/release-channel'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPerfPrereleaseAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getVersionChannel } from '#shared/updater/release-channel'
 import {
   readCachedReleaseAssetPolicyAsync,
   ReleaseAssetPolicyLiveUpdater,

@@ -1,12 +1,12 @@
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getSelectedClaudeAccountIdInState } from '../../../claude-accounts/selection/runtime-selection'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove,
   ClaudeRateLimitAccountsState
-} from '../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -56,7 +56,7 @@ export class ClaudeAccountSwitchNotices {
     const accounts = this.host.getAccountsWithFolders()
     // The window hears its own switches directly: after one, this notice would restart terminals on the selected account.
     if (getSelectedClaudeAccountIdInState(accounts, change.target) === change.after.accountId) {
-      this.host.getNotifier()?.accountSelectedElsewhere?.('claude', {
+      this.host.getNotifier()?.accountSelectedElsewhere('claude', {
         ...change,
         unsentPtyIds,
         promptsReadAt

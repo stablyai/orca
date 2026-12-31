@@ -1,10 +1,10 @@
-import type { EmulatorAddedFile } from '../../shared/emulator/emulator-added-file'
+import type { EmulatorAddedFile } from '#shared/emulator/emulator-added-file'
 import { installSimulatorApp } from './simulator-app-control'
 import { runSimctl } from './simctl-command'
 import { randomUUID } from 'node:crypto'
 import { copyFile, link, mkdir, readdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import { freeFileName, readDroppedFileType } from './emulator-dropped-file'
 import { EmulatorError } from './emulator-errors'
 

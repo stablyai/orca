@@ -4,15 +4,16 @@ import type {
   EnrichedDetectedPort,
   SshConnectionState,
   SshManagedServerStatus
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/ssh/ssh-types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { isOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import {
   enrichSshDetectedPorts,
   enrichSshForwardEntries,
   getWorktreeIdsForConnection
 } from '../../ports/ssh-advertised-url-enrichment'
 import { isRuntimeOwnedSshTarget } from '../targets/ssh-target-runtime-ownership'
+import { knownSshHostPlatform } from '../remote-host/ssh-host-platform-memo'
 import { getSshProviderAuthority } from '../connection/authority/ssh-provider-authority'
 import {
   clearSshHostServerStatus,
@@ -36,7 +37,7 @@ export function broadcastSshState(targetId: string, state: SshConnectionState): 
   const target = getSshTargetRegistryStore()?.getTarget(targetId)
   // Internal targets must not leak transport state into clients' persisted reconnect hints.
   if (isOwnedSshTargetId(targetId) || (target && isRuntimeOwnedSshTarget(target))) {
-    currentRuntime?.invalidateSshWorktreeScanCache?.(targetId)
+    currentRuntime?.parts.catalog.invalidateSshWorktreeScanCache(targetId)
     return
   }
   const enrichedState = withSshRemotePlatform(targetId, state)
@@ -46,6 +47,7 @@ export function broadcastSshState(targetId: string, state: SshConnectionState): 
 }
 
 function withSshRemotePlatform(targetId: string, state: SshConnectionState): SshConnectionState {
+  const remotePlatform = knownSshHostPlatform(targetId)?.os
   const authority = getSshProviderAuthority(targetId)
   const managedServer = state.managedServer ?? getSshHostServerStatus(targetId)
   const fence = getSshTargetRegistryStore()?.getTarget(targetId)?.orcadFence
@@ -54,6 +56,7 @@ function withSshRemotePlatform(targetId: string, state: SshConnectionState): Ssh
     targetId,
     providerEpoch: authority.providerEpoch,
     connectionGeneration: authority.connectionGeneration,
+    ...(remotePlatform ? { remotePlatform } : {}),
     ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {}),
     ...(fence && (fence.sourceChangedAt || isOrcadDeltaMoveRunning(targetId))
       ? { unmovedProjectsServerId: fence.environmentId }
@@ -64,7 +67,7 @@ function withSshRemotePlatform(targetId: string, state: SshConnectionState): Ssh
 /** Read when published: a reload of the window shows the edits too. */
 function withUnshownMovedEdits(status: SshManagedServerStatus): SshManagedServerStatus {
   return status.kind === 'managed' &&
-    currentRuntime?.remoteServerLayouts?.partitions.overlay.moved.isUnreadBy(
+    currentRuntime?.parts.layout.remoteServerLayouts.partitions.overlay.moved.isUnreadBy(
       status.environmentId,
       MAIN_WINDOW_KEY
     )

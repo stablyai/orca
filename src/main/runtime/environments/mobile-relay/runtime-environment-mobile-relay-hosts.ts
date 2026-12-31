@@ -40,6 +40,11 @@ import { watchRuntimeEnvironmentChanges } from './watch-runtime-environment-chan
 import { getRuntimeEnvironmentRegistryRoot } from '../catalog/runtime-environment-registry-root'
 import { recipeVmServerState } from '../managed-orcad/runtime-environment-recipe-vm-wake'
 import { PHONE_CALL_PREPARATION, relayedCallPreparation } from './relayed-call-preparation'
+import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
+import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
+
+let rewriteStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
+let rewriteUpdaterStatusResultFn: ((result: Record<string, unknown>) => boolean) | null = null
 
 const retirementListeners = new Set<(environmentId: string) => void>()
 
@@ -60,9 +65,12 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
   return reach === 'unavailable' ? { unavailableOnDesktop: true } : {}
 }
 
-/** Relay requests use exact saved environment IDs. Electron-free, so a headless server relays its
- *  paired servers too; the desktop adds its updater and browser policies on top. */
-export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHosts {
+/** Relay requests use exact saved environment IDs. Optional args let desktop callers layer updater
+ *  policy and browser placement while headless servers (orcad) call it with no arguments. */
+export function createRuntimeEnvironmentMobileRelayHosts(
+  getSettingsReader?: () => RemoteServerPolicySettingsReader | null | undefined,
+  prepareBrowserHost?: MobileDesktopRelayHosts['prepareBrowserHost']
+): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
   return {
     list: async () => {
@@ -176,6 +184,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
         options?.expected?.pairingRevision,
         undefined,
         {
+          relayed: true,
           preparation: relayedCallPreparation({ audience: options?.audience }),
           ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
@@ -184,11 +193,46 @@ export function createRuntimeEnvironmentMobileRelayHosts(): MobileDesktopRelayHo
             : {})
         }
       ),
+    ...(getSettingsReader
+      ? {
+          enforceUpdaterPolicy: async ({ host, method, params, signal }) => {
+            const { dispatchRemoteServerUpdaterPolicy } =
+              await import('../connectivity/remote-server-updater-policy-gate')
+            return dispatchRemoteServerUpdaterPolicy({
+              userDataPath,
+              environmentId: host.environmentId,
+              runtimeId: null,
+              expectedPairingRevision: host.pairingRevision,
+              method,
+              params,
+              settingsReader: getSettingsReader(),
+              signal
+            })
+          },
+          prepareRelayedStatus: async () => {
+            if (getActiveTeamCapabilities()?.teamPolicy !== undefined && !rewriteStatusResultFn) {
+              const mod = await import('../../../updater/releases/remote-server-release-policy')
+              rewriteStatusResultFn = mod.rewriteStatusResultWithClientPolicy
+              rewriteUpdaterStatusResultFn = mod.rewriteUpdaterStatusResultWithClientPolicy
+            }
+          },
+          rewriteRelayedStatus: (result) =>
+            getActiveTeamCapabilities()?.teamPolicy !== undefined && rewriteStatusResultFn !== null
+              ? rewriteStatusResultFn(result)
+              : false,
+          rewriteRelayedUpdaterStatus: (result) =>
+            getActiveTeamCapabilities()?.teamPolicy !== undefined &&
+            rewriteUpdaterStatusResultFn !== null
+              ? rewriteUpdaterStatusResultFn(result)
+              : false
+        }
+      : {}),
     serverStateForOpening: async (environmentId) =>
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     hostsBrowserPage: pairedRuntimeBrowserClientHostsPage,
     browserHostClientId: pairedRuntimeBrowserClientHostId,
+    prepareBrowserHost,
     onEnvironmentRetired: (listener) => {
       retirementListeners.add(listener)
       return () => retirementListeners.delete(listener)

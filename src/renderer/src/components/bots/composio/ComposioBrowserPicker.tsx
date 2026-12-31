@@ -13,7 +13,7 @@ export function ComposioBrowserPicker({
   ...button
 }: Pick<
   ComponentProps<typeof ConnectorPageBrowserPicker>,
-  'bot' | 'label' | 'size' | 'disabled' | 'ariaLabel' | 'className' | 'onOpened'
+  'bot' | 'label' | 'size' | 'variant' | 'disabled' | 'ariaLabel' | 'className' | 'onOpened'
 > & {
   app: string
   url?: string

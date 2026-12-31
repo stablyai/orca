@@ -1,13 +1,14 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { sshDesktopHost } from './ssh-desktop-host'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { pairedTeammateViewsOn } from '#shared/remote-runtime/pairing/paired-teammate-views'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   clearSshUserDisconnected,
   clearSshUserDisconnectedForEnvironment,
@@ -20,6 +21,7 @@ import {
 } from '../targets/ssh-target-registry'
 import {
   clearRuntimeEnvironmentManualDisconnect,
+  holdRuntimeEnvironmentAtLaunch,
   isRuntimeEnvironmentManuallyDisconnected,
   markRuntimeEnvironmentManuallyDisconnected
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
@@ -74,8 +76,7 @@ export async function disconnectSshHostForUser(
     // Import lazily because saved-runtime-environments imports this SSH layer.
     const invalidateTransport =
       runtimeLayer?.invalidateTransport ??
-      (await import('../../runtime/environments/saved-runtime-environments'))
-        .invalidateRuntimeEnvironmentTransport
+      (await sshDesktopHost().loadRuntimeTransports()).invalidateRuntimeEnvironmentTransport
     for (const environment of environments) {
       // A Connect during the import already lifted this server; tearing it down would undo that.
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
@@ -129,6 +130,10 @@ export async function liftUserHoldsForServerAction(
 
 let launchReconnectOptOutsHeld: Promise<void> | undefined
 
+export function adoptLaunchReconnectHolds(): void {
+  launchReconnectOptOutsHeld = Promise.resolve()
+}
+
 /** Opted-out hosts start each launch as if the user had disconnected them: nothing dials them, servers included, until Connect. Once per process, before server status probes start. */
 export async function holdLaunchReconnectOptOuts(
   targets: readonly Pick<SshTarget, 'id' | 'label' | 'reconnectOnLaunch'>[],
@@ -146,7 +151,7 @@ export async function holdLaunchReconnectOptOuts(
       const targetId = getRuntimeSshAccess(environment)?.sshTargetId
       const target = targetId ? byTarget.get(targetId) : undefined
       if (target && isSshUserDisconnected(target.id)) {
-        markRuntimeEnvironmentManuallyDisconnected(
+        holdRuntimeEnvironmentAtLaunch(
           environment.id,
           `Reconnect on launch is off for ${target.label}. Connect to resume.`
         )

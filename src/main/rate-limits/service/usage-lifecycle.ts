@@ -1,5 +1,7 @@
 import type { BrowserWindow } from 'electron'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityUsage } from './antigravity-usage'
 import type { ClaudeUsageAccount } from './claude-usage-account'
@@ -7,6 +9,7 @@ import type { FetchCycles } from './fetch-cycles'
 import type { InactiveClaudeUsage } from './inactive-claude-usage'
 import type { InactiveCodexUsage } from './inactive-codex-usage'
 import type { ProviderUsageGate } from './provider-usage-gate'
+import type { MuseUsageAccount } from './service-muse-usage-fetch'
 import { MIN_REFETCH_MS } from './service-types'
 import type { SharedFetchQueue } from './shared-fetch-queue'
 import type { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
@@ -19,6 +22,7 @@ import type { UsageWindow } from './usage-window'
 export class UsageLifecycle {
   stopped = false
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
+  private unsubscribeMuseAccounts: (() => void) | null = null
 
   constructor(
     private readonly deps: {
@@ -28,6 +32,11 @@ export class UsageLifecycle {
       publisher: UsageStatePublisher
       window: UsageWindow
       claude: ClaudeUsageAccount
+      muse: MuseUsageAccount
+      syncMuseAccountSelection: (
+        activeAccountId: string | null,
+        options?: { skipFetch?: boolean }
+      ) => void
       cycles: FetchCycles
       queue: SharedFetchQueue
       polling: UsagePolling
@@ -39,8 +48,32 @@ export class UsageLifecycle {
   ) {}
 
   start(options: { fetchImmediately?: boolean } = {}): void {
-    const { gate, readings, claude, polling, queue, window } = this.deps
+    const { gate, readings, claude, muse, syncMuseAccountSelection, polling, queue, window } =
+      this.deps
     this.stopped = false
+    this.unsubscribeMuseAccounts?.()
+    this.unsubscribeMuseAccounts = null
+    if (hasAppEnvironment()) {
+      const managedAccounts = getManagedDataAccountService()
+      let currentActiveId: string | null | undefined
+      try {
+        currentActiveId = managedAccounts.list('muse').activeAccountId
+      } catch {
+        currentActiveId = undefined
+      }
+      if (muse.lastActiveAccountId === undefined) {
+        muse.lastActiveAccountId = currentActiveId
+      } else if (currentActiveId !== undefined) {
+        syncMuseAccountSelection(currentActiveId, {
+          skipFetch: options.fetchImmediately === false
+        })
+      }
+      this.unsubscribeMuseAccounts = managedAccounts.onChanged((provider, state) => {
+        if (provider === 'muse') {
+          syncMuseAccountSelection(state.activeAccountId)
+        }
+      })
+    }
     readings.watchMuseExpiry()
     polling.start()
     if (options.fetchImmediately !== false) {
@@ -61,6 +94,8 @@ export class UsageLifecycle {
   stop(): void {
     const { publisher, cycles, antigravity, queue, inactiveClaude, inactiveCodex } = this.deps
     this.stopped = true
+    this.unsubscribeMuseAccounts?.()
+    this.unsubscribeMuseAccounts = null
     this.deps.cursorSignIn.forget()
     publisher.deltas.clear()
     cycles.abortAll()

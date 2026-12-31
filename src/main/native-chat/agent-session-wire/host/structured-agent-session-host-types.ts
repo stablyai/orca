@@ -30,7 +30,7 @@ import type { JournalWriterCommit } from '../../agent-session-journal/writing/jo
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { SetAgentSessionUserName } from '../../../runtime/agent-session/records/agent-session-record-conversation-name'
-import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-process-scan'
 import type { JournalSqlDatabase } from '../../agent-session-journal/database/journal-sql-database'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
@@ -93,6 +93,7 @@ type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: StructuredAgentSessionStopCause
   readonly evictedBy?: StructuredAgentSessionEvictedBy
+  onEvicted?: () => void
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
@@ -177,6 +178,8 @@ export type StructuredAgentSessionHostSession = {
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
+  /** Messages whose failed start last saved its reason in the chat. */
+  startFailureSavedFor?: readonly string[]
   workerContinue?: { id: string; refused: () => void }
   /** One live restart action owns progress. */
   restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
@@ -207,10 +210,14 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchArgs?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<string[] | undefined> | string[] | undefined
-  resolveLaunchEnv?: (
-    provider: AgentSessionRecord['provider']
-  ) => Promise<Record<string, string> | undefined> | Record<string, string> | undefined
-  /** The account `agent` launches under in this chat's location, for a queued cross-agent send. */
+  /** Whether the agent's current launch arguments set an effort. */
+  launchArgsSetEffort?: (provider: AgentSessionRecord['provider']) => Promise<boolean>
+  /** The environment a chat of `provider` starts from now; its saved conversations are found there. */
+  resolveLaunchEnv?: (provider: AgentSessionRecord['provider']) => Promise<Record<string, string>>
+  openCodeProfileStatus?: (
+    record: AgentSessionRecord
+  ) => 'present' | 'removed' | 'unknown' | undefined
+  /** Resolve the target login on this chat's host, including a replacement for a removed profile. */
   resolveSwitchAccountHome?: accounts.SwitchAccountHomeResolver
   /** Release gate for send-bound agent selections; production uses the shared gate. */
   isProviderSwitchReleased?: () => boolean
@@ -231,7 +238,7 @@ export type StructuredAgentSessionHostDeps = {
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
-    isEnabled: () => boolean
+    isEnabled: (provider?: string) => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean
@@ -261,7 +268,7 @@ export type StructuredAgentSessionHostDeps = {
     /** Earliest reset among other cooling-down accounts when switching is on. */
     earliestSwitchResetAt?: (r: AgentSessionRecord, now: number, at?: number) => number | undefined
     /** Whether automatic account switching is currently enabled on this host. */
-    isAutomaticAccountSwitchingOn?: () => boolean
+    isAutomaticAccountSwitchingOn?: (provider?: string) => boolean
     /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
     allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
     /** True when a chat belongs to a scheduled automation run already replaced by a newer run. */
@@ -383,8 +390,13 @@ export type StructuredAgentSessionConversationNaming = {
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
   /** Applies an automatic provider title unless auto-naming is off, the chat is user-named or a person's bot
-   *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it. */
-  setProviderName: (sessionId: string, name: string) => Promise<boolean>
+   *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it.
+   *  An English-only title never replaces a mainly CJK name, unless it `mayBeUserRename`. */
+  setProviderName: (
+    sessionId: string,
+    name: string,
+    options?: { mayBeUserRename?: boolean }
+  ) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {

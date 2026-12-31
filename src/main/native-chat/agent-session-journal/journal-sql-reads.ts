@@ -1,7 +1,7 @@
 import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalInputAnswer,
   JournalInputRead,
@@ -92,6 +92,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    usageLimitedWorkflows: async () => (await read({ kind: 'usage-limited-workflows' })).runs,
     latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
@@ -165,7 +166,8 @@ export function journalSqlReads(
     input,
     terminalUsageLimitStatus: async (turnItemId) =>
       (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
-    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCut: async ({ switchingFrom, ...options } = {}) =>
+      (await read({ kind: 'usage-limit-cut', switchingFrom }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>
@@ -176,6 +178,8 @@ export function journalSqlReads(
     namedTurn: async (turnId) => (await read({ kind: 'named-turn', turnId })).turn,
     messageOptions: async (clientMessageId) =>
       (await read({ kind: 'message-options', clientMessageId })).options,
+    continuationTranscript: async (input) =>
+      (await read({ kind: 'continuation-transcript', input })).transcript,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
     continuationExcerpts: async (epoch, parts, signal) =>
@@ -231,6 +235,7 @@ export function journalSqlReads(
     },
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
+    handoffCarrier: (clientMessageId) => read({ kind: 'handoff-carrier', clientMessageId }),
     submission: async (clientMessageId) =>
       (await read({ kind: 'submission', clientMessageId })).submission,
     submissionBody: async (clientMessageId, options) =>

@@ -5,11 +5,11 @@ import { afterEach, expect, it } from 'vitest'
 import {
   canQueueWorkspaceCleanupCandidate,
   type WorkspaceCleanupCandidate
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { persistWorkspaceCleanupScanReply } from './workspace-cleanup-scan-reply'
 import { persistWorkspaceCleanupScanResult } from './workspace-cleanup-scan-snapshot'
 

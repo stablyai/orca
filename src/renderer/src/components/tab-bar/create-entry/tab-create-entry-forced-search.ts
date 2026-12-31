@@ -1,4 +1,4 @@
-export type ForcedSearchQuery = { forced: false; query: string } | { forced: true; query: string }
+type ForcedSearchQuery = { forced: false; query: string } | { forced: true; query: string }
 
 export function parseForcedSearchQuery(input: string): ForcedSearchQuery {
   if (!input.startsWith('?')) {

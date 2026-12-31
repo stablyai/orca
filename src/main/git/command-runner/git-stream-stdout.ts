@@ -1,6 +1,6 @@
 import type { SpawnOptions } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
 import { waitForSpawnWorkerReady } from './process-capture/strict-posix-worker-run'
@@ -33,8 +33,8 @@ import { acquireGitAdmission } from './admission/git-subprocess-admission'
 import {
   GitCommandTimeoutError,
   gitCommandTimeoutMs
-} from '../../../shared/git/commands/git-command-timeout'
-import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+} from '#shared/git/commands/git-command-timeout'
+import { classifyGitCommand } from '#shared/git/commands/git-command-classification'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
@@ -194,7 +194,7 @@ function streamInSpan(
             reject(Object.assign(error, { stderr, stdoutBytes }))
             return
           }
-          resolve({ stoppedEarly })
+          resolve({ stoppedEarly, stderr })
         }
 
         function onStdoutData(chunk: Buffer): void {

@@ -1,10 +1,11 @@
-import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { RECONNECT_BACKOFF_MS } from '../ssh-connection-timing'
 import {
   isAuthError,
   isPassphraseError,
   isTransientReconnectError
 } from './ssh-reconnect-error-classification'
+import { describeSshConnectFailure } from '../ssh-connect-failure-next-step'
 import { isCancelledConnectAttemptError } from './ssh-connect-attempt-cancellation'
 import { SshReconnectLadder } from './ssh-reconnect-ladder'
 import { isSshUserDisconnected } from '../ssh-user-disconnect'
@@ -151,12 +152,12 @@ export class SshConnectionReconnector {
         return
       }
       if (isAuthError(error) || isPassphraseError(error)) {
-        this.host.setState('auth-failed', error.message)
+        this.host.setState('auth-failed', describeSshConnectFailure(error))
         return
       }
       // System-SSH timeouts are prose; code-only classification would strand FIDO2 hosts in error.
       if (!isTransientReconnectError(error)) {
-        this.host.setState('error', error.message)
+        this.host.setState('error', describeSshConnectFailure(error))
         return
       }
       this.reconnectLadder.markAttemptFailed()

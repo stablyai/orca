@@ -1,11 +1,11 @@
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getCyclicProjectedWorktreeLineageIds,
   getLineageRenderInfo,
   type SidebarLineageParentIdentities
-} from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+} from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 
 type ParentEligibilityArgs = {
   child: Worktree

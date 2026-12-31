@@ -1,10 +1,12 @@
-import type { GitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
-import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import {
   getGlabHostWebLocation,
   getGlabKnownHosts,
+  glabRunKey,
   type LocalGitExecOptions
 } from './gitlab-known-host-probe'
+import { getStoredGlabLoginLocation } from './ssh-aliased-glab-hosts'
 import {
   parseRemoteProjectRefCandidate,
   stripGitLabSubfolder,
@@ -35,6 +37,7 @@ export async function withGlabWebOrigin(
 export function resolveGitLabRemoteProjectPath(
   project: ProjectRef,
   remoteUrl: string,
+  repoPath: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): ProjectRef {
@@ -42,6 +45,9 @@ export function resolveGitLabRemoteProjectPath(
   if (!/^https?:\/\//i.test(remoteUrl.trim())) {
     return project
   }
-  const subfolder = getGlabHostWebLocation(project.host, connectionId, localGitOptions)?.subfolder
+  const location =
+    getGlabHostWebLocation(project.host, connectionId, localGitOptions) ??
+    getStoredGlabLoginLocation(project.host, glabRunKey(repoPath, connectionId, localGitOptions))
+  const subfolder = location?.subfolder
   return subfolder ? stripGitLabSubfolder(project, subfolder) : project
 }

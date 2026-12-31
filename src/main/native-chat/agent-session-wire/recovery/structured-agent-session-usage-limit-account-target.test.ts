@@ -1,3 +1,5 @@
+import { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import {
@@ -18,12 +20,13 @@ import {
 
 it('targets the selected account only for a moved cut with a current witness', async () => {
   const admitted: [string, string | null | undefined][] = []
-  const holds = new UsageLimitAccountHolds()
+  let scheduled = false
+  const holds = new UsageLimitAccountHolds(async () => scheduled)
   let witness = 'c'
   type Mode = 'move' | 'stale' | 'changed' | 'missing' | 'reset' | 'legacy' | 'antigravity'
-  const run = async (id: string, mode: Mode) => {
+  const run = async (id: string, mode: Mode, selectedAccount?: string) => {
     let current = true
-    const provider = mode === 'antigravity' ? mode : 'codex'
+    const provider = mode === 'antigravity' || selectedAccount ? 'antigravity' : 'codex'
     const home = {
       variable: provider === 'antigravity' ? 'GEMINI_HOME' : HIT.variable,
       path: `/homes/${id}`
@@ -31,6 +34,23 @@ it('targets the selected account only for a moved cut with a current witness', a
     const record = agentSessionRecordFixture({
       sessionId: id,
       provider,
+      providerHandleChain:
+        provider === 'antigravity'
+          ? [
+              {
+                linkId: id,
+                origin: 'created',
+                mintedAtFence: 3,
+                observedAt: ENDED,
+                handle: {
+                  agent: provider,
+                  transport: 'acp',
+                  nativeId: id,
+                  resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-2.5-pro' })
+                }
+              }
+            ]
+          : [],
       accountHome: home,
       launchedAccount: { fence: 3, accountId: id, route: 'managed', accountHome: home }
     })
@@ -43,15 +63,24 @@ it('targets the selected account only for a moved cut with a current witness', a
     const launch = mode === 'reset' ? home : { ...NEXT, variable: home.variable }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this send reads only the host record, witness and usage scope.
     const host = {
-      store: { getRecord: () => record },
+      store: {
+        getRecord: () => record,
+        hostId: record.location.executionHostId,
+        listVisibleSessionIds: () => [id],
+        listBackgroundSessionIds: () => [],
+        isSessionTabVisible: () => true
+      },
       logger: {
         warn: (message: string) => {
           throw new Error(message)
         }
       },
+      adapter: { usageLimitWork: () => ({ command: false, schedule: scheduled }) },
       launchAccountHome: async () => launch,
       usageLimitAutoContinue: {
+        isWorkspaceAsleep: () => false,
         accountWitness: () => witness,
+        launchAccountId: () => selectedAccount,
         accountUsage: async () => ({
           scope: launch.path,
           account: {
@@ -111,6 +140,28 @@ it('targets the selected account only for a moved cut with a current witness', a
     })
     const cut = holds.withSwitchReset(id, raw)
     expect(cut.resetsAt).toBe(SWITCHED)
+    if (mode === 'antigravity') {
+      const selected = new SelectedAccountChats({
+        deps,
+        holds,
+        cold,
+        attempts: new Map(),
+        available: () => true,
+        activeCut: (_, c) => c,
+        tick: async () => {}
+      })
+      await selected.enqueue({
+        provider,
+        switchedAt: SWITCHED,
+        current: () => true,
+        usable: (_, model, group) =>
+          deriveAccountQuotaDemand({ provider, model, group }).scope === 'gemini'
+      })
+      const pending = selected.take(id, cut)
+      expect(pending).toBeDefined()
+      await pending?.send()
+      return
+    }
     await sendUsageLimitContinue({
       deps,
       holds,
@@ -131,10 +182,20 @@ it('targets the selected account only for a moved cut with a current witness', a
   holds.beginPass()
   witness = 'reset'
   await run('reset', 'reset')
+  // A manual pick while the timer is running must not let reset delivery retire its agent.
+  holds.beginPass()
+  witness = 'manual'
+  scheduled = true
+  await run('timer', 'reset', 'B')
+  expect(admitted.some(([id]) => id === 'timer')).toBe(false)
+  scheduled = false
+  holds.beginPass()
+  await run('timer', 'reset', 'B')
   expect(admitted).toEqual([
     ['a', 'c'],
     ['other', undefined],
     ['legacy', undefined],
-    ['reset', undefined]
+    ['reset', undefined],
+    ['timer', undefined]
   ])
 })

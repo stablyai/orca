@@ -1,16 +1,16 @@
-import { useEffect, useEffectEvent, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useReducer, useRef } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { BotRef } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { botErrorText } from '../core/bot-presentation'
-import { botGroupRoomConcerned } from '../../../../../shared/bots/core/bot-change-scope'
+import { botGroupRoomConcerned } from '#shared/bots/core/bot-change-scope'
 import {
   earlierBotGroupPage,
   readBotGroupTranscript,
   reduceBotGroupTranscript,
   type BotGroupTranscript,
   type ReadRoom
-} from '../../../../../shared/bots/groups/bot-group-transcript'
+} from '#shared/bots/groups/bot-group-transcript'
 
 // Kept warm across tab switches so unmounting hidden rooms never flashes "Loading group…".
 const MAX_CACHED_ROOM_TRANSCRIPTS = 16
@@ -62,6 +62,8 @@ export function useBotGroupTranscript(
   const hostId = group?.hostId
   const cacheKey = roomCacheKey(hostId, groupId, threadId)
   const [data, apply] = useReducer(reduceBotGroupTranscript, cacheKey, readCachedTranscript)
+  const awaited = useRef<(() => boolean) | null>(null)
+  const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const sameRoom = data !== null && data.group.id === groupId && data.group.hostId === hostId
   const active =
@@ -91,19 +93,15 @@ export function useBotGroupTranscript(
     let request = 0
     const read = () => {
       const current = ++request
-      void readBotGroupTranscript(
-        readRoom,
-        roomData(),
-        undefined,
-        () => !closed && request === current
-      )
+      const isCurrent = () => !closed && request === current
+      void readBotGroupTranscript(readRoom, roomData(), undefined, isCurrent)
         .then((page) => {
-          if (!closed && request === current) {
+          if (isCurrent()) {
             apply({ kind: 'recent', page })
             setError(null)
           }
         })
-        .catch((error: unknown) => !closed && setError(botErrorText(error)))
+        .catch((error: unknown) => isCurrent() && setError(botErrorText(error)))
     }
     read()
     const stopListening = onBotsChanged(
@@ -117,10 +115,30 @@ export function useBotGroupTranscript(
     )
     return () => {
       closed = true
-      earlier.current = null
+      earlier.current = awaited.current = null
       stopListening()
     }
   }, [apply, groupId, hostId, threadId, isVisible, setError])
+  const stopLoading = useCallback(() => {
+    awaited.current = null
+  }, [])
   const loadEarlier = () => earlier.current?.(active)
-  return { data, apply, loadEarlier }
+  const loadOn = useEffectEvent(() => {
+    if (awaited.current?.() || !active?.hasEarlier) {
+      awaited.current = null
+    } else if (awaited.current) {
+      const target = awaited.current
+      // A page the room had moved past changes nothing, so the next one is asked for here.
+      void loadEarlier()?.then(
+        (taken) => awaited.current === target && (taken ? ask() : stopLoading())
+      )
+    }
+  })
+  useEffect(() => loadOn(), [active, asked])
+  /** Loads earlier pages, each once the last is drawn, until `reached` or the room's start. */
+  const loadEarlierUntil = useCallback((reached: () => boolean) => {
+    awaited.current = reached
+    ask()
+  }, [])
+  return { data, apply, loadEarlier, loadEarlierUntil, stopLoading }
 }

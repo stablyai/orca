@@ -1,6 +1,6 @@
 // Bounded roster of active Antigravity child sessions with retired transcript cursors for wakeups.
 
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import {
   emptyFileTail,
   isSafeAntigravityConversationId,
@@ -80,7 +80,8 @@ export class AntigravityChildRoster {
       pendingForceStarted: false,
       lastNoticeAt: retired?.lastNoticeAt,
       tail: retired?.tail ?? emptyFileTail(),
-      stepCursor: retired?.stepCursor ?? 0
+      stepCursor: retired?.stepCursor ?? 0,
+      dependents: { openIds: new Set(), endlessSteps: new Set() }
     }
     this.children.set(id, created)
     return created
@@ -167,6 +168,7 @@ export class AntigravityChildRoster {
   }
 
   resetForWork(child: TrackedAntigravityChild): void {
+    child.dependents.openIds.clear()
     child.repliedToParent = false
     child.needsPostReplyDrain = false
     child.turnEnded = false

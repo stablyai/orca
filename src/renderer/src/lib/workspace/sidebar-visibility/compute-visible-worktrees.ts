@@ -1,31 +1,32 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { HiddenProjects } from '../../../../../shared/project/catalog/hidden-projects'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorktreeLineage } from '../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HiddenProjects } from '#shared/project/catalog/hidden-projects'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { withoutUnlistedSessionWorkspaces } from '@/store/terminals/hydration/unlisted-session-workspaces'
 import { getRepoRowsBehindMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
-} from '../../../../../shared/sidebar-list/selection/visible-worktrees'
+} from '#shared/sidebar-list/selection/visible-worktrees'
 import {
   withoutPoppedOutAncestorMap,
   withoutPoppedOutWorktrees
-} from '../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
+} from '#shared/sidebar-list/windows/popped-out-workspace-filter'
 import {
   withoutRelayedWslCopies,
   type RelayedWslCopies
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import type { WindowOwnershipLookup } from '../../../../../shared/window-ownership/window-ownership-lookup'
-import type { SidebarLineageParentIdentities } from '../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+} from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
+import { withoutCompanionCheckouts } from '#shared/worktree/visibility/companion-checkouts'
+import type { WindowOwnershipLookup } from '#shared/window-ownership/window-ownership-lookup'
+import type { SidebarLineageParentIdentities } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import type { BrowserActivityTab } from './visible-worktree-activity-inputs'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
 import { sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
@@ -67,6 +68,8 @@ export type VisibleWorktreeOptions = {
   /** Host identities listed under their bot instead of their project; not a filter, so muting and filter counts ignore it. */
   botListedWorktreeIdentities?: ReadonlySet<string>
   relayedWslCopies?: RelayedWslCopies
+  /** Host identities from selectUnusedBareStores; neither rows nor lineage ancestors. */
+  unusedBareStores?: ReadonlySet<string>
   /** Foreign-owned workspaces never read as asleep in this window, and drop off when hidePoppedOutWorkspaces is on. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
@@ -75,50 +78,12 @@ export type VisibleWorktreeOptions = {
 
 const companionFilteredCache = new WeakMap<readonly Worktree[], readonly Worktree[]>()
 
-function normalizeWorktreePathKey(hostId: string | undefined, worktreePath: string): string {
-  let normalized = worktreePath.includes('\\') ? worktreePath.replaceAll('\\', '/') : worktreePath
-  if (normalized.endsWith('/')) {
-    normalized = normalized.replace(/\/+$/, '')
-  }
-  const canonical =
-    normalized.length >= 3 &&
-    normalized.charCodeAt(1) === 58 &&
-    normalized.charCodeAt(2) === 47 &&
-    ((normalized.charCodeAt(0) >= 65 && normalized.charCodeAt(0) <= 90) ||
-      (normalized.charCodeAt(0) >= 97 && normalized.charCodeAt(0) <= 122))
-      ? normalized.toLowerCase()
-      : normalized
-  return `${hostId ?? 'local'}::${canonical}`
-}
-
 function withoutCompanionTaskFolderWorktrees(rows: readonly Worktree[]): readonly Worktree[] {
   const cached = companionFilteredCache.get(rows)
   if (cached) {
     return cached
   }
-  let companionKeys: Set<string> | undefined
-  for (let i = 0; i < rows.length; i += 1) {
-    const row = rows[i]
-    const members = row.taskFolderMembers
-    if (!members || members.length <= 1) {
-      continue
-    }
-    const anchorKey = normalizeWorktreePathKey(row.hostId, row.path)
-    for (let j = 0; j < members.length; j += 1) {
-      const checkoutPath = members[j].checkoutPath
-      if (!checkoutPath) {
-        continue
-      }
-      const memberKey = normalizeWorktreePathKey(row.hostId, checkoutPath)
-      if (memberKey !== anchorKey) {
-        ;(companionKeys ??= new Set()).add(memberKey)
-      }
-    }
-  }
-  const result =
-    !companionKeys || companionKeys.size === 0
-      ? rows
-      : rows.filter((row) => !companionKeys.has(normalizeWorktreePathKey(row.hostId, row.path)))
+  const result = withoutCompanionCheckouts(rows)
   companionFilteredCache.set(rows, result)
   return result
 }
@@ -134,23 +99,27 @@ export function computeVisibleWorktrees(
     : (worktree: Worktree) => worktree.id
   const resolveHostId = (worktree: Worktree): ExecutionHostId =>
     getWorktreeExecutionHostId(worktree, opts.repoMap.get(worktree.repoId), opts.defaultHostId)
+  const { unusedBareStores } = opts
+  const listedRows = withoutCompanionTaskFolderWorktrees(
+    withoutBotListedWorktrees(
+      withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
+        getRepoRowsBehindMap(opts.repoMap, repoId)
+      ),
+      opts.botListedWorktreeIdentities
+    )
+  )
   const visible = selectVisibleSidebarWorktrees({
     rows: withoutPoppedOutWorktrees(
-      withoutCompanionTaskFolderWorktrees(
-        withoutBotListedWorktrees(
-          withoutUnlistedSessionWorkspaces(getIndexedAllWorktrees(worktreesByRepo), (repoId) =>
-            getRepoRowsBehindMap(opts.repoMap, repoId)
-          ),
-          opts.botListedWorktreeIdentities
-        )
-      ),
+      unusedBareStores?.size
+        ? listedRows.filter((row) => !unusedBareStores.has(getWorktreeHostIdentity(row)))
+        : listedRows,
       opts.hidePoppedOutWorkspaces,
       opts.windowOwnership,
       resolveHostId,
       opts.thisWindowKey
     ),
     ancestorByIdentity: withoutPoppedOutAncestorMap(
-      getLineageAncestorIndex(worktreesByRepo),
+      getLineageAncestorIndex(worktreesByRepo, unusedBareStores),
       opts.hidePoppedOutWorkspaces,
       opts.windowOwnership,
       resolveHostId,

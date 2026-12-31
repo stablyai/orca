@@ -7,7 +7,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import {
   composeNativeChatVisualPage,
   readNativeChatVisualImages
-} from '../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+} from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
@@ -100,6 +100,28 @@ describe('visual image reads', () => {
     )
     expect(inlined.html).toContain(`', '${absolute}']</script>`)
     expect(inlined.html).toMatch(/<img src="data:image\/svg\+xml;charset=utf-8,[^"]+">$/)
+  })
+
+  it('reads HTML image filenames once decoded and replaces only their encoded spans', async () => {
+    await writeFile(join(folder, 'a&b.png'), PNG)
+    await writeFile(join(folder, 'café 2&notin.b.png'), PNG)
+    const paddedSpace = `&#${'32'.padStart(309, '0')};`
+    const html = `<img alt="A &amp; B" src="a&amp;b.png"><div style="background:url(&quot;caf&eacute;${paddedSpace}2&notin.b.png&quot;)"></div><img src="a&amp;amp;b.png">`
+    const images = await readNativeChatVisualImages({
+      html,
+      call: (params) =>
+        readNativeChatVisualImageFile({ folder, store, scratchOnly: true, ...params }),
+      previous: () => undefined,
+      wanted: () => true
+    })
+    if (images === 'abandoned') {
+      throw new Error('abandoned')
+    }
+    expect(images.reads.get('a&amp;b.png')).toEqual({ ok: false, reason: 'not_found' })
+    const uri = `data:image/png;base64,${PNG.toString('base64')}`
+    expect(composeNativeChatVisualPage(html, images, LABELS)).toContain(
+      `<img alt="A &amp; B" src="${uri}"><div style="background:url(&quot;${uri}&quot;)"></div>`
+    )
   })
 
   it('inlines query/fragment, trimmed, literal-#, and srcset local images while rejecting traversal and non-local URLs', async () => {

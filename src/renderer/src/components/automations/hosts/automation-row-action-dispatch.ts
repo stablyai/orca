@@ -1,16 +1,10 @@
 /** Prefer captured ownership, refuse qualified non-executable rows, and use unfenced fallback only when metadata was never captured, preserving mixed-version clients. */
 
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunsPage
-} from '../../../../../shared/automations/history/automation-run'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
+import type { AutomationRun, AutomationRunsPage } from '#shared/automations/history/automation-run'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   automationActionAvailability,
   capturedAutomationOwner,
@@ -200,9 +194,9 @@ export async function dispatchAutomationReread(
 export async function dispatchAutomationRunHistory(
   context: AutomationDispatchContext,
   row: AutomationDispatchRow,
-  legacy: () => Promise<AutomationRun[]>,
+  legacy: () => Promise<readonly AutomationRun[]>,
   authority: AutomationAuthorityRef = context.authority
-): Promise<AutomationDispatchResult<AutomationRun[]>> {
+): Promise<AutomationDispatchResult<readonly AutomationRun[]>> {
   return await dispatch(
     context,
     row,
@@ -220,7 +214,7 @@ export async function dispatchAutomationRunHistory(
 export async function dispatchAutomationRunHistoryPage(
   context: AutomationDispatchContext,
   row: AutomationDispatchRow,
-  options: { limit?: number; cursor?: string },
+  options: { limit?: number; cursor?: string; omitOutput?: boolean },
   legacy: () => Promise<AutomationRunsPage>,
   authority: AutomationAuthorityRef = context.authority
 ): Promise<AutomationDispatchResult<AutomationRunsPage>> {

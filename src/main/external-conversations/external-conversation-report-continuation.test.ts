@@ -1,5 +1,10 @@
+import { timedQuota } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-cache'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
+import { StructuredAgentSessionUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
 import { usageLimitContinueMutation } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
@@ -59,6 +64,235 @@ describe('report turn continuation keeps its connector thread link', () => {
     rig?.cleanup()
     rig = null
   })
+
+  const waits = ['restart', 'signed out', 'missing failure', 'reset after refusal', 'read error']
+  it.each(waits)('ends the Slack wait after a %s', async (mode) => {
+    const r = rig!
+    const decision = Promise.withResolvers<number | undefined>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deferred notice is read.
+    setStructuredAgentSessionHost({
+      usageLimitContinue: { noticeAt: () => decision.promise }
+    } as never)
+    try {
+      const opener = r.admitMessage('ask', slackDelivery('d1', 'hello'))
+      r.startTurn(opener, NOW)
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: NOW + 1000,
+        usageLimit: true
+      })
+      expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+      if (mode !== 'read error') {
+        if (mode !== 'restart') {
+          // A refused Continue replaces the stored failure but keeps the usage-limit cut.
+          r.journalDb
+            .prepare('UPDATE journal_connector_replies SET failure_json = ? WHERE cut_kind = ?')
+            .run(
+              mode === 'missing failure' ? null : JSON.stringify({ category: 'signed_out' }),
+              'usage_limit'
+            )
+        }
+        r.simulateRestartAfterCut()
+        await r.recover()
+        decision.resolve(mode === 'signed out' ? undefined : RESETS_AT)
+      } else {
+        decision.reject(new Error('read failed'))
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+      const { turnEndedEvents } = r.postedThreadReplies()
+      expect(turnEndedEvents).toEqual([
+        mode !== 'signed out' && mode !== 'read error'
+          ? expectUsageLimitPausedEnd()
+          : expect.objectContaining({ stateOnly: true, stopReason: 'failure' })
+      ])
+      if (mode === 'signed out') {
+        expect(turnEndedEvents[0].failure).toEqual({ category: 'signed_out' })
+        expect(turnEndedEvents[0].resumes).toBeUndefined()
+      }
+    } finally {
+      decision.resolve(RESETS_AT)
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it.each(
+    ['antigravity', 'codex', 'claude'].flatMap((provider) =>
+      [
+        'quota',
+        ...(provider === 'antigravity' ? ['all spent'] : []),
+        'signed-out',
+        'signed-out last',
+        'mixed',
+        ...(provider === 'claude' ? ['no-plan'] : [])
+      ].map((reason) => ({ provider, reason }))
+    )
+  )(
+    'keeps the Slack reply when the second $provider account fails ($reason)',
+    async ({ provider, reason }) => {
+      const r = rig!
+      const scheduled = provider === 'antigravity' && reason === 'quota'
+      const spent = reason === 'all spent'
+      const signedOut = reason !== 'quota' && !spent
+      const last = reason === 'signed-out last'
+      const onward = signedOut || provider === 'antigravity'
+      const cut = {
+        turnItemId: onward ? 'a' : 'b',
+        resetsAt: RESETS_AT,
+        chain: onward ? 0 : 1,
+        turnEndedAt: NOW + 1300,
+        signedOut: onward
+          ? {
+              ...(signedOut ? {} : { cause: 'quota' as const }),
+              ...(spent ? { fence: 2, resetsAt: RESETS_AT + 5000 } : {}),
+              at: NOW + 1300,
+              turnItemId: 'b'
+            }
+          : undefined
+      }
+      let walking = true
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supply the loaded journal cut and the switch in progress.
+      const deps = {
+        now: () => NOW + 1400,
+        sessions: new Map([[SESSION_ID, {}]]),
+        readLoadedCut: async () => cut,
+        host: {
+          adapter: {
+            usageLimitWork: () => (scheduled ? { command: false, schedule: true } : undefined)
+          },
+          store: {
+            hostId: 'local',
+            getRecord: () => ({
+              provider,
+              launchedAccount: walking ? undefined : { accountId: 'b', fence: 2 },
+              location: { executionHostId: 'local' }
+            }),
+            isSessionTabVisible: () => true
+          },
+          usageLimitAutoContinue: {
+            isEnabled: () => true,
+            isWorkspaceAsleep: () => false,
+            launchAccountId: () => 'b',
+            automaticSwitchAdapters: new Map([
+              ['antigravity', { isSignedOutContinueBlocked: () => scheduled }]
+            ])
+          }
+        },
+        accountSwitch: {
+          bind: () => {},
+          active: () => false,
+          holdsEnd: () => 'quiet',
+          awaitSwitch: async (_id: string, turn: string) =>
+            !walking || (last && turn === 'b') ? 'stays' : 'moved'
+        }
+      } as never
+      const limit = new StructuredAgentSessionUsageLimitContinue(deps)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seam asks only for the usage limit decision.
+      setStructuredAgentSessionHost({ usageLimitContinue: limit } as never)
+      try {
+        const a = r.admitMessage('ask', slackDelivery('d1', 'hello'))
+        r.startTurn(a, NOW)
+        await r.endTurn({
+          turnItemId: 'a',
+          opener: a,
+          at: NOW + 1000,
+          outcome: 'failure',
+          usageLimit: true
+        })
+        const first = await usageLimitContinue('a', NOW + 1100)
+        const b = r.admitMessage(first.envelope.clientOperationId, first.body)
+        r.startTurn(b, NOW + 1200)
+        if (scheduled) {
+          expect(limit.switchHoldsEnd(SESSION_ID, cut)).toBe(false)
+          expect(await limit.disposition(SESSION_ID, 'a')).toBe('pending')
+        }
+        const pending = await limit.pendingReplyTurn(SESSION_ID, 'b')
+        expect(pending).toBe(cut.turnItemId)
+        r.setDisposition('pending', pending)
+        const ended = r.endTurn({
+          turnItemId: 'b',
+          opener: b,
+          at: NOW + 1300,
+          outcome: 'failure',
+          usageLimit: !signedOut,
+          failure:
+            reason === 'no-plan'
+              ? agentSessionFailureFact('providerResponseFailed', { noSubscription: true })
+              : signedOut
+                ? agentSessionFailureFact('notSignedIn')
+                : undefined
+        })
+        if (last) {
+          await ended
+          const replies = () => readJournalConnectorReplies(r.journalDb).map((row) => row.fill)
+          expect(replies()).toEqual([undefined])
+          r.setDisposition('ended')
+          await r.recover()
+          await r.recover()
+          expect(replies()).toMatchObject([
+            { outcome: 'failed', failure: { category: 'signed_out' } }
+          ])
+          return
+        }
+        if (onward) {
+          await ended
+        }
+        if (spent) {
+          walking = false
+          expect(await limit.pendingReplyTurn(SESSION_ID, 'a')).toBe('a')
+          expect(await limit.pendingReplyTurn(SESSION_ID, 'b')).toBe('a')
+          expect(await limit.noticeAt(SESSION_ID, 'b')).toBe(RESETS_AT + 5000)
+          r.simulateRestartAfterCut()
+          await r.recover()
+          await new Promise((resolve) => setImmediate(resolve))
+          expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+            { resumes: true, failure: { usageLimit: { resetsAt: RESETS_AT + 5000 } } }
+          ])
+        }
+        let next = await usageLimitContinueMutation({
+          sessionId: SESSION_ID,
+          cut: timedQuota(deps, SESSION_ID, cut),
+          at: NOW + 1400,
+          expectedRuntimeFence: 1
+        })
+        await ended
+        if (!spent) {
+          expect(r.postedThreadReplies().turnEndedEvents.map((event) => event.stopReason)).toEqual([
+            null,
+            null
+          ])
+        }
+        expect(next.body.connectorClaim?.origin.map((s) => s.deliveryId)).toEqual(['d1'])
+        if (reason === 'mixed') {
+          r.admitMessage(next.envelope.clientOperationId, next.body, {
+            rejection:
+              provider === 'antigravity'
+                ? agentSessionFailureFact('modelUnavailable', { modelConfirmedGone: true })
+                : { kind: 'notSignedIn' }
+          })
+          r.simulateRestartAfterCut()
+          await r.recover()
+          next = await usageLimitContinue('a', NOW + 1450)
+          expect(next.body.connectorClaim?.origin.map((s) => s.deliveryId)).toEqual(['d1'])
+        }
+        const c = r.admitMessage(next.envelope.clientOperationId, next.body)
+        r.startTurn(c, NOW + 1500)
+        await r.endTurn({
+          turnItemId: 'c',
+          opener: c,
+          at: NOW + 1600,
+          outcome: 'success',
+          assistantText: 'Done.'
+        })
+        expect(r.postedThreadReplies().outboxAnswers).toEqual([
+          { deliveryId: 'd1', outcome: 'answered', prose: 'Done.' }
+        ])
+      } finally {
+        setStructuredAgentSessionHost(null)
+      }
+    }
+  )
 
   it('case (c): Slack-message turn cut by usage limit or restart still posts once (no double post)', async () => {
     const r = rig!

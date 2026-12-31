@@ -4,6 +4,7 @@ import { confirmAutomationSaveSetup } from '../../components/automations/authori
 import { describe, expect, it, vi } from 'vitest'
 import { confirmWorkspaceSetupDecision } from '../../lib/workspace/creation/setup/workspace-setup-trust'
 import type { AppState } from '@/store/types'
+import { confirmIssueCommandReadResult } from './issue-command-confirmation'
 import { confirmScriptContent, isDesktopHookRepoTrusted } from './hook-script-confirmation'
 
 function stateWith(kind: 'git' | 'folder', trust: AppState['trustedOrcaHooks']): AppState {
@@ -51,6 +52,51 @@ describe('isDesktopHookRepoTrusted', () => {
   })
 })
 
+it('reports a fresh Always trust for a VM as revocable repo-wide trust', async () => {
+  const saved = { r1: { all: { approvedAt: 1 } } }
+  const state = Object.assign(stateWith('git', {}), {
+    openModal: (
+      _modal: string,
+      data: { onResolve: (decision: 'trust', persistence: Promise<typeof saved>) => void }
+    ) => data.onResolve('trust', Promise.resolve(saved))
+  })
+  const args = ['local', undefined, undefined, undefined, 'vm'] as const
+  expect(
+    await confirmScriptContent(state, 'r1', 'issueCommand', 'echo fixture', ...args)
+  ).toMatchObject({ decision: 'run', repoWideTrusted: true })
+})
+
+it('lets Run once cover only the same issue command text', async () => {
+  let prompts = 0
+  const state = Object.assign(stateWith('git', {}), {
+    openModal: (_modal: string, data: { onResolve: (decision: 'skip') => void }) => {
+      prompts += 1
+      data.onResolve('skip')
+    }
+  })
+  const confirm = (sharedContent: string) =>
+    confirmIssueCommandReadResult(
+      state,
+      'r1',
+      'local',
+      {
+        status: 'ok',
+        source: 'shared',
+        sharedContent,
+        localContent: null,
+        effectiveContent: sharedContent,
+        localFilePath: ''
+      },
+      undefined,
+      'workspace',
+      'echo one'
+    )
+  expect(await confirm('echo one')).toEqual({ trustDecision: 'run' })
+  expect(prompts).toBe(0)
+  expect(await confirm('echo two')).toEqual({ trustDecision: 'skip', answer: 'declined' })
+  expect(prompts).toBe(1)
+})
+
 describe('desktop setup trust', () => {
   it('requires inspection even when another hook has been approved', () => {
     const state = stateWith('folder', { r1: { archive: setupApproved.r1.setup } })
@@ -81,7 +127,8 @@ it('leaves failed local inspection to committed host trust without forwarding re
     const unrelated = { r1: { archive: setupApproved.r1.setup } }
     expect(await inspect(stateWith('folder', unrelated))).toEqual({
       setupDecision: 'skip',
-      trustDecision: 'skip'
+      trustDecision: 'skip',
+      setupNotChecked: true
     })
   } finally {
     vi.unstubAllGlobals()

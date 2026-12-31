@@ -1,7 +1,8 @@
-import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { prEventListener } from './pr-event-listener'
-import { QUIET_PR_REFRESH_INTERVAL_MS } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
+import { QUIET_PR_REFRESH_INTERVAL_MS } from '#shared/github/pull-requests/refresh/pr-quiet-refresh'
 import {
+  hasPendingMergeability,
   hasStaleHead,
   refreshKey,
   refreshIntervalForCandidate
@@ -16,10 +17,12 @@ const SHARED_DUE_STEP_MS = 30_000
  *  or data even Default does not poll). Creation, retiming and the check before a start all use it. */
 export function automaticDueAt(candidate: GitHubPRRefreshCandidate): number | null {
   const timed = refreshIntervalForCandidate(candidate, timedPRRefreshCadence())
-  // Events announce a push, a finished check suite, a review or a merge; timed reads catch the rest.
-  const interval = prEventListener.covers(refreshKey(candidate), candidate.cachedFetchedAt)
-    ? Math.max(timed, QUIET_PR_REFRESH_INTERVAL_MS)
-    : timed
+  // GitHub events do not announce when a pending PR becomes mergeable.
+  const interval =
+    prEventListener.covers(refreshKey(candidate), candidate.cachedFetchedAt) &&
+    !hasPendingMergeability(candidate)
+      ? Math.max(timed, QUIET_PR_REFRESH_INTERVAL_MS)
+      : timed
   if (!Number.isFinite(interval)) {
     return null
   }

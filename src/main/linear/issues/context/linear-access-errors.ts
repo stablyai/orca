@@ -1,8 +1,5 @@
-import type {
-  LinearErrorCode,
-  LinearIncludeErrorCode
-} from '../../../../shared/linear/agent-access'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { LinearErrorCode, LinearIncludeErrorCode } from '#shared/linear/agent-access'
+import { errorMessage } from '#shared/errors/error-message'
 import { RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { linearTransportErrorCodes } from '../../requests/linear-request-recovery'
 
