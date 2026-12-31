@@ -138,7 +138,7 @@ export const READ_ELEMENT_VALUE_FUNCTION = `function () {
 
 // Scrolls the element into view unless its middle is, and returns that point, counted from the page.
 export const ELEMENT_MIDDLE_FUNCTION = `function () {
-  const isInView = (node, x, y) => node.getRootNode().elementsFromPoint(x, y).includes(node);
+  const isInView = (node, x, y) => node.getRootNode().elementsFromPoint(x, y).some((hit) => node.contains(hit));
   const locate = () => {
     const box = this.getBoundingClientRect();
     let x = box.x + box.width / 2;
@@ -154,8 +154,9 @@ export const ELEMENT_MIDDLE_FUNCTION = `function () {
     return { x, y, inView };
   };
   if (this.getClientRects().length === 0) return 'it is not visible';
+  if (!locate().inView) this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   const place = locate();
-  if (place.inView) return place;
-  this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-  return locate();
+  // An element that takes no pointer is never found, but what is behind it can still take the drag.
+  const takesPointer = this.ownerDocument.defaultView.getComputedStyle(this).pointerEvents !== 'none';
+  return place.inView || !takesPointer ? place : 'its middle cannot be brought into view';
 }`
