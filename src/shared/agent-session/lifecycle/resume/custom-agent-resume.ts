@@ -38,8 +38,10 @@ const OTHER_CLAUDE_PROVIDER_ENV = [
   'CLAUDE_CODE_USE_FOUNDRY'
 ]
 
-/** Whether a custom agent's own environment outranks the selected Claude account. CLAUDE_CODE_OAUTH_TOKEN
- *  doesn't: a saved account's launch drops it. */
+const CLAUDE_EXECUTABLE_RE = /(?:^|[\\/])claude(?:\.(?:exe|cmd|bat|ps1))?$/i
+
+/** Whether a custom agent may use a login of its own instead of the selected Claude account.
+ *  CLAUDE_CODE_OAUTH_TOKEN doesn't count: a saved account's launch drops it. */
 export function customAgentKeepsOwnClaudeLogin(
   launchConfig: Pick<SleepingAgentLaunchConfig, 'agentCommand' | 'agentEnv'> | null | undefined
 ): boolean {
@@ -47,8 +49,17 @@ export function customAgentKeepsOwnClaudeLogin(
   if (!id) {
     return false
   }
+  const config = getCustomCliAgentConfig(id)
+  // A wrapper script or a settings file may sign in on its own, which Settings can't show.
+  if (
+    config?.hookPreset === 'claude-hooks' &&
+    (!CLAUDE_EXECUTABLE_RE.test(config.command.trim()) ||
+      config.args.some((arg) => arg === '--settings' || arg.startsWith('--settings=')))
+  ) {
+    return true
+  }
   // A saved record keeps only the id, so Settings has the rest.
-  const env = launchConfig?.agentCommand ? launchConfig.agentEnv : getCustomCliAgentConfig(id)?.env
+  const env = launchConfig?.agentCommand ? launchConfig.agentEnv : config?.env
   return (
     OWN_CLAUDE_LOGIN_ENV.some((name) => env?.[name]?.trim()) ||
     OTHER_CLAUDE_PROVIDER_ENV.some((name) => /^(?:1|true|yes|on)$/i.test(env?.[name]?.trim() ?? ''))

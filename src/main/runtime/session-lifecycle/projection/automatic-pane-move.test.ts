@@ -381,11 +381,16 @@ it('leaves an editor in the terminal when Claude exits between listing and the f
 })
 
 it('moves a custom agent on the selected account and its latest conversation, never one with its own login', async () => {
-  const agent = (id: string, env: Record<string, string>): CustomCliAgentConfig => ({
+  const agent = (
+    id: string,
+    env: Record<string, string>,
+    command = 'claude',
+    args = ['--model', 'opus']
+  ): CustomCliAgentConfig => ({
     id,
     name: id,
-    command: 'claude',
-    args: ['--model', 'opus'],
+    command,
+    args,
     env,
     hookPreset: 'claude-hooks',
     promptInjectionMode: 'argv'
@@ -394,7 +399,9 @@ it('moves a custom agent on the selected account and its latest conversation, ne
     agent('claude-work', { CLAUDE_CONFIG_DIR: '~/.claude-work' }),
     agent('claude-gateway', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
     agent('claude-opus', {}),
-    agent('claude-outlived', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' })
+    agent('claude-outlived', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
+    agent('claude-settings', {}, 'claude', ['--settings', '/home/user/glm.json']),
+    agent('claude-wrapper', {}, 'claude-glm')
   ]
   syncCustomCliProcessConfigs(agents)
   try {
@@ -403,13 +410,15 @@ it('moves a custom agent on the selected account and its latest conversation, ne
       ['claude-work', '01', 'own-folder-job'],
       ['claude-gateway', '02', 'gateway-job'],
       ['claude-opus', '03', 'conv-1'],
-      ['claude-outlived', '04', 'outlived-job']
+      ['claude-outlived', '04', 'outlived-job'],
+      ['claude-settings', '05', 'settings-job'],
+      ['claude-wrapper', '06', 'wrapper-job']
     ])
     for (const [index, config] of agents.entries()) {
       const { pty, row } = panes.entries[index]!
       pty.launchConfig = {
-        agentCommand: 'claude --model opus',
-        agentArgs: '--model opus',
+        agentCommand: [config.command, ...config.args].join(' '),
+        agentArgs: config.args.join(' '),
         agentEnv: { ...config.env, [CUSTOM_CLI_AGENT_ID_ENV]: config.id }
       }
       row.agentType = config.id
