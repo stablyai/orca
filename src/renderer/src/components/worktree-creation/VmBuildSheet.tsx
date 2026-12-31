@@ -137,7 +137,7 @@ export function VmBuildSheet({
             <span>
               {t('auto.components.worktree.creation.VmBuildSheet.title', 'Building your VM')}
             </span>
-            <span className="text-xs font-normal tabular-nums text-muted-foreground">
+            <span className="whitespace-nowrap text-xs font-normal tabular-nums text-muted-foreground">
               {elapsedLabel}
             </span>
           </div>
