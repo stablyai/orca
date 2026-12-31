@@ -8,6 +8,7 @@ import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/
 import { installCodexDetachedPaneRestartExecutor } from '@/components/terminal-pane/account-restart/detached/codex-detached-pane-restart-scheduler'
 import { useAppStore } from '../../store/index'
 import { hydrateStartupSessionStores, loadWorkspaceLayoutStreams } from './startup-session-stores'
+import { loadTerminalWorkbench } from './terminal-workbench-loader'
 import { useStartupActions } from './use-app-startup-actions'
 import { waitForNativeChatDraftsAtStartup } from '../../components/native-chat/drafts/native-chat-draft-startup'
 import { createStartupWorktreeBatch } from '../../store/slices/worktrees/listing/worktree-refresh-pool'
@@ -161,6 +162,13 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
           if (!cancelled) {
             primeTerminalWebglForRestoredSession(sessionRead.session)
+            if (
+              window.api.app.desktopCoreOwner?.activeInSession &&
+              sessionRead.session.activeWorktreeId
+            ) {
+              // The real render still owns load errors.
+              void loadTerminalWorkbench().catch(() => {})
+            }
           }
           const restoreExplorer =
             persistedUI.rightSidebarOpen && persistedUI.rightSidebarTab === 'explorer'
