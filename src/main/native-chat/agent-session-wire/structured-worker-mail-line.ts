@@ -71,13 +71,17 @@ export function workerMailLine(
   orca += text.slice(at)
   const read = `${chatOrcaCli(sessionId)} orchestration inbox --id <id> --full`
   const first = `[Orca: mail from your workers, whole in orca_mail. If you have not handled one and its text is not there, you have not read it yet; read it with: ${read}]`
-  // Where the answer goes is Orca's last line, and the inbox doesn't say it again.
+  // Where the answer goes, Orca's last line, names a chat others can title: it stays in the message.
   const place = /\n\[Orca: .*$/.exec(orca)?.[0] ?? ''
   return {
     words: {
       ...body,
       blocks: [{ type: 'text', text: [first, ...lines].join('\n') + place }, ...others]
     },
-    mail: { id: messages[0]!.messageId, text: theirs.join('\n\n'), orca }
+    mail: {
+      id: messages[0]!.messageId,
+      text: theirs.join('\n\n'),
+      orca: orca.slice(0, orca.length - place.length)
+    }
   }
 }

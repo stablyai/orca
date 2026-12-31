@@ -146,7 +146,7 @@ it("takes only a worker's mail out of the message, and never sends Orca's words 
   expect(line).not.toContain('It keeps tabs.')
   expect(mailText(report)).toEqual(['msg_1\nParser fixed\nIt keeps tabs.\n{"outcome":"succeeded"}'])
   expect(report.additionalContext?.orca_mail_note_msg_1_01).toEqual({
-    value: `──── From: structworker_1 (worker_done) ────\nSubject: msg_1\n(in orca_mail)\n[Payload: (in orca_mail)]\n[Reply: orca orchestration reply --id msg_1 --body '...']\n${CLOSE}\n\n[Agent mail. RULE]\n${PLACE}`,
+    value: `──── From: structworker_1 (worker_done) ────\nSubject: msg_1\n(in orca_mail)\n[Payload: (in orca_mail)]\n[Reply: orca orchestration reply --id msg_1 --body '...']\n${CLOSE}\n\n[Agent mail. RULE]`,
     kind: 'application'
   })
 
