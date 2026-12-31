@@ -34659,7 +34659,12 @@
       "hideShared": "隐藏共享智能体",
       "hideSleepingBots": "隐藏休眠的 bots",
       "noneMatch": "没有符合这些筛选条件的 bots。",
-      "hidePoppedOut": "隐藏已弹出到独立窗口的 bots"
+      "hidePoppedOut": "隐藏已弹出到独立窗口的 bots",
+      "groupWorkers": "群组工作者",
+      "groupWorkersUnderGroup": "在群组下显示",
+      "groupWorkersUnderGroupDescription": "将在群聊中启动的工作者列在对应群组下方。",
+      "groupWorkersUnderBot": "在 Bot 下显示",
+      "groupWorkersUnderBotDescription": "将 Bot 的所有工作者都列在 Bot 下方。"
     },
     "lookSteps": {
       "slackThread": "Slack 话题",

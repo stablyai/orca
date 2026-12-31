@@ -33153,7 +33153,12 @@
       "hideSleepingBots": "スリープ中のボットを非表示",
       "hideSleepingBotsAria": "実行中・要確認・未読のないボットを非表示にする",
       "noneMatch": "これらのフィルターに一致するボットはありません。",
-      "hidePoppedOut": "別ウィンドウのボットを非表示"
+      "hidePoppedOut": "別ウィンドウのボットを非表示",
+      "groupWorkers": "グループのワーカー",
+      "groupWorkersUnderGroup": "グループの下",
+      "groupWorkersUnderGroupDescription": "グループチャットから開始したワーカーをそのグループの下に表示します。",
+      "groupWorkersUnderBot": "ボットの下",
+      "groupWorkersUnderBotDescription": "ボットのすべてのワーカーをそのボットの下に表示します。"
     },
     "new": {
       "agentClaude": "Claude Code",

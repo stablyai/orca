@@ -14,6 +14,8 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { selectBotGroupFoldedRowLine } from '#shared/bots/sidebar/bot-group-workers'
+import type { BotWorkspaceLiveCounts } from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import { useGroupItemCount } from './use-group-item-count'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -45,6 +47,14 @@ const createBotGroupStatusSelector = () =>
   )
 
 const NO_ASKS: BotAskPanes = new Map()
+const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
+
+type BotGroupRowFold = {
+  folded: boolean
+  total: number
+  counts: BotWorkspaceLiveCounts
+  onToggle: () => void
+}
 
 /** A group in the Bots section: its members' faces, then the room's newest post. */
 export function BotGroupRow({
@@ -55,6 +65,9 @@ export function BotGroupRow({
   onOpen,
   onManageMembers,
   onDelete,
+  fold = null,
+  windowMarkerCounts = NO_LIVE_WORKSPACES,
+  workerPermissionCount,
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed,
@@ -68,6 +81,12 @@ export function BotGroupRow({
   onOpen: () => void
   onManageMembers: () => void
   onDelete: () => void
+  /** The fold toggle for a group with worker rows under it. */
+  fold?: BotGroupRowFold | null
+  /** Live worker counts when this group is a popped-out window marker row. */
+  windowMarkerCounts?: BotWorkspaceLiveCounts
+  /** Live workers nested under this group that wait on owner permission. */
+  workerPermissionCount?: number
   dragHandle?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
@@ -100,12 +119,23 @@ export function BotGroupRow({
     [group, home]
   )
   const { count: asks } = useFolderAttention(entry, NO_ASKS)
-  const needsYou = asks + useGroupItemCount(group, members, now)
-  const line: BotRowLine = {
+  const groupItemCount = useGroupItemCount(group, members, now)
+  const workerCounts = windowMarkerKey ? windowMarkerCounts : (fold?.counts ?? NO_LIVE_WORKSPACES)
+  const permissionCount = workerPermissionCount ?? workerCounts.permission
+  const needsYou = offline || windowMarkerKey ? 0 : asks + groupItemCount + permissionCount
+  const activityLine: BotRowLine = {
     kind: 'activity',
     place: null,
     ...selectBotGroupRowLine(group, members, t('bots.groups.you', 'You'))
   }
+  const { line, foldedStatus } = selectBotGroupFoldedRowLine({
+    folded: fold?.folded === true,
+    offline,
+    isWindowMarker: Boolean(windowMarkerKey),
+    counts: workerCounts,
+    needsYouCount: needsYou,
+    activityLine
+  })
   return (
     <BotSidebarRow
       entryKey={botSidebarEntryKey(group)}
@@ -125,7 +155,10 @@ export function BotGroupRow({
       dragHandle={dragHandle}
       beginRename={beginRename}
       onBeginRenameConsumed={onBeginRenameConsumed}
-      onOpen={() => {
+      onOpen={(event) => {
+        if (event.detail > 1 || event.repeat) {
+          return
+        }
         const opensHere = isBotHomeOpenableHere(group)
         void openBotGroup(group)
           .then((roomId) => {
@@ -155,11 +188,13 @@ export function BotGroupRow({
           <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />
         )
       }
+      foldedStatus={foldedStatus}
+      fold={fold ? { open: !fold.folded, name: group.name, onToggle: fold.onToggle } : null}
       hoverDetails={() => (
         <BotGroupHoverDetails
           group={group}
           members={members}
-          latest={<BotHoverLatestLine line={line} now={now} />}
+          latest={<BotHoverLatestLine line={activityLine} now={now} />}
         />
       )}
       menuHeader={

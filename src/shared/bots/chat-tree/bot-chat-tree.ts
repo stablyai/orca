@@ -255,52 +255,75 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
 
 /** The bot's chats as its own lists show them: a group room session belongs to its room, so its row
  *  drops, and its workers move under Home Chat, where anything without a chat goes; every worker that
- *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers
- *  past the room's shown page stay out: Home's Show more reads only Home's. */
+ *  waits on the owner keeps a row. Sessions in `omittedRoomSessionIds` (already listed under their
+ *  group row) drop without merging into Home Chat. Finished workers past the room's shown page stay
+ *  out: Home's Show more reads only Home's. */
 export function botOwnChatTree<
   T extends {
     chats: BotChatTreeChat[]
     workspaceChats: Readonly<Record<string, string>>
     workspaceChatsByHost?: Readonly<Record<string, string>>
   }
->(tree: T): T {
+>(tree: T, omittedRoomSessionIds?: ReadonlySet<string>): T {
   const rooms = tree.chats.filter((chat) => isBotGroupMemberSession(chat.chatId))
+  const omittedIds = new Set(
+    omittedRoomSessionIds?.size
+      ? rooms.filter((chat) => omittedRoomSessionIds.has(chat.chatId)).map((chat) => chat.chatId)
+      : []
+  )
+  const mergedRooms = rooms.filter((chat) => !omittedIds.has(chat.chatId))
   const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
-  if (rooms.length === 0 || !home) {
+  const canMerge = mergedRooms.length > 0 && home !== undefined
+  if (omittedIds.size === 0 && !canMerge) {
     return tree
   }
-  const roomIds = new Set(rooms.map((chat) => chat.chatId))
-  const moved = rooms.flatMap((chat) => chat.finished)
-  const merged: BotChatTreeChat = {
-    ...home,
-    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].sort(
-      (a, b) => Number(b.state === 'needs-you') - Number(a.state === 'needs-you')
-    ),
-    runningTotal: rooms.reduce((sum, chat) => sum + chat.runningTotal, home.runningTotal),
-    finished: [...home.finished, ...moved].sort(
-      (a, b) => (b.settledAt ?? b.startedAt) - (a.settledAt ?? a.startedAt)
-    ),
-    finishedTotal: home.finishedTotal + moved.length,
-    failedTotal: home.failedTotal + moved.filter((worker) => worker.state === 'failed').length
+  const mergedIds = new Set(canMerge ? mergedRooms.map((chat) => chat.chatId) : [])
+  const merged: BotChatTreeChat | undefined =
+    canMerge && home
+      ? (() => {
+          const moved = mergedRooms.flatMap((chat) => chat.finished)
+          return {
+            ...home,
+            running: [...home.running, ...mergedRooms.flatMap((chat) => chat.running)].sort(
+              (a, b) => Number(b.state === 'needs-you') - Number(a.state === 'needs-you')
+            ),
+            runningTotal: mergedRooms.reduce(
+              (sum, chat) => sum + chat.runningTotal,
+              home.runningTotal
+            ),
+            finished: [...home.finished, ...moved].sort(
+              (a, b) => (b.settledAt ?? b.startedAt) - (a.settledAt ?? a.startedAt)
+            ),
+            finishedTotal: home.finishedTotal + moved.length,
+            failedTotal:
+              home.failedTotal + moved.filter((worker) => worker.state === 'failed').length
+          }
+        })()
+      : undefined
+  const remapWorkspaceChats = (
+    entries: Readonly<Record<string, string>>
+  ): Record<string, string> => {
+    const next: Record<string, string> = {}
+    for (const [workspace, chatId] of Object.entries(entries)) {
+      if (omittedIds.has(chatId) || omittedRoomSessionIds?.has(chatId)) {
+        continue
+      }
+      next[workspace] = home && mergedIds.has(chatId) ? home.chatId : chatId
+    }
+    return next
   }
-  const workspaceChats = Object.fromEntries(
-    Object.entries(tree.workspaceChats).map(([workspace, chatId]) => [
-      workspace,
-      roomIds.has(chatId) ? home.chatId : chatId
-    ])
-  )
+  const workspaceChats = remapWorkspaceChats(tree.workspaceChats)
   const workspaceChatsByHost = tree.workspaceChatsByHost
-    ? Object.fromEntries(
-        Object.entries(tree.workspaceChatsByHost).map(([workspace, chatId]) => [
-          workspace,
-          roomIds.has(chatId) ? home.chatId : chatId
-        ])
-      )
+    ? remapWorkspaceChats(tree.workspaceChatsByHost)
     : undefined
   return {
     ...tree,
     chats: tree.chats.flatMap((chat) =>
-      roomIds.has(chat.chatId) ? [] : chat === home ? [merged] : [chat]
+      omittedIds.has(chat.chatId) || mergedIds.has(chat.chatId)
+        ? []
+        : merged && chat === home
+          ? [merged]
+          : [chat]
     ),
     workspaceChats,
     ...(workspaceChatsByHost ? { workspaceChatsByHost } : {})

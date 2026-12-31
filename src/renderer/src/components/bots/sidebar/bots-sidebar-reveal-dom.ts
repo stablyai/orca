@@ -1,5 +1,6 @@
 // Finding and flashing the Bots section's rows for "Reveal current", by the attributes each row carries.
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { botGroupWorkersFoldKey } from '#shared/bots/sidebar/bot-group-workers'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   BOTS_GROUP_KEY,
@@ -12,6 +13,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 export type BotsRevealEntry = {
   id: string
   home: { id: string; executionHostId?: ExecutionHostId | null }
+  group?: { id: string; hostId: ExecutionHostId }
 }
 
 /** Scope a reveal target to what this window draws: a popped-out bot is a marker row with no fold. */
@@ -36,7 +38,11 @@ export function planBotsRevealTarget(
         matched.home.executionHostId
       )
     : true
-  const homeGroup = homeId ? getLineageGroupKey(folderWorkspaceKey(homeId)) : null
+  const homeGroup = matched?.group
+    ? botGroupWorkersFoldKey(matched.group)
+    : homeId
+      ? getLineageGroupKey(folderWorkspaceKey(homeId))
+      : null
   const rowOnly = keepFolds || !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
   const scoped = rowOnly ? { ...target, chatId: undefined, worker: undefined } : target
   const wanted = wantedDepth(scoped)

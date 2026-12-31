@@ -41,6 +41,7 @@ import {
   botRowReplyingAt
 } from '../../../../../../shared/bots/sidebar/bot-row-line'
 import { useBotsWorkersElsewhere } from '../../work/use-bot-workers-elsewhere'
+import { filterBotWorkspacesExcludingGroupSessions } from '#shared/bots/sidebar/bot-group-workers'
 import {
   countLiveBotWorkspaces,
   type BotWorkspaceLiveCounts
@@ -78,6 +79,8 @@ export function useBotRowLine(
     readonly asks?: number
     /** Its workers in workspaces that aren't its own, as the list counts them; left out, read here. */
     readonly elsewhere?: BotWorkspaceLiveCounts
+    /** Group member sessions whose workers are listed under a group row instead of this bot row. */
+    readonly excludedGroupSessions?: ReadonlySet<string>
   }
 ): {
   line: BotRowLine | null
@@ -155,7 +158,15 @@ export function useBotRowLine(
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
-  const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
+  const allStatusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
+  const excludedGroupSessions = options?.excludedGroupSessions
+  const statusWorkers = useMemo(
+    () =>
+      excludedGroupSessions?.size
+        ? filterBotWorkspacesExcludingGroupSessions(allStatusWorkers, excludedGroupSessions)
+        : allStatusWorkers,
+    [allStatusWorkers, excludedGroupSessions]
+  )
   const workerIds = useMemo(
     () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
     [bot.paused, statusWorkers]

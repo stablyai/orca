@@ -74,6 +74,8 @@ type BotRowProps = {
   asks?: number
   /** Its workers in workspaces that aren't its own, as the list counts them. */
   elsewhere?: BotWorkspaceLiveCounts
+  /** Group member sessions whose workers are listed under a group row instead of this bot row. */
+  excludedGroupSessions?: ReadonlySet<string>
   /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
   onReview?: (bot: Bot) => void
 }
@@ -94,12 +96,18 @@ export function BotRow({
   selection,
   asks,
   elsewhere,
+  excludedGroupSessions,
   onReview
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
+  const details = useBotRowDetails(bot, home, {
+    skipHostReads: isMarker,
+    asks,
+    elsewhere,
+    excludedGroupSessions
+  })
   const {
     workspaceId,
     status,

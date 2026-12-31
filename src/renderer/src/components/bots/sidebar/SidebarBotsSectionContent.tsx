@@ -20,12 +20,11 @@ import { cn } from '@/lib/class-names'
 import * as group from '../../../../../shared/sidebar-list/sections/group-keys'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { SidebarBotsSectionProps } from './SidebarBotsSection'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { botGroupMemberBots } from '../../../../../shared/bots/groups/bot-group-roster'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { BotSidebarDragFrame, BotSidebarDragContext } from './ordering/BotSidebarDragFrame'
-import { BotGroupRow } from './rows/BotGroupRow'
+import { BotSidebarDragContext } from './ordering/BotSidebarDragFrame'
+import { BotGroupSidebarEntry } from './rows/BotGroupSidebarEntry'
 import { SharedBotRequestRows } from '../sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from '../groups/use-bot-group-delete'
@@ -118,7 +117,8 @@ export function SidebarBotsSectionContent({
     botWorkspaceId,
     activeWorkspaceId,
     tabScoped,
-    foldersEnabled
+    foldersEnabled,
+    allEntries
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
   const canReorder = !search.showingResults
@@ -140,14 +140,14 @@ export function SidebarBotsSectionContent({
   if (collapsed && newMenuOpen) {
     setNewMenuOpen(false)
   }
-  const collapseAll = useBotCollapseAll(arranged, savedEntries)
+  const collapseAll = useBotCollapseAll(arranged, savedEntries, list.groupKeysWithWorkers)
   pending.useDropInactiveBotsReveal()
   // Remember the line at fold time, even if its row hasn't mounted yet.
   const toggleAll = (): void => {
     if (!collapseAll?.allCollapsed) {
       pending.cancelBotsReveal()
-      for (const { homeId, lineId } of pending.readActiveBotWorkerLines(savedEntries)) {
-        observeBotActiveLine(group.getLineageGroupKey(folderWorkspaceKey(homeId)), lineId, true)
+      for (const { foldKey, lineId } of pending.readActiveBotWorkerLines(savedEntries)) {
+        observeBotActiveLine(foldKey, lineId, true)
       }
     }
     collapseAll?.toggle()
@@ -333,30 +333,32 @@ export function SidebarBotsSectionContent({
                           )
                         if (entry.kind === 'group') {
                           return wrap(
-                            <BotSidebarDragFrame
-                              id={entry.id}
+                            <BotGroupSidebarEntry
+                              group={entry.group}
+                              home={entry.home}
+                              members={botGroupMemberBots(entry.group, allBots)}
+                              groupWorkers={list.groupWorkersByEntryKey.get(entry.id)}
+                              isActive={!keyboardPreview && activeGroupId === entry.group.id}
+                              onOpen={onOpenBot}
+                              onManageMembers={() => setEditingGroup(entry.group)}
+                              onDelete={() => void deleteGroup(entry.group)}
                               dragIndex={dragIndex}
                               rowRef={rowRef}
-                            >
-                              <BotGroupRow
-                                group={entry.group}
-                                home={entry.home}
-                                members={botGroupMemberBots(entry.group, allBots)}
-                                isActive={!keyboardPreview && activeGroupId === entry.group.id}
-                                onOpen={onOpenBot}
-                                onManageMembers={() => setEditingGroup(entry.group)}
-                                onDelete={() => void deleteGroup(entry.group)}
-                                dragHandle={canReorder}
-                                {...rename}
-                                selection={selectionForEntry(entry)}
-                              />
-                            </BotSidebarDragFrame>
+                              alwaysExpanded={tabScoped}
+                              ignoreSleepingWorkers={tabScoped}
+                              onShortcutWorkersChange={onShortcutWorkersChange}
+                              {...rename}
+                              selection={selectionForEntry(entry)}
+                            />
                           )
                         }
                         const props = {
                           bot: entry.bot,
                           asks: list.permissions.get(botRefKey(entry.bot))?.length ?? 0,
                           elsewhere: list.elsewhere.get(entry.id),
+                          excludedGroupSessions: list.excludedGroupSessionsForHost(
+                            entry.bot.hostId
+                          ),
                           home: entry.home,
                           rowRef,
                           isActive: isActiveHome(entry.bot, entry.home.id),

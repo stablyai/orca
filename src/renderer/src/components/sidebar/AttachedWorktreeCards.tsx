@@ -19,6 +19,7 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { BotWorkerTaskOf } from '../../../../shared/bots/work/bot-worker-title'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
@@ -48,6 +49,7 @@ export function AttachedWorktreeCards({
   showProjectName = false,
   compactLine = false,
   lineOwnerHostId,
+  lineBotOf,
   affiliateListMode = false,
   lineNotes,
   lineTaskOf,
@@ -61,6 +63,8 @@ export function AttachedWorktreeCards({
   compactLine?: boolean
   /** The bot's computer, for lines under a bot: a line on another paired server names it. */
   lineOwnerHostId?: ExecutionHostId
+  /** The owning bot for each line under a bot group row, so the row shows that bot's avatar. */
+  lineBotOf?: (worktree: Worktree) => Bot | undefined
   /** The flat card style of a panel, not the sidebar's. */
   affiliateListMode?: boolean
   /** A muted note after a line's name, by worktree id, as under a bot's chat. */
@@ -212,6 +216,7 @@ export function AttachedWorktreeCards({
                     // A bot's line is its own rename target, apart from the same worktree's card elsewhere.
                     renameRowKey={botWorkerLineRowKey(row.rowKey)}
                     lineOwnerHostId={lineOwnerHostId}
+                    lineBot={lineBotOf?.(row.worktree)}
                     lineNote={lineNotes?.get(row.worktree.id)}
                     lineTask={lineTaskOf?.(row.worktree)}
                     nativeDragEnabled={false}

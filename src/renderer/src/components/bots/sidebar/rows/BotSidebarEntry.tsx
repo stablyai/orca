@@ -66,6 +66,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   selection,
   asks,
   elsewhere,
+  excludedGroupSessions,
   onReview
 }: {
   bot: Bot
@@ -84,6 +85,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   selection?: BotSidebarRowSelection
   asks?: number
   elsewhere?: BotWorkspaceLiveCounts
+  excludedGroupSessions?: ReadonlySet<string>
   onReview?: (bot: Bot) => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
@@ -98,7 +100,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
-    useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
+    useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers, excludedGroupSessions)
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(
@@ -150,6 +152,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         onOpen={onOpen}
         asks={asks}
         elsewhere={elsewhere}
+        excludedGroupSessions={excludedGroupSessions}
         onReview={onReview}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
@@ -191,6 +194,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             activeLine={activeLine}
             lineLive={lineLive}
+            excludedGroupSessions={excludedGroupSessions}
             allowFold={!alwaysExpanded}
             onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
             onOpen={onOpen}
@@ -212,6 +216,7 @@ export function BotSidebarList({
   lineageChildrenByParentIdentity,
   activeLine,
   lineLive,
+  excludedGroupSessions,
   onFoldBot,
   onOpen,
   onFrontRowShown,
@@ -225,6 +230,7 @@ export function BotSidebarList({
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   activeLine: Worktree | undefined
   lineLive: BotLineLive
+  excludedGroupSessions?: ReadonlySet<string>
   onFoldBot?: () => void
   onOpen: () => void
   onFrontRowShown: (shown: boolean) => void
@@ -232,7 +238,7 @@ export function BotSidebarList({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const chatTree = useBotOwnChatTree(bot)
+  const chatTree = useBotOwnChatTree(bot, excludedGroupSessions)
   const ownChats = useBotOwnChats(bot)
   const entryKey = botSidebarEntryKey(bot)
   const loading = chatTree.state === 'loading'
