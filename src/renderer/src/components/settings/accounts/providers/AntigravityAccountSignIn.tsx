@@ -34,6 +34,7 @@ export function AntigravityAccountSignIn({
     <AccountSignInRow
       key={signIn.flow?.flowId}
       title={t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
+      service="Google"
       url={signIn.url}
       onCancel={signIn.cancel}
       cancelDisabled={signIn.pending}

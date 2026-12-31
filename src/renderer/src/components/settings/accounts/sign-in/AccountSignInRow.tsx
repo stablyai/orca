@@ -1,10 +1,9 @@
-import { useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { ExternalLink, UserRoundPlus, X } from 'lucide-react'
+import { UserRoundPlus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../../ui/button'
-import { LoadingSpinner } from '../../../ui/LoadingSpinner'
-import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
+import { copySignInLink } from './copy-sign-in-link'
 import { AccountRowActionButton } from '../provider-account-list'
 
 function Step({ children }: { children: ReactNode }) {
@@ -17,6 +16,7 @@ function Step({ children }: { children: ReactNode }) {
 
 export function AccountSignInRow({
   title,
+  service,
   url,
   onCancel,
   onLinkUsed,
@@ -25,6 +25,8 @@ export function AccountSignInRow({
   cancelDisabled = false
 }: {
   title: string
+  /** Who the browser signs in to: Claude, Codex or Google. */
+  service: string
   url: string | null
   onCancel: () => void
   onLinkUsed?: () => void
@@ -33,7 +35,6 @@ export function AccountSignInRow({
   cancelDisabled?: boolean
 }) {
   const t = useTranslate()
-  const row = useRef<HTMLDivElement>(null)
   const open = () => {
     if (!url) {
       return
@@ -43,7 +44,6 @@ export function AccountSignInRow({
   }
   return (
     <div
-      ref={row}
       data-account-sign-in=""
       className="@container/sign-in mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5"
     >
@@ -63,25 +63,22 @@ export function AccountSignInRow({
           )}
         </div>
         <div className="flex min-w-0 items-center gap-2">
-          <Button size="menu" className="min-w-0 flex-1" disabled={!url} onClick={open}>
-            {url || verifying ? (
-              <ExternalLink className="size-3.5" />
-            ) : (
-              <LoadingSpinner className="size-3.5" />
-            )}
-            <span className="truncate">{t('accounts.directory.openBrowser', 'Open browser')}</span>
-          </Button>
-          <CopyTextButton
-            variant="outline"
-            size="icon-sm"
-            text={url ?? ''}
-            label={t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')}
-            onCopied={() => {
-              // A slow clipboard write can finish after the user has moved to another control.
-              if (row.current?.matches(':focus-within')) {
-                onLinkUsed?.()
+          <ConnectorPageBrowserPicker
+            bot={null}
+            service={service}
+            label={t('accounts.directory.openBrowser', 'Open browser')}
+            choices={['regular']}
+            size="menu"
+            variant="default"
+            disabled={!url}
+            busy={!url && !verifying}
+            onChoose={open}
+            onCopyLink={() => {
+              if (url) {
+                void copySignInLink(url, t('bots.slack.setup.linkCopied', 'Link copied'))
               }
             }}
+            focusAfterChoice={onLinkUsed}
           />
         </div>
         <AccountRowActionButton

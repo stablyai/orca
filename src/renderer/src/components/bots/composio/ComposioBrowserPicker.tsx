@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from 'react'
 import { toast } from 'sonner'
+import type { BotRef } from '@/lib/bot-hosts'
 import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
@@ -13,8 +14,9 @@ export function ComposioBrowserPicker({
   ...button
 }: Pick<
   ComponentProps<typeof ConnectorPageBrowserPicker>,
-  'bot' | 'label' | 'size' | 'variant' | 'disabled' | 'ariaLabel' | 'className' | 'onOpened'
+  'label' | 'size' | 'variant' | 'disabled' | 'ariaLabel' | 'className' | 'onOpened'
 > & {
+  bot: BotRef
   app: string
   url?: string
   getUrl?: () => Promise<string | null>

@@ -148,7 +148,12 @@ export function useAddAccount(
     !addition || !here ? null : remote ? (
       hostPrompt
     ) : linkSupported ? (
-      <AccountSignInRow title={title} url={addition.url} onCancel={cancel} />
+      <AccountSignInRow
+        title={title}
+        service={getAgentLabel(provider)}
+        url={addition.url}
+        onCancel={cancel}
+      />
     ) : null
   const button =
     pending && !row ? (
