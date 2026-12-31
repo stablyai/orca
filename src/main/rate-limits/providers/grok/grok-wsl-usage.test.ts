@@ -27,7 +27,7 @@ function linkSystemTools(folder: string): void {
 const USAGE_OK = `echo '{"status":"ok","plan":"Free","period":null,"usedPercent":1.5,"resetsAt":null}'`
 
 // The fake CLI records any call that is not --help or `usage --json`, as a prompt would be.
-function readUsage(auth: string, commands: string, usageCommand = USAGE_OK) {
+function readUsage(auth: string, commands: string, usageCommand = USAGE_OK, version = '2.0.31') {
   const home = mkdtempSync(join(tmpdir(), 'grok-wsl-'))
   homes.push(home)
   mkdirSync(join(home, '.grok', 'bin'), { recursive: true })
@@ -37,6 +37,7 @@ function readUsage(auth: string, commands: string, usageCommand = USAGE_OK) {
     `#!/bin/sh
 case "$*" in
   --help) printf 'Usage: grok [PROMPT]\\n  usage of this tool\\n\\nCommands:\\n${commands}' ;;
+  --version) echo 'grok ${version}' ;;
   'usage --json') : > "$HOME/usage-ran"
     ${usageCommand} ;;
 esac
@@ -108,11 +109,16 @@ describe.skipIf(!existsSync('/usr/bin/timeout'))('Grok usage in a WSL distro', (
   })
 
   // A CLI can list `usage` and still refuse the account's plan; an error would show Grok and retry every few minutes.
-  it('hides Grok when its CLI refuses usage for the plan', () => {
+  // Grok 1.x never renews a Cursor login, so running it would not clear an expired notice.
+  it.each([
+    ['a current login', SIGNED_IN, '2.0.31'],
+    ['an expired Cursor login on Grok 1.x', cursorLogin('2001-01-01T00:00:00Z'), '1.0.122']
+  ])('hides Grok when its CLI refuses usage for the plan of %s', (_case, auth, version) => {
     const { reading } = readUsage(
-      SIGNED_IN,
+      auth,
       '  usage   Print usage\\n',
-      `echo "Error: can't show your plan's usage here yet. Run /usage inside grok instead." >&2; exit 1`
+      `echo "Error: can't show your plan's usage here yet. Run /usage inside grok instead." >&2; exit 1`,
+      version
     )
     expect(reading).toMatchObject({
       status: 'unavailable',

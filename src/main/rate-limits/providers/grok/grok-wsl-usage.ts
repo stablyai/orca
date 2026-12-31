@@ -27,7 +27,7 @@ const MAX_OUTPUT_BYTES = 64 * 1024
 // Why check --help first: a Grok CLI without `usage` would take the word as a prompt and start a session.
 // Why skip /mnt/<drive>: a Windows Grok on the interop PATH would report the Windows account.
 // Why no CLI without `timeout`: ending wsl.exe can leave a hung Grok running in the distro.
-// Why the expiry check: Grok renews and rewrites a lapsing Cursor login; a UTC date compares as text.
+// Why the expiry check: Grok 2.x, unlike 1.x, renews and rewrites a lapsing Cursor login; a UTC date compares as text.
 export const GROK_WSL_USAGE_SCRIPT = `
 if ! grep -q '"key"' "\${GROK_HOME:-$HOME/.grok}/auth.json" 2>/dev/null; then
   echo ${SIGNED_OUT}
@@ -78,8 +78,10 @@ case "$auth" in *'"cursor::session"'*)
   esac
   soon=$(date -u -d "@$(($(date +%s) + ${CURSOR_LOGIN_SKEW_MS / 1000}))" +%Y-%m-%dT%H:%M:%S)
   if [ -z "$soon" ] || ! [ "$expires" \\> "$soon" ]; then
-    echo ${SIGN_IN_EXPIRED}
-    exit 0
+    case "$(timeout -s KILL 5 "$grok" --version 2>/dev/null </dev/null)" in
+      'grok 1.'*) ;;
+      *) echo ${SIGN_IN_EXPIRED}; exit 0 ;;
+    esac
   fi ;;
 esac
 timeout -s KILL 15 "$grok" usage --json </dev/null
