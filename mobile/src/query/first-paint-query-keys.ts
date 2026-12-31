@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import { accountsSnapshotFamily, accountsSnapshotKey } from '../accounts/accounts-snapshot-stream'
 import { keptBotListsFamily, keptBotRowsFamily, keptBotsKey } from '../bots/hosts/kept-bot-lists'
 import {

@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import {
   setMobileComposerFocused,
   useMobileComposerFocused

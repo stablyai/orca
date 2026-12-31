@@ -75,7 +75,7 @@ export function agentModelCatalogLaunchAgents(
   return new Set([...revisions.keys(), ...[...entries.values()].map((entry) => entry.agent)])
 }
 
-export function createAgentModelCatalogEntryFactory(
+function createAgentModelCatalogEntryFactory(
   entries: ReadonlyMap<string, AgentModelCatalogEntry>,
   retiredObservations: ReadonlySet<string>,
   now: () => number

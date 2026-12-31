@@ -12,7 +12,7 @@ import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
-} from '../../../../src/shared/workspace-view/workspace-view-options'
+} from '#shared/workspace-view/workspace-view-options'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'

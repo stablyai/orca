@@ -21,7 +21,7 @@ type MainOwnedPane = {
   pty: RuntimePtyWorktreeRecord | null
 }
 
-export type PaneLayoutEdit = {
+type PaneLayoutEdit = {
   tabId: string
   root: TerminalPaneLayoutNode | null
   expandedLeafId: string | null
@@ -30,7 +30,7 @@ export type PaneLayoutEdit = {
   renamedLeafIds?: string[]
 }
 
-export type MainLayoutRenamesHost = {
+type MainLayoutRenamesHost = {
   mainSurfaces(): MainSurfaces['started']
   livePtyOfHandle(handle: string): RuntimePtyWorktreeRecord | null
   /** Throws while the window's graph is not ready. */

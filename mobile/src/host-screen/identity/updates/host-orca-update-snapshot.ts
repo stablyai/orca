@@ -1,4 +1,4 @@
-import type { RemoteServerUpdaterSnapshot } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdaterSnapshot } from '#shared/remote-runtime/host-catalog/remote-server-update'
 
 /** The version the computer's updater offers, has downloading or has ready, if any. */
 export function offeredOrcaVersion(snapshot: RemoteServerUpdaterSnapshot | null): string | null {
