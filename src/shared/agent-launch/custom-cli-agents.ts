@@ -11,6 +11,8 @@ import {
   type AgentStartupShell
 } from './startup/tui-agent-startup-shell'
 import type { SleepingAgentLaunchConfig } from '../agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { foldSearchText } from '../locale-lowercase-index'
+import { normalizeTypedName } from '../text/typed-name-normalization'
 import { splitKnownKeys } from '../validation/settings-object-guards'
 
 const CUSTOM_CLI_AGENT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
@@ -233,11 +235,12 @@ export function resolveCustomCliAgentSelector(
   selector: string
 ): { ok: true; entry: CustomCliAgentConfig } | { ok: false; error: string; ambiguous?: true } {
   const trimmed = selector.trim()
+  const foldedSelector = normalizeTypedName(foldSearchText(trimmed))
   const exact = entries.filter((entry) => entry.id === trimmed)
   const matches =
     exact.length > 0
       ? exact
-      : entries.filter((entry) => entry.name.trim().toLowerCase() === trimmed.toLowerCase())
+      : entries.filter((entry) => normalizeTypedName(foldSearchText(entry.name)) === foldedSelector)
   const [first] = matches
   if (!first) {
     return {
