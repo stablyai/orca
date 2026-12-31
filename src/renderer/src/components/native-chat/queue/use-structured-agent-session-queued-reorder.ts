@@ -8,7 +8,7 @@ import type { QueuedMessageCard } from '#shared/agent-session/view/structured-ag
 import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
 import type { CaptureStructuredAgentSessionPresentation } from '../session/structured/writes/use-structured-agent-session-mutate'
 
-export type QueuedMessageMoveAnchor =
+type QueuedMessageMoveAnchor =
   | { beforeMessageId: string | null; afterMessageId?: never }
   | { afterMessageId: string; beforeMessageId?: never }
 

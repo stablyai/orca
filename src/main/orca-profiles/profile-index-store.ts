@@ -7,10 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
-import {
-  bestEffortFsyncDirectorySync,
-  fsyncFileSync
-} from '../../shared/secure-storage/secure-file'
+import { bestEffortFsyncDirectorySync, fsyncFileSync } from '#shared/secure-storage/secure-file'
 import {
   createDefaultLocalOrcaProfile,
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
@@ -21,7 +18,7 @@ import {
   type OrcaProfileIndex,
   type OrcaProfileListState,
   type OrcaProfileSummary
-} from '../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import {
   getOrcaProfileDataFile,
   getOrcaProfileDirectory,

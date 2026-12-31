@@ -27,6 +27,12 @@ export const SSH_APPLICATION_REQUESTS = [
 
 export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   ...SSH_APPLICATION_REQUESTS,
+  'sharedBotHosts:list',
+  'sharedBotHosts:sendAgain',
+  'sharedBotHosts:accept',
+  'sharedBotHosts:decline',
+  'sharedBotHosts:dialHeldNow',
+  'sharedBotHosts:setSidebarOrder',
   'ssh:browseDir',
   'ssh:submitCredential',
   'runtimeEnvironments:list',
@@ -74,6 +80,8 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
 ] as const
 
 export const BACKEND_SSH_HOST_SEND_CHANNELS = [
+  'sharedBotHosts:changed',
+  'session:pure-client-frozen-changed',
   'ssh:state-changed',
   'ssh:target-removed',
   'ssh:port-forwards-changed',

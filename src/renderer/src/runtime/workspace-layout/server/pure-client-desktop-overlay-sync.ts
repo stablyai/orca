@@ -5,11 +5,13 @@ import type { AppState } from '@/store/types'
 import type {
   PureClientDesktopBrowserTabMeta,
   PureClientDesktopOverlayPatch,
+  PureClientDraft,
   PureClientTabSelection
-} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
 import { shallow } from '@/store/shallow'
 import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
+import { heldDraftEntries } from './held-draft-entries'
 import { hadTextOf, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
@@ -44,7 +46,13 @@ const overlayFields = (state: AppState) => ({
   ...selectionFields(state)
 })
 
+/** Texts of failed sends whose tab has left this window; outlives a sync the lost backend closed. */
+export type UnsentLeftTexts = Map<string, { readonly file: PureClientDraft; readonly sent: number }>
+let sends = 0
+
 export type PureClientDesktopOverlaySyncOptions = {
+  readonly leftTexts?: UnsentLeftTexts
+  readonly afterBackendLoss?: boolean
   readonly debounceMs?: number
   readonly readStateForUnload?: () => AppState | null
   readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => unknown
@@ -67,7 +75,7 @@ export function createPureClientDesktopOverlaySync(
   options?: PureClientDesktopOverlaySyncOptions
 ): {
   sync: (state: AppState, force?: boolean) => void
-  /** False while a text has not reached the process that stores it. */
+  /** False when a text did not reach main; the next flush sends it again. */
   flush: (state: AppState) => Promise<boolean>
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
@@ -76,9 +84,6 @@ export function createPureClientDesktopOverlaySync(
     options?.sendPatch ??
     ((envId: string, patch: PureClientDesktopOverlayPatch) =>
       window.api?.session?.savePureClientDesktopOverlay?.(envId, patch))
-
-  const flushQueue =
-    typeof window !== 'undefined' && window.api?.session?.flushPureClientDesktopOverlay
 
   // At the last change, sent or not.
   let lastSeen: ReturnType<typeof overlayFields> | null = null
@@ -95,6 +100,7 @@ export function createPureClientDesktopOverlaySync(
   const startedDrafts = new Set<string>()
   const workspacesGone = new Set<string>()
   let arrivals = Promise.resolve(true)
+  const newestSend = new Map<string, number>()
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentAnnotations = new Map<string, TrackedAnnotations>()
@@ -110,18 +116,30 @@ export function createPureClientDesktopOverlaySync(
   /** Only the patch's texts and annotations go out again with the next flush. */
   const resendAfterFailure = (
     patch: PureClientDesktopOverlayPatch,
-    removedAnnotationWorktrees: ReadonlyMap<string, string>
+    removedAnnotationWorktrees: ReadonlyMap<string, string>,
+    sent: number
   ): void => {
-    for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
+    const held =
+      options?.leftTexts && lastSeen ? heldDraftEntries(lastSeen, environmentId).drafts : null
+    for (const [tabKey, file] of Object.entries(patch.draftsSet ?? {})) {
       sentDrafts.delete(tabKey)
+      // Failures can arrive out of order; the newest text stays.
+      if (held && !held.has(tabKey) && newestSend.get(tabKey) === sent) {
+        options?.leftTexts?.set(tabKey, { file, sent })
+      }
     }
+    patch.draftsEnded?.forEach((key) => options?.leftTexts?.delete(key))
     for (const [pageId, entry] of Object.entries(patch.browserAnnotationsSet ?? {})) {
       if (sentAnnotations.get(pageId)?.ref === entry.annotations) {
+        if (options?.leftTexts) {
+          sentAnnotations.delete(pageId)
+          continue
+        }
         // Keep worktreeId so workspace departure still marks workspacesGone before retry.
         sentAnnotations.set(pageId, { ref: null, worktreeId: entry.worktreeId })
       }
     }
-    for (const pageId of patch.browserAnnotationsRemove ?? []) {
+    for (const pageId of options?.leftTexts ? [] : (patch.browserAnnotationsRemove ?? [])) {
       if (!sentAnnotations.has(pageId)) {
         const worktreeId = removedAnnotationWorktrees.get(pageId)
         if (worktreeId) {
@@ -144,6 +162,18 @@ export function createPureClientDesktopOverlaySync(
   const flushState = (state: AppState): void => {
     clearTimer()
     pendingState = null
+    const left = options?.leftTexts
+    if (left?.size) {
+      const draftsSet = Object.fromEntries(
+        [...left].map(([key, { file }]) => [key, { ...file, startedHere: true as const }])
+      )
+      left.clear()
+      send({ draftsSet })
+      send({ draftsRemove: Object.keys(draftsSet) })
+    }
+    if (options?.afterBackendLoss && !initializedSent) {
+      heldDraftEntries(state, environmentId).drafts.forEach((_, key) => startedDrafts.add(key))
+    }
     const drafts = draftFields(state)
     const draftsChanged = !initializedSent || !shallow(flushedDraftFields, drafts)
     flushedDraftFields = drafts
@@ -152,7 +182,8 @@ export function createPureClientDesktopOverlaySync(
           state,
           environmentId,
           sentDrafts,
-          (tabKey) => !initializedSent && hadTextOf(environmentId, tabKey),
+          (tabKey) =>
+            !initializedSent && !options?.afterBackendLoss && hadTextOf(environmentId, tabKey),
           endedDrafts,
           startedDrafts
         )
@@ -164,7 +195,7 @@ export function createPureClientDesktopOverlaySync(
     flushedBrowserFields = browser
     const browserPatch = browserChanged
       ? diffBrowserOverlayEntries(state, environmentId, sentPages, sentMeta, sentAnnotations, {
-          isInitialSync: !initializedSent,
+          isInitialSync: !initializedSent && !options?.afterBackendLoss,
           removedAnnotationWorktrees
         })
       : {}
@@ -198,18 +229,21 @@ export function createPureClientDesktopOverlaySync(
     if (Object.keys(patch).length === 0) {
       return
     }
-    const sent = Promise.resolve(sendPatch(environmentId, patch))
-    if (flushQueue) {
-      // Preload retains failures and owns both retry and delivery reporting.
-      void sent.catch(() => {})
-      return
-    }
+    send(patch, removedAnnotationWorktrees)
+  }
+
+  const send = (
+    patch: PureClientDesktopOverlayPatch,
+    removedAnnotationWorktrees = new Map<string, string>()
+  ): void => {
     const earlier = arrivals
-    arrivals = sent.then(
+    const sent = options?.leftTexts ? ++sends : 0
+    Object.keys(patch.draftsSet ?? {}).forEach((key) => newestSend.set(key, sent))
+    arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
       () => earlier,
       () => {
-        resendAfterFailure(patch, removedAnnotationWorktrees)
-        return false
+        resendAfterFailure(patch, removedAnnotationWorktrees, sent)
+        return earlier.then(() => false)
       }
     )
   }
@@ -250,9 +284,6 @@ export function createPureClientDesktopOverlaySync(
       noteDraftChanges(state)
       lastSeen = overlayFields(state)
       flushState(state)
-    }
-    if (flushQueue) {
-      return flushQueue()
     }
     const sent = arrivals
     const delivered = await sent

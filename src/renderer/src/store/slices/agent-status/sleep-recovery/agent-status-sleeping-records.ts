@@ -55,7 +55,7 @@ export function markManualSleepLazyRestore(record: SleepingAgentSessionRecord): 
 }
 
 // Fresh captures replace provisional live/legacy checkpoints; explicit sleep/quit records may be the only surviving resume handle.
-export function isDurableSleepingCapture(record: SleepingAgentSessionRecord): boolean {
+function isDurableSleepingCapture(record: SleepingAgentSessionRecord): boolean {
   return record.origin === 'worktree-sleep' || record.origin === 'quit'
 }
 

@@ -1,7 +1,8 @@
+import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import {
   HOSTED_BROWSER_EVENT,
   type HostedCall,
-  type HostedPages,
+  type HostedPage,
   type HostedEvent,
   type HostedServer
 } from '#shared/backend/backend-hosted-browser'
@@ -17,7 +18,6 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environment
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../runtime/environments/connections/runtime-environment-capability-evidence'
 import { onRuntimeEnvironmentRemoved } from '../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/environments/connections/runtime-environment-transport-generation'
-
 import { getRuntimeEnvironmentStatusSnapshot } from '../runtime/environments/connections/runtime-environment-request-connections'
 import { getRuntimeEnvironmentStatus } from '../runtime/environments/status/runtime-environment-status-probe'
 import { answersTeammateViewHere } from '../runtime/environments/teammate-view/teammate-view-channel'
@@ -34,19 +34,53 @@ import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owne
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 type Handle = {
+  environmentId: string
   abort: AbortController
   stop: () => void
   subscription?: RemoteRuntimeTransportSubscription
   route?: PairedRuntimeBrowserNetworkRoute
 }
 
+function applyPage(ids: Set<string> | undefined, { page, held }: HostedPage) {
+  if (held) {
+    ids?.add(page)
+  } else {
+    ids?.delete(page)
+  }
+}
+
+function hostedServers(servers: { environmentId: string; viewHost?: string }[]) {
+  const pages = new Map<string, Set<string>>()
+  for (const { environmentId } of servers) {
+    pages.set(environmentId, new Set())
+  }
+  return {
+    pages,
+    restoreHeldServers() {
+      for (const { environmentId, viewHost } of servers) {
+        if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
+          bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
+        }
+      }
+      if (servers.length) {
+        reconcileHeldBrowserEnvironments()
+      }
+    },
+    heldBrowserEnvironments: () => pages.keys(),
+    hostsBrowserPage: (environmentId: string, page: string) =>
+      pages.get(environmentId)?.has(page) ?? false,
+    browserHostClientId: (environmentId: string) =>
+      pages.has(environmentId) ? peekBrowserClientHostId() : null
+  }
+}
+
 export function createHostedBrowserSockets(
   root: string,
   control: BackendPortRpc,
-  closeHost: PlacementHost['closeHost']
+  closeHost: PlacementHost['closeHost'],
+  servers: Parameters<typeof hostedServers>[0] = []
 ) {
-  let pages = new Map<string, Set<string>>()
-  let clientId: string | null = null
+  const { pages, ...hosts } = hostedServers(servers)
   const handles = new Map<string, Handle>()
   async function close(id: string) {
     const handle = handles.get(id)
@@ -56,7 +90,14 @@ export function createHostedBrowserSockets(
     handles.delete(id)
     handle.stop()
     handle.abort.abort()
-    handle.subscription?.close()
+    if (handle.subscription) {
+      for (const other of handles.values()) {
+        if (other.environmentId === handle.environmentId) {
+          other.route?.suspend()
+        }
+      }
+      handle.subscription.close()
+    }
     await handle.route?.close()
   }
 
@@ -81,25 +122,14 @@ export function createHostedBrowserSockets(
 
   async function invoke(params: unknown, signal: AbortSignal) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
-    const call = params as HostedCall | ({ op: 'pages' } & HostedPages)
-    if (call.op === 'pages') {
-      const next = new Map<string, Set<string>>()
-      let added = false
-      for (const row of call.environments) {
-        const { environmentId, viewHost } = row
-        // A paired view's binding lives only in memory. Restore it before checking for removed servers.
-        if (!pages.has(environmentId)) {
-          added = true
-          if (viewHost && !pairedTeammateViewHost(environmentId) && teamSharingOn()) {
-            bindPairedTeammateView(teammateViewKeyOf(environmentId), viewHost)
-          }
-        }
-        next.set(environmentId, new Set(row.pages))
-      }
-      pages = next
-      clientId = call.clientId
-      if (added) {
-        reconcileHeldBrowserEnvironments()
+    const call = params as
+      | HostedCall
+      | { op: 'change'; environmentId: string; page?: string; held: boolean }
+    if (call.op === 'change') {
+      if (call.page === undefined) {
+        pages.delete(call.environmentId)
+      } else {
+        applyPage(pages.get(call.environmentId), { page: call.page, held: call.held })
       }
       return
     }
@@ -115,6 +145,9 @@ export function createHostedBrowserSockets(
         if (!current?.subscription?.sendRequest) {
           throw new Error('Browser lease closed')
         }
+        if (call.membership) {
+          applyPage(pages.get(current.environmentId), call.membership)
+        }
         return current.subscription
           .sendRequest(call.method, call.params, call.timeoutMs, call.idlePassive)
           .catch((error: unknown) => {
@@ -123,8 +156,6 @@ export function createHostedBrowserSockets(
             }
             throw error
           })
-      case 'suspend':
-        return current?.route?.suspend()
       case 'reconnect':
         if (!current?.route) {
           throw new Error('Browser route closed')
@@ -134,6 +165,10 @@ export function createHostedBrowserSockets(
     if (current) {
       throw new Error('Duplicate browser handle')
     }
+    const { environmentId } = call
+    if (call.op === 'lease') {
+      pages.set(call.environmentId, new Set(call.heldPages))
+    }
     const abort = new AbortController()
     const send = (event: HostedEvent) => control.call(HOSTED_BROWSER_EVENT, event, abort.signal)
     const notify = (event: HostedEvent) => {
@@ -142,9 +177,9 @@ export function createHostedBrowserSockets(
         .catch(() => {})
     }
     // First control connection after restart also advances transport generation, without retiring the pairing.
-    const incarnation = getRuntimeEnvironmentCapabilityIncarnation(call.environmentId)
-    const retire = (environmentId: string) => {
-      if (environmentId === call.environmentId) {
+    const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environmentId)
+    const retire = (removed: string) => {
+      if (removed === environmentId) {
         void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
         void close(id).catch(() => {})
       }
@@ -152,7 +187,7 @@ export function createHostedBrowserSockets(
     const offRemoval = onRuntimeEnvironmentRemoved(retire)
     const offGeneration = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
       if (
-        retired === call.environmentId &&
+        retired === environmentId &&
         (getRuntimeEnvironmentCapabilityIncarnation(retired) !== incarnation ||
           isRuntimeEnvironmentManuallyDisconnected(retired))
       ) {
@@ -160,6 +195,7 @@ export function createHostedBrowserSockets(
       }
     })
     const handle: Handle = {
+      environmentId,
       abort,
       stop() {
         offRemoval()
@@ -173,29 +209,29 @@ export function createHostedBrowserSockets(
       signal.throwIfAborted()
       if (call.op === 'route') {
         const route = new PairedRuntimeBrowserNetworkRoute({
-          environmentId: call.environmentId,
+          environmentId,
           connection: () => resolve(call, abort.signal),
           lease: call.lease,
           executionHost: call.executionHost,
           executionHostRevision:
             call.executionHost.kind === 'native' ? call.executionHost.revision : 0,
-          port: call.port,
           onUnavailable: (error) => notify({ id, op: 'unavailable', message: error.message })
         })
         handle.route = route
         return await route.start()
       }
       // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
+      const { timeoutMs } = call
       const started = performance.now()
       let connection = await resolve(call, abort.signal)
       if (
-        !answersTeammateViewHere(call.environmentId) &&
-        !getRuntimeEnvironmentStatusSnapshot(call.environmentId)?.status
+        !answersTeammateViewHere(environmentId) &&
+        !getRuntimeEnvironmentStatusSnapshot(environmentId)?.status
       ) {
         const status = await getRuntimeEnvironmentStatus(
           root,
-          call.environmentId,
-          call.timeoutMs,
+          environmentId,
+          timeoutMs,
           {
             observeOnly: true,
             signal: abort.signal,
@@ -208,7 +244,7 @@ export function createHostedBrowserSockets(
         }
         connection = await resolve(call, abort.signal)
       }
-      const remaining = Math.ceil(call.timeoutMs - (performance.now() - started))
+      const remaining = Math.ceil(timeoutMs - (performance.now() - started))
       if (remaining <= 0) {
         throw new RemoteRuntimeClientError(
           'runtime_timeout',
@@ -216,7 +252,7 @@ export function createHostedBrowserSockets(
         )
       }
       const subscription = await subscribePreparedRemoteRuntimeTransport(
-        call.environmentId,
+        environmentId,
         connection,
         'browser.clientHost.attach',
         call.params,
@@ -236,15 +272,6 @@ export function createHostedBrowserSockets(
       return subscription.requestId
     } catch (error) {
       await close(id)
-      if (
-        call.op === 'route' &&
-        call.port &&
-        error instanceof Error &&
-        'code' in error &&
-        error.code === 'EADDRINUSE'
-      ) {
-        return { occupied: true }
-      }
       if (call.op === 'lease' && error instanceof RemoteRuntimeClientError) {
         return { code: error.code, message: error.message }
       }
@@ -255,10 +282,7 @@ export function createHostedBrowserSockets(
   }
   return {
     invoke,
-    heldBrowserEnvironments: () => pages.keys(),
-    hostsBrowserPage: (environmentId: string, page: string) =>
-      pages.get(environmentId)?.has(page) ?? false,
-    browserHostClientId: (environmentId: string) => (pages.has(environmentId) ? clientId : null),
+    ...hosts,
     dispose: async () => {
       pages.clear()
       await Promise.allSettled([...handles.keys()].map(close))

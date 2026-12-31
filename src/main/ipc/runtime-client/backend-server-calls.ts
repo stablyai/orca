@@ -22,7 +22,10 @@ export function installBackendServerCalls(
   backend: BackendRuntimeControlClient,
   forward: BackendRuntimeForwarder['handleRuntimeControl']
 ): BackendRuntimeForwarder['handleRuntimeControl'] {
-  const streams = new Map<string, (event: DownloadEvent) => Promise<Uint8Array | null>>()
+  const streams = new Map<
+    string,
+    (event: DownloadEvent, revision: number) => Promise<Uint8Array | null>
+  >()
   const invoke = (request: ServerRequest, signal?: AbortSignal) =>
     backend.callRuntimeControl(SERVER_CALL, request, signal)
   // Settings works on the logins of the server's next tab, before any tab is open.
@@ -36,31 +39,28 @@ export function installBackendServerCalls(
     )
   )
   installDesktopServerCalls({
-    async revision(selector, signal) {
-      const revision = await invoke({ op: 'revision', selector }, signal)
-      if (typeof revision !== 'number') {
-        throw new Error('Invalid server pairing revision.')
+    async call(...args) {
+      const [, selector, method, params, timeoutMs, revision, , options] = args
+      const { signal, background, wake, wakeBudget, personAsked, pairing } = options ?? {}
+      const call = { selector, method, params, timeoutMs, revision: revision ?? pairing?.revision }
+      const request: ServerRequest = {
+        op: 'call',
+        ...call,
+        incarnation: pairing?.incarnation,
+        options: { background, wake, wakeBudget, personAsked }
       }
-      return revision
-    },
-    async call(_root, selector, method, params, timeoutMs, revision, _envelope, options) {
-      const { signal, background, wake, wakeBudget, personAsked } = options ?? {}
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private control peer returns callRuntimeEnvironment's response unchanged.
-      const response = (await invoke(
-        {
-          op: 'call',
-          selector,
-          method,
-          params,
-          timeoutMs,
-          revision,
-          background,
-          wake,
-          wakeBudget,
-          personAsked
-        },
-        signal
-      )) as RuntimeRpcResponse<unknown>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the private core port answers this request.
+      const reply = (await invoke(request, signal)) as {
+        response: RuntimeRpcResponse<unknown>
+        revision: number
+        incarnation: string
+      }
+      const { response } = reply
+      signal?.throwIfAborted()
+      if (pairing) {
+        pairing.revision ??= reply.revision
+        pairing.incarnation ??= reply.incarnation
+      }
       // Only main has the desktop language catalog.
       if (
         !response.ok &&
@@ -74,22 +74,14 @@ export function installBackendServerCalls(
       }
       return response
     },
-    async subscribe(
-      revision,
-      _root,
-      selector,
-      _method,
-      params,
-      timeoutMs,
-      callbacks,
-      current,
-      signal
-    ) {
+    async subscribe(pairing, ...args) {
+      const [, selector, , params, timeoutMs, callbacks, current, signal] = args
       const id = randomUUID()
       const controller = new AbortController()
       const lifetime = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
       const acks: ((bytes: Uint8Array | null) => void)[] = []
-      streams.set(id, async (event) => {
+      streams.set(id, async (event, revision) => {
+        pairing.revision ??= revision
         if (lifetime.aborted || current?.() === false) {
           return null
         }
@@ -101,7 +93,8 @@ export function installBackendServerCalls(
         callbacks.onEvent(event)
         return ack
       })
-      void invoke({ op: 'download', id, selector, params, timeoutMs, revision }, lifetime)
+      const download = { id, selector, params, timeoutMs, revision: pairing.revision }
+      void invoke({ op: 'download', ...download }, lifetime)
         .then(
           () => {
             if (!lifetime.aborted) {
@@ -140,7 +133,7 @@ export function installBackendServerCalls(
       return forward(method, params, signal)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the private core port delivers server stream events.
-    const { id, event } = params as { id: string; event: DownloadEvent }
-    return streams.get(id)?.(event) ?? null
+    const { id, event, revision } = params as { id: string; event: DownloadEvent; revision: number }
+    return streams.get(id)?.(event, revision) ?? null
   }
 }

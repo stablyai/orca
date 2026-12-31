@@ -1,3 +1,4 @@
+import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import {
   type BrowserHostReconnectDelay,
@@ -6,6 +7,7 @@ import {
 import { toError } from '#shared/errors/to-error'
 
 export async function reconnectBrowserHostLeaseUntil(options: {
+  availability?: NonNullable<PairedRuntimeBrowserHostLeaseOptions['subscribe']>['availability']
   deadline: number
   delay: BrowserHostReconnectDelay
   retryDelayMs: number
@@ -22,17 +24,28 @@ export async function reconnectBrowserHostLeaseUntil(options: {
     if (beforeDelay <= 0) {
       break
     }
-    await options.delay.wait(
-      nextBrowserHostReconnectDelay({
-        baseDelayMs: options.retryDelayMs,
-        attempt,
-        remainingMs: beforeDelay,
-        browserHostClientId: options.browserHostClientId
-      })
-    )
+    const { availability, delay } = options
+    const stop = availability?.watch(() => delay.release())
+    try {
+      await delay.wait(
+        availability && !availability.ready()
+          ? beforeDelay
+          : nextBrowserHostReconnectDelay({
+              baseDelayMs: options.retryDelayMs,
+              attempt,
+              remainingMs: beforeDelay,
+              browserHostClientId: options.browserHostClientId
+            })
+      )
+    } finally {
+      stop?.()
+    }
     attempt += 1
     if (options.isClosed()) {
       return
+    }
+    if (availability && !availability.ready()) {
+      continue
     }
     const remaining = options.deadline - Date.now()
     if (remaining <= 0) {

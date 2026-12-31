@@ -31,11 +31,14 @@ const channels = {
     'pty:setHiddenRendererPty',
     'pty:setPtyDeliveryInterest',
     'pty:serializeBuffer:response',
+    'terminalPreview:serverFrame',
+    'terminalPreview:serverClose',
     'terminalPreview:ack',
     'terminalPreview:unsubscribe'
   ]),
   toRenderer: new Set([
     'pty:data',
+    'pty:inputSettled',
     'pty:replay',
     'pty:modelRestoreNeeded',
     'pty:hiddenOutputActivity',
@@ -49,6 +52,7 @@ const channels = {
     'pty:resetInputModes:request',
     'pty:requestDeliveryResync',
     'pty:writeUnavailable',
+    'terminalPreview:serverEvent',
     'terminalPreview:data'
   ])
 }
@@ -61,6 +65,7 @@ const directMethods = new Set([
   'pty:kill',
   'pty:killFenced',
   'pty:sleepAdmitted',
+  'terminalPreview:serverOpen',
   'terminalPreview:connect',
   'terminalPreview:input',
   'terminalPreview:fit'
@@ -71,7 +76,7 @@ export function allowsTerminalChannel(binding: BackendDocumentBinding, channel: 
     (binding.role === 'main' && binding.trust === 'full') ||
     (binding.role === 'popout' &&
       binding.trust === 'companion' &&
-      channel.startsWith('terminalPreview:'))
+      (channel.startsWith('terminalPreview:') || channel === 'runtime:received'))
   )
 }
 

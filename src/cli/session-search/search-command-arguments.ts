@@ -1,7 +1,7 @@
 import {
   AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
-  isAiVaultAgent,
+  isBuiltInAiVaultAgent,
   type AiVaultAgent
 } from '#shared/ai-vault/contracts/ai-vault-types'
 import { AiVaultSearchFiltersSchema } from '#shared/ai-vault/search/ai-vault-search-contract'
@@ -11,6 +11,7 @@ import {
   getOptionalStringFlag,
   getRepeatedStringFlag
 } from '../arguments/flags'
+import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 type SearchCommand = { kind: 'index-status' } | { kind: 'search'; request: AiVaultSearchRequest }
@@ -50,17 +51,26 @@ function readEnum<TValue extends string>(
 
 function readAgents(flags: Map<string, string | boolean>): AiVaultAgent[] | undefined {
   const agents = getRepeatedStringFlag(flags, 'agent')
-  if (agents.length === 0) {
-    return undefined
+  return agents.length > 0 ? agents : undefined
+}
+
+/** Any well-formed id can be a custom agent's, so only the host tells one from a typo that would match nothing. */
+export async function assertSearchAgentsExist(
+  client: RuntimeClient,
+  agents: readonly AiVaultAgent[] = []
+): Promise<void> {
+  if (agents.every(isBuiltInAiVaultAgent)) {
+    return
   }
-  const unknown: string[] = agents.filter((agent) => !isAiVaultAgent(agent))
+  const { settings } = (await client.call('settings.get')).result
+  const known = [...AI_VAULT_AGENTS, ...(settings.customAcpAgents ?? []).map((entry) => entry.id)]
+  const unknown = agents.filter((agent) => !known.includes(agent))
   if (unknown.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Unknown --agent ${unknown.map((agent) => `"${agent}"`).join(', ')}. Known agents: ${AI_VAULT_AGENTS.join(', ')}.`
+      `Unknown --agent ${unknown.map((agent) => `"${agent}"`).join(', ')}. Known agents: ${known.join(', ')}.`
     )
   }
-  return agents.filter(isAiVaultAgent)
 }
 
 function readScopePaths(flags: Map<string, string | boolean>): string[] | undefined {

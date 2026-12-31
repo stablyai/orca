@@ -1,24 +1,21 @@
 import { replaceEqualDeep, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { hostReadIntent } from '../../../query/host-read-intent'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import {
   acceptPRCheckObservation,
   completePRCheckOwnerScope,
   projectPRCheckOwner
-} from '../../../../../src/shared/github/checks/complete-pr-check-owner'
-import type {
-  GitHubAssignableUser,
-  PRInfo
-} from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../src/shared/github/repositories/repository-identity'
+} from '#shared/github/checks/complete-pr-check-owner'
+import type { GitHubAssignableUser, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   matchesGitHubWorkItemTarget,
   resolveGitHubWorkItemTarget
-} from '../../../../../src/shared/github/work-items/work-item-target'
-import { keepLoadedDescription } from '../../../../../src/shared/github/work-items/keep-loaded-description'
-import type { GitHubWorkItemDetails } from '../../../../../src/shared/github/work-items/work-item-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
-import { worktreeIdsEqual } from '../../../../../src/shared/worktree/id'
+} from '#shared/github/work-items/work-item-target'
+import { keepLoadedDescription } from '#shared/github/work-items/keep-loaded-description'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import {
   defineHostQuery,
   type HostQuerySignal,

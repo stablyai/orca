@@ -6,16 +6,16 @@
  */
 import { win32 } from 'node:path'
 import { errorMessage } from '#shared/errors/error-message'
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import type { Project } from '../../../shared/project/project-types'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { Project } from '#shared/project/project-types'
 import {
   projectRunsWindowsGit,
   type LocalWindowsRuntimePreference
-} from '../../../shared/execution-host/project-runtime-preference'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/project-runtime-preference'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   isForeignLink,
   WorktreeLinksUnreadableError
@@ -27,7 +27,7 @@ import type {
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,
   WslDriveProjectTarget
-} from '../../../shared/wsl-move/wsl-drive-project-types'
+} from '#shared/wsl-move/wsl-drive-project-types'
 
 /** Windows Git only: the runner never routes through WSL. */
 export type WindowsGitRunner = (args: string[], cwd: string) => Promise<string>

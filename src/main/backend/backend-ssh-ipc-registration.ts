@@ -6,6 +6,8 @@ import {
   prepareRuntimeEnvironmentBrowserPlacement,
   type PlacementHost
 } from '../runtime/environments/browser-hosting/prepare-browser-placement'
+import { BackendServerPreview } from './backend-server-preview'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { backendWindowKeys } from './backend-window-host'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import type { BackendDocumentDirect } from './backend-document-peers'
@@ -32,7 +34,7 @@ import { stopOrcadAutomationScheduler } from '../orcad/host-runtime/orcad-automa
 import { installDesktopServerLayouts } from '../startup/runtime-startup/desktop-server-layouts'
 import {
   invalidateRuntimeEnvironmentTransport,
-  startBackendSavedRuntimeEnvironments
+  startSavedRuntimeEnvironments
 } from '../runtime/environments/saved-runtime-environments'
 import { setRemovedServerStorageRetirement } from '../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { registerSavedServerCalls } from '../ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers'
@@ -188,13 +190,12 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   )
   await Promise.all([
     started,
-    startBackendSavedRuntimeEnvironments(
+    startSavedRuntimeEnvironments(
       store,
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted()),
-      runtime.parts.bots.getConnectorCloud()
+      started.then(() => abortSignal.throwIfAborted())
     )
   ])
 }
@@ -213,21 +214,29 @@ export function withServerStreams(
   direct: Required<BackendDocumentDirect>,
   pages: BackendDocumentSenderLifecycle,
   runtime: OrcaRuntimeService,
-  store: Store
+  store: Store,
+  callHost: BackendSshOptions['callHost']
 ): Required<BackendDocumentDirect> {
   const deps = serverSubscriptionDependencies(store, (id) =>
     runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(id)
   )
   const controls = serverSubscriptionControls(deps)
+  const previews = new WeakMap<BackendDocumentDelivery, BackendServerPreview>()
   return {
     ...direct,
     onAdmit(binding, send) {
+      const popout = binding.role === 'popout'
       const delivery =
-        process.parentPort && binding.trust === 'full'
-          ? new BackendDocumentDelivery(send)
+        process.parentPort && (binding.trust === 'full' || popout)
+          ? new BackendDocumentDelivery((frame) => {
+              if (popout && frame.t === 'server') {
+                return send({ ...frame, t: 'tp', c: 'terminalPreview:serverEvent' })
+              }
+              return send(frame)
+            })
           : undefined
       if (pages.admit(binding, delivery)) {
-        direct.onAdmit(binding, delivery?.send ?? send)
+        direct.onAdmit(binding, popout ? send : (delivery?.send ?? send))
       }
     },
     onRetire(binding, reason) {
@@ -237,7 +246,34 @@ export function withServerStreams(
     onStream(binding, frame) {
       if (frame.t === 'receipt') {
         pages.delivery(binding)?.confirm(frame.p)
-      } else if (frame.t === 'server') {
+      } else if (
+        frame.c === 'terminalPreview:serverFrame' ||
+        frame.c === 'terminalPreview:serverClose'
+      ) {
+        const delivery = pages.delivery(binding)
+        const args = frame.p
+        const preview = delivery && previews.get(delivery)
+        if (
+          !delivery ||
+          !preview ||
+          !hasSubscriptionId(args) ||
+          args.subscriptionId !== preview.subscriptionId
+        ) {
+          return
+        }
+        if (frame.c === 'terminalPreview:serverClose') {
+          previews.delete(delivery)
+          controls.unsubscribe(delivery.hostId, preview.subscriptionId)
+        } else {
+          const bytes = preview.control('bytes' in args ? args.bytes : null)
+          if (bytes) {
+            controls.sendBinaryToOwnedSubscription(delivery.hostId, {
+              subscriptionId: preview.subscriptionId,
+              bytes
+            })
+          }
+        }
+      } else if (frame.t === 'server' && binding.trust === 'full') {
         const delivery = pages.delivery(binding)
         const args = frame.p
         if (!delivery || !hasSubscriptionId(args)) {
@@ -253,11 +289,17 @@ export function withServerStreams(
       }
     },
     async invoke(binding, method, args, signal) {
-      if (!method.startsWith('runtimeEnvironments:')) {
+      const popout = method === 'terminalPreview:serverOpen'
+      if (!popout && !method.startsWith('runtimeEnvironments:')) {
         return direct.invoke(binding, method, args, signal)
       }
       const delivery = pages.delivery(binding)
-      if (!delivery || signal.aborted || !hasSubscriptionId(args)) {
+      if (
+        !delivery ||
+        signal.aborted ||
+        !hasSubscriptionId(args) ||
+        (popout ? binding.role !== 'popout' : binding.trust !== 'full')
+      ) {
         throw new Error('Server stream is unavailable.')
       }
       if (method === 'runtimeEnvironments:sendSubscriptionBinary') {
@@ -272,6 +314,63 @@ export function withServerStreams(
         throw new Error('Invalid server subscription.')
       }
       const document = serverStreamEndpoint(delivery, args.subscriptionId)
+      if (popout) {
+        const params = 'params' in args && args.params
+        if (
+          args.method !== 'terminal.multiplex' ||
+          !params ||
+          typeof params !== 'object' ||
+          !('previewTerminal' in params) ||
+          typeof params.previewTerminal !== 'string' ||
+          !params.previewTerminal ||
+          !args.selector ||
+          args.selector.trim() !== args.selector
+        ) {
+          throw new Error('Invalid terminal preview.')
+        }
+        const preview = new BackendServerPreview(args.subscriptionId, params.previewTerminal)
+        const previous = previews.get(delivery)
+        if (previous) {
+          controls.unsubscribe(delivery.hostId, previous.subscriptionId)
+        }
+        previews.set(delivery, preview)
+        try {
+          const allowed = await callHost({
+            op: 'dashboardPreview',
+            ptyId: toRemoteRuntimePtyId(preview.terminal, args.selector)
+          })
+          if (
+            allowed !== true ||
+            signal.aborted ||
+            delivery.signal.aborted ||
+            previews.get(delivery) !== preview
+          ) {
+            throw new Error('Terminal preview is unavailable.')
+          }
+          return await openServerSubscription(
+            deps,
+            document,
+            {
+              subscriptionId: preview.subscriptionId,
+              selector: args.selector,
+              method: 'terminal.multiplex',
+              params: {},
+              timeoutMs: 15_000,
+              expectedEnvironmentPairingRevision:
+                'expectedEnvironmentPairingRevision' in args &&
+                typeof args.expectedEnvironmentPairingRevision === 'number'
+                  ? args.expectedEnvironmentPairingRevision
+                  : undefined
+            },
+            () => false
+          )
+        } catch (error) {
+          if (previews.get(delivery) === preview) {
+            previews.delete(delivery)
+          }
+          throw error
+        }
+      }
       return openServerSubscription(
         deps,
         document,

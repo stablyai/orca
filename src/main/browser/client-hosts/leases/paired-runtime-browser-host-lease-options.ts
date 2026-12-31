@@ -9,7 +9,9 @@ import type { RemoteRuntimeSubscriptionOptions } from '#shared/remote-runtime/re
 import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 
 export type PairedRuntimeBrowserHostLeaseOptions = {
-  subscribe?: PairedRuntimeTunnelSubscribe
+  subscribe?: PairedRuntimeTunnelSubscribe & {
+    availability?: { ready(): boolean; watch(wake: () => void): () => void }
+  }
   environmentId?: string
   connection: PairedRuntimeConnection
   authorityRuntimeId: string

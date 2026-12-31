@@ -9,7 +9,7 @@ import { megabytes, type ManagedRuntimeInstallAction } from './managed-runtime-i
 /** Hero fills an empty chat pane; strip sits above the composer. Both render the same host snapshot. */
 export type ManagedRuntimeInstallLayout = 'hero' | 'strip'
 
-export type ManagedRuntimeInstallCardStep = { label: string; state: 'done' | 'current' | 'todo' }
+type ManagedRuntimeInstallCardStep = { label: string; state: 'done' | 'current' | 'todo' }
 
 export type ManagedRuntimeInstallCard = {
   tone: 'offer' | 'running' | 'failed' | 'cancelled'

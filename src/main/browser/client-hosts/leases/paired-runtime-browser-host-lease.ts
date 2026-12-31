@@ -189,6 +189,7 @@ export class PairedRuntimeBrowserHostLease {
   private async reconnectUntil(deadline: number): Promise<void> {
     return reconnectBrowserHostLeaseUntil({
       deadline,
+      availability: this.options.subscribe?.availability,
       delay: this.reconnectDelay,
       retryDelayMs: this.reconnectRetryDelayMs,
       browserHostClientId: this.options.browserHostClientId,

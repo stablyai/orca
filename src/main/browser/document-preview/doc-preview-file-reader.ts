@@ -16,11 +16,7 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
-import {
-  previewPairingRevision,
-  takeDocPreviewReadIntent,
-  type DocPreviewReadIntent
-} from './doc-preview-read-intent'
+import { takeDocPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   readDocPreviewGrantedFile,
@@ -149,7 +145,7 @@ async function readRuntimeDocPreviewFile(
     'files.readDocPreview',
     params,
     DOC_PREVIEW_READ_TIMEOUT_MS,
-    intent.revision,
+    undefined,
     undefined,
     intent
   )
@@ -221,12 +217,8 @@ export async function readDocPreviewFile(
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
-  const intent = takeDocPreviewReadIntent(grant, relativePath)
+  const intent = takeDocPreviewReadIntent(grant, relativePath, mediaRequest.signal)
   try {
-    if (desktopServerCalls) {
-      intent.revision = await previewPairingRevision(grant, mediaRequest.signal)
-      mediaRequest.signal.throwIfAborted()
-    }
     const runtimeOwner = grant.owner
     const terminalRead =
       runtimeOwner.fileAccess === 'terminal-artifact'

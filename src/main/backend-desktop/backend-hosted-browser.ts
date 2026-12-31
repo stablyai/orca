@@ -7,7 +7,6 @@ import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-
 import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import {
   assertBrowserClientNetworkRouteAddress,
-  sameBrowserClientNetworkRouteAddress,
   type BrowserClientNetworkRouteAddress as Address
 } from '../browser/network/client-routes/browser-client-network-route-address'
 import {
@@ -15,13 +14,14 @@ import {
   type BrowserRouteViewer
 } from '../browser/routing/sessions/browser-route-session-policy'
 import { cutBrowserSession } from '../browser/sessions/requests/browser-session-request-gate'
-import { openHostedHandle } from './backend-hosted-browser-control'
+import { hostedBrowserAvailability, openHostedHandle } from './backend-hosted-browser-control'
 
-export function hostedLease({
-  environmentId,
-  pairingRevision
-}: HostedServer): PairedRuntimeTunnelSubscribe {
-  return async (_method, params, timeoutMs, callbacks, options) => {
+export function hostedLease(
+  { environmentId, pairingRevision }: HostedServer,
+  pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
+) {
+  const subscribe: PairedRuntimeTunnelSubscribe = async (...args) => {
+    const [, params, timeoutMs, callbacks, options] = args
     // The first event can beat the open reply. Deliver it only after the lease installs sendRequest.
     const ready = Promise.withResolvers<void>()
     const handle = openHostedHandle({
@@ -50,6 +50,7 @@ export function hostedLease({
     try {
       const result = await handle.call<string | { code: string; message: string }>({
         op: 'lease',
+        heldPages: pages?.hostedPageIds() ?? [],
         environmentId,
         pairingRevision,
         params,
@@ -65,10 +66,19 @@ export function hostedLease({
         sendBinary: () => false,
         activate: () => ready.resolve(),
         sendRequest: async (method, params, timeoutMs, idlePassive) => {
+          const page =
+            method === 'browser.clientHost.commandResult' &&
+            params &&
+            typeof params === 'object' &&
+            'browserPageId' in params
+              ? params.browserPageId
+              : undefined
           const reply = await handle.call<
             RuntimeRpcResponse<unknown> | { code: string; message: string }
           >({
             op: 'request',
+            membership:
+              typeof page === 'string' && pages ? { page, held: pages.hostsPage(page) } : undefined,
             method,
             params,
             timeoutMs,
@@ -85,6 +95,7 @@ export function hostedLease({
       throw error
     }
   }
+  return Object.assign(subscribe, { availability: hostedBrowserAvailability })
 }
 
 export function hostedRoute(
@@ -97,108 +108,106 @@ export function hostedRoute(
   let handle: ReturnType<typeof openHostedHandle> | undefined
   let address: Address | undefined
   let pending: Promise<Address> | undefined
-  let closed = false
-  let held = false
   let generation = 0
+  let closed = false
+  let cut: Promise<void> | undefined
   const sessions = new Map<Electron.Session, (() => void) | undefined>()
-  function cut(session: Electron.Session) {
-    sessions.set(session, sessions.get(session) ?? cutBrowserSession(session))
-    // TURN over TCP skips webRequest. Port 0: nobody can listen there. Set again even if another cut interrupted a restore.
-    const attempt = generation
-    void setBrowserRouteProxy(session, 0, 'own-computer').catch((error: Error) => {
-      if (!closed && held && attempt === generation && sessions.has(session)) {
-        unavailable(error)
-      }
-    })
-    void session.closeAllConnections().catch(() => {})
-  }
-  function suspend() {
-    generation++
-    held = true
+
+  function disconnect() {
     pending = undefined
-    for (const session of sessions.keys()) {
-      cut(session)
+    address = undefined
+    handle = undefined
+    // TURN skips webRequest. Switch to port zero before closing any connections that slipped through.
+    cut = Promise.all(
+      [...sessions.keys()].map(async (session) => {
+        sessions.set(session, sessions.get(session) ?? cutBrowserSession(session))
+        try {
+          await setBrowserRouteProxy(session, 0, 'own-computer')
+        } finally {
+          await session.closeAllConnections()
+        }
+      })
+    ).then(() => {})
+    void cut.catch(unavailable)
+  }
+
+  async function close() {
+    closed = true
+    const owner = handle
+    pending = undefined
+    if (sessions.size && owner) {
+      disconnect()
+    }
+    try {
+      await cut
+    } finally {
+      await owner?.close()
     }
   }
+
   async function connect() {
     if (closed) {
       throw new Error('Browser route closed')
     }
     const attempt = generation
-    const existing = handle?.live()
-    if (!existing) {
-      handle = openHostedHandle({
-        lost: suspend,
-        receive(event) {
-          if (event.op === 'unavailable' || event.op === 'closed') {
-            suspend()
-            unavailable(new Error(event.op === 'closed' ? 'Browser route closed' : event.message))
-          }
-          return false
+    const existing = handle
+    const owner = (handle ??= openHostedHandle({
+      lost: disconnect,
+      receive(event) {
+        if (event.op === 'closed') {
+          void close().catch(() => {})
         }
-      })
-    }
-    const owner = handle!
+        if (event.op === 'unavailable' || event.op === 'closed') {
+          unavailable(new Error(event.op === 'closed' ? 'Browser route closed' : event.message))
+        }
+        return false
+      }
+    }))
+    let next: Address
     try {
-      const next = await owner.call<Address | { occupied: true }>(
+      next = await owner.call<Address>(
         existing
           ? { op: 'reconnect' }
-          : {
-              op: 'route',
-              environmentId,
-              pairingRevision,
-              lease,
-              executionHost,
-              port: address?.port
-            }
+          : { op: 'route', environmentId, pairingRevision, lease, executionHost }
       )
-      if ('occupied' in next) {
-        const error = new Error('Browser network route port is already in use')
-        if (!closed && owner.live() && generation === attempt) {
-          closed = true
-          unavailable(error)
-        }
-        throw error
-      }
       assertBrowserClientNetworkRouteAddress(next)
-      if (address && !sameBrowserClientNetworkRouteAddress(address, next)) {
-        throw new Error('browser_client_network_route_address_changed')
-      }
-      const assertCurrent = () => {
-        if (closed || !owner.live() || owner !== handle || generation !== attempt) {
-          throw new Error('Browser route superseded')
-        }
-      }
-      assertCurrent()
-      if (held) {
-        for (const session of sessions.keys()) {
-          await setBrowserRouteProxy(session, next.port, viewer)
-          assertCurrent()
-        }
-      }
-      address = next
-      held = false
-      for (const [session, release] of sessions) {
-        release?.()
-        sessions.set(session, undefined)
-      }
-      return next
     } catch (error) {
-      if (!closed && held && generation === attempt && owner === handle) {
-        suspend()
-      }
-      if (!existing && owner === handle) {
+      if (!existing && handle === owner) {
+        handle = undefined
         await owner.close().catch(() => {})
       }
       throw error
     }
+    function assertCurrent() {
+      if (closed || !owner.live() || generation !== attempt) {
+        throw new Error('Browser route superseded')
+      }
+    }
+    assertCurrent()
+    if (cut) {
+      await cut
+      assertCurrent()
+      await Promise.all(
+        [...sessions.keys()].map((session) => setBrowserRouteProxy(session, next.port, viewer))
+      )
+      assertCurrent()
+      cut = undefined
+      for (const [session, release] of sessions) {
+        release?.()
+        sessions.set(session, undefined)
+      }
+    }
+    address = next
+    return next
   }
+
   function start() {
     if (!pending) {
-      const opening = connect().finally(() => {
+      const opening = connect().catch((error: unknown) => {
         if (pending === opening) {
           pending = undefined
         }
+        throw error
       })
       pending = opening
     }
@@ -207,26 +216,27 @@ export function hostedRoute(
   return {
     start,
     reconnect: start,
-    bindSession(session) {
-      sessions.set(session, undefined)
-      if (held) {
-        cut(session)
-      }
-      return () => {
-        sessions.get(session)?.()
-        sessions.delete(session)
+    proxyEndpoint: {
+      host: '127.0.0.1',
+      get port() {
+        if (closed || !address) {
+          throw new Error('Browser route disconnected')
+        }
+        return address.port
+      },
+      bindSession(session) {
+        sessions.set(session, undefined)
+        return () => {
+          sessions.get(session)?.()
+          sessions.delete(session)
+        }
       }
     },
     suspend() {
-      suspend()
-      if (handle?.live()) {
-        void handle.call({ op: 'suspend' }).catch(() => {})
-      }
+      generation++
+      address = undefined
+      pending = undefined
     },
-    async close() {
-      closed = true
-      suspend()
-      await handle?.close()
-    }
+    close
   }
 }

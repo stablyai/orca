@@ -5,14 +5,12 @@ import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envel
 export const HOSTED_BROWSER = 'runtime-control.hostedBrowser'
 export const HOSTED_BROWSER_EVENT = 'runtime-stream.hostedBrowser'
 
-export type HostedPages = {
-  clientId: string
-  environments: { environmentId: string; pages: string[]; viewHost?: string }[]
-}
+export type HostedPage = { page: string; held: boolean }
 export type HostedServer = { environmentId: string; pairingRevision: number }
 export type HostedCall = { id: string } & (
   | ({
       op: 'lease'
+      heldPages: string[]
       params: unknown
       timeoutMs: number
       clientCapabilities?: readonly string[]
@@ -21,10 +19,16 @@ export type HostedCall = { id: string } & (
       op: 'route'
       lease: BrowserHostLeaseAuthority
       executionHost: BrowserNetworkExecutionHost
-      port?: number
     } & HostedServer)
-  | { op: 'request'; method: string; params: unknown; timeoutMs: number; idlePassive?: boolean }
-  | { op: 'suspend' | 'reconnect' | 'close' }
+  | {
+      op: 'request'
+      membership?: HostedPage
+      method: string
+      params: unknown
+      timeoutMs: number
+      idlePassive?: boolean
+    }
+  | { op: 'reconnect' | 'close' }
 )
 
 export type HostedEvent = { id: string } & (

@@ -16,7 +16,7 @@ import { resolveBrowserHostReconnectDelay } from '../../client-hosts/leases/brow
 import { parseBrowserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 
 export type BrowserClientNetworkRoute = {
-  bindSession?: BrowserClientPageNetworkRoute['proxyEndpoint']['bindSession']
+  proxyEndpoint?: BrowserClientPageNetworkRoute['proxyEndpoint']
   start(): Promise<{ host: string; port: number }>
   reconnect(): Promise<{ host: string; port: number }>
   suspend(error?: Error): void
@@ -94,7 +94,9 @@ export class BrowserClientNetworkRouteRegistry {
       if (retained.address && !sameBrowserClientNetworkRouteAddress(retained.address, address)) {
         throw new Error('browser_client_network_route_address_changed')
       }
-      retained.address = address
+      if (!retained.route.proxyEndpoint) {
+        retained.address = address
+      }
       let released = false
       return {
         key,
@@ -105,11 +107,7 @@ export class BrowserClientNetworkRouteRegistry {
         ),
         legacyExecutionHostIdentity:
           legacyBrowserNetworkExecutionHostStorageIdentity(executionHost),
-        proxyEndpoint: {
-          host: '127.0.0.1',
-          port: address.port,
-          ...(retained.route.bindSession && { bindSession: retained.route.bindSession })
-        },
+        proxyEndpoint: retained.route.proxyEndpoint ?? { host: '127.0.0.1', port: address.port },
         viewer: this.options.viewer,
         release: async () => {
           if (released) {
