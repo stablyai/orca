@@ -549,7 +549,7 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'echo a # b& dir'
   ],
   [
-    'cmd.exe strips full-line and inline rem/:: comments without stripping quoted or escaped ones',
+    'cmd.exe drops comment-only lines without rewriting inline comments',
     'cmd',
     [
       'rem install deps',
@@ -562,7 +562,7 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       'echo a ^& rem b',
       'remove_file'
     ],
-    'echo one& echo two& echo "a & rem b"& echo a ^& rem b& remove_file'
+    'echo one & rem inline note& echo two && :: inline colon& echo "a & rem b"& echo a ^& rem b& remove_file'
   ],
   [
     'cmd.exe treats `&` and `|` as operators using `^` escapes, not `;` or `\\`',
@@ -581,7 +581,7 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       'echo (a) else (',
       'echo after-paren'
     ],
-    'set NODE_ENV=test& echo a;& echo C:\\& echo after-bs& echo a ^&& echo after-esc& echo kept ^ & echo after-caret& echo hello (& echo (a) else (& echo after-paren'
+    'set NODE_ENV=test& echo a;& echo C:\\& echo after-bs& echo a ^&& echo after-esc& echo kept ^ & echo after-caret& echo hello (echo (a) else (echo after-paren'
   ],
   [
     'cmd.exe joins parenthesized if/else and for blocks and isolates compound statements before later commands',
@@ -604,7 +604,7 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       'if exist C:\\Windows echo (hi)',
       'echo done'
     ],
-    '(if exist package.json (npm ci& npm test) else (echo missing))& (for %i in (a b) do (echo %i))& (for /f "tokens=1" %i in ("hello world") do (echo %i))& (if not exist build mkdir build)& if exist C:\\Windows echo (hi)& echo done'
+    '(if exist package.json (npm ci& npm test) else (echo missing))& (for %i in (a b) do (echo %i))& (for /f "tokens=1" %i in ("hello world") do (echo %i))& (if not exist build mkdir build)& (if exist C:\\Windows echo (hi))& echo done'
   ],
   [
     'cmd.exe handles else-if chains, comment-only blocks, ||/if rem bodies, and nested if/else before sibling lines',
@@ -630,7 +630,7 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       ')',
       'echo done'
     ],
-    '(if exist a (echo a) else if exist b (echo b) else (echo c))& (if not exist foo (call ))& npm test || (call )& (if exist foo (call ))& (if exist C:\\Windows ((if exist C:\\NoSuch (echo 2) else echo 3)& echo 4))& echo done'
+    '(if exist a (echo a) else if exist b (echo b) else (echo c))& (if not exist foo ())& npm test || rem ignore& (if exist foo rem skip)& (if exist C:\\Windows (if exist C:\\NoSuch (echo 2) else echo 3& echo 4))& echo done'
   ],
   [
     'cmd.exe leaves parenthesized rem intact, wraps chained && if/for, and pops spaced closing parens',
@@ -647,6 +647,38 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       'echo done'
     ],
     '(if exist foo (echo a & rem note) else (echo b))& (if exist a (if exist b rem skip))& (cd build && if not exist logs mkdir logs)& (cd apps && for /d %d in (*) do echo %d)& (if exist C:\\Windows (if exist C:\\Windows\\System32 (echo nested)))& echo done'
+  ],
+  [
+    'cmd.exe wraps a block when its closing parenthesis shares a command line',
+    'cmd',
+    ['if exist foo (', 'echo a', 'echo b)', 'echo done'],
+    '(if exist foo (echo a& echo b))& echo done'
+  ],
+  [
+    'cmd.exe keeps an else branch together when a closing parenthesis starts its line',
+    'cmd',
+    ['if exist foo (', 'echo a', ')', 'else (', 'echo b', ')', 'echo done'],
+    '(if exist foo (echo a) else (echo b))& echo done'
+  ],
+  [
+    'cmd.exe wraps blocks whose opener already contains a command',
+    'cmd',
+    ['if exist foo ( echo a', 'echo b', ')', 'echo done'],
+    '(if exist foo ( echo a& echo b))& echo done'
+  ],
+  [
+    'cmd.exe wraps chained if and for headers without parsing their conditions',
+    'cmd',
+    [
+      'if exist a if exist b (',
+      'echo c',
+      ')',
+      'for %i in (a b) do if exist %i (',
+      'echo d',
+      ')',
+      'echo done'
+    ],
+    '(if exist a if exist b (echo c))& (for %i in (a b) do if exist %i (echo d))& echo done'
   ]
 ])('joins a Windows saved script: %s', (_name, shellFamily, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
