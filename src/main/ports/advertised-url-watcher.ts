@@ -12,19 +12,24 @@ import {
   type ListenerScanState
 } from './advertised-url-parsing'
 import { WorkspacePortScanOrder } from './workspace-port-scan-order'
-import { considerAdvertisedUrl, type CachedAdvertisedUrl } from './advertised-url-cache-update'
+import {
+  AnnouncedExternalOrigins,
+  considerAdvertisedUrl,
+  mayHavePrintedPendingReprint,
+  type CachedAdvertisedUrl
+} from './advertised-url-cache-update'
 import {
   collectTrackedAdvertisedUrlWorktreeIds,
+  evictAdvertisedUrlsAfterScan,
   listenerScanState,
   lookupBestAdvertisedUrl,
   pruneOrphanedLocalSnapshots,
-  shouldEvictAdvertisedUrlAfterScan,
   updateAdvertisedUrlScanSnapshots,
   type AdvertisedUrlScanSnapshot
 } from './advertised-url-reconciliation'
-import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
-import { getPtyExecutionHost } from '../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../shared/workspace/ports/workspace-ports'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { WorkspacePortAdvertisedUrlChangedEvent } from '#shared/workspace/ports/workspace-ports'
 
 export type HostKind = 'custom' | 'loopback' | 'private-ip' | 'public-ip'
 
@@ -47,6 +52,8 @@ export type AdvertisedUrlChangeEvent = {
 export type AdvertisedUrlListenerObservation = {
   port: number
   pid?: number
+  terminalPtyId?: string
+  creationTimeMs?: number
 }
 
 export type AdvertisedUrlWatcherOptions = {
@@ -64,6 +71,7 @@ export class AdvertisedUrlWatcher {
   private readonly scanSnapshots = new Map<string, AdvertisedUrlScanSnapshot>()
   private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
   private readonly startupAbsentAllowances = new Set<CacheKey>()
+  private readonly announcedExternalOrigins: AnnouncedExternalOrigins
   private readonly listeners = new Set<(event: WorkspacePortAdvertisedUrlChangedEvent) => void>()
   private readonly now: () => number
   private readonly maxCacheEntries: number
@@ -71,6 +79,7 @@ export class AdvertisedUrlWatcher {
   constructor(options: AdvertisedUrlWatcherOptions = {}) {
     this.now = options.now ?? Date.now
     this.maxCacheEntries = options.maxCacheEntries ?? MAX_CACHE_ENTRIES
+    this.announcedExternalOrigins = new AnnouncedExternalOrigins(this.maxCacheEntries)
   }
 
   onDidChange(listener: (event: WorkspacePortAdvertisedUrlChangedEvent) => void): () => void {
@@ -135,6 +144,7 @@ export class AdvertisedUrlWatcher {
     }
 
     this.scanSnapshots.delete(worktreeId)
+    this.announcedExternalOrigins.forgetWorktree(worktreeId)
     const removedEvents: AdvertisedUrlChangeEvent[] = []
     for (const [key, entry] of this.cache) {
       const entryWorktreeId = worktreeIdFromCacheKey(key, entry.port)
@@ -182,6 +192,7 @@ export class AdvertisedUrlWatcher {
         cache: this.cache,
         validationBaselines: this.validationBaselines,
         startupAbsentAllowances: this.startupAbsentAllowances,
+        announcedExternalOrigins: this.announcedExternalOrigins,
         currentScanState: listeners && listenerScanState(listeners, port),
         maxCacheEntries: this.maxCacheEntries
       })
@@ -201,12 +212,26 @@ export class AdvertisedUrlWatcher {
     }
   }
 
-  lookup(worktreeId: string, port: number, currentListenerPid?: number): AdvertisedUrl | undefined {
+  lookup(
+    worktreeId: string,
+    port: number,
+    currentListenerPid?: number,
+    listener?: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'>
+  ): AdvertisedUrl | undefined {
     const entry = this.cache.get(cacheKey(worktreeId, port))
     if (entry && currentListenerPid !== undefined) {
-      if (entry.validatedListenerPid === undefined || entry.pendingReprint) {
+      if (entry.pendingReprintAt !== undefined) {
+        if (
+          entry.validatedListenerPid === undefined &&
+          !mayHavePrintedPendingReprint(entry, listener)
+        ) {
+          this.invalidate(worktreeId, port)
+          return undefined
+        }
         entry.validatedListenerPid = currentListenerPid
-        entry.pendingReprint = false
+        entry.pendingReprintAt = undefined
+      } else if (entry.validatedListenerPid === undefined) {
+        entry.validatedListenerPid = currentListenerPid
       } else if (entry.validatedListenerPid !== currentListenerPid) {
         // A changed listener PID invalidates the old banner.
         this.invalidate(worktreeId, port)
@@ -244,42 +269,25 @@ export class AdvertisedUrlWatcher {
     }
     this.reconcileObservedWorkspaces(
       'local',
-      new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)]))
+      new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)])),
+      observations
     )
   }
 
   private reconcileObservedWorkspaces(
     source: AdvertisedUrlScanSnapshot['source'],
-    observations: ReadonlyMap<string, Map<number, number | undefined>>
+    observations: ReadonlyMap<string, Map<number, number | undefined>>,
+    listenersByWorktree?: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
   ): void {
-    const removedEvents: AdvertisedUrlChangeEvent[] = []
-
-    for (const [key, entry] of this.cache) {
-      const worktreeId = worktreeIdFromCacheKey(key, entry.port)
-      const observedByPort = observations.get(worktreeId)
-      if (!observedByPort) {
-        continue
-      }
-      const current = listenerScanState(observedByPort, entry.port)
-
-      if (
-        shouldEvictAdvertisedUrlAfterScan({
-          key,
-          entry,
-          current,
-          validationBaselines: this.validationBaselines,
-          startupAbsentAllowances: this.startupAbsentAllowances
-        })
-      ) {
-        this.cache.delete(key)
-        this.validationBaselines.delete(key)
-        this.startupAbsentAllowances.delete(key)
-        removedEvents.push({ worktreeId, port: entry.port })
-      } else if (entry.validatedListenerPid === undefined) {
-        this.validationBaselines.set(key, current)
-      }
-    }
-
+    const removedEvents = evictAdvertisedUrlsAfterScan({
+      source,
+      observations,
+      listenersByWorktree,
+      cache: this.cache,
+      validationBaselines: this.validationBaselines,
+      startupAbsentAllowances: this.startupAbsentAllowances
+    })
+    this.announcedExternalOrigins.forgetListening(observations)
     updateAdvertisedUrlScanSnapshots(this.scanSnapshots, source, observations)
     for (const event of removedEvents) {
       this.emitChange(event)
@@ -326,6 +334,7 @@ export class AdvertisedUrlWatcher {
     this.scanSnapshots.clear()
     this.validationBaselines.clear()
     this.startupAbsentAllowances.clear()
+    this.announcedExternalOrigins.clear()
   }
 }
 

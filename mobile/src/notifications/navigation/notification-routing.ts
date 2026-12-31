@@ -1,19 +1,19 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../../navigation/host-stack-navigation'
-import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
-import { shareIdOfSharedHostEnvironment } from '../../../../src/shared/workspace/identity/shared-folder-workspace-id'
-import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { shareIdOfSharedHostEnvironment } from '#shared/workspace/identity/shared-folder-workspace-id'
+import { botGroupIdOfRoomPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'
 
-export const HOST_SHARED_AGENT_ROUTE = '[hostId]/shared/[environmentId]'
-export const HOST_SHARED_AGENT_CHAT_ROUTE = '[hostId]/shared/[environmentId]/[sessionId]'
+const HOST_SHARED_AGENT_ROUTE = '[hostId]/shared/[environmentId]'
+const HOST_SHARED_AGENT_CHAT_ROUTE = '[hostId]/shared/[environmentId]/[sessionId]'
 
-export type NotificationNavigationOptions = {
+type NotificationNavigationOptions = {
   knownHostIds?: ReadonlySet<string>
   credentialStatusByHostId?: ReadonlyMap<string, HostCredentialStatus>
 }
@@ -67,7 +67,8 @@ export function getNotificationNavigationTarget(
   const invalidGroupExecutionHost =
     hasExecutionHost &&
     rawExecutionHost?.trim() !== LOCAL_EXECUTION_HOST_ID &&
-    executionHost?.kind !== 'runtime'
+    executionHost?.kind !== 'runtime' &&
+    executionHost?.kind !== 'ssh'
   const sharedEnvironmentId =
     executionHost?.kind === 'runtime' &&
     shareIdOfSharedHostEnvironment(executionHost.environmentId) !== null

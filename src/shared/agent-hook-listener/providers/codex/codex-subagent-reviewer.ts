@@ -5,7 +5,7 @@ import {
   markReviewerEvidenceDeferred,
   rolloutCursorReadDeferred
 } from './codex-rollout-prefetch-scope'
-import { normalizedTranscriptPath } from './codex-rollout-paths'
+import { normalizedTranscriptPath, sameRollout } from './codex-rollout-paths'
 import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
 import type { CodexSubagentTranscriptState } from './codex-subagent-transcript'
 
@@ -55,10 +55,9 @@ export function codexTurnApprovalsAreAutoReviewed(
   if (!state || !normalizedPath) {
     return false
   }
-  const reviewer =
-    normalizedPath === state.parent.filePath
-      ? state.approvalsReviewer
-      : state.reviewersByPath.get(normalizedPath)
+  const reviewer = sameRollout(state.parent.filePath, normalizedPath)
+    ? state.approvalsReviewer
+    : state.reviewersByPath.get(normalizedPath)
   return reviewer === 'auto_review'
 }
 

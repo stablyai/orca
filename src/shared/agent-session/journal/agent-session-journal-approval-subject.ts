@@ -25,7 +25,7 @@ export type AgentJournalUnknownKind = string & { readonly [agentJournalUnknownKi
 
 /** A subject of a kind a newer Orca wrote: carried as it was, with whatever fields it holds, and
  *  never drawn or approved here. */
-export type AgentJournalUnknownApprovalSubject = { readonly kind: AgentJournalUnknownKind }
+type AgentJournalUnknownApprovalSubject = { readonly kind: AgentJournalUnknownKind }
 
 /** Open, as the journal schema reads it: narrow with `isPlanApprovalSubject` before reading it. */
 export type AgentJournalApprovalSubject =

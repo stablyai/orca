@@ -1,6 +1,9 @@
 import { z } from 'zod'
+import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { isAllowedPluginGitUrl } from '../installation/plugin-install-lockfile'
+import { parsePluginGitUrl } from '../installation/plugin-git-url'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
 import { pluginCatalogReleaseSchema } from './plugin-catalog-release'
 import { pluginFieldDoc, PLUGIN_MANIFEST_V2_SINCE } from '../manifest/plugin-schema-field-docs'
@@ -9,7 +12,6 @@ import {
   PLUGIN_REPOSITORY_PATH_RE
 } from '../installation/plugin-path-safety'
 import { isReservedPluginPublisher } from './plugin-publisher-reservation'
-import { parseGitRepositoryIdentity } from './plugin-git-repository-identity'
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
@@ -209,9 +211,122 @@ export const pluginMarketplaceListingSchema = z
   .superRefine(rejectDuplicatePluginIds)
 
 export type PluginMarketplace = z.infer<typeof pluginMarketplaceListingSchema>
+export type PluginMarketplaceV1 = z.infer<typeof pluginMarketplaceSchema>
 export type PluginMarketplaceEntry = z.infer<typeof pluginMarketplaceListingEntrySchema>
 export type PluginMarketplaceGitSource = z.infer<typeof pluginMarketplaceGitSourceSchema>
 export type PluginCatalogGitSource = z.infer<typeof catalogV2GitSourceSchema>
+
+export type AsyncCatalogParseOptions = { sliceBudgetMs?: number }
+
+export type AsyncCatalogParseResult<T> =
+  | { success: true; data: T }
+  | { success: false; error: z.ZodError }
+
+const marketplaceHeaderSchema = lazyZodSchema(() =>
+  z.strictObject({
+    ...marketplaceHeaderFields,
+    plugins: z.array(z.unknown()).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
+  })
+)
+
+export function shouldYieldCatalogSlice(
+  index: number,
+  total: number,
+  sliceStart: number,
+  sliceBudgetMs = 8
+): boolean {
+  return (
+    index + 1 < total &&
+    (index === 0 || (index + 1) % 8 === 0) &&
+    performance.now() - sliceStart >= sliceBudgetMs
+  )
+}
+
+const MAX_ASYNC_MARKETPLACE_ISSUES = PLUGIN_MARKETPLACE_ENTRY_LIMIT
+
+async function parseMarketplaceWithEntriesAsync<TEntry extends { id: string }>(
+  raw: unknown,
+  entrySchema: z.ZodType<TEntry>,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    Array.isArray(raw) ||
+    !('plugins' in raw) ||
+    !Array.isArray(raw.plugins) ||
+    raw.plugins.length > PLUGIN_MARKETPLACE_ENTRY_LIMIT
+  ) {
+    const header = marketplaceHeaderSchema.safeParse(raw)
+    return { success: false, error: new z.ZodError(header.success ? [] : header.error.issues) }
+  }
+  const rawPlugins = raw.plugins
+  const header = marketplaceHeaderSchema.safeParse({ ...raw, plugins: [] })
+  const plugins: TEntry[] = []
+  const seenIds = new Set<string>()
+  const entryIssues: z.core.$ZodIssue[] = []
+  const duplicateIssues: z.core.$ZodIssue[] = []
+  let sliceStart = performance.now()
+  for (let index = 0; index < rawPlugins.length; index++) {
+    const entry = entrySchema.safeParse(rawPlugins[index])
+    if (!entry.success) {
+      for (const issue of entry.error.issues) {
+        if (entryIssues.length < MAX_ASYNC_MARKETPLACE_ISSUES) {
+          entryIssues.push({ ...issue, path: ['plugins', index, ...issue.path] })
+        }
+      }
+      if (entryIssues.length >= MAX_ASYNC_MARKETPLACE_ISSUES) {
+        break
+      }
+    } else if (seenIds.has(entry.data.id)) {
+      if (duplicateIssues.length < MAX_ASYNC_MARKETPLACE_ISSUES) {
+        duplicateIssues.push({
+          code: 'custom',
+          path: ['plugins', index, 'id'],
+          message: `duplicate plugin id: ${entry.data.id}`
+        })
+      }
+    } else {
+      seenIds.add(entry.data.id)
+      if (header.success && entryIssues.length === 0 && duplicateIssues.length === 0) {
+        plugins.push(entry.data)
+      }
+    }
+    if (shouldYieldCatalogSlice(index, rawPlugins.length, sliceStart, options?.sliceBudgetMs)) {
+      await yieldToEventLoop()
+      sliceStart = performance.now()
+    }
+  }
+  if (header.success && entryIssues.length === 0 && duplicateIssues.length === 0) {
+    return { success: true, data: { name: header.data.name, owner: header.data.owner, plugins } }
+  }
+  const headerIssues = header.success ? [] : header.error.issues
+  const headerFieldIssues = headerIssues.filter((issue) => issue.path.length > 0)
+  const headerRootIssues = headerIssues.filter((issue) => issue.path.length === 0)
+  return {
+    success: false,
+    error: new z.ZodError([
+      ...headerFieldIssues,
+      ...entryIssues,
+      ...headerRootIssues,
+      ...(entryIssues.length === 0 ? duplicateIssues : [])
+    ])
+  }
+}
+
+export function parsePluginMarketplaceAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<PluginMarketplaceV1>> {
+  return parseMarketplaceWithEntriesAsync(raw, pluginMarketplaceEntrySchema, options)
+}
+
+export function parsePluginMarketplaceListingAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<PluginMarketplace>> {
+  return parseMarketplaceWithEntriesAsync(raw, pluginMarketplaceListingEntrySchema, options)
+}
 
 export const OFFICIAL_MARKETPLACE_GIT_SOURCE: PluginMarketplaceGitSource = {
   kind: 'git',
@@ -255,15 +370,39 @@ export {
   pluginSourceLabel
 } from './plugin-git-repository-identity'
 
+function parseOfficialGitHubSource(url: string): { owner: string; repository: string } | null {
+  const parsed = parsePluginGitUrl(url)
+  if (
+    !parsed ||
+    parsed.host !== 'github.com' ||
+    parsed.rawPath.includes('//') ||
+    parsed.segments.length !== 2
+  ) {
+    return null
+  }
+  const canonicalAuth =
+    (parsed.protocol === 'https' && parsed.username === '') ||
+    (parsed.protocol === 'ssh' && parsed.username === 'git')
+  const defaultPort = parsed.port === '' || (parsed.protocol === 'ssh' && parsed.port === '22')
+  if (!canonicalAuth || !defaultPort) {
+    return null
+  }
+  const repository = parsed.segments[1]!.replace(/\.git$/i, '')
+  if (!repository) {
+    return null
+  }
+  return { owner: parsed.segments[0]!, repository }
+}
+
 export function isOfficialOrganizationGitSource(url: string): boolean {
-  const source = parseGitRepositoryIdentity(url)
-  return source?.host === 'github.com' && source.owner.toLowerCase() === OFFICIAL_PLUGIN_PUBLISHER
+  const source = parseOfficialGitHubSource(url)
+  return source !== null && source.owner.toLowerCase() === OFFICIAL_PLUGIN_PUBLISHER
 }
 
 export function isOfficialMarketplaceGitSource(url: string): boolean {
-  const source = parseGitRepositoryIdentity(url)
+  const source = parseOfficialGitHubSource(url)
   return (
-    source?.host === 'github.com' &&
+    source !== null &&
     source.owner.toLowerCase() === OFFICIAL_MARKETPLACE_OWNER &&
     source.repository.toLowerCase() === OFFICIAL_MARKETPLACE_REPOSITORY
   )

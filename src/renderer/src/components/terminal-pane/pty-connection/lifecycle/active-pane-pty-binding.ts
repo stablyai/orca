@@ -1,14 +1,15 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
 import { notifyCodexPaneBoundForStaleSweep } from '@/lib/agent-session/accounts/codex/codex-stale-pane-sweep'
 import {
   createTerminalGitHubPRLinkDetector,
   type TerminalGitHubPRLink
-} from '../../../../../../shared/terminal/links/terminal-github-pr-link-detector'
+} from '#shared/terminal/links/terminal-github-pr-link-detector'
 import { setRendererPtyVisibilityClaim } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import { shouldIgnoreStalePanePtyLayoutBinding } from '../reattach/pane-pty-layout-binding'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 export type ActivePanePtyBinding = {
   remotePtyIncarnationId?: string | null
@@ -31,7 +32,30 @@ export type ActivePanePtyBinding = {
   onPtyRebind: (ptyId: string, replacedPtyId: string, incarnationId?: string | null) => void
 }
 
-export function installActivePanePtyBinding(session: ConnectPanePtySession): void {
+type ActivePanePtyBindingSession = PaneSessionBase &
+  ActivePanePtyBinding &
+  Pick<
+    ConnectPanePtySession,
+    | 'bindProcessExitState'
+    | 'windowsPtyModel'
+    | 'setPanePtyFitBinding'
+    | 'handledExitPtyId'
+    | 'registerSideEffectFactConsumerForPty'
+    | 'syncHiddenRendererPtyDelivery'
+    | 'withdrawHealedRecoveryOffer'
+    | 'syncPanePtyLayoutBinding'
+    | 'paneStartup'
+    | 'applyInitialAgentStatus'
+    | 'agentCompletionCoordinator'
+    | 'onAgentPreReadyDraftPtyBound'
+    | 'sampleVisiblePaneForegroundAgent'
+    | 'resolveExpectedLaunchTuiAgent'
+    | 'startAcceptedInferredCommand'
+    | 'noteBoundProcessIncarnation'
+    | 'predictiveEcho'
+  >
+
+export function installActivePanePtyBinding(session: ActivePanePtyBindingSession): void {
   session.observeTerminalGitHubPRLink = createTerminalGitHubPRLinkDetector()
   session.reportPanePtyVisibility = (ptyId: string | null | undefined, visible: boolean): void => {
     if (!ptyId || isRemoteRuntimePtyId(ptyId)) {

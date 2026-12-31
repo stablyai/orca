@@ -12,6 +12,30 @@ export function flattenDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedD
   ])
 }
 
+/** The `#name` members in the innermost symbol around the cursor that holds one. Expects the order of `flattenDocumentSymbols`. */
+export function findReachablePrivateMembers(
+  symbols: CachedDocumentSymbol[],
+  privateName: string,
+  { lineNumber, column }: Monaco.IPosition
+): CachedDocumentSymbol[] {
+  const cursor: Monaco.IRange = {
+    startLineNumber: lineNumber,
+    startColumn: column,
+    endLineNumber: lineNumber,
+    endColumn: column
+  }
+  const members = symbols
+    .filter((symbol) => symbol.name === privateName)
+    .map((symbol) => ({
+      symbol,
+      // An unnamed class has no symbol of its own, so its members may have no holder (-1).
+      holder: symbols.findLastIndex((outer) => rangeContains(outer.range, symbol.range))
+    }))
+    .filter(({ holder }) => holder === -1 || rangeContains(symbols[holder].range, cursor))
+  const innermost = Math.max(...members.map(({ holder }) => holder))
+  return members.filter(({ holder }) => holder === innermost).map(({ symbol }) => symbol)
+}
+
 /** Nests symbols by strict range containment so sticky scroll pins container headers. */
 export function nestDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedDocumentSymbol[] {
   const roots: CachedDocumentSymbol[] = []

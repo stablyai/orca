@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { GitHubItemDialogProjectOrigin } from '@/components/github-item-dialog/load-item-details/github-item-dialog-types'
 import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
-import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 
 export function useProjectItemDetails(
@@ -27,7 +27,7 @@ export function useProjectItemDetails(
       host,
       number,
       type,
-      // Opening an item is a click (E9).
+      // Opening an item is a click, so it may start a stopped WSL distro.
       wakeWslDistro: true
     })
     request

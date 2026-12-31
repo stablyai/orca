@@ -1,5 +1,5 @@
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
-import type { JournalDomainHistoryWork } from '../../../agent-session-journal/journal-domain-history-page'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
+import type { JournalDomainHistoryWork } from '../../../agent-session-journal/history/journal-domain-history-page'
 import { AgentSessionJournalError } from '../../../agent-session-journal/writing/journal-write-guards'
 import { sameJournalCursor } from '../../../agent-session-journal/replay/journal-cursor'
 import { journalOpenRefusalError } from '../../../agent-session-journal/replay/journal-open-failure'

@@ -18,19 +18,19 @@ import {
 } from '@/lib/bot-host-orca-account'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import { botHasConnector, type Bot } from '../../../../../shared/bot-types'
-import { botLinkOwners } from '../../../../../shared/bot-link-owners'
-import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/host-orca-sign-in'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { OrcaAccountServerStatus } from '../../../../../shared/orca-account-server-sign-in'
-import { joinSentences } from '../../../../../shared/text/sentence-joining'
-import { useBotHostLabel } from '../use-bot-host-label'
-import { BotHostSignInBlocked, useBotHostSignInFromHere } from '../bot-host-sign-in-from-here'
-import { openBotConnectorsTab } from '../bot-settings-open'
+import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { botHasConnector, type Bot } from '#shared/bot-types'
+import { botLinkOwners } from '#shared/bot-link-owners'
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OrcaAccountServerStatus } from '#shared/orca-account-server-sign-in'
+import { joinSentences } from '#shared/text/sentence-joining'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import { BotHostSignInBlocked, useBotHostSignInFromHere } from '../hosts/bot-host-sign-in-from-here'
+import { openBotConnectorsTab } from '@/lib/bots/settings/bot-settings-open'
 
 /** What the notice says for a server bot; null says nothing. */
-export type BotHostNoticeState =
+type BotHostNoticeState =
   /** `linkedTo`: the account the bot's links were made under (email null: not this window's
    *  and unnamed); null when it has none or the owner isn't known. */
   | { kind: 'signed-out'; linkedTo: { email: string | null } | null }
@@ -45,7 +45,7 @@ export type BotHostNoticeState =
   | null
 
 /** The notice for a server bot, from its host's own account, its connector and its Orca's version. */
-export function botHostNoticeState(input: {
+function botHostNoticeState(input: {
   account: OrcaAccountServerStatus | null
   connector: BotHostConnectorStatus | undefined
   /** null until the host's status is verified. */

@@ -1,6 +1,6 @@
-import { leadingJsonEnvelope } from '../../../../shared/json-stream/json-rpc-record-prefix'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayAckFloor } from '../../../provider-relay/relayed-provider-output'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const TYPE_PREFIX = '{"type":"'
 const ENVELOPE_SCAN_CHARS = 4096

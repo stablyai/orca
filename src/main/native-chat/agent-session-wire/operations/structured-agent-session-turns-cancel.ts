@@ -1,15 +1,15 @@
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentSessionCancelResult } from '#shared/agent-session/agent-session-wire'
 import { latestJournalDispatchObservation } from '../../agent-session-journal/projection/journal-dispatch-observation'
 import type {
   AgentSessionStopOutcome,
   AgentSessionCancelOutcome
 } from '../providers/structured-agent-session-adapter-stop'
 
-import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import {
   structuredAgentSessionCommandWasStopped,
   structuredAgentSessionStopNoteIdentity

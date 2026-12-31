@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { createAutomationRunWriter } from '../../../automations/run-history/run-writer'
 import { fixture } from './profile-state-delayed-authority-fixture'
 

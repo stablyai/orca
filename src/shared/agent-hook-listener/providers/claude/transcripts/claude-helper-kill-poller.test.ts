@@ -65,7 +65,7 @@ function createHarness() {
     [...(state.claudeSubagentRosterByPaneKey.get('pane') ?? [])]
       .filter(([, tracked]) => tracked.state === 'working')
       .map(([id]) => id)
-  return { transcriptPath, state, published, poller, send, working }
+  return { transcriptPath, state, published, poller, send, working, current: () => row }
 }
 
 it('retires a turn-limited background agent from its lead notification, not an earlier run', async () => {
@@ -110,41 +110,61 @@ it('keeps a restored agent working when a restart replays its earlier turn-limit
   poller.clearAll()
 })
 
-/** Shape captured from Claude Code 2.1.358. Stopping an idle session's shell from /tasks fires no
- *  hook; only its transcript records the end. A notice without a status is not an end. */
-function shellNotice(taskId: string, status?: string): string {
-  return `${JSON.stringify({
-    type: 'queue-operation',
-    operation: 'enqueue',
-    timestamp: '2026-12-07T10:19:09.000Z',
-    sessionId: SESSION,
-    content: `<task-notification>\n<task-id>${taskId}</task-id>\n${status ? `<status>${status}</status>\n` : ''}<summary>Background command</summary>\n</task-notification>`
-  })}\n`
-}
-
-it('settles an idle pane only once every background shell has its own terminal notice', async () => {
-  const { transcriptPath, published, poller, send } = createHarness()
-  const shell = (id: string) => ({ id, type: 'shell', status: 'running', command: `run ${id}` })
-  const stop = { hook_event_name: 'Stop', background_tasks: [shell('bone'), shell('btwo')] }
-  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'launch it' })
-  send('2026-12-07T10:19:07.000Z', stop)
-  appendFileSync(transcriptPath, shellNotice('bone') + shellNotice('bother', 'completed'))
+it('watches only a shell whose end it can read, and settles the row when that shell is killed', async () => {
+  const { transcriptPath, published, poller, send, current } = createHarness()
+  const watched = (overrides: Partial<AgentHookEventPayload> = {}) =>
+    poller.watchesShellEnd({ ...current()!, ...overrides })
+  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'serve it' })
+  send('2026-12-07T10:19:06.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [{ type: 'shell', status: 'running', command: 'pnpm dev' }]
+  })
+  expect(current()?.payload).toMatchObject({ state: 'working', workingMode: 'monitoring' })
   await poller.poll('pane')
-  expect(published).toHaveLength(0)
+  expect(watched()).toBe(false)
 
-  appendFileSync(transcriptPath, shellNotice('bone', 'killed'))
+  send('2026-12-07T10:19:07.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [{ id: 'b1', type: 'shell', status: 'running', command: 'pnpm dev' }]
+  })
+  expect(watched()).toBe(true)
+  expect(watched({ providerSession: { key: 'session_id', id: SESSION } })).toBe(false)
+  expect(watched({ connectionId: 'ssh-1' })).toBe(false)
+
+  appendFileSync(
+    transcriptPath,
+    `${JSON.stringify({
+      type: 'queue-operation',
+      operation: 'enqueue',
+      timestamp: '2026-12-07T13:19:08.000Z',
+      sessionId: SESSION,
+      content:
+        '<task-notification>\n<task-id>b1</task-id>\n<status>killed</status>\n<summary>Background command was stopped</summary>\n</task-notification>'
+    })}\n`
+  )
   await poller.poll('pane')
   expect(published).toHaveLength(1)
-  expect(published[0].payload).toMatchObject({ state: 'working', backgroundCommands: ['run btwo'] })
+  expect(published[0].payload.state).toBe('done')
+  poller.clearAll()
+})
 
-  // A Stop hook that was already in flight still lists the shell whose notice was read.
-  send('2026-12-07T10:19:10.000Z', stop)
-  appendFileSync(transcriptPath, shellNotice('btwo', 'failed'))
-  await poller.poll('pane')
-  expect(published).toHaveLength(2)
-  expect(published[1]).toMatchObject({
-    claudeRunningNonAgentTask: false,
-    payload: { state: 'done' }
+it('watches a shell only while the transcript that reports its end can be read', async () => {
+  const { transcriptPath, poller, send, current } = createHarness()
+  const watchedAfterPoll = async () => {
+    await poller.poll('pane')
+    return poller.watchesShellEnd(current()!)
+  }
+  rmSync(transcriptPath)
+  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'serve it' })
+  send('2026-12-07T10:19:06.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [{ id: 'b1', type: 'shell', status: 'running', command: 'pnpm dev' }]
   })
+  expect(poller.watchesShellEnd(current()!)).toBe(false)
+  expect(await watchedAfterPoll()).toBe(false)
+  writeFileSync(transcriptPath, '')
+  expect(await watchedAfterPoll()).toBe(true)
+  rmSync(transcriptPath)
+  expect(await watchedAfterPoll()).toBe(false)
   poller.clearAll()
 })

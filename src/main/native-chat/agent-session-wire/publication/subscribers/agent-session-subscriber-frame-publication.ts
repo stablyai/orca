@@ -1,7 +1,7 @@
 import type {
   AgentSessionSubscribeEvent,
   AgentSessionTurnActivity
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   emitSubscriberFrame,
   subscriberCommandsChanged
@@ -10,7 +10,7 @@ import {
   deliverToSubscriber,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import {
   followSubscriberFrame,

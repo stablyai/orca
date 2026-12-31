@@ -1,25 +1,32 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { resolvePositiveTerminalDimensions } from '../../snapshots/terminal-snapshot-replay-paint'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
-import type { ReattachPayloadSession } from './reattach-payload-session'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 /** Takes the replay's capture grid without forwarding that resize to the PTY. */
 export function resizePaneForReplay(
-  session: ReattachPayloadSession,
+  session: Pick<ConnectPanePtySession, 'pane' | 'suppressStructuralReplayPtyResize'>,
   cols: number,
   rows: number
-): void {
+): boolean {
   const { terminal } = session.pane
+  // A host snapshot can confirm a prewarmed grid before we decide whether to skip its frame.
+  const ptyId = session.pane.container?.dataset?.ptyId
+  if (ptyId && !getFitOverrideForPty(ptyId)) {
+    session.pane.fitAddon.adoptPrewarmGrid?.(session.pane, cols, rows)
+  }
   if (terminal.cols === cols && terminal.rows === rows) {
-    return
+    return false
   }
   session.suppressStructuralReplayPtyResize = true
   try {
     terminal.resize(cols, rows)
+    return true
   } finally {
     session.suppressStructuralReplayPtyResize = false
   }
@@ -39,7 +46,7 @@ export function noteReattachAltFrameSkip(
 
 // Module-level helper avoids capturing ReattachPayloadContext (connectResult/snapshot) in the deferred fit WeakMap.
 function createDeferredReattachContinuation(
-  session: ReattachPayloadSession,
+  session: Pick<ConnectPanePtySession, 'pane' | 'markHiddenOutputRestoreNeeded'>,
   gridPush: { shouldContinue: () => boolean; continuation: () => void },
   skippedAltFrameCaptureCols: number | null
 ): () => void {
@@ -73,9 +80,15 @@ function resolvePaintedSnapshotDimensions(
   return null
 }
 
+export type ReattachGridFitSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    'createReattachGridPush' | 'pendingReattachFit' | 'markHiddenOutputRestoreNeeded'
+  >
+
 /** Fits a reattached pane and pushes the resulting grid to its PTY. */
 export async function fitReattachedPaneToGrid(
-  session: ReattachPayloadSession,
+  session: ReattachGridFitSession,
   ctx: ReattachPayloadContext
 ): Promise<void> {
   const paintedSnapshotDimensions = resolvePaintedSnapshotDimensions(ctx)

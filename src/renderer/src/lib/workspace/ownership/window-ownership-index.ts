@@ -1,26 +1,26 @@
 import { useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../../../shared/bot-types'
-import { resolveTabSourceHostId } from '../../../../../shared/bots/workspace-agent-resolution'
+import type { Bot } from '#shared/bot-types'
+import { resolveTabSourceHostId } from '#shared/bots/work/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowOwnershipSnapshot,
   type WorkspaceWindowClaim
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   EMPTY_WINDOW_OWNERSHIP_LOOKUP,
   buildWindowOwnershipLookup,
   markerWindowKeyForProject,
   markerWindowKeyForWorkspace,
   type WindowOwnershipLookup
-} from '../../../../../shared/window-ownership/window-ownership-lookup'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/window-ownership/window-ownership-lookup'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import {
   claimWindowItem,
   currentWindowKey,

@@ -1,9 +1,15 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
-import type { Bot } from '../../shared/bot-types'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { escapeRegex } from '../../shared/text/regex-escaping'
+import { claimedGreeting } from '../local-connectors/claim-codes'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
-import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
+import type {
+  TelegramCallbackQuery,
+  TelegramChatType,
+  TelegramMessage,
+  TelegramMessageEntity
+} from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
 export const telegramReplyAccount = (id: string): string => `telegram:${id}`
@@ -25,6 +31,7 @@ export type TelegramConversationTarget = {
   telegramBotId: string
   chatId: number
   kind: 'dm' | 'topic' | 'chain'
+  /** The forum topic to post in; a reply chain can be inside one too. */
   threadId?: number
   rootMessageId?: number
 }
@@ -43,6 +50,8 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
+  /** The name its private topic gets from this, its first message. */
+  topicName?: string
 }
 
 export type TelegramRoutedCallback = {
@@ -88,9 +97,13 @@ export function isPrivateTelegramChatId(chatId: number | string): boolean {
 
 export function telegramConversationExternalId(t: TelegramConversationTarget): string {
   const base = `telegram:${t.telegramBotId}:${t.chatId}:${t.kind}`
-  return t.kind === 'dm'
-    ? base
-    : `${base}:${t.kind === 'topic' ? (t.threadId ?? 0) : (t.rootMessageId ?? 0)}`
+  if (t.kind === 'dm') {
+    return base
+  }
+  // A chain inside a topic names it too: its saved thread may be gone when the chat posts again.
+  return t.kind === 'topic'
+    ? `${base}:${t.threadId ?? 0}`
+    : `${base}:${t.rootMessageId ?? 0}${t.threadId === undefined ? '' : `:${t.threadId}`}`
 }
 
 /** Resolves the most recently used paired owner DM destination for proactive Telegram posts. */
@@ -137,7 +150,7 @@ export async function resolveTelegramOwnerPlace(
 }
 
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {
-  const [prefix, telegramBotId, chatRaw, kind, refRaw] = id.split(':')
+  const [prefix, telegramBotId, chatRaw, kind, refRaw, topicRaw] = id.split(':')
   const chatId = Number(chatRaw)
   if (prefix !== 'telegram' || !telegramBotId || !Number.isFinite(chatId)) {
     return null
@@ -151,7 +164,13 @@ export function parseTelegramConversationExternalId(id: string): TelegramConvers
     : kind === 'topic'
       ? { telegramBotId, chatId, kind: 'topic', threadId: ref }
       : kind === 'chain'
-        ? { telegramBotId, chatId, kind: 'chain', rootMessageId: ref }
+        ? {
+            telegramBotId,
+            chatId,
+            kind: 'chain',
+            rootMessageId: ref,
+            ...(Number(topicRaw) ? { threadId: Number(topicRaw) } : {})
+          }
         : null
 }
 
@@ -176,6 +195,10 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
   if (String(getRealReply(msg)?.from?.id ?? '') === botId) {
     return true
   }
+  // Somebody else's words address no one here.
+  if (msg.forward_origin) {
+    return false
+  }
   const text = msg.text ?? msg.caption ?? ''
   const target = `@${username.toLowerCase()}`
   const byEnt = (msg.entities ?? msg.caption_entities ?? []).some((e) => {
@@ -196,13 +219,72 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (from && String(from.id) !== botId) {
     return true
   }
-  const m = /^@([a-zA-Z0-9_]+)/.exec((msg.text ?? msg.caption ?? '').trimStart())
-  return Boolean(m && m[1]!.toLowerCase() !== username.toLowerCase())
+  if (msg.forward_origin) {
+    return false
+  }
+  const text = msg.text ?? msg.caption ?? ''
+  const trimmed = text.trimStart()
+  let target = /^@(\w+)/.exec(trimmed)?.[1]
+  if (trimmed.startsWith('/')) {
+    const entities = msg.entities ?? msg.caption_entities
+    if (entities) {
+      const offset = text.length - trimmed.length
+      const command = entities.find((e) => e.type === 'bot_command' && e.offset === offset)
+      if (!command) {
+        return false
+      }
+      target = /@(\w+)$/.exec(trimmed.slice(0, command.length))?.[1]
+    } else {
+      target = /^\/[a-z0-9_]{1,32}@([a-z0-9_]+bot)(?=\s|$)/i.exec(trimmed)?.[1]
+    }
+  }
+  return Boolean(target && target.toLowerCase() !== username.toLowerCase())
 }
 
-export function stripMention(text: string, username: string) {
-  const esc = username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(^|\\s)@${esc}(?=\\s|$|[.,!?:;])`, 'gi'), '$1').trim()
+/** Where a text names the bot to address it; inside code or a link, the name is content. */
+export function findStrippableMentions(
+  text: string,
+  username: string,
+  entities: readonly TelegramMessageEntity[] = []
+): { at: number; end: number }[] {
+  const mentionRe = new RegExp(
+    `(?<![a-z0-9_/])@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
+    'gi'
+  )
+  const code = entities.filter(({ type }) => type === 'code' || type === 'pre')
+  return Array.from(text.matchAll(mentionRe), ({ 0: mention, index }) => ({
+    at: index,
+    end: index + mention.length
+  })).filter(({ at }) => !code.some(({ offset, length }) => at >= offset && at < offset + length))
+}
+
+export function stripMention(
+  text: string,
+  username: string,
+  entities?: readonly TelegramMessageEntity[]
+) {
+  let out = ''
+  let from = 0
+  for (const { at, end } of findStrippableMentions(text, username, entities)) {
+    out += text.slice(from, at)
+    from = end
+  }
+  return (out + text.slice(from)).trim()
+}
+
+/** Whether a message's text says anything but the assistant's own name. */
+export function hasWordsOfItsOwn(
+  msg: TelegramMessage,
+  { telegramBotId, botUsername }: Pick<TelegramBotRef, 'telegramBotId' | 'botUsername'>
+): boolean {
+  let text = msg.text ?? msg.caption ?? ''
+  const entities = msg.entities ?? msg.caption_entities ?? []
+  for (const { type, user, offset, length } of entities) {
+    if (type === 'text_mention' && String(user?.id) === telegramBotId) {
+      text = text.slice(0, offset) + ' '.repeat(length) + text.slice(offset + length)
+    }
+  }
+  return Boolean(stripMention(text, botUsername, entities))
 }
 
 export function parseTelegramCallbackDecision(
@@ -245,7 +327,7 @@ export const telegramGreetingNotice = (
   botRef,
   chatId,
   ...(messageThreadId !== undefined ? { messageThreadId } : {}),
-  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+  text: claimedGreeting(name, botName)
 })
 
 export const telegramTurnAwayNotice = (
@@ -271,14 +353,18 @@ export const telegramGroupBinding = (
   msg: TelegramMessage,
   topicId: number | undefined,
   bound: { conversationId: string; rootMessageId?: number } | null,
-  now: number
+  now: number,
+  /** A new one is its own reply chain, though it is in a topic. */
+  asChain = false
 ) => {
   const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
   const rootMessageId = bound?.rootMessageId ?? msg.message_id
+  // An existing thread keeps its id, and so its chat, whatever topic this message reports.
   const target: TelegramConversationTarget =
-    topicId !== undefined
+    (bound && parseTelegramConversationExternalId(bound.conversationId)) ??
+    (topicId !== undefined && !asChain
       ? { telegramBotId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
-      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId }
+      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId, threadId: topicId })
   const externalId = telegramConversationExternalId(target)
   const { id: chatId } = msg.chat
   return {

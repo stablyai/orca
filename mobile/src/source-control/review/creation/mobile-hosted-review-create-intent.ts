@@ -5,12 +5,13 @@ import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
 import { resolveMobileHostedReviewPrefill as resolveMobilePrPrefill } from './mobile-hosted-review-service'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
-import { isBehindOnlyUpstream } from '../../../../../src/shared/git/remotes/git-upstream-status'
+import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
 import {
   commitMobileHostedReviewStagedChanges,
   fastForwardMobileHostedReviewBranch,
   mobileHostedReviewBranchStillMatches,
   readMobileHostedReviewGitStatus,
+  stageAllMobileHostedReviewChanges,
   stageMobileHostedReviewPaths
 } from './mobile-hosted-review-git-preparation'
 import { applyMobileHostedReviewRemotePrerequisite } from './mobile-hosted-review-remote-prerequisite'
@@ -35,7 +36,7 @@ type MobileHostedReviewCreateIntentFailure = {
   commitMessage?: string
 }
 
-export type MobileHostedReviewCreateIntentOutcome =
+type MobileHostedReviewCreateIntentOutcome =
   | {
       ok: true
       prefill: MobilePrPrefill
@@ -101,9 +102,13 @@ async function ensureLocalChangesCommitted(
   }
 
   const stagePaths = getStageablePaths(currentStatus?.entries ?? [])
-  if (stagePaths.length > 0) {
+  // A capped listing cannot name every change, so the host stages what it sees.
+  const isListingCapped = currentStatus?.didHitLimit === true
+  if (stagePaths.length > 0 || isListingCapped) {
     input.onProgress?.('staging')
-    const staged = await stageMobileHostedReviewPaths(client, worktreeId, stagePaths)
+    const staged = isListingCapped
+      ? await stageAllMobileHostedReviewChanges(client, worktreeId)
+      : await stageMobileHostedReviewPaths(client, worktreeId, stagePaths)
     if (!staged.ok) {
       return staged
     }
@@ -153,6 +158,28 @@ async function ensureLocalChangesCommitted(
         error: translate(
           'sourceControl.hostedReviewCreateIntent.generateMessageFailed',
           'Could not generate a commit message. Add one in Source Control, then retry.'
+        ),
+        committed: false,
+        status: currentStatus
+      }
+    }
+    // The paired desktop may switch branches while the AI generates a message.
+    const generatedStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+    if (!generatedStatus.ok) {
+      return {
+        ok: false,
+        error: generatedStatus.error,
+        committed: false,
+        status: currentStatus
+      }
+    }
+    currentStatus = generatedStatus.status
+    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+      return {
+        ok: false,
+        error: translate(
+          'sourceControl.hostedReviewCreateIntent.branchChanged',
+          'Branch changed while preparing the pull request.'
         ),
         committed: false,
         status: currentStatus
@@ -222,9 +249,9 @@ export async function prepareMobileHostedReviewCreateIntent(
   worktreeId: string,
   input: PrepareInput
 ): Promise<MobileHostedReviewCreateIntentOutcome> {
-  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId, true)
   let currentStatus = initialStatus.ok ? initialStatus.status : input.status
-  if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+  if (!initialStatus.ok || !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
     return {
       ok: false,
       error: initialStatus.ok

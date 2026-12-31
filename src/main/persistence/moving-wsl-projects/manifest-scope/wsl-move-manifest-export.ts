@@ -6,26 +6,26 @@
  * refuses instead of dropping a row. Deterministic for one store state and request, so the driver can
  * re-export under the fence and compare digests.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationLocalWslManifestSource,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   ORCAD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import { withoutOrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId, getRepoMainWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/orcad-migration/orcad-migration-manifest-validation'
+import { withoutOrcadRetainedMarker } from '#shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
+import type { WslMoveExportReason } from '#shared/wsl-move/wsl-move-export-reason'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import { hasDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-migration-dormant-state'
 import {
@@ -33,14 +33,19 @@ import {
   rewriteOrcadMigrationWorktreeId
 } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import type { Store } from '../../loading-store/store'
+import type { OrcadMigrationScrollbackDigests } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive,
   type WslMoveDriveFolder
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { differingPaths } from './wsl-move-manifest-difference'
+import { withOneEntryPerOpenFile } from './wsl-move-open-file-entries'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { withoutWindowsWorktreeLocation } from '#shared/wsl-move/wsl-move-worktree-location'
+import { foldWslMoveWorktreeSpellings } from './wsl-move-worktree-spellings'
+import { scopedWslMoveWorktreeIds } from './wsl-move-scoped-worktree-ids'
 import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import {
@@ -49,6 +54,14 @@ import {
   withoutPtyBindings
 } from '../terminal-state/wsl-move-session-rewrite'
 import { wslMoveChatCount } from './wsl-move-scope-counts'
+import type { WslMoveStayingFolder } from './wsl-move-drive-workspaces'
+import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
+import { parsedWithinWslMoveLimit, wslMoveRunHistoryTooLarge } from './wsl-move-manifest-budget'
+import { withOrcadMigrationAutomationRunHistory } from '#shared/orcad-migration/orcad-migration-automation-run-history'
+import {
+  moveAutomationRunsToBlob,
+  type OrcadMigrationExportedBlob
+} from '../../migrating-orcad-catalog/source/automations/orcad-automation-run-history-export'
 
 export type WslMoveManifestExportRequest = {
   migrationId: string
@@ -65,19 +78,28 @@ export type WslMoveManifestExportRequest = {
   folderWorkspaceIds: readonly string[]
   /** Slept panes' daemon history: their only copy of the scrollback. */
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  /** Only for the exports of one check, never one that is journaled or sent. */
+  scrollbackDigests?: OrcadMigrationScrollbackDigests
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
   /** The moving workspaces on a Windows drive. */
   driveFolders?: readonly WslMoveDriveFolder[]
+  /** The host takes finished automation runs as a blob; else they stay inline. */
+  runHistoryAsBlob?: boolean
   /** Workspace folders the host doesn't list; their rows stay here. */
   unmovedPaths?: readonly string[]
+  stayingFolders?: readonly WslMoveStayingFolder[]
 }
 
 export type WslMoveManifestExport = {
   /** Signed; its source scope is exactly the request's, its paths rewritten to the distro's. */
   manifest: OrcadMigrationManifest
+  /** The finished automation runs whose digest the manifest signs; absent when they are inline. */
+  runHistory?: OrcadMigrationExportedBlob
   /** User-facing reasons for state the manifest cannot carry. Non-empty: the driver refuses. */
   blockers: string[]
+  /** With `blockers`, for telemetry. */
+  blockedBy?: WslMoveExportReason
   /** Unfinished runs whose automations move once they end: the move waits on them, never parks. */
   inFlightAutomationRunIds: string[]
   /** Native chats of the scope, whose records stay on this computer. */
@@ -106,11 +128,9 @@ const UNSIGNED_DIGEST = '0'.repeat(64)
 
 export type WslMoveManifestExportStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getFolderWorkspaces'
-  | 'getProjectGroups'
-  | 'inspectOrcadMigrationSourceDormantState'
->
+  'getRepos' | 'getSettings' | 'getFolderWorkspaces' | 'getProjectGroups'
+> &
+  StorePartsPick<{ orcadSourceExport: 'inspectOrcadMigrationSourceDormantState' }>
 
 const DORMANT_KIND_WORDS: Record<string, string> = {
   'worktree-metadata': 'saved workspace details',
@@ -135,7 +155,13 @@ export function exportWslMoveManifest(
   // The retained mark is this desktop's record; the host must never receive it.
   const repos = pickLocalRows(store.getRepos(), request.repoIds, isLocalRepo, (id) =>
     missing.push(id)
-  ).map(withoutOrcadRetainedMarker)
+  ).map((repo) =>
+    withoutWindowsWorktreeLocation(
+      withoutOrcadRetainedMarker(repo),
+      request.distro,
+      request.mappedDrives
+    )
+  )
   const allGroups = store.getProjectGroups()
   const allFolders = store.getFolderWorkspaces()
   const folderWorkspaces = pickLocalRows(
@@ -165,13 +191,22 @@ export function exportWslMoveManifest(
     scopeFolderWorkspaceIds: [...request.folderWorkspaceIds],
     generation: request.generation
   }
-  const inspection = store.inspectOrcadMigrationSourceDormantState(
+  let foldedIds: string[] = []
+  const usedLetters = new Set<string>()
+  const onMappedDrive = (letter: string): void => void usedLetters.add(letter)
+  const inspection = store.parts.orcadSourceExport.inspectOrcadMigrationSourceDormantState(
     source,
     catalog,
     request.destinationEnvironmentId,
-    request.daemonHistoryLeaf
+    { daemonHistoryLeaf: request.daemonHistoryLeaf, digests: request.scrollbackDigests },
+    (state) => {
+      const view = foldWslMoveWorktreeSpellings(state, request, onMappedDrive)
+      foldedIds = view.folded
+      return view
+    }
   )
   blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
+  const tabsBlocked = blockers.length > 0
   const inFlight = inspection.inFlightAutomations
   const counts = {
     ...inspection.blockedCounts,
@@ -185,34 +220,43 @@ export function exportWslMoveManifest(
       )
     }
   }
+  const unmoved = new Set(request.unmovedPaths)
+  catalog.repositories = withWslMoveWorktreeVisibility(
+    repos,
+    store.getSettings(),
+    {
+      worktreeMeta: inspection.payload.worktreeMeta,
+      workspaceSession: withoutWslMoveWorkspacesAt(inspection.payload, unmoved).workspaceSession
+    },
+    request.stayingFolders
+  )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
-  // Chats stay here with their records, so a tab for one on the host could never open. A folder
-  // keeps its tab: both sides share its key, so the host's tabs replace this computer's.
+  // Chats stay here with their records, so a tab for one on the host could never open.
   const workspaceSession =
     inspection.payload.workspaceSession &&
     withoutDesktopFocus(
       withoutWindowsShellChoices(
-        withoutChatTabs(
-          withoutPtyBindings(inspection.payload.workspaceSession),
-          (owner) => parseWorkspaceKey(owner)?.type === 'folder'
-        )
+        withoutChatTabs(withoutPtyBindings(inspection.payload.workspaceSession))
       )
     )
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
     : inspection.payload
-  const unmoved = new Set(request.unmovedPaths)
   const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
-  const usedLetters = new Set<string>()
   const rewriter = createUncToLinuxPathRewriter(
     request.distro,
     [...(request.mappedDrives ?? []), ...(request.driveFolders ?? [])],
-    { onMappedDrive: (letter) => usedLetters.add(letter), unmovedPaths: request.unmovedPaths }
+    { onMappedDrive, unmovedPaths: request.unmovedPaths }
   )
-  const payload = rewriteOrcadMigrationPayloadPaths(
-    { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
-    rewriter
+  const exportedPayload = withOneEntryPerOpenFile(
+    rewriteOrcadMigrationPayloadPaths(
+      { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
+      rewriter
+    )
   )
+  const { payload, runHistory } = request.runHistoryAsBlob
+    ? moveAutomationRunsToBlob(exportedPayload, wslMoveRunHistoryTooLarge)
+    : { payload: exportedPayload, runHistory: null }
   // Sign what the journal and the host read back: the parsed form (the parser keeps only the fields
   // it knows, so a session field it drops would break the digest) of the JSON (an in-memory value
   // with toJSON serializes differently), never the live objects.
@@ -226,10 +270,14 @@ export function exportWslMoveManifest(
       destinationEnvironmentId: request.destinationEnvironmentId
     })
   )
-  const { manifestSha256: _unsigned, ...normalized } = parseOrcadMigrationManifest({
-    ...unsigned,
-    manifestSha256: UNSIGNED_DIGEST
-  })
+  const { manifestSha256: _unsigned, ...normalized } = parsedWithinWslMoveLimit(
+    () => parseOrcadMigrationManifest({ ...unsigned, manifestSha256: UNSIGNED_DIGEST }),
+    payload
+  )
+  if (runHistory) {
+    // Refuse here what the host's commit would refuse, while no terminal is paused.
+    withOrcadMigrationAutomationRunHistory(normalized, runHistory.bytes.toString('utf8'))
+  }
   const manifestSha256 = computeOrcadMigrationManifestSha256(normalized)
   if (manifestSha256 !== computeOrcadMigrationManifestSha256(unsigned)) {
     // Not refused (the parsed form is what moves), but a field the parser drops does not move.
@@ -239,14 +287,22 @@ export function exportWslMoveManifest(
     )
   }
   const manifest: OrcadMigrationManifest = { ...normalized, manifestSha256 }
-  const worktreeIds = scopedWorktreeIds(repos, { ...catalog, dormantState: inspection.payload })
+  const worktreeIds = scopedWslMoveWorktreeIds(
+    repos,
+    { ...catalog, dormantState: inspection.payload },
+    foldedIds
+  )
   const workspaceKeys = [
     ...worktreeIds,
     ...folderWorkspaces.map((workspace) => `folder:${workspace.id}`).sort(compareKeys)
   ]
   return {
     manifest,
+    ...(runHistory ? { runHistory } : {}),
     blockers,
+    ...(blockers.length > 0
+      ? { blockedBy: tabsBlocked ? ('saved_tabs_blocked' as const) : ('unsupported_rows' as const) }
+      : {}),
     inFlightAutomationRunIds: inFlight.runIds,
     chatCount: wslMoveChatCount(inspection.payload.workspaceSession),
     workspaceIds: workspaceKeys,
@@ -302,28 +358,4 @@ function referencedGroups(
     }
   }
   return groups.filter((group) => taken.has(group.id)).map((group) => structuredClone(group))
-}
-
-/** Every worktree id in scope the store names: each repo's main worktree and any saved for it. */
-function scopedWorktreeIds(
-  repos: readonly Repo[],
-  payload: OrcadMigrationCatalogPayload
-): string[] {
-  const repoIds = new Set(repos.map((repo) => repo.id))
-  const ids = new Set(repos.map((repo) => getRepoMainWorktreeId(repo)))
-  const dormant = payload.dormantState
-  const named = [
-    ...(dormant?.worktreeMeta.map((row) => row.worktreeId) ?? []),
-    ...(dormant?.worktreeLineage.map((row) => row.worktreeId) ?? []),
-    ...Object.keys(dormant?.workspaceSession?.tabsByWorktree ?? {}),
-    ...Object.keys(dormant?.workspaceSession?.openFilesByWorktree ?? {})
-  ]
-  for (const key of named) {
-    const workspace = parseWorkspaceKey(key)
-    const worktreeId = workspace?.type === 'worktree' ? workspace.worktreeId : key
-    if (workspace?.type !== 'folder' && repoIds.has(getRepoIdFromWorktreeId(worktreeId))) {
-      ids.add(worktreeId)
-    }
-  }
-  return [...ids].sort(compareKeys)
 }

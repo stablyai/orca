@@ -7,7 +7,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
 import {
@@ -151,7 +151,7 @@ export function useWorktreeGitStatusObservation(
         if (!copy) {
           return
         }
-        // Only the first status after the user's own switch here may start WSL (E9); polls, remounts
+        // Only the first status after the user's own switch here may start WSL; polls, remounts
         // and restores stay gated.
         const wakeWslDistro = takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-status')
         await refreshGitStatusForWorktree({
@@ -305,6 +305,7 @@ export function useWorktreeGitStatusObservation(
   })
 
   useGitStatusPushSignalRefresh({
+    activeExecutionHostId,
     activeRepoId,
     activeWorktreeId,
     activeWorktreePath: worktreePath,

@@ -1,9 +1,6 @@
 import type { RpcClient } from './rpc-client-contract'
-import type {
-  RpcMethodName,
-  RpcParams
-} from '../../../../src/shared/rpc-contract/rpc-params-catalog.generated'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+import type { RpcMethodName, RpcParams } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import {
   bindDeferredRpcOperation,
   captureRpcOperationSettlement,

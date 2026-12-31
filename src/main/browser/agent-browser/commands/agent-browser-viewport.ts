@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import { BrowserError } from '../../browser-error'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { beginViewportSetting, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'
@@ -9,7 +9,7 @@ import * as cdp from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
-export const AgentBrowserDevice = lazyZodSchema(() =>
+const AgentBrowserDevice = lazyZodSchema(() =>
   z.object({
     width: z.number().positive(),
     height: z.number().positive(),
@@ -51,7 +51,11 @@ export async function applyAgentViewport(
     if (!registered || !override) {
       return apply()
     }
-    const applied = await browserManager.applyTransientAgentViewport(target, override, apply)
+    const applied = await browserManager.viewports.applyTransientAgentViewport(
+      target,
+      override,
+      apply
+    )
     if (!applied) {
       throw new BrowserError('browser_error', 'The page was replaced or closed')
     }
@@ -59,12 +63,12 @@ export async function applyAgentViewport(
   }
   const errors: string[] = []
   const applied = override
-    ? await browserManager.setViewportOverride(target.browserPageId, override, {
+    ? await browserManager.viewports.setViewportOverride(target.browserPageId, override, {
         source: 'agent',
         errors,
         device: options.device
       })
-    : await browserManager.resetAgentViewport(target.browserPageId, errors)
+    : await browserManager.viewports.resetAgentViewport(target.browserPageId, errors)
   if (!applied) {
     throw new BrowserError('browser_error', errors[0] ?? 'Could not change the page viewport')
   }

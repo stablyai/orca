@@ -1,9 +1,9 @@
 // Match child endings by generation/fence so stale exits cannot end newer children; conversation state outlives them.
 
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionEndedChild,
@@ -119,6 +119,11 @@ export function recordProviderChildEnd(
   if (!child) {
     return false
   }
+  if (ended.rootGone && ended.cause === 'evict' && child.close?.onEvicted) {
+    const report = child.close.onEvicted
+    child.close.onEvicted = undefined
+    report()
+  }
   child.catalogSource?.release?.()
   session.lastEndedChild = {
     ...ended,
@@ -142,6 +147,36 @@ export function sameProviderChild(
   b: StructuredAgentSessionProviderChildIdentity
 ): boolean {
   return a.generation === b.generation && a.fence === b.fence
+}
+
+/** An on-demand start names the triggering send. An already starting child owns its fence. */
+export function failedTaskStart(
+  ended: StructuredAgentSessionHostSession['lastEndedChild'],
+  request: { fence: number; clientMessageId?: string; undeliveredTaskDispatchId?: string }
+): StructuredAgentSessionEndedChild | undefined {
+  if (
+    !request.undeliveredTaskDispatchId ||
+    !ended?.duringStartup ||
+    !ended.rootGone ||
+    ended.cause !== 'host-stop'
+  ) {
+    return undefined
+  }
+  const matches =
+    ended.startedFor === undefined
+      ? ended.fence === request.fence
+      : ended.startedFor === request.clientMessageId
+  return matches ? ended : undefined
+}
+
+/** The dead child may still be draining. A replacement supersedes it even before a turn. */
+export function stillLastProviderChild(
+  session: Pick<ChildBearer, 'child' | 'lastEndedChild'> | undefined,
+  ended: StructuredAgentSessionEndedChild
+): boolean {
+  return (
+    session?.lastEndedChild === ended && (!session.child || sameProviderChild(session.child, ended))
+  )
 }
 
 /** This child's root exit is proven and no newer child holds the session: another may start. */

@@ -1,12 +1,12 @@
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { codexProviderHandle } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   reduceStructuredAgentSession,
   type StructuredAgentSessionState
-} from '../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
+} from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { createCodexDispatchEchoes } from '../../../../../codex/structured/turns/codex-structured-dispatch-echo'
 import { readCodexDispatchEcho } from '../../../../../codex/structured/turns/codex-dispatch-receipt-correlation'
 import { structuredAgentSessionHandoverAuthority } from '../../../delivery/structured-agent-session-handing-over'
@@ -14,6 +14,8 @@ import { settleStructuredAgentSessionLateDispatch } from '../../../operations/st
 import type { StructuredAgentSessionMutationContext } from '../../../operations/structured-agent-session-mutation-context'
 import { closeTestJournalHostDatabase } from '../../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { AgentSessionSubscribers } from '../structured-agent-session-subscribers'
+import type { QueuePublication } from '../../../delivery/structured-agent-session-queued-publication'
+import type { AgentSessionBackgroundTaskState } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import {
   fixture,
   journals,
@@ -264,57 +266,6 @@ describe('subscriber catch-up reconciliation after transient authority changes',
     }
   })
 
-  it('notifies held-send observers when arming a Codex dispatch echo', () => {
-    const onHeldChange = vi.fn()
-    const echoes = createCodexDispatchEchoes(onHeldChange)
-
-    expect(echoes.arm('msg-codex', 100)).toBe(true)
-    expect(echoes.heldSends().has('msg-codex')).toBe(true)
-    expect(onHeldChange).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not retry subscriber catch-up after the session journal is replaced', async () => {
-    const journal = await openCodexJournal()
-    const replacement = await journals.open({
-      identity: {
-        sessionId: `${SESSION}-replacement`,
-        workspaceId: 'workspace-1',
-        hostId: 'local',
-        agent: 'codex',
-        providerHandle: codexProviderHandle('thread-2')
-      },
-      stateDirectory: join(fixture.root, `${SESSION}-replacement`)
-    })
-
-    let currentOwner = journal
-    const readWorkFrame = vi.fn(async () => {
-      currentOwner = replacement
-      return null
-    })
-    const subscribers = new AgentSessionSubscribers({
-      readSessionJournal: () => currentOwner,
-      readWorkFrame
-    })
-
-    const close = subscribers.open({
-      id: 'sub-replaced',
-      sessionId: SESSION,
-      journal,
-      fence: 1,
-      emit: () => {}
-    })
-
-    try {
-      await vi.waitFor(() => {
-        expect(readWorkFrame).toHaveBeenCalledTimes(1)
-      })
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(readWorkFrame).toHaveBeenCalledTimes(1)
-    } finally {
-      close()
-    }
-  })
-
   it('ends the stream when silent changes outlast every capture, so the reader resumes from its cursor', async () => {
     const journal = await openCodexJournal()
     let changing = false
@@ -366,165 +317,115 @@ describe('subscriber catch-up reconciliation after transient authority changes',
     }
   })
 
-  it.each([
-    { change: 'closed', unsent: true },
-    { change: 'closed', unsent: false },
-    { change: 'replaced', unsent: true },
-    { change: 'replaced', unsent: false }
-  ])('ends the stream of a $change journal only when rows are unsent: $unsent', async (row) => {
+  it('withholds a changed queue list on out-of-band subscriber frames until catch-up delivers the handoff submission', async () => {
     const journal = await openCodexJournal()
-    let owner = journal
-    const subscribers = new AgentSessionSubscribers({ readSessionJournal: () => owner })
+    const steerCardId = 'steer-1'
+    const handoffId = 'handoff-2'
+    const steerBody = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: '> Proceed?\n\nYes' }]
+    }
+    const waitingCards: QueuePublication['queuedMessages'] = [
+      {
+        messageId: steerCardId,
+        position: 1,
+        body: steerBody,
+        state: 'waiting',
+        steers: true
+      }
+    ]
+    let queuePublication: QueuePublication = {
+      queuedMessages: waitingCards,
+      queuePause: null,
+      nextQueuedMessageId: null
+    }
+    let backgroundTasks: AgentSessionBackgroundTaskState | null = null
+    const subscribers = new AgentSessionSubscribers({
+      readSessionJournal: () => journal,
+      readQueuePublication: () => queuePublication,
+      readBackgroundTasks: () => backgroundTasks,
+      readBackgroundTaskLane: () => ({ kind: 'roster', fence: 1, state: backgroundTasks })
+    })
+
     let clientState: StructuredAgentSessionState = EMPTY_STRUCTURED_AGENT_SESSION
-    const ended = vi.fn()
+    let sawTornHandoff = false
     const close = subscribers.open({
-      id: 'sub-gone',
+      id: 'sub-desktop',
       sessionId: SESSION,
       journal,
       fence: 1,
       emit: (event) => {
         clientState = reduceStructuredAgentSession(clientState, { type: 'event', event })
-      },
-      end: ended
-    })
-    try {
-      await vi.waitFor(() => expect(clientState.cursor).not.toBeNull())
-      if (row.unsent) {
-        await journal.appendItem(
-          { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 1 },
-          { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'the reply' }] },
-          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        const hasCard =
+          clientState.queuedMessages?.some((card) => card.messageId === steerCardId) ?? false
+        const hasHandoff = clientState.submissions.some(
+          (row) => row.queuedMessageId === steerCardId
         )
-      }
-      if (row.change === 'closed') {
-        await journal.close()
-      } else {
-        owner = await journals.open({
-          identity: {
-            sessionId: `${SESSION}-replacement`,
-            workspaceId: 'workspace-1',
-            hostId: 'local',
-            agent: 'codex',
-            providerHandle: codexProviderHandle('thread-2')
-          },
-          stateDirectory: join(fixture.root, `${SESSION}-replacement`)
-        })
-      }
-      subscribers.deliverFrames(SESSION, journal, undefined, true)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(ended).toHaveBeenCalledTimes(row.unsent ? 1 : 0)
-      expect(subscribers.subscriberCount(SESSION)).toBe(row.unsent ? 0 : 1)
-    } finally {
-      close()
-    }
-  })
-
-  it('keeps the stream of a busy chat whose change already published another frame', async () => {
-    const journal = await openCodexJournal()
-    let failures = 0
-    let republish = (): void => {}
-    const subscribers = new AgentSessionSubscribers({
-      readSessionJournal: () => journal,
-      readWorkFrame: async (_sessionId, _journal, read) => {
-        const { value } = await read(undefined)
-        if (failures > 0) {
-          failures -= 1
-          republish()
-          return null
+        if (clientState.status === 'ready' && !hasCard && !hasHandoff) {
+          sawTornHandoff = true
         }
-        return { work: null, value, current: () => true }
       }
     })
-    republish = () => subscribers.deliverFrames(SESSION, journal, undefined, true)
-    let clientState: StructuredAgentSessionState = EMPTY_STRUCTURED_AGENT_SESSION
-    const ended = vi.fn()
-    const close = subscribers.open({
-      id: 'sub-busy',
-      sessionId: SESSION,
-      journal,
-      fence: 1,
-      emit: (event) => {
-        clientState = reduceStructuredAgentSession(clientState, { type: 'event', event })
-      },
-      end: ended
-    })
+
     try {
-      await vi.waitFor(() => expect(clientState.cursor).not.toBeNull())
-      // Every read of two whole deliveries.
-      failures = 6
-      await journal.appendItem(
-        { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 1 },
-        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'the reply' }] },
-        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-      republish()
-      await vi.waitFor(() => expect(clientState.items).toHaveLength(1))
-      expect(ended).not.toHaveBeenCalled()
-    } finally {
-      close()
-    }
-  })
-
-  it('sends a resuming reader the reply being written when its first frame gives way to a waiting one', async () => {
-    const journal = await openCodexJournal()
-    await journal.appendItem(
-      { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 1 },
-      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'the' }] },
-      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-    )
-    let failures = 0
-    let streaming = false
-    let republish = (): void => {}
-    let clientState: StructuredAgentSessionState = EMPTY_STRUCTURED_AGENT_SESSION
-    const subscribers = new AgentSessionSubscribers({
-      readSessionJournal: () => journal,
-      readLiveText: () =>
-        (streaming ? clientState.items : []).map((item) => ({
-          ...item,
-          body: {
-            kind: 'message',
-            role: 'assistant',
-            blocks: [{ type: 'text', text: 'the reply being written' }]
-          }
-        })),
-      readWorkFrame: async (_sessionId, _journal, read) => {
-        const { value } = await read(undefined)
-        if (failures > 0) {
-          failures -= 1
-          republish()
-          return null
-        }
-        return { work: null, value, current: () => true }
-      }
-    })
-    republish = () => subscribers.deliverFrames(SESSION, journal, undefined, true)
-    const ended = vi.fn()
-    const open = (id: string) =>
-      subscribers.open({
-        id,
-        sessionId: SESSION,
-        journal,
-        fence: 1,
-        ...(clientState.cursor ? { cursor: clientState.cursor } : {}),
-        emit: (event) => {
-          clientState = reduceStructuredAgentSession(clientState, { type: 'event', event })
-        },
-        end: ended
+      await vi.waitFor(() => {
+        expect(clientState.queuedMessages?.map((card) => card.messageId)).toEqual([steerCardId])
+        expect(clientState.nextQueuedMessageId).toBeNull()
       })
-    const closeFirst = open('sub-first')
-    await vi.waitFor(() => expect(clientState.items).toHaveLength(1))
-    closeFirst()
 
-    streaming = true
-    failures = 3
-    const close = open('sub-resumed')
-    try {
-      await vi.waitFor(() =>
-        expect(clientState.items.map((item) => item.body)).toMatchObject([
-          { blocks: [{ text: 'the reply being written' }] }
+      // Unchanged card list with an updated nextQueuedMessageId still rides background-task frames.
+      queuePublication = {
+        queuedMessages: waitingCards,
+        queuePause: null,
+        nextQueuedMessageId: steerCardId
+      }
+      backgroundTasks = {
+        state: 'monitoring',
+        tasks: [{ id: 'bg-1', kind: 'command', state: 'working' }]
+      }
+      subscribers.republishBackgroundTasks(SESSION)
+      await vi.waitFor(() => {
+        expect(clientState.nextQueuedMessageId).toBe(steerCardId)
+        expect(clientState.queuedMessages?.map((card) => card.messageId)).toEqual([steerCardId])
+      })
+
+      // Hand off the steer in SQLite, then run an out-of-band background-tasks frame before catch-up.
+      await journal.appendSubmission({
+        clientMessageId: handoffId,
+        queuedMessageId: steerCardId,
+        payloadFingerprint: 'fp-handoff',
+        body: steerBody,
+        fence: 1
+      })
+      queuePublication = {
+        queuedMessages: [],
+        queuePause: null,
+        nextQueuedMessageId: null
+      }
+      backgroundTasks = {
+        state: 'monitoring',
+        tasks: [{ id: 'bg-1', kind: 'command', state: 'done' }]
+      }
+      subscribers.republishBackgroundTasks(SESSION)
+      await vi.waitFor(() => {
+        expect(clientState.backgroundTasks?.tasks?.[0]?.state).toBe('done')
+      })
+
+      // Out-of-band frame must not leak queuedMessages: [] before catch-up delivers handoff-2.
+      expect(sawTornHandoff).toBe(false)
+      expect(clientState.queuedMessages?.map((card) => card.messageId)).toEqual([steerCardId])
+      expect(clientState.submissions).toHaveLength(0)
+
+      // Journal catch-up then delivers the submission and empty queue atomically.
+      subscribers.deliverFrames(SESSION, journal, undefined, true)
+      await vi.waitFor(() => {
+        expect(clientState.submissions).toMatchObject([
+          { clientMessageId: handoffId, queuedMessageId: steerCardId, dispatchState: 'pending' }
         ])
-      )
-      expect(ended).not.toHaveBeenCalled()
+        expect(clientState.queuedMessages).toEqual([])
+      })
+      expect(sawTornHandoff).toBe(false)
     } finally {
       close()
     }

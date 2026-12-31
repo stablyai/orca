@@ -17,7 +17,7 @@ type SharedNowClock = {
 
 const nowClocks = new Map<number, SharedNowClock>()
 
-export function createSharedNowClock(
+function createSharedNowClock(
   intervalMs: number,
   deps: ClockDeps = {
     now: () => Date.now(),
@@ -60,7 +60,7 @@ export function createSharedNowClock(
   }
 }
 
-function getSharedNowClock(intervalMs: number): SharedNowClock {
+export function getSharedNowClock(intervalMs: number): SharedNowClock {
   let clock = nowClocks.get(intervalMs)
   if (!clock) {
     clock = createSharedNowClock(intervalMs)

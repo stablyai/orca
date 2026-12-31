@@ -8,7 +8,7 @@ import {
   isDollarAmount,
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
-} from '../../../../../src/shared/markdown/markdown-math-rules'
+} from '#shared/markdown/markdown-math-rules'
 import { UNCLOSED_MATH } from './mobile-markdown-math-nodes'
 
 // Desktop chat's math grammar (src/shared/markdown/chat-markdown-math.ts) for markdown-it.
@@ -20,6 +20,10 @@ export type MathEnv = {
   /** Set by the parse: the first line of a display opener still waiting for its closer.
    *  A closer added later turns everything from that line on into one formula. */
   waitingMathLine?: number
+  /** Set by the parse: the tags typed in chat's HTML blocks, behind tokens while those become Markdown. */
+  typedTags?: string[]
+  /** Set by the parse: how many characters of HTML tables were read twice so far. */
+  tableChars?: number
 }
 
 /** Where each delimiter sits in one inline source, so every opener's search is a lookup. */

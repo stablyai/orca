@@ -11,7 +11,7 @@ import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import {
   isLiveBrowserWebContentsId,
   resolveTabRegistrationWaiters
-} from './browser-tab-registration-wait'
+} from '../../browser/guest-lifecycle/browser-tab-registration-wait'
 import { registerBrowserGuestViewHandlers } from './browser-guest-view-ipc'
 import { registerBrowserGuestDiscardHandlers } from './browser-guest-discard-ipc'
 import { registerBrowserGuestReadFaviconHandler } from './browser-guest-read-favicon-ipc'
@@ -26,7 +26,7 @@ import {
   resetLazyGrabModeState
 } from './lazy-browser-grab-and-dictation-ipc'
 import { registerLazyBrowserSessionProfileHandlers } from './lazy-browser-session-profile-ipc'
-import type { BrowserCertificateProceedResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserCertificateProceedResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { cancelBrowserWebAuthnAccountRequests } from '../../browser/webauthn/browser-webauthn-account-picker'
 import {
   announceRegisteredBrowserExtensionTabIfLoaded,

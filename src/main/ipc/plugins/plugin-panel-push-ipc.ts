@@ -1,10 +1,9 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { panelSessionTokenSchema } from '../../../shared/plugins/frames/plugin-frame-bridge'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { panelSessionTokenSchema } from '#shared/plugins/frames/plugin-frame-bridge'
 import type { PluginService } from '../../plugins/plugin-service'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import { rendererPanelOwner } from './plugin-panel-owner-key'
 
 const panelPushArgsSchema = lazyZodSchema(() =>
@@ -21,7 +20,7 @@ export const PLUGIN_PANEL_PUSH_CHANNEL = 'plugins:panelPush'
  */
 export function registerPluginPanelPushHandlers(
   pluginService: PluginService,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const pushes = new Map<string, { stop: () => void; releaseDestroyed: () => void }>()
   const openGenerations = new Map<string, number>()

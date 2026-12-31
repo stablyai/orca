@@ -1,13 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import {
-  EVENT_ONLY_SCHEDULE,
-  type AutomationEventTrigger
-} from '../../../../../shared/automation-event-triggers'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import { EVENT_ONLY_SCHEDULE, type AutomationEventTrigger } from '#shared/automation-event-triggers'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { makeAutomation, makeBot, makeRun } from '../../automations/automations-page-fixtures'
 import { NativeChatAutomationSavedRow } from './NativeChatAutomationSavedRow'
-import { NativeChatVisualOwnerContext } from '../media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NativeChatDisclosureContext,
   useNativeChatDisclosures

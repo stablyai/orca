@@ -2,7 +2,7 @@
 import React from 'react'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WebhookFilters, WebhookWhere } from '../../../../../shared/connector-webhook-contract'
+import type { WebhookFilters, WebhookWhere } from '#shared/connector-webhook-contract'
 
 function PathCode({ path }: { path: string }): React.JSX.Element {
   return (

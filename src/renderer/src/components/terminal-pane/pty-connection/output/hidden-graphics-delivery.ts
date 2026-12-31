@@ -1,9 +1,10 @@
 import type { Terminal } from '@xterm/xterm'
 import { terminalHasStoredInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import { useAppStore } from '@/store/index'
-import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
+import { resolveTerminalInlineImagesEnabled } from '#shared/terminal/images/terminal-inline-images-settings'
 import type { RendererPtyVisibilityClaimOwner } from '../../pty-transport/delivery/pty-renderer-delivery-claims'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, HiddenRestoreProgress } from '../pane-session-field-groups'
 import { shouldWritePtyOutputForeground } from './foreground-output-visibility'
 
 const MAX_HIDDEN_GRAPHICS_RETAINERS = 2
@@ -13,7 +14,7 @@ const deliveryByOwner = new WeakMap<
   { ptyId: string; hidden: boolean; retain: boolean; gap?: true }
 >()
 
-export function syncHiddenGraphicsDelivery(
+function syncHiddenGraphicsDelivery(
   owner: RendererPtyVisibilityClaimOwner,
   terminal: Terminal,
   ptyId: string | null,
@@ -74,7 +75,15 @@ export type HiddenGraphicsDelivery = {
   revokeHiddenGraphicsAfterGap: (ptyId: string) => boolean
 }
 
-export function bindHiddenGraphicsDelivery(session: ConnectPanePtySession): {
+export type HiddenGraphicsDeliverySession = PaneSessionBase &
+  HiddenRestoreProgress &
+  HiddenGraphicsDelivery &
+  Pick<
+    ConnectPanePtySession,
+    'skippedQueryCarry' | 'syncHiddenRendererPtyDelivery' | 'legacyRelayBridgePtyId'
+  >
+
+export function bindHiddenGraphicsDelivery(session: HiddenGraphicsDeliverySession): {
   sync: (
     ptyId: string | null,
     hidden: boolean,
@@ -107,8 +116,8 @@ export function bindHiddenGraphicsDelivery(session: ConnectPanePtySession): {
     sync(ptyId, hidden, usesTransportGate, usesMainGate) {
       const settings = useAppStore.getState().settings
       const restoring =
-        session.hiddenOutputRestorePtyId === ptyId &&
-        (session.hiddenOutputRestoreNeeded || session.hiddenOutputRestoreInFlight !== null)
+        session.hiddenRestore.ptyId === ptyId &&
+        (session.hiddenRestore.needed || session.hiddenRestore.inFlight !== null)
       const canRetain =
         resolveTerminalInlineImagesEnabled(settings?.terminalInlineImages) &&
         (usesTransportGate ||

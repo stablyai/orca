@@ -1,5 +1,5 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 
 /** A turn or context clear, with the row where it first became a holding failure (zero while it is
  * not one). A command that failed on its own terms is not `relevant`: it neither holds nor releases. */

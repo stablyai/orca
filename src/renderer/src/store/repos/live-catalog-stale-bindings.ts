@@ -1,19 +1,13 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import {
-  getRepoIdFromWorktreeId,
-  splitWorktreeIdForFilesystem
-} from '../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { wslMovedProjectOnHost } from './wsl-moved-projects'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 import { omitRecordKeys } from '../slices/worktrees/teardown/record-key-omission'
-import { repoCatalogSource } from './saved-host-catalog-rows'
+import { hasLiveRepoCatalogApplied } from './saved-host-catalog-rows'
 
 /**
  * The replaced-distro ghost: a WSL host's live list lacks a project its move journal says went to
@@ -118,7 +112,7 @@ export function dropReplacedDistroBindingsOfLiveHosts(
     return
   }
   for (const hostId of new globalThis.Set(Object.values(bindings ?? {}))) {
-    if (repoCatalogSource(get, hostId) === 'live') {
+    if (hasLiveRepoCatalogApplied(get, hostId)) {
       const hostRepos = get().repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)
       dropReplacedDistroSessionBindings(set, get, hostId, hostRepos)
     }

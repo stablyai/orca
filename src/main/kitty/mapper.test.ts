@@ -1,19 +1,42 @@
 import { expect, it } from 'vitest'
 import { mapKittyToOrca } from './mapper'
-import { parseKittyLines } from './parser'
+import { parseKittyLines, type KittyConfig } from './parser'
 
-it('reads numbers written without a leading zero, as kitty does', () => {
-  const options = new Map(parseKittyLines('background_opacity .9\nfont_size 12.\n'))
-  expect(mapKittyToOrca({ options, unsupportedKeys: [] }, false)).toEqual({
-    diff: { terminalBackgroundOpacity: 0.9, terminalFontSize: 12 },
-    unsupportedKeys: []
+function kittyConfig(content: string): KittyConfig {
+  return { options: new Map(parseKittyLines(content)), unsupportedKeys: [] }
+}
+
+it('converts and rounds Kitty font size and averaged padding on Linux', () => {
+  const config = kittyConfig('font_size 14\nwindow_padding_width 3 4.5 5 7.5')
+
+  expect(mapKittyToOrca(config, 'linux').diff).toEqual({
+    terminalFontSize: 18.7,
+    terminalPaddingX: 8,
+    terminalPaddingY: 5.3
   })
 })
 
-it('imports a hex color followed by a trailing comment, as kitty does', () => {
-  const options = new Map(parseKittyLines('background #1e1e2e # base\ncolor1 #F00  # red\n'))
-  expect(mapKittyToOrca({ options, unsupportedKeys: [] }, false)).toEqual({
-    diff: { terminalColorOverrides: { background: '#1e1e2e', red: '#ff0000' } },
-    unsupportedKeys: []
+it('preserves Kitty points on Windows and macOS', () => {
+  const windows = kittyConfig('font_size 12\nwindow_padding_width 4')
+  const mac = kittyConfig('font_size 12.375\nwindow_padding_width 3 4.5 6 7.5')
+
+  expect(mapKittyToOrca(windows, 'win32').diff).toEqual({
+    terminalFontSize: 12,
+    terminalPaddingX: 4,
+    terminalPaddingY: 4
+  })
+  expect(mapKittyToOrca(mac, 'darwin').diff).toEqual({
+    terminalFontSize: 12.375,
+    terminalPaddingX: 6,
+    terminalPaddingY: 4.5
+  })
+})
+
+it('rejects an oversized Kitty font and the entire padding option if one axis exceeds the pixel limit', () => {
+  const config = kittyConfig('font_size 80\nwindow_padding_width 400 6')
+
+  expect(mapKittyToOrca(config, 'linux')).toEqual({
+    diff: {},
+    unsupportedKeys: ['font_size', 'window_padding_width']
   })
 })

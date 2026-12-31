@@ -3,8 +3,8 @@ import { bindRemoteClaudeInterruptReconciliation } from '../transport/ssh-agent-
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-import { isAgentStatusHooksEnabled } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
+import { isAgentStatusHooksEnabled } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES } from '#shared/agent-status/transport/agent-status-legacy-adapter'
 import { agentHookServer } from '../server/agent-hook-server'
 import {
   createLocalPtyInventoryReader,
@@ -19,7 +19,7 @@ import {
   getOpenCodePluginSource
 } from '../../opencode/status-hooks/plugin-source/status-plugin-module-source'
 import { getPiAgentStatusExtensionSource } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 import {
   resolveWslHookRelayBundle,
@@ -32,10 +32,13 @@ import {
   deferUntilWslDistroRunning,
   isWslDistroRunning
 } from '../../wsl/discovery/wsl-background-distro-gate'
-import { isWslAgentHookRelayEnabled } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import { isWslAgentHookRelayEnabled } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { wslLocalPtyPresence, type WslLocalPtyPresence } from './wsl-local-pty-presence'
 import { readDaemonWslSessions, type DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
+import type { WslHookInstallProps } from '#shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
+import { isDesktopProfileTelemetryOwner } from '../../startup/profile-startup/desktop-profile-instance-lock'
+import { isTelemetryEnabled, track } from '../../telemetry/client'
 
 // Concurrent wsl.exe spawns can trigger transient E_UNEXPECTED failures.
 export const WSL_RELAY_TRANSIENT_RETRY_DELAY_MS = 2_000
@@ -64,7 +67,7 @@ export type WslHookRelayManagerDeps = {
   /** Recovery must not boot a distro the user shut down. */
   isDistroRunning: typeof isWslDistroRunning
   deferUntilRunning: typeof deferUntilWslDistroRunning
-  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one (E9). */
+  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one. */
   blockedForExec: typeof blockedWslDistroForExec
   spawnRelay: typeof spawnWslRelayProcess
   runInstall: typeof runWslInstallProcess
@@ -91,6 +94,7 @@ export type WslHookRelayManagerDeps = {
   /** Whether the terminal daemon still runs a bridge session there, mounted or not. */
   daemonBridgeSessions: (distro: string) => Promise<DaemonWslSessionVerdict>
   idleStopMs?: number
+  reportHookInstall?: (outcome: WslHookInstallProps) => void
 }
 
 /** Read the hooks setting live for spawn, reattach, and crash recovery. */
@@ -170,5 +174,10 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     ompExtensionSource: getPiAgentStatusExtensionSource('omp')
   }),
   warn: (message) => console.warn(message),
-  transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS
+  transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS,
+  reportHookInstall: (outcome) => {
+    if (isDesktopProfileTelemetryOwner() && isTelemetryEnabled()) {
+      track('wsl_hook_install', outcome)
+    }
+  }
 }

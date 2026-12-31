@@ -1,3 +1,4 @@
+import type { PaneLinkTooltip } from '@/lib/pane-manager/terminal-links/pane-link-tooltip'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import type { ILink, Terminal } from '@xterm/xterm'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -9,22 +10,23 @@ import {
   terminalUrlHovers,
   type TerminalUrlPreview,
   type TerminalUrlTarget
-} from './terminal-url-hover'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
+} from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 import {
   getConnectionExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const TerminalUrlCard = lazy(() => import('./TerminalUrlCard'))
 
 export function TerminalUrlHover({
   terminal,
+  linkTooltip,
   paneId,
   worktreeId,
   paneTransportsRef
 }: {
   terminal: Terminal
+  linkTooltip: PaneLinkTooltip
   paneId: number
   worktreeId: string
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
@@ -36,6 +38,7 @@ export function TerminalUrlHover({
     let closeTimer: number | undefined
     let current: { controller: AbortController; href: string; range: ILink['range'] } | undefined
     let overCard = false
+    let opened = false
     const cancelClose = () => {
       window.clearTimeout(closeTimer)
       closeTimer = undefined
@@ -46,6 +49,7 @@ export function TerminalUrlHover({
       current?.controller.abort()
       current = undefined
       overCard = false
+      opened = false
     }
     const dismiss = () => {
       clearHover()
@@ -124,6 +128,9 @@ export function TerminalUrlHover({
           current.range.end.y === range.end.y
         ) {
           cancelClose()
+          if (!opened) {
+            setPreview(resolveTarget(href))
+          }
           return
         }
         dismiss()
@@ -145,10 +152,7 @@ export function TerminalUrlHover({
         window.addEventListener('blur', dismiss, { signal })
         window.addEventListener('resize', dismissFromScrollOrResize, { signal })
         window.addEventListener('keydown', onKeyDown, { signal, capture: true })
-        // Only GitHub lookups start early: a passing pointer must not fetch arbitrary pages.
-        if (parseGitHubIssueOrPRLink(href)) {
-          setPreview(resolveTarget(href))
-        }
+        setPreview(resolveTarget(href))
         const { clientX } = event
         openTimer = window.setTimeout(() => {
           if (closeTimer !== undefined) {
@@ -170,6 +174,7 @@ export function TerminalUrlHover({
             return
           }
           const rowHeight = screen.height / terminal.rows
+          opened = true
           setPreview({
             ...target,
             contentRef,
@@ -190,6 +195,10 @@ export function TerminalUrlHover({
           return
         }
         cancelClose()
+        if (!opened) {
+          // Stop early loading now; a repaint's replayed hover starts it again.
+          setPreview(null)
+        }
         // Give the pointer time to cross the gap to the card.
         closeTimer = window.setTimeout(dismiss, 120)
       }
@@ -202,7 +211,7 @@ export function TerminalUrlHover({
 
   return preview ? (
     <Suspense fallback={null}>
-      <TerminalUrlCard preview={preview} worktreeId={worktreeId} />
+      <TerminalUrlCard preview={preview} linkTooltip={linkTooltip} worktreeId={worktreeId} />
     </Suspense>
   ) : null
 }

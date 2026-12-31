@@ -1,15 +1,15 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
-import { splitAtAlternateScreenEntry } from '../../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { resolveTerminalInlineImagesEnabled } from '#shared/terminal/images/terminal-inline-images-settings'
+import { splitAtAlternateScreenEntry } from '#shared/terminal/protocol/escape/terminal-alternate-screen-split'
 import { terminalHasStoredInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import { primeTerminalImageAddon } from '@/lib/pane-manager/terminal-rendering/terminal-image-addon-loader'
 import { useAppStore } from '@/store/index'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { hasPlaceholderCells, readPlaceholderImageIds } from './placeholder-image-ids'
 import type { ReattachPayloadContext } from './reattach-payload-context'
-import type { ReattachPayloadSession } from './reattach-payload-session'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-type ImageReplaySession = Pick<ReattachPayloadSession, 'pane' | 'writeReplayData'>
+type ImageReplaySession = Pick<ConnectPanePtySession, 'pane' | 'writeReplayData'>
 
 type NamedPlaceholderImages = {
   /** The text up to the alternate screen's entry; empty when it never enters. */

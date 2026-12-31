@@ -1,13 +1,13 @@
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   CLAUDE_AGENT_VIEW_SHORTCUTS,
   ClaudeAgentViewObservation
-} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+} from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 export const MAX_CLAUDE_AGENT_VIEW_SESSIONS = 1024
 

@@ -9,9 +9,19 @@ const STILL_MAILED_TO_SQL = `SELECT id FROM messages
   WHERE id IN (SELECT value FROM json_each(?)) AND to_handle IN (SELECT value FROM json_each(?))`
 
 /** The parent request answered by the child whose reply or notice this mail is, when this bot sent it. */
-function parentRequestOf(db: OrchestrationDb, botId: string, messageId: string): string | null {
-  // Select only reply_to and thread_id by PK — avoids hydrating message bodies.
-  const row = db.db.prepare('SELECT reply_to, thread_id FROM messages WHERE id = ?').get(messageId)
+function parentRequestOf(
+  db: OrchestrationDb,
+  botId: string,
+  messageId: string,
+  reports: string[]
+): string | null {
+  // Read only the envelope, never the body.
+  const row = db.db
+    .prepare('SELECT type, reply_to, thread_id FROM messages WHERE id = ?')
+    .get(messageId)
+  if (row?.type === 'worker_done') {
+    reports.push(messageId)
+  }
   const childId =
     typeof row?.reply_to === 'string'
       ? row.reply_to
@@ -38,13 +48,15 @@ export async function readBotTurnRequests(
   /** Mail the turn took besides requests. */
   turnMailIds: Set<string>
   wokenParentIds: Set<string>
+  workerReports: string[]
 }> {
+  const workerReports: string[] = []
   const wokenParentIds = new Set<string>()
   const turnMailIds = new Set<string>()
   const handles = JSON.stringify(chatHandles(sessionId))
   const noticeIds = new Set<string>()
   /** A handover notice stands only for requests still this chat's: a later Home Chat settles the rest. */
-  const requestIdsOf = (messageId: string): string[] => {
+  const requestIdsOf = (messageId: string): readonly string[] => {
     const ids = requestIdsOfMail(db, messageId)
     if (ids.length === 0 || ids[0] === messageId) {
       return ids
@@ -62,7 +74,7 @@ export async function readBotTurnRequests(
     reportFallback,
     parentRequestOf: (messageId) => {
       turnMailIds.add(messageId)
-      const parentId = parentRequestOf(db, botId, messageId)
+      const parentId = parentRequestOf(db, botId, messageId, workerReports)
       if (parentId) {
         wokenParentIds.add(parentId)
       }
@@ -70,5 +82,5 @@ export async function readBotTurnRequests(
     }
   })
   noticeIds.forEach((messageId) => turnMailIds.add(messageId))
-  return { requestIds, noticeIds: [...noticeIds], turnMailIds, wokenParentIds }
+  return { requestIds, noticeIds: [...noticeIds], turnMailIds, wokenParentIds, workerReports }
 }

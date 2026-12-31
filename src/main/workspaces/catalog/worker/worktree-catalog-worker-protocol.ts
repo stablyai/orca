@@ -1,10 +1,10 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo, WorktreeOwnership } from '../../../../shared/worktree/types'
-import { hasStrongOrcaMetadata } from '../../../../shared/worktree/visibility/ownership'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo, WorktreeOwnership } from '#shared/worktree/types'
+import { hasStrongOrcaMetadata } from '#shared/worktree/visibility/ownership'
 import { folderUpgradeBridgeOffline } from '../folder-upgrade-worktree-path'
-import type { WorktreeVisibilitySourceMatch } from '../../../../shared/worktree/visibility/visibility-sources'
+import type { WorktreeVisibilitySourceMatch } from '#shared/worktree/visibility/visibility-sources'
 
 export const META_FLAG_EXISTS = 1
 export const META_FLAG_STRONG_ORCA = 2
@@ -27,7 +27,7 @@ export function toDetectedListingRepoSnapshot(r: Repo) {
     customWorktreeVisibilitySources: r.customWorktreeVisibilitySources,
     worktreeVisibilitySourcePreferences: r.worktreeVisibilitySourcePreferences,
     forgottenWorktreePaths: r.forgottenWorktreePaths,
-    // Decided in main: the worker has no offline state of its own (slice 10).
+    // Decided in main: the worker has no offline state of its own.
     wslBridgeOffline: folderUpgradeBridgeOffline(r)
   }
 }

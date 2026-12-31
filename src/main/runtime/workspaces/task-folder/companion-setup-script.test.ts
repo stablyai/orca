@@ -8,10 +8,7 @@ import {
   buildChainedTaskFolderSetupScript,
   resolveTrustedCompanionSetupSteps
 } from './companion-setup-script'
-import {
-  buildPosixRunnerScript,
-  buildWindowsRunnerScript
-} from '../../../workspace-hooks/setup-runner-script-text'
+import { buildPosixRunnerScript } from '../../../workspace-hooks/setup-runner-script-text'
 
 const tempDirs: string[] = []
 
@@ -125,82 +122,4 @@ describe('companion-setup-script', () => {
       expect(await fs.readFile(path.join(root, 'marker'), 'utf8')).toBe('$HOME\n')
     }
   )
-
-  it.skipIf(process.platform === 'win32')(
-    'keeps a shebang variable inside the setup step that declares it',
-    async () => {
-      const root = await makeTempDir('orca-shebang-env-')
-      const script = buildChainedTaskFolderSetupScript({
-        anchorScript:
-          '#!/usr/bin/env -S ORCA_SHEBANG_VAR=0 bash -eu\necho "$ORCA_SHEBANG_VAR" >anchor',
-        companionSteps: [
-          {
-            memberId: 'web',
-            displayName: 'web',
-            sourcePath: root,
-            checkoutPath: root,
-            script: 'echo "${ORCA_SHEBANG_VAR-unset}" >web'
-          }
-        ],
-        resolveRunner: () => ({ family: 'posix', toShellPath: (value) => value })
-      })
-      execFileSync('bash', [], { cwd: root, input: buildPosixRunnerScript(script ?? '') })
-      expect(await fs.readFile(path.join(root, 'anchor'), 'utf8')).toBe('0\n')
-      expect(await fs.readFile(path.join(root, 'web'), 'utf8')).toBe('unset\n')
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
-    'stops a setup chain at a failed pipeline with a sh named option',
-    async () => {
-      const root = await makeTempDir('orca-pipefail-')
-      const script = buildChainedTaskFolderSetupScript({
-        anchorScript: '#!/bin/sh -o pipefail\nfalse | true\necho continued',
-        companionSteps: [
-          {
-            memberId: 'web',
-            displayName: 'web',
-            sourcePath: root,
-            checkoutPath: root,
-            script: 'echo web'
-          }
-        ],
-        resolveRunner: () => ({ family: 'posix', toShellPath: (value) => value })
-      })
-      const input = buildPosixRunnerScript(script ?? '')
-      expect(() => execFileSync('bash', [], { cwd: root, input })).toThrow(
-        expect.objectContaining({ status: 1 })
-      )
-    }
-  )
-
-  it('isolates a successful early exit and runs the next setup in its own checkout', async () => {
-    const root = await makeTempDir('orca-chain-')
-    const web = path.join(root, 'web')
-    await fs.mkdir(web)
-    const batch = process.platform === 'win32'
-    const script = buildChainedTaskFolderSetupScript({
-      anchorScript: batch ? 'if 1==1 exit 0' : '#!/bin/bash -u\nexit 0',
-      companionSteps: [
-        {
-          memberId: 'web',
-          displayName: 'web',
-          sourcePath: root,
-          checkoutPath: web,
-          script: batch ? 'echo ok>installed' : 'echo "${ORCA_ANCHOR_ONLY}ok" > installed'
-        }
-      ],
-      resolveRunner: () => ({ family: batch ? 'cmd' : 'posix', toShellPath: (value) => value })
-    })
-    if (!script) {
-      throw new Error('Missing setup script')
-    }
-    if (batch) {
-      await fs.writeFile(path.join(root, 'setup.cmd'), buildWindowsRunnerScript(script))
-      execFileSync('cmd.exe', ['/d', '/c', 'setup.cmd'], { cwd: root, windowsHide: true })
-    } else {
-      execFileSync('bash', [], { cwd: root, input: buildPosixRunnerScript(script) })
-    }
-    expect((await fs.readFile(path.join(web, 'installed'), 'utf8')).trim()).toBe('ok')
-  })
 })

@@ -1,5 +1,5 @@
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
-import { isTabCreateMenuOpen } from '@/components/tab-bar/create-menu/use-tab-create-menu-body-flag'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { isTabCreateMenuOpen } from '@/lib/workspace/tabs/use-tab-create-menu-body-flag'
 import { isFocusInOverlayOwner } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -14,7 +14,7 @@ import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import {
   captureTerminalCreateSelection,
   releaseTerminalCreateSelection,
@@ -25,11 +25,7 @@ import {
   type TerminalCreateSelection
 } from './web-runtime-terminal-create-selection'
 
-export {
-  captureTerminalCreateSelection,
-  releaseTerminalCreateSelection,
-  type TerminalCreateSelection
-}
+export { captureTerminalCreateSelection, releaseTerminalCreateSelection }
 
 export function publishCreatedTerminalSelectionTabId(
   selection: TerminalCreateSelection | undefined,

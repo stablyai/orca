@@ -1,8 +1,8 @@
 // What a headless host's saved browser tabs read and write through.
 
 import type { BrowserBackend } from '../../../browser/browser-backend'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { LayoutApply } from './serve-browser-layout-applies'
 
 export type ServeBrowserTabsDeps = {
@@ -18,4 +18,6 @@ export type ServeBrowserTabsDeps = {
   save: (worktreeId: string, session: WorkspaceSessionState) => void
   /** `layout.apply` on one partition. */
   applyLayout?: LayoutApply
+  /** Resolves once layout writes already queued in the store have committed. */
+  afterQueuedWrites?: () => Promise<void>
 }

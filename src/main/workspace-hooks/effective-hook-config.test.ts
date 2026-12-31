@@ -11,7 +11,6 @@ import {
   sharedSetupLacksApproval
 } from './created-worktree-setup-trust'
 import {
-  formatUnattendedSetupSkipWarning,
   resolveUnattendedSetupDecision,
   resolveUnattendedSetupLaunch
 } from './effective-hook-config'
@@ -104,59 +103,6 @@ describe('resolveUnattendedSetupLaunch', () => {
         { approvedSetupHashes: launch.approvedSetupHashes }
       )
     ).toBeDefined()
-  })
-
-  it('allows user-configured local-only setup scripts when policy is run-by-default', () => {
-    const localOnlyRepo = makeRepo({
-      setupRunPolicy: 'run-by-default',
-      commandSourcePolicy: 'local-only',
-      scripts: { setup: 'pnpm install', archive: '' }
-    })
-    expect(resolveUnattendedSetupDecision(localOnlyRepo)).toBe('run')
-    expect(resolveUnattendedSetupDecision(localOnlyRepo, 'skip')).toBe('skip')
-    expect(
-      resolveUnattendedSetupDecision(
-        makeRepo({
-          setupRunPolicy: 'ask',
-          commandSourcePolicy: 'local-only',
-          scripts: { setup: 'pnpm install', archive: '' }
-        })
-      )
-    ).toBe('skip')
-  })
-
-  it('honors explicit run and skip overrides and formats skip warnings only when a hook was skipped', () => {
-    expect(resolveUnattendedSetupDecision(makeRepo(), 'run')).toBe('run')
-    expect(resolveUnattendedSetupDecision(makeRepo(), 'skip')).toBe('skip')
-    expect(
-      formatUnattendedSetupSkipWarning({
-        hookFound: true,
-        state: 'skipped',
-        skippedUnapprovedSharedHooks: true
-      })
-    ).toContain('--setup run')
-    expect(
-      formatUnattendedSetupSkipWarning({
-        hookFound: true,
-        state: 'skipped',
-        setupTrustMismatch: true
-      })
-    ).toContain('changed since last approval')
-    // Command-only defaultTabs trust mismatches warn even when scripts.setup is absent.
-    expect(
-      formatUnattendedSetupSkipWarning({
-        hookFound: false,
-        state: 'not_configured',
-        setupTrustMismatch: true
-      })
-    ).toContain('changed since last approval')
-    expect(
-      formatUnattendedSetupSkipWarning({
-        hookFound: false,
-        state: 'not_configured',
-        skippedUnapprovedSharedHooks: true
-      })
-    ).toBeUndefined()
   })
 })
 

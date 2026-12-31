@@ -1,3 +1,4 @@
+import { jiraPromptMarkdown } from '#shared/jira/jira-table-code'
 import type {
   JiraComment,
   JiraCreateIssueResult,
@@ -7,7 +8,7 @@ import type {
   JiraIssueType,
   JiraTransition,
   JiraUser
-} from '../../shared/jira/jira-types'
+} from '#shared/jira/jira-types'
 
 function issueHeadline(issue: JiraIssue): string {
   return `${issue.key} ${issue.title}`
@@ -32,7 +33,7 @@ export function formatJiraIssue(issue: JiraIssue): string {
   }
   lines.push(`Updated: ${issue.updatedAt}`)
   if (issue.description) {
-    lines.push('', issue.description)
+    lines.push('', jiraPromptMarkdown(issue.description))
   }
   return lines.join('\n')
 }
@@ -94,7 +95,10 @@ export function formatJiraCommentList(comments: JiraComment[]): string {
   }
   return comments
     .map((comment) =>
-      [`${comment.user?.displayName ?? 'unknown'} — ${comment.createdAt}`, comment.body].join('\n')
+      [
+        `${comment.user?.displayName ?? 'unknown'} — ${comment.createdAt}`,
+        jiraPromptMarkdown(comment.body)
+      ].join('\n')
     )
     .join('\n\n')
 }

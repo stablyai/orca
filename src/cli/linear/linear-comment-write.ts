@@ -1,11 +1,8 @@
 import type {
   LinearCommentAddRequest,
   LinearCommentDeleteRequest,
-  LinearCommentDeleteResult,
-  LinearCommentEditRequest,
-  LinearCommentEditResult
-} from '../../shared/linear/agent-access'
-import type { LinearCommentAddResult } from '../../shared/linear/agent-result-types'
+  LinearCommentEditRequest
+} from '#shared/linear/agent-access'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -35,7 +32,7 @@ export const LINEAR_COMMENT_WRITE_HANDLERS: Record<string, CommandHandler> = {
       writeId: getOptionalWriteId(flags),
       ...(client.isRemote ? {} : callerChat())
     }
-    const response = await client.call<LinearCommentAddResult>('linear.issueAddComment', request, {
+    const response = await client.call('linear.issueAddComment', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
     })
     printResult(response, json, formatLinearCommentAdd)
@@ -47,7 +44,7 @@ export const LINEAR_COMMENT_WRITE_HANDLERS: Record<string, CommandHandler> = {
       body: await readLinearBody(flags, cwd, { required: true }),
       workspaceId
     }
-    const response = await client.call<LinearCommentEditResult>('linear.commentEdit', request, {
+    const response = await client.call('linear.commentEdit', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
     })
     printResult(response, json, formatLinearCommentEdit)
@@ -57,7 +54,7 @@ export const LINEAR_COMMENT_WRITE_HANDLERS: Record<string, CommandHandler> = {
       commentId: getRequiredStringFlag(flags, 'id'),
       workspaceId: getWriteWorkspaceId(flags)
     }
-    const response = await client.call<LinearCommentDeleteResult>('linear.commentDelete', request, {
+    const response = await client.call('linear.commentDelete', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
     })
     printResult(response, json, formatLinearCommentDelete)

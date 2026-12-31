@@ -1,4 +1,4 @@
-import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { createSubscriberFramePublication } from './agent-session-subscriber-frame-publication'
 import { subscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
@@ -9,12 +9,12 @@ import type {
   AgentSessionSubscribersHooks
 } from './agent-session-subscribe-input'
 
-import type { AgentSessionTurnActivity } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import {
   publishSubscriberSnapshot,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import * as liveText from './agent-session-subscriber-live-text'
 import { rememberLatestPerSession } from './structured-agent-session-activity-retention'
 import { followSubscriberFrame } from './agent-session-subscriber-frame-capture'
@@ -27,8 +27,6 @@ import { AgentSessionContextUsageDelivery } from './agent-session-context-usage-
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
-
-export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-input'
 
 export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({

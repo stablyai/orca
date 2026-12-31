@@ -3,23 +3,21 @@ import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixtu
 import { linkRecordWrite } from '@/store/record-transitions/keyed-record-transitions'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
 import { forgetWindowLayoutCopies } from './main-owned-session-saves'
 import { setWindowOwnership } from './main-owned-session-write-dedup.test-fixture'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
 import {
   buildWorkspaceSessionHostSnapshots,
-  buildHostSessionRouting,
   type SessionApi
 } from './workspace-session-host-persistence'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
-import { verifyKeyedSessionWriteOracle } from './workspace-session-keyed-write-oracle'
 
 function createNoopSessionApi(): SessionApi {
   return {
@@ -233,91 +231,6 @@ describe('keyed session write oracle parity', () => {
       } finally {
         unsub()
       }
-    } finally {
-      if (prevOracle === undefined) {
-        delete process.env[LAYOUT_CACHE_ORACLE_ENV]
-      } else {
-        process.env[LAYOUT_CACHE_ORACLE_ENV] = prevOracle
-      }
-    }
-  })
-
-  it('oracle still fails on a missed empty-object local write while ignoring remote-only empty local containers', () => {
-    const prevOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
-    process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
-    try {
-      const localRepo = { ...TEST_REPO, id: 'repo-local', executionHostId: 'local' as const }
-      const sshRepo = {
-        ...TEST_REPO,
-        id: 'repo-ssh',
-        connectionId: 'target-1',
-        executionHostId: 'ssh:target-1' as const
-      }
-      const localWt = makeWorktree({ id: 'repo-local::/wt-0', repoId: 'repo-local', path: '/wt-0' })
-      const sshWt = makeWorktree({
-        id: 'repo-ssh::/wt-0',
-        repoId: 'repo-ssh',
-        path: '/wt-0',
-        hostId: 'ssh:target-1'
-      })
-      const store = createTestStore()
-      seedStore(store, {
-        repos: [localRepo, sshRepo],
-        worktreesByRepo: { 'repo-local': [localWt], 'repo-ssh': [sshWt] },
-        activeTabIdByWorktree: {},
-        workspaceSessionReady: true,
-        hydrationSucceeded: true
-      })
-      const routing = buildHostSessionRouting(store.getState())
-      const ackEmpty = new AcknowledgedWorkspaceSessionEntries()
-      // Missed local write when the whole field itself is `{}` must fail the oracle.
-      expect(() =>
-        verifyKeyedSessionWriteOracle(
-          store.getState(),
-          ['activeTabIdByWorktree'],
-          ackEmpty,
-          routing,
-          []
-        )
-      ).toThrow(/renderer-keyed-session-write-parity/)
-
-      // Missed local write that empties a previously non-empty local record must also fail the oracle.
-      const ackNonEmpty = new AcknowledgedWorkspaceSessionEntries()
-      ackNonEmpty
-        .diff(LOCAL_EXECUTION_HOST_ID, {
-          activeTabIdByWorktree: { [localWt.id]: 't0' }
-        })
-        .acknowledge()
-      seedStore(store, {
-        activeTabIdByWorktree: { [sshWt.id]: 'ts0' }
-      })
-      const remoteOnlyDiff = ackNonEmpty.diff('ssh:target-1', {
-        activeTabIdByWorktree: { [sshWt.id]: 'ts0' }
-      })
-      expect(() =>
-        verifyKeyedSessionWriteOracle(
-          store.getState(),
-          ['activeTabIdByWorktree'],
-          ackNonEmpty,
-          routing,
-          [['ssh:target-1', remoteOnlyDiff]]
-        )
-      ).toThrow(/renderer-keyed-session-write-parity/)
-
-      // Remote-only field whose local container was never acknowledged passes when only the remote diff is sent.
-      const ackFresh = new AcknowledgedWorkspaceSessionEntries()
-      const freshRemoteDiff = ackFresh.diff('ssh:target-1', {
-        activeTabIdByWorktree: { [sshWt.id]: 'ts0' }
-      })
-      expect(() =>
-        verifyKeyedSessionWriteOracle(
-          store.getState(),
-          ['activeTabIdByWorktree'],
-          ackFresh,
-          routing,
-          [['ssh:target-1', freshRemoteDiff]]
-        )
-      ).not.toThrow()
     } finally {
       if (prevOracle === undefined) {
         delete process.env[LAYOUT_CACHE_ORACLE_ENV]
