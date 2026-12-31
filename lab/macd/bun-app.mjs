@@ -1924,7 +1924,12 @@ async function notice() {
       await click(button(/not now/i))
       await click(button(/got it/i))
       if (!(await restartButton().count())) {
-        const gear = await click(p.getByRole('button', { name: 'Settings', exact: true }))
+        // After "Not now" a second card lies over the Settings button for 10 s: close it, as a user would.
+        const card = p.locator('[aria-labelledby=unified-sidebar-outro-heading]').getByRole('button', { name: 'Close', exact: true })
+        const closed = (await card.count()) ? await click(card) : 'none'
+        const settings = p.getByRole('button', { name: 'Settings', exact: true }).first()
+        const gear = await settings.click({ timeout: 20_000 }).then(() => true, (e) => (say(`NOTICE ${why}: Settings: ${e.message.replace(/\s+/g, ' ').slice(0, 1200)}`), false))
+        say(`NOTICE ${why}: card closed ${closed}`)
         await delay(2000)
         const nav = p.locator('[data-settings-sidebar]')
         const terminal = await click(button(/^terminal$/i, nav))

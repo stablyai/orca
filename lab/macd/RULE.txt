@@ -216,6 +216,10 @@ SHARED BUILD  Written before it was started. One signed adhoc build of nwparker/
           Not called a script fault until the diagnosis shows it (coordinator). "gear", second form: NOTICE's own steps, new profile, no older service and older service, on the shared build,
           v1.4.328 and v1.4.327 (both without the PRs). Noted before each click: the element on top at the click point, frames, longest timer gap, answer times of window, main and CLI.
           Failing only on the shared build = a finding, stop and report. Failing alike without the PRs, or explained by the script = the script is fixed and NOTICE repeated once.
+          Runs 52912774080 and 52914557740 (shared build, v1.4.328, v1.4.327; new profile, no older service, older service): the same on all three. On top of the Settings button lies the
+          card "Try Threads view anytime", shown for 10 s after "Not now"; its file is the same in all three and in neither PR. Window, main and CLI answer (1 to 47 ms, CLI up to 322 ms), no
+          stall over 33 ms, and the click works once the card is gone. NOTICE waited 5 s for "Got it" and 5 s for Settings, so it gave up just before. Script fault, shown: NOTICE now closes
+          the card and gives Settings 20 s. Rules unchanged; NOTICE is repeated once, whole, both chips, on the shared build and v1.4.327.
 
 BACK    Added before any run, asked for by the coordinator: does turning the experimental setting off and on after a hang bring Bun back? Runs together with the shared build's rows, but
           on published v1.4.328, arm64, because an adhoc build has no Bun file. The setting is changed with the same call as its switch, not by a click.
