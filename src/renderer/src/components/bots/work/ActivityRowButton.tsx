@@ -1,7 +1,7 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 
-export type ActivityRowButtonProps = Omit<ComponentPropsWithRef<'button'>, 'title'> & {
+type ActivityRowButtonProps = Omit<ComponentPropsWithRef<'button'>, 'title'> & {
   icon: ReactNode
   title: ReactNode
   /** Right of the title: time, state. */

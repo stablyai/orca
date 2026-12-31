@@ -3,12 +3,12 @@ import { resolveTerminalCreatedShell } from './terminal-created-shell'
 import {
   isValidHostTerminalTabId,
   isValidMirroredHostTerminalTabId
-} from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { getNextTerminalOrdinal } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-tab-ordinal'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { getNextTerminalOrdinal } from '#shared/workspace-layout/terminal-topology/terminal-tab-ordinal'
 import { otherThreadOrdinals } from './other-thread-ordinals'
-import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { getOrphanTerminalIds } from '../../retirement/terminal-orphan-cleanup'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { newGroupSplitIn } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
@@ -21,12 +21,12 @@ import {
   applyTabOrderSortValues,
   dedupeTabOrder,
   insertTabIdIntoOrder
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
+} from '#shared/workspace-layout/tab-groups/tab-order'
 import { pushRecentTabId, sanitizeRecentTabIds } from '../../../slices/tabs/tab-selection-history'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppState } from '../../../types'
 

@@ -12,7 +12,7 @@ import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owne
 
 /** Keep newest applied version per repo/host; delayed pre-create/remove listings must not undo replies, regardless of arrival order. */
 
-export type WorktreeCatalogVersionState = Pick<AppState, 'worktreeCatalogVersionByRepoHost'>
+type WorktreeCatalogVersionState = Pick<AppState, 'worktreeCatalogVersionByRepoHost'>
 
 export function worktreeCatalogVersionKey(repoId: string, hostId: ExecutionHostId): string {
   return `${repoId}\0${hostId}`

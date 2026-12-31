@@ -10,7 +10,7 @@ type WslHostSlice = Pick<AppState, (typeof wslHostConnectKeys)[number]>
 const NOT_DIALED_STATES = new Set(['idle', 'closed'])
 
 // Only a saved WSL host with the switch off can refuse the pane until Ready.
-export function selectWslHostRefusingUntilReady(
+function selectWslHostRefusingUntilReady(
   state: WslHostSlice,
   environmentId: string | null | undefined
 ): boolean {

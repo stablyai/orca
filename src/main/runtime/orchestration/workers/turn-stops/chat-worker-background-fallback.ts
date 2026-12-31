@@ -30,13 +30,13 @@ export type RecordedBackgroundWait = {
   commands?: string[]
 }
 
-export type FallbackPaneWorker = {
+type FallbackPaneWorker = {
   db: OrchestrationDb
   target: WorkerTurnStopDispatch
   from: string
 }
 
-export type ChatWorkerBackgroundFallbackDeps = WorkerTurnStopReportDeps & {
+type ChatWorkerBackgroundFallbackDeps = WorkerTurnStopReportDeps & {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   workersOf: (paneKey: string, row: AgentStatusIpcPayload | null) => FallbackPaneWorker[]

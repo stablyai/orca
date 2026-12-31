@@ -2,7 +2,7 @@ import type { CodexTrustGrantSessionVerifyClass } from '../../app-server/codex-a
 import { WSL_CODEX_NOT_FOUND_MESSAGE } from '../../../codex-cli/wsl-codex-command'
 
 /** Retain legacy lanes for the telemetry schema and dashboards. */
-export type CodexTrustGrantTelemetryLane = 'real-home' | 'managed'
+type CodexTrustGrantTelemetryLane = 'real-home' | 'managed'
 
 export type CodexTrustGrantFallbackReason =
   | 'disabled'
@@ -54,7 +54,7 @@ export function classifyCodexTrustGrantError(error: unknown): CodexTrustGrantErr
   return 'unexpected'
 }
 
-export type CodexTrustGrantTelemetryEvent = {
+type CodexTrustGrantTelemetryEvent = {
   outcome: 'granted' | 'fallback' | 'verify_failed'
   hostKind: 'native' | 'wsl'
   lane: CodexTrustGrantTelemetryLane

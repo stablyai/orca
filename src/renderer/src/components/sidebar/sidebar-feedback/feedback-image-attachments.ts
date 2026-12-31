@@ -12,7 +12,7 @@ import {
 } from '#shared/feedback/feedback-image-limits'
 import { shrinkFeedbackImage } from './feedback-image-shrink'
 
-export const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
+const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
   'image/png',
   'image/jpeg',
   'image/webp',
@@ -22,11 +22,11 @@ export const SUPPORTED_FEEDBACK_IMAGE_TYPES = [
 export const FEEDBACK_IMAGE_FILE_ACCEPT = SUPPORTED_FEEDBACK_IMAGE_TYPES.join(',')
 const MAX_FEEDBACK_IMAGE_DETAIL_ERRORS = 4
 // Why: an oversized image is read whole before it can be shrunk, so cap the read.
-export const MAX_FEEDBACK_IMAGE_SOURCE_BYTES = 32 * 1024 * 1024
+const MAX_FEEDBACK_IMAGE_SOURCE_BYTES = 32 * 1024 * 1024
 // Why: a nearly spent budget is unlikely to fit a full-resolution PNG re-encode.
-export const MIN_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = 64 * 1024
+const MIN_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = 64 * 1024
 // Why: reserve room for another image instead of filling the budget with one optimization.
-export const MAX_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = MAX_FEEDBACK_IMAGE_TOTAL_BYTES / 2
+const MAX_FEEDBACK_IMAGE_SHRINK_TARGET_BYTES = MAX_FEEDBACK_IMAGE_TOTAL_BYTES / 2
 
 export type FeedbackImageDraft = {
   id: string

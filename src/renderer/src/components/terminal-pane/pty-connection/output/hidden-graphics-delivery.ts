@@ -14,7 +14,7 @@ const deliveryByOwner = new WeakMap<
   { ptyId: string; hidden: boolean; retain: boolean; gap?: true }
 >()
 
-export function syncHiddenGraphicsDelivery(
+function syncHiddenGraphicsDelivery(
   owner: RendererPtyVisibilityClaimOwner,
   terminal: Terminal,
   ptyId: string | null,

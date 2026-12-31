@@ -1,4 +1,4 @@
-export type MobileEmulatorAgentSetupVisibilityInput = {
+type MobileEmulatorAgentSetupVisibilityInput = {
   dismissed: boolean
   initialProbeComplete: boolean
   isActive: boolean

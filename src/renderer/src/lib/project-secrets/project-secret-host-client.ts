@@ -10,9 +10,7 @@ export function isProjectSecretsMethodUnsupportedError(error: unknown): boolean 
   return isMethodMissing(error, HOSTS_BEFORE.v1_4_292)
 }
 
-export type ProjectSecretBindingWriteArgs = Parameters<
-  typeof window.api.projects.setSecretBinding
->[0]
+type ProjectSecretBindingWriteArgs = Parameters<typeof window.api.projects.setSecretBinding>[0]
 
 function resolveTarget(hostId?: ExecutionHostId) {
   return hostId ? getProjectSetupRuntimeTarget(hostId) : ({ kind: 'local' } as const)

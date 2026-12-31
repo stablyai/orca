@@ -19,7 +19,7 @@ export function hydrateWslMovedSection(
 }
 
 /** The hidden keys still naming a moved project; the same array when nothing was dropped. */
-export function retainHiddenWslMovedProjectKeys(
+function retainHiddenWslMovedProjectKeys(
   hidden: readonly string[],
   projects: readonly WslMovedProject[]
 ): readonly string[] {

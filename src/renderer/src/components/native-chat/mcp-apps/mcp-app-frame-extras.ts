@@ -16,7 +16,7 @@ const MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024
 // Apps the person let send messages in one chat without asking, until Orca restarts.
 const trustedMessageApps = new Set<string>()
 
-export type McpAppFrameExtrasDeps = {
+type McpAppFrameExtrasDeps = {
   frame: HTMLIFrameElement
   row: McpAppRow
   app: () => NativeChatMcpAppRef

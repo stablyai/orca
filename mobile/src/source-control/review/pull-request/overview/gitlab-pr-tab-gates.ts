@@ -1,9 +1,5 @@
-import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
-import type {
-  GitLabAssignableUser,
-  GitLabMRApprovalState
-} from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitLabAssignableUser, GitLabMRApprovalState } from '#shared/gitlab/gitlab-types'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { PrGateRow, PrGateTone } from './pr-tab-gates'
 
@@ -15,7 +11,7 @@ const GITLAB_CLEAN_CONFLICT_STATUSES = new Set([
   'need_rebase'
 ])
 
-export function isGitLabConflictsConfirmedClean(pr: PRInfo): boolean {
+function isGitLabConflictsConfirmedClean(pr: PRInfo): boolean {
   return (
     pr.mergeable === 'MERGEABLE' ||
     GITLAB_CLEAN_CONFLICT_STATUSES.has((pr.mergeStateStatus ?? '').toLowerCase())
@@ -77,8 +73,6 @@ export function buildGitLabApprovalsGate(
   pr: PRInfo,
   approvalState: GitLabMRApprovalState | null,
   reviewers: GitLabAssignableUser[] | null,
-  details: GitHubWorkItemDetails | null,
-  detailsLoading: boolean,
   t: Translate
 ): PrGateRow {
   const base = { key: 'approvals', target: 'reviewers' } as const
@@ -125,13 +119,10 @@ export function buildGitLabApprovalsGate(
         ? t('pullRequest.gates.approvals_one', '{{count}} approval', { count: approved.length })
         : t('pullRequest.gates.approvals_other', '{{count}} approvals', { count: approved.length })
   const tone: PrGateTone =
-    !details && detailsLoading
-      ? 'loading'
-      : needsApproval || requested.length > 0
-        ? 'waiting'
-        : approved.length > 0 ||
-            (approvalsLeft === 0 && (approvalState?.approvalsRequired ?? 0) > 0)
-          ? 'passed'
-          : 'idle'
+    needsApproval || requested.length > 0
+      ? 'waiting'
+      : approved.length > 0 || (approvalsLeft === 0 && (approvalState?.approvalsRequired ?? 0) > 0)
+        ? 'passed'
+        : 'idle'
   return { ...base, tone, title, subtitle: parts.length > 0 ? parts.join(' · ') : null }
 }

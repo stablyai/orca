@@ -20,7 +20,7 @@ import {
 import {
   WorkerDispatchParams,
   WorkerRetainParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_METHODS } from './worker-keep-open'
 import {
   closeStoppedWorkerTerminals,

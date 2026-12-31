@@ -25,7 +25,7 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
 const SNAPSHOT_VERSION = 3
 
-export type WorkspaceCleanupScanSnapshotPruneTarget = WorkspaceSnapshotPruneTarget
+type WorkspaceCleanupScanSnapshotPruneTarget = WorkspaceSnapshotPruneTarget
 
 const prunedWorkspacesByFile = new Map<string, Map<string, WorkspaceSnapshotPruneTombstone>>()
 
@@ -36,7 +36,7 @@ type PersistedWorkspaceCleanupScanSnapshot = {
 }
 
 /** Classifier changes invalidate cached tiers and blockers. */
-export function workspaceCleanupScanSnapshotFingerprint(): string {
+function workspaceCleanupScanSnapshotFingerprint(): string {
   return `classifier:${WORKSPACE_CLEANUP_CLASSIFIER_VERSION}|includeAllWorkspaces`
 }
 

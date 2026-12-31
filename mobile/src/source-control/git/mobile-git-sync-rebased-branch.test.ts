@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { getEffectiveGitUpstreamStatus } from '../../../../src/shared/git/remotes/git-effective-upstream'
+import { getEffectiveGitUpstreamStatus } from '#shared/git/remotes/git-effective-upstream'
 import type { SendMobileGitRequest } from './mobile-git-request'
 import { runMobileGitSyncSteps } from './use-mobile-git-requests'
 

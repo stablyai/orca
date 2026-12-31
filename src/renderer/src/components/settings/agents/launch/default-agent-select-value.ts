@@ -10,7 +10,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 export const DEFAULT_AGENT_AUTO_VALUE = 'auto'
 export const DEFAULT_AGENT_BLANK_VALUE = 'blank'
 
-export type DefaultAgentSelectValue =
+type DefaultAgentSelectValue =
   | typeof DEFAULT_AGENT_AUTO_VALUE
   | typeof DEFAULT_AGENT_BLANK_VALUE
   | TuiAgent

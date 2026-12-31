@@ -10,7 +10,8 @@ export async function restoreOrcadTerminalAuthority(
   timed: ReturnType<typeof createOrcadStartupTiming>['time'],
   readiness: OrcadFeatureReadiness,
   localProvider: typeof getLocalPtyProvider,
-  windowRestoresTerminals = false
+  windowRestoresTerminals = false,
+  startDesktopSweep?: () => void
 ): Promise<void> {
   if (windowRestoresTerminals) {
     runtime.parts.orchestration.startupWorkerAuthority.begin()
@@ -30,6 +31,10 @@ export async function restoreOrcadTerminalAuthority(
     await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
   }
   readiness.open('unshownPlacement')
+  if (startDesktopSweep) {
+    startDesktopSweep()
+    return
+  }
   runtime.parts.agents.agentTransitions.seedRestoredRows()
   void runtime.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(localProvider())
 }

@@ -37,6 +37,7 @@ import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
+import { keepPressOnItem } from './keep-press-on-item'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
 
 // Chats run on the host itself, never in a WSL distro.
@@ -177,6 +178,7 @@ export function AntigravityChatSwitcherMenu({
     >
       <DropdownMenuTrigger asChild>{control.button}</DropdownMenuTrigger>
       <DropdownMenuContent
+        ref={keepPressOnItem}
         side="top"
         align="start"
         sideOffset={8}
