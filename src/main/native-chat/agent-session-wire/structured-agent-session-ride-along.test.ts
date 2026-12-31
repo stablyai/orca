@@ -17,6 +17,13 @@ import { automationResultNoteOf } from '#shared/bots/automations/bot-automation-
 import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
 import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
 import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
+import { acpDispatchPrompt } from '../../acp/turns/acp-prompt-content'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
+import { claudeDispatchMessageContent } from '../../claude/structured/dispatch/claude-structured-dispatch-content'
+import { createCodexDispatchEchoes } from '../../codex/structured/turns/codex-structured-dispatch-echo'
+import { codexTurnParams } from '../../codex/structured/turns/codex-structured-message-options'
+import { createCodexTurnOpenWaits } from '../../codex/structured/turns/codex-structured-turn-open-wait'
+import { dispatchedBody } from './delivery/structured-agent-session-handover-dispatch'
 import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'
 import {
   closeTestAgentSessionDatabase,
@@ -114,7 +121,7 @@ function chat() {
       if (taken) {
         await ride.taken(1)
       }
-      return { blocks: outgoing.blocks, id: sent.clientMessageId }
+      return { blocks: outgoing.blocks, id: sent.clientMessageId, outgoing }
     }
   }
 }
@@ -140,6 +147,47 @@ it('a refused send leaves the change for the next send', async () => {
 
   expect(bot.rows).toEqual([])
   expect(text((await bot.send(MAIL, 'agent')).blocks)).toContain(ADDED)
+})
+
+// Dispatch compares by identity, so a copy counts as a changed message.
+it.each([
+  ['claude', claudeDispatchMessageContent],
+  [
+    'codex',
+    async (body: AgentJournalMessageItem) =>
+      codexTurnParams(
+        {
+          threadId: 'thread',
+          options: new Map(),
+          dispatchEchoes: createCodexDispatchEchoes(),
+          connection: { request: async () => ({}) },
+          turnOpenWaits: createCodexTurnOpenWaits(),
+          launchedCli: { runningVersion: '0.175.0' }
+        },
+        body
+      )
+  ],
+  [
+    'antigravity',
+    (body: AgentJournalMessageItem) =>
+      acpDispatchPrompt(body, {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        connection: { initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }) },
+        cwd: '/'
+      })
+  ]
+])('hands %s the message object itself when nothing rides along', async (_agent, prompt) => {
+  const body: AgentJournalMessageItem = {
+    ...words('See:'),
+    blocks: [
+      { type: 'text', text: 'See:' },
+      { type: 'text', text: 'the notes' }
+    ],
+    quoted: [[5, 14]]
+  }
+  const dispatched = dispatchedBody(body, (await chat().send(body)).outgoing)
+  expect(dispatched.body).toBe(body)
+  expect(await prompt(dispatched.body)).toEqual(await prompt(body))
 })
 
 afterEach(() => vi.useRealTimers())

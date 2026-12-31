@@ -197,10 +197,11 @@ export function structuredAgentSessionRideAlong(
         )
       }
       const line = ctx.record?.()?.provider === 'codex' ? workerMailLine(ctx.sessionId, sent) : null
-      return {
-        ...compose(sent),
-        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {})
-      }
+      const message = compose(sent)
+      // With nothing to carry it must stay the same object: `dispatchedBody` compares by identity.
+      return line
+        ? { ...message, beside: { blocks: compose(line.words).blocks, mail: line.mail } }
+        : message
     },
     uncertain: async () => {
       const keys = plan?.uncertain?.()
