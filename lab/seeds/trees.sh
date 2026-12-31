@@ -27,6 +27,8 @@ for tree in main ours newapp oldapp ${3:+fix}; do
   echo "$tree $(git -C "$TREES/$tree" rev-parse HEAD) $(cd "$TREES/$tree" && git ls-files -z src/main src/shared src/renderer/src | grep -z 'ts$' | xargs -0 cat | sha256sum | cut -c1-16)"
 done
 cp lab/seeds/main-fixture.ts "$TREES/main/$at/zz-fixture.ts"
+# A small change on top of main has no fixture of its own either.
+for tree in ours newapp; do [ -e "$TREES/$tree/$at/hidden-output-restore-pane-fixture.ts" ] || cp lab/seeds/main-fixture.ts "$TREES/$tree/$at/zz-fixture.ts"; done
 
 # Proof that the mixed trees are mixed. A checkout keeps files that the other side deleted, so those may be there.
 same() { [ -z "$(git -C "$TREES/$1" diff --name-only --diff-filter=a "$2" -- "${@:3}")" ] || { echo "$1 is not $2 in ${*:3}"; exit 1; }; }

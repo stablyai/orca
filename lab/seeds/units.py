@@ -111,6 +111,15 @@ elif which == "set6":
     viewers(BOTH, "Y", 1630001)
     query_sets(BOTH, "S6", 1640001)
     strings(1650001, 1660001)
+elif which == "statuspart":
+    # Main against main plus one fix; not a counted set.
+    general(BOTH, "p", 1700001, 1710001)
+    tiny(BOTH, "p", 1720001)
+    viewers(BOTH, "P", 1730001)
+    query_sets(BOTH, "P1", 1740001)
+    query_sets(BOTH, "P2", 1750001)
+    for tree, letter in BOTH:
+        split(tree, f"e{letter}", "edge", 1760001, 500, 4, first=0, SETTLE="1")
 else:
     sys.exit("unknown set")
 names = [u["name"] for u in units]
