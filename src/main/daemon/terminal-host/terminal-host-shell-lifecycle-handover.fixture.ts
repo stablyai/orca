@@ -86,13 +86,14 @@ export async function createShellLifecycleHandoverFixture(
     adoptPty: () => newPty,
     resumeStream: async (_timeout?: number, _onGap?: (ptyId: number) => void) => {}
   }
-  controllers.current = {
+  const sender = {
     isDetachedHost: true,
     isClosed: false,
     endpoint,
     prepareHandover: async () => {},
     abortHandover: async () => {}
   }
+  controllers.current = sender
   controllers.receiver = receiver
   controllers.adopted = false
   const path = handle.shellLifecycleStatePath
@@ -108,6 +109,7 @@ export async function createShellLifecycleHandoverFixture(
     oldSession,
     oldAccess,
     newAccess,
+    sender,
     receiver,
     async export() {
       const result = await exportTerminalHostHandover(oldAccess, home, false)

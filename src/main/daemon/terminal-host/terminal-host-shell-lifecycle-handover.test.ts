@@ -221,9 +221,8 @@ describe.skipIf(process.platform === 'win32')('private lifecycle handover', () =
     const reply = Promise.withResolvers<void>()
     try {
       await f.export()
-      const client = controllers.current as { abortHandover: () => Promise<void> }
       const first = f.abort()
-      client.abortHandover = () => reply.promise
+      f.sender.abortHandover = () => reply.promise
       const late = f.abort()
       await first
       const exportRecord = f.oldSession.exportHandoverRecord
