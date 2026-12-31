@@ -32313,6 +32313,7 @@
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector {{connectors}}",
     "webhooksOff": "No se ejecutará: Orca Cloud aún no admite webhooks",
     "webhooksOffScheduled": "Solo se ejecuta según su programación: Orca Cloud aún no admite webhooks",
+    "omittedRules": "No se ejecutará con estos eventos: su host tiene más reglas de eventos de las que permite Orca Cloud. Pausa o quita las reglas que no uses para hacer espacio.",
     "openConnectors": "Abrir conectores",
     "hostUnreachable": "No se pudo contactar con {{host}}. Vuelve a intentarlo cuando vuelva a estar disponible.",
     "once": "Una vez",

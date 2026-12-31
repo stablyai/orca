@@ -31643,6 +31643,7 @@
     "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Konnektor {{connectors}}",
     "webhooksOff": "Wird nicht ausgeführt: Orca Cloud unterstützt noch keine Webhooks",
     "webhooksOffScheduled": "Läuft nur nach Zeitplan: Orca Cloud unterstützt noch keine Webhooks",
+    "omittedRules": "Wird bei diesen Ereignissen nicht ausgeführt: Der zugehörige Host hat mehr Ereignisregeln, als Orca Cloud zulässt. Pausiere oder entferne nicht verwendete Regeln, um Platz zu schaffen.",
     "openConnectors": "Konnektoren öffnen",
     "hostUnreachable": "{{host}} konnte nicht erreicht werden. Erneut versuchen, sobald der Host wieder verfügbar ist.",
     "once": "Einmalig",

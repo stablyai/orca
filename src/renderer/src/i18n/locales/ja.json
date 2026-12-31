@@ -31677,6 +31677,7 @@
     "eventsWontFire": "スケジュールでのみ実行されます: {{connectors}} コネクターが必要です",
     "webhooksOff": "実行されません: Orca Cloud はまだ Webhook に対応していません",
     "webhooksOffScheduled": "スケジュールでのみ実行されます: Orca Cloud はまだ Webhook に対応していません",
+    "omittedRules": "これらのイベントでは実行されません：ホストのイベントルールの数が Orca Cloud の上限を超えています。未使用のルールを一時停止または削除して、空きを作ってください。",
     "openConnectors": "コネクターを開く",
     "hostUnreachable": "{{host}} に接続できませんでした。復旧したらもう一度お試しください。",
     "once": "1 回のみ",

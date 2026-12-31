@@ -32148,6 +32148,7 @@
     "eventsWontFire": "Só é executada no horário agendado: precisa do conector {{connectors}}",
     "webhooksOff": "Não será executada: o Orca Cloud ainda não oferece suporte a webhooks",
     "webhooksOffScheduled": "Só é executada no horário agendado: o Orca Cloud ainda não oferece suporte a webhooks",
+    "omittedRules": "Não será executada nestes eventos: o host dela tem mais regras de evento do que o Orca Cloud permite. Pause ou remova regras não usadas para liberar espaço.",
     "openConnectors": "Abrir conectores",
     "hostUnreachable": "Não foi possível acessar {{host}}. Tente novamente quando ele voltar.",
     "botEvents": {

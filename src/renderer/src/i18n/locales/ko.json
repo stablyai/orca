@@ -31696,6 +31696,7 @@
     "eventsWontFire": "일정에 따라서만 실행됨: {{connectors}} 커넥터가 필요합니다",
     "webhooksOff": "실행되지 않음: Orca Cloud는 아직 웹훅을 지원하지 않습니다",
     "webhooksOffScheduled": "일정에 따라서만 실행됨: Orca Cloud는 아직 웹훅을 지원하지 않습니다",
+    "omittedRules": "다음 이벤트에서는 실행되지 않습니다: 호스트의 이벤트 규칙이 Orca Cloud에서 허용하는 개수보다 많습니다. 사용하지 않는 규칙을 일시 중지하거나 제거하여 자리를 확보하세요.",
     "openConnectors": "커넥터 열기",
     "hostUnreachable": "{{host}}에 연결할 수 없습니다. 다시 연결되면 다시 시도하세요.",
     "once": "한 번",
