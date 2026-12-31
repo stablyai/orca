@@ -109,8 +109,12 @@ vi.mock('electron', async () => {
 })
 
 import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../../../../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
-import { withAgentInputInjection } from '../../cdp/input/agent-input-injection'
 import {
+  isAgentInjectingInput,
+  withAgentInputInjection
+} from '../../cdp/input/agent-input-injection'
+import {
+  forgetBrowserGuestInputGestures,
   getLastBrowserGuestInputInSession,
   getLastDesktopUserInputStartedAt,
   isRecentBrowserGuestPopupInput,
@@ -150,6 +154,23 @@ function createFakeGuest(id = 42): { guest: WebContents; emitter: EventEmitter }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the WebContents subset read by trackBrowserGuestInputGesture, BrowserGuestPopups, openPopupWithOriginBar, and withAgentInputInjection.
   return { guest: fake as WebContents, emitter }
+}
+
+function createElectronEvent(): Electron.Event {
+  let defaultPrevented = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Electron.Event for preventDefault observation.
+  return {
+    get defaultPrevented() {
+      return defaultPrevented
+    },
+    preventDefault: () => {
+      defaultPrevented = true
+    }
+  } as Electron.Event
+}
+
+async function flushMicrotasks(): Promise<void> {
+  await Promise.resolve()
 }
 
 describe('isSystemBrowserChordPopupRequest', () => {
@@ -260,6 +281,7 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
     // Main-frame keyDown + rawKeyDown only activates once.
     emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: false })
     emitter.emit('input-event', {}, { type: 'rawKeyDown', modifiers: [] })
+    await flushMicrotasks()
     expect(activations).toEqual([false])
     expect(getLastDesktopUserInputStartedAt(guest)).toBe(1_000)
     expect(gesture.consume()).toEqual({
@@ -272,6 +294,7 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
     clock = 1_200
     emitter.emit('before-input-event', {}, { type: 'keyUp', key: 'Enter', isAutoRepeat: false })
     emitter.emit('before-input-event', {}, { type: 'mouseMove', isAutoRepeat: false })
+    await flushMicrotasks()
     expect(activations).toEqual([false])
     expect(gesture.consume()).toBeNull()
 
@@ -279,6 +302,7 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
     clock = 6_000
     emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: true })
     emitter.emit('input-event', {}, { type: 'char', modifiers: ['isautorepeat'] })
+    await flushMicrotasks()
     expect(activations).toEqual([false])
     expect(getLastDesktopUserInputStartedAt(guest)).toBe(1_000)
     expect(getLastBrowserGuestInputInSession(guest.session)).toEqual({
@@ -311,6 +335,7 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
       {},
       { type: 'keyDown', key: ' ', isAutoRepeat: true }
     )
+    await flushMicrotasks()
     expect(repeatOnlyActivations).toEqual([])
     expect(getLastDesktopUserInputStartedAt(repeatOnlyGuest)).toBeNull()
     expect(getLastBrowserGuestInputInSession(repeatOnlyGuest.session)).toBeNull()
@@ -321,6 +346,7 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
     await withAgentInputInjection(guest, async () => {
       emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: false })
     })
+    await flushMicrotasks()
     expect(activations).toEqual([false, false, true])
     expect(gesture.consume()).toEqual({
       byAgent: true,
@@ -330,8 +356,147 @@ describe('trackBrowserGuestInputGesture before-input-event and popup window', ()
 
     gesture.dispose()
     emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: false })
+    await flushMicrotasks()
     expect(activations).toEqual([false, false, true])
     expect(gesture.consume()).toBeNull()
+  })
+
+  it('ignores before-input-event keyDown cancelled by a later listener and preserves sync capture across microtasks', async () => {
+    let clock = 1_000
+    const activations: boolean[] = []
+    const { guest, emitter } = createFakeGuest(104)
+    const gesture = trackBrowserGuestInputGesture(guest, {
+      now: () => clock,
+      onActivatingInput: (byAgent) => activations.push(byAgent)
+    })
+
+    // Later listener cancels Escape (e.g., grab cancel or Orca shortcut).
+    emitter.on('before-input-event', (event: Electron.Event, input: { key?: string }) => {
+      if (input.key === 'Escape') {
+        event.preventDefault()
+      }
+    })
+
+    emitter.emit('before-input-event', createElectronEvent(), {
+      type: 'keyDown',
+      key: 'Escape',
+      isAutoRepeat: false
+    })
+    await flushMicrotasks()
+    expect(activations).toEqual([])
+    expect(getLastDesktopUserInputStartedAt(guest)).toBeNull()
+    expect(getLastBrowserGuestInputInSession(guest.session)).toBeNull()
+    expect(gesture.consume()).toBeNull()
+    expect(gesture.consumeForPopup()).toBeNull()
+
+    // Non-prevented keyDown still records cleanly and preserves synchronously captured timestamp.
+    clock = 2_000
+    emitter.emit('before-input-event', createElectronEvent(), {
+      type: 'keyDown',
+      key: 'Enter',
+      isAutoRepeat: false
+    })
+    clock = 2_500
+    await flushMicrotasks()
+    expect(activations).toEqual([false])
+    expect(getLastDesktopUserInputStartedAt(guest)).toBe(2_000)
+    expect(gesture.consume()).toEqual({
+      byAgent: false,
+      fromThisDesktop: true,
+      systemBrowserChord: false
+    })
+
+    // Preserves byAgent: true even if withAgentInputInjection exits before the microtask commits.
+    clock = 3_000
+    let resolveRun!: () => void
+    const runPromise = new Promise<void>((resolve) => {
+      resolveRun = resolve
+    })
+    let markStarted!: () => void
+    const runStarted = new Promise<void>((resolve) => {
+      markStarted = resolve
+    })
+    const injection = withAgentInputInjection(guest, () => {
+      markStarted()
+      return runPromise
+    })
+    await runStarted
+    expect(isAgentInjectingInput(guest)).toBe(true)
+    resolveRun()
+    emitter.emit('before-input-event', createElectronEvent(), {
+      type: 'keyDown',
+      key: 'Enter',
+      isAutoRepeat: false
+    })
+    await injection
+    await flushMicrotasks()
+    expect(isAgentInjectingInput(guest)).toBe(false)
+    expect(activations).toEqual([false, true])
+    expect(gesture.consume()).toEqual({
+      byAgent: true,
+      fromThisDesktop: false,
+      systemBrowserChord: false
+    })
+
+    // Does not resurrect a forgotten gesture if forgetBrowserGuestInputGestures runs before the microtask.
+    clock = 4_000
+    emitter.emit('before-input-event', createElectronEvent(), {
+      type: 'keyDown',
+      key: 'Enter',
+      isAutoRepeat: false
+    })
+    forgetBrowserGuestInputGestures(guest)
+    await flushMicrotasks()
+    expect(activations).toEqual([false, true])
+    expect(gesture.consume()).toBeNull()
+
+    // Does not overwrite a newer synchronous gesture that committed before the microtask.
+    clock = 5_000
+    emitter.emit('before-input-event', createElectronEvent(), {
+      type: 'keyDown',
+      key: 'Enter',
+      isAutoRepeat: false
+    })
+    clock = 5_100
+    emitter.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' })
+    await flushMicrotasks()
+    expect(activations).toEqual([false, true, false])
+    expect(getLastDesktopUserInputStartedAt(guest)).toBe(5_100)
+    expect(gesture.consume()).toEqual({
+      byAgent: false,
+      fromThisDesktop: true,
+      systemBrowserChord: false
+    })
+
+    // Does not commit if disposed before the microtask runs.
+    clock = 6_000
+    emitter.emit('before-input-event', createElectronEvent(), {
+      type: 'keyDown',
+      key: 'Enter',
+      isAutoRepeat: false
+    })
+    gesture.dispose()
+    await flushMicrotasks()
+    expect(activations).toEqual([false, true, false])
+    expect(gesture.consume()).toBeNull()
+
+    // Does not commit if contents is destroyed before the microtask runs.
+    const { guest: closingGuest, emitter: closingEmitter } = createFakeGuest(105)
+    const closingActivations: boolean[] = []
+    const closingGesture = trackBrowserGuestInputGesture(closingGuest, {
+      now: () => clock,
+      onActivatingInput: (byAgent) => closingActivations.push(byAgent)
+    })
+    closingEmitter.emit('before-input-event', createElectronEvent(), {
+      type: 'keyDown',
+      key: 'Enter',
+      isAutoRepeat: false
+    })
+    closingGuest.close()
+    await flushMicrotasks()
+    expect(closingActivations).toEqual([])
+    expect(closingGesture.consume()).toBeNull()
+    closingGesture.dispose()
   })
 
   it('allows late 1,001-4,500ms human popup gestures while keeping consume() strictly at 1s', () => {
@@ -470,6 +635,7 @@ describe('BrowserGuestPopups managed popup presentation', () => {
 
     // Fresh human OOPIF keyDown (<=1s) shows immediately.
     emitter.emit('before-input-event', {}, { type: 'keyDown', key: 'Enter', isAutoRepeat: false })
+    await flushMicrotasks()
     vi.advanceTimersByTime(500)
     expect(triggerPopup()).toBe(false)
 

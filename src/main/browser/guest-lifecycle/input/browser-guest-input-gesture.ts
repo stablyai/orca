@@ -61,6 +61,16 @@ type BrowserInputListener = (
     | [kind: 'other', input: OtherBrowserInput]
 ) => void
 
+type BrowserInputCommit = () => void
+
+type BrowserInputObserver = (
+  ...event:
+    | [kind: 'mouse', input: Electron.MouseInputEvent]
+    | [kind: 'other', input: OtherBrowserInput]
+) => BrowserInputCommit | void
+
+let nextInputSeq = 0
+
 function isAutoRepeatInput(input: OtherBrowserInput): boolean {
   return (
     ('isAutoRepeat' in input && input.isAutoRepeat === true) ||
@@ -73,30 +83,49 @@ function onBrowserInputOfTypes(
   mouseTypes: ReadonlySet<string>,
   keyTypes: ReadonlySet<string>,
   otherTypes: ReadonlySet<string>,
-  listener: BrowserInputListener
+  observe: BrowserInputObserver
 ): () => void {
   // Why: input-event only sees the main frame's widget, so clicks and keys in out-of-process
   // (cross-site or sandboxed) frames reach before-mouse-event and before-input-event alone.
   // Keys use before-input-event only so main-frame presses are not delivered twice.
+  let disposed = false
   const onMouse = (_event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
-    if (mouseTypes.has(mouse.type)) {
-      listener('mouse', mouse)
+    if (!disposed && mouseTypes.has(mouse.type)) {
+      observe('mouse', mouse)?.()
     }
   }
-  const onBeforeInput = (_event: Electron.Event, input: Electron.Input): void => {
-    if (keyTypes.has(input.type) && !isAutoRepeatInput(input)) {
-      listener('other', input)
+  const onBeforeInput = (event: Electron.Event, input: Electron.Input): void => {
+    if (
+      disposed ||
+      event.defaultPrevented ||
+      !keyTypes.has(input.type) ||
+      isAutoRepeatInput(input) ||
+      contents.isDestroyed()
+    ) {
+      return
     }
+    const commit = observe('other', input)
+    if (!commit) {
+      return
+    }
+    // Wait for later synchronous before-input-event listeners (shortcuts, grab Escape) to preventDefault().
+    queueMicrotask(() => {
+      if (disposed || event.defaultPrevented || contents.isDestroyed()) {
+        return
+      }
+      commit()
+    })
   }
   const onInput = (_event: Electron.Event, input: Electron.InputEvent): void => {
-    if (otherTypes.has(input.type) && !isAutoRepeatInput(input)) {
-      listener('other', input)
+    if (!disposed && otherTypes.has(input.type) && !isAutoRepeatInput(input)) {
+      observe('other', input)?.()
     }
   }
   contents.on('before-mouse-event', onMouse)
   contents.on('before-input-event', onBeforeInput)
   contents.on('input-event', onInput)
   return () => {
+    disposed = true
     try {
       contents.off('before-mouse-event', onMouse)
       contents.off('before-input-event', onBeforeInput)
@@ -117,21 +146,26 @@ export function onActivatingBrowserGuestInput(
     ACTIVATING_MOUSE_TYPES,
     ACTIVATING_KEY_TYPES,
     ACTIVATING_OTHER_INPUT_TYPES,
-    listener
+    (...event) =>
+      () =>
+        listener(...event)
   )
 }
 
 /** Like onActivatingBrowserGuestInput, but only for presses: mouse down, key down and touch start or tap. */
 export function onBrowserInputPress(
   contents: WebContents,
-  listener: (kind: ActivatingBrowserGuestInputKind) => void
+  listener: (kind: ActivatingBrowserGuestInputKind, byAgent: boolean) => void
 ): () => void {
   return onBrowserInputOfTypes(
     contents,
     PRESS_MOUSE_TYPES,
     PRESS_KEY_TYPES,
     PRESS_OTHER_INPUT_TYPES,
-    (kind, _input) => listener(kind)
+    (kind, _input) => {
+      const byAgent = isAgentInjectingInput(contents)
+      return () => listener(kind, byAgent)
+    }
   )
 }
 
@@ -178,8 +212,10 @@ type LastBrowserGuestInput = {
 
 // Why per session: an extension reacts to its profile's pages without knowing which input set it off.
 const lastInputBySession = new WeakMap<Electron.Session, LastBrowserGuestInput>()
+const lastInputSeqBySession = new WeakMap<Electron.Session, number>()
 
 const lastDesktopUserInputStartedAtByGuest = new WeakMap<WebContents, number>()
+const lastDesktopUserInputSeqByGuest = new WeakMap<WebContents, number>()
 
 /** When the most recent gesture from this desktop's user began. */
 export function getLastDesktopUserInputStartedAt(guest: WebContents): number | null {
@@ -191,12 +227,19 @@ function noteSessionInput(
   input: Electron.MouseInputEvent | OtherBrowserInput,
   at: number,
   byAgent: boolean,
-  startedAt = at
+  startedAt = at,
+  seq = ++nextInputSeq
 ): void {
-  if (!byAgent && GESTURE_START_TYPES.has(input.type)) {
+  if (
+    !byAgent &&
+    GESTURE_START_TYPES.has(input.type) &&
+    seq >= (lastDesktopUserInputSeqByGuest.get(contents) ?? 0)
+  ) {
+    lastDesktopUserInputSeqByGuest.set(contents, seq)
     lastDesktopUserInputStartedAtByGuest.set(contents, startedAt)
   }
-  if (contents.session) {
+  if (contents.session && seq >= (lastInputSeqBySession.get(contents.session) ?? 0)) {
+    lastInputSeqBySession.set(contents.session, seq)
     lastInputBySession.set(contents.session, {
       at,
       startedAt,
@@ -208,8 +251,23 @@ function noteSessionInput(
 
 /** For windows with no guest policies (extension popups and popouts): their clicks count for the session too. */
 export function recordBrowserSessionInput(contents: WebContents): void {
-  onActivatingBrowserGuestInput(contents, (_kind, input) =>
-    noteSessionInput(contents, input, Date.now(), isAgentInjectingInput(contents))
+  onBrowserInputOfTypes(
+    contents,
+    ACTIVATING_MOUSE_TYPES,
+    ACTIVATING_KEY_TYPES,
+    ACTIVATING_OTHER_INPUT_TYPES,
+    (_kind, input) => {
+      const seq = ++nextInputSeq
+      const at = Date.now()
+      const byAgent = isAgentInjectingInput(contents)
+      const domActivations = domActivationsByGuest.get(contents) ?? 0
+      return () => {
+        if (domActivations !== (domActivationsByGuest.get(contents) ?? 0)) {
+          return
+        }
+        noteSessionInput(contents, input, at, byAgent, at, seq)
+      }
+    }
   )
 }
 
@@ -271,6 +329,7 @@ export function trackBrowserGuestInputGesture(
   let lastGestureFromThisDesktop = false
   let lastGestureSystemBrowserChord = false
   let lastGestureDomActivations = 0
+  let lastCommittedSeq = 0
   const noOpener = createNoOpenerNavigationTracker(now, isRecentBrowserGuestInput)
   let unsubscribe: (() => void) | null = null
   let stopInput: (() => void) | null = null
@@ -279,28 +338,48 @@ export function trackBrowserGuestInputGesture(
     { at: number; byAgent: boolean }
   >()
   try {
-    stopInput = onActivatingBrowserGuestInput(guest, (kind, input) => {
-      lastGestureAt = now()
-      lastGestureKind = kind
-      lastGestureSystemBrowserChord = false
-      noOpener.record(null)
-      lastGestureDomActivations = domActivationsByGuest.get(guest) ?? 0
-      lastGestureByAgent = isAgentInjectingInput(guest)
-      lastGestureFromThisDesktop =
-        !lastGestureByAgent || isAgentCommandShownHere?.(guest.id) === true
-      let startedAt = lastGestureAt
-      if (kind === 'mouse' && input.type === 'mouseDown') {
-        mousePresses.set(input.button, { at: startedAt, byAgent: lastGestureByAgent })
-      } else if (kind === 'mouse' && input.type === 'mouseUp') {
-        const press = mousePresses.get(input.button)
-        mousePresses.delete(input.button)
-        if (press?.byAgent === lastGestureByAgent) {
-          startedAt = press.at
+    stopInput = onBrowserInputOfTypes(
+      guest,
+      ACTIVATING_MOUSE_TYPES,
+      ACTIVATING_KEY_TYPES,
+      ACTIVATING_OTHER_INPUT_TYPES,
+      (kind, input) => {
+        const seq = ++nextInputSeq
+        const observedAt = now()
+        const byAgent = isAgentInjectingInput(guest)
+        const fromThisDesktop = !byAgent || isAgentCommandShownHere?.(guest.id) === true
+        const domActivations = domActivationsByGuest.get(guest) ?? 0
+        return () => {
+          if (
+            !unsubscribe ||
+            seq < lastCommittedSeq ||
+            domActivations !== (domActivationsByGuest.get(guest) ?? 0)
+          ) {
+            return
+          }
+          lastCommittedSeq = seq
+          lastGestureAt = observedAt
+          lastGestureKind = kind
+          lastGestureSystemBrowserChord = false
+          noOpener.record(null)
+          lastGestureDomActivations = domActivations
+          lastGestureByAgent = byAgent
+          lastGestureFromThisDesktop = fromThisDesktop
+          let startedAt = observedAt
+          if (kind === 'mouse' && input.type === 'mouseDown') {
+            mousePresses.set(input.button, { at: startedAt, byAgent })
+          } else if (kind === 'mouse' && input.type === 'mouseUp') {
+            const press = mousePresses.get(input.button)
+            mousePresses.delete(input.button)
+            if (press?.byAgent === byAgent) {
+              startedAt = press.at
+            }
+          }
+          noteSessionInput(guest, input, observedAt, byAgent, startedAt, seq)
+          onActivatingInput?.(byAgent)
         }
       }
-      noteSessionInput(guest, input, lastGestureAt, lastGestureByAgent, startedAt)
-      onActivatingInput?.(lastGestureByAgent)
-    })
+    )
     // The preload click report follows main's mouseUp, so it can only qualify a recent desktop mouse click.
     const onGuestIpcMessage = (e: Electron.IpcMainEvent, ch: string, payload: unknown): void => {
       if (ch === BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL) {
