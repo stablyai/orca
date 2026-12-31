@@ -59,7 +59,12 @@ export async function sendTakenBack(
 ): Promise<boolean> {
   const sent = submissions.findLast((s) => s.queuedMessageId === id || s.clientMessageId === id)
   const key = sent?.dispatchState === 'accepted' && agentJournalSubmissionKey(sent.clientMessageId)
-  return key ? (await host.journalReads(sessionId)).presentationRemoved(key) : false
+  if (!key) {
+    return false
+  }
+  // A failed lookup proves nothing; the next read of the chat asks again.
+  const reads = host.journalReads(sessionId)
+  return reads.then((chat) => chat.presentationRemoved(key)).catch(() => false)
 }
 
 export function reportLimitRun(
