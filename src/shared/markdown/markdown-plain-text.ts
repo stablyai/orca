@@ -486,7 +486,7 @@ export function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trim
   return raw.slice(start, dropEnd ? -1 : undefined).map((cell) => cell.trim())
 }
 
-function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)): boolean {
+export function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)): boolean {
   const cells = pipes.length > 0 ? splitTableCells(trimmed, pipes) : []
   const hasOuterPipes = trimmed.startsWith('|') && pipes.at(-1) === trimmed.length - 1
   return cells.length === 1

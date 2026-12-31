@@ -2028,13 +2028,15 @@
       "denied": "Seu computador não deu permissão ao Orca para isso.",
       "exists": "Já existe algo com este nome.",
       "missing": "Isso não está mais no seu computador.",
-      "diskFull": "O disco do seu computador está cheio."
+      "diskFull": "O disco do seu computador está cheio.",
+      "needsUpdate": "Atualize o Orca no seu computador para usar isto."
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
       "waiting": "Aguardando seu computador",
       "reconnect": "Reconectar",
-      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado."
+      "nothingChanged": "Não foi possível conectar ao seu computador. Nada foi alterado.",
+      "mayHaveGoneThrough": "A conexão caiu. A ação pode ter sido concluída, então verifique antes de tentar de novo."
     },
     "noMatch": {
       "title": "Nenhuma correspondência",
@@ -5378,6 +5380,9 @@
       "stopWaiting": "{{title}} está aguardando você. Fechar a aba interrompe a execução.",
       "stopWorking": "{{title}} ainda está trabalhando. Fechar a aba interrompe a execução.",
       "stopConfirm": "Parar e fechar",
+      "unsentTitle": "Fechar este chat?",
+      "unsent": "Você tem uma mensagem não enviada em {{title}}. Fechar a aba a exclui.",
+      "unsentToo": "Tudo o que você não enviou será excluído.",
       "olderCount": "Mais antigas: {{count}}",
       "closeFinished": "Fechar concluídas",
       "tabs": "Abas",
@@ -6393,7 +6398,7 @@
       "teams_many": "{{count}} equipes",
       "teams_one": "{{count}} equipe",
       "teams_other": "{{count}} equipes",
-      "statesFailed": "Não foi possível carregar os estados. Reabra para tentar novamente."
+      "statesFailed": "Não foi possível carregar os estados."
     },
     "githubProjectList": {
       "browseProjects": "Navegar pelos projetos",
