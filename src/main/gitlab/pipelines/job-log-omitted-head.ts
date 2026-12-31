@@ -6,9 +6,8 @@ const MEASURED_CHUNK_CHARS = 64 * 1024
 
 /** The end of a job log. Drops the line cut in half, unless that line is all the tail holds. */
 export function jobLogTailResult(tail: string): GitLabJobTraceResult & { ok: true } {
-  // A progress bar redraws one line with bare CRs, so a CR ends the cut piece too.
-  const lineBreak = /\r\n?|\n/.exec(tail)
-  const wholeLines = lineBreak ? tail.slice(lineBreak.index + lineBreak[0].length) : ''
+  const firstLineBreak = tail.indexOf('\n')
+  const wholeLines = firstLineBreak === -1 ? '' : tail.slice(firstLineBreak + 1)
   return {
     ok: true,
     trace: `${HOST_COPY.gitLabJobTraceHeadOmitted}\n${wholeLines || tail}`,
@@ -35,14 +34,19 @@ export function limitJobLogToContentBudget(
   const { trace } = result
   let room = maxBytes - jsonBytes(jobLogTailResult(''))
   let start = trace.length
-  while (start > 0) {
-    const chunkStart = Math.max(0, start - MEASURED_CHUNK_CHARS)
-    room -= jsonBytes(trace.slice(chunkStart, start))
-    if (room < 0) {
-      break
+  // Halving the step fills the room to the last character without measuring the whole log.
+  for (let step = MEASURED_CHUNK_CHARS; step >= 1 && start > 0;) {
+    let next = Math.max(0, start - step)
+    if (next > 0 && /^[\uDC00-\uDFFF]/.test(trace.charAt(next))) {
+      next -= 1
     }
-    start = chunkStart
+    const bytes = jsonBytes(trace.slice(next, start)) - 2
+    if (bytes > room) {
+      step = Math.floor(step / 2)
+      continue
+    }
+    room -= bytes
+    start = next
   }
-  // The cut can split a character; its second half alone is unreadable.
-  return jobLogTailResult(trace.slice(start).replace(/^[\uDC00-\uDFFF]/, ''))
+  return jobLogTailResult(trace.slice(start))
 }
