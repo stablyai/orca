@@ -1,5 +1,5 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
+import { WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
 
 /**
  * A terminal saw wsl.exe refuse its distro as not registered. The process that owns the distro list,

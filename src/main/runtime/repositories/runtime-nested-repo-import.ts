@@ -4,24 +4,24 @@ import { isAbsolute, resolve } from 'node:path'
 import {
   InFlightPromiseDedupe,
   stableInFlightKey
-} from '../../../shared/concurrency/in-flight-promise-dedupe'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
-import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+} from '#shared/concurrency/in-flight-promise-dedupe'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { getNextProjectGroupOrder } from '#shared/project/groups/project-groups'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type {
   NestedRepoScanResult,
   ProjectGroupImportMode,
   ProjectGroupImportResult
-} from '../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoDialableSshTargetId,
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -80,13 +80,16 @@ export class RuntimeNestedRepoImport {
     })
   }
 
-  private async runImport(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
-    await refuseWslHostWindowsDrivePath(args.parentPath)
-    await awaitWindowsHostGitEnvironmentReady({ cwd: args.parentPath })
+  private async runImport(requested: NestedImportArgs): Promise<ProjectGroupImportResult> {
+    await refuseWslHostWindowsDrivePath(requested.parentPath)
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
+    const { admitNestedImport } =
+      await import('../../wsl/host-lifecycle/wsl-offline-project-admission')
+    const { args, savedThroughWsl } = await admitNestedImport(store, requested)
+    await awaitWindowsHostGitEnvironmentReady({ cwd: args.parentPath })
     if (!isAbsolute(args.parentPath)) {
       throw new Error('Project path must be an absolute path')
     }
@@ -113,7 +116,8 @@ export class RuntimeNestedRepoImport {
         parentPath: scan.selectedPath,
         projectName: args.groupName,
         selectedPaths: selection.selectedPaths,
-        rejectedPaths: selection.rejectedPaths
+        rejectedPaths: selection.rejectedPaths,
+        savedThroughWsl
       })
       if (result.importedCount + result.alreadyKnownCount > 0) {
         for (const entry of result.projects) {
@@ -191,7 +195,7 @@ export class RuntimeNestedRepoImport {
                   getRepoRoutingConnectionId(repo) === null &&
                   !getRepoExecutionHostId(repo).startsWith('ssh:') &&
                   normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-          )
+          ) ?? savedThroughWsl(importRepoPath)
         const group = groupResolver.getGroupForRepo(repoPath)
         // This host scanned the folder; runtime: is the paired-client address, not another machine.
         const detected = findExisting()

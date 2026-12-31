@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { CopiesTally } from '../codex/history/shared-store/codex-account-copies-tally'
 import { isTelemetryEnabled, track } from './client'
 

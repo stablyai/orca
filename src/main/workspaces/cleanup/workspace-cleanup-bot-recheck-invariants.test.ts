@@ -3,19 +3,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getDefaultWorkspaceCleanupRules,
   mergeWorkspaceCleanupRulesInput
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { buildHeldFileAncestorKeySet } from '../../bots/items/bot-item-file-path-containment'
 import { readActiveBotItemCleanupHolds } from '../../bots/items/bot-items-cleanup-holds-read'
 import { BotItemsStore } from '../../bots/items/bot-items-store'
@@ -543,18 +543,21 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     const runner = new WorkspaceCleanupRunner({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        onClientEvent: () => () => {},
         parts: {
-          events: { notifyWorkspaceCleanupRunFinished: notifySpy },
+          orchestration: { getExistingOrchestrationDb: () => null },
+          host: { readStoreInstallationId: async () => undefined },
+          commands: {
+            hostPRCache: null,
+            listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+          },
+          events: {
+            clientEvents: { on: () => () => {} },
+            notifyWorkspaceCleanupRunFinished: notifySpy
+          },
           overview: {
-            getWorktreePs: async () => {
-              await psGate
-              return { truncated: false, worktrees: [] }
-            }
+            getWorktreePs: () => psGate.then(() => ({ truncated: false, worktrees: [] }))
           }
-        },
-        getExistingOrchestrationDb: () => null,
-        listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
+        }
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getRepos: () => [repo],

@@ -1,7 +1,9 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
@@ -25,7 +27,9 @@ import {
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
 
-type RetryServerRuntime = Partial<Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'>>
+type RetryServerRuntime = {
+  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'resolveOrchestrationWorkerServer'> }
+}
 type AgentLaunchers = Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncher'>
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
@@ -221,7 +225,9 @@ export function withRemoteStartWarning<T>(answer: T, warning: string | undefined
   const existing =
     'warning' in answer && typeof answer.warning === 'string' ? answer.warning : undefined
   const joined = joinWorkerStartWarnings(warning, existing)
-  return joined ? { ...answer, warning: joined } : answer
+  return joined
+    ? ({ ...answer, warning: joined } satisfies AddedReplyField<WorkerStartReceipt, 'warning'>)
+    : answer
 }
 
 function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
@@ -279,13 +285,11 @@ async function inheritRemoteRetryWorktree(
   }
 ): Promise<{ worktree?: string; inheritedWorktree?: true }> {
   if (!on) {
-    const serverName = hasServerResolver(runtime)
-      ? await remoteServerName(runtime, prior.environmentId, prior.recordedName)
-      : (prior.recordedName ?? prior.environmentId)
+    const serverName = await remoteServerName(runtime, prior.environmentId, prior.recordedName)
     throw retryRemoteHostMismatchError(retryOf, serverName)
   }
-  const targetServer = await runtime.resolveOrchestrationWorkerServer?.(on)
-  if (targetServer?.environmentId !== prior.environmentId) {
+  const targetServer = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(on)
+  if (targetServer.environmentId !== prior.environmentId) {
     return {}
   }
   if (!prior.worktreeId) {
@@ -295,12 +299,6 @@ async function inheritRemoteRetryWorktree(
     throw retryWorkspaceGoneError(retryOf)
   }
   return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
-}
-
-function hasServerResolver(
-  runtime: RetryServerRuntime
-): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
-  return typeof runtime.resolveOrchestrationWorkerServer === 'function'
 }
 
 function resolveLauncher(launchers: AgentLaunchers, selector: string): string | undefined {

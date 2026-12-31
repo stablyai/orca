@@ -1,50 +1,86 @@
+import { z } from 'zod'
+import type { CoreDiagnostics } from '../../observability'
+import { RelayHistoryRecordSchema } from '../../observability/relay-history'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
-} from '../../../shared/backend/backend-control-lane'
+} from '#shared/backend/backend-control-lane'
 import {
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
+  BrowserStartupStateResultSchema,
   GetSshTargetResultSchema,
+  ListLocalSshTargetIdsResultSchema,
   PermitShellNetworkPathsResultSchema,
   StoreLocalChatAttachmentResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
   type BackendDesktopCoreCall,
+  type TerminalRestoreStep,
+  type BrowserStartupStateResult,
   type GetSshTargetResult,
+  type ListLocalSshTargetIdsResult,
   type MainOwnedUiUpdates,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
-} from '../../../shared/backend/backend-desktop-core-contract'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+} from '#shared/backend/backend-desktop-core-contract'
+import {
+  backendRoleMessages,
+  isBackendUnavailable
+} from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
+  trustFloatingDirectory(path: string): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
-  prepareRestart(): Promise<void>
+  prepareRestart(reason?: 'windows-administrator'): Promise<void>
+  restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
+  flushDiagnostics(cutoffMs: number, signal: AbortSignal): Promise<CoreDiagnostics>
+  settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
+  listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
+  getBrowserStartupState(): Promise<BrowserStartupStateResult>
+  canStopAllSessions(): Promise<boolean>
+  confirmNoDaemonSessionsRemain(): Promise<boolean>
 }
 
 /** Main-side client for main-only `desktop:core` calls; a lost or invalid backend reply fails closed. */
 export function createBackendDesktopCoreCalls(
   backend: BackendRuntimeControlClient | null | undefined
 ): BackendDesktopCoreClient {
-  const invoke = async (call: BackendDesktopCoreCall): Promise<unknown> => {
+  const invoke = async (call: BackendDesktopCoreCall, signal?: AbortSignal): Promise<unknown> => {
     if (!backend) {
       throw new Error(backendRoleMessages('runtime').disconnected)
     }
-    return backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
+    const params = {
       channel: BACKEND_DESKTOP_CORE_CHANNEL,
       senderId: 0,
       args: [call]
-    })
+    }
+    return call.call === 'restoreTerminals' && signal
+      ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
+      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
   return {
+    async flushDiagnostics(cutoffMs, signal) {
+      const result = await invoke({ call: 'flushDiagnostics', cutoffMs }, signal)
+      return z
+        .object({
+          history: RelayHistoryRecordSchema.nullable(),
+          traces: z.array(z.string())
+        })
+        .parse(result)
+    },
+    async trustFloatingDirectory(path) {
+      if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {
+        throw new Error('Backend did not confirm the floating workspace directory.')
+      }
+    },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
       const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)
@@ -69,8 +105,28 @@ export function createBackendDesktopCoreCalls(
       }
     },
 
-    async prepareRestart() {
-      if ((await invoke({ call: 'prepareRestart' })) !== true) {
+    async restoreTerminals(step, signal) {
+      try {
+        if ((await invoke({ call: 'restoreTerminals', args: { step } }, signal)) !== true) {
+          throw new Error('Backend did not confirm terminal restoration.')
+        }
+      } catch (error) {
+        if (!isBackendUnavailable(error)) {
+          throw error
+        }
+        // A replacement restores workers before it becomes ready, even without a window.
+        console.warn('[orchestration] backend lost during terminal restoration', step, error)
+      }
+    },
+
+    async settleCloudSessions() {
+      if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
+        throw new Error('Backend did not confirm session saves.')
+      }
+    },
+
+    async prepareRestart(reason) {
+      if ((await invoke({ call: 'prepareRestart', reason })) !== true) {
         throw new Error('Backend did not confirm restart state preservation.')
       }
     },
@@ -100,6 +156,32 @@ export function createBackendDesktopCoreCalls(
         throw new Error('Backend returned an invalid network share approval reply.')
       }
       return parsed.data
+    },
+
+    async listLocalSshTargetIds() {
+      const raw = await invoke({ call: 'listLocalSshTargetIds' })
+      const parsed = ListLocalSshTargetIdsResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('Backend returned an invalid SSH target id list.')
+      }
+      return parsed.data
+    },
+
+    async getBrowserStartupState() {
+      const raw = await invoke({ call: 'getBrowserStartupState' })
+      const parsed = BrowserStartupStateResultSchema.safeParse(raw)
+      if (!parsed.success) {
+        throw new Error('Backend returned an invalid browser startup state.')
+      }
+      return parsed.data
+    },
+
+    async canStopAllSessions() {
+      return (await invoke({ call: 'canStopAllSessions' })) === true
+    },
+
+    async confirmNoDaemonSessionsRemain() {
+      return (await invoke({ call: 'confirmNoDaemonSessionsRemain' })) === true
     }
   }
 }

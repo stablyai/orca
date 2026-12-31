@@ -1,17 +1,17 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
 import { getRemoteRuntimeTerminalMultiplexer } from '@/runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry'
 import type {
   RemoteRuntimeMultiplexedTerminal,
   RemoteRuntimeMultiplexedTerminalCallbacks
 } from '@/runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
-import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   REMOTE_PREVIEW_CLIENT_PREFIX,
   type TerminalPreviewConnectResult,
   type TerminalPreviewDataPayload,
   type TerminalPreviewReplayChunk
-} from '../../../../../../shared/terminal/replay/terminal-preview'
+} from '#shared/terminal/replay/terminal-preview'
 
 type TerminalPreviewApi = typeof window.api.terminalPreview
 
@@ -27,6 +27,7 @@ type OutputMeta = Parameters<RemoteRuntimeMultiplexedTerminalCallbacks['onData']
 type HeldChunk = { data: string; meta: OutputMeta; release: () => void }
 
 type PreviewSession = {
+  lifetime: AbortController
   stream: RemoteRuntimeMultiplexedTerminal | null
   /** The pending first connect; a refresh issued before it lands shares it. */
   opening: Promise<TerminalPreviewConnectResult> | null
@@ -40,6 +41,7 @@ type PreviewSession = {
   snapshotSeq: number | undefined
   /** Transport credit per emitted chunk, returned in order as the preview parses them. */
   credits: (() => void)[]
+  awaitingResync?: boolean
   grid: { cols: number; rows: number } | null
 }
 
@@ -53,6 +55,16 @@ export function remotePreviewProtectsPhoneFit(ptyId: string): boolean {
 function emit(payload: TerminalPreviewDataPayload): void {
   for (const listener of listeners) {
     listener(payload)
+  }
+}
+
+function requestResync(ptyId: string, session: PreviewSession): void {
+  if (session.closed || session.awaitingResync) {
+    return
+  }
+  session.awaitingResync = true
+  if (!session.gate) {
+    emit({ type: 'resync', ptyId })
   }
 }
 
@@ -76,7 +88,8 @@ function snapshotResult(
       pendingEscapeTailAnsi: meta?.pendingEscapeTailAnsi,
       kittyKeyboardFlags: meta?.kittyKeyboardFlags
     },
-    replay
+    replay,
+    ...(session.awaitingResync ? { resyncRequired: true } : {})
   }
 }
 
@@ -132,6 +145,7 @@ function releaseCredits(session: PreviewSession): void {
 
 function closeSession(ptyId: string, session: PreviewSession): void {
   session.closed = true
+  session.lifetime.abort()
   releaseCredits(session)
   session.stream?.close()
   session.stream = null
@@ -142,6 +156,7 @@ function closeSession(ptyId: string, session: PreviewSession): void {
 
 function openSession(ptyId: string, environmentId: string, handle: string) {
   const session: PreviewSession = {
+    lifetime: new AbortController(),
     stream: null,
     opening: null,
     protectsPhoneFit: false,
@@ -178,6 +193,7 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
     void getRemoteRuntimeTerminalMultiplexer(environmentId)
       .subscribeTerminal({
         terminal: handle,
+        signal: session.lifetime.signal,
         // Why a preview-only id: its viewport claim must release with this stream, not a pane's.
         client: { id: `${REMOTE_PREVIEW_CLIENT_PREFIX}${createBrowserUuid()}`, type: 'desktop' },
         callbacks: {
@@ -187,14 +203,14 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
           onSnapshot: (data, meta) => {
             if (initialized) {
               // A host-pushed recovery image follows dropped output; repaint through a fresh request.
-              emit({ type: 'resync', ptyId })
+              requestResync(ptyId, session)
               return
             }
             initialized = true
             finish(snapshotResult(session, data, meta, releaseGate(session, meta?.seq)))
           },
           onData: (data, meta) => {
-            if (session.closed) {
+            if (session.closed || session.awaitingResync) {
               return
             }
             const noCredit = (): void => {}
@@ -215,7 +231,7 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
           },
           onFitOverrideChanged: (event) => {
             if (event.cols !== session.grid?.cols || event.rows !== session.grid?.rows) {
-              emit({ type: 'resync', ptyId })
+              requestResync(ptyId, session)
             }
           },
           onEnd: markEnded,
@@ -228,7 +244,8 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
             session.stream = null
             releaseCredits(session)
             finish(UNAVAILABLE)
-            if (initialized && !session.closed) {
+            // An in-flight refresh reopens this transport itself.
+            if (initialized && !session.closed && !session.gate) {
               emit({ type: 'resync', ptyId })
             }
           }
@@ -261,9 +278,15 @@ async function refreshSession(
   if (!stream) {
     return UNAVAILABLE
   }
+  session.awaitingResync = false
   session.gate = []
   for (let attempt = 0; attempt < SNAPSHOT_RETRY_ATTEMPTS; attempt++) {
     const outcome = await stream.serializeBufferOutcome({ scrollbackRows }).catch(() => null)
+    const retry = !outcome?.snapshot && outcome?.availability.kind === 'retry-worthy'
+    if (retry && sessions.get(ptyId) === session) {
+      // A transport can also close during the retry delay, including the final attempt.
+      await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_RETRY_DELAY_MS))
+    }
     if (session.closed) {
       return UNAVAILABLE
     }
@@ -275,10 +298,9 @@ async function refreshSession(
     if (snapshot) {
       return snapshotResult(session, snapshot.data, snapshot, releaseGate(session, snapshot.seq))
     }
-    if (outcome?.availability.kind !== 'retry-worthy') {
+    if (!retry) {
       break
     }
-    await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_RETRY_DELAY_MS))
   }
   for (const chunk of session.gate?.splice(0) ?? []) {
     chunk.release()
@@ -289,6 +311,8 @@ async function refreshSession(
 
 /** Reuse pane multiplexing: the owning paired host serializes snapshots and holds the live-output boundary. */
 export const remoteRuntimeTerminalPreviewApi: TerminalPreviewApi = {
+  onDeliveryChanged: (listener) =>
+    window.api.terminalPreview?.onDeliveryChanged?.(listener) ?? (() => {}),
   connect: (ptyId, opts) => {
     const parts = parseRemoteRuntimePtyId(ptyId)
     // Why: an id without its owner cannot be routed; guessing the active server could show another host's pane.
@@ -311,12 +335,22 @@ export const remoteRuntimeTerminalPreviewApi: TerminalPreviewApi = {
   input: (ptyId, data) => Promise.resolve(sessions.get(ptyId)?.stream?.sendInput(data) ?? false),
   fit: (ptyId, cols, rows) => {
     // Why: the host answers the claim with a fit-override event, which triggers the resync repaint.
-    const claimed = sessions.get(ptyId)?.stream?.claimViewport(cols, rows) ?? false
+    const claimed = sessions.get(ptyId)?.stream?.claimViewport(cols, rows)
     return Promise.resolve(claimed ? { cols, rows } : null)
   },
   // Why in order: the preview acknowledges chunks as xterm parses them, which is emit order.
-  ack: (ptyId) => {
-    sessions.get(ptyId)?.credits.shift()?.()
+  ack: (ptyId, _bytes, discarded) => {
+    const session = sessions.get(ptyId)
+    const release = session?.credits.shift()
+    if (session && release) {
+      try {
+        if (discarded && !session.gate) {
+          requestResync(ptyId, session)
+        }
+      } finally {
+        release()
+      }
+    }
     return Promise.resolve()
   },
   unsubscribe: (ptyId) => {

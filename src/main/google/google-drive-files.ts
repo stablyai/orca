@@ -1,9 +1,9 @@
 // Drive files as the Drive, Docs and Sheets commands name them: an id or any Google link to one,
 // a folder also by its name, and one summary shape for every answer.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type { DriveFileSummary } from '../../shared/google/google-files-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { DriveFileSummary } from '#shared/google/google-files-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
 export const DRIVE = 'https://www.googleapis.com/drive/v3'
@@ -166,7 +166,9 @@ export async function resolveFolder(
   )
   url.searchParams.set(
     'fields',
-    purpose === 'search' ? 'files(id,name)' : 'nextPageToken,incompleteSearch,files(id,name)'
+    purpose === 'search'
+      ? 'nextPageToken,files(id,name)'
+      : 'nextPageToken,incompleteSearch,files(id,name)'
   )
   url.searchParams.set('pageSize', String(MAX_FOLDER_CANDIDATES))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
@@ -194,7 +196,7 @@ export async function resolveFolder(
       )
     }
     // A read-only search can show partial results. A write needs an unambiguous target.
-    if (purpose === 'search') {
+    if (purpose === 'search' && matches.size > 0) {
       break
     }
     const token = page.nextPageToken
@@ -202,6 +204,9 @@ export async function resolveFolder(
       page.incompleteSearch ||
       (token && (tokens.has(token) || tokens.size + 1 >= MAX_FOLDER_LIST_PAGES))
     ) {
+      if (purpose === 'search') {
+        break
+      }
       throw new GoogleToolError(
         `Drive returned an incomplete folder search for "${inlineName(trimmed)}". Pass the folder id or link.`
       )

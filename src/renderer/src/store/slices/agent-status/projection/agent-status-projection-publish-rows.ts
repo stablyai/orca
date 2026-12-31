@@ -1,11 +1,11 @@
 import type { AppState } from '../../../types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { compareWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-row-order'
 import { placeEvictionCandidate } from './agent-status-projection-capacity'
-import { agentTypeToIconAgent } from '../../../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import { structuralValuesEqualIgnoringUndefined as equal } from '#shared/collections/structural-value-equality'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { EMPTY_KEYS, type PreparedRow } from './agent-status-projection-types'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 import type { ProjectionTopology } from './agent-status-projection-topology'
@@ -92,6 +92,7 @@ function movesInArrangement(prior: DashboardAgentRow, row: DashboardAgentRow): b
   return (
     compareWorktreeAgentRows(prior, row) !== 0 ||
     before.orchestration?.parentPaneKey !== after.orchestration?.parentPaneKey ||
+    before.orchestration?.restoredParentPaneKey !== after.orchestration?.restoredParentPaneKey ||
     before.terminalHandle !== after.terminalHandle ||
     before.orchestration?.parentTerminalHandle !== after.orchestration?.parentTerminalHandle ||
     before.orchestration?.coordinatorHandle !== after.orchestration?.coordinatorHandle

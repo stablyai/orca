@@ -3,8 +3,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
@@ -98,7 +98,7 @@ class MailboxRuntime extends OrcaRuntimeService {
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
     super(...args)
     // The fixture repo's one checkout, as Git would list it: main's real starts resolve it.
-    this.repoScans.readCatalog = async () => {
+    this.parts.catalog.repoScans.readCatalog = async () => {
       const checkout = {
         head: 'HEAD',
         branch: 'refs/heads/main',
@@ -132,7 +132,7 @@ export type MailboxNotificationHarness = {
 }
 
 export async function createRuntime(
-  db: OrchestrationDb,
+  db: OrchestrationDb | null,
   options: {
     connectionId?: string
     isWsl?: boolean
@@ -148,6 +148,8 @@ export async function createRuntime(
     foregroundProcess?: string | (() => Promise<string | null>)
     /** The owner's fresh process-table name, which Command Code's mail needs. */
     confirmForegroundProcess?: () => Promise<string | null>
+    /** A host that observes its panes' foregrounds: what it sees in front of every pane. */
+    foregroundObservation?: { foregroundKind: 'shell' | 'non-shell'; processName: string | null }
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
@@ -169,8 +171,11 @@ export async function createRuntime(
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
   const size = options.size
   const foregroundProcess = options.foregroundProcess
-  runtime.parts.crew.setOrchestrationDb(db)
-  runtime.setPtyController({
+  const observation = options.foregroundObservation
+  if (db) {
+    runtime.parts.crew.setOrchestrationDb(db)
+  }
+  runtime.parts.ptyHost.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
@@ -180,6 +185,27 @@ export async function createRuntime(
         : async () => foregroundProcess ?? null,
     ...(options.confirmForegroundProcess
       ? { confirmForegroundProcess: options.confirmForegroundProcess }
+      : {}),
+    ...(observation
+      ? {
+          supportsForegroundObservation: () => true,
+          confirmShellForeground: async () => observation.foregroundKind === 'shell',
+          inspectProcess: async (ptyId: string) => ({
+            foregroundProcess: observation.processName,
+            hasChildProcesses: observation.foregroundKind !== 'shell',
+            foregroundObservation: {
+              ptyId,
+              ptyIncarnationId:
+                runtime.parts.records.ptysById.get(ptyId)?.incarnationId ?? 'mailbox-incarnation',
+              authorityGeneration: 'test',
+              observationEpoch: 1,
+              capturedAgeMs: 0,
+              verdict: 'observed' as const,
+              source: 'pty-master' as const,
+              ...observation
+            }
+          })
+        }
       : {}),
     ...(size ? { getSize: () => size } : {}),
     requestRepaint
@@ -208,7 +234,7 @@ export async function createRuntime(
     },
     options.isWsl
   )
-  runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
+  runtime.parts.records.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
     publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
@@ -250,7 +276,7 @@ export async function registerSecondPane(
     incarnationId: 'mailbox-second-incarnation',
     agentLaunchAuthority: { launchToken: SECOND_LAUNCH_TOKEN, launchAgent: 'codex' }
   })
-  runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+  runtime.parts.records.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
   await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       ...(includeFirstPane
@@ -300,7 +326,7 @@ export async function registerSecondPane(
 }
 
 export async function driveToLiveIdle(runtime: OrcaRuntimeService): Promise<void> {
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
   // Await the model's write chain so the chunk is parsed.
   await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)

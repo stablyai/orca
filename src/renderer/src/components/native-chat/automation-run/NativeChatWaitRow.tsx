@@ -9,9 +9,9 @@ import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { botAutomationWhen } from '@/components/bots/automations/bot-automation-when'
 import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { deleteAutomationForTarget } from '@/components/automations/hosts/automation-host-client'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { AutomationOnce, WaitEnding } from '../../../../../shared/automation-once'
-import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationOnce, WaitEnding } from '#shared/automation-once'
+import type { BotAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
 import {
   automationRowMark,
   waitRowLabel,
@@ -21,7 +21,7 @@ import {
   waitRowTime,
   waitHostRead,
   type WaitRowState
-} from '../../../../../shared/automations/automation-chat-row'
+} from '#shared/automations/automation-chat-row'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useAutomationRunWording } from './automation-run-wording'

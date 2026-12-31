@@ -1,7 +1,7 @@
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSessionHandoffPrompts } from '../../../src/shared/ai-vault/contracts/ai-vault-session-handoff'
-import { AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS } from '../../../src/shared/ai-vault/contracts/ai-vault-session-handoff'
-import type { AgentSessionContinuationContextMode } from '../../../src/shared/agent-session/conversation-context/agent-session-continuation'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionHandoffPrompts } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
+import { AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
+import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { translate } from '../i18n/mobile-i18n'
@@ -10,7 +10,7 @@ import {
   launchAgentInExistingWorkspace,
   supportsMobileExistingAgentLaunch
 } from '../session/agent-launch/mobile-existing-agent-launch'
-import { AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY } from '../../../src/shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import { AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY } from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import {
   promptedAgentLaunchResult,
@@ -55,7 +55,7 @@ export async function prepareMobileHistoryHandoff(args: {
   )
   const prompts = interpretOrThrowRefusalMessage(
     () => aiVaultSessionHandoffPromptRead.interpret(reply),
-    translate('agentHistory.handoff.launchFailed', 'Could not start a new session.')
+    translate('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
   )
   return prompts.focused ? { prompts, worktreeId: args.worktreeId, cwd: session.cwd } : null
 }

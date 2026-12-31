@@ -71,7 +71,7 @@ function formatSignatureLocation(details: Record<string, CrashReportDetailValue>
 }
 
 /** Compact deterministic crash signature for triage bucketing across exit codes and fault sites. */
-export function formatCrashReportSignature(report: CrashSignatureSubject): string {
+function formatCrashReportSignature(report: CrashSignatureSubject): string {
   const parts: string[] = [cleanSignatureToken(report.reason) ?? 'unknown']
   parts.push(...formatSignatureExitTokens(report))
   const location = formatSignatureLocation(report.details)
@@ -89,7 +89,7 @@ export function formatCrashReportSignature(report: CrashSignatureSubject): strin
 }
 
 /** Surface Crashpad fatal lines above details: Chromium CHECK’s bare STATUS_BREAKPOINT cannot identify the cause. */
-export function appendMinidumpSignatureLines(
+function appendMinidumpSignatureLines(
   lines: string[],
   details: Record<string, CrashReportDetailValue>
 ): void {

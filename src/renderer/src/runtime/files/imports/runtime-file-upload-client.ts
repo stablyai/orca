@@ -1,11 +1,11 @@
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { joinPath } from '@/lib/path'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import type { StagedRuntimeUploadFileIdentity } from '../../../../../shared/file-import/runtime-upload-staging-contract'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import type { StagedRuntimeUploadFileIdentity } from '#shared/file-import/runtime-upload-staging-contract'
 import {
   DROP_STAGING_GITIGNORE_CONTENT,
   DROP_STAGING_RELATIVE_DIR
-} from '../../../../../shared/file-import/drop-staging-ignore'
+} from '#shared/file-import/drop-staging-ignore'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
 import {
@@ -23,14 +23,14 @@ import { runtimePathExists } from '../metadata/runtime-file-metadata-client'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 /** Locates a staged file on the client so main can stream it without the renderer reading it. */
-export type RuntimeUploadSource = {
+type RuntimeUploadSource = {
   sourceRootPath: string
   entryRelativePath: string
   /** What staging observed; main refuses the upload if the source no longer matches. */
   expected: StagedRuntimeUploadFileIdentity
 }
 
-/** Stream one staged file to a temp path, then commit it; the temp path is always cleaned up. */
+/** Stream one staged file to a temp path, then commit it; the temp path never outlives the call. */
 export async function uploadRuntimeFileWithoutClobber(
   session: RuntimeFileImportSession,
   worktreeId: string,
@@ -42,6 +42,7 @@ export async function uploadRuntimeFileWithoutClobber(
 ): Promise<void> {
   const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
   const contactAtStart = readRuntimeHostContact(session.target.environmentId)
+  let hostRemovedTemp = false
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -76,6 +77,8 @@ export async function uploadRuntimeFileWithoutClobber(
       },
       30_000
     )
+    // The commit removes the temp file; older servers could fail to over SSH without saying so.
+    hostRemovedTemp = !expectedSshTargetId
   } finally {
     const temp = {
       worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -85,9 +88,11 @@ export async function uploadRuntimeFileWithoutClobber(
       expectedSshConnectionGeneration,
       expectedExecutionHostId
     }
-    await removeRuntimeTempFile(session, temp, contactAtStart, () =>
-      callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
-    )
+    if (!hostRemovedTemp) {
+      await removeRuntimeTempFile(session, temp, contactAtStart, () =>
+        callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
+      )
+    }
   }
 }
 

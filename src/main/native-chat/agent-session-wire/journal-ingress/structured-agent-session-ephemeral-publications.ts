@@ -1,8 +1,8 @@
 import type {
   AgentSessionPromptSuggestion,
   AgentSessionTurnActivity
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import type { StructuredAgentSessionSinkQueue } from './structured-agent-session-event-sink-queue'
 
 /** State readers see but the journal never keeps; a newer value replaces one still buffered. */

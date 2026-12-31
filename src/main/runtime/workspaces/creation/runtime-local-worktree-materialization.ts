@@ -1,9 +1,10 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo, GitPushTarget, Worktree } from '../../../../shared/worktree/types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo, GitPushTarget, Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { getWorktreeCreationLayout } from '../../../workspaces/paths/worktree-logic'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
@@ -71,7 +72,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     localWorktreeGitOptions,
     timing
   } = args
-  const worktreeId = `${repo.id}::${created.path}`
+  const worktreeId = composeWorktreeId(repo.id, created.path)
   const anchorCheckout = {
     repoPath: repo.path,
     checkoutPath: created.path,

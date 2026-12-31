@@ -1,7 +1,7 @@
 /** What a move carries, counted from its own export, so the preview's summary cannot drift from it. */
-import type { WslMoveScopeCounts } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WslMoveScopeCounts } from '#shared/wsl-move/wsl-move-driver-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WslMoveManifestExport } from './wsl-move-manifest-export'
 
 export function wslMoveScopeCounts(

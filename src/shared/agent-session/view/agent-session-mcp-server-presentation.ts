@@ -4,7 +4,7 @@ import type {
 } from '../options/protocol/agent-session-mcp'
 import type { AgentSessionMcpFailure } from './use-agent-session-mcp-panel'
 
-export type AgentSessionMcpServerGroup = {
+type AgentSessionMcpServerGroup = {
   /** null for an agent that reports no source; its servers show without a heading. */
   source: string | null
   servers: AgentSessionMcpServer[]
@@ -51,7 +51,7 @@ export function agentSessionMcpServerDisplayName(server: AgentSessionMcpServer):
     : server.name
 }
 
-export type AgentSessionMcpRowFailure =
+type AgentSessionMcpRowFailure =
   | { kind: 'signInUnfinished' }
   /** A reconnect left it failing for the reason its status line already gives. */
   | { kind: 'stillFailing' }

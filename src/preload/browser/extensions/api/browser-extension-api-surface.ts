@@ -11,7 +11,7 @@ import type {
   BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
   BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
   BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
-} from '../../../../shared/browser/extensions/browser-extension-channels'
+} from '#shared/browser/extensions/browser-extension-channels'
 
 export const PRELOAD_BROWSER_EXTENSION_INVOKE_CHANNEL = 'browserExtension:invoke'
 export const PRELOAD_BROWSER_EXTENSION_EVENT_CHANNEL = 'browserExtension:event'
@@ -114,10 +114,13 @@ export const BROWSER_EXTENSION_API_SURFACE: BrowserExtensionSurface = {
   },
   tabs: {
     methods: {
-      // Electron answers url/title (with its permission checks); Orca adds window and activation.
+      // Electron provides native metadata and audio/mute/autoDiscardable filters; Orca handles
+      // url/title (covering optional grants, activeTab and redaction), window and activation.
       query: {
         native: {
           omitKeys: [
+            'url',
+            'title',
             'active',
             'highlighted',
             'currentWindow',

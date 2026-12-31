@@ -1,6 +1,6 @@
 // Hands the unsaved texts of moved projects to the windows of a paired server, and follows which windows read them.
 
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PerServerJsonFile } from './per-server-json-file'
 import {
   isOverlayEntryEmpty,

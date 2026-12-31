@@ -1,3 +1,4 @@
+import type { ProjectRemovalCaller } from '../../persistence/tracking-repos/project-removal-caller'
 import type {
   Project,
   ProjectHostSetup,
@@ -11,15 +12,15 @@ import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult,
   ProjectUpdateArgs
-} from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   getSshTargetIdForExecutionHost,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { getProjectHostSetupForRepo } from '../../../shared/project/host-setup/project-host-setup-lookup'
+} from '#shared/execution-host/execution-host'
+import { getProjectHostSetupForRepo } from '#shared/project/host-setup/project-host-setup-lookup'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
@@ -42,7 +43,8 @@ import {
   findProjectHostSetup,
   SERVER_SSH_PROJECT_ADD_UNAVAILABLE_MESSAGE,
   type ProjectHostSetupTarget
-} from '../../../shared/project/host-setup/project-host-setup-target'
+} from '#shared/project/host-setup/project-host-setup-target'
+import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
@@ -56,6 +58,7 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
+  notifyWorktreesChanged: (repoId: string) => void
   countLiveTerminalsForRepo: (repo: Repo) => number
 }
 
@@ -88,6 +91,7 @@ export class RuntimeProjectHostSetupController {
     const existing = store.getProjects().find((entry) => entry.id === projectId)
     assertWslMoveReposWritable(store, existing?.sourceRepoIds ?? [])
     const finishMembersTelemetry = trackProjectMembersUpdate(existing)
+    const runtimeBefore = existing?.localWindowsRuntimePreference
     const project = store.updateProject(projectId, updates)
     if (!project) {
       throw new Error(`Project not found: ${projectId}`)
@@ -95,6 +99,9 @@ export class RuntimeProjectHostSetupController {
     finishMembersTelemetry(project)
     this.deps.invalidateResolvedWorktrees()
     this.deps.notifyReposChanged()
+    for (const repoId of reposReadByOtherGit(runtimeBefore, project)) {
+      this.deps.notifyWorktreesChanged(repoId)
+    }
     return project
   }
 
@@ -224,7 +231,10 @@ export class RuntimeProjectHostSetupController {
     return result
   }
 
-  deleteSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult {
+  deleteSetup(
+    args: ProjectHostSetupDeleteArgs,
+    caller?: ProjectRemovalCaller
+  ): ProjectHostSetupDeleteResult {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -238,7 +248,7 @@ export class RuntimeProjectHostSetupController {
       }
       releaseWorktreeCreatePreparationsForRepo(store, repo)
     }
-    const result = store.deleteProjectHostSetup(args)
+    const result = store.deleteProjectHostSetup(args, caller)
     if (!result) {
       throw new Error(`Project host setup not found: ${args.setupId}`)
     }

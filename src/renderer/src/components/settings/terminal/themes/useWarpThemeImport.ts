@@ -1,19 +1,19 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   MAX_TERMINAL_CUSTOM_THEMES,
   normalizeTerminalCustomThemes,
   type TerminalCustomTheme,
   type WarpThemeImportPreview,
   type WarpThemeImportSource
-} from '../../../../../../shared/terminal-themes/terminal-custom-themes'
+} from '#shared/terminal-themes/terminal-custom-themes'
 import { useMountedRef } from '../../../../hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'
 
-export type ThemeImportMode = 'warp' | 'yaml'
+type ThemeImportMode = 'warp' | 'yaml'
 
 export type UseWarpThemeImportReturn = {
   open: boolean

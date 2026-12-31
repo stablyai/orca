@@ -1,8 +1,8 @@
 // COMPAT(win-onehop-bridge): remove once SignPath->Azure switch completes and bridge release B is retired.
 import { app } from 'electron'
-import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
-import { isReleaseChannel } from '../../../shared/updater/release-channel'
-import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import { isReleaseChannel } from '#shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
 import { awaitProxySessionApplication } from '../../network/proxy-settings'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'

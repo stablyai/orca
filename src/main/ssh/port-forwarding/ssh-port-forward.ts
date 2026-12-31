@@ -1,5 +1,5 @@
 import type { SshConnection } from '../connection/ssh-connection'
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type {
   PortForwardCloseReason,
   PortForwardConnection,
@@ -150,10 +150,29 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       entry.localPort === localPort &&
       entry.remoteHost === remoteHost &&
       entry.remotePort === remotePort
-    // Rebinding would drop active client sockets; mutate in place so provider close callbacks see the new label.
-    if (sameMapping && !conn.isDisposed() && this.isForwardServing(id, conn)) {
-      entry.label = label
-      return entry
+    if (!conn.isDisposed() && this.isForwardServing(id, conn)) {
+      // Mutate in place so provider close callbacks see the new label.
+      if (sameMapping) {
+        entry.label = label
+        return entry
+      }
+      if (entry.localPort !== localPort) {
+        const replacement = await this.addForwardWithId(
+          id,
+          entry.connectionId,
+          conn,
+          localPort,
+          remoteHost,
+          remotePort,
+          label
+        )
+        await this.closeForward(existing)
+        // A disconnect during that wait removes the replacement too.
+        if (conn.isDisposed() || this.forwards.get(id)?.entry !== replacement) {
+          throw new PortForwardTornDownError()
+        }
+        return replacement
+      }
     }
     const oldEntry = { ...entry }
 
@@ -211,6 +230,10 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       return Promise.resolve(null)
     }
     this.forwards.delete(id)
+    return this.closeForward(forward)
+  }
+
+  private closeForward(forward: StartedPortForward<TConnection>): Promise<PortForwardEntry> {
     const closing: ForwardInTransit = {
       kind: 'closing',
       connectionId: forward.entry.connectionId,
@@ -238,6 +261,17 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
     return forward !== undefined && forward.isLive?.(conn) !== false
   }
 
+  /** Whether the provider that started this forward was already listening when start resolved. */
+  forwardListensOnStart(id: string): boolean {
+    return this.forwards.get(id)?.listeningOnStart === true
+  }
+
+  /** As `isForwardServing`, but waits for a move to another login. */
+  async isForwardOpen(id: string, conn: TConnection): Promise<boolean> {
+    await this.forwards.get(id)?.replacing?.()
+    return this.isForwardServing(id, conn)
+  }
+
   /** Local ports held by forwards, including ones still starting or closing. */
   heldLocalPorts(): number[] {
     return [
@@ -251,8 +285,14 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
   }
 
   async closeStaleForwards(connectionId: string, conn: TConnection): Promise<PortForwardEntry[]> {
-    const stale = [...this.forwards.entries()]
-      .filter(([, forward]) => forward.entry.connectionId === connectionId)
+    const owned = () =>
+      [...this.forwards].filter(([, { entry }]) => entry.connectionId === connectionId)
+    const moves = () => owned().flatMap(([, forward]) => forward.replacing?.() ?? [])
+    // A forward moving to another login is not stale. Each moves once, but another can start meanwhile.
+    while (moves().length > 0) {
+      await Promise.all(moves())
+    }
+    const stale = owned()
       .filter(([, forward]) => forward.isLive?.(conn) === false)
       .map(([id]) => id)
     const removed = await Promise.all(stale.map((id) => this.removeForwardAsync(id)))

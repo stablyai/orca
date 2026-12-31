@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import {
   BROWSER_EXTENSION_CONTENT_SCRIPT_FILE,
   BROWSER_EXTENSION_LEGACY_WORKER_WRAPPER_FILE,
@@ -12,7 +12,7 @@ import {
   BROWSER_EXTENSION_ORIGINAL_WORKER_FILE,
   BROWSER_EXTENSION_WORKER_SHIM_FILE,
   BROWSER_EXTENSION_WORKER_TOKEN_FILE
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 import {
   buildBrowserExtensionWorkerShimInjection,
   isBrowserExtensionWorkerWrapper,
@@ -32,7 +32,7 @@ import {
   readBrowserExtensionContentScript,
   readBrowserExtensionWorkerShim
 } from '../api-runtime/browser-extension-worker-shim-source'
-import { copyPath } from '../../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 
 /**
  * Orca loads every extension from a folder it owns, so it can add its worker's shim loading, API shim
@@ -50,7 +50,7 @@ export type PreparedBrowserExtensionDirectory = {
 }
 
 /** Chromium's id for a manifest key: the first 128 bits of SHA-256 over the key, as a–p. */
-export function chromeExtensionIdFromKey(base64Key: string): string {
+function chromeExtensionIdFromKey(base64Key: string): string {
   const digest = createHash('sha256')
     .update(Buffer.from(base64Key.replace(/-----[^-]+-----|\s/g, ''), 'base64'))
     .digest('hex')

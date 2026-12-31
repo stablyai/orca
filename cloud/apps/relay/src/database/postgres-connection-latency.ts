@@ -1,31 +1,31 @@
 import type pg from 'pg'
 
 // A floor above healthy US round trips (1.7-4.5 ms medians); the 10-26 director stalls held one connection at 52-59 ms.
-export const SLOW_CONNECTION_MEDIAN_MS = 25
+const SLOW_CONNECTION_MEDIAN_MS = 25
 // Relative to the pool's other connections, so a far region's round trip, a slow database, event-loop
 // lag or a lock convoy (which slow every connection alike) never retire anything.
-export const SLOW_CONNECTION_PEER_RATIO = 3
+const SLOW_CONNECTION_PEER_RATIO = 3
 // Enough statements that one lock wait or slow plan cannot retire a healthy connection.
-export const SLOW_CONNECTION_WINDOW = 16
+const SLOW_CONNECTION_WINDOW = 16
 // A peer is judged on its latest samples this many; fewer make its median noise.
-export const SLOW_CONNECTION_PEER_MIN_SAMPLES = 8
+const SLOW_CONNECTION_PEER_MIN_SAMPLES = 8
 // pg-pool reuses the last-released client, so peers often sit idle through a stall: their latest
 // samples may predate the slow window by seconds (10-26 replay: up to ~30 s).
 // Trade-off: at a database-wide slowdown onset with idle peers, up to 3 retirements per pool (one per
 // 10 s while the idle peers' fast samples stay inside this slack), then none.
-export const SLOW_CONNECTION_PEER_SLACK_MS = 30_000
+const SLOW_CONNECTION_PEER_SLACK_MS = 30_000
 // Older samples describe a connection that may have recovered since.
-export const SLOW_CONNECTION_SAMPLE_MAX_AGE_MS = 60_000
+const SLOW_CONNECTION_SAMPLE_MAX_AGE_MS = 60_000
 // Per pool: bounds reconnects if the rule ever misfires.
-export const SLOW_CONNECTION_RETIRE_INTERVAL_MS = 10_000
+const SLOW_CONNECTION_RETIRE_INTERVAL_MS = 10_000
 // The tail shape (10-26 14:58 and 15:24): a normal median but statements of ~200/400/800 ms, the
 // doubling of TCP retransmit backoff on one connection's path. Judged on the Nth-slowest statement
 // of the last minute (about p99 at director rates); a 16-statement p99 would be its single maximum.
-export const SLOW_CONNECTION_TAIL_RANK = 3
-export const SLOW_CONNECTION_TAIL_MS = 200
-export const SLOW_CONNECTION_TAIL_PEER_RATIO = 5
+const SLOW_CONNECTION_TAIL_RANK = 3
+const SLOW_CONNECTION_TAIL_MS = 200
+const SLOW_CONNECTION_TAIL_PEER_RATIO = 5
 // Fewer statements than this leave a peer's tail unmeasured.
-export const SLOW_CONNECTION_TAIL_PEER_MIN_SAMPLES = 32
+const SLOW_CONNECTION_TAIL_PEER_MIN_SAMPLES = 32
 // Bounds memory at director rates (~20 statements/s) over the 60 s window.
 const MAX_SAMPLES_PER_CONNECTION = 4_096
 

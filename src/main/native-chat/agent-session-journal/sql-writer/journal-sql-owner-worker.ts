@@ -217,6 +217,25 @@ export function extractMaintenanceResponse(response: JournalSqlResponse) {
   return response.result
 }
 
+/** The chat handles whose saved position is now unknown, or null when shared records may be. */
+export function journalHandlesLeftUnanswered(
+  commands: readonly JournalSqlRequest['command'][]
+): string[] | null {
+  const handles: string[] = []
+  for (const command of commands) {
+    if (command.type === 'effects') {
+      return null
+    }
+    if (command.type === 'write') {
+      if (command.command.effects?.length || command.command.forkInstall) {
+        return null
+      }
+      handles.push(command.command.target.ownerToken)
+    }
+  }
+  return handles
+}
+
 export function rejectPendingJournalSqlRequests(
   pending: Map<number, PendingJournalSqlRequest>,
   error: Error
@@ -251,7 +270,7 @@ export function settleJournalSqlResponse(
     writeVolume: JournalSqlWriteVolumeReport | undefined
     onTiming: ((roundTripMs: number, timing: JournalSqlTiming | undefined) => void) | undefined
     onComplete: (command: JournalSqlRequest['command'], response: JournalSqlResponse) => void
-    onFail: (error: Error) => void
+    onFail: (error: Error, unanswered?: JournalSqlRequest['command']) => void
     onIdle: () => void
   }
 ): void {
@@ -273,7 +292,7 @@ export function settleJournalSqlResponse(
         : cause
     )
     if (response.fatal || response.id === undefined) {
-      deps.onFail(cause)
+      deps.onFail(cause, response.outcome === 'indeterminate' ? pending?.command : undefined)
     } else {
       deps.onIdle()
     }

@@ -5,7 +5,7 @@
 
 import type { IEvent } from '../Event';
 import type { ICircularList } from '../CircularList';
-import type { ICharset } from '../Types';
+import type { ICharset, IOscLinkData } from '../Types';
 import type { IDisposable } from '../Lifecycle';
 import type { UnderlineStyle } from './Constants';
 
@@ -20,6 +20,7 @@ export interface IExtendedAttrs {
   underlineColor: number;
   underlineVariantOffset: number;
   urlId: number;
+  urlData?: IOscLinkData;
   payload: Object | undefined;
   clone(): IExtendedAttrs;
   isEmpty(): boolean;
@@ -148,6 +149,7 @@ export interface IBufferLine {
   isCombined(index: number): number;
   getString(index: number): string;
   getExtended(index: number): IExtendedAttrs;
+  mayHaveExtendedAttrs?(): boolean;
 }
 
 export interface IMarker extends IDisposable {

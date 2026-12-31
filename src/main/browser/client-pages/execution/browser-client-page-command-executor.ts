@@ -11,9 +11,9 @@ import {
   BROWSER_CLIENT_HOST_PAGE_INVENTORY_MAX_PAGES,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { browserClientPageCommandFailure } from './browser-client-page-command-failure'
 import { BrowserClientPageNavigationFence } from '../lifecycle/browser-client-page-navigation-fence'
 import { BrowserClientPageMemorySaver } from '../lifecycle/browser-client-page-memory-saver'
@@ -267,19 +267,19 @@ export class BrowserClientPageCommandExecutor {
   }
 
   private createPage(event: BrowserClientHostCommandEvent, signal: AbortSignal): Promise<void> {
-    return new BrowserClientExecutorPageCreation(
-      this.dependencies,
-      this.authority,
-      this.pages,
-      this.creatingPages,
-      this.failedPages,
-      this.memorySaver.freed,
-      this.memorySaver.dropping,
-      this.initializers,
-      this.maxPages,
-      this.assertAvailable,
-      (id, generation) => this.retirePage(id, generation)
-    ).createPage(event, signal)
+    return new BrowserClientExecutorPageCreation({
+      dependencies: this.dependencies,
+      authority: this.authority,
+      pages: this.pages,
+      creatingPages: this.creatingPages,
+      failedPages: this.failedPages,
+      freedPages: this.memorySaver.freed,
+      droppingPages: this.memorySaver.dropping,
+      initializers: this.initializers,
+      maxPages: this.maxPages,
+      assertAvailable: this.assertAvailable,
+      retirePage: (id, generation) => this.retirePage(id, generation)
+    }).createPage(event, signal)
   }
 
   acquireInitialization(event: BrowserClientHostCommandEvent) {

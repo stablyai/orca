@@ -219,7 +219,7 @@ export type HostedReviewCreationBlockedReason =
   | 'base_not_on_remote'
   | null
 
-export type HostedReviewCreationNextAction =
+type HostedReviewCreationNextAction =
   | 'commit'
   | 'publish'
   | 'push'
@@ -237,11 +237,14 @@ export type HostedReviewCreationEligibility = {
   canCreate: boolean
   blockedReason: HostedReviewCreationBlockedReason
   nextAction: HostedReviewCreationNextAction
-  reviewLookupOutcome: HostedReviewLookupOutcome
+  /** Hosts before v1.4.147 omit it. */
+  reviewLookupOutcome?: HostedReviewLookupOutcome
   defaultBaseRef?: string | null
   head?: string | null
   title?: string | null
   body?: string | null
+  /** The project's choices on the execution host. Null inherits the paired desktop's setting. */
+  projectDefaults?: { draft: boolean | null; useTemplate: boolean | null }
   /** Present only when the executing host supports GitHub stack creation. */
   stackedCreationSupported?: boolean
 }
@@ -268,6 +271,8 @@ export type HostedReviewCreationEligibilityArgs = {
   currentHeadOid?: string | null
   /** The user's Create PR: it may start the repo's stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Paired clients can request project defaults and the review template together. */
+  includeTemplate?: boolean
 }
 
 export type HostedReviewDecision = 'approved' | 'changes_requested' | 'review_required' | null

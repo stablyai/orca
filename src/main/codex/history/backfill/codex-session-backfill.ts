@@ -26,8 +26,8 @@ import {
   type CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 let backgroundBackfillTask: Promise<CodexSessionBackfillSummary | null> | null = null
 

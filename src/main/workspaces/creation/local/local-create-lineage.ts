@@ -188,5 +188,5 @@ export async function assertCreatableCrossStoreParent(
   if (!CrossStoreParentRefSchema.safeParse(parent).success) {
     throw new Error('The parent on another machine is malformed.')
   }
-  await assertParentInAnotherStore(parent, () => runtime.readStoreInstallationId())
+  await assertParentInAnotherStore(parent, () => runtime.parts.host.readStoreInstallationId())
 }

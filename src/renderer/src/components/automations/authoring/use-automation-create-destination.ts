@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   AutomationHostCatalog,
   AutomationHostCatalogEntry
@@ -32,11 +32,11 @@ export type AutomationCreateDestinationControl = {
   recordedProject?: { id: string; label: string }
 }
 
-export type AutomationCreateDestinationCheck =
+type AutomationCreateDestinationCheck =
   | { ok: true; destination: AutomationCreateDestination }
   | { ok: false; notice: AutomationActionNotice }
 
-export type AutomationCreateDestinationInput = {
+type AutomationCreateDestinationInput = {
   /** False whenever the dialog is closed or is not creating an Orca automation. */
   open: boolean
   catalog: AutomationHostCatalog
@@ -48,7 +48,7 @@ export type AutomationCreateDestinationInput = {
   projects: readonly Repo[]
 }
 
-export type AutomationCreateDestinationState = {
+type AutomationCreateDestinationState = {
   control: AutomationCreateDestinationControl
   check: (projectId: string) => AutomationCreateDestinationCheck
 }
@@ -165,7 +165,7 @@ export function useAutomationCreateDestination(
             translate(
               'auto.components.automations.createDestination.projectMismatch',
               'That project is not on {host}. Choose a project on that host, or another host.'
-            ).replace('{host}', revalidated.entry.label)
+            ).replace('{host}', () => revalidated.entry.label)
           )
         }
       }

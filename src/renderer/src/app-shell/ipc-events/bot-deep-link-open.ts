@@ -6,7 +6,7 @@ import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activ
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
-import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import {
   openAccessRequestLink,
   openBotLinkHome,
@@ -19,10 +19,12 @@ import {
   connectorConnectedMessage,
   connectorTripErrorMessage
 } from '@/components/bots/connectors/connector-trip-copy'
-import { redeemConnectorLink } from '@/lib/connector-connect-state'
+import { isAccountLinkOpen, openAccountLink } from '@/components/bots/connectors/account-link-open'
+import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
+import { redeemConnectorLink, redeemTeamsLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export function openBotLink(outcome: BotDeepLinkOutcome): void {
@@ -66,14 +68,31 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
     openBotShareLink(outcome.shareId)
   } else if (outcome.kind === 'access-request') {
     void openAccessRequestLink(outcome.token)
+  } else if (outcome.kind === 'account-link') {
+    void openAccountLink(outcome.source, outcome.pressed)
   } else if (outcome.kind === 'connector-link') {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome
     if (source === 'slack' && !readTeamSharingOffered()) {
       return
     }
+    if (source === 'teams') {
+      // An open setup carries on by itself.
+      const wasOpen = isConnectorSetupOpen()
+      void redeemTeamsLink(token).then((ended) => {
+        const setup = ended?.link.teamsSetup
+        const bot =
+          setup &&
+          readBots().find((entry) => entry.id === setup.botId && entry.hostId === ended.hostId)
+        // Open before means closed meanwhile, and it stays closed.
+        if (bot && !wasOpen && !isConnectorSetupOpen()) {
+          openTeamsSetup(bot, setup.company.companyId)
+        }
+      })
+      return
+    }
     void redeemConnectorLink(source, token).then((result) => {
-      if (isConnectorSetupOpen()) {
+      if (isConnectorSetupOpen() || isAccountLinkOpen()) {
         return
       }
       if (!result.ok) {
