@@ -206,6 +206,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.
 export const PLUGIN_STARTUP_ROOT_SUFFIXES = [
+  '/src/main/startup/plugin-startup/desktop-plugin-startup.ts',
   '/src/main/startup/plugin-startup/main-process-plugins.ts',
   '/src/main/ipc/plugins/plugins.ts'
 ] as const
@@ -241,6 +242,8 @@ export const FORBIDDEN_DEFERRED_PLUGIN_MODULE_SUFFIXES = [
   '/src/main/plugins/catalog/plugin-install-stats-service.ts',
   '/src/main/startup/plugin-startup/main-process-plugin-rpc.ts',
   '/src/main/startup/plugin-startup/register-plugin-image-protocol.ts',
+  '/src/main/startup/plugin-startup/lazy-plugin-image-handler.ts',
+  '/src/main/startup/plugin-startup/bind-plugin-runtime-events.ts',
   '/src/main/startup/plugin-startup/team-plugin-policy-reconciliation.ts',
   '/src/main/runtime/rpc/methods/plugins/plugins.ts',
   '/src/main/runtime/rpc/methods/plugins/plugin-install-methods.ts',

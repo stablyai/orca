@@ -10,8 +10,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { POLL_OPTIONS } from './automation-read-tap'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
-/** Names the paused bot stopping each automation, by what this connection's host answered. */
-export function useRowsWithPausedBots(
+/** Names each automation's bot, and says when that bot is paused, by what this connection's host answered. */
+export function useRowsWithBots(
   hostId: string,
   client: RpcClient | null,
   rows: MobileAutomationRow[],
@@ -48,15 +48,20 @@ export function useRowsWithPausedBots(
     }
   }, [client, key, anyBot, executionHost])
   // By value: every bot read makes a new list, and new rows would re-read an open automation's runs.
-  const paused = JSON.stringify(
-    listed?.flatMap(({ id, name, paused }) => (paused ? [{ id, name, paused }] : [])) ?? []
+  const known = JSON.stringify(
+    listed?.map(({ id, name, paused }) => ({ id, name, paused })) ?? null
   )
   return useMemo(() => {
-    const bots: Pick<PhoneBot, 'id' | 'name' | 'paused'>[] = JSON.parse(paused)
-    return rows.map((row) =>
-      row.automation.bot
-        ? { ...row, pausedBot: automationPausedBot(row.automation, bots)?.name }
+    const bots: Pick<PhoneBot, 'id' | 'name' | 'paused'>[] | null = JSON.parse(known)
+    return rows.map((row) => {
+      const { bot } = row.automation
+      return bot && bots
+        ? {
+            ...row,
+            botName: bots.find(({ id }) => id === bot.botId)?.name ?? null,
+            pausedBot: automationPausedBot(row.automation, bots)?.name
+          }
         : row
-    )
-  }, [rows, paused])
+    })
+  }, [rows, known])
 }
