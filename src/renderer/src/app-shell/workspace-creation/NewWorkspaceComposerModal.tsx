@@ -3,6 +3,7 @@ import React, { Suspense, useCallback, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DirectWorkItemSetupDialog } from '@/components/new-workspace/composer/composer-lazy-dialogs'
 import { NewWorkspaceComposerDialog } from '@/components/new-workspace/composer/NewWorkspaceComposerDialog'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { appStoreActions } from '@/store/actions'
 import { NewWorkspaceComposerBody } from '@/components/start-page/NewWorkspaceComposerBody'
 
@@ -50,6 +51,13 @@ function ComposerModalBody({
     onClose()
   }, [onClose])
   const isSubmissionCancelled = useCallback(() => submitCancelledRef.current, [])
+  const mountedRef = useMountedRef()
+  // A create can answer after this dialog is gone, when another one may be open.
+  const handleSubmitted = useCallback(() => {
+    if (mountedRef.current) {
+      onClose()
+    }
+  }, [mountedRef, onClose])
 
   return (
     <NewWorkspaceComposerDialog
@@ -60,7 +68,7 @@ function ComposerModalBody({
     >
       <NewWorkspaceComposerBody
         modalData={modalData}
-        onClose={onClose}
+        onClose={handleSubmitted}
         isSubmissionCancelled={isSubmissionCancelled}
         onUnsavedDraftChange={setHasUnsavedDraft}
       />
