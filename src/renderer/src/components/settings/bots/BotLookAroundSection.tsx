@@ -148,7 +148,8 @@ export function BotLookAroundSection({
               >
                 <SelectTrigger
                   size="sm"
-                  className="w-72 max-w-full"
+                  wrap
+                  className="min-h-8 w-72 max-w-full"
                   aria-label={t('settings.bots.lookAround.every', 'How often')}
                 >
                   <SelectValue />
