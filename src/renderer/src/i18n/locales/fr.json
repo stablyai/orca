@@ -1403,7 +1403,7 @@
         "optionShared": "Partagé",
         "keywordRepo": "dépôt",
         "keywordIsolate": "isoler",
-        "optionSharedTooltip": "Les nouveaux onglets utilisent le profil par défaut (ou celui choisi sous Session & Cookies).",
+        "optionSharedTooltip": "Les nouveaux onglets utilisent le profil par défaut (ou celui choisi sous « Session et cookies »).",
         "optionRepo": "Par dépôt",
         "repoProfileLabel": "Dépôt : {{name}}",
         "optionWorktree": "Par espace de travail",
@@ -10984,11 +10984,11 @@
           "64898ecdab": "Créer",
           "7b649a578a": "Création…",
           "4399c77caa": "Par défaut",
-          "bc44903d30": "Session & cookies",
+          "bc44903d30": "Session et cookies",
           "7a366a05e1": "Routage des liens",
           "549f28cf10": "Ajouter un profil",
           "e25fd16b91": "Moteur de recherche par défaut",
-          "ddd634b250": "Session & cookies",
+          "ddd634b250": "Session et cookies",
           "f36182ff2f": "Nouveau profil de navigateur"
         },
         "BrowserProfileRow": {
