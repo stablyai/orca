@@ -72,6 +72,10 @@ export const runsOrcaOrchestrationWait = (command: unknown): boolean =>
 export const runsOrcaOrchestrationWorkerStart = (command: unknown): boolean =>
   orchestrationInvocations(command, 'worker-start').length > 0
 
+/** Orchestration commands that stay plain tool calls instead of background-task cards. */
+export const runsOrcaOrchestrationWorkerCommand = (command: unknown): boolean =>
+  runsOrcaOrchestrationWorkerStart(command) || runsOrcaOrchestrationWait(command)
+
 export const isOrcaWorkerStartTool = (name: unknown, input: unknown): boolean =>
   typeof name === 'string' &&
   name.toLowerCase() === 'bash' &&

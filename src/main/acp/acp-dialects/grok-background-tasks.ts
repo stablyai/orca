@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { runsOrcaOrchestrationWorkerCommand } from '#shared/cli/orca-cli-invocations'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -62,6 +63,13 @@ const SUBAGENT_COMMAND = /^\[subagent[:\]]/
 
 export function isGrokSubagentTask(task: Pick<GrokTask, 'command'>): boolean {
   return SUBAGENT_COMMAND.test(task.command ?? '')
+}
+
+function isGrokOrchestrationTask(task: Pick<GrokTask, 'command' | 'display_command'>): boolean {
+  return (
+    runsOrcaOrchestrationWorkerCommand(task.command) ||
+    runsOrcaOrchestrationWorkerCommand(task.display_command)
+  )
 }
 
 export function grokTaskResults(
@@ -154,7 +162,7 @@ export function grokToolBackgroundTasks(
   const result = grokTaskResults(update.rawOutput)
   if (result) {
     return result.tasks.flatMap((task) => {
-      if (isGrokSubagentTask(task)) {
+      if (isGrokSubagentTask(task) || isGrokOrchestrationTask(task)) {
         return []
       }
       if (result.type === 'KillTask') {
@@ -177,10 +185,11 @@ export function grokToolBackgroundTasks(
     ].map((taskId) => ({ taskId, state: 'idle', summary: '', error: '' }))
   }
   const parsed = startedOutputSchema.safeParse(update.rawOutput)
-  return parsed.success
+  const started = parsed.success ? { ...(input.success ? input.data : {}), ...parsed.data } : null
+  return started && !isGrokOrchestrationTask(started)
     ? [
         {
-          ...snapshot({ ...(input.success ? input.data : {}), ...parsed.data }, 'working'),
+          ...snapshot(started, 'working'),
           parentToolUseId: update.toolCallId
         }
       ]
@@ -202,6 +211,9 @@ export function grokBackgroundTaskNotification(
   }
   const update = parsed.data.update
   if (update.sessionUpdate === 'task_backgrounded') {
+    if (isGrokOrchestrationTask(update)) {
+      return { disposition: 'ignore' }
+    }
     return {
       disposition: 'map',
       backgroundTasks: [
@@ -213,5 +225,8 @@ export function grokBackgroundTaskNotification(
     }
   }
   const task = update.task_snapshot
+  if (isGrokOrchestrationTask(task)) {
+    return { disposition: 'ignore' }
+  }
   return { disposition: 'map', backgroundTasks: [snapshot(task, completedState(task))] }
 }

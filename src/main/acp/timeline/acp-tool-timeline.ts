@@ -6,6 +6,7 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { BoundedMap } from '#shared/collections/bounded-map'
+import { runsOrcaOrchestrationWorkerCommand } from '#shared/cli/orca-cli-invocations'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { nativeChatToolSavedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
@@ -13,6 +14,7 @@ import {
   AcpToolBackgroundHandoff,
   type AcpToolBackgroundOptions
 } from './acp-tool-background-handoff'
+import { parseBackgroundCommand } from './acp-tool-background-handoff-fields'
 import {
   toolCallExitCode,
   toolCallInput,
@@ -106,6 +108,11 @@ export class AcpToolTimeline {
         continue
       }
       const input = this.whole.get(callId)?.input ?? snapshot.body.input
+      const orchestrationCommand = runsOrcaOrchestrationWorkerCommand(parseBackgroundCommand(input))
+      // Keep slow orchestration calls open mid-turn so their real outcome closes the tool row.
+      if (orchestrationCommand && (options?.executeOnly || options?.unverifiable)) {
+        continue
+      }
       this.tools.delete(callId)
       this.whole.delete(callId)
       events.push({
@@ -114,7 +121,7 @@ export class AcpToolTimeline {
         body: { ...snapshot.body, input, state: 'completed' },
         join: { ...join, scopeItems: [`tool:${callId}`] }
       })
-      if (options?.detaches?.({ name: snapshot.body.name }) === false) {
+      if (orchestrationCommand || options?.detaches?.({ name: snapshot.body.name }) === false) {
         continue
       }
       const liveInTurn =

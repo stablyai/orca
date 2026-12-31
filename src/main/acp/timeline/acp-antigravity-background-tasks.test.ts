@@ -342,6 +342,250 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
     expect(daemon.childWork.restated(30_200)).toEqual([])
   })
+
+  it('keeps slow worker-start and check --wait calls as plain tool calls while handing off ordinary slow commands', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    const usage = { sessionUpdate: 'usage_update', used: 12_000, size: 1_048_576 }
+    const startExec = (toolCallId: string, commandLine: string) => ({
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'in_progress',
+      title: commandLine,
+      rawInput: { CommandLine: commandLine, WaitMsBeforeAsync: 10_000 }
+    })
+    const finishExec = (toolCallId: string, output: string) => ({
+      sessionUpdate: 'tool_call_update',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'completed',
+      rawOutput: { output, exit_code: 0 },
+      content: [{ type: 'content', content: { type: 'text', text: output } }]
+    })
+
+    h.update(usage, 100)
+    h.update(
+      startExec(
+        'call_ws_1',
+        'orca orchestration worker-start --worktree new-child --repo orca --spec "fix one"'
+      ),
+      101
+    )
+    h.update(
+      startExec(
+        'call_ws_2',
+        'cd /repo && "${ORCA_CLI_COMMAND:-orca}" orchestration worker-start --worktree new-child --spec "fix two" && echo started'
+      ),
+      102
+    )
+    h.update(
+      startExec('call_wait', 'orca orchestration check --wait --timeout-ms 60000 --json'),
+      103
+    )
+    h.update(startExec('call_ordinary', 'sleep 30 && echo ORDINARY_DONE'), 104)
+
+    // Next model step arrives after WaitMsBeforeAsync while all four calls are still in progress.
+    const nextStep = [
+      ...h.update(usage, 10_100),
+      ...h.update(
+        { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Waiting.' } },
+        10_150
+      )
+    ]
+    expect(h.blocks(nextStep)).toEqual([
+      expect.objectContaining({
+        taskId: 'call_ordinary',
+        kind: 'command',
+        label: 'sleep 30 && echo ORDINARY_DONE',
+        state: 'working',
+        startedAt: 104
+      })
+    ])
+    expect(
+      nextStep.filter((event) => event.type === 'item.close').map((event) => event.item)
+    ).toEqual(['tool:call_ordinary'])
+    expect(h.evidence).toEqual([
+      expect.objectContaining({
+        type: 'live',
+        child: expect.objectContaining({
+          handle: { idKind: 'task_id', id: 'acp-task:call_ordinary' }
+        })
+      })
+    ])
+
+    const ws1Done = h.update(finishExec('call_ws_1', '{"dispatchId":"ctx_1"}'), 24_100)
+    const ws2Done = h.update(finishExec('call_ws_2', '{"dispatchId":"ctx_2"}'), 25_100)
+    const waitDone = h.update(finishExec('call_wait', '{"messages":[]}'), 28_100)
+    const ordinaryDone = h.update(finishExec('call_ordinary', 'ORDINARY_DONE'), 30_100)
+
+    expect(h.blocks([...ws1Done, ...ws2Done, ...waitDone])).toEqual([])
+    expect(ws1Done).toContainEqual(
+      expect.objectContaining({
+        type: 'item.close',
+        item: 'tool:call_ws_1',
+        body: expect.objectContaining({
+          state: 'completed',
+          exitCode: 0,
+          output: expect.objectContaining({ head: '{"dispatchId":"ctx_1"}' })
+        })
+      })
+    )
+    expect(ws2Done).toContainEqual(
+      expect.objectContaining({
+        type: 'item.close',
+        item: 'tool:call_ws_2',
+        body: expect.objectContaining({
+          state: 'completed',
+          exitCode: 0,
+          output: expect.objectContaining({ head: '{"dispatchId":"ctx_2"}' })
+        })
+      })
+    )
+    expect(waitDone).toContainEqual(
+      expect.objectContaining({
+        type: 'item.close',
+        item: 'tool:call_wait',
+        body: expect.objectContaining({
+          state: 'completed',
+          exitCode: 0,
+          output: expect.objectContaining({ head: '{"messages":[]}' })
+        })
+      })
+    )
+    expect(h.blocks(ordinaryDone)).toEqual([
+      expect.objectContaining({
+        taskId: 'call_ordinary',
+        state: 'done',
+        summary: 'ORDINARY_DONE'
+      })
+    ])
+
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 31_000), 31_000)
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+    expect(h.childWork.restated(31_100)).toEqual([])
+  })
+
+  it('preserves failed slow worker-start outcomes on their tool calls and keeps turn-end wakes working', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    const usage = { sessionUpdate: 'usage_update', used: 12_000, size: 1_048_576 }
+    const startExec = (toolCallId: string, commandLine: string) => ({
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'in_progress',
+      title: commandLine,
+      rawInput: { CommandLine: commandLine, WaitMsBeforeAsync: 10_000 }
+    })
+
+    h.update(usage, 100)
+    h.update(
+      startExec('call_fail_status', 'orca orchestration worker-start --repo missing --spec "a"'),
+      101
+    )
+    h.update(
+      startExec('call_fail_exit', 'orca orchestration worker-start --repo orca --spec "b"'),
+      102
+    )
+    h.update(
+      startExec('call_after_turn', 'orca orchestration worker-start --repo orca --spec "c"'),
+      103
+    )
+
+    const midTurn = h.update(usage, 10_100)
+    expect(h.blocks(midTurn)).toEqual([])
+    expect(midTurn.filter((event) => event.type === 'item.close')).toEqual([])
+
+    const failedStatus = h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_fail_status',
+        name: 'run_command',
+        kind: 'execute',
+        status: 'failed',
+        rawOutput: { exit_code: 1 },
+        content: [{ type: 'content', content: { type: 'text', text: 'Error: repo missing' } }]
+      },
+      15_000
+    )
+    const failedExit = h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_fail_exit',
+        name: 'run_command',
+        kind: 'execute',
+        status: 'completed',
+        rawOutput: { exit_code: 1 },
+        content: [{ type: 'content', content: { type: 'text', text: 'Error: worktree exists' } }]
+      },
+      16_000
+    )
+    expect(h.blocks([...failedStatus, ...failedExit])).toEqual([])
+    expect(failedStatus).toContainEqual(
+      expect.objectContaining({
+        type: 'item.close',
+        item: 'tool:call_fail_status',
+        body: expect.objectContaining({
+          state: 'failed',
+          exitCode: 1,
+          output: expect.objectContaining({ head: 'Error: repo missing' })
+        })
+      })
+    )
+    expect(failedExit).toContainEqual(
+      expect.objectContaining({
+        type: 'item.close',
+        item: 'tool:call_fail_exit',
+        body: expect.objectContaining({
+          state: 'completed',
+          exitCode: 1,
+          output: expect.objectContaining({ head: 'Error: worktree exists' })
+        })
+      })
+    )
+
+    // Turn ends while call_after_turn is still running: close cleanly without a background-task row.
+    const ended = h.apply(
+      h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 17_000),
+      17_000
+    )
+    expect(h.blocks(ended)).toEqual([])
+    expect(ended).toContainEqual(
+      expect.objectContaining({
+        type: 'item.close',
+        item: 'tool:call_after_turn',
+        body: expect.objectContaining({ state: 'completed' })
+      })
+    )
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+
+    // Late update does not open a spurious wake turn, while the agent's follow-up reply still wakes.
+    const lateUpdate = h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_after_turn',
+        kind: 'execute',
+        status: 'completed',
+        rawOutput: { exit_code: 0 }
+      },
+      25_000
+    )
+    expect(h.blocks(lateUpdate)).toEqual([])
+    expect(lateUpdate.some((event) => event.type === 'turn.open')).toBe(false)
+
+    const wake = h.update(
+      {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: 'Worker c started.' }
+      },
+      25_100
+    )
+    expect(wake).toContainEqual(expect.objectContaining({ type: 'turn.open' }))
+  })
 })
 
 it.each(['same', 'earlier'])(
