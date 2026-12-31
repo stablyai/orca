@@ -87,6 +87,9 @@ export function preserveLiteralMarkdownSource(
     }
   }
 
+  const numberedTasksAsText = (block: ProseMirrorNode): ProseMirrorNode =>
+    withNumberedTasksAsText(editor.schema.topNodeType.create(null, block))
+
   let literalUrls = false
   // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
   const encode: (text: string, node: JSONContent, parent?: JSONContent) => string =
@@ -188,7 +191,7 @@ export function preserveLiteralMarkdownSource(
         if (
           reopened &&
           (reopensAsShown(reopened, block) ||
-            reopensAsShown(withNumberedTasksAsText(reopened, block), block))
+            reopensAsShown(numberedTasksAsText(reopened), numberedTasksAsText(block)))
         ) {
           result = candidate
         }

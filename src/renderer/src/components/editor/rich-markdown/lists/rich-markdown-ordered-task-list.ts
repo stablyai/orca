@@ -144,42 +144,66 @@ export function orderedTaskListToken(
   }
 }
 
+function withMarkerText(text: ProseMirrorNode, checked: boolean, from = 0): ProseMirrorNode {
+  const marker = text.type.schema.text(checked ? '[x] ' : '[ ] ')
+  return text.copy(Fragment.from([marker, ...text.content.cut(from).content]))
+}
+
+/** Writes a typed marker as a saved task has it: a task keeps neither `[X]` nor extra spaces. */
+function withSavedMarker(item: ProseMirrorNode): ProseMirrorNode {
+  const text = item.firstChild
+  const typed = text?.firstChild
+  // A marker in bold or code is not a task marker.
+  if (!text || !typed?.text || typed.marks.length > 0) {
+    return item
+  }
+  const trimmed = typed.text.trimStart()
+  const marker = taskMarker.exec(trimmed)
+  if (!marker) {
+    return item
+  }
+  const end = typed.text.length - trimmed.length + marker[0].length
+  return item.copy(item.content.replaceChild(0, withMarkerText(text, marker[1] !== ' ', end)))
+}
+
 /**
- * A numbered list whose items all start with `[ ] ` as text reopens as a checklist. Read it as that
- * text again wherever `shown` still has the plain list, so both can be compared.
+ * Markdown reads a numbered checklist and the numbered list that continues it as one list, with the
+ * task markers as text. Put a tree into that form, so what is shown and what reopens can be compared.
  */
-export function withNumberedTasksAsText(
-  reopened: ProseMirrorNode,
-  shown: ProseMirrorNode
-): ProseMirrorNode {
-  if (reopened.isTextblock || reopened.childCount !== shown.childCount) {
-    return reopened
+export function withNumberedTasksAsText(node: ProseMirrorNode): ProseMirrorNode {
+  if (node.isTextblock || node.isLeaf) {
+    return node
   }
-  const children = reopened.children.map((child, index) =>
-    withNumberedTasksAsText(child, shown.child(index))
-  )
-  if (
-    shown.type.name !== 'orderedList' ||
-    !readOrderedTaskListAttrs(reopened.attrs).ordered ||
-    reopened.attrs.start !== shown.attrs.start
-  ) {
-    return reopened.copy(Fragment.from(children))
-  }
-  const items = children.map((task, index) => {
-    const item = shown.child(index)
-    const shownText = item.firstChild?.textContent ?? ''
-    const marker = taskMarker.exec(shownText.trimStart())
-    const text = task.firstChild
-    if (!marker || !text || (marker[1] !== ' ') !== task.attrs.checked) {
-      return task
+  const { orderedList, listItem } = node.type.schema.nodes
+  const children: ProseMirrorNode[] = []
+  for (const original of node.children) {
+    let child = withNumberedTasksAsText(original)
+    const { ordered, start } = readOrderedTaskListAttrs(child.attrs)
+    if (ordered) {
+      const items = child.children.map((task) =>
+        listItem.create(
+          null,
+          task.firstChild
+            ? task.content.replaceChild(0, withMarkerText(task.firstChild, task.attrs.checked))
+            : null
+        )
+      )
+      child = orderedList.create({ start }, items)
+    } else if (child.type === orderedList) {
+      child = child.copy(Fragment.from(child.children.map(withSavedMarker)))
     }
-    // As typed: a task keeps neither `[X]` nor extra spaces.
-    const typed = shownText.slice(0, shownText.indexOf('[') + marker[0].length)
-    const markerText = shown.type.schema.text(typed)
-    const paragraph = text.copy(Fragment.from([markerText, ...text.content.content]))
-    return item.type.create(item.attrs, task.content.replaceChild(0, paragraph))
-  })
-  return shown.type.create(shown.attrs, items)
+    const previous = children.at(-1)
+    if (
+      previous?.type === orderedList &&
+      child.type === orderedList &&
+      child.attrs.start === previous.attrs.start + previous.childCount
+    ) {
+      children[children.length - 1] = previous.copy(previous.content.append(child.content))
+    } else {
+      children.push(child)
+    }
+  }
+  return node.copy(Fragment.from(children))
 }
 
 /**

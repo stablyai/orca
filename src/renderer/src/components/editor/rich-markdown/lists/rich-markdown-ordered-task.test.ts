@@ -209,6 +209,13 @@ describe('numbered checklists', () => {
     expect(
       runAt('1. pp\n   1. [x] bb\n   2. [ ] cc\n2. qq\n', 'qq', indentRichMarkdownListItem)
     ).toBe('1. pp\n   1. [x] bb\n   2. [ ] cc\n   3. qq')
+    expect(
+      runAt(
+        '1. [x] a\n2. [x] build\n   1. [x] sub\n3. deploy\n4. [ ] z\n',
+        'deploy',
+        indentRichMarkdownListItem
+      )
+    ).toBe('1. [x] a\n2. [x] build\n   1. [x] sub\n   2. deploy\n3. [ ] z')
     const deleteGap = (editor: Editor): boolean => {
       editor.view.dispatch(
         editor.state.tr.delete(endOf(editor, 'gap') - 'gap'.length, endOf(editor, 'gap'))
