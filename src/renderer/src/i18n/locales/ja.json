@@ -35407,12 +35407,6 @@
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
       "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
     },
-    "lookAroundEvery": {
-      "every4h": "8:00〜20:00 の 4 時間ごと",
-      "every2h": "8:00〜20:00 の 2 時間ごと",
-      "twiceDaily": "1 日 2 回、8:00 と 13:00",
-      "mornings": "毎朝 8:00"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
       "prReviewChecklist": "PR のレビューチェックリスト",
