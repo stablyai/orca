@@ -26,7 +26,6 @@ import {
   createClaudeAutomaticTerminalAdapter,
   type AutomaticTerminalRuntime
 } from './automatic-terminal-adapters'
-import { makeManagedAccount, makePty } from './automatic-pane-move.test-fixture'
 import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 import { makeMockRuntime } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 
