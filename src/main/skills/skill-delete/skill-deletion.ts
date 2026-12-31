@@ -93,7 +93,11 @@ export async function deleteSkills(input: SkillDeleteServiceInput): Promise<Skil
         ...result,
         id,
         name,
-        removedPaths: removed ? placements.map((placement) => placement.path) : []
+        removedPaths: removed
+          ? planSkillDeleteMoves(placements, resolved.toFilesystemPath).map(
+              (move) => move.sourcePath
+            )
+          : []
       }))
     )
   }
