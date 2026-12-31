@@ -25,6 +25,7 @@ import type {
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
+import { findPhpParameter } from './php-parameter-definition'
 import { findRustLocalDeclaration } from './rust-local-definition'
 import {
   bindsPythonName,
@@ -159,6 +160,12 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
+      if (grammarId === 'php' && !moduleScopeOnly) {
+        const parameter = findPhpParameter(tree, symbolName, lineNumber, column)
+        if (parameter) {
+          return { sites: [], importStatementsText: null, localBinding: nodeToSite(parameter) }
+        }
+      }
       const rustLocal =
         grammarId === 'rust' ? findRustLocalDeclaration(tree, symbolName, lineNumber, column) : null
       if (rustLocal) {
