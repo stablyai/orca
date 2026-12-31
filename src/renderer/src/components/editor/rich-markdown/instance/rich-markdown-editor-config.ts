@@ -190,15 +190,17 @@ export function createRichMarkdownEditorConfig(
       },
       handleDOMEvents: {
         cut: handleRichMarkdownCut,
-        paste: (view, event) =>
-          handleRichMarkdownPasteAdmission({
+        paste: (view, event) => {
+          sourcePaste.startPaste()
+          return handleRichMarkdownPasteAdmission({
             editor: readParams().editorRef.current,
             event,
             filePath,
             worktreeId,
             runtimeEnvironmentId,
             view
-          }),
+          })
+        },
         ...linkDomEvents.domEvents
       },
       handlePaste: (view, event, slice) =>

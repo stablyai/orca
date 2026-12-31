@@ -52,6 +52,10 @@ function createRichMarkdownSourcePaste(codec: RichMarkdownEditorCodec) {
         return false
       }
     },
+    // A note has paste handlers ahead of this one, which can leave the last paste's mode behind.
+    startPaste: (): void => {
+      plain = false
+    },
     handlePaste: (
       editor: Editor | null,
       view: EditorView,
