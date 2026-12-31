@@ -11,15 +11,15 @@ import {
   teamsSetupStart,
   waitForConnectorTrip,
   type ConnectorTripCalls
-} from './bot-connector-host-calls'
-import { nextTeamsQuestion, noteTeamsRefusal } from './bot-teams-state'
-import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
+} from '@/lib/bot-connector-host-calls'
+import { nextTeamsQuestion, noteTeamsRefusal } from '@/lib/bot-teams-state'
+import { botHostHasPageBot, openBotHostPage } from '@/lib/bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
-import type { BotRef } from './bot-hosts'
-import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
+import type { BotRef } from '@/lib/bot-hosts'
+import type { HttpLinkDestination } from '@/lib/browser/navigation/http-link-routing'
 import { openConnectorPageIn } from './connector-page-browser-open'
 import type { ConnectorBrowser } from './connector-page-browser-policy'
-import { openConnectorLoopback } from './connector-loopback-relay'
+import { openConnectorLoopback } from '@/lib/connector-loopback-relay'
 import {
   cancelPairedConnectorReturn,
   CONNECTOR_TRIP_MS,
@@ -31,20 +31,20 @@ import {
   resolvePairedConnectorReturn,
   type PairedConnectorReturn
 } from './connector-return-host'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
   BOT_SLACK_SIGN_IN_OFF
-} from '../../../shared/connector-bot-slack-contract'
-import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
 import type {
   ConnectorConnectSource,
   ConnectorSignInSource
-} from '../../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '#shared/connectors/connector-return-link-url'
 import type { SlackPersonLink } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
