@@ -12,6 +12,10 @@ const STRAIGHT_QUOTE_RE = /["'`]/
 // A straight quote opens after a space or the start, and closes before a space, punctuation or the end; anything else is an apostrophe.
 const opensQuote = (before: string): boolean => /(^|[\s([{])["'`]$/.test(before)
 const closesQuote = (after: string): boolean => /^["'`]([^\p{L}\p{N}]|$)/u.test(after)
+const closesLowDoubleQuote = (before: string, after: string): boolean =>
+  /^\u201c([^\p{L}\p{N}]|$)/u.test(after) &&
+  before.lastIndexOf('\u201e') >
+    Math.max(before.lastIndexOf('\u201c'), before.lastIndexOf('\u201d'))
 
 // Two code units hold the edge code point; callers have already ruled out edge whitespace.
 function getFirstChar(text: string): string {
@@ -49,7 +53,8 @@ export function dictationSeparators(
   after: string
 ): { leading: string; trailing: string } {
   const opened = opensQuote(before.slice(-2))
-  const closed = closesQuote(after) && STRAIGHT_QUOTE_RE.test(before)
+  const closed =
+    (closesQuote(after) && STRAIGHT_QUOTE_RE.test(before)) || closesLowDoubleQuote(before, after)
   return {
     leading: opened || dictationJoinsWithoutSpace(before, text) ? '' : ' ',
     trailing: closed || dictationJoinsWithoutSpace(text, after) ? '' : ' '
