@@ -3,7 +3,6 @@ import { useCallback, useState } from 'react'
 import { Text, View } from 'react-native'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { RefreshControl } from '../../components/list/RefreshControl'
-import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -38,14 +37,13 @@ function OfflineNote({ seenAt, now }: { seenAt: number; now: number }) {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  // Ends at the page margin: the header pulls a trailing button's icon out to it.
-  note: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginRight: (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
-  },
-  noteText: { ...type.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  note: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  noteText: {
+    ...type.footnote,
+    flexShrink: 1,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums']
+  }
 }))
 
 /** The Workspaces tab: every workspace on every paired computer. */
@@ -96,7 +94,7 @@ export function MobileHomeWorkspacesTab(props: {
       <MobileHomeTabHeader
         title={t('homeSessions.segments.workspaces', 'Workspaces')}
         tabTitle={tabTitle}
-        trailing={seenAt > 0 ? <OfflineNote seenAt={seenAt} now={data.agentList.now} /> : null}
+        note={seenAt > 0 ? <OfflineNote seenAt={seenAt} now={data.agentList.now} /> : null}
       />
       {workspaceView.ready ? (
         <MobileHomeWorkspaces
