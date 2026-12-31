@@ -1,5 +1,8 @@
 // Live turn-activity state and turn-end status/reply resolution for Lark.
-import type { JournalConnectorReplyOutcome } from '#shared/agent-session/journal/journal-connector-reply'
+import {
+  isSystemNote,
+  type JournalConnectorReplyOutcome
+} from '#shared/agent-session/journal/journal-connector-reply'
 import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
 import type {
@@ -69,7 +72,7 @@ export function resolveLarkSettledTurnFields(
   claimed?: { createdAt?: number }
 ): { tookMs?: number } {
   // A group's card comes late in its turn.
-  const startedAt = fill.turnStartedAt ?? claimed?.createdAt
+  const startedAt = (isSystemNote(fill) ? undefined : fill.turnStartedAt) ?? claimed?.createdAt
   const derivedMs =
     startedAt !== undefined && fill.filledAt > startedAt ? fill.filledAt - startedAt : undefined
   const tookMs = fill.tookMs ?? derivedMs

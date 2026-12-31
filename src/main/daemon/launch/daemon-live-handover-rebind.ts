@@ -70,7 +70,7 @@ export async function checkCanImportHandover(
   }
 }
 
-export function removePathsBestEffort(paths: readonly string[]): Promise<void[]> {
+function removePathsBestEffort(paths: readonly string[]): Promise<void[]> {
   return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 }
 
@@ -116,7 +116,7 @@ export async function retireLegacyHandoverSource(
   return 'retired'
 }
 
-export type HandoverImportOutcome =
+type HandoverImportOutcome =
   | { status: 'imported'; importedCount: number; failedCount: number }
   | { status: 'rejected' | 'ambiguous'; error: unknown }
 
