@@ -28,11 +28,8 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
     const scan = (row: SidebarThread) => {
       const chat = chatOf(row)
       const t = chat && row.saved && structuredAgentSessionTargetForHost(row.saved.host)
-      return (
-        chat &&
-        (chats.add(chat),
-        t && (t.kind === 'local' ? (hasLocal = true) : remotes.add(t.environmentId)))
-      )
+      const add = t && (t.kind === 'local' ? (hasLocal = true) : remotes.add(t.environmentId))
+      return chat && (chats.add(chat), add)
     }
     ;[closed.threads, closed.doneThreads].forEach((l) => l.forEach(scan))
     return { chats, hasLocal, remotes: [...remotes].sort() }
@@ -83,11 +80,8 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
       const k = rows.filter((r) => !computerOf(chatOf(r)) || gone?.has(computerOf(chatOf(r))!))
       return k.length === rows.length ? rows : k
     }
-    return {
-      threads: keep(threads),
-      doneThreads: keep(doneThreads),
-      closed: { ...closed, threads: keep(closed.threads), doneThreads: keep(closed.doneThreads) }
-    }
+    const c = { ...closed, threads: keep(closed.threads), doneThreads: keep(closed.doneThreads) }
+    return { threads: keep(threads), doneThreads: keep(doneThreads), closed: c }
   }, [installations, computerOf, unpaired, threads, doneThreads, closed])
   return lists ? { ...history, ...lists } : history
 }

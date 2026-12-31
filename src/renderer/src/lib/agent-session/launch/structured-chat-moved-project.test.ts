@@ -15,6 +15,7 @@ import {
   type NativeChatComposerTargetSelection
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
+  appendToNativeChatComposerDraft,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -477,45 +478,33 @@ it('does not consume a spared competing source draft on repeated destination mou
     'immediate'
   )
   await nativeChatComposerDraftWritesSettled()
-  const savedAt = disk.drafts.get(OLD_DRAFT)!.savedAt
   const competing = {
     text: 'Basket 23641',
     images: [],
-    savedAt,
+    savedAt: disk.drafts.get(OLD_DRAFT)!.savedAt,
     owner: { workspaceId: KEY, executionHostId: 'local' as const },
-    targetSelection: {
-      ...initialSelection,
-      options: { model: 'gpt-6.3-astra', effort: 'high' }
-    }
+    targetSelection: { ...initialSelection, options: { model: 'gpt-6.3-astra', effort: 'high' } }
   }
   // A second IndexedDB connection edits only effort with the same savedAt before the initial move writes.
   disk.drafts.set(OLD_DRAFT, competing)
 
-  showNewChat()
   const destination = { sessionId: 'new', worktreeId: KEY, executionHostId: HOST } as const
   const newScope = structuredAgentSessionDraftScopeKey('new')
-
-  await moveChatDraft(destination, 'old-chat')
-  await nativeChatComposerDraftWritesSettled()
-  expect(disk.drafts.get(OLD_DRAFT)).toEqual(competing)
-  expect(disk.drafts.get(newScope)?.text).toBe('Basket 23641')
-  expect(disk.drafts.get(newScope)?.targetSelection).toBeUndefined()
-
+  const check = async () => {
+    showNewChat()
+    await moveChatDraft(destination, 'old-chat')
+    await nativeChatComposerDraftWritesSettled()
+    expect(disk.drafts.get(OLD_DRAFT)).toEqual(competing)
+    expect(disk.drafts.get(newScope)?.text).toBe('Basket 23641')
+    expect(disk.drafts.get(newScope)?.targetSelection).toBeUndefined()
+  }
+  await check()
   // Repeated visible mount in the same session must not consume the spared source draft.
-  await moveChatDraft(destination, 'old-chat')
-  await nativeChatComposerDraftWritesSettled()
-  expect(disk.drafts.get(OLD_DRAFT)).toEqual(competing)
-  expect(disk.drafts.get(newScope)?.text).toBe('Basket 23641')
-
+  await check()
   // Simulate renderer reload with the same IndexedDB storage and destination visible mount.
   clearNativeChatComposerDraftsForTests()
   setNativeChatComposerDraftStorageForTests(disk)
-  showNewChat()
-  await moveChatDraft(destination, 'old-chat')
-  await nativeChatComposerDraftWritesSettled()
-  expect(disk.drafts.get(OLD_DRAFT)).toEqual(competing)
-  expect(disk.drafts.get(newScope)?.text).toBe('Basket 23641')
-  expect(disk.drafts.get(newScope)?.targetSelection).toBeUndefined()
+  await check()
 })
 
 it('does not append a spared source draft into destination from an already-open second window', async () => {
@@ -524,6 +513,11 @@ it('does not append a spared source draft into destination from an already-open 
   setNativeChatComposerDraftStorageForTests(disk)
   const destination = { sessionId: 'new', worktreeId: KEY, executionHostId: HOST } as const
   const newScope = structuredAgentSessionDraftScopeKey('new')
+  const settle = async (from = 'old-chat') => {
+    await moveChatDraft(destination, from)
+    await nativeChatComposerDraftWritesSettled()
+  }
+  const diskPair = () => [disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]
 
   // Window A has unsent "first"; before A moves, already-open Window B saves "competing" on source.
   disk.drafts.set(OLD_DRAFT, { text: 'first', images: [], savedAt: 10 })
@@ -533,19 +527,14 @@ it('does not append a spared source draft into destination from an already-open 
   const peer = new BroadcastChannel('orca-native-chat-composer-drafts')
   peer.onmessage = (event) => broadcasts.push(event.data)
   try {
-    const competing = { text: 'competing', images: [], savedAt: 11 }
-    disk.drafts.set(OLD_DRAFT, competing)
+    disk.drafts.set(OLD_DRAFT, { text: 'competing', images: [], savedAt: 11 })
     showNewChat()
-    await moveChatDraft(destination, 'old-chat')
-    await nativeChatComposerDraftWritesSettled()
+    await settle()
     await vi.waitFor(() => expect(broadcasts.length).toBeGreaterThan(0))
   } finally {
     peer.close()
   }
-  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
-    'competing',
-    'first'
-  ])
+  expect(diskPair()).toEqual(['competing', 'first'])
   const reload = async (keys: readonly string[]) => {
     clearNativeChatComposerDraftsForTests()
     setNativeChatComposerDraftStorageForTests(disk)
@@ -558,22 +547,15 @@ it('does not append a spared source draft into destination from an already-open 
 
   // Already-open Window B (missed broadcast receipt) spares source and keeps destination "first".
   await reload([OLD_DRAFT, newScope])
-  await moveChatDraft(destination, 'old-chat')
-  await nativeChatComposerDraftWritesSettled()
-  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
-    'competing',
-    'first'
-  ])
+  await settle()
+  expect(diskPair()).toEqual(['competing', 'first'])
   expect([draftOf('old-chat'), draftOf('new')]).toEqual(['competing', 'first'])
   expect(isChatDraftMoveSettled(OLD_DRAFT, newScope)).toBe(true)
 
   // Genuine destination edits in Window B stay separate from source.
   updateNativeChatComposerDraft(newScope, { text: 'first and genuine' }, 'immediate')
   await nativeChatComposerDraftWritesSettled()
-  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
-    'competing',
-    'first and genuine'
-  ])
+  expect(diskPair()).toEqual(['competing', 'first and genuine'])
 
   // Broadcast marks the move settled immediately in another already-open window.
   disk.drafts.set(newScope, { text: 'first', images: [{ id: 'a', path: '/a.png' }], savedAt: 12 })
@@ -585,19 +567,14 @@ it('does not append a spared source draft into destination from an already-open 
   } finally {
     sender.close()
   }
-  await moveChatDraft(destination, 'old-chat')
-  await nativeChatComposerDraftWritesSettled()
-  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
-    'competing',
-    'first'
-  ])
+  await settle()
+  expect(diskPair()).toEqual(['competing', 'first'])
 
   // Dirty local edit before move preserves committed destination, its images, and the local edit.
   const imgB = { id: 'b', path: '/b.png' }
   await reload([OLD_DRAFT])
   updateNativeChatComposerDraft(newScope, { text: 'local edit', images: [imgB] }, 'deferred')
-  await moveChatDraft(destination, 'old-chat')
-  await nativeChatComposerDraftWritesSettled()
+  await settle()
   expect(disk.drafts.get(OLD_DRAFT)?.text).toBe('competing')
   expect(disk.drafts.get(newScope)).toMatchObject({
     text: 'first\n\nlocal edit',
@@ -607,6 +584,18 @@ it('does not append a spared source draft into destination from an already-open 
 
   // Pending move edited before settlement drops provisional span even when user text repeats it.
   const { update } = disk
+  const queueWrites = () => {
+    const queue: (() => Promise<void>)[] = []
+    disk.update = (...a) => new Promise((r) => queue.push(async () => r(await update(...a))))
+    return {
+      queue,
+      flush: async () => {
+        for (const commit of queue) {
+          await commit()
+        }
+      }
+    }
+  }
   for (const [srcText, suffix, kept] of [
     ['competing', ' + genuine', '+ genuine'],
     ['yes', ' check yesterday', 'check yesterday']
@@ -615,22 +604,55 @@ it('does not append a spared source draft into destination from an already-open 
     disk.drafts.set(OLD_DRAFT, { text: srcText, images: [], savedAt: 19 })
     disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 20 })
     await reload([OLD_DRAFT])
-    const queue: (() => Promise<void>)[] = []
-    disk.update = (...a) => new Promise((r) => queue.push(async () => r(await update(...a))))
+    const q = queueWrites()
     const pending = moveChatDraft(destination, 'old-chat')
-    await vi.waitFor(() => expect(queue).toHaveLength(1))
+    await vi.waitFor(() => expect(q.queue).toHaveLength(1))
     updateNativeChatComposerDraft(newScope, { text: `${draftOf('new')}${suffix}` }, 'immediate')
-    for (const commit of queue) {
-      await commit()
-    }
+    await q.flush()
     await pending
     await nativeChatComposerDraftWritesSettled()
-    expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
-      srcText,
-      `first\n\n${kept}`
-    ])
+    expect(diskPair()).toEqual([srcText, `first\n\n${kept}`])
     expect([draftOf('old-chat'), draftOf('new')]).toEqual([srcText, `first\n\n${kept}`])
   }
+
+  // Partial-receipt pending moves keep committed destination text when a second source also moves in.
+  const otherScope = structuredAgentSessionDraftScopeKey('other-copy')
+  disk.update = update
+  disk.drafts.set(OLD_DRAFT, { text: 'competing', images: [], savedAt: 25 })
+  disk.drafts.set(otherScope, { text: 'additional', images: [], savedAt: 26 })
+  disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 27 })
+  await reload([OLD_DRAFT, otherScope])
+  const partialQ = queueWrites()
+  const firstPending = moveChatDraft(destination, 'old-chat')
+  await vi.waitFor(() => expect(partialQ.queue).toHaveLength(1))
+  const secondPending = moveChatDraft(destination, 'other-copy')
+  await vi.waitFor(() => expect(partialQ.queue).toHaveLength(2))
+  await partialQ.flush()
+  await Promise.all([firstPending, secondPending])
+  await nativeChatComposerDraftWritesSettled()
+  expect(diskPair()).toEqual(['competing', 'first\n\nadditional'])
+  expect(disk.drafts.has(otherScope)).toBe(false)
+  expect([draftOf('old-chat'), draftOf('new')]).toEqual(['competing', 'first\n\nadditional'])
+
+  // Explicit user placeholder reattachment before settlement replaces the stored placeholder in disk and memory.
+  const placeholder = { id: 'photo', path: '', unavailableName: 'basket.png' }
+  const reattached = { id: 'photo', path: '/fixture/basket.png' }
+  disk.update = update
+  disk.drafts.set(OLD_DRAFT, { text: 'first', images: [placeholder], savedAt: 28 })
+  disk.drafts.set(newScope, { text: 'first', images: [placeholder], savedAt: 29 })
+  await reload([OLD_DRAFT])
+  const imageQ = queueWrites()
+  const imgPending = moveChatDraft(destination, 'old-chat')
+  await vi.waitFor(() => expect(imageQ.queue).toHaveLength(1))
+  appendToNativeChatComposerDraft(newScope, {
+    fromUser: true,
+    images: [{ id: 'fresh', path: '/fixture/basket.png' }]
+  })
+  await imageQ.flush()
+  await imgPending
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.get(newScope)?.images).toEqual([reattached])
+  expect(readNativeChatComposerDraft(newScope).images).toEqual([reattached])
 
   // Failed settlement read during broadcast does not wipe an in-memory destination draft.
   disk.update = async () => {
@@ -656,14 +678,10 @@ it('does not append a spared source draft into destination from an already-open 
     await update(k, (...a) => (apply(...a), undefined), retire, receipts)
     throw new DOMException('aborted', 'AbortError')
   }
-  await moveChatDraft(destination, 'old-chat')
-  await nativeChatComposerDraftWritesSettled()
+  await settle()
   disk.update = update
   await disk.write(newScope, { text: 'first + newer from A', images: [], savedAt: 32 })
   expect(await nativeChatComposerDraftWriteSettled(newScope)).toBe(true)
-  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
-    'competing',
-    'first + newer from A\n\nmy own destination edit'
-  ])
+  expect(diskPair()).toEqual(['competing', 'first + newer from A\n\nmy own destination edit'])
   expect(draftOf('new')).toBe('first + newer from A\n\nmy own destination edit')
 })
