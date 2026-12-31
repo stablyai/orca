@@ -83,6 +83,11 @@ export async function fetchZcodeRateLimits(
     return failed('The saved GLM Coding Plan API key is unusable', 'parse', '')
   }
   const cli = saved ? null : readZcodeUsageCredentials(options)
+  if (cli?.status === 'unavailable' && cli.reason === 'unsupported-rules') {
+    return unavailable(
+      'Orca cannot automatically read Coding Plan credentials with these ZCode provider or model rules. Save a GLM Coding Plan API key in Settings > Accounts.'
+    )
+  }
   if (cli?.status === 'error') {
     return failed(
       cli.reason === 'os-keychain'

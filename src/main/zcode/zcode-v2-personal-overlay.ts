@@ -76,7 +76,8 @@ export function readSupportedZcodeV2Selection(input: unknown) {
     ) ||
     config.modelConfigRules.manualProviderModelRules.length > 0
   ) {
-    return undefined
+    const selected = config.defaultModelSelection
+    return selected ? { providerId: selected.providerId, unsupportedRules: true } : undefined
   }
   return config.defaultModelSelection
 }
