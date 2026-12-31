@@ -44,6 +44,15 @@ export class RendererOrderedSequence {
     this.forgetPosition(exitedPtyId)
   }
 
+  /** Output is missing between the last delivery and this one. */
+  hasGapBefore(data: string, meta: PtyDataMeta | undefined): boolean {
+    return (
+      typeof meta?.seq === 'number' &&
+      this.channel?.ptyId === this.session.transport.getPtyId() &&
+      this.channel?.seq !== meta.seq - (meta.rawLength ?? data.length)
+    )
+  }
+
   observeRegression(meta: PtyDataMeta | undefined): void {
     if (typeof meta?.seq !== 'number') {
       return

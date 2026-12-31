@@ -331,6 +331,10 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       isCut: meta?.isCut,
       midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape
     }
+    if (session.rendererSequence.hasGapBefore(data, meta)) {
+      // The rest of the query that began before the gap never comes.
+      session.hiddenStartupRendererQueryPending = ''
+    }
     // Why: a hidden Codex query can split just before visibility flips; hand xterm the completed query while other bytes still follow restore.
     const pendingForegroundQuery = foreground
       ? session.takeHiddenStartupRendererQueryPendingForForeground(data)

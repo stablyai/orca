@@ -356,6 +356,12 @@ it.each([
   expect(await play(output, steps)).toEqual(expected)
 })
 
+it('joins no halves of two queries across output that was lost while hidden', async () => {
+  const steps = 'print 1, codex, hide, print 2, lose 3, show, answer 3, wait, print 4'
+
+  expect(await play('o|ne\x1b[6|n two\x1b[|6nend', steps)).toEqual(['one twoend', 'answer'])
+})
+
 it('leaves an unfinished clipboard write whose end was lost', () => {
   const output = new PaneUnwrittenOutput()
   const data = '\x1b]52;c;aGk='
