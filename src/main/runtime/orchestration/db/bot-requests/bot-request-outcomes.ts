@@ -97,10 +97,23 @@ export class BotRequestOutcomeStore {
   }
 
   saveHandoffLimit(ids: readonly string[], sessionId: string, turnId: string) {
+    this.saveHandoffRecord(ids, "'$.limitSession', ?, '$.limitTurn', ?", sessionId, turnId)
+  }
+
+  /** A turn read these handoffs but another worker was still running, so it could not settle them yet. */
+  markHandoffSkipped(ids: readonly string[], sessionId: string) {
+    this.saveHandoffRecord(ids, "'$.skippedSession', ?", sessionId)
+  }
+
+  private saveHandoffRecord(
+    ids: readonly string[],
+    fields: string,
+    ...values: (string | null)[]
+  ): void {
     this.db
-      .prepare(`UPDATE bot_requests SET record=json_set(record,'$.limitSession',?,'$.limitTurn',?)
+      .prepare(`UPDATE bot_requests SET record=json_set(record, ${fields})
         WHERE message_id IN (SELECT value FROM json_each(?))`)
-      .run(sessionId, turnId, JSON.stringify(ids))
+      .run(...values, JSON.stringify(ids))
   }
 
   /** The outcome and, for an answered handoff whose work ended, when it ended. */
@@ -140,6 +153,18 @@ export class BotRequestOutcomeStore {
        JOIN messages m INDEXED BY idx_messages_unread_id ON m.id = r.message_id
        LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
        WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`,
+      toBotId
+    )
+  }
+
+  /** Read open handoffs to a bot that an earlier turn skipped while another worker was still running. */
+  listSkippedOpenHandoffs(toBotId: string): { request: BotRequestRow; message: MessageRow }[] {
+    return this.requestsWithMail(
+      `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM open_bot_requests obr
+       CROSS JOIN bot_requests r ON r.message_id = obr.message_id
+       LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+       WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL
+         AND json_extract(r.record, '$.skippedSession') IS NOT NULL`,
       toBotId
     )
   }

@@ -36,6 +36,7 @@ import { alertBotSideChatFailure } from '../../../../../bots/runs/bot-side-chat-
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
+import { chainChildWaitsForParent, skippedOpenHandoffIds } from './bot-handoff-settle-rules'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import {
   atLatestTurnEnd,
@@ -278,12 +279,27 @@ async function settleBotRequests(
     recovery?: WorkerRecovery
   ): Promise<'stale' | void> => {
     // Questions are decided by the question reconciler (mailbox/questions), from who took them.
+    const handles = why === 'ended' ? chatHandles(sessionId) : []
+    const mailboxes = why === 'ended' ? sessionMailboxes(db, handles) : []
+    const endedCleanly = ended === undefined || (ended.outcome === 'success' && !ended.awaitingUser)
     const open = ids.filter((id) => {
       const request = db.botRequests.getBotRequest(id)
       return (
         request?.purpose === 'handoff' && db.botRequestOutcomes.getBotRequestOutcome(id) === null
       )
     })
+    // A turn may have skipped a read handoff because another worker was still running. Later turns
+    // carry none of those requests, so once this one ends cleanly, re-check the chat's open handoffs.
+    if (why === 'ended' && endedCleanly) {
+      const seen = new Set(open)
+      for (const id of skippedOpenHandoffIds(db.botRequestOutcomes, bot.id, mailboxes)) {
+        const request = db.botRequests.getBotRequest(id)
+        if (request && !seen.has(id) && !botRequestRecord(db, id)?.group) {
+          open.push(id)
+          seen.add(id)
+        }
+      }
+    }
     if (open.length === 0) {
       return
     }
@@ -296,15 +312,19 @@ async function settleBotRequests(
     }
     // The worker snapshot already checked this handoff, including Runs from a replaced Home.
     if (!recovery && botChatWorking(db, sessionId, inheritsRuns)) {
+      // A later turn carries none of these requests; remember them so its end re-checks them.
+      if (why === 'ended' && endedCleanly) {
+        db.botRequestOutcomes.markHandoffSkipped(open, sessionId)
+      }
       return
     }
-    const handles = why === 'ended' ? chatHandles(sessionId) : []
     const toSettle =
       why === 'ended'
         ? open.filter((id) => {
             const record = botRequestRecord(db, id)
-            // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
-            if (record?.answersRequest !== undefined && !record.group) {
+            // A chain child waits while its parent is open so its sender keeps waiting instead of
+            // redoing it; once the parent ends, nothing reads the child again, so it settles here.
+            if (chainChildWaitsForParent(db.botRequestOutcomes, record)) {
               return false
             }
             // A parent yields while a linked child request is still open; child settlement wakes it.
