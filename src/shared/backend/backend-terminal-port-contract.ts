@@ -84,10 +84,17 @@ export function isDirectMethod(method: string): boolean {
   return directMethods.has(method)
 }
 
-function validSpeechFeed(args: unknown): boolean {
+function validSpeechStream(channel: string, args: unknown): boolean {
+  if (!Array.isArray(args) || args.length !== 3) {
+    return false
+  }
+  if (channel === 'speech:audioBehind') {
+    return (
+      typeof args[0] === 'string' && typeof args[1] === 'string' && Number.isSafeInteger(args[2])
+    )
+  }
   return (
-    Array.isArray(args) &&
-    args.length === 3 &&
+    channel === 'speech:feedAudio' &&
     args[0] instanceof Uint8Array &&
     args[0].buffer.byteLength <= 8 * 1024 * 1024 &&
     args[0].byteLength % 4 === 0 &&
@@ -119,17 +126,7 @@ function validFrame(value: object, direction: Direction): value is BackendStream
   }
   switch (value.t) {
     case 'speech':
-      return (
-        direction === 'toBackend' &&
-        'p' in value &&
-        ((value.c === 'speech:feedAudio' && validSpeechFeed(value.p)) ||
-          (value.c === 'speech:audioBehind' &&
-            Array.isArray(value.p) &&
-            value.p.length === 3 &&
-            typeof value.p[0] === 'string' &&
-            typeof value.p[1] === 'string' &&
-            Number.isSafeInteger(value.p[2])))
-      )
+      return direction === 'toBackend' && 'p' in value && validSpeechStream(value.c, value.p)
     case 'server':
       return (
         'p' in value &&

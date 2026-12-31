@@ -160,6 +160,49 @@ export function registerSpeechHandlers(
   return registerDictationHandlers(store, ipc, requestMicrophone)
 }
 
+type DesktopRun = { owner: string; close: () => void; streaming: boolean; replay?: SttAudioReplay }
+
+function registerReplayHandlers(
+  ipc: IpcHandleRegistrar,
+  find: (senderId: number, sessionId: string) => DesktopRun | undefined
+): void {
+  ipc.handle(
+    'speech:audioBehind',
+    (event, sessionId: string, generation: string, decoded: number) => {
+      const run = find(event.sender.id, sessionId)
+      if (run && run.owner === generation) {
+        run.replay?.behind(decoded)
+      }
+    }
+  )
+  ipc.handle(
+    'speech:replaceAudio',
+    (
+      event: IpcMainInvokeEvent & { ports?: MessagePortMain[] },
+      sessionId: string,
+      generation: string
+    ) => {
+      const run = find(event.sender.id, sessionId)
+      const port = event.ports?.[0]
+      if (!port || !run || run.owner !== generation || !run.replay?.replace(port)) {
+        throw new Error('dictation_canceled')
+      }
+      event.ports?.pop()
+      run.replay = undefined
+    }
+  )
+}
+
+function sendReplayProgress(
+  sender: Electron.WebContents,
+  sessionId: string,
+  generation: string,
+  msg: { type: 'coverage' | 'replay' | 'final'; samples?: number; text?: string }
+): void {
+  const payload = msg.type === 'final' ? { text: msg.text ?? '', sessionId } : { sessionId }
+  sender.send(`speech:${msg.type}`, payload, { generation, samples: msg.samples })
+}
+
 function registerDictationHandlers(
   store: Store,
   ipc: IpcHandleRegistrar,
@@ -171,33 +214,10 @@ function registerDictationHandlers(
     `desktop:${senderId}:${retiredDocumentCounts.get(senderId) ?? 0}:${sessionId}`
 
   let nextRun = 0
-  type Run = { owner: string; close: () => void; streaming: boolean; replay?: SttAudioReplay }
-  const runs = new Map<string, Run>()
+  const runs = new Map<string, DesktopRun>()
   if (isDesktopCoreOwnerBackend()) {
-    ipc.handle(
-      'speech:audioBehind',
-      (event, sessionId: string, generation: string, decoded: number) => {
-        const run = runs.get(getDesktopOwner(event.sender.id, sessionId))
-        if (run && run.owner === generation) {
-          run.replay?.behind(decoded)
-        }
-      }
-    )
-    ipc.handle(
-      'speech:replaceAudio',
-      (
-        event: IpcMainInvokeEvent & { ports?: MessagePortMain[] },
-        sessionId: string,
-        generation: string
-      ) => {
-        const run = runs.get(getDesktopOwner(event.sender.id, sessionId))
-        const port = event.ports?.[0]
-        if (!port || !run || run.owner !== generation || !run.replay?.replace(port)) {
-          throw new Error('dictation_canceled')
-        }
-        event.ports?.pop()
-        run.replay = undefined
-      }
+    registerReplayHandlers(ipc, (senderId, sessionId) =>
+      runs.get(getDesktopOwner(senderId, sessionId))
     )
   }
   const dictationListeners = new Map<number, { owner: string; cleanup: () => void }>()
@@ -264,7 +284,7 @@ function registerDictationHandlers(
         }
       }
       rendererLifetime.signal.addEventListener('abort', cleanupOnRendererGone, { once: true })
-      const run: Run = { owner, close: cleanupSessionListener, streaming: false }
+      const run: DesktopRun = { owner, close: cleanupSessionListener, streaming: false }
       if (backend) {
         runs.set(key, run)
       }
@@ -316,23 +336,13 @@ function registerDictationHandlers(
                 sender.send('speech:partial', { text: msg.text ?? '', sessionId })
                 break
               case 'final':
-                if (msg.samples !== undefined) {
-                  sender.send(
-                    'speech:final',
-                    { text: msg.text ?? '', sessionId },
-                    { generation: owner, samples: msg.samples }
-                  )
-                } else {
-                  sender.send('speech:final', { text: msg.text ?? '', sessionId })
-                }
-                break
               case 'coverage':
               case 'replay':
-                sender.send(
-                  msg.type === 'coverage' ? 'speech:coverage' : 'speech:replay',
-                  { sessionId },
-                  { generation: owner, samples: msg.samples }
-                )
+                if (msg.type === 'final' && msg.samples === undefined) {
+                  sender.send('speech:final', { text: msg.text ?? '', sessionId })
+                } else {
+                  sendReplayProgress(sender, sessionId, owner, msg)
+                }
                 break
               case 'speech-pending':
                 sender.send('speech:pending', { pending: msg.pending, sessionId })
