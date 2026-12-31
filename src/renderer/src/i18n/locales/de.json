@@ -1263,6 +1263,16 @@
         "insert": "Einfügen",
         "codeBlock": "Codeblock",
         "math": "Formel"
+      },
+      "page": {
+        "titlePlaceholder": "Unbenannte Seite",
+        "starterTodo": "To-do-Liste",
+        "starterTracker": "Projektübersicht",
+        "starterWeekly": "Wochenbericht",
+        "starterFeedback": "Feedback-Übersicht",
+        "moreTemplates": "Weitere Vorlagen",
+        "templateReadError": "Vorlage konnte nicht gelesen werden.",
+        "templatesDescription": "Wähle eine Markdown-Vorlage zum Einfügen aus."
       }
     },
     "markdownPreview": {
@@ -32103,6 +32113,7 @@
       "emptySubtitle": "Frag {{name}} alles Mögliche. Der Bot merkt sich das Wichtige über Chats hinweg.",
       "nothingToReport": "Nichts zu melden",
       "mentionPaused": "Pausiert",
+      "mentionNameOnHost": "{{name}} auf {{host}}",
       "mentionUnreachable": "Nicht erreichbar",
       "mentionPlaceholder": "Frag, was du möchtest, @ oder /",
       "mentionLabel": "Erwähnter Bot: {{name}}",

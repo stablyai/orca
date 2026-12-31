@@ -514,6 +514,16 @@
         "insert": "Inserir",
         "codeBlock": "Bloco de código",
         "math": "Matemática"
+      },
+      "page": {
+        "titlePlaceholder": "Página sem título",
+        "starterTodo": "Lista de tarefas",
+        "starterTracker": "Acompanhamento de projeto",
+        "starterWeekly": "Atualização semanal",
+        "starterFeedback": "Acompanhamento de feedback",
+        "moreTemplates": "Mais modelos",
+        "templateReadError": "Não foi possível ler o modelo.",
+        "templatesDescription": "Escolha um modelo Markdown para inserir."
       }
     },
     "fileLoad": {
@@ -36048,6 +36058,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
+      "mentionNameOnHost": "{{name}} em {{host}}",
       "mentionUnreachable": "Inacessível",
       "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",
