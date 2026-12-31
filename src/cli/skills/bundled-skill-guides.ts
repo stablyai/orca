@@ -5088,6 +5088,8 @@ const ORCHESTRATION_MARKDOWN = [
   "  `ORCA orchestration worker-read --dispatch <dispatch_id>` to read its recent",
   "  output; both work for every worker.",
   "- Make checkouts yourself; let `worker-start` create a worker's workspace.",
+  "  Exception: to choose repositories in a Multi-Repo Project whose root is a plain",
+  "  folder, run `worktree create` first (see the `placement-and-remote` reference).",
   "",
   "## When Orca wakes you",
   "",
