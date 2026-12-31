@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo, useCallback, useContext, useEffect, useState, type RefObject } from 'react'
-import { Keyboard, View, Text, Pressable, type HostInstance } from 'react-native'
+import { Keyboard, StyleSheet, View, Text, Pressable, type HostInstance } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
 import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
@@ -106,13 +106,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   )
   return (
     <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
-      <View
-        ref={setColumn}
-        style={[
-          styles.sessionContentMain,
-          terminalGround !== null && { backgroundColor: terminalGround }
-        ]}
-      >
+      <View ref={setColumn} style={styles.sessionContentMain}>
         {createWarning.setupUpdate ? (
           <View style={styles.createWarningNotice}>
             <View style={styles.createWarningNoticeRow}>
@@ -160,6 +154,13 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
               view={!opening && controller.nativeChat.showNativeChat ? 'chat' : 'tab'}
               opening={opening !== null}
             >
+              {terminalGround === null ? null : (
+                // Shows round the keyboard's corners; notices above the terminal keep the app's own.
+                <View
+                  pointerEvents="none"
+                  style={[StyleSheet.absoluteFill, { backgroundColor: terminalGround }]}
+                />
+              )}
               <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
                 <MobileBotPausedContext.Provider value={pausedBot !== null}>
                   <MobileSessionActiveContent

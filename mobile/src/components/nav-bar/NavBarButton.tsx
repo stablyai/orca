@@ -103,6 +103,8 @@ export function NavBarButton({
   const inRail = useContext(InRailContext)
   const railButton = useSideRailButton()
   const prominent = ownProminent || inRail === 'main'
+  // The main action keeps its colour while its work runs, as a page's own button does.
+  const dimmed = disabled && !(busy && inRail === 'main')
   const size = ownSize ?? (inRail ? railButton.size : NAV_BAR_BUTTON_SIZE)
   const coverCapsule = useContext(CoverCapsuleContext)
   const [covered, setCovered] = useState(false)
@@ -125,7 +127,7 @@ export function NavBarButton({
   const draw = (Drawn: ComponentType<IconProps>) => (
     <Drawn
       size={iconSize}
-      color={iconColor ?? (prominent && !disabled ? colors.onAccent : colors.textPrimary)}
+      color={iconColor ?? (prominent && !dimmed ? colors.onAccent : colors.textPrimary)}
       strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
     />
   )
@@ -133,7 +135,7 @@ export function NavBarButton({
     <Pressable
       {...(Icon === ChevronLeft && MOVES_ON)}
       // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
-      style={[styles.target, disabled && styles.disabled, covered && styles.covered]}
+      style={[styles.target, dimmed && styles.disabled, covered && styles.covered]}
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityHint={accessibilityHint}
@@ -152,6 +154,8 @@ export function NavBarButton({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled, selected: active, busy }}
+      // react-native-web maps aria-busy but not accessibilityState.busy.
+      aria-busy={busy || undefined}
     >
       {({ pressed }) => (
         <MotionView
@@ -162,7 +166,7 @@ export function NavBarButton({
             size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
             place === 'bar' && styles.glass,
             active && styles.active,
-            prominent && (disabled ? styles.prominentOff : styles.prominent),
+            prominent && (dimmed ? styles.prominentOff : styles.prominent),
             pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
           ]}
         >
