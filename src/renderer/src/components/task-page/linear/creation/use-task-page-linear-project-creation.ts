@@ -84,10 +84,6 @@ export function useTaskPageLinearProjectCreation(
     if (!attempt) {
       return
     }
-    const isCurrent = () =>
-      attempt.isCurrent() &&
-      scope.isCurrentRuntime() &&
-      providerRuntimeContextKeyRef.current === providerRuntimeContextKey
     try {
       const result = await linearCreateProject(source, {
         name,
@@ -102,9 +98,6 @@ export function useTaskPageLinearProjectCreation(
         startDate: newLinearProjectStartDate || undefined,
         targetDate: newLinearProjectTargetDate || undefined
       })
-      if (!isCurrent()) {
-        return
-      }
       if (!result.ok) {
         toast.error(
           taskProviderErrorMessage(result) ||
@@ -126,6 +119,13 @@ export function useTaskPageLinearProjectCreation(
             : undefined
         }
       )
+      if (
+        !attempt.isCurrent() ||
+        !scope.isCurrentRuntime() ||
+        providerRuntimeContextKeyRef.current !== providerRuntimeContextKey
+      ) {
+        return
+      }
       discardNewLinearProjectDraft()
       setNewLinearProjectOpen(false)
       setNewLinearProjectName('')
@@ -147,13 +147,11 @@ export function useTaskPageLinearProjectCreation(
       openLinearProjectContext(result.project)
       setLinearRefreshNonce((n) => n + 1)
     } catch (error) {
-      if (isCurrent()) {
-        toast.error(
-          error instanceof Error
-            ? taskProviderErrorText(error.message)
-            : translate('auto.components.TaskPage.3ca9b424a3', 'Failed to create project.')
-        )
-      }
+      toast.error(
+        error instanceof Error
+          ? taskProviderErrorText(error.message)
+          : translate('auto.components.TaskPage.3ca9b424a3', 'Failed to create project.')
+      )
     } finally {
       attempt.finish()
     }
