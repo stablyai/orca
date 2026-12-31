@@ -18,6 +18,7 @@ import {
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { findOriginalAiVaultSessionPane } from './ai-vault-original-pane'
@@ -114,7 +115,10 @@ export function useAiVaultOriginalPaneActions(): {
       if (session.structuredSession && isStructuredSessionOpen(session)) {
         const result = await openDesktopStructuredSession(
           { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
-          { retry: () => jumpToOriginalPane(session) }
+          {
+            target: ipcOrRuntimeTargetForHostId(session.executionHostId) ?? undefined,
+            retry: () => jumpToOriginalPane(session)
+          }
         )
         if (result.kind !== 'opened') {
           return false
