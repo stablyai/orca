@@ -31,6 +31,8 @@ import {
   deliverBotRunResult,
   type BotRunDeliveryDependencies
 } from '../../bots/runs/bot-run-results'
+import { AgentSessionPreDispatchError } from '../../native-chat/agent-session-wire/operations/structured-agent-session-operation-settlement'
+import type { UsageLimitFallbackEntry } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
 import { makeDeliveryDeps } from '../../bots/runs/bot-run-background-work.test-fixture'
 import { runWaitsAtLimit } from '../dispatch/earlier-run-waits'
@@ -81,8 +83,11 @@ async function setup(
     asRun?: AutomationRun
     asPlainRun?: AutomationRun
     rewinds?: true
+    /** Read on each pass, so a test can change the bot's fallback agents midway. */
+    fallbacks?: UsageLimitFallbackEntry[]
   }
 ) {
+  let postponed = false
   let n = 0
   let clock = NOW + 1000
   const homes = ['/A', '/B', '/C']
@@ -101,6 +106,17 @@ async function setup(
     accountKey: () => home().path,
     now: () => clock,
     probeOwner: async () => ({ outcome: 'pid-absent' }),
+    hostDeps: {
+      usageLimitProviderFallback: {
+        candidates: () => [...(options?.fallbacks ?? [])],
+        begin: () => {
+          if (postponed) {
+            throw new AgentSessionPreDispatchError('postponed')
+          }
+        },
+        abort: () => {}
+      }
+    },
     usageLimitAutoContinue: {
       accountWitness: () => home().path,
       isAccountSwitchingEnabled: () => picked() < 0,
@@ -239,12 +255,19 @@ async function setup(
     turn,
     cutFollowUp,
     continued,
+    account: () => homes[n],
+    /** A postponed move is retried a minute later. */
+    postponeMoves: (on: boolean) => {
+      postponed = on
+    },
     send,
     fence,
-    bot: () =>
-      watchBotTurnEnds(rig.host, { waitForBackgroundWork: true, followsLimit: rig.host }).next({
-        ...send
-      }),
+    bot: (fallbackWait?: { waitMs?: number; recheckMs?: number }) =>
+      watchBotTurnEnds(rig.host, {
+        waitForBackgroundWork: true,
+        followsLimit: rig.host,
+        fallbackWait: { recheckMs: 20, ...fallbackWait }
+      }).next({ ...send }),
     cut: () => journal.reads.usageLimitCut(),
     clock: (t: number) => {
       clock = t

@@ -21,7 +21,7 @@ let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
 
 /** A chat on claude opus whose run turn hit its usage limit, with fallback entries `entries`. */
-async function limitedRun(entries: readonly UsageLimitFallbackEntry[]) {
+async function limitedRun(entries: readonly UsageLimitFallbackEntry[], autoContinue = true) {
   const moves: string[] = []
   const fallback: StructuredAgentSessionHostDeps['usageLimitProviderFallback'] = {
     candidates: () => [...entries],
@@ -32,7 +32,7 @@ async function limitedRun(entries: readonly UsageLimitFallbackEntry[]) {
     agent: 'claude',
     restartable: true,
     usageLimitAutoContinue: {
-      isEnabled: () => true,
+      isEnabled: () => autoContinue,
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {}
     },
@@ -59,7 +59,7 @@ async function limitedRun(entries: readonly UsageLimitFallbackEntry[]) {
     resetsAt: RESET,
     userItemId: (await journal.reads.submission(id))!.providerItemId!
   })
-  const watch = watchBotTurnEnds(host, { fallbackWait: { recheckMs: 20 } })
+  const watch = watchBotTurnEnds(host, { followsLimit: host, fallbackWait: { recheckMs: 20 } })
   const ended = watch.next({ sessionId: SESSION, clientMessageId: id, fingerprint: '' })
   return { host, store, journal, watch, ended, moves }
 }
@@ -89,8 +89,8 @@ it('a bot run whose turn hit its usage limit ends with the fallback agent’s tu
   watch.dispose()
 })
 
-it('a bot run with no fallback agent to move to ends on its usage limit', async () => {
-  const { watch, ended } = await limitedRun([])
+it('a bot run with no fallback agent and no automatic continue ends on its usage limit', async () => {
+  const { watch, ended } = await limitedRun([], false)
   await expect(ended).resolves.toMatchObject({ outcome: 'failure' })
   watch.dispose()
 })

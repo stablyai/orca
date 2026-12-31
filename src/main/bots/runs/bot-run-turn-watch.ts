@@ -234,11 +234,19 @@ async function readRunTurn(
   }
   // A usage limit that moves the chat to a fallback agent hands the run's work on with it.
   const fallback =
-    outcome === 'failure' && !shared
-      ? await runFallbackMove(host, send.sessionId, sent.itemId)
-      : null
+    outcome === 'failure' ? await runFallbackMove(host, send.sessionId, sent.itemId) : null
   return fallback ? { fallback, end } : end
 }
+
+type RunTurnRead = Awaited<ReturnType<typeof readRunTurn>>
+
+const splitFallbackMove = (read: RunTurnRead) =>
+  read && 'fallback' in read
+    ? { move: read.fallback, end: read.end }
+    : { move: undefined, end: read }
+
+const endedShared = (end: RunTurnRead): boolean =>
+  end !== null && 'shared' in end && end.shared === true
 
 type WatchOptions = {
   waitForBackgroundWork?: boolean
@@ -350,7 +358,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         unsubscribe()
       }
       const followed = options?.followsLimit
-      const limit = followed && createLimitFollower(followed, send.sessionId)
+      const followLimit = () => followed && createLimitFollower(followed, send.sessionId)
+      let limit = followLimit()
+      let followedLimit: LimitFollowKind | undefined
       let shared = false
       const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
         if (!id || id === send.sessionId) {
@@ -362,7 +372,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         while (!ended) {
           const before = changes
           // A journal that can't be read can't tell which turn was the run's.
-          const end = await readRunTurn(
+          const read = await readRunTurn(
             host,
             send,
             abort.signal,
@@ -370,17 +380,21 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.expired(),
             undecidedIn
           ).catch(() => unavailable('unread'))
-          if (end && 'fallback' in end) {
-            if (end.fallback.kind === 'moved') {
-              // The move's turn is the run's now; a limit there may move it again.
-              send.clientMessageId = end.fallback.clientMessageId
-              undecidedIn = undefined
-              fallbackWait.moved()
-              continue
-            }
-            if (!fallbackWait.due()) {
-              return end.end
-            }
+          const { move, end } = splitFallbackMove(read)
+          if (move?.kind === 'moved') {
+            // The move's turn is the run's now; a limit there may move it again.
+            shared ||= endedShared(end)
+            send = { ...send, clientMessageId: move.clientMessageId }
+            undecidedIn = undefined
+            fallbackWait.restart()
+            // It remembers turns before the move, whose continuation would take the run back.
+            followedLimit = limit?.followed ?? followedLimit
+            limit = followLimit()
+            continue
+          }
+          // The chat tries its fallback agents before another account, so the run does too.
+          if (move && fallbackWait.due()) {
+            // The recheck or the move wakes it.
           } else if (end && 'waitingSince' in end) {
             bgWait.arm(end)
             undecidedIn = end.undecidedIn
@@ -396,10 +410,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               continue
             }
             if (next && next !== 'waiting') {
-              shared ||= 'shared' in end && end.shared === true
+              shared ||= endedShared(end)
               const { clientMessageId, payloadFingerprint: fingerprint } = next
               send = { ...send, clientMessageId, fingerprint }
               bgWait.restart()
+              fallbackWait.restart()
               continue
             }
             if (next !== 'waiting') {
@@ -409,12 +424,13 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     ? unavailable('shared')
                     : { ...end, shared, message: '' }
                   : end
-              return limit?.followed
+              const way = limit?.followed ?? followedLimit
+              return way
                 ? {
                     ...result,
-                    followedLimit: limit.followed,
+                    followedLimit: way,
                     ...('outcome' in result &&
-                      limit.gaveUp(result.turnItemId ?? limit.lastTurn) && { gaveUpWait: true })
+                      limit?.gaveUp(result.turnItemId ?? limit.lastTurn) && { gaveUpWait: true })
                   }
                 : result
             }
