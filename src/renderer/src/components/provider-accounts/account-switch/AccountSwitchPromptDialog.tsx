@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { AccountSwitchSessionTree } from './AccountSwitchSessionTree'
 import type {
@@ -72,6 +73,8 @@ export default function AccountSwitchPromptDialog({
         data-session-list={listedCount > 1}
         className="sm:max-w-md sm:data-[session-list=true]:max-w-lg"
         showCloseButton={false}
+        // Why: the prompt can open from another window's switch while someone types here, so Enter must not restart sessions.
+        initialFocus="cancel"
       >
         <DialogHeader>
           <DialogTitle>
@@ -115,18 +118,10 @@ export default function AccountSwitchPromptDialog({
           </label>
         )}
         <DialogFooter className="sm:justify-between">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => onAnswer('keep', { dontAskAgain })}
-          >
-            {t('accounts.claude.switchSessions.keep', 'Keep as is')}
-          </Button>
+          <DialogCancel>{t('accounts.claude.switchSessions.keep', 'Keep as is')}</DialogCancel>
           <Button
             type="button"
             size="sm"
-            autoFocus
             disabled={chosen.length === 0}
             onClick={() => onAnswer('restart', { ptyIds: chosen, dontAskAgain })}
           >
