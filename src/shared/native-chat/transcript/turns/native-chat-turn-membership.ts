@@ -286,11 +286,17 @@ export function nativeChatTurnMembership(
     byItem.set(item.itemId, item.turnScope)
   })
   const scopes = nativeChatTurnRowAttribution(messages, journal.items, byItem)
+  // `unloadedPrevious` can outlive its turn's rows; beside a cut turn it counts only while it has some.
   const unloadedTurn = [journal.latestTurn, journal.latestTurn?.unloadedPrevious].find(
-    (turn) => turn && !scopes.has(turn.itemId)
+    (turn) =>
+      turn &&
+      !scopes.has(turn.itemId) &&
+      (cutTurnKey === undefined ||
+        journal.items.some(
+          ({ turnScope }) => turnScope?.kind === 'turn' && turnScope.turnItemId === turn.itemId
+        ))
   )
-  // `unloadedPrevious` can outlive its turn's rows, so the cut found in them wins.
-  const partialTurnKey = cutTurnKey ?? (unloadedTurn ? anchors.get(unloadedTurn.itemId) : undefined)
+  const partialTurnKey = unloadedTurn ? anchors.get(unloadedTurn.itemId) : cutTurnKey
   const unresolvedRowIds = new Set<string>()
   const turnKeys = messages.map((message) => {
     const scope = scopes.get(message.id)
