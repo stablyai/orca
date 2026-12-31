@@ -1,3 +1,4 @@
+import { openAttachmentUploadPacer } from './agent-session-attachment-upload-pacer'
 import { abortSignalReason } from '../concurrency/abort-signal-reason'
 import { REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY } from '../remote-runtime/rpc/runtime-rpc-call-queue'
 
@@ -32,20 +33,32 @@ export function createAttachmentChunkPipeline(
     signal: AbortSignal
   ) => Promise<void>,
   windowSize: number,
-  parentSignal?: AbortSignal
+  parentSignal?: AbortSignal,
+  environmentId?: string
 ): AttachmentChunkPipeline {
+  const pace = environmentId ? openAttachmentUploadPacer(environmentId) : undefined
   const controller = new AbortController()
-  const onParentAbort = (): void => controller.abort(abortSignalReason(parentSignal!))
+  const append = async (content: string, offset: number, dispatched: () => void): Promise<void> => {
+    const release = pace && (await pace.acquire(controller.signal))
+    controller.signal.throwIfAborted()
+    await sendChunk(content, offset, dispatched, controller.signal)
+    release?.()
+  }
+  const onParentAbort = (): void => {
+    controller.abort(abortSignalReason(parentSignal!))
+    pace?.close()
+  }
   if (parentSignal?.aborted) {
     onParentAbort()
   } else {
     parentSignal?.addEventListener('abort', onParentAbort, { once: true })
   }
-  const detachParent = (): void => {
+  const close = (): void => {
+    pace?.close()
     parentSignal?.removeEventListener('abort', onParentAbort)
   }
   const cancel = (reason?: unknown): void => {
-    detachParent()
+    close()
     if (!controller.signal.aborted) {
       controller.abort(reason)
     }
@@ -55,13 +68,13 @@ export function createAttachmentChunkPipeline(
       signal: controller.signal,
       async push(contentBase64, offset) {
         try {
-          await sendChunk(contentBase64, offset, () => {}, controller.signal)
+          await append(contentBase64, offset, () => {})
         } catch (error) {
           cancel(error)
           throw error
         }
       },
-      flush: async () => detachParent(),
+      flush: async () => close(),
       cancel
     }
   }
@@ -84,14 +97,12 @@ export function createAttachmentChunkPipeline(
       const dispatched = new Promise<void>((resolve) => {
         markDispatched = resolve
       })
-      const settled = sendChunk(contentBase64, offset, markDispatched, controller.signal).catch(
-        (error: unknown) => {
-          if (!failure.first) {
-            failure.first = { error }
-            cancel(error)
-          }
+      const settled = append(contentBase64, offset, markDispatched).catch((error: unknown) => {
+        if (!failure.first) {
+          failure.first = { error }
+          cancel(error)
         }
-      )
+      })
       inFlight.push(settled)
       // Wait for wire dispatch (or early settlement/fallback) so the next chunk cannot overtake this one.
       await Promise.race([dispatched, settled])
@@ -103,7 +114,7 @@ export function createAttachmentChunkPipeline(
         inFlight.length = 0
         throwIfFailed()
       } finally {
-        detachParent()
+        close()
       }
     },
     cancel

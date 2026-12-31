@@ -81,7 +81,7 @@ export async function streamAgentSessionAttachmentUpload(
   }
   let subscription: Awaited<ReturnType<typeof subscribeRuntimeEnvironment>> | undefined
   const pace = openAttachmentUploadPacer(environmentId)
-  const releases: ((acked: boolean) => void)[] = []
+  const releases: (() => void)[] = []
   try {
     const environment = await resolveEnvironment(userDataPath, environmentId)
     checkCurrent()
@@ -148,7 +148,7 @@ export async function streamAgentSessionAttachmentUpload(
             reply.written <= sent
           ) {
             acked = reply.written
-            releases.shift()?.(true)
+            releases.shift()?.()
             onProgress?.(acked)
           } else if (reply.type === 'end' && started && acked === size) {
             ended = true
@@ -185,7 +185,6 @@ export async function streamAgentSessionAttachmentUpload(
     )
     await waitFor(() => ended)
   } finally {
-    releases.length = 0
     pace.close()
     clearTimeout(stall)
     signal.removeEventListener('abort', notify)

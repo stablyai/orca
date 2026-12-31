@@ -23,7 +23,6 @@ import {
   createAttachmentChunkPipeline,
   type AttachmentBatchSlotGate
 } from '#shared/agent-session/agent-session-attachment-upload-pipeline'
-import { openAttachmentUploadPacer } from '#shared/agent-session/agent-session-attachment-upload-pacer'
 import { createHostUploadLimit } from '#shared/file-access/wsl-read-limit'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
@@ -97,21 +96,15 @@ async function uploadAttachment(
     : startUpload())
   let ackedBytes = 0
   options?.onProgress?.(0, file.byteLength)
-  const pace =
-    !options?.streamedUpload && options?.environmentId
-      ? openAttachmentUploadPacer(options.environmentId)
-      : undefined
   const pipeline = options?.streamedUpload
     ? undefined
     : createAttachmentChunkPipeline(
         async (contentBase64, offset, onDispatched, chunkSignal) => {
-          const append = () =>
-            call(
-              'agentSessionAttachment.uploadAppend',
-              { uploadId, offset, contentBase64 },
-              { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
-            )
-          await (pace ? pace.run(append, chunkSignal) : append())
+          await call(
+            'agentSessionAttachment.uploadAppend',
+            { uploadId, offset, contentBase64 },
+            { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
+          )
           ackedBytes = Math.min(
             file.byteLength,
             ackedBytes + base64DecodedByteLength(contentBase64)
@@ -119,7 +112,8 @@ async function uploadAttachment(
           options?.onProgress?.(ackedBytes, file.byteLength)
         },
         windowSize,
-        options?.signal
+        options?.signal,
+        options?.environmentId
       )
   try {
     if (options?.streamedUpload) {
@@ -149,7 +143,6 @@ async function uploadAttachment(
     await call('agentSessionAttachment.uploadAbort', { uploadId }, { abort: true }).catch(() => {})
     throw error
   } finally {
-    pace?.close()
     options?.slotGate?.release()
   }
 }
