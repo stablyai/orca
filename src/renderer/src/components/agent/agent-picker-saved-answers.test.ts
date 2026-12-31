@@ -210,32 +210,48 @@ it('passes trimmed launchCwd in agentSession.createSupport when the host support
 })
 
 it('preserves subfolder ask default after host support loads in picker acquisition without colliding across subdirectories', async () => {
+  const restrictedResponse = deferred<{
+    supported: true
+    seedOptions: { permissionMode: 'ask' }
+  }>()
+  const rootResponse = deferred<{
+    supported: true
+    seedOptions: { permissionMode: 'full-access' }
+  }>()
   callStructuredAgentSessionMock.mockImplementation(
-    async (_target: unknown, _method: unknown, params: { launchCwd?: string }) => ({
-      supported: true,
-      seedOptions: {
-        permissionMode: params.launchCwd === '/repo/restricted' ? 'ask' : 'full-access'
-      }
-    })
+    async (_target: unknown, _method: unknown, params: { launchCwd?: string }) =>
+      params.launchCwd === '/repo/restricted' ? restrictedResponse.promise : rootResponse.promise
   )
 
-  const initialEntry: AgentPickerEntry = {
+  const baseEntry: AgentPickerEntry = {
     agent: 'claude',
     label: 'Claude',
     rows: [{ kind: 'chat', agent: 'claude' }],
     surfaces: ['chat', 'terminal'],
     defaultSurface: 'chat',
     terminal: {},
-    structured: { permissionMode: 'ask', options: {} },
+    structured: { permissionMode: 'full-access', options: {} },
     structuredDefaultsPending: true,
     catalog: { origin: 'unknown' },
     catalogRead: 'unsupported'
   }
 
-  let restrictedPublished: AgentPickerEntry[] = [initialEntry]
+  // Start each picker with the OPPOSITE lexical seed from what the host support read will return
+  // so assertions only pass once host support actually executes and settles.
+  const restrictedInitial: AgentPickerEntry = {
+    ...baseEntry,
+    structured: { permissionMode: 'full-access', options: {} }
+  }
+  const rootInitial: AgentPickerEntry = {
+    ...baseEntry,
+    structured: { permissionMode: 'ask', options: {} }
+  }
+
+  const restrictedSettled = deferred<AgentPickerEntry>()
+  let restrictedPublished: AgentPickerEntry[] = [restrictedInitial]
   const stopRestricted = observeAgentPickerAcquisition(
     'picker-key:/repo/restricted',
-    [initialEntry],
+    [restrictedInitial],
     {
       catalog: async () => undefined,
       support: (entry) =>
@@ -245,14 +261,18 @@ it('preserves subfolder ask default after host support loads in picker acquisiti
       selected: () => 'claude',
       publish: (entries) => {
         restrictedPublished = entries
+        if (entries[0]?.structuredDefaultsPending === false) {
+          restrictedSettled.resolve(entries[0])
+        }
       }
     }
   )
 
-  let rootPublished: AgentPickerEntry[] = [initialEntry]
+  const rootSettled = deferred<AgentPickerEntry>()
+  let rootPublished: AgentPickerEntry[] = [rootInitial]
   const stopRoot = observeAgentPickerAcquisition(
     'picker-key:/repo',
-    [{ ...initialEntry, structured: { permissionMode: 'full-access', options: {} } }],
+    [rootInitial],
     {
       catalog: async () => undefined,
       support: (entry) => readAgentPickerLaunchSupport(ENV_READD, 'id:wt-1', entry.agent, undefined)
@@ -261,15 +281,42 @@ it('preserves subfolder ask default after host support loads in picker acquisiti
       selected: () => 'claude',
       publish: (entries) => {
         rootPublished = entries
+        if (entries[0]?.structuredDefaultsPending === false) {
+          rootSettled.resolve(entries[0])
+        }
       }
     }
   )
 
   await flushMicrotasks()
-  await flushMicrotasks()
+  // While host support reads are pending, neither entry has settled onto the host answer yet.
+  expect(restrictedPublished[0]?.structuredDefaultsPending).toBe(true)
+  expect(rootPublished[0]?.structuredDefaultsPending).toBe(true)
+  expect(restrictedPublished[0]?.structured).toEqual({ options: {}, permissionMode: 'full-access' })
+  expect(rootPublished[0]?.structured).toEqual({ options: {}, permissionMode: 'ask' })
+
+  restrictedResponse.resolve({ supported: true, seedOptions: { permissionMode: 'ask' } })
+  rootResponse.resolve({ supported: true, seedOptions: { permissionMode: 'full-access' } })
+
+  const [settledRestricted, settledRoot] = await Promise.all([
+    restrictedSettled.promise,
+    rootSettled.promise
+  ])
   stopRestricted()
   stopRoot()
 
-  expect(restrictedPublished[0]?.structured).toEqual({ options: {}, permissionMode: 'ask' })
-  expect(rootPublished[0]?.structured).toEqual({ options: {}, permissionMode: 'full-access' })
+  expect(callStructuredAgentSessionMock).toHaveBeenCalledWith(
+    ENV_READD,
+    'agentSession.createSupport',
+    { worktree: 'id:wt-1', agent: 'claude', launchCwd: '/repo/restricted' }
+  )
+  expect(callStructuredAgentSessionMock).toHaveBeenCalledWith(
+    ENV_READD,
+    'agentSession.createSupport',
+    { worktree: 'id:wt-1', agent: 'claude' }
+  )
+  expect(settledRestricted.structuredDefaultsPending).toBe(false)
+  expect(settledRestricted.structured).toEqual({ options: {}, permissionMode: 'ask' })
+  expect(settledRoot.structuredDefaultsPending).toBe(false)
+  expect(settledRoot.structured).toEqual({ options: {}, permissionMode: 'full-access' })
 })

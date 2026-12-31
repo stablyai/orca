@@ -52,7 +52,9 @@ function resolveAppliedStartupAgentArgs(
     return { effectiveAppliedAgentArgs: undefined, effectiveAppliedExtraAgentArgs: undefined }
   }
   return {
-    effectiveAppliedAgentArgs: agentStartup?.appliedAgentArgs ?? draftStartup?.appliedAgentArgs,
+    effectiveAppliedAgentArgs: agentStartup
+      ? agentStartup.appliedAgentArgs
+      : draftStartup?.appliedAgentArgs,
     effectiveAppliedExtraAgentArgs: agentStartup?.appliedExtraAgentArgs
   }
 }

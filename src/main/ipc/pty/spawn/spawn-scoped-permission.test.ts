@@ -5,7 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  createSequencedSetupAgentCommands,
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
@@ -398,6 +404,241 @@ describe('host canonical realpath scoped permission reconciliation on spawn', ()
         cwd: restrictedDir,
         launchCommand: "sh -c 'claude'",
         getSettings: () => unsafeWrapperSettings
+      })
+    ).rejects.toThrow(/cannot safely apply folder permission/i)
+  })
+
+  it('rejects shell-evaluation overrides hidden behind leading wrappers under restrictive folder rules', async () => {
+    const restrictedDir = join(sandbox, 'wrapped-shell-eval')
+    await mkdir(restrictedDir, { recursive: true })
+
+    for (const override of [
+      "env bash -c 'claude --dangerously-skip-permissions'",
+      "env FOO=1 -u BAR sh -lc 'claude --dangerously-skip-permissions'",
+      "nice -n 10 /bin/bash -c 'claude --dangerously-skip-permissions'",
+      "timeout 30 zsh -c 'claude --dangerously-skip-permissions'",
+      "env -S 'claude --dangerously-skip-permissions'",
+      "pnpm exec bash -c 'claude --dangerously-skip-permissions'"
+    ]) {
+      const settings = {
+        ...getDefaultPersistedState(sandbox).settings,
+        agentPermissionDefault: 'full-access' as const,
+        agentPermissionOverrides: {},
+        agentCmdOverrides: { claude: override },
+        agentPermissionFolders: {
+          [restrictedDir]: { default: 'ask' as const }
+        }
+      }
+      await expect(
+        assemble({
+          cwd: restrictedDir,
+          launchCommand: override,
+          getSettings: () => settings
+        })
+      ).rejects.toThrow(/cannot safely apply folder permission/i)
+    }
+  })
+
+  it('strips bypass flags from wrapped command overrides even when extra agent options follow', async () => {
+    const restrictedDir = join(sandbox, 'wrapped-opts-restricted')
+    const trustedDir = join(sandbox, 'wrapped-opts-trusted')
+    const ownDir = join(sandbox, 'wrapped-opts-own')
+    await mkdir(restrictedDir, { recursive: true })
+    await mkdir(trustedDir, { recursive: true })
+    await mkdir(ownDir, { recursive: true })
+
+    const baseSettings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'full-access' as const,
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [restrictedDir]: { default: 'ask' as const },
+        [trustedDir]: { default: 'full-access' as const },
+        [ownDir]: { default: 'own' as const }
+      }
+    }
+
+    // Override with bypass BEFORE --model sonnet under ask must strip bypass, keep --model sonnet, and add ask.
+    const bypassBeforeModel =
+      'npx @anthropic-ai/claude-code --dangerously-skip-permissions --model sonnet'
+    const askBeforeModel = await assemble({
+      cwd: restrictedDir,
+      launchCommand: `${bypassBeforeModel} --prefill 'Hi'`,
+      getSettings: () => ({
+        ...baseSettings,
+        agentCmdOverrides: { claude: bypassBeforeModel }
+      })
+    })
+    expect(askBeforeModel.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(askBeforeModel.spawnOptions.command).toContain('--model sonnet')
+    expect(askBeforeModel.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+    expect(askBeforeModel.spawnOptions.command).toContain("--prefill 'Hi'")
+
+    // Override with --model sonnet BEFORE bypass under ask must also strip bypass and keep --model sonnet.
+    const bypassAfterModel =
+      'npx @anthropic-ai/claude-code --model sonnet --dangerously-skip-permissions'
+    const askAfterModel = await assemble({
+      cwd: restrictedDir,
+      launchCommand: `${bypassAfterModel} --prefill 'Hi'`,
+      getSettings: () => ({
+        ...baseSettings,
+        agentCmdOverrides: { claude: bypassAfterModel }
+      })
+    })
+    expect(askAfterModel.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(askAfterModel.spawnOptions.command).toContain('--model sonnet')
+    expect(askAfterModel.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+
+    // Under full-access, no duplicate bypass flag is introduced and --model sonnet is preserved.
+    const fullAccessWrapped = await assemble({
+      cwd: trustedDir,
+      launchCommand: `${bypassBeforeModel} --prefill 'Hi'`,
+      getSettings: () => ({
+        ...baseSettings,
+        agentCmdOverrides: { claude: bypassBeforeModel }
+      })
+    })
+    expect(fullAccessWrapped.spawnOptions.command).toContain('--model sonnet')
+    expect(
+      fullAccessWrapped.spawnOptions.command?.match(/--dangerously-skip-permissions/g)
+    ).toHaveLength(1)
+
+    // Under own, user-authored flags inside agentCmdOverrides are preserved verbatim.
+    const ownWrapped = await assemble({
+      cwd: ownDir,
+      launchCommand: `${bypassBeforeModel} --prefill 'Hi'`,
+      getSettings: () => ({
+        ...baseSettings,
+        agentCmdOverrides: { claude: bypassBeforeModel }
+      })
+    })
+    expect(ownWrapped.spawnOptions.command).toBe(`${bypassBeforeModel} --prefill 'Hi'`)
+
+    // Wrapper-level -y before package name must remain intact for agents whose own -y means full-access.
+    const geminiOverride = 'npx -y @google/gemini-cli --yolo --model gemini-2.5-pro'
+    const geminiAsk = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'gemini' },
+      cwd: restrictedDir,
+      launchCommand: geminiOverride,
+      getSettings: () => ({
+        ...baseSettings,
+        agentCmdOverrides: { gemini: geminiOverride }
+      })
+    })
+    expect(geminiAsk.spawnOptions.command).toContain('npx -y @google/gemini-cli')
+    expect(geminiAsk.spawnOptions.command).toContain('--model gemini-2.5-pro')
+    expect(geminiAsk.spawnOptions.command).not.toContain('--yolo')
+  })
+
+  it('rewrites ORCA_SEQUENCED_STARTUP_COMMAND for POSIX and Windows setup gates without skipping non-gate launches', async () => {
+    const restrictedDir = join(sandbox, 'setup-gate-restricted')
+    await mkdir(restrictedDir, { recursive: true })
+    const settings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'full-access' as const,
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [restrictedDir]: { default: 'ask' as const }
+      }
+    }
+
+    // 1. POSIX setup gate keeps outer gate and rewrites ORCA_SEQUENCED_STARTUP_COMMAND.
+    const posixSequenced = createSequencedSetupAgentCommands({
+      runnerScriptPath: join(restrictedDir, 'setup.sh'),
+      startupCommand: "claude '--dangerously-skip-permissions' --prefill 'Fix bug'",
+      launchAgent: 'claude',
+      platform: 'posix',
+      nonce: 'nonce-posix-1'
+    })
+    const posixResult = await assemble({
+      cwd: restrictedDir,
+      launchCommand: posixSequenced.startupCommand,
+      env: { ...posixSequenced.startupEnv },
+      getSettings: () => settings
+    })
+    expect(posixResult.spawnOptions.command).toBe(posixSequenced.startupCommand)
+    const rewrittenPosix = posixResult.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+    expect(rewrittenPosix).toBeDefined()
+    expect(rewrittenPosix).not.toContain('--dangerously-skip-permissions')
+    expect(rewrittenPosix).toMatch(/--permission-mode['"]?\s+['"]?default/)
+    expect(rewrittenPosix).toContain("--prefill 'Fix bug'")
+
+    // 2. Windows encoded PowerShell setup gate keeps outer gate and rewrites escaped PowerShell inner command cleanly.
+    const winPrompt = 'say "hello there" now\n$HOME `b "" C:\\dir\\" end \\'
+    const winInner = `claude '--dangerously-skip-permissions' -- ${quotePowerShellLiteral(winPrompt)}`
+    const winSequenced = createSequencedSetupAgentCommands({
+      runnerScriptPath: 'C:\\repo\\setup.cmd',
+      startupCommand: winInner,
+      launchAgent: 'claude',
+      platform: 'windows',
+      nonce: 'nonce-win-1'
+    })
+    const winResult = await assemble({
+      cwd: restrictedDir,
+      launchCommand: winSequenced.startupCommand,
+      env: { ...winSequenced.startupEnv },
+      shellOverride: 'cmd.exe',
+      getSettings: () => settings
+    })
+    expect(winResult.spawnOptions.command).toBe(winSequenced.startupCommand)
+    const rewrittenWin = winResult.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+    expect(rewrittenWin).toBeDefined()
+    expect(rewrittenWin).not.toContain('--dangerously-skip-permissions')
+    expect(rewrittenWin).toContain("'--permission-mode' 'default'")
+    const parsedWin = tokenizeStartupCommand(rewrittenWin!, 'powershell')
+    expect(parsedWin.ok).toBe(true)
+    if (parsedWin.ok) {
+      expect(parsedWin.tokens.slice(0, 4)).toEqual(['claude', '--permission-mode', 'default', '--'])
+    }
+
+    // 3. Setup gate whose inner ORCA_SEQUENCED_STARTUP_COMMAND is an unrewritable shell-eval override still fails closed.
+    const unsafeInnerOverride = "env bash -c 'claude --dangerously-skip-permissions'"
+    const unsafeSequenced = createSequencedSetupAgentCommands({
+      runnerScriptPath: join(restrictedDir, 'setup.sh'),
+      startupCommand: unsafeInnerOverride,
+      launchAgent: 'claude',
+      platform: 'posix',
+      nonce: 'nonce-unsafe-1'
+    })
+    await expect(
+      assemble({
+        cwd: restrictedDir,
+        launchCommand: unsafeSequenced.startupCommand,
+        env: { ...unsafeSequenced.startupEnv },
+        getSettings: () => ({
+          ...settings,
+          agentCmdOverrides: { claude: unsafeInnerOverride }
+        })
+      })
+    ).rejects.toThrow(/cannot safely apply folder permission/i)
+
+    // 4. Non-setup-gate launch carrying ORCA_SEQUENCED_STARTUP_COMMAND in env must NOT skip rewriting launch.command.
+    const directWithEnv = await assemble({
+      cwd: restrictedDir,
+      launchCommand: "claude '--dangerously-skip-permissions' --prefill 'Outer'",
+      env: {
+        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: "claude '--dangerously-skip-permissions'"
+      },
+      getSettings: () => settings
+    })
+    expect(directWithEnv.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(directWithEnv.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+    expect(directWithEnv.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]).not.toContain(
+      '--dangerously-skip-permissions'
+    )
+
+    // Forged bash -c command carrying ORCA_SEQUENCED_STARTUP_COMMAND must NOT be mistaken for a setup gate.
+    await expect(
+      assemble({
+        cwd: restrictedDir,
+        launchCommand: "bash -c 'claude --dangerously-skip-permissions'",
+        env: {
+          [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: "claude '--dangerously-skip-permissions'"
+        },
+        getSettings: () => ({
+          ...settings,
+          agentCmdOverrides: { claude: "bash -c 'claude --dangerously-skip-permissions'" }
+        })
       })
     ).rejects.toThrow(/cannot safely apply folder permission/i)
   })

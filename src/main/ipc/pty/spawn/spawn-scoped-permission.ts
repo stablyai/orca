@@ -27,7 +27,10 @@ import {
   isAgentExecutableToken,
   unwrapAgentCommandSlice
 } from '#shared/agent-launch/startup/agent-executable-args'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import {
+  detectSequencedSetupAgentGateShell,
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -44,6 +47,10 @@ import {
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { resolveScopedAgentPermissionOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
+import {
+  isSafeCommandOverride,
+  resolveWrapperOverrideHeadEnd
+} from './spawn-scoped-permission-override'
 
 type TokenRange = readonly [start: number, end: number]
 
@@ -52,22 +59,6 @@ const REQUIRED_AGENT_SUBCOMMANDS: Partial<Record<TuiAgent, readonly string[]>> =
   rovo: ['rovodev', 'run'],
   kiro: ['chat']
 }
-
-const SHELL_OPERATOR_TOKENS = new Set(['&&', '||', ';', '|', '&', '>', '>>', '<', '<<'])
-const UNSAFE_UNQUOTED_SHELL_CHARS = /[;&|<>`\n\r]|\$\(/
-const SHELL_COMMAND_STRING_EXECUTABLES = new Set([
-  'sh',
-  'bash',
-  'zsh',
-  'dash',
-  'ash',
-  'ksh',
-  'fish',
-  'cmd',
-  'powershell',
-  'pwsh'
-])
-const SHELL_EVAL_FLAGS = new Set(['-c', '/c', '/k', '-command', '-encodedcommand', '-ec'])
 
 /** Thrown when a restrictive folder permission cannot be safely enforced on a custom command shape. */
 class ScopedPermissionEnforcementError extends Error {
@@ -143,6 +134,13 @@ function stripRecipesFromRange(
     if (matched) {
       ranges.push([startIndex + index, startIndex + index + matched.length])
       index += matched.length - 1
+      continue
+    }
+    const inlineMatched = recipes.some(
+      (recipe) => recipe.length === 2 && afterStart[index] === `${recipe[0]}=${recipe[1]}`
+    )
+    if (inlineMatched) {
+      ranges.push([startIndex + index, startIndex + index + 1])
     }
   }
   return cutTokenRanges(text, parsed.spans, ranges)
@@ -150,55 +148,6 @@ function stripRecipesFromRange(
 
 function stripTailRecipes(agent: TuiAgent, tail: string, shell: AgentStartupShell): string {
   return stripRecipesFromRange(agent, withoutFullAccessArgs(agent, tail, shell), shell, 0).trim()
-}
-
-function executableStem(token: string): string {
-  const base = (token.split(/[\\/]/).pop() ?? '').toLowerCase()
-  return base.replace(/\.(exe|cmd|bat|ps1)$/, '')
-}
-
-function isSafeCommandOverride(
-  trimmedOverride: string,
-  parsed: {
-    tokens: readonly string[]
-    spans: readonly { start: number; end: number; divergesFromShell?: boolean }[]
-  },
-  shell: AgentStartupShell
-): boolean {
-  const { tokens, spans } = parsed
-  if (tokens.length === 0 || tokens.at(-1) === '--') {
-    return false
-  }
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]!
-    const span = spans[index]!
-    const isPowerShellCallOp = shell === 'powershell' && index === 0 && token === '&'
-    if (span.divergesFromShell && !isPowerShellCallOp) {
-      return false
-    }
-    if (!isPowerShellCallOp && SHELL_OPERATOR_TOKENS.has(token)) {
-      return false
-    }
-    const raw = trimmedOverride.slice(span.start, span.end)
-    const isSingleQuoted = raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2
-    if (!isPowerShellCallOp && !isSingleQuoted && UNSAFE_UNQUOTED_SHELL_CHARS.test(raw)) {
-      return false
-    }
-    if (index > 0 && !/^[ \t]+$/.test(trimmedOverride.slice(spans[index - 1]!.end, span.start))) {
-      return false
-    }
-  }
-  const cmdStart = shell === 'powershell' && tokens[0] === '&' ? 1 : 0
-  const firstToken = tokens[cmdStart]
-  if (firstToken && SHELL_COMMAND_STRING_EXECUTABLES.has(executableStem(firstToken))) {
-    const hasEvalFlag = tokens
-      .slice(cmdStart + 1)
-      .some((arg) => SHELL_EVAL_FLAGS.has(arg.toLowerCase()) || /^-[A-Za-z]*c$/.test(arg))
-    if (hasEvalFlag) {
-      return false
-    }
-  }
-  return true
 }
 
 function matchCommandOverride(
@@ -264,34 +213,41 @@ function resolveDirectExecutableHead(
   return agent === 'claude-agent-teams' ? -1 : executable
 }
 
-function stripWrapperOverrideTailPermissions(
+function rewriteWrapperOverrideHead(
   agent: TuiAgent,
   head: string,
   wrapperTokens: readonly string[],
+  quotedFlags: string,
   shell: AgentStartupShell
-): string {
-  const { roles } = analyzeAgentChoiceWords(agent, wrapperTokens)
-  let wrapperBoundary = 0
-  for (let index = 0; index < wrapperTokens.length; index += 1) {
-    if (!roles[index]?.startsWith('value:') && !wrapperTokens[index]!.startsWith('-')) {
-      wrapperBoundary = index
-    }
-  }
+): { head: string; flagsInserted: boolean } {
+  const wrapperBoundary = resolveWrapperOverrideHeadEnd(wrapperTokens, shell)
   if (wrapperBoundary >= wrapperTokens.length - 1) {
-    return head
+    return { head, flagsInserted: false }
   }
   const parsed = tokenizeStartupCommand(head, shell)
   if (!parsed.ok) {
-    return head
+    return { head, flagsInserted: false }
   }
   const cmdStart = shell === 'powershell' && parsed.tokens[0] === '&' ? 1 : 0
   const boundaryTokenIndex = cmdStart + wrapperBoundary
   if (boundaryTokenIndex >= parsed.spans.length - 1) {
-    return head
+    return { head, flagsInserted: false }
   }
   const splitPos = parsed.spans[boundaryTokenIndex]!.end
-  const cleanedFlags = stripTailRecipes(agent, head.slice(splitPos), shell)
-  return cleanedFlags ? `${head.slice(0, splitPos)} ${cleanedFlags}` : head.slice(0, splitPos)
+  const wrapperHead = head.slice(0, splitPos)
+  const cleanedOverrideTail = stripTailRecipes(agent, head.slice(splitPos), shell)
+  if (!cleanedOverrideTail) {
+    return { head: wrapperHead, flagsInserted: false }
+  }
+  const tailParsed = tokenizeStartupCommand(cleanedOverrideTail, shell)
+  const tailHasTerminator =
+    tailParsed.ok &&
+    analyzeAgentChoiceWords(agent, tailParsed.tokens).roles.some((role) => role === 'terminator')
+  if (tailHasTerminator) {
+    const parts = [wrapperHead, ...(quotedFlags ? [quotedFlags] : []), cleanedOverrideTail]
+    return { head: parts.join(' '), flagsInserted: true }
+  }
+  return { head: `${wrapperHead} ${cleanedOverrideTail}`, flagsInserted: false }
 }
 
 function cleanPrefixAssignments(
@@ -365,14 +321,21 @@ function rewriteCommandPermission(
 
   if (overrideMatch) {
     const splitPos = parsed.spans[overrideMatch.headEnd]!.end
-    const head = stripWrapperOverrideTailPermissions(
+    const rewrittenHead = rewriteWrapperOverrideHead(
       agent,
       inner.slice(0, splitPos),
       overrideMatch.wrapperTokens,
+      quotedFlags,
       shell
     )
     const cleanedTail = stripTailRecipes(agent, inner.slice(splitPos), shell)
-    return formatRewrittenCommand(prefix, head, quotedFlags, cleanedTail, suffix)
+    return formatRewrittenCommand(
+      prefix,
+      rewrittenHead.head,
+      rewrittenHead.flagsInserted ? '' : quotedFlags,
+      cleanedTail,
+      suffix
+    )
   }
 
   if (isRestrictive && requiresCliBoundary) {
@@ -507,9 +470,13 @@ export async function applyScopedPermissionToLaunch(
   })
   const targetChoice = allowedAgentPermission(resolved.choice)
   const commandOverride = settings.agentCmdOverrides?.[agent]
-  const nextCommand = launch.command
-    ? rewriteCommandPermission(agent, launch.command, targetChoice, shell, commandOverride)
-    : launch.command
+  const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  const setupGateShell =
+    sequenced && launch.command ? detectSequencedSetupAgentGateShell(launch.command) : null
+  const nextCommand =
+    launch.command && !setupGateShell
+      ? rewriteCommandPermission(agent, launch.command, targetChoice, shell, commandOverride)
+      : launch.command
 
   applyScopedPermissionEnv(
     agent,
@@ -518,13 +485,14 @@ export async function applyScopedPermissionToLaunch(
     platform,
     settings.agentDefaultEnv?.[agent]
   )
-  const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
   if (sequenced) {
+    // Windows setup gates always execute ORCA_SEQUENCED_STARTUP_COMMAND via PowerShell 5.1.
+    const sequencedShell: AgentStartupShell = setupGateShell ?? shell
     launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = rewriteCommandPermission(
       agent,
       sequenced,
       targetChoice,
-      shell,
+      sequencedShell,
       commandOverride
     )
   }

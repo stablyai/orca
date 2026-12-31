@@ -505,4 +505,68 @@ describe('scoped permission launch wiring for folder drafts and createSupport RP
       })
     }
   )
+
+  it('preserves explicit null appliedAgentArgs from agent startup so configured default permission args do not bypass folder rules', async () => {
+    const restrictedDir = join(sandbox, 'null-args-restricted')
+    await mkdir(restrictedDir, { recursive: true })
+
+    const store = createSqliteTestStore(Store, {
+      dataFile: join(sandbox, 'null-args-state.json')
+    })
+    store.updateSettings({
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: {},
+      agentDefaultArgs: { claude: '--dangerously-skip-permissions' },
+      agentPermissionFolders: {
+        [restrictedDir]: { default: 'ask' }
+      }
+    })
+
+    const planned = await resolveManagedWorktreeCreateStartup(
+      {
+        startupAgent: 'claude',
+        startupAgentArgs: null
+      },
+      store.getSettings(),
+      {
+        agent: async () => ({
+          agent: 'claude',
+          startup: {
+            command: "claude '--dangerously-skip-permissions'",
+            launchAgent: 'claude'
+          },
+          appliedAgentArgs: null,
+          launchRuntime: new Error('unused')
+        }),
+        draft: async () => null
+      }
+    )
+    expect(planned.effectiveAppliedAgentArgs).toBeNull()
+
+    const assembled = await assemblePtySpawnLaunchOptions({
+      args: { cols: 80, rows: 24, launchAgent: 'claude' },
+      env: {},
+      envToDelete: [],
+      launchCommand: planned.effectiveStartup?.command,
+      cwd: restrictedDir,
+      isDaemonHostSpawn: true,
+      preAdoptedStablePane: false,
+      isNewSession: true,
+      codexRuntime: 'host',
+      expectedWslDistro: null,
+      requestedAgentTeamsPath: undefined,
+      selectedCodexHomePath: null,
+      shellOverride: undefined,
+      paneKey: null,
+      sessionId: undefined,
+      spawnIntent: undefined,
+      authoredAgentArgs: planned.effectiveAppliedAgentArgs,
+      extraAgentArgs: planned.effectiveAppliedExtraAgentArgs,
+      getSettings: () => store.getSettings(),
+      store: undefined,
+      claudeAuth: null
+    })
+    expect(assembled.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(assembled.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+  })
 })
