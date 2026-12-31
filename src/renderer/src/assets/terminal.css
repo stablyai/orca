@@ -440,6 +440,10 @@
   container-type: inline-size;
 }
 
+.pane-title-bar:has([data-kept-account] [data-account-sign-in]) {
+  z-index: 1;
+}
+
 .pane-title-bar[data-pane-header] {
   --orca-pane-title-button-fg: var(--orca-pane-title-fg);
 }
