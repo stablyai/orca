@@ -199,37 +199,37 @@ export function useModalLifecycle(
     }
     leave()
   }
-  // Closes at once: a tray shows the workspace being made, and the draft keeps its text until then.
-  const send = props.closesOnSend
-    ? (
-        withPrompt: boolean,
-        source: ComposerSourceState | null,
-        place: SentPlace,
-        withNote = true
-      ): WorkspaceSend => {
-        // A folder's form starts with the folder's own name.
-        const kept = props.folderLaunch ? null : source
-        const sentDraft = draft.sendDraft(withPrompt, withNote, kept)
-        // A folder's screen shows its own creates.
-        const sent =
-          props.folderLaunch || !props.hostId
-            ? {
-                finish: async (result: WorkspaceSendResult) =>
-                  sentDraft?.finish(draftResult(result))
-              }
-            : trackSentWorkspace(
-                props.hostId,
-                {
-                  ...place,
-                  computer: place.computer ?? computer,
-                  task: withPrompt ? draft.prompt : ''
-                },
-                sentDraft
-              )
-        leave()
-        return sent
-      }
-    : undefined
+  // Closes at once: a tray shows what is being made, and the draft keeps its text until then.
+  function sendAndLeave(
+    withPrompt: boolean,
+    source: ComposerSourceState | null,
+    place: SentPlace,
+    withNote = true
+  ): WorkspaceSend {
+    // A folder's form starts with the folder's own name.
+    const kept = props.folderLaunch ? null : source
+    const sentDraft = draft.sendDraft(withPrompt, withNote, kept)
+    // A folder's screen shows its own creates, and a page has no tray.
+    const sent =
+      props.folderLaunch || !props.hostId || !props.closesOnSend
+        ? {
+            ask: async () => sentDraft?.ask(),
+            finish: async (result: WorkspaceSendResult) =>
+              sentDraft?.finish(draftResult(result, place))
+          }
+        : trackSentWorkspace(
+            props.hostId,
+            {
+              ...place,
+              computer: place.computer ?? computer,
+              task: withPrompt ? draft.prompt : ''
+            },
+            sentDraft
+          )
+    leave()
+    return sent
+  }
+  const send = props.closesOnSend ? sendAndLeave : undefined
   const onStarted: NonNullable<NewWorktreeModalProps['onThreadStarted']> = (...args) => {
     if (!dismissed.current) {
       onClose()
@@ -237,5 +237,5 @@ export function useModalLifecycle(
       props.onThreadStarted?.(...args)
     }
   }
-  return { cancel, send, onClose, onCreated, onStarted }
+  return { cancel, send, sendAndLeave, onClose, onCreated, onStarted }
 }

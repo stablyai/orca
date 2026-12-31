@@ -5,8 +5,6 @@ import {
   InFlightPromiseDedupe,
   stableInFlightKey
 } from '#shared/concurrency/in-flight-promise-dedupe'
-import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import { getNextProjectGroupOrder } from '#shared/project/groups/project-groups'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
@@ -15,6 +13,7 @@ import type {
   ProjectGroupImportMode,
   ProjectGroupImportResult
 } from '#shared/project/groups/project-group-types'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoDialableSshTargetId,
@@ -23,6 +22,11 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
+import {
+  NESTED_IMPORT_HOLD_MS,
+  runNestedImportInTurn
+} from '../../project-groups/nested-import-queue'
+import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { getRepoName } from '../../git/repositories/repository-name'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
@@ -41,17 +45,15 @@ type NestedImportArgs = {
   mode: ProjectGroupImportMode
 }
 
-// A hung import stops holding up its folder after this long.
-const IMPORT_HOLD_MS = 10 * 60_000
-
 function sanitizeImportError(fallback: string, error: unknown): string {
   console.warn(`[project-groups] ${fallback}`, error)
   return 'Repository could not be imported'
 }
 
 export class RuntimeNestedRepoImport {
-  private readonly sameImports = new InFlightPromiseDedupe<ProjectGroupImportResult>(IMPORT_HOLD_MS)
-  private readonly folderQueues = new Map<string, Promise<void>>()
+  private readonly sameImports = new InFlightPromiseDedupe<ProjectGroupImportResult>(
+    NESTED_IMPORT_HOLD_MS
+  )
 
   constructor(private readonly deps: RuntimeNestedRepoImportDependencies) {}
 
@@ -70,14 +72,9 @@ export class RuntimeNestedRepoImport {
   import(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
     const folder = normalizeRuntimePathForComparison(resolve(args.parentPath))
     const key = stableInFlightKey([folder, args.mode, args.groupName, args.projectPaths])
-    return this.sameImports.run(key, async () => {
-      const { running } = await runKeyedSerializedOperation(this.folderQueues, folder, async () => {
-        const running = this.runImport(args)
-        await withTimeout<unknown>(running, IMPORT_HOLD_MS, undefined)
-        return { running }
-      })
-      return running
-    })
+    return this.sameImports.run(key, () =>
+      runNestedImportInTurn({ parentPath: args.parentPath }, () => this.runImport(args))
+    )
   }
 
   private async runImport(requested: NestedImportArgs): Promise<ProjectGroupImportResult> {
@@ -185,9 +182,10 @@ export class RuntimeNestedRepoImport {
           continue
         }
         // Import native rows only; SSH may share the path string. Paired hosts stamp native rows runtime:<env>, which still match.
-        const findExisting = (): Repo | undefined =>
+        const findExisting = (kind?: 'git'): Repo | undefined =>
           store.getRepos().find(
             (repo) =>
+              (!kind || getRepoKind(repo) === kind) &&
               getRepoDialableSshTargetId(repo) === null &&
               (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
                 // The resolved spelling names this machine's folder, so only native rows may match it.
@@ -195,18 +193,20 @@ export class RuntimeNestedRepoImport {
                   getRepoRoutingConnectionId(repo) === null &&
                   !getRepoExecutionHostId(repo).startsWith('ssh:') &&
                   normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-          ) ?? savedThroughWsl(importRepoPath)
+          ) ?? savedThroughWsl(importRepoPath, kind)
         const group = groupResolver.getGroupForRepo(repoPath)
         // This host scanned the folder; runtime: is the paired-client address, not another machine.
-        const detected = findExisting()
+        const known = findExisting()
+        const detected = known
           ? null
           : await detectRepoLocalMetadata({
               repoPath: importRepoPath,
               kind: 'git',
               executionHostId: LOCAL_EXECUTION_HOST_ID
             })
-        // Re-read after detection: a concurrent add of the same folder can finish meanwhile.
-        const existing = findExisting()
+        // Re-read after detection: a concurrent add of the same project can finish meanwhile.
+        const found = known ?? findExisting('git')
+        const existing = found && keepProjectRow(store, found)
         if (existing) {
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
@@ -233,6 +233,7 @@ export class RuntimeNestedRepoImport {
             : {})
         }
         store.addRepo(repo)
+        keepProjectRow(store, repo)
         importedProjectIdsByRepoPath.set(normalizedImportRepoPath, repo.id)
         results.push({ path: repoPath, projectId: repo.id, status: 'imported' })
       } catch (error) {

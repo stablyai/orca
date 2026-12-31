@@ -149,6 +149,7 @@ function AgentHistoryFilterSheet({
           title={t('agentHistory.filterSheet.title', 'Filter & sort')}
           leading={{
             label: t('agentHistory.filterSheet.reset', 'Reset'),
+            symbol: 'reset',
             onPress: () => {
               filters.onSessionKindChange('all')
               onScopeChange(AGENT_HISTORY_DEFAULT_SCOPE)
@@ -157,7 +158,11 @@ function AgentHistoryFilterSheet({
             },
             disabled: agentHistoryFilterCount(filters) === 0
           }}
-          trailing={{ label: t('agentHistory.filterSheet.done', 'Done'), onPress: onClose }}
+          trailing={{
+            label: t('agentHistory.filterSheet.done', 'Done'),
+            symbol: 'check',
+            onPress: onClose
+          }}
         />
       </View>
       <SectionHeader title={t('agentHistory.filterSheet.scope', 'Threads from')} first />

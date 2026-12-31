@@ -29,7 +29,8 @@ import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
   describeAdmissionRefusal,
-  recordRefusedAutomationRun
+  recordRefusedAutomationRun,
+  SCHEDULER_TICK_MS
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import { AutomationWakeGate } from './dispatch/automation-wake-settle'
@@ -46,8 +47,6 @@ import {
 import { manualRunOccurrence } from './automation-rerun'
 import { automationIsDue, runDueAutomations } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
-
-const DEFAULT_TICK_MS = 60 * 1000
 
 export class AutomationService {
   private readonly tickMs: number
@@ -81,7 +80,7 @@ export class AutomationService {
     private readonly store: Store,
     private readonly opts: AutomationServiceOptions = {}
   ) {
-    this.tickMs = opts.tickMs ?? DEFAULT_TICK_MS
+    this.tickMs = opts.tickMs ?? SCHEDULER_TICK_MS
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
     this.runs = createAutomationRunWriter(store, opts.onAutomationsChanged ?? null)
     this.completionWatcher = opts.terminalObserver

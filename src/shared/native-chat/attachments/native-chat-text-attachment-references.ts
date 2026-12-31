@@ -7,6 +7,8 @@ import {
 } from './chat-attachment-tokens'
 import { getMarkdownFenceRanges } from '../../markdown/markdown-fence-scanner'
 import { isModuleAliasReference } from '../input/composer/module-alias-reference'
+import { NATIVE_CHAT_PASTE_FOLDER } from '../input/composer/native-chat-paste-folder'
+import { isDropStagingPath } from '../../file-import/drop-staging-ignore'
 import { indexBacktickRuns } from '../transcript/images/native-chat-sent-image-prompt-markers'
 
 export function isCommittedChatAttachmentCandidate(path: string): boolean {
@@ -26,6 +28,22 @@ export function nativeChatTextAttachmentParts(
 export function chatTextAttachmentName(path: string, pastedText = 'Pasted text'): string {
   const name = path.split(/[\\/]/).at(-1) ?? path
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
+}
+
+// Pasted files, dropped-file copies, and the macOS drag originals behind them.
+const TEMP_COPY_FOLDER = new RegExp(
+  String.raw`[\\/](?:orca-paste-|${NATIVE_CHAT_PASTE_FOLDER}[\\/]|orca-drops(?:-\d+)?[\\/]orca-drop-|TemporaryItems[\\/]NSIRD_)`,
+  'i'
+)
+
+/** Whether a path is where the person keeps the file, not a copy Orca or a drag made of it. */
+export function isOriginalFilePath(path: string): boolean {
+  return (
+    isAbsoluteChatPath(path) &&
+    !isChatAttachmentStorePath(path) &&
+    !isDropStagingPath(path) &&
+    !TEMP_COPY_FOLDER.test(path)
+  )
 }
 
 /** The uppercased extension (`MD`, `HTML`), or `FILE` when there is none. */

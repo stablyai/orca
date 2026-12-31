@@ -427,7 +427,7 @@ function prepareFile(path: string, inputIndex: number, scanCamelCase = true): Qu
   // A folder ends in `/`; its name is the segment before it.
   const nameEnd = lowerPath.endsWith('/') ? lowerPath.length - 1 : lowerPath.length
   let boundaries: ReadonlySet<number> | undefined
-  if (scanCamelCase && /[A-Z]/.test(searchPath)) {
+  if (scanCamelCase && (ascii ? /[A-Z]/ : /[\p{Lu}\p{Lt}]/u).test(searchPath)) {
     boundaries = ascii
       ? asciiIdentifierBoundaries(searchPath)
       : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)

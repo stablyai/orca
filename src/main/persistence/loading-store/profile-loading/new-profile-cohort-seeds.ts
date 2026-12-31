@@ -45,7 +45,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
 
 type SidebarIntro = GlobalSettings['sidebarSectionsIntro']
 
-export function nextSidebarSectionsIntro(
+function nextSidebarSectionsIntro(
   saved: SidebarIntro,
   existingProfile: boolean,
   version = process.env.ORCA_APP_VERSION
@@ -112,14 +112,14 @@ export const ONE_SHOT_MIGRATION_MARKERS = {
   }
 } as const satisfies { settings: Partial<GlobalSettings>; ui: Partial<PersistedState['ui']> }
 
-export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
+const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
   worktreeCardsV2IntroNoticeSeen: true,
   worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
 
 /** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
-export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
+const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
   appRailIntroSeen: true,
   codexTerminalServerIsolationNoticeSeen: true,
   codexSharedSettingsNoticeSeen: true,

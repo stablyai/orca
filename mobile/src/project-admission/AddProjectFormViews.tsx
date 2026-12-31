@@ -272,6 +272,7 @@ export function NewRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; subti
         }}
         trailing={{
           label: t('projectAdmission.create', 'Create'),
+          symbol: 'check',
           onPress: () => void form.create(),
           disabled: !ready,
           busy: form.creating

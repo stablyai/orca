@@ -9,6 +9,7 @@ import {
   LazyRuntimeServerEnvironmentCommands
 } from '../construction/lazy-runtime-host-controllers'
 import type { Repo } from '#shared/repository/repo-types'
+import { keepAddedProject } from '../../persistence/tracking-repos/project-add-claims'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import { RuntimeProjectHostSetupController } from './runtime-project-host-setup-controller'
@@ -46,8 +47,11 @@ export class RuntimeRepositoryCommands {
   readonly serverEnvironment = new LazyRuntimeServerEnvironmentCommands()
   readonly forkBackfill: LazyRuntimeRepositoryForkBackfill
 
+  private readonly getStore: () => RuntimeStore | null
+
   constructor(host: RuntimeRepositoryCommandHost) {
     const { getStore, resolveRepo } = host
+    this.getStore = getStore
     const catalog = {
       getStore,
       invalidateResolvedWorktrees: host.invalidateResolvedWorktrees,
@@ -89,7 +93,9 @@ export class RuntimeRepositoryCommands {
   async addRepo(
     ...args: Parameters<RuntimeRepositoryRegistrationController['add']>
   ): Promise<Repo> {
-    const { repo, created } = await this.registrations.add(...args)
+    const { repo, created } = await keepAddedProject(this.getStore(), () =>
+      this.registrations.add(...args)
+    )
     void this.forkBackfill.enqueue([repo])
     if (created) {
       void this.hostSetups.restoreOrphanedChats(repo)
@@ -100,7 +106,7 @@ export class RuntimeRepositoryCommands {
   async createRepo(
     ...args: Parameters<RuntimeRepositoryRegistrationController['create']>
   ): ReturnType<RuntimeRepositoryRegistrationController['create']> {
-    const result = await this.registrations.create(...args)
+    const result = await keepAddedProject(this.getStore(), () => this.registrations.create(...args))
     if ('repo' in result) {
       void this.forkBackfill.enqueue([result.repo])
     }
@@ -108,7 +114,7 @@ export class RuntimeRepositoryCommands {
   }
 
   async cloneRepo(...args: Parameters<RuntimeRepositoryCloneController['clone']>): Promise<Repo> {
-    const repo = await this.clones.clone(...args)
+    const repo = await keepAddedProject(this.getStore(), () => this.clones.clone(...args))
     void this.forkBackfill.enqueue([repo])
     return repo
   }
@@ -116,7 +122,7 @@ export class RuntimeRepositoryCommands {
   async cloneRepoForDevice(
     ...args: Parameters<RuntimeRepositoryCloneController['cloneForDevice']>
   ): Promise<Repo> {
-    const repo = await this.clones.cloneForDevice(...args)
+    const repo = await keepAddedProject(this.getStore(), () => this.clones.cloneForDevice(...args))
     void this.forkBackfill.enqueue([repo])
     return repo
   }

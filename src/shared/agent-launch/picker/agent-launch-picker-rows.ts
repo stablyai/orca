@@ -57,9 +57,12 @@ export type CustomChatAgentRowInput = {
   displayName?: string
 }
 
+type AgentRowIcon = { url: string; monochrome: boolean }
+
 export type CustomCliAgentRowInput = {
   agent: string
   displayName?: string
+  icon?: AgentRowIcon | null
 }
 
 export type NewTabAgentMenuRow =
@@ -75,7 +78,11 @@ export type NewTabAgentMenuRow =
       }
     | { kind: 'cli'; agent: TuiAgent; chat?: true }
     | { kind: 'terminal'; agent: string; custom?: true; displayName?: string }
-  ) & { executionHostId?: ExecutionHostId }
+  ) & {
+    executionHostId?: ExecutionHostId
+    /** From the host's own settings, which this computer may not have. */
+    icon?: AgentRowIcon
+  }
 
 export function agentMenuRowSupportsChat(row: NewTabAgentMenuRow): boolean {
   return row.kind === 'chat' || (row.kind === 'cli' && row.chat === true)
@@ -125,7 +132,8 @@ export function buildNewTabAgentMenuRows(args: {
     kind: 'terminal',
     agent: custom.agent,
     custom: true,
-    ...(custom.displayName ? { displayName: custom.displayName } : {})
+    ...(custom.displayName ? { displayName: custom.displayName } : {}),
+    ...(custom.icon ? { icon: custom.icon } : {})
   }))
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return [

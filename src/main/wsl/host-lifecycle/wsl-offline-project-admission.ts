@@ -13,10 +13,11 @@ import {
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
+import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
 import {
   getWorktreePathSettings,
@@ -37,8 +38,10 @@ export type ProjectFolderAdmission = {
   /** `path` as `folder` is spelled now. */
   respell: (path: string) => string
   /** A project saved through a distro at this drive path; only for a folder picked that way. */
-  savedThroughWsl: (windowsPath: string) => Repo | undefined
+  savedThroughWsl: (windowsPath: string, kind?: RepoKind) => Repo | undefined
 }
+
+type RepoKind = 'git' | 'folder'
 
 type ProjectCatalog = { getRepos(): readonly Repo[] }
 
@@ -57,9 +60,14 @@ function folderKey(path: string): string {
 }
 
 /** Saved under both spellings, the one that still opens wins. */
-function findSavedProject(store: ProjectCatalog, path: string): Repo | undefined {
+function findSavedProject(store: ProjectCatalog, path: string, kind?: RepoKind): Repo | undefined {
   const key = folderKey(path)
-  const saved = store.getRepos().filter((repo) => !isOnSsh(repo) && folderKey(repo.path) === key)
+  const saved = store
+    .getRepos()
+    .filter(
+      (repo) =>
+        (!kind || getRepoKind(repo) === kind) && !isOnSsh(repo) && folderKey(repo.path) === key
+    )
   return saved.find((repo) => !bridgeDistroOf(repo.path)) ?? saved[0]
 }
 
@@ -108,7 +116,7 @@ async function admitNewFolder(
   return {
     folder: drivePath,
     respell: (path) => drivePathOf(path) ?? win32.join(drivePath, win32.relative(folder, path)),
-    savedThroughWsl: (windowsPath) => findSavedProject(store, windowsPath)
+    savedThroughWsl: (windowsPath, kind) => findSavedProject(store, windowsPath, kind)
   }
 }
 
@@ -143,7 +151,7 @@ export async function admitProjectFolder(
  * handed back when its recorded origin is `url`; its folder can't be read, so any other is refused.
  */
 export async function admitClonePath(
-  store: ProjectCatalog,
+  store: ProjectCatalog & Parameters<typeof keepProjectRow>[0],
   clonePath: string,
   url: string
 ): Promise<{ clonePath: string; saved?: Repo }> {
@@ -160,7 +168,7 @@ export async function admitClonePath(
       (origin.canonicalKey === normalizeGitRemoteUrl(url) ||
         isSameCloneRemote(origin.remoteUrl, url))
     ) {
-      return { clonePath, saved }
+      return { clonePath, saved: keepProjectRow(store, saved) }
     }
     assertNewProjectNotInOfflineWsl(saved)
   }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { KeyboardOff, X } from 'lucide-react-native'
 import { MotionView } from '../../components/motion/css-transition'
 import { useKeyboardFollow } from '../../components/motion/keyboard-follow'
@@ -193,8 +193,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   target: {

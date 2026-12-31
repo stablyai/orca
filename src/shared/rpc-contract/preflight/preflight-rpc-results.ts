@@ -50,6 +50,8 @@ export type RefreshAgentsResult = {
   pathFailureReason: ShellHydrationFailureReason
   /** Present on user-initiated refreshes: true when host-native model catalogs were expired. */
   modelCatalogsExpired?: boolean
+  /** Availability derivation pass triggered by this refresh, for correlating stream frames. */
+  availabilityRevision?: number
 }
 
 export type RemoteWindowsTerminalCapabilities = {

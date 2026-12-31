@@ -79,6 +79,8 @@ export function classifyMainBuildModule(
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
+    // The page metadata worker needs only this leaf; in worker-watchdog it loads the redaction code too.
+    normalizedId.endsWith('/src/shared/text/surrogate-safe-text-slice.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts') ||
     normalizedId.endsWith('/src/shared/remote-runtime/wsl-hosts/wsl-host-internal-gate.ts')
@@ -113,6 +115,15 @@ export function classifyMainBuildModule(
       sets.zodIsolatedWorkerIds.has(id))
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
+  }
+  // Keep the launcher's Windows job dependencies off unrelated workers' startup paths.
+  if (
+    normalizedId.endsWith('/windows-job-suspended-child.ts') ||
+    normalizedId.endsWith('/windows-kill-on-close-job.ts') ||
+    normalizedId.endsWith('/provider-child.ts') ||
+    normalizedId.endsWith('/runtime-listener-delivery.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-job`
   }
   // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
   if (sets.pageMetadataParserIds.has(id)) {
@@ -300,8 +311,11 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    if (sets.mainPluginCatalogStaticIds.has(id)) {
+      return 'packed-backend-lazy-plugin-catalog'
     }
     // Shared by both isolated chunks: in either one, loading the other would load it too.
     if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {

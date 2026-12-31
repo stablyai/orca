@@ -85,7 +85,7 @@ export function VoiceDictationTipDialog({
             <FeatureTipSettingsLine
               text={t(
                 'featureTips.voice.changeInSettings',
-                'Change the model, dictation mode, or shortcut anytime in <link>Settings → Voice</link>.'
+                'Change the model, dictation mode, or shortcut anytime in <link>Settings → Chat & voice → Voice</link>.'
               )}
               onClick={onVoiceSettingsClick}
             />

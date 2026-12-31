@@ -282,7 +282,8 @@ export async function requestCodexResetCredit(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed just above through CodexResetCreditExpectedScopeSchema, whose refinement pairs runtime 'host' with a null distro and 'wsl' with a trimmed non-empty one. The bytes are unchanged.
       expectedScope: scope as MobileCodexResetCreditSendScope
     },
-    { timeoutMs: RESET_RPC_TIMEOUT_MS }
+    // Spends a reset, so one confirmed during an outage must not go out later by itself.
+    { timeoutMs: RESET_RPC_TIMEOUT_MS, failWhenDisconnected: true }
   )
   return decodeResetResult(codexResetCreditConsume.interpret(response), scope)
 }

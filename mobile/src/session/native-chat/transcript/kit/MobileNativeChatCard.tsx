@@ -328,7 +328,7 @@ function CardProblem({
 }
 
 /** Two short buttons share a line, the main one last, under the thumb; more, or longer, stack with it first. */
-function MobileNativeChatCardActions({
+export function MobileNativeChatCardActions({
   actions,
   filled = true,
   quiet = false,

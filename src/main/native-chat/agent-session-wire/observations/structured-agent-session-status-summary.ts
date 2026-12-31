@@ -89,7 +89,8 @@ export function structuredAgentSessionStatusSummary({
     sessionId,
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
-    agent: session.params.provider,
+    agent: record ? record.provider : session.params.provider,
+    ...(record ? { providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0 } : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,
@@ -171,7 +172,13 @@ export function structuredSummaryHostProgram(
 
 type StructuredSummaryNaming = Pick<
   AgentSessionStatusSummary,
-  'conversationName' | 'namingError' | 'conversationNameSource' | 'forkedFrom'
+  | 'conversationName'
+  | 'namingError'
+  | 'conversationNameSource'
+  | 'forkedFrom'
+  | 'movedTo'
+  | 'movedFrom'
+  | 'unused'
 >
 
 /** The record's name, its provenance, and the failure to replace it only while that is still the
@@ -191,10 +198,14 @@ export function structuredSummaryConversationNaming(
           ...(record.forkedFrom.plainName ? { plainName: true as const } : {})
         }
       : null,
+    ...(record.chatMove ? { movedTo: record.chatMove } : {}),
+    ...(record.movedFrom ? { movedFrom: record.movedFrom.sessionId } : {}),
     ...(record.conversationNameSource === 'user' ? { conversationNameSource: 'user' as const } : {})
   }
   if (!name) {
-    return provenance
+    return record.lastTurn || record.providerContextBoundary || record.rewind
+      ? provenance
+      : { ...provenance, unused: true }
   }
   return failure?.forName === name
     ? {
@@ -215,11 +226,20 @@ export function renamedStructuredStatusSummary(
   sessionId: string
 ): AgentSessionStatusSummary | null {
   const record = deps.getConversation(sessionId)
+  if (
+    record &&
+    (previous.agent !== record.provider ||
+      (previous.providerSwitchedAtFence ?? 0) !== (record.providerSwitchedAtFence ?? 0))
+  ) {
+    return null
+  }
   const {
     conversationName: _name,
     namingError: _error,
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
+    movedTo: _movedTo,
+    unused: _unused,
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,

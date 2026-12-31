@@ -56,6 +56,6 @@ export function mobileBotUpdateSummary(
       unfinished
     }
   }
-  const name = group.source?.startsWith('agent:') ? nativeChatBotUpdateLine(newest, t).sender : null
+  const name = group.source ? nativeChatBotUpdateLine(newest, t).sender : null
   return name ? { kind: 'agent', name, count } : { kind: 'mixed', count, unfinished }
 }

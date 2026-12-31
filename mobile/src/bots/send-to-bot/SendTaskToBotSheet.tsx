@@ -94,7 +94,12 @@ export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetP
         titleAboveActions
         title={t('bots.sendTask.title', 'Send to bot in a new chat')}
         belowTitle={<PickedTask target={target} />}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: onClose,
+          disabled: busy
+        }}
       />
       <ScrollView style={styles.bots} keyboardShouldPersistTaps="handled">
         {hostKeys.map((key) => (

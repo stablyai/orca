@@ -2,10 +2,19 @@ import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-cre
 import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { resolveConfiguredRemoteBranchName } from '../snapshot/branch-ref-snapshot-data'
 
-export type BranchNamespaceConflictScope = 'local' | 'remote'
+type BranchNamespaceConflictScope = 'local' | 'remote'
 
 export function foldGitRefNameCase(name: string): string {
   return name.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD')
+}
+
+export function branchBlockedReason(
+  branchName: string,
+  blockingBranchName: string,
+  conflictKind: BranchNamespaceConflictScope = 'local'
+): string {
+  const scope = conflictKind === 'remote' ? 'existing remote branch' : 'existing branch'
+  return `Branch "${branchName}" is blocked by ${scope} "${blockingBranchName}".`
 }
 
 export class BranchNamespaceConflictError extends WorktreeCreateCollisionError {
@@ -18,9 +27,8 @@ export class BranchNamespaceConflictError extends WorktreeCreateCollisionError {
     blockingBranchName: string,
     conflictKind: BranchNamespaceConflictScope = 'local'
   ) {
-    const scope = conflictKind === 'remote' ? 'existing remote branch' : 'existing branch'
     super(
-      `Branch "${branchName}" is blocked by ${scope} "${blockingBranchName}". Pick a different branch name.`
+      `${branchBlockedReason(branchName, blockingBranchName, conflictKind)} Pick a different branch name.`
     )
     this.name = 'BranchNamespaceConflictError'
     this.branchName = branchName
@@ -97,7 +105,7 @@ export function buildRemoteAncestorConflictRefs(
 }
 
 /** Replace the slash after a blocking ancestor branch with `-` to turn a D/F conflict into a sibling ref. */
-export function flattenBlockedBranchSegment(
+function flattenBlockedBranchSegment(
   branchName: string,
   blockingBranchName: string
 ): string | null {

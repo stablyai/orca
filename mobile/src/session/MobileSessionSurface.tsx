@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { View } from 'react-native'
+import { View, type HostInstance } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -20,6 +20,8 @@ import {
   BotPanelOpenContext
 } from '../bots/items/bot-item-open'
 import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
+import { KeyboardYieldingHeader } from '../components/nav-bar/KeyboardYieldingHeader'
+import { useNavRail } from '../layout/nav-rail'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   MobileSessionSidebar,
@@ -34,6 +36,7 @@ import {
 } from './tabs/use-mobile-session-tab-summaries'
 import { SessionStepStage } from './motion/SessionStepStage'
 import { useSessionPageMotion } from './motion/use-session-page-motion'
+import { SessionThreads, type SessionThreadsController } from './threads/SessionThreads'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
@@ -49,6 +52,7 @@ type MobileSessionSurfaceController = Pick<
   | 'bot'
   | 'nativeSessions'
 > &
+  SessionThreadsController &
   MobileSessionSidebarController &
   MobileSessionHeaderController &
   MobileWorkerAutoCloseStripController &
@@ -63,6 +67,7 @@ export function MobileSessionSurface({
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
+  const inRail = useNavRail()
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
   const { rememberChat } = controller.fileActions.chatReturn
   const latestChatTabScope: BotChatTabScope = {
@@ -92,6 +97,7 @@ export function MobileSessionSurface({
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
   const summaries = useMobileSessionTabSummaryChannel()
   const motion = useSessionPageMotion()
+  const columnRef = useRef<HostInstance>(null)
   // A notification naming a tab here lands on that tab, not behind the sidebar.
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const { open: sidebarOpen, docked: sidebarDocked, close: closeSidebar } = sidebar
@@ -152,13 +158,15 @@ export function MobileSessionSurface({
           tabId={controller.tabState.activeSessionTabId}
           step={controller.fileActions.chatReturn.stepRef}
         >
-          <MobileSessionHeader
-            controller={controller}
-            summaries={summaries}
-            sidebar={sidebar}
-            motion={motion}
-            connectionIssue={connectionIssue}
-          />
+          <KeyboardYieldingHeader column={columnRef} keeps={controller.screenLayout.insets.top}>
+            <MobileSessionHeader
+              controller={controller}
+              summaries={summaries}
+              sidebar={sidebar}
+              motion={motion}
+              connectionIssue={connectionIssue}
+            />
+          </KeyboardYieldingHeader>
           <MobileWorkerAutoCloseStrip controller={controller} />
           {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
           <BotItemOpenContext.Provider value={openItem}>
@@ -170,6 +178,7 @@ export function MobileSessionSurface({
                     <MobileSessionTabSummariesContext.Provider value={summaries}>
                       <MobileSessionContentRow
                         controller={controller}
+                        columnRef={columnRef}
                         motion={motion}
                         connectionIssue={connectionIssue}
                       />
@@ -181,7 +190,15 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
-      <MobileSessionSheets controller={controller} />
+      {inRail ? <SessionThreads controller={controller} /> : null}
+      <MobileSessionSheets
+        controller={controller}
+        onShowNote={() => {
+          if (!sidebarDocked) {
+            closeSidebar()
+          }
+        }}
+      />
     </View>
   )
 }

@@ -25,7 +25,7 @@ import {
 import { USTAR_BLOCK_BYTES as SKILL_TAR_BLOCK_BYTES } from '../../archive/ustar-entry-header'
 import { SkillInstallOperationError } from '../install/skill-install-operation-error'
 
-export type SkillBundleExtractionResult = {
+type SkillBundleExtractionResult = {
   pluginManifest: AgentPluginManifestV1
   manifest: SkillBundleManifestV1
   skillsDirectory: string

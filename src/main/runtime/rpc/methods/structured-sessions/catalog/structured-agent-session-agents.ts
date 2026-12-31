@@ -68,11 +68,12 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      release = ctx.runtime.parts.chats.subscribeStructuredAgentAvailability((agents) => {
+      release = ctx.runtime.parts.chats.subscribeStructuredAgentAvailability((agents, revision) => {
         const frame: AgentSessionAvailabilityFrame = {
           type: 'availability',
           // Expose only agents the client can open.
-          agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent))
+          agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent)),
+          ...(revision !== undefined ? { revision } : {})
         }
         emit(frame)
       })

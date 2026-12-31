@@ -16,7 +16,7 @@ export function isSoleConnectedDaemonClient(
 }
 
 /** Live-handover admission fence: only the requesting client, no in-flight spawns, no relays. */
-export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
+function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
   const client = options.connections.get(clientId)
   return (
     client !== undefined &&

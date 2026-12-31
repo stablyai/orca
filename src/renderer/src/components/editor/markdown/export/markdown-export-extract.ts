@@ -71,6 +71,7 @@ export async function getActiveMarkdownExportPayload({
     match.removeAttribute('data-active')
   }
   await inlineExportImages(subtree, clone)
+  moveHeaderRowsIntoTableHeads(clone)
 
   const renderedHtml = clone.innerHTML.trim()
   if (!renderedHtml) {
@@ -80,6 +81,21 @@ export async function getActiveMarkdownExportPayload({
   const title = basenameWithoutExt(activeFile.relativePath || activeFile.filePath)
   const html = buildMarkdownExportHtml({ title, renderedHtml })
   return { title, html }
+}
+
+// The rich editor renders header rows inside tbody, but print repeats only a thead on each page.
+function moveHeaderRowsIntoTableHeads(clone: Element): void {
+  for (const table of clone.querySelectorAll('table')) {
+    const row = table.rows[0]
+    // A rowspan can't reach from the head into the body.
+    if (
+      row &&
+      !table.tHead &&
+      Array.from(row.cells).every((cell) => cell.tagName === 'TH' && cell.rowSpan === 1)
+    ) {
+      table.createTHead().append(row)
+    }
+  }
 }
 
 async function inlineExportImages(subtree: Element, clone: Element): Promise<void> {
