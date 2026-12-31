@@ -23,6 +23,7 @@ import { hostQueryKey } from '../query/host-query-key'
 import { refetchHostQueryAfterInFlight } from '../query/host-event-router'
 import { preflightDetectAgentsRead } from '../session/agent-launch/mobile-agent-detection-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { mcpServerListStorage } from './mcp-server-list-storage'
 import {
   isMcpMethodNotYet,
   mcpFolderWorkspacesRead,
@@ -35,7 +36,7 @@ import {
 } from './mcp-server-operations'
 
 const mcpServersQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, PhoneMcpServerList>({
-  family: 'mcpServers.list',
+  ...mcpServerListStorage,
   fetch: async (client) =>
     mcpServersListRead.interpret(await mcpServersListRead.request(client, {})),
   staleTime: 0,

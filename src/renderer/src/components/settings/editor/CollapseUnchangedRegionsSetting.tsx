@@ -26,7 +26,7 @@ function getTitle(t: Translate = translate): string {
 function getDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GeneralEditorSettingsSection.collapseUnchangedDescription',
-    'Show changes with surrounding lines. Expand hidden lines as needed. View All Changes always collapses unchanged lines.'
+    'Show changes with surrounding lines. Expand hidden lines as needed. “View all” always collapses unchanged lines.'
   )
 }
 
