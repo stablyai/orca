@@ -73,17 +73,12 @@ export async function watchAndDeliverBotRun({
       sessionId: send.sessionId,
       ended
     })
-    if (ended.limitFailure) {
+    if (ended.followedLimit) {
+      const answered = 'outcome' in ended && ended.outcome === 'success'
       reportLimitRun(
         bot.agent,
         'bot',
-        delivered.status === 'completed'
-          ? 'completed'
-          : 'outcome' in ended && ended.outcome === 'success'
-            ? 'not_delivered'
-            : 'outcome' in ended && ended.outcome === 'cancellation'
-              ? 'cancelled'
-              : ended.limitFailure
+        delivered.status === 'completed' ? 'completed' : answered ? 'not_delivered' : 'failed'
       )
     }
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined

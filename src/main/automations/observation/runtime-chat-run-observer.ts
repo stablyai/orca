@@ -1,3 +1,6 @@
+import { structuredAgentSessionTurnFailureLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   automationRunResultNotRecorded,
   resolveChatAutomationRun,
@@ -102,7 +105,7 @@ export async function observeAutomationChatRun(
       signal.removeEventListener('abort', abort)
       release?.()
       stopLimit?.()
-      if (result && limit.failure) {
+      if (result && limit.followed) {
         reportLimitRun(
           provider,
           'chat',
@@ -110,7 +113,7 @@ export async function observeAutomationChatRun(
             ? 'completed'
             : result.errorCode === 'agentNoResultWithin6h'
               ? 'timed_out'
-              : limit.failure
+              : 'failed'
         )
       }
       stopTurnEnds?.()
@@ -189,6 +192,22 @@ export async function observeAutomationChatRun(
             if (next) {
               messageId = submissionId = next.clientMessageId
               dirty = true
+              continue
+            }
+            if (!turnItem && limit.lastTurn && limit.followed) {
+              // A refused Continue says nothing about whether the original prompt ran.
+              const { items } = await (
+                await host.journalReads(sessionId)
+              ).requestFailure('turn', limit.lastTurn)
+              if (current()) {
+                const error =
+                  structuredAgentSessionTurnFailureLine(items, limit.lastTurn) ??
+                  agentSessionFailureSentence(
+                    agentSessionFailureFact('usageLimitReached', { usageLimit: {} }),
+                    'row'
+                  )
+                finish({ status: 'dispatch_failed', error })
+              }
               continue
             }
           }

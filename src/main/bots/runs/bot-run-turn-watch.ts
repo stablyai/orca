@@ -1,4 +1,5 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -29,7 +30,6 @@ import {
 } from './bot-run-background-work'
 import {
   createLimitFollower,
-  type LimitFailure,
   type LimitContinuationHost
 } from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
@@ -50,7 +50,7 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { limitFailure?: LimitFailure } & (
+export type BotTurnEnd = { followedLimit?: true } & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -377,8 +377,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             undecidedIn = end.undecidedIn
           } else if (end && !ended) {
             const next =
-              'outcome' in end && end.outcome === 'failure'
-                ? await limit?.after(end.turnItemId, send.clientMessageId)
+              limit && 'outcome' in end && end.outcome === 'failure'
+                ? await waitForPromiseWithSignal(
+                    limit.after(end.turnItemId, send.clientMessageId),
+                    abort.signal
+                  )
                 : null
             if (limit && (ended || before !== seen())) {
               continue
@@ -394,7 +397,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                 shared && 'outcome' in end && end.outcome === 'success'
                   ? unavailable('shared')
                   : end
-              return limit?.failure ? { ...result, limitFailure: limit.failure } : result
+              return limit?.followed ? { ...result, followedLimit: true } : result
             }
           }
           while (!ended && seen() === before) {

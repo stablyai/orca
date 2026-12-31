@@ -1,6 +1,6 @@
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   agentJournalSubmissionKey,
   agentJournalItemKey
@@ -131,6 +131,7 @@ async function setup(hops: number) {
     id,
     turn,
     continued,
+    send,
     bot: () =>
       watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }).next({ ...send }),
     clock: (t: number) => {
@@ -181,3 +182,51 @@ for (const kind of ['notSignedIn', 'hostStopped'] as const) {
     }
   })
 }
+
+it('stops watching immediately during a switch and settles a held run when the hold ends', async () => {
+  const t = await setup(0)
+  const blocked = Promise.withResolvers<'stays'>()
+  try {
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    const limits = t.host.usageLimitContinue
+    const entered = Promise.withResolvers<void>()
+    vi.spyOn(limits, 'awaitLimitSwitch')
+      .mockImplementationOnce(() => {
+        entered.resolve()
+        return blocked.promise
+      })
+      .mockResolvedValue('held')
+    const watch = watchBotTurnEnds(t.host, { followsLimit: t.host })
+    const cancelled = watch.next({ ...t.send }).catch(() => 'stopped')
+    await entered.promise
+    watch.dispose()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(await Promise.race([cancelled, 'still waiting'])).toBe('stopped')
+    const held = Promise.withResolvers<void>()
+    vi.spyOn(limits, 'disposition')
+      .mockImplementationOnce(async () => {
+        held.resolve()
+        return 'pending'
+      })
+      .mockResolvedValue('ended')
+    const end = t.bot()
+    await held.promise
+    limits.switchSettled(SESSION)
+    expect(await end).toMatchObject({ outcome: 'failure' })
+  } finally {
+    blocked.resolve('stays')
+    await t.rig.dispose()
+  }
+})
+it('does not count a usage failure without a switch as a failed switch', async () => {
+  const t = await setup(0)
+  try {
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    vi.spyOn(t.host.usageLimitContinue, 'awaitLimitSwitch').mockResolvedValue('stays')
+    const result = await t.bot()
+    expect(result).toMatchObject({ outcome: 'failure' })
+    expect(result.followedLimit).toBeUndefined()
+  } finally {
+    await t.rig.dispose()
+  }
+})
