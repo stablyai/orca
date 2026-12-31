@@ -177,7 +177,7 @@ export class DaemonPtySessionInput {
     if (!pending || pending.id !== id || pending.shell !== ack.shell) {
       return
     }
-    if (ack.reason || ack.applied >= pending.seq) {
+    if ((ack.reason && ack.reason !== 'gap') || ack.applied >= pending.seq) {
       clearTimeout(pending.timer)
       this.pending.delete(ack.stream)
     } else {

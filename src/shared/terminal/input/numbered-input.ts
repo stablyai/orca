@@ -4,7 +4,7 @@ export type InputAck = {
   stream: string
   shell: string
   applied: number
-  /** Only on the first successful write of a resumed frame. */
+  /** A newly applied retry that was never submitted live. */
   accepted?: true
   reason?:
     | 'gap'

@@ -76,6 +76,7 @@ export function writeSessionInput(session: Session, data: string): boolean {
 type Stream = {
   applied: number
   failed?: boolean
+  liveGaps?: Set<number>
   lastUsed: number
   reply?: InputReply
   bytes: number
@@ -144,12 +145,22 @@ export function writeNumberedSessionInput(
   state.reply = reply
   if (state.failed || seq !== state.applied + 1) {
     const reason = state.failed ? 'closed' : seq > state.applied ? 'gap' : undefined
+    // Live keys were already observed at submission, even if they arrived out of order.
+    if (reason === 'gap' && !resumed) {
+      state.liveGaps ??= new Set()
+      state.liveGaps.add(seq)
+    }
     confirm(state, { stream, shell, reason })
     return false
   }
+  const observed = state.liveGaps?.delete(seq)
   state.applied = seq
   try {
-    state.failed = !writeSessionInput(session, data)
+    if (data) {
+      state.failed = !writeSessionInput(session, data)
+    } else {
+      assertSessionInputOpen(session)
+    }
   } catch {
     state.failed = true
   }
@@ -161,7 +172,7 @@ export function writeNumberedSessionInput(
     confirm(state, {
       stream,
       shell,
-      ...(state.failed ? { reason: 'closed' } : resumed && { accepted: true })
+      ...(state.failed ? { reason: 'closed' } : resumed && !observed && { accepted: true })
     })
   } else {
     state.timer ??= setTimeout(() => confirm(state, { stream, shell }), 2000)
