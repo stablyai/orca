@@ -208,7 +208,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     : undefined
   const model = agent.entry.model?.trim() ?? ''
   // The model is secondary to the name: always in the hover, inline only when the card asks for it.
-  const hoverTitle = model ? `${rowTitle}\n${model}` : rowTitle
+  const hoverTitle = model && rowTitle ? `${rowTitle}\n${model}` : rowTitle
   // The disabled reason replaces the row hover, so keep the model with it when it is not shown inline.
   const disabledTitle =
     sendTargetDisabledReason && model && !showModel
