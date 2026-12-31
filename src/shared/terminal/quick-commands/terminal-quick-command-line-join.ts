@@ -452,7 +452,7 @@ function splitOutsideQuotes(script: string): string[] {
 /** Joins lines at a trailing `\`. In single quotes it is text, kept when line breaks can be. */
 function joinPosixContinuations(lines: string[], keepQuotedLineBreaks: boolean): string {
   const openSyntax = keepQuotedLineBreaks ? findOpenSyntax(lines, undefined, true) : []
-  const isMisread = HOLDS_TEXT.has(openSyntax.at(-1) ?? '')
+  const isMisread = HOLDS_TEXT.has(openSyntax.at(-1))
   return lines
     .map((line, index) =>
       index < lines.length - 1 &&
