@@ -104,7 +104,7 @@ type NavBarProps = {
   center?: ReactNode
   /** At most two NavBarButtons; anything more belongs in the ⋯ menu. */
   trailing?: ReactNode
-  /** The one button that starts something new: last of the trailing ones, and the last in the side strip. */
+  /** The page's one main button, e.g. New: last of the trailing ones, and the last in the side strip. */
   create?: ReactNode
   /** A switcher or filter row under the title; it shares the bar's band, so the list slides under both. */
   accessory?: ReactNode

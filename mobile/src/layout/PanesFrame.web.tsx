@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { StyleSheet, View } from 'react-native'
+import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { RouteShownContext } from '../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HostSidebarShownContext } from './host-sidebar-reveal'
@@ -31,9 +31,8 @@ export function PanesFrame({
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const { width } = useWindowDimensions()
-  const insets = useSafeAreaInsets()
-  const room = width - insets.left - insets.right
+  // The window less its side strip.
+  const room = useSafeAreaFrame().width
   return (
     <View style={styles.row}>
       <View style={[wide ? styles.list : styles.fill, (wide ? folded : !atList) && styles.hidden]}>
