@@ -129,18 +129,20 @@ export async function readNextMobileGitHistoryPage(
   if (sameHead) {
     return appendMobileGitHistoryPage(null, first)
   }
-  const oldHeadIndex = first.items.findIndex((item) => item.id === pages.headRevision)
+  const newCommitCount = first.items.findIndex((item) => item.id === pages.headRevision)
   const onlyAdvanced =
     sameBase &&
+    first.currentRef?.revision === result.currentRef?.revision &&
     hasSamePushedCount(pages.branch, result.branch) &&
     hasSamePushedCount(pages.branch, first.branch) &&
-    oldHeadIndex !== -1
+    newCommitCount > 0 &&
+    // A merge can add commits below the old HEAD, so the page must still repeat the last loaded rows.
+    pages.items.slice(-newCommitCount).every((item, index) => item.id === result.items[index]?.id)
   if (!onlyAdvanced) {
     return appendMobileGitHistoryPage(null, first)
   }
-  // Why: the commits above the old HEAD sit before the host offset, so later pages never return them.
-  const loaded = new Set(pages.items.map((item) => item.id))
-  const newCommits = first.items.slice(0, oldHeadIndex).filter((item) => !loaded.has(item.id))
+  // Later pages start below the new commits and never return them.
+  const newCommits = first.items.slice(0, newCommitCount)
   return appendMobileGitHistoryPage({ ...pages, items: [...newCommits, ...pages.items] }, result)
 }
 
