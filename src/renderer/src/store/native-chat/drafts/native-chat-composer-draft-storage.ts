@@ -33,6 +33,8 @@ export type NativeChatComposerTargetSelection = StructuredAgentSessionTargetSele
   /** The chat's running agent when this pick was made; stale picks stop applying once the chat moves. */
   readonly pickedFromAgent?: string
   readonly pickedOnHost?: ExecutionHostId
+  readonly pickedAtFence?: number
+  readonly pickedAtProviderFence?: number
 }
 
 export type NativeChatComposerDraft = {
@@ -227,6 +229,9 @@ function parseStringRecord(value: unknown): Record<string, string> | undefined {
   return entries.length ? Object.fromEntries(entries) : undefined
 }
 
+const parseFence = (v: unknown) =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : undefined
+
 function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection | undefined {
   if (!isPlainRecord(value) || !isStructuredAgentId(value.agent)) {
     return undefined
@@ -236,13 +241,25 @@ function parseTargetSelection(value: unknown): NativeChatComposerTargetSelection
     typeof value.pickedOnHost === 'string'
       ? parseExecutionHostId(value.pickedOnHost)?.id
       : undefined
+  const pickedAtFence = parseFence(value.pickedAtFence)
+  const rawProviderFence = parseFence(value.pickedAtProviderFence)
+  const pickedAtProviderFence =
+    pickedAtFence !== undefined &&
+    rawProviderFence !== undefined &&
+    rawProviderFence <= pickedAtFence
+      ? rawProviderFence
+      : undefined
   return {
     agent: value.agent,
     ...(options ? { options } : {}),
     ...(typeof value.permissionMode === 'string' ? { permissionMode: value.permissionMode } : {}),
     ...(typeof value.modelLabel === 'string' ? { modelLabel: value.modelLabel } : {}),
     ...(pickedOnHost ? { pickedOnHost } : {}),
-    ...(typeof value.pickedFromAgent === 'string' ? { pickedFromAgent: value.pickedFromAgent } : {})
+    ...(typeof value.pickedFromAgent === 'string'
+      ? { pickedFromAgent: value.pickedFromAgent }
+      : {}),
+    ...(pickedAtFence !== undefined ? { pickedAtFence } : {}),
+    ...(pickedAtProviderFence !== undefined ? { pickedAtProviderFence } : {})
   }
 }
 
