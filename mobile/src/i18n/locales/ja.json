@@ -2601,6 +2601,7 @@
         "reasonEmpty": "投稿する内容がありませんでした。",
         "reasonTooLong": "メッセージが長すぎて Slack に投稿できません。",
         "reasonFile": "ファイルが大きすぎて Slack に投稿できません。",
+        "changeFailed": "Slack への投稿設定を変更できませんでした。もう一度お試しください。",
         "switch": "このチャットを Slack に投稿",
         "delete": "Slack から削除",
         "channel": "{{channel}} のスレッドにも投稿します",
@@ -3258,6 +3259,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} の編集以降、デスクトップで変更されました",
+      "closedSince": "コンピューターではもう開かれていません。{{time}} の編集はここにしかありません",
       "copyMyEdits": "自分の編集をコピー",
       "discard": "破棄",
       "restore": "復元",
@@ -4721,7 +4723,7 @@
     },
     "prActionsEngine": {
       "mergeFailed": "PR のマージに失敗しました。",
-      "refreshFailed": "プルリクエストを更新できませんでした。",
+      "refreshFailed": "PR を更新できませんでした。",
       "refreshFailedMr": "マージリクエストを更新できませんでした。"
     },
     "prAiTriageLaunch": {
@@ -4825,9 +4827,9 @@
       "cli": "CLI",
       "cliOnly": "CLI のみ",
       "chatOnly": "チャットのみ",
-      "saveChangesTo": "{{name}} の変更を保存しますか？",
-      "saveChangesToNotes": "{{count}} 件のノートの変更を保存しますか？",
-      "editsOnPhone": "編集内容はこのスマートフォンにしかありません。",
+      "saveChanges": "変更を保存しますか？",
+      "editsToNoteOnPhone": "{{name}} の編集内容はこのスマートフォンにしかありません。",
+      "editsToNotesOnPhone": "{{count}} 件のノートの編集内容はこのスマートフォンにしかありません。",
       "saveAll": "すべて保存",
       "dontSave": "保存しない",
       "copyNotes": "メモをコピー",
@@ -5097,6 +5099,7 @@
       "pendingWork": "このコマンドを使用する前に、保留中の作業とメッセージの送信が完了するまでお待ちください。",
       "promptPending": "Agent は質問または承認依頼への回答を待っています。",
       "questionChanged": "この質問はすでに回答済みか、変更されています。",
+      "botPaused": "このボットは一時停止中です。",
       "queueTooLarge": "キューで待機中のテキストが多すぎます。",
       "quitTerminalAgent": "ここでチャットを続けるには、その Agent を終了してください。",
       "reattachFile": "削除してから、もう一度添付してください。",
@@ -5300,6 +5303,7 @@
       "failed": "チャットで続行できませんでした。{{detail}}",
       "failedAfterClose": "チャットで続行できませんでした。{{detail}} 会話は Agent 履歴にあります。",
       "otherJob": "このターミナルで {{process}} が実行中です。終了してからチャットで続行してください。",
+      "unsent": "ここに未送信のメッセージがあります。送信または消去してからチャットで続行してください。",
       "terminalChanged": "Orca が確認している間にこのターミナルが変わりました。再試行してください。",
       "tryAgain": "再試行してください。",
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
@@ -10803,7 +10807,7 @@
       "children_one": "子ワークスペース {{count}} 件",
       "children_other": "子ワークスペース {{count}} 件",
       "more": "ほか {{count}} 件",
-      "pullRequest": "プルリクエスト {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "表示を減らす"
     }
   },

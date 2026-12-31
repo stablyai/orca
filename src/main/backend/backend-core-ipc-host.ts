@@ -175,7 +175,8 @@ export type BackendCoreIpcHost = {
   invoke(
     params: BackendRuntimeCoreIpcInvokeParams,
     signal: AbortSignal,
-    owner?: SyntheticSender
+    owner?: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
@@ -198,9 +199,12 @@ export function createBackendCoreIpcHost(options?: {
   const windowSenders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
-  const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers only read event.sender.
-    ({ sender }) as unknown as CoreIpcInvokeEvent
+  const createEvent = (
+    sender: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
+  ): CoreIpcInvokeEvent =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers read the synthetic sender and optional transferred ports.
+    ({ sender, ports }) as unknown as CoreIpcInvokeEvent
 
   return {
     registrar: {
@@ -234,7 +238,7 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     windowSenders,
-    async invoke(params, signal, owner): Promise<unknown> {
+    async invoke(params, signal, owner, ports): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
       }
@@ -283,7 +287,7 @@ export function createBackendCoreIpcHost(options?: {
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }
-        return await handler(createEvent(sender), ...params.args)
+        return await handler(createEvent(sender, ports), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)
