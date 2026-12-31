@@ -2,6 +2,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import type { AcpPreparedAccount } from '../../acp/launch/acp-launch-contract'
+import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import {
   AGY_HOST_SELECTION,
@@ -39,7 +40,9 @@ export async function prepareChatProfile(
   if (!privateAntigravityAccountsEnabled() || !account || 'foreign' in account || !account.key) {
     return undefined
   }
-  requireSavedAgyVersion(version)
+  requireSavedAgyVersion(version, undefined, (check) =>
+    AgentCliInstallationError.tooOld('antigravity', check)
+  )
   const { getAntigravityAccountService } = await import('../accounts/native-account-host')
   const service = await getAntigravityAccountService({ runtime: 'host' })
   return service.prepareProfile(account.key, 'chat')

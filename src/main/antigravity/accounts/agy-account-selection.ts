@@ -6,7 +6,9 @@ import { release } from 'node:os'
 import { isWslGuestProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { recordAgyLoginWay } from '../../telemetry/agy-account-result'
 import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-process-tracker'
+import { agyWasReady, noteReadyAgy, readAgyReadiness } from './agy-private-login-readiness'
 
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
@@ -36,7 +38,41 @@ const privateHost =
     process.env[ORCAD_WSL_HOST_ENV] !== '1' &&
     !/microsoft|wsl/i.test(release()) &&
     !isWslGuestProcess())
-export const privateAntigravityAccountsEnabled = (): boolean => privateHost
+export const privateAntigravityAccountsEnabled = (): boolean => privateHost && agyWasReady()
+
+/** The version of the agy this host's chats run, whenever one is read. */
+export function noteAgyVersion(version: string | null): void {
+  if (privateHost && version) {
+    void noteReadyAgy(version)
+    recordAgyLoginWay(privateAntigravityAccountsEnabled() ? 'private' : 'shared', version)
+  }
+}
+
+let chatsRunOwnCommand = () => false
+
+/** The agy on PATH, which counts only while chats run it too. */
+export function noteStockAgyVersion(version: string | null): void {
+  if (!chatsRunOwnCommand()) {
+    noteAgyVersion(version)
+  }
+}
+
+/** At start: settles this run's way, then reads agy once later for people who only use terminals. */
+export function startAgyLoginWay(ownCommand: () => boolean): void {
+  chatsRunOwnCommand = ownCommand
+  if (!privateHost || readAgyReadiness()) {
+    return
+  }
+  setTimeout(() => {
+    if (ownCommand()) {
+      return
+    }
+    void import('../../rate-limits/providers/antigravity/antigravity-usage-host-program')
+      .then(({ prepareHostAntigravityRunner }) => prepareHostAntigravityRunner('agy', {}))
+      .then((runner) => runner?.verifyVersion())
+      .catch((error: unknown) => console.warn('[antigravity] could not read agy version:', error))
+  }, 30_000).unref()
+}
 
 export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */

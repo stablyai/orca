@@ -54,7 +54,7 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-1 src/main/antigravity/accounts/agy-account-selection.ts # one-shot Linux startup: check WSLInterop before any login read so private and shared account paths never overlap
+2 src/main/antigravity/accounts/agy-account-selection.ts # one-shot at start, before any login is read: WSLInterop on Linux, and whether a new enough agy was seen
 1 src/main/antigravity/accounts/native-account-host.ts
 2 src/main/antigravity/credentials/native-credential-backend.ts
 1 src/main/antigravity/credentials/native-file-credentials.ts
@@ -929,6 +929,7 @@
 1 src/main/provider-process/provider-ownership-journal.ts
 1 src/main/provider-process/provider-process-spawn.ts
 1 src/main/provider-process/supervised-provider-child-location.ts
+1 src/main/providers/accounts/provider-account-services.ts # one-shot at start: startAgyLoginWay, the same single existence check
 1 src/main/providers/foreground/agent-process.ts
 1 src/main/providers/foreground/windows/process-rows.ts
 5 src/main/providers/local-pty/local-pty-executable-spawn.ts

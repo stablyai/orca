@@ -16,7 +16,7 @@ import {
   type RustPtyHostLaunchStatus
 } from '../pty/rust-pty-host/rust-pty-launch-status'
 import { privateAntigravityAccountsEnabled } from '../antigravity/accounts/agy-account-selection'
-import { bindAgyAccountResults } from '../telemetry/agy-account-result'
+import { bindAgyAccountResults, bindAgyLoginWay } from '../telemetry/agy-account-result'
 import { isInstallSampled } from '../telemetry/event-sampling'
 import { isBeforeSharingResumed } from '../telemetry/consent'
 import { isTelemetryEnabled, track } from '../telemetry/client'
@@ -61,12 +61,13 @@ export function installTelemetryReporters(
   store: Store,
   options?: { profileStateStartup?: ProfileStateAuthorityTelemetry | null }
 ): () => void {
+  const agySampled = () =>
+    isTelemetryEnabled() &&
+    isInstallSampled(store.getSettings().telemetry?.installId ?? null, 'agy-account', 0.01)
+  bindAgyLoginWay((props) => agySampled() && track('agy_login_way', props))
   bindAgyAccountResults(
     store,
-    () =>
-      privateAntigravityAccountsEnabled() &&
-      isTelemetryEnabled() &&
-      isInstallSampled(store.getSettings().telemetry?.installId ?? null, 'agy-account', 0.01),
+    () => privateAntigravityAccountsEnabled() && agySampled(),
     (summary) => {
       if (!isBeforeSharingResumed(store.getSettings().telemetry, summary.usage_day)) {
         track('agy_account_result', summary)

@@ -442,6 +442,7 @@ describe.skipIf(skipInactiveAccountPass)(
 it.skipIf(process.platform === 'win32' || isWslGuestProcess())(
   'keeps system usage out of a locked private account on a native host',
   async () => {
+    using _on = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
     const active = makeAccount('active')
     const harness = createHarness([active], active.credentials, new Error('locked'))
     vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42))

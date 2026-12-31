@@ -5,6 +5,7 @@ import {
   type AgentSessionFailureFact,
   type AgentSessionFailureKind
 } from '../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionRefusalNamesTooOldCli } from '#shared/agent-session/failures/agent-session-write-failure'
 import type {
   ConnectorFailure,
   ConnectorFailureCategory
@@ -81,7 +82,9 @@ export function connectorFailure(
   return {
     category: fact?.modelConfirmedGone
       ? 'model_unavailable'
-      : ((fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'),
+      : agentSessionRefusalNamesTooOldCli(fact?.refusal)
+        ? 'not_set_up'
+        : ((fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'),
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
     ...(timeZone ? { timeZone } : {})
