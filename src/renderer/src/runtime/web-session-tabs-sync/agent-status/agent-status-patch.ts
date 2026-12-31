@@ -1,3 +1,4 @@
+import { crossedActivityClearCutoff } from '@/store/slices/agent-status/live-status/activity-status-cutoff'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { conversationSessionStartedAt } from '../../../store/slices/agent-status/conversation/agent-conversation-acceptance'
@@ -296,7 +297,11 @@ export function buildMirroredAgentStatusPatch(
       doneAttentionChanged ||
       isMirroredCommandCodeTurnBump(existing, entry)
     aggregateRelevantChange =
-      aggregateRelevantChange || entrySortRelevantChange || workingModeChanged || verdictChanged
+      aggregateRelevantChange ||
+      entrySortRelevantChange ||
+      workingModeChanged ||
+      verdictChanged ||
+      crossedActivityClearCutoff(state, existing, entry)
     sortRelevantChange = sortRelevantChange || entrySortRelevantChange
   }
 

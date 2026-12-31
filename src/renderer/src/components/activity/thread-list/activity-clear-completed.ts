@@ -1,3 +1,4 @@
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
@@ -35,6 +36,7 @@ export function planClearCompletedActivity(
   threads: readonly AgentPaneThread[],
   state: {
     activityClearedAtByPaneKey: Record<string, number>
+    agentStatusByPaneKey?: ReadonlyMap<string, AgentStatusEntry>
   },
   now: number = Date.now(),
   isClearable: (thread: AgentPaneThread) => boolean = isClearableActivityThread,
@@ -47,11 +49,21 @@ export function planClearCompletedActivity(
     clearedPaneKeys.add(thread.paneKey)
     const previousCutoff =
       readWebChatMark(state, 'activityClearedAtByPaneKey', thread.paneKey) ?? null
-    // Compare live updates on the source host's clock, even when that clock differs from ours.
-    // Finished rows still rank as recent under the 500-entry hydration cap.
-    const cutoff = thread.currentAgentEntry
-      ? agentStatusAuthorityObservedAt(thread.currentAgentEntry)
-      : now
+    // A mirrored agent's next turn can precede our wall clock. Keep its cutoff on the host's
+    // clock, even when clearing a finished row. Local finished clears still rank by clear time.
+    // Clock-only reports leave the card cached. Include those already received for this state.
+    const displayed = thread.currentAgentEntry ?? thread.paneEntry
+    const latest = state.agentStatusByPaneKey?.get(thread.paneKey)
+    const source =
+      latest &&
+      latest.state === displayed?.state &&
+      latest.stateStartedAt === displayed.stateStartedAt
+        ? latest
+        : displayed
+    const cutoff =
+      source && (thread.currentAgentEntry || source.mirroredEvidenceReceivedAt !== undefined)
+        ? agentStatusAuthorityObservedAt(source)
+        : now
     cutoffPatch[thread.paneKey] = Math.max(previousCutoff ?? 0, thread.latestTimestamp, cutoff)
     restorePatch[thread.paneKey] = previousCutoff
   }

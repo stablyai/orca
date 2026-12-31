@@ -1,3 +1,4 @@
+import { crossedActivityClearCutoff } from './activity-status-cutoff'
 import type { AppState } from '../../../types'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type {
@@ -92,7 +93,8 @@ export function deriveAgentStatusLiveFacts(args: AgentStatusLiveFactsArgs): Agen
     attributionChanged ||
     existing?.workingMode !== entry.workingMode ||
     verdictChanged ||
-    doneRowFieldsChanged
+    doneRowFieldsChanged ||
+    crossedActivityClearCutoff(state, existing, entry)
   const existingSleepingRecord = state.sleepingAgentSessionsByPaneKey[paneKey]
   const liveRecoveryRecord = liveResumeRecord({
     entry,
