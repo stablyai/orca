@@ -3,7 +3,7 @@
 import { GoogleToolError } from '../google-api-client'
 import type { CalendarEvent } from './google-calendar-read'
 import type { EventTime } from './google-event-time'
-import { addDays, addZonedDays, zonedDate } from './google-time-zone'
+import { addDays, addZonedDays, zonedDate, zonedWallMs } from './google-time-zone'
 
 const instant = (event: CalendarEvent) => Date.parse(event.start.dateTime ?? '')
 
@@ -40,8 +40,10 @@ export function timesOnFirstOccurrence({
   } else if (
     end?.kind === 'time' &&
     series.start.dateTime &&
+    // Clocks, not instants: either start may be the second 01:30 of a rollback.
     (!occurrence.start.dateTime ||
-      addZonedDays(instant(occurrence), days, zones.given) !== instant(series))
+      zonedWallMs(instant(occurrence), zones.given) + days * 86_400_000 !==
+        zonedWallMs(instant(series), zones.given))
   ) {
     throw new GoogleToolError(
       `That occurrence doesn't start at its series' time of day (${zones.given}), so --end alone is unclear. Pass --start too, or --duration instead of --end.`

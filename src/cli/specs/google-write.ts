@@ -183,7 +183,8 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       'A timed event becomes all-day with --start <day> --all-day (one day unless --end <last day>); an all-day event becomes timed with --start <time> (30 minutes unless --end or --duration).',
       'Pass --where "" (or --where=) to clear the location.',
       ONE_OCCURRENCE,
-      'With --series and one occurrence’s ref, give --start and --end on that occurrence’s day: every occurrence takes the new time and keeps its own day, and a --start on another day is refused. With the series’ own ref (as `orca calendar create --repeat` prints it), they are the first occurrence’s.',
+      'A time without an offset is in the event’s own zone, which can differ from the one `orca calendar list` shows; add an offset to be sure. --tz sets the zone and also changes a timed event’s.',
+      'With --series and one occurrence’s ref, give --start on that occurrence’s day in the event’s zone (another day is refused) and --end on the day it should end. The series takes the new time and keeps its days; check any occurrence changed on its own, which may not follow. With the series’ own ref (as `orca calendar create --repeat` prints it), they are the first occurrence’s.',
       NOTIFY
     ],
     examples: [
