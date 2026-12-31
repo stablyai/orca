@@ -50,6 +50,10 @@ import { normalizeCustomAcpAgents } from '#shared/acp/custom-acp-agents'
 import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 import {
+  hasDamagedPreNormalizedSettings,
+  sanitizeLoadedGlobalSettings
+} from '#shared/desktop-settings/desktop-settings-update-schema'
+import {
   isActualPlainObject,
   salvageLoadedAccountList,
   salvageLoadedClaudeManagedAccount,
@@ -117,7 +121,7 @@ export function normalizeLoadedGlobalSettings(
   }
   const loadedTaskViewPreset: unknown = parsed.settings?.defaultTaskViewPreset
 
-  return {
+  const assembled: PersistedState['settings'] = {
     ...defaults.settings,
     // Legacy stored booleans cannot distinguish opt-in from the old default; retain explicit true.
     ...normalizeLoadedWorkspaceDirSetting(
@@ -274,6 +278,11 @@ export function normalizeLoadedGlobalSettings(
     },
     voiceDictationModeDefaultedToAuto: true
   }
+  const sanitized = sanitizeLoadedGlobalSettings(assembled, defaults.settings)
+  if (sanitized.repaired || hasDamagedPreNormalizedSettings(parsed.settings)) {
+    markNeedsSave?.()
+  }
+  return sanitized.settings
 }
 
 function salvageLoadedSettingsCollections(
