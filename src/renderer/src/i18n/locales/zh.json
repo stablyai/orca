@@ -9766,9 +9766,6 @@
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
           "37b4b4a3f7": "__Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
-          "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
-          "codexLoginLinkCopy": "复制链接",
-          "codexLoginLinkOpen": "打开",
           "opencodeGo": {
             "apiKey": {
               "description": "可选的覆盖设置。Orca 优先检查 /connect 保存的密钥，其次检查 OPENCODE_API_KEY。",
@@ -29135,6 +29132,13 @@
     "failed": "无法打开文件"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} 账户已移除",
+      "removedDetail": "此终端的对话已随之删除。",
+      "unreadable": "无法读取 {{agent}} 账户",
+      "tryAgain": "重试",
+      "trying": "正在重试…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重新启动”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",

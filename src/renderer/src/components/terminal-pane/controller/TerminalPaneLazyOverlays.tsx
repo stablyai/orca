@@ -198,6 +198,7 @@ export function TerminalPaneLazyOverlays({
       isActive &&
       !showSshReconnectOverlay &&
       !errorReplacedByStartCard &&
+      !visibleTerminalError.accountRefusal &&
       activePane
         ? createPortal(
             <Suspense fallback={null}>
