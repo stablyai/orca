@@ -77,8 +77,8 @@ export const ZH_VALUE_OVERRIDES = {
   'files viewed': '已查看文件',
   'comment L': 'comment L',
   'Note · line': '注释 · 行',
-  'Copy Path to Line': '复制路径到行',
-  'Copy Rel. Path to Line': '复制相对路径到行',
+  'Copy Path to Line': '复制带行号的路径',
+  'Copy Rel. Path to Line': '复制带行号的相对路径',
   Action: '操作',
   Actions: '操作',
   action: '操作',
@@ -93,7 +93,7 @@ export const ZH_VALUE_OVERRIDES = {
   'Repository action recipes. Global settings are used until this repository customizes them.':
     '仓库操作方案。在此仓库自定义之前，将使用全局设置',
   'Adds action recipes for Source Control commit, pull request, branch-name, and fix actions.':
-    '为源代码管理的提交、拉取请求、分支命名和修复操作添加操作方案',
+    '为源代码控制的提交、拉取请求、分支命名和修复操作添加操作方案',
   // Picker siblings are translated; English pins here would regenerate half-Chinese UI.
   Play: '播放',
   Flag: '标记',
@@ -228,8 +228,8 @@ export const ZH_VALUE_OVERRIDES = {
   'Split Down': '向下拆分',
   'Split Left': '向左拆分',
   'Split Right': '向右拆分',
-  'Split Terminal Down': '向下拆分终端',
-  'Split Terminal Right': '向右拆分终端',
+  'Split Pane Down': '向下拆分终端',
+  'Split Pane Right': '向右拆分终端',
   'Optional account switching for Claude while preserving shared chat context.':
     'Claude 的可选账户切换，同时保留共享聊天上下文',
   'Countdown timer showing time until prompt cache expires (Claude agents).':

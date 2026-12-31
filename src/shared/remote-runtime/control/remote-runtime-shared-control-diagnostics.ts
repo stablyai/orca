@@ -1,3 +1,4 @@
+import type { ChannelClose } from './remote-runtime-authenticated-channel'
 import type {
   RemoteRuntimeSharedConnectionDiagnostics,
   RemoteRuntimeSharedControlConnectionOptions,
@@ -32,7 +33,7 @@ export class SharedControlDiagnosticsTracker {
     private readonly counts: () => SharedControlDiagnosticsCounts
   ) {}
 
-  markClose(close: DiagnosticClose): void {
+  markClose({ wireReason: _wireReason, ...close }: ChannelClose): void {
     this.lastClose = close
   }
 

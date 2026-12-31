@@ -18,7 +18,7 @@ import {
   EXPLORER_QUERY_INPUT_CLASS
 } from '../panel/explorer-query-field-class'
 
-export type SearchQueryRowProps = {
+type SearchQueryRowProps = {
   inputRef: React.Ref<HTMLInputElement>
   query: string
   loading: boolean
@@ -88,7 +88,7 @@ export function SearchQueryRow({
         data-combined-search-field=""
         onKeyDown={handleFieldKeyDown}
       >
-        <SearchIcon className="size-3 shrink-0 text-muted-foreground/80" />
+        <SearchIcon className="size-3 shrink-0 text-muted-foreground opacity-80 forced-colors:opacity-100" />
         <ImeInput
           ref={inputRef}
           type="text"

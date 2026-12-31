@@ -9,33 +9,43 @@ import {
   createLocalOrcadHostTransport,
   getRemoteHostPlatform
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
+import { errorMessage } from '#shared/errors/error-message'
+import type { OrcadBunFailure } from '../../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { redactingSpawn, shouldRedactSupervisedStdout } from '../startup/serve-pairing-redaction'
 import { serveSignalExitError } from '../startup/serve-signal-exit-diagnostic'
 import { supervisedStopSignal } from '../supervision/serve-supervised-stop'
 import { standbyDelayMs } from '../supervision/serve-supervisor-brake'
-import { executeSupervisedOrcadCutover, type RunningOrcadCandidate } from './serve-orcad-activation'
+import { executeSupervisedOrcadCutover } from './serve-orcad-activation'
+import type { RunningOrcadCandidate } from './serve-orcad-cutover-result'
 import { stopServeChildAndWait } from './serve-orcad-candidate-launch'
-import type { ServeChildExit } from './serve-orcad-pending-intent'
+import { trackSupervisedBunFailures } from './serve-orcad-bun-failures'
+import { bunServerFailure, watchBunServerAnswers } from './serve-orcad-bun-watch'
+import { requestOrcadGoBack } from './serve-orcad-go-back'
+import { writeOrcadUpdateFailureNotice, type ServeChildExit } from './serve-orcad-pending-intent'
 import { reexecSupervisorIntoSlot } from './serve-orcad-slot-reexec'
-import {
-  readBaseTarballManifest,
-  selectSupervisedOrcadBoot,
-  type ResolvedActiveOrcadSlot,
-  type SupervisedOrcadBootBlocked
-} from './serve-orcad-slot-selection'
+import type {
+  ResolvedActiveOrcadSlot,
+  SupervisedOrcadBootBlocked
+} from './serve-orcad-slot-resolution'
+import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
+import { readSupervisedOrcadBase } from './serve-orcad-supervised-base'
 import { superviseForegroundServe } from './serve-update-supervisor'
 
 export type SupervisedOrcadOutcome =
   /** The exit is an ordinary one for the service loop to judge. */
   | 'none'
   | 'stop'
+  /** Failed foreground cutover or blocked boot that must exit nonzero instead of 0. */
+  | 'failed'
   /** Start the next generation now, without counting a failure. */
   | 'again'
   | 'activated'
 
 export type SupervisedOrcadUpdate = {
   /** Runs one server generation to its exit and settles the cutover it asked for, if any. */
-  runGeneration: () => Promise<number>
+  runGeneration: (appImageRelaunchTarget: string | null) => Promise<number>
+  /** Returns to the build a recent update replaced; true once that build serves this profile's current state. */
+  goBack: (failure: string) => Promise<boolean>
   /** What the last generation's exit means; read once per run. */
   takeOutcome: () => SupervisedOrcadOutcome
   /** Stops and waits for a committed server no generation has taken over yet, so a stop leaves none behind. */
@@ -49,7 +59,8 @@ export function createSupervisedOrcadUpdate(
     /** Starts the selected slot, or the base build for null, owned over IPC; `onChild` sees the process it spawned. */
     serve: (
       slot: ResolvedActiveOrcadSlot | null,
-      onChild: (child: ChildProcess) => void
+      onChild: (child: ChildProcess) => void,
+      appImageRelaunchTarget: string | null
     ) => Promise<number>
     log?: (line: string) => void
     random?: () => number
@@ -65,6 +76,7 @@ export function createSupervisedOrcadUpdate(
   let outcome: SupervisedOrcadOutcome = 'none'
   let adopt: RunningOrcadCandidate | null = null
   let blockedAttempt = 0
+  const bunFailures = trackSupervisedBunFailures({ userDataPath, conn, host, log })
 
   const pause = (ms: number, until: AbortSignal): Promise<void> =>
     new Promise((resolvePause) => {
@@ -95,6 +107,13 @@ export function createSupervisedOrcadUpdate(
         outcome = 'activated'
         return
       case 'rolled-back':
+        if (
+          result.rejected &&
+          !stopped() &&
+          (await bunFailures.requestNodeCandidate(result.rejected))
+        ) {
+          return settle(exit)
+        }
         outcome = 'again'
         return
       case 'interrupted':
@@ -102,7 +121,7 @@ export function createSupervisedOrcadUpdate(
         return
       case 'fenced':
         log(`[serve] Stopping supervision: ${result.reason}`)
-        outcome = 'stop'
+        outcome = options.args.supervise === true ? 'stop' : 'failed'
         return
       case 'unresolved':
         log(`[serve] ${result.reason}`)
@@ -112,6 +131,10 @@ export function createSupervisedOrcadUpdate(
 
   const blocked = async (boot: SupervisedOrcadBootBlocked): Promise<number> => {
     log(`[serve] ${boot.diagnostic}`)
+    if (options.args.supervise !== true) {
+      outcome = 'failed'
+      return 1
+    }
     if (!boot.retry) {
       outcome = 'stop'
       return 0
@@ -123,18 +146,50 @@ export function createSupervisedOrcadUpdate(
     return 0
   }
 
-  const runGeneration = async (): Promise<number> => {
+  const runGeneration = async (appImageRelaunchTarget: string | null): Promise<number> => {
     outcome = 'none'
     const exit: ServeChildExit = { pid: null, code: null, signal: null }
     const adopted = adopt
     adopt = null
+    let bun: { version: string; startedAt: number } | null = null
+    let silence: string | null = null
+    let endWatch = (): void => {}
     const watch = (child: ChildProcess): void => {
       exit.pid = child.pid ?? null
       child.once('exit', (code, signal) => Object.assign(exit, { code, signal }))
+      if (bun) {
+        endWatch = watchBunServerAnswers({
+          child,
+          userDataPath,
+          onSilent: (reason) => {
+            silence = reason
+            void stopServeChildAndWait(child)
+          }
+        })
+      }
     }
+    /** Runs after settling: an exit that asked for an update is not a crash. */
+    const leaveFailedBun = async (): Promise<void> => {
+      endWatch()
+      if (!bun || outcome !== 'none' || stopped()) {
+        return
+      }
+      const failure: OrcadBunFailure | null = silence
+        ? { kind: 'conclusive', reason: silence }
+        : bunServerFailure(exit, Date.now() - bun.startedAt)
+      if (
+        failure &&
+        (await bunFailures.note(bun.version, failure))?.leavesBun &&
+        options.args.supervise === true
+      ) {
+        outcome = 'again'
+      }
+    }
+    const currentOutcome = (): SupervisedOrcadOutcome => outcome
     let code: number
     try {
       if (adopted) {
+        bun = adopted.isBun ? { version: adopted.version, startedAt: adopted.startedAt } : null
         code = await superviseAdopted(adopted, options.spawnChild, watch, exit)
       } else {
         const boot = await (options.selectBoot ?? selectSupervisedOrcadBoot)({
@@ -142,7 +197,8 @@ export function createSupervisedOrcadUpdate(
           userDataPath,
           conn,
           host,
-          log
+          log,
+          unsavedVerdict: bunFailures.unsavedVerdict()
         })
         if (stopped()) {
           return 0
@@ -153,7 +209,7 @@ export function createSupervisedOrcadUpdate(
         let slot: ResolvedActiveOrcadSlot | null = null
         if (boot.kind === 'active') {
           const moved = (options.reexec ?? reexecSupervisorIntoSlot)({
-            slot: boot.slot,
+            slot: boot.supervisor ?? boot.slot,
             baseAppRoot: appRoot
           })
           if (moved.kind === 'blocked') {
@@ -166,22 +222,73 @@ export function createSupervisedOrcadUpdate(
           slot = boot.slot
         }
         blockedAttempt = 0
-        code = await options.serve(slot, watch)
+        bun =
+          boot.kind === 'active' && boot.supervisor
+            ? { version: boot.slot.version, startedAt: Date.now() }
+            : null
+        code = await options.serve(slot, watch, appImageRelaunchTarget)
       }
     } catch (error) {
       // A server ended by a signal may still have left a request that must be refused on the record.
       await settle(exit)
-      if (outcome === 'none') {
+      await leaveFailedBun()
+      const finalOutcome = currentOutcome()
+      if (finalOutcome === 'none') {
         throw error
       }
-      return 0
+      return finalOutcome === 'failed' ? 1 : 0
     }
     await settle(exit)
-    return code
+    await leaveFailedBun()
+    return currentOutcome() === 'failed' ? 1 : code
+  }
+
+  const goBack = async (failure: string): Promise<boolean> => {
+    try {
+      const target = await requestOrcadGoBack({ appRoot, userDataPath, conn, host, log })
+      if (target.kind === 'not-an-update' || stopped()) {
+        return false
+      }
+      if (target.kind === 'refused') {
+        log(`[serve] Could not go back to the previous Orca: ${target.reason}`)
+        return false
+      }
+      const { intent } = target
+      const failed = intent.fromVersion
+      log(`[serve] Orca ${failed} keeps failing; going back to ${intent.candidateAppVersion}.`)
+      // Before the switch: the server it starts reads this once, as it starts.
+      await writeOrcadUpdateFailureNotice(
+        userDataPath,
+        failed,
+        `Orca ${failed} kept stopping on this server, so it went back to ${intent.candidateAppVersion}. Last failure: ${failure}`
+      )
+      const result = await (options.cutover ?? executeSupervisedOrcadCutover)({
+        ...options,
+        exit: { pid: null, code: null, signal: null },
+        request: intent,
+        log
+      })
+      if (result.kind !== 'activated') {
+        const why = 'reason' in result ? result.reason : 'it did not start either.'
+        log(`[serve] Could not go back to ${intent.candidateAppVersion}: ${why}`)
+        await writeOrcadUpdateFailureNotice(
+          userDataPath,
+          failed,
+          `Orca ${failed} kept stopping on this server. Last failure: ${failure}`
+        )
+        return false
+      }
+      adopt = result.running
+      return true
+    } catch (error) {
+      log(`[serve] Could not go back to the previous Orca: ${errorMessage(error)}`)
+      return false
+    }
   }
 
   return {
     runGeneration,
+    goBack,
     takeOutcome: () => {
       const taken = outcome
       outcome = 'none'
@@ -227,27 +334,35 @@ async function superviseAdopted(
   return supervised
 }
 
-/** Composes the update controller for a Linux server tarball; returns null for every other install. */
+/** Composes the update controller for a Linux server tarball or desktop package; returns null for every other install. */
 export async function createSupervisedOrcadUpdateForLaunch(
   options: Omit<CutoverOptions, 'exit' | 'log' | 'conn' | 'host' | 'spawnChild'> & {
     arch: 'x64' | 'arm64'
     serve: (
       slot: ResolvedActiveOrcadSlot | null,
-      onChild: (child: ChildProcess) => void
+      onChild: (child: ChildProcess) => void,
+      appImageRelaunchTarget: string | null
     ) => Promise<number>
   }
 ): Promise<SupervisedOrcadUpdate | null> {
-  const base = await readBaseTarballManifest(options.appRoot)
-  if (!base || base.runtime === 'standalone-bun') {
+  // Unreadable means a package mid-install: each generation waits for it instead of skipping the slot.
+  const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath).catch(
+    () => 'package' as const
+  )
+  if (!base) {
     return null
   }
-  const spawnChild = shouldRedactSupervisedStdout(true)
+  const spawnChild = shouldRedactSupervisedStdout(options.args.supervise === true)
     ? redactingSpawn(spawnProcess)
     : spawnProcess
   return createSupervisedOrcadUpdate({
     ...options,
     conn: createLocalOrcadHostTransport(),
     host: getRemoteHostPlatform(`linux-${options.arch}`),
-    spawnChild
+    spawnChild,
+    // A package's supervisor stays put: apt cannot swap its copy, and an AppImage's mount must stay open.
+    ...(base === 'package' || base.kind === 'package'
+      ? { reexec: () => ({ kind: 'in-slot' as const }) }
+      : {})
   })
 }

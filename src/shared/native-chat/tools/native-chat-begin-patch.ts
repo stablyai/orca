@@ -3,6 +3,8 @@ import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat
 
 const BEGIN = '*** Begin Patch'
 const END = '*** End Patch'
+// Only a marker at column zero ends the envelope. Diff rows can quote it after their prefix.
+const END_LINE = `\n${END}`
 const FILE_HEADER = /^\*\*\* (Add|Update|Delete) File: (.+)$/
 const FIRST_FILE_HEADER = new RegExp(FILE_HEADER.source, 'm')
 const MOVE_HEADER = /^\*\*\* Move to: (.+)$/
@@ -29,8 +31,16 @@ export function unwrapBeginPatch(
 }
 
 /** Search only patch/command arguments; other values may be file data quoting an unrelated patch.
- * `cmd` is the shell line of Codex's exec_command. */
-const ENVELOPE_ARGUMENTS = ['input', 'command', 'cmd', 'patch', 'arguments', 'script'] as const
+ * `cmd` is the shell line of Codex's exec_command; `patchText` is OpenCode's apply_patch. */
+const ENVELOPE_ARGUMENTS = [
+  'input',
+  'command',
+  'cmd',
+  'patch',
+  'patchText',
+  'arguments',
+  'script'
+] as const
 /** Accepted apply-command spellings distinguish applying from quoting an envelope. */
 const APPLY_COMMAND = /apply_?patch/
 
@@ -43,12 +53,12 @@ function appliedEnvelope(words: readonly string[], requireApplyCommand: boolean)
     if (start === -1) {
       continue
     }
-    const end = word.indexOf(END, start)
+    const end = word.indexOf(END_LINE, start)
     if (end === -1) {
       // Require the end marker so trailing shell syntax cannot become fictitious file content.
       return null
     }
-    const after = end + END.length
+    const after = end + END_LINE.length
     const applies =
       !requireApplyCommand ||
       APPLY_COMMAND.test(word.slice(0, start)) ||
@@ -101,7 +111,7 @@ export function beginPatchFirstPath(input: string): string | null {
   if (!envelope.startsWith(BEGIN)) {
     return null
   }
-  const end = envelope.indexOf(END)
+  const end = envelope.indexOf(END_LINE)
   return end === -1 ? null : FIRST_FILE_HEADER.exec(envelope.slice(0, end))?.[2]?.trim() || null
 }
 
@@ -141,7 +151,9 @@ export function editFilesFromBeginPatch(envelope: string): NativeChatEditFile[] 
       const stripped = section.body
         .map((line) => (line.startsWith(sign) ? line.slice(1) : line))
         .join('\n')
-      const whole = editLinesFromWholeFile(stripped, section.kind === 'Add' ? 'add' : 'del')
+      // Why: a final signed empty row is a blank line; joined bare it would read as the file's last newline.
+      const content = section.body.at(-1) === sign ? `${stripped}\n` : stripped
+      const whole = editLinesFromWholeFile(content, section.kind === 'Add' ? 'add' : 'del')
       return [
         finalizeEditFile({
           path: section.path,

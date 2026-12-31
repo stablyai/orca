@@ -10,7 +10,11 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
 import { canonicalPathForArtifactComparison } from './artifacts/artifact-integrity'
-import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
+import {
+  guardRuntimeLinkedRead,
+  requireRuntimeReadFileProvider,
+  runtimeFileRouteForTarget
+} from '../files/file-target'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
@@ -44,7 +48,8 @@ export class RuntimeTerminalPathResolver {
     terminalHandle?: string | null,
     crossWorkspace?: boolean,
     nativeChatContext?: RuntimeNativeChatFileContext | null,
-    existenceOnly?: boolean
+    existenceOnly?: boolean,
+    forSave?: boolean
   ): Promise<RuntimeTerminalPathResolution> {
     // Why: an absent store fails as runtime_unavailable before target resolution.
     this.host.requireStore()
@@ -62,9 +67,10 @@ export class RuntimeTerminalPathResolver {
       ? await this.host.resolveTerminalFileUriHostname?.(normalizedTerminalHandle)
       : null
     const explicitBase = terminalCwd || (cwd && cwd.trim().length > 0 ? cwd : null)
+    const checkout = target.checkoutPath ?? worktree.path
     const taskFolderBase =
       nativeChatContext && !explicitBase
-        ? nativeChatPathBase(worktree.path, null, worktree.taskFolderRoot)
+        ? nativeChatPathBase(checkout, null, worktree.taskFolderRoot)
         : null
 
     const empty: RuntimeTerminalPathResolution = {
@@ -107,9 +113,7 @@ export class RuntimeTerminalPathResolver {
         connectionId,
         terminalFileUriHostname
       })
-    const primaryAbsolutePath = resolveAbsoluteForBase(
-      taskFolderBase ?? explicitBase ?? worktree.path
-    )
+    const primaryAbsolutePath = resolveAbsoluteForBase(taskFolderBase ?? explicitBase ?? checkout)
     if (!primaryAbsolutePath) {
       return empty
     }
@@ -120,11 +124,12 @@ export class RuntimeTerminalPathResolver {
         clientId,
         crossWorkspace,
         existenceOnly,
+        forSave,
         absolutePath,
         empty
       })
     if (taskFolderBase) {
-      const fallbackAbsolutePath = resolveAbsoluteForBase(worktree.path)
+      const fallbackAbsolutePath = resolveAbsoluteForBase(checkout)
       const hasDistinctFallback =
         fallbackAbsolutePath !== null && fallbackAbsolutePath !== primaryAbsolutePath
       try {
@@ -151,6 +156,7 @@ export class RuntimeTerminalPathResolver {
     clientId,
     crossWorkspace,
     existenceOnly,
+    forSave,
     absolutePath,
     empty
   }: {
@@ -159,6 +165,7 @@ export class RuntimeTerminalPathResolver {
     clientId: string | undefined
     crossWorkspace: boolean | undefined
     existenceOnly: boolean | undefined
+    forSave: boolean | undefined
     absolutePath: string
     empty: RuntimeTerminalPathResolution
   }): Promise<RuntimeTerminalPathResolution> {
@@ -181,7 +188,7 @@ export class RuntimeTerminalPathResolver {
       ) {
         const isDirectory =
           (
-            await requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
+            await requireRuntimeReadFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
               absolutePath
             )
           ).type === 'directory'
@@ -224,8 +231,10 @@ export class RuntimeTerminalPathResolver {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
       }
       if (existenceOnly) {
-        const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
-        const stats = await stat(canonicalPath)
+        const { canonicalPath, stats } = await guardRuntimeLinkedRead(absolutePath, async () => {
+          const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
+          return { canonicalPath, stats: await stat(canonicalPath) }
+        })
         if (!stats.isDirectory() && !stats.isFile()) {
           throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
         }
@@ -241,7 +250,8 @@ export class RuntimeTerminalPathResolver {
       return await this.artifacts.resolveAbsoluteFileGrant({
         worktreeId: worktree.id,
         absolutePath,
-        clientId
+        clientId,
+        forSave
       })
     } catch (error) {
       // Report genuine not-found as missing; let transport/permission errors surface so remote taps aren't all reported missing.

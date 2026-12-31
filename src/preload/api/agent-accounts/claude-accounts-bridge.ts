@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove
@@ -32,7 +33,6 @@ export const claudeAccountsApi = {
   onSelectedElsewhere: (callback: (change: ClaudeAccountSelectionChange) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, change: ClaudeAccountSelectionChange) =>
       callback(change)
-    ipcRenderer.on('claudeAccounts:selectedElsewhere', listener)
-    return () => ipcRenderer.removeListener('claudeAccounts:selectedElsewhere', listener)
+    return subscribeToIpc('claudeAccounts:selectedElsewhere', listener)
   }
 } satisfies PreloadApi['claudeAccounts']

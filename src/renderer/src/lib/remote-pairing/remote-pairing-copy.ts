@@ -1,8 +1,8 @@
 import type {
   HostAccessLinkErrorKind,
   RemotePairingEndpointKind
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import type { RemotePairingFailureKind } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-address'
+import type { RemotePairingFailureKind } from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -78,6 +78,8 @@ export function translateRemotePairingEndpointKind(
       return t('auto.lib.remotePairingCopy.loopback', 'Loopback')
     case 'tailscale':
       return t('auto.lib.remotePairingCopy.tailscale', 'Tailscale address')
+    case 'vpn':
+      return t('auto.lib.remotePairingCopy.vpn', 'VPN address')
     case 'lan':
       return t('auto.lib.remotePairingCopy.lan', 'Private LAN address')
     case 'public':

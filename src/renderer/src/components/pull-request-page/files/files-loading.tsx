@@ -1,5 +1,5 @@
 import { PanelLeftClose } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -7,7 +7,7 @@ import {
   COMBINED_DIFF_FILE_TREE_MIN_DIFF_WIDTH,
   COMBINED_DIFF_FILE_TREE_MIN_WIDTH,
   clampCombinedDiffFileTreeWidth
-} from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
+} from '#shared/source-control/diff/combined-diff-file-tree-width'
 
 // Why: same shade as the checks panel skeleton (#47812); bg-muted is the sidebar's own shade in light theme.
 const bar = 'block shrink-0 rounded bg-muted-foreground/15'
@@ -32,7 +32,7 @@ const SECTIONS = [
 /** The Files tab while a cold read runs: toolbar, file tree and three diff sections at the loaded geometry. */
 export function PRFilesLoading(): React.JSX.Element {
   const t = useTranslate()
-  const storedTreeWidth = useAppStore((s) => s.combinedDiffFileTreeWidth)
+  const storedTreeWidth = useAppStoreKey('combinedDiffFileTreeWidth')
   const treeWidth = clampCombinedDiffFileTreeWidth(storedTreeWidth)
   return (
     <div

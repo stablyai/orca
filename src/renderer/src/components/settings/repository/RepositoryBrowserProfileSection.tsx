@@ -1,13 +1,16 @@
-import { useEffect, useId, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getBrowserProfileHostId } from '@/store/slices/browser/hosts/browser-host-state'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -18,7 +21,7 @@ import {
 } from '../../ui/select'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { appStoreActions } from '@/store/actions'
 
 // Radix forbids empty item values; this one means "follow the Browser setting".
@@ -27,27 +30,20 @@ const INHERIT_VALUE = '__browser_setting__'
 export function getRepositoryBrowserProfileSearchEntry(
   t: Translate = translate
 ): SettingsSearchEntry {
-  const translateSearchKeyword = searchKeywordTranslator(t)
   return {
     title: t('components.RepositoryBrowserProfileSection.title', 'Browser profile'),
     description: t(
       'components.RepositoryBrowserProfileSection.description',
-      'New browser tabs in this project, including ones agents open, use this profile. Point several projects at one profile to share a sign-in.'
+      'New tabs, including agent tabs, use this profile. Use the same profile across projects to share logins.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'components.RepositoryBrowserProfileSection.keywordProfile',
-        'browser profile'
-      ),
-      ...translateSearchKeyword(
-        'components.RepositoryBrowserProfileSection.keywordCookies',
-        'cookies'
-      ),
-      ...translateSearchKeyword(
-        'components.RepositoryBrowserProfileSection.keywordSignIn',
-        'sign in'
-      )
-    ]
+    keywords: searchKeywords(
+      [
+        ['components.RepositoryBrowserProfileSection.keywordProfile', 'browser profile'],
+        ['components.RepositoryBrowserProfileSection.keywordCookies', 'cookies'],
+        ['components.RepositoryBrowserProfileSection.keywordSignIn', 'sign in']
+      ],
+      t
+    )
   }
 }
 
@@ -66,21 +62,41 @@ export function RepositoryBrowserProfileSection({
   const t = useTranslate()
   const entry = getRepositoryBrowserProfileSearchEntry(t)
   const selectLabelId = useId()
+  const loadStatusId = useId()
   const [saveFailed, setSaveFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const profileHostId = getBrowserProfileHostId(getRepoExecutionHostId(repo))
-  const profiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
-  const fetchProfiles = appStoreActions.fetchBrowserSessionProfiles
-  const scopeSetting = useAppStore((s) => s.settings?.browserProfileScope ?? 'shared')
+  const profiles = useAppStoreEntry('browserSessionProfilesByHostId', profileHostId)
+  // A real listing always has Default; a cache holding only an adopted managed profile is not one.
+  const loaded = Boolean(profiles?.some((profile) => profile.id === 'default'))
+  const unavailable = profileHostId !== LOCAL_EXECUTION_HOST_ID && profiles !== undefined && !loaded
+  const pending = useAppStoreEntry('pendingBrowserProfileLists', profileHostId) ?? false
+  const retryFocus = useRef<string | null>(null)
+  const profileSelect = useRef<HTMLButtonElement>(null)
+  const scopeSetting = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserProfileScope ?? 'shared'
+  )
   // Why: the per-repo/workspace scopes apply only to pages on this desktop; a paired runtime uses its default.
   const scope = profileHostId === LOCAL_EXECUTION_HOST_ID ? scopeSetting : 'shared'
 
-  useEffect(() => {
-    void fetchProfiles(profileHostId)
-  }, [fetchProfiles, profileHostId])
+  useLayoutEffect(() => {
+    if (!unavailable && retryFocus.current === profileHostId) {
+      profileSelect.current?.focus({ preventScroll: true })
+    }
+    retryFocus.current = null
+  }, [profileHostId, unavailable])
 
-  // A real listing always has Default; a cache holding only an adopted managed profile is not one.
-  const loaded = Boolean(profiles?.some((profile) => profile.id === 'default'))
+  useEffect(() => {
+    const load = (): void => void appStoreActions.fetchBrowserSessionProfiles(profileHostId)
+    load()
+    const host = parseExecutionHostId(profileHostId)
+    // A listing that failed while the paired host was away is read again once it is back.
+    return host?.kind === 'runtime'
+      ? subscribeRuntimeHostContactRegained(host.environmentId, load)
+      : undefined
+  }, [profileHostId])
+
   const picked = repo.browserProfileId
   // Orca-managed repo/workspace profiles go away with their owner, so they're offered only when already picked.
   const choices = (profiles ?? []).filter((profile) => !profile.owner || profile.id === picked)
@@ -128,9 +144,11 @@ export function RepositoryBrowserProfileSection({
           }}
         >
           <SelectTrigger
+            ref={profileSelect}
             size="sm"
             className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
             aria-labelledby={selectLabelId}
+            aria-describedby={unavailable ? loadStatusId : undefined}
           >
             <SelectValue />
           </SelectTrigger>
@@ -157,6 +175,38 @@ export function RepositoryBrowserProfileSection({
           </SelectContent>
         </Select>
       </div>
+      {unavailable ? (
+        <div className="flex items-center justify-between gap-2">
+          <p id={loadStatusId} role="status" className="min-w-0 text-xs text-muted-foreground">
+            {pending
+              ? t('common.loading', 'Loading…')
+              : t(
+                  'components.RepositoryBrowserProfileSection.loadFailed',
+                  "Couldn't load browser profiles from this project's host."
+                )}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-disabled={pending}
+            aria-describedby={loadStatusId}
+            onFocus={() => {
+              retryFocus.current = profileHostId
+            }}
+            onBlur={() => {
+              retryFocus.current = null
+            }}
+            onClick={
+              pending
+                ? undefined
+                : () => void appStoreActions.fetchBrowserSessionProfiles(profileHostId)
+            }
+          >
+            {t('common.retry', 'Retry')}
+          </Button>
+        </div>
+      ) : null}
       {pickMissing ? (
         <p className="text-xs text-muted-foreground">
           {t(

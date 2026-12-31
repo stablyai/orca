@@ -9,15 +9,15 @@ import {
   type ActionRecipeTextDraft
 } from './repository-source-control-ai-recipe-text'
 
-import { normalizeRepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
+import { normalizeRepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-repo-settings'
 import {
   SOURCE_CONTROL_ACTION_IDS,
   SOURCE_CONTROL_TEXT_ACTION_IDS,
   type SourceControlActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { RepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { RepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { withRepoTextModelEdits } from '../../source-control/text-actions/source-control-text-action-model-replay'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SOURCE_CONTROL_TEXT_ACTION_ID_SET } from '../../source-control/source-control-action-recipe-options'
 
 export function hasOwnActionOverride(
@@ -43,7 +43,7 @@ export function normalizeRepoAiDraft(
   return normalizeRepoSourceControlAiOverrides(value) ?? {}
 }
 
-export function dropRepoLegacyInstructionForAction(
+function dropRepoLegacyInstructionForAction(
   value: RepoSourceControlAiOverrides,
   actionId: SourceControlActionId
 ): RepoSourceControlAiOverrides {

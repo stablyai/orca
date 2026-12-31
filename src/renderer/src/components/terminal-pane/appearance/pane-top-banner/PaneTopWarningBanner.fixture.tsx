@@ -1,11 +1,11 @@
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { DEFAULT_TERMINAL_THEMES } from '../../../../../../shared/terminal-themes/defaults'
-import type { BuiltInUiLanguage } from '../../../../../../shared/i18n/ui-language'
-import type { WorkerAutoCloseState } from '../../../../../../shared/orchestration/workers/worker-auto-close'
+import { DEFAULT_TERMINAL_THEMES } from '#shared/terminal-themes/defaults'
+import type { BuiltInUiLanguage } from '#shared/i18n/ui-language'
+import type { WorkerAutoCloseState } from '#shared/orchestration/workers/worker-auto-close'
 import { workerAutoCloseBannerProps } from '../../worker-lifetime/worker-auto-close-banner'
 import { PaneTopBanner, PaneTopWarningBanner } from './PaneTopWarningBanner'
 
@@ -34,7 +34,7 @@ function WorkerPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const props = workerAutoCloseBannerProps(state, NOW_MS, () => {}, t)
-  const appTheme = useAppStore((s) => s.settings?.theme)
+  const appTheme = useAppStoreKey('settings', (settings) => settings?.theme)
   // The app sets this from the terminal's background; quiet banners take their colours from it.
   const surface = terminalTheme ? (terminalTheme.includes('Light') ? 'light' : 'dark') : appTheme
   const pane = (

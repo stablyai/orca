@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { TerminalSettingsPreview } from './TerminalSettingsPreview'
 
 const SAMPLE = `// Forced colors sample
@@ -47,7 +47,7 @@ function MonacoSample(): React.JSX.Element {
 }
 
 function ForcedColorsSurfaces(): React.JSX.Element | null {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const systemPrefersDark = useSystemPrefersDark()
   if (!settings) {
     return null

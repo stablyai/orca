@@ -3,11 +3,8 @@ import { getFirstTerminalTabOwnerWorktreeId } from '../ownership/terminal-tab-ow
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export function getPendingActivationSpawnCount(value: boolean | number | undefined): number {
   if (value === true) {

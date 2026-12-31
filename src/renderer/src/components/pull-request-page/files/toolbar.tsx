@@ -14,10 +14,10 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
-import { useAppStore } from '@/store/index'
-import { shouldIgnoreTrimWhitespace } from '../../../../../shared/source-control/diff/diff-whitespace'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { shouldIgnoreTrimWhitespace } from '#shared/source-control/diff/diff-whitespace'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
 import { appStoreActions } from '@/store/actions'
 
 type DiffLayout = 'unified' | 'split'
@@ -76,8 +76,7 @@ export function PRFilesDiffToolbar({
   sideBySide,
   onFileTreeCollapsedChange,
   treeToggleUserInitiatedRef,
-  onToggleAllCollapsed,
-  onSideBySideChange
+  onToggleAllCollapsed
 }: {
   files: GitHubPRFile[]
   fileTreeCollapsed: boolean
@@ -86,11 +85,10 @@ export function PRFilesDiffToolbar({
   onFileTreeCollapsedChange: (collapsed: boolean, control?: Element | null) => void
   treeToggleUserInitiatedRef: React.RefObject<boolean>
   onToggleAllCollapsed: () => void
-  onSideBySideChange: (sideBySide: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
+  const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
   const updateSettings = appStoreActions.updateSettings
   const hideWhitespace = shouldIgnoreTrimWhitespace(diffShowWhitespace)
   const viewedCount = files.filter(isPRFileViewed).length
@@ -130,6 +128,9 @@ export function PRFilesDiffToolbar({
   const splitLabel = t('auto.components.PullRequestPage.diffSplit', 'Split')
   const toggleHideWhitespace = (): void => {
     void updateSettings({ diffShowWhitespace: hideWhitespace })
+  }
+  const changeLayout = (value: string): void => {
+    void updateSettings({ diffDefaultView: value === 'split' ? 'side-by-side' : 'inline' })
   }
 
   return (
@@ -178,11 +179,12 @@ export function PRFilesDiffToolbar({
         type="single"
         variant="outline"
         size="xs"
+        aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
         className="@max-2xl:hidden"
         value={layout}
         onValueChange={(value) => {
           if (value) {
-            onSideBySideChange(value === 'split')
+            changeLayout(value)
           }
         }}
       >
@@ -242,7 +244,8 @@ export function PRFilesDiffToolbar({
           <DropdownMenuSeparator />
           <DropdownMenuRadioGroup
             value={layout}
-            onValueChange={(value) => onSideBySideChange(value === 'split')}
+            aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
+            onValueChange={changeLayout}
           >
             <DropdownMenuRadioItem value="unified">{unifiedLabel}</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="split">{splitLabel}</DropdownMenuRadioItem>

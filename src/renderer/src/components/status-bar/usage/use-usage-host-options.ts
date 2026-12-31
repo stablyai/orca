@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
-import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import type { AppState } from '@/store/types'
 import {
   isDisconnectedRuntimeHostState,
@@ -12,12 +15,13 @@ import {
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
   isUnresolvedOwnerHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** Which machine's usage the status bar shows. */
 export type UsageMachineView = {
@@ -32,7 +36,7 @@ export type UsageMachineView = {
   hasOtherMachines: boolean
 }
 
-export type UsageMachineOption = {
+type UsageMachineOption = {
   hostId: ExecutionHostId
   label: string
   unreachable: boolean
@@ -83,23 +87,28 @@ function useLocalHostname(enabled: boolean): string {
 
 /** Prefer the real local machine name over a generic label; fall back cleanly on web. */
 export function selectUsageMachineLabel(
-  state: AppState,
+  state: Pick<AppState, (typeof EXECUTION_HOST_LABEL_FIELDS)[number]>,
   hostId: ExecutionHostId,
   localHostname?: string
 ): string {
   if (hostId !== LOCAL_EXECUTION_HOST_ID) {
     return selectExecutionHostDisplayLabel(state, hostId)
   }
-  const override = state.settings
-    ? getHostSettingOverride(state.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  return selectLocalMachineLabel(state.settings, localHostname)
+}
+
+function selectLocalMachineLabel(settings: AppState['settings'], localHostname?: string): string {
+  const override = settings
+    ? getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
     : undefined
-  const configured = state.settings?.machineName?.trim()
+  const configured = settings?.machineName?.trim()
   const host = localHostname?.trim().replace(/\.local$/i, '')
   return override || configured || host || translateLocalExecutionHostLabel('Local')
 }
 
-export function useUsageMachine(): UsageMachineView {
-  const pickedHostId = useAppStore((s) => {
+/** `withLabels` false skips the label selectors, for an always-mounted caller that needs only ids. */
+export function useUsageMachine(withLabels = true): UsageMachineView {
+  const pickedHostId = useAppStoreFields(['usageMachine', 'runtimeEnvironments'], (s) => {
     const saved = s.usageMachine
     if (!saved || saved === LOCAL_EXECUTION_HOST_ID) {
       return saved
@@ -120,23 +129,85 @@ export function useUsageMachine(): UsageMachineView {
     return hostId && !isUnresolvedOwnerHostId(hostId) ? hostId : null
   })
   const shownHostId = pickedHostId ?? followHostId
-  const hasOtherMachines = useAppStore((s) => s.runtimeEnvironments.length > 0)
-  const needsHostname = useAppStore(
-    (s) =>
+  const hasOtherMachines = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length > 0
+  )
+  const needsHostname = useAppStoreKey(
+    'settings',
+    (settings) =>
+      withLabels &&
       (hasOtherMachines || pickedHostId !== null) &&
-      !s.settings?.machineName?.trim() &&
-      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+      !settings?.machineName?.trim() &&
+      !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
   )
   const localHostname = useLocalHostname(needsHostname)
   const followLabel = useAppStore((s) =>
-    followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
+    withLabels && followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
   )
   const shownLabel = useAppStore((s) =>
-    shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
+    withLabels && shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
   )
   return useMemo(
     () => ({ pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines }),
     [pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines]
+  )
+}
+
+export function useLocalMachineLabel(enabled: boolean): string {
+  const needsHostname = useAppStoreKeyWhen(
+    enabled,
+    'settings',
+    (settings) =>
+      !settings?.machineName?.trim() &&
+      !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel'),
+    false
+  )
+  const localHostname = useLocalHostname(needsHostname)
+  return useAppStoreKeyWhen(
+    enabled,
+    'settings',
+    (settings) => selectLocalMachineLabel(settings, localHostname),
+    ''
+  )
+}
+
+export type MachineLabel = {
+  hostId: ExecutionHostId
+  /** Null for this computer. */
+  environmentId: string | null
+  label: string
+}
+
+/** This computer, then every Orca server whether or not it answers. */
+export function useMachineLabels(): MachineLabel[] {
+  const environmentIds = useAppStoreFields(
+    ['runtimeEnvironments'],
+    useShallow((s) => s.runtimeEnvironments.map((environment) => environment.id))
+  )
+  const needsHostname = useAppStoreKey(
+    'settings',
+    (settings) =>
+      !settings?.machineName?.trim() &&
+      !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+  )
+  const localHostname = useLocalHostname(needsHostname)
+  const hostIds = useMemo<ExecutionHostId[]>(
+    () => [LOCAL_EXECUTION_HOST_ID, ...environmentIds.map(toRuntimeExecutionHostId)],
+    [environmentIds]
+  )
+  const labels = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
+    useShallow((s) => hostIds.map((hostId) => selectUsageMachineLabel(s, hostId, localHostname)))
+  )
+  return useMemo(
+    () =>
+      hostIds.map((hostId, index) => ({
+        hostId,
+        environmentId: environmentIds[index - 1] ?? null,
+        label: labels[index] ?? hostId
+      })),
+    [hostIds, environmentIds, labels]
   )
 }
 
@@ -145,36 +216,20 @@ export function useUsageMachineOptions(
   pickedHostId: ExecutionHostId | null,
   followHostId: ExecutionHostId | null = null
 ): UsageMachineOption[] {
-  const environmentIds = useAppStore(
-    useShallow((s) => s.runtimeEnvironments.map((environment) => environment.id))
-  )
-  const needsHostname = useAppStore(
-    (s) =>
-      !s.settings?.machineName?.trim() &&
-      !getHostSettingOverride(s.settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
-  )
-  const localHostname = useLocalHostname(needsHostname)
-  const hostIds = useMemo<ExecutionHostId[]>(
-    () => [LOCAL_EXECUTION_HOST_ID, ...environmentIds.map(toRuntimeExecutionHostId)],
-    [environmentIds]
-  )
-  const labels = useAppStore(
-    useShallow((s) => hostIds.map((hostId) => selectUsageMachineLabel(s, hostId, localHostname)))
-  )
+  const machines = useMachineLabels()
   const statuses = useRuntimeStatusByEnvironmentId()
   return useMemo(
     () =>
-      hostIds.flatMap((hostId, index) => {
-        const environmentId = environmentIds[index - 1]
+      machines.flatMap(({ hostId, environmentId, label }) => {
         const unreachable =
-          environmentId !== undefined &&
+          environmentId !== null &&
           isDisconnectedRuntimeHostState(
             runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(statuses, environmentId))
           )
         return unreachable && hostId !== pickedHostId && hostId !== followHostId
           ? []
-          : [{ hostId, label: labels[index] ?? hostId, unreachable }]
+          : [{ hostId, label, unreachable }]
       }),
-    [hostIds, environmentIds, labels, statuses, pickedHostId, followHostId]
+    [machines, statuses, pickedHostId, followHostId]
   )
 }

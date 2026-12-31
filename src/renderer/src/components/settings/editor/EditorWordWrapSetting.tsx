@@ -1,6 +1,6 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { Label } from '../../ui/label'
@@ -21,7 +21,7 @@ export function EditorWordWrapSetting({
       id={GENERAL_SETTING_ANCHORS.editorWrap}
       title={t(
         'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-        'Editor word wrap'
+        'Wrap lines in the editor'
       )}
       description={t(
         'auto.components.settings.GeneralEditorSettingsSection.9b18de6eea',
@@ -34,7 +34,7 @@ export function EditorWordWrapSetting({
         <Label>
           {t(
             'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-            'Editor word wrap'
+            'Wrap lines in the editor'
           )}
         </Label>
         <p className="text-xs text-muted-foreground">
@@ -47,7 +47,7 @@ export function EditorWordWrapSetting({
       <SettingsSegmentedControl
         ariaLabel={t(
           'auto.components.settings.GeneralEditorSettingsSection.75e326278e',
-          'Editor word wrap'
+          'Wrap lines in the editor'
         )}
         value={settings.editorWordWrap === false ? 'off' : 'on'}
         onChange={(option) => updateSettings({ editorWordWrap: option === 'on' })}

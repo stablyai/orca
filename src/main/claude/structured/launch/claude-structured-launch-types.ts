@@ -1,5 +1,5 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { ClaudeAccountRecipe } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { ClaudeCliFlagCheck } from '../../cli-capabilities/claude-cli-flag-support'
 import type { claudeBotSessionOptions } from './claude-bot-session-options'
@@ -11,6 +11,7 @@ export type ClaudeStructuredSdkOptions = Pick<
   | 'systemPrompt'
   | 'settingSources'
   | 'supportedDialogKinds'
+  | 'perTaskStopAffordance'
   | 'additionalDirectories'
   | 'plugins'
   | 'model'
@@ -56,6 +57,9 @@ export type ClaudeStructuredLaunch = {
   forkedFromKey?: string
   /** The session may only read; its permission requests are refused, never prompted. */
   readOnly?: ReadOnlySessionMode | null
+  /** Host opt-in for Claude's native `precomputeCompactionEnabled` flag; false disables it at spawn,
+   *  true enables it after startup settings unless a non-flag Claude settings source opted out. */
+  backgroundCompaction?: boolean
 }
 
 export type ClaudeStructuredInvocation = {

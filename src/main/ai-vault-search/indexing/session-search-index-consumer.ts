@@ -1,9 +1,12 @@
-import { isCursorAcpSessionRow } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isCursorAcpSessionRow } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import { inSessionParseFileLane } from '../../ai-vault/parse-cache/session-parse-file-lane'
 import { isTextTaskRequestSession } from '../../ai-vault/parsing/text-task-request-sessions'
 import { requestWholeTranscriptRead } from '../../ai-vault/transcripts/session-transcript-reader'
 import { traceSessionSearch } from '../session-search-trace'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isBuiltInAiVaultAgent,
+  type BuiltInAiVaultAgent
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   registerTranscriptConsumer,
   type TranscriptConsumer,
@@ -47,7 +50,7 @@ export const SELF_CONTAINED_TRANSCRIPT_AGENTS = {
   jcode: true,
   kiro: false, // A .jsonl sidecar supplies messages.
   dsh: false // Compressed frames cannot resume from a plain byte offset.
-} satisfies Record<AiVaultAgent, boolean>
+} satisfies Record<BuiltInAiVaultAgent, boolean>
 
 /** Proven index gaps need whole reads; declined transfers leave committed coverage unchanged. */
 export class SessionSearchIndexConsumer implements TranscriptConsumer {
@@ -68,6 +71,7 @@ export class SessionSearchIndexConsumer implements TranscriptConsumer {
     }
     // A fully covered self-contained transcript has nothing new to publish, even under another agent’s fold.
     if (
+      isBuiltInAiVaultAgent(candidate.agent) &&
       SELF_CONTAINED_TRANSCRIPT_AGENTS[candidate.agent] &&
       (candidate.file.sidecar === undefined || candidate.file.sidecar === 'none') &&
       this.store.coversTranscript(candidate)

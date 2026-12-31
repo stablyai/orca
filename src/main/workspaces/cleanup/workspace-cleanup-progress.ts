@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunTrigger
-} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import {
   sidecarSnapshotFile,
   withSidecarSnapshotQueue,
@@ -13,11 +13,11 @@ import {
 import {
   WORKSPACE_CLEANUP_EVIDENCE_VERSION,
   WorkspaceCleanupEvidenceRowSchema
-} from '../../ipc/workspace-cleanup/workspace-cleanup-evidence-entry'
+} from './scan/workspace-cleanup-evidence-entry'
 import {
   WorkspaceCleanupGitEvidenceReuse,
   type WorkspaceCleanupGitEvidencePass
-} from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+} from './scan/workspace-cleanup-git-evidence-reuse'
 import { reusesEvidence, ScheduledCleanupPacer } from './workspace-cleanup-run-schedule'
 
 const FILE_NAME = 'orca-workspace-cleanup-progress.json'

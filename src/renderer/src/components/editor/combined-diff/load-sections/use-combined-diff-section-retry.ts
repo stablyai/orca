@@ -2,7 +2,10 @@ import { useCallback } from 'react'
 import type React from 'react'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-section-height-cache'
-import { shouldRequestCombinedDiffSectionLoad } from './combined-diff-section-load-state'
+import {
+  hasUnsavedEdit,
+  shouldRequestCombinedDiffSectionLoad
+} from './combined-diff-section-load-state'
 import {
   COMBINED_DIFF_SECTION_RELOAD_COALESCE_MS,
   type CombinedDiffSectionLoadRegistry
@@ -63,6 +66,7 @@ export function useCombinedDiffSectionRetry({
                 // Retry explicitly refetches disk and discards edits retained after a refused save.
                 dirty: false,
                 saveConflict: undefined,
+                unreadSinceReopen: undefined,
                 diffResult: null,
                 originalContent: '',
                 modifiedContent: '',
@@ -96,7 +100,16 @@ export function useCombinedDiffSectionRetry({
   const requestSectionReload = useCallback(
     (index: number, pinnedIndexOid?: string): void => {
       const section = sectionsRef.current[index]
-      if (!section || section.dirty) {
+      if (!section) {
+        return
+      }
+      if (hasUnsavedEdit(section)) {
+        // Disk changed under the edit; reload once the edit is gone (see use-combined-diff-stale-baseline-refresh).
+        if (!section.baselineStale) {
+          setSections((prev) =>
+            prev.map((item, i) => (i === index ? { ...item, baselineStale: true } : item))
+          )
+        }
         return
       }
       if (pinnedIndexOid === undefined) {
@@ -136,7 +149,8 @@ export function useCombinedDiffSectionRetry({
       reloadTimersRef,
       renderedIndicesRef,
       sectionLoadTokensRef,
-      sectionsRef
+      sectionsRef,
+      setSections
     ]
   )
   requestSectionReloadRef.current = requestSectionReload

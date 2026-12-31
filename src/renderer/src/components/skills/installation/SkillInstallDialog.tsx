@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   SkillInstallDestination,
   SkillInstallPreview,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
-import { parseSkillShareId } from '../../../../../shared/skills/sharing/skill-share-link'
+} from '#shared/skills/installation/skill-install-contract'
+import { parseSkillShareId } from '#shared/skills/sharing/skill-share-link'
 import { skillInstallWorkspaceChoices } from './skill-install-workspace-choices'
 import {
   isSkillBundleVersion,
   type ResolvedSkillShare
 } from '../sharing/skill-share-version-summary'
 import { SkillBundleInstallFlow } from './SkillBundleInstallFlow'
+import { useSkillInstallHostBlock } from './use-skill-install-host-block'
+import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import { SkillInstallTargetFields } from './SkillInstallTargetFields'
 import { defaultSelectedSkillProviders } from './skill-install-provider-groups'
 import { useSkillInstallDetectedAgents } from './use-skill-install-detected-agents'
-import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import {
   SkillInstallOutcome,
   SkillInstallReview,
@@ -31,11 +35,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveSkillShareForInstall } from './preview/skill-warning-preview-gate'
 import { useSkillInstallRisk } from './use-skill-install-risk'
 import { SkillInstallDialogFooter } from './SkillInstallDialogFooter'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export function SkillInstallDialog({
   open,
@@ -47,11 +49,11 @@ export function SkillInstallDialog({
   initialLink?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
-  const repos = useAppStore((state) => state.repos)
-  const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
+  const repos = useAppStoreKey('repos')
+  const folderWorkspaces = useFoldersOnOffer()
   const [link, setLink] = useState(initialLink)
   const [preview, setPreview] = useState<ResolvedSkillShare | null>(null)
   const [environmentId, setEnvironmentId] = useState<string>('local')
@@ -64,16 +66,21 @@ export function SkillInstallDialog({
   )
   const [busy, setBusy] = useState(false)
   const [bundleBusy, setBundleBusy] = useState(false)
+  const [bundleDirty, setBundleDirty] = useState(false)
   const autoResolved = useRef(false)
+  const [initialLinkPending, setInitialLinkPending] = useState(Boolean(initialLink))
+  const resolveGeneration = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<SkillInstallResult | null>(null)
   const [destinationPreview, setDestinationPreview] = useState<SkillInstallPreview | null>(null)
   const installProgress = useSkillInstallProgress(open)
+  const hostBlock = useSkillInstallHostBlock(environmentId)
   const detectedAgents = useSkillInstallDetectedAgents({
     environmentId,
     wslDistro: executionTarget?.distro ?? null
   })
-  const providers = providerChoice ?? defaultSelectedSkillProviders(detectedAgents)
+  const defaultProviders = defaultSelectedSkillProviders(detectedAgents)
+  const providers = providerChoice ?? defaultProviders
   const installRisk = useSkillInstallRisk(preview?.version ?? null)
 
   const workspaceChoices = useMemo(
@@ -82,8 +89,10 @@ export function SkillInstallDialog({
   )
 
   const resolveLink = useCallback(async (value: string): Promise<void> => {
+    const generation = ++resolveGeneration.current
     const shareId = parseSkillShareId(value)
     if (!shareId) {
+      setBusy(false)
       setError(
         translate(
           'auto.components.skills.install.enterShareLink',
@@ -97,6 +106,9 @@ export function SkillInstallDialog({
     setResult(null)
     try {
       const operation = await resolveSkillShareForInstall(shareId)
+      if (generation !== resolveGeneration.current) {
+        return
+      }
       if (operation.status !== 'ok') {
         setError(
           operation.status === 'unconfigured'
@@ -110,6 +122,9 @@ export function SkillInstallDialog({
       }
       setPreview({ shareId, version: operation.value.version })
     } catch (cause) {
+      if (generation !== resolveGeneration.current) {
+        return
+      }
       console.warn('[skills] share resolution failed:', cause)
       setError(
         translate(
@@ -118,14 +133,16 @@ export function SkillInstallDialog({
         )
       )
     } finally {
-      setBusy(false)
+      if (generation === resolveGeneration.current) {
+        setBusy(false)
+      }
     }
   }, [])
 
   const inspect = (): Promise<void> => resolveLink(link)
 
   /** Skip the paste step while a caller-supplied link resolves, until preview or error arrives. */
-  const resolvingInitialLink = Boolean(initialLink) && !preview && !error
+  const resolvingInitialLink = initialLinkPending && !preview && !error
 
   // A supplied link opens directly on review rather than asking the user to paste it again.
   useEffect(() => {
@@ -133,7 +150,7 @@ export function SkillInstallDialog({
       return
     }
     autoResolved.current = true
-    void resolveLink(initialLink)
+    void resolveLink(initialLink).finally(() => setInitialLinkPending(false))
   }, [initialLink, open, resolveLink])
 
   const install = async (discardLocal = false): Promise<void> => {
@@ -177,6 +194,7 @@ export function SkillInstallDialog({
             checked.value.currentState
           )
         ) {
+          setResult(null)
           return
         }
       }
@@ -191,6 +209,11 @@ export function SkillInstallDialog({
         providers: [...providers],
         ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' } : {})
       })
+      if (operation.status === 'cancelled') {
+        const { name, packageDigest } = preview.version
+        setResult({ operationId, name, packageDigest, status: 'cancelled', placements: [] })
+        return
+      }
       if (operation.status === 'unsupported') {
         setError(operation.message)
         return
@@ -247,14 +270,31 @@ export function SkillInstallDialog({
     setDestinationPreview(null)
     setError(null)
     setLink('')
+    setEnvironmentId('local')
     setScope('global')
+    setProviderChoice(null)
     setWorkspace('')
     setExecutionTarget(null)
     setBundleBusy(false)
+    setBundleDirty(false)
     onOpenChange(false)
   }
 
   const bundleVersion = preview && isSkillBundleVersion(preview.version) ? preview.version : null
+  const hasManualLink = link.trim() !== '' && link.trim() !== initialLink.trim()
+  const hasUnsavedDraft = !preview
+    ? link.trim() !== initialLink.trim()
+    : bundleVersion
+      ? bundleDirty
+      : (!result || result.status === 'conflict') &&
+        (hasManualLink ||
+          environmentId !== 'local' ||
+          scope !== 'global' ||
+          executionTarget !== null ||
+          (providerChoice !== null &&
+            (providerChoice.size !== defaultProviders.size ||
+              [...providerChoice].some((id) => !defaultProviders.has(id)))))
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => hasUnsavedDraft)
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && !bundleBusy && close()}>
@@ -262,6 +302,8 @@ export function SkillInstallDialog({
       <DialogContent
         className="max-h-[calc(100vh-3rem)] overflow-x-hidden overflow-y-auto scrollbar-sleek sm:max-w-xl [&>*]:min-w-0"
         aria-describedby={undefined}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
       >
         <DialogHeader>
           <DialogTitle>
@@ -280,24 +322,39 @@ export function SkillInstallDialog({
         ) : !preview ? (
           <SkillShareLinkInputForm
             link={link}
-            onLinkChange={setLink}
+            error={error}
+            onLinkChange={(next) => {
+              // Why: a lookup still running is for the old link, so its answer must not land.
+              resolveGeneration.current += 1
+              setBusy(false)
+              setLink(next)
+              setError(null)
+            }}
             onSubmit={() => void inspect()}
           />
         ) : bundleVersion ? (
           <SkillBundleInstallFlow
             shareId={preview.shareId}
             version={bundleVersion}
+            hasManualLink={hasManualLink}
             onClose={close}
             onBusyChange={setBundleBusy}
+            onDirtyChange={setBundleDirty}
           />
         ) : result && result.status !== 'conflict' ? (
-          <SkillInstallOutcome result={result} />
+          <>
+            <SkillInstallOutcome result={result} />
+            {hostBlock && ['partial', 'failed', 'cancelled'].includes(result.status) ? (
+              <SkillInstallHostBlockNotice block={hostBlock} busy={busy} onLeave={close} />
+            ) : null}
+          </>
         ) : (
           <SkillInstallReview
             preview={preview}
             destinationPreview={destinationPreview}
             result={result}
             busy={busy}
+            hostBlocked={hostBlock !== null}
             riskSummary={installRisk!}
             onDiscard={() => void install(true)}
           >
@@ -328,12 +385,14 @@ export function SkillInstallDialog({
               busy={busy}
               runtimeEnvironments={runtimeEnvironments}
               runtimeStatus={runtimeStatus}
+              hostBlock={hostBlock}
+              onLeave={close}
               workspaceChoices={workspaceChoices}
             />
           </SkillInstallReview>
         )}
 
-        {!bundleVersion && error ? (
+        {!bundleVersion && preview && error ? (
           <p className="text-xs text-destructive wrap-anywhere" role="alert">
             {error}
           </p>
@@ -348,11 +407,11 @@ export function SkillInstallDialog({
           busy={busy}
           hasBundleVersion={Boolean(bundleVersion)}
           hasPreview={Boolean(preview)}
-          link={link}
           resolvingInitialLink={resolvingInitialLink}
           result={result}
           scope={scope}
           workspace={workspace}
+          hostBlocked={hostBlock !== null}
           onCancelInstall={() => void cancelInstall()}
           onClose={close}
           onInspect={() => void inspect()}

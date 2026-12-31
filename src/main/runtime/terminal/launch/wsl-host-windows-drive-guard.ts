@@ -1,13 +1,13 @@
 import { readFile, realpath } from 'node:fs/promises'
 import { posix } from 'node:path'
-import { WslHostWindowsDriveRefusalError } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { WslHostWindowsDriveRefusalError } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import {
   parseWindowsDriveMountInfo,
   type WindowsDriveMount
 } from '../../../wsl/filesystem/wsl-guest-drive-mountinfo'
 
-export type WslHostWindowsDriveGuardDeps = {
+type WslHostWindowsDriveGuardDeps = {
   isWslHost: () => boolean
   readMounts: () => Promise<readonly WindowsDriveMount[]>
   realpath: (path: string) => Promise<string>

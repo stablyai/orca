@@ -2,6 +2,10 @@ import { projectHostSetupProjectionFromRepos } from '../../../../../shared/proje
 import type { ProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../../shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
@@ -11,8 +15,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { createProjectIconRepoLookup } from '#shared/sidebar-list/sections/project-icon-repo'
 import {
   buildProjectGroupingIndex,
+  getProjectGroupingForRepo,
   isCheckoutScopedProjectSetup
 } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
@@ -24,7 +31,7 @@ export const NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX = 'project-group:'
 const NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX = 'project-checkout:'
 
 /** One of several same-host checkouts of a project; the sidebar shows each as its own section. */
-export type NewWorkspaceProjectCheckout = {
+type NewWorkspaceProjectCheckout = {
   projectHostSetupId: string
   hostId: ExecutionHostId
   repoId: string
@@ -38,6 +45,8 @@ export type NewWorkspaceProjectOption =
       displayName: string
       badgeColor: string
       repo?: Repo
+      /** The checkout whose icon the sidebar draws for this project; only for display. */
+      iconRepo?: Repo
       detail: string
       checkout?: NewWorkspaceProjectCheckout
     }
@@ -52,7 +61,7 @@ export type NewWorkspaceProjectOption =
       connectionId: string | null
     }
 
-export const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
+const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
 
 export function isNewWorkspaceProjectOptionQueryTooLarge(
   query: string,
@@ -106,7 +115,9 @@ export function buildNewWorkspaceProjectOptions(
 ): NewWorkspaceProjectOption[] {
   const { eligibleRepos } = input
   const { projects, projectHostSetups } = getProjectModel(input)
-  const eligibleRepoById = new Map(eligibleRepos.map((repo) => [repo.id, repo]))
+  const eligibleRepoByOwner = new Map(
+    eligibleRepos.map((repo) => [getRepoHostIdentity(repo), repo])
+  )
   const hostLabelById = new Map((input.hosts ?? []).map((host) => [host.id, host.label]))
   const liveHostIds = input.hosts ? new Set(input.hosts.map((host) => host.id)) : null
   const groupingIndex = buildProjectGroupingIndex({
@@ -120,7 +131,9 @@ export function buildNewWorkspaceProjectOptions(
   const checkoutSetups: ProjectHostSetup[] = []
 
   for (const setup of projectHostSetups) {
-    const eligibleRepo = eligibleRepoById.get(setup.repoId)
+    const eligibleRepo = eligibleRepoByOwner.get(
+      getRepoHostIdentityForParts(setup.repoId, setup.hostId)
+    )
     if (
       setup.setupState !== 'ready' ||
       !eligibleRepo ||
@@ -146,6 +159,14 @@ export function buildNewWorkspaceProjectOptions(
     setupDirectoriesByProjectId.set(setup.projectId, directories)
   }
 
+  const repoMap = getIndexedRepoMap(eligibleRepos)
+  const getProjectIconRepo = createProjectIconRepoLookup(eligibleRepos, repoMap, groupingIndex)
+  const iconRepoFor = (projectId: string, repo: Repo | undefined): Repo | undefined => {
+    const section = repo && getProjectGroupingForRepo(repo.id, repoMap, groupingIndex)
+    // One repo id on two hosts can name two projects, but the sidebar files it under one.
+    return section?.projectId === projectId ? getProjectIconRepo(section.key) : undefined
+  }
+
   const options = projects
     .filter((project) => (readySetupCountsByProjectId.get(project.id) ?? 0) > 0)
     .map((project) => ({
@@ -155,6 +176,7 @@ export function buildNewWorkspaceProjectOptions(
       displayName: project.displayName,
       badgeColor: project.badgeColor,
       repo: representativeRepoByProjectId.get(project.id),
+      iconRepo: iconRepoFor(project.id, representativeRepoByProjectId.get(project.id)),
       detail: getProjectDetail(project, readySetupCountsByProjectId.get(project.id) ?? 0),
       detailSource: project.providerIdentity ? ('provider' as const) : ('generic' as const)
     }))
@@ -168,7 +190,9 @@ export function buildNewWorkspaceProjectOptions(
   const projectById = new Map(projects.map((project) => [project.id, project]))
   const checkoutOptions = checkoutSetups.flatMap((setup) => {
     const project = projectById.get(setup.projectId)
-    const checkoutRepo = eligibleRepoById.get(setup.repoId)
+    const checkoutRepo = eligibleRepoByOwner.get(
+      getRepoHostIdentityForParts(setup.repoId, setup.hostId)
+    )
     return project
       ? [
           {

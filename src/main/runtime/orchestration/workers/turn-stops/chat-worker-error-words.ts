@@ -1,15 +1,15 @@
 // Read saved journal failures, not notification events, so every host supplies the same display sentence and provider detail.
 
 import { createHash } from 'node:crypto'
-import { tuiAgentDisplayName } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
-import type { AgentJournalSnapshot } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { quotedProviderDetail } from '../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import { readAgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { quotedProviderDetail } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { WorkerRequestError } from './worker-turn-stop-report'
 
@@ -190,3 +190,11 @@ export function stopWarningLines(warning: string | undefined): string[] {
   const safe = warning ? toSafeDisplayLine(stripAnsiEscapeSequences(warning)) : ''
   return safe ? [`Warning: ${safe}`] : []
 }
+
+// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
+export const REPEATABLE_START_FAILURES: ReadonlySet<string> = new Set([
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'antigravityAuthUnreachable'
+])

@@ -10,7 +10,7 @@ export const USER_INDEX_PENDING_KEY = 'userIndexPending'
 // write changes the row's user without touching the index.
 export const USER_INDEX_OWNER_KEY = 'userIndexOwner'
 export const USER_INDEX_RETRY_MIN_MS = 30_000
-export const USER_INDEX_RETRY_MAX_MS = 60 * 60 * 1000
+const USER_INDEX_RETRY_MAX_MS = 60 * 60 * 1000
 
 export type UserIndexOp = 'add' | 'remove'
 export type UserIndexPending = {
@@ -24,10 +24,15 @@ export type UserIndexPending = {
 // The index writes one director-native assign needs: the asking user holds the host; every
 // earlier user (the one last indexed, the one the row names) no longer does. Absent entries: no
 // such earlier owner.
-export function userIndexOps(userId: string, previousUserIds: readonly (string | null | undefined)[]): Record<string, UserIndexOp> {
+export function userIndexOps(
+  userId: string,
+  previousUserIds: readonly (string | null | undefined)[]
+): Record<string, UserIndexOp> {
   const ops: Record<string, UserIndexOp> = {}
   for (const previous of previousUserIds) {
-    if (previous != null && previous !== userId) { ops[previous] = 'remove' }
+    if (previous != null && previous !== userId) {
+      ops[previous] = 'remove'
+    }
   }
   ops[userId] = 'add'
   return ops
@@ -46,7 +51,11 @@ export function mergePending(
 }
 
 // After a failed attempt: only the ops still unacknowledged, retried with capped backoff.
-export function afterFailure(pending: UserIndexPending, remaining: Record<string, UserIndexOp>, now: number): UserIndexPending {
+export function afterFailure(
+  pending: UserIndexPending,
+  remaining: Record<string, UserIndexOp>,
+  now: number
+): UserIndexPending {
   const attempts = pending.attempts + 1
   const delay = Math.min(USER_INDEX_RETRY_MIN_MS * 2 ** (attempts - 1), USER_INDEX_RETRY_MAX_MS)
   return { ...pending, ops: remaining, attempts, retryAt: now + delay }

@@ -1,6 +1,6 @@
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import { browserLoadErrorsEqual } from '../../../../shared/browser/navigation/browser-load-failure'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { sameRuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
+import { browserLoadErrorsEqual } from '#shared/browser/navigation/browser-load-failure'
 
 // JSON equality depended on key order and discarded undefined; compare client-visible fields structurally.
 export function headlessBrowserTabsUnchanged(
@@ -24,6 +24,7 @@ export function headlessBrowserTabsUnchanged(
       tab.audible === prev.audible &&
       tab.audioMuted === prev.audioMuted &&
       tab.agentDriving === prev.agentDriving &&
+      tab.agentDrivingActivityId === prev.agentDrivingActivityId &&
       tab.browserProfileId === prev.browserProfileId &&
       tab.executionHostKey === prev.executionHostKey &&
       ((tab.placement === undefined && prev.placement === undefined) ||
@@ -39,7 +40,7 @@ export function headlessBrowserTabsUnchanged(
   })
 }
 
-export function browserCertificateFailuresEqual(
+function browserCertificateFailuresEqual(
   a: RuntimeMobileSessionBrowserTab['certificateFailure'],
   b: RuntimeMobileSessionBrowserTab['certificateFailure']
 ): boolean {

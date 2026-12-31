@@ -1,5 +1,6 @@
 import {
   createIncrementalSyntaxTokenizer,
+  type IncrementalSyntaxTokenizer,
   type SyntaxProgress
 } from '@/lib/syntax-highlighting/incremental-syntax-tokenizer'
 import {
@@ -19,10 +20,18 @@ const MAX_HIGHLIGHTED_CODE = 50_000
 type Block = {
   language: string
   theme: SyntaxColorScheme
-  tokenize: (code: string, budgetMs: number) => SyntaxProgress
+  tokenize: IncrementalSyntaxTokenizer
   code: string
   progress: SyntaxProgress | null
   cancel?: () => void
+}
+
+function releaseBlock(block: Block | undefined): void {
+  if (!block) {
+    return
+  }
+  block.cancel?.()
+  block.tokenize.dispose()
 }
 
 /** One editor's code-block coloring, keyed by each block's opening line; `refresh` redraws once
@@ -36,7 +45,7 @@ export function createComposerCodeHighlights(
   return {
     progress(open: number, language: string, code: string): SyntaxProgress | null {
       if (!language || code.length > MAX_HIGHLIGHTED_CODE) {
-        blocks.get(open)?.cancel?.()
+        releaseBlock(blocks.get(open))
         blocks.delete(open)
         return null
       }
@@ -56,7 +65,7 @@ export function createComposerCodeHighlights(
       const theme = getTheme()
       let block = blocks.get(open)
       if (block?.language !== language || block.theme !== theme) {
-        block?.cancel?.()
+        releaseBlock(block)
         block = {
           language,
           theme,
@@ -89,7 +98,7 @@ export function createComposerCodeHighlights(
     keep(opens: ReadonlySet<number>): void {
       for (const [open, block] of blocks) {
         if (!opens.has(open)) {
-          block.cancel?.()
+          releaseBlock(block)
           blocks.delete(open)
         }
       }

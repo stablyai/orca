@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useState } from 'react'
-import { agentChatPermissionModes } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { newChatPermissionModeForSettings } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentChatPermissionModes } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { newChatPermissionModeForSettings } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   chatPermissionHostVerdict,
   hostSettingsApplyChatPermissionModes,
   legacyHostChatPermissionMode,
   type ChatPermissionHostVerdict
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-host-support'
-import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/options/permissions/agent-session-permission-modes-capability'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-launch/permissions/agent-chat-permission-host-support'
+import { AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY } from '#shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
@@ -22,7 +23,7 @@ import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/run
 import { answersAsTeammateDevice } from '../../hosts/teammate-views/teammate-view-environment'
 
 /** `unverified` and `unreachable` both hold the chat until the host confirms permissions. */
-export type StructuredChatHostPermissionVerdict =
+type StructuredChatHostPermissionVerdict =
   | ChatPermissionHostVerdict
   | { kind: 'unverified' }
   | { kind: 'unreachable'; knownDown?: true }
@@ -74,7 +75,7 @@ export async function readStructuredChatHostPermissionVerdict(
   }
   let settings: unknown
   try {
-    const result = await callRuntimeRpc<{ settings?: unknown }>(target, 'settings.get', undefined, {
+    const result = await callRuntimeRpc(target, 'settings.get', undefined, {
       timeoutMs: HOST_PERMISSION_READ_TIMEOUT_MS
     })
     settings = result.settings
@@ -105,7 +106,9 @@ export function useStructuredChatHostPermissionVerdict(
 } {
   const gated = target.kind === 'environment' && agentChatPermissionModes(agent) !== null
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const requested = useAppStore((state) => newChatPermissionModeForSettings(agent, state.settings))
+  const requested = useAppStoreKey('settings', (settings) =>
+    newChatPermissionModeForSettings(agent, settings)
+  )
   const [contact, setContact] = useState(0)
   // Contact keys fresh probes: restarted hosts can be older, so pre-restart permission proof cannot stand.
   const key = `${environmentId ?? 'local'}\0${agent}\0${String(requested)}\0${contact}`

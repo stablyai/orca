@@ -2,22 +2,22 @@ import { randomUUID } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { ProjectMember } from '../../shared/project/project-types'
-import type { ProjectGroupImportResult } from '../../shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectMember } from '#shared/project/project-types'
+import type { ProjectGroupImportResult } from '#shared/project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../shared/repository/appearance/repo-badge-color'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+} from '#shared/execution-host/execution-host'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
-} from '../../shared/git/remotes/git-remote-identity'
+} from '#shared/git/remotes/git-remote-identity'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../git/repositories/repository-name'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
@@ -44,6 +44,8 @@ export async function importNestedAsMultiRepoProject(args: {
   selectedPaths: readonly string[]
   rejectedPaths: readonly string[]
   connectionId?: string
+  /** See ProjectFolderAdmission. */
+  savedThroughWsl?: (windowsPath: string) => Repo | undefined
 }): Promise<{
   result: ProjectGroupImportResult
   addedRepos: Repo[]
@@ -108,15 +110,16 @@ export async function importNestedAsMultiRepoProject(args: {
       const realPathKey = await realpath(resolvedPath)
         .then(normalizeRuntimePathForComparison)
         .catch(() => null)
-      const existingRepo = store
-        .getRepos()
-        .find(
-          (candidate) =>
-            getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
-            (normalizeRuntimePathForComparison(candidate.path) === normalizedPath ||
-              (realPathKey !== null &&
-                normalizeRuntimePathForComparison(candidate.path) === realPathKey))
-        )
+      const existingRepo =
+        store
+          .getRepos()
+          .find(
+            (candidate) =>
+              getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
+              (normalizeRuntimePathForComparison(candidate.path) === normalizedPath ||
+                (realPathKey !== null &&
+                  normalizeRuntimePathForComparison(candidate.path) === realPathKey))
+          ) ?? args.savedThroughWsl?.(resolvedPath)
       const gitRemoteIdentity =
         existingRepo?.gitRemoteIdentity ?? (await readOriginIdentity(resolvedPath))
       validatedMembers.push({
@@ -148,13 +151,14 @@ export async function importNestedAsMultiRepoProject(args: {
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(parentPath)
-  const existingAnchor = store
-    .getRepos()
-    .find(
-      (candidate) =>
-        getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
-        normalizeRuntimePathForComparison(candidate.path) === normalizedParent
-    )
+  const existingAnchor =
+    store
+      .getRepos()
+      .find(
+        (candidate) =>
+          getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
+          normalizeRuntimePathForComparison(candidate.path) === normalizedParent
+      ) ?? args.savedThroughWsl?.(parentPath)
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
@@ -202,7 +206,11 @@ export async function importNestedAsMultiRepoProject(args: {
     }
     for (const entry of validatedMembers) {
       const normalizedMember = normalizeRuntimePathForComparison(entry.repoPath)
-      if (existingPaths.has(normalizedMember)) {
+      if (
+        existingPaths.has(normalizedMember) ||
+        (entry.existingRepoId &&
+          nextMembers.some((member) => member.repoId === entry.existingRepoId))
+      ) {
         continue
       }
       existingPaths.add(normalizedMember)

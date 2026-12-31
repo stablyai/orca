@@ -30,22 +30,27 @@ export type AcpAccountBinding = {
     antigravityChatAuth?: AntigravityChatAuthConfig,
     assertCurrent?: () => void,
     purpose?: 'chat' | 'listing',
-    envToDelete?: readonly string[]
+    envToDelete?: readonly string[],
+    invocation?: { command?: string; prefixArgs?: readonly string[]; explicitCommand?: boolean }
   ): Promise<AcpPreparedAccount | void>
 }
 
 export function directoryAccountBinding(
   variable: string,
-  defaultHome: (homePath: string, env: NodeJS.ProcessEnv) => string
+  defaultHome: (
+    homePath: string,
+    env: NodeJS.ProcessEnv,
+    launchArgs?: () => readonly string[]
+  ) => string
 ): AcpAccountBinding {
   return {
     pin: { accountHomeVariable: variable },
-    resolve: async ({ launchEnv }) => ({
+    resolve: async ({ launchEnv, launchArgs }) => ({
       variable,
       path: resolveStructuredEnvAccountHomePath({
         launchEnv,
         variable,
-        defaultPath: defaultHome
+        defaultPath: (homePath, env) => defaultHome(homePath, env, launchArgs)
       })
     }),
     environment: (home, env) => {

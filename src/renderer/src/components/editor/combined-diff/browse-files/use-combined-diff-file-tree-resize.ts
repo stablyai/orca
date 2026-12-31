@@ -3,9 +3,9 @@ import {
   clampCombinedDiffFileTreeWidth,
   COMBINED_DIFF_FILE_TREE_RESIZE_STEP,
   computeCombinedDiffFileTreeWidthBounds
-} from '../../../../../../shared/source-control/diff/combined-diff-file-tree-width'
+} from '#shared/source-control/diff/combined-diff-file-tree-width'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 
 export function useCombinedDiffFileTreeResize(collapsed: boolean): {
@@ -16,7 +16,7 @@ export function useCombinedDiffFileTreeResize(collapsed: boolean): {
   treeRef: React.RefObject<HTMLElement | null>
   width: number
 } {
-  const storedWidth = useAppStore((s) => s.combinedDiffFileTreeWidth)
+  const storedWidth = useAppStoreKey('combinedDiffFileTreeWidth')
   const setStoredWidth = appStoreActions.setCombinedDiffFileTreeWidth
   const [containerWidth, setContainerWidth] = useState<number | null>(null)
   const { maxWidth, minWidth } = computeCombinedDiffFileTreeWidthBounds(containerWidth ?? 0)

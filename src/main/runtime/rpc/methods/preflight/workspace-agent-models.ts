@@ -1,7 +1,7 @@
 import type { z } from 'zod'
-import { installedAgentRefusal } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { PreflightAgentModels } from '../../../../../shared/rpc-contract/preflight/preflight-params'
-import { getPreflightWslTarget } from '../../../../ipc/preflight/preflight-runtime-target'
+import { installedAgentRefusal } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { PreflightAgentModels } from '#shared/rpc-contract/preflight/preflight-params'
+import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../core'
 import { requireStructuredAgentAudience } from '../structured-sessions/creation/structured-agent-session-gate'
@@ -25,7 +25,7 @@ export function readWorkspaceAgentModels(
         )
       }
       // A catalog read with an unresolved folder can return the host account's models.
-      const workspacePath = await ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(
+      const workspacePath = await ctx.runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(
         `id:${params.worktreeId}`
       )
       if (!workspacePath || workspacePath !== path) {
@@ -34,17 +34,12 @@ export function readWorkspaceAgentModels(
           'Orca could not verify the workspace folder for this model catalog.'
         )
       }
-      const { agents, settings } = await readInstalledAgentsOnHost(
-        ctx.runtime,
-        host,
-        agent,
-        workspacePath
-      )
+      const { agents, settings } = await readInstalledAgentsOnHost(ctx.runtime, host, agent)
       const refusal = installedAgentRefusal(agent, agents, settings.disabledTuiAgents)
       if (refusal) {
         throw new OrchestrationError(refusal.code, refusal.message, refusal.data)
       }
-      const catalog = await ctx.runtime.structuredAgentModelCatalog()
+      const catalog = await ctx.runtime.parts.chatHost.structuredAgentModelCatalog()
       return catalog
         ? catalog.read({ agent, workspacePath, waitForListing: true, progress: false })
         : { origin: 'unknown' }

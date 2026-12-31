@@ -1,11 +1,11 @@
 import type { EditorDiscardGeneration } from '../../save/flush/editor-discard-epoch'
 import { handleRichMarkdownViewportReveal } from '../viewport/rich-markdown-viewport'
+import { restoreRichMarkdownSelection } from '../viewport/rich-markdown-selection-restore'
 import type { Editor, UseEditorOptions } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
 import { handleRichMarkdownPaste } from '../clipboard/rich-markdown-paste-handler'
 import { handleRichMarkdownPasteAdmission } from '../clipboard/rich-markdown-paste-admission'
-import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { syncSlashMenu } from '../commands/rich-markdown-slash-commands'
@@ -36,6 +36,7 @@ import { getRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import type { MutableRefObject, Dispatch, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { openSelectedHtmlSuperscriptLink } from '../links/rich-markdown-selected-link-actions'
 
@@ -44,6 +45,8 @@ export type EditorConfigParams = {
   htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
   content: string
   filePath: string
+  scrollCacheKey: string
+  viewStateId: string
   worktreeId: string
   worktreeRoot: string | null
   externalSshTargetId?: string
@@ -97,9 +100,27 @@ export type EditorConfigParams = {
   setDocLinkMenu: Dispatch<SetStateAction<DocLinkMenuState | null>>
 }
 
-export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseEditorOptions {
+type StableEditorConfigParams = Pick<
+  EditorConfigParams,
+  | 'codec'
+  | 'htmlSuperscriptLinkContext'
+  | 'filePath'
+  | 'worktreeId'
+  | 'worktreeRoot'
+  | 'externalSshTargetId'
+  | 'runtimeEnvironmentId'
+  | 'isMac'
+  | 'richMarkdownSpellcheckEnabled'
+  | 'runtimeTarget'
+  | 'fileId'
+>
+
+export function createRichMarkdownEditorConfig(
+  readParams: () => EditorConfigParams,
+  initialContent: string,
+  stable: StableEditorConfigParams
+): UseEditorOptions {
   const {
-    content,
     codec,
     htmlSuperscriptLinkContext,
     filePath,
@@ -110,29 +131,8 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
     isMac,
     richMarkdownSpellcheckEnabled,
     runtimeTarget,
-    activateMarkdownLink,
-    rootRef,
-    editorRef,
-    lastCommittedMarkdownRef,
-    originalSourceRef,
-    baseCanonicalRef,
-    onDirtyStateHintRef,
-    onOpenDocLinkRef,
-    typedEmptyOrderedListMarkerRef,
-    cancelAutoFocusRef,
-    serializeTimerRef,
-    isInitializingRef,
-    isApplyingProgrammaticUpdateRef,
-    markdownCommentsRef,
-    markdownSourceLineOffsetRef,
-    syncAnnotationTarget,
-    clearAnnotationTarget,
-    scrollRichMarkdownReviewNoteCardIntoView,
-    setIsEditingLink,
-    setLinkBubble,
-    setSlashMenu,
-    setDocLinkMenu
-  } = params
+    fileId
+  } = stable
 
   const linkDomEvents = createRichMarkdownLinkDomEventHandlers({
     filePath,
@@ -141,26 +141,28 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
     worktreeId,
     worktreeRoot,
     onDismissLinkBubble: () => {
-      setIsEditingLink(false)
-      setLinkBubble(null)
+      const current = readParams()
+      current.setIsEditingLink(false)
+      current.setLinkBubble(null)
     },
     handleClick: (view: EditorView, pos: number, event: MouseEvent) => {
-      setIsEditingLink(false)
-      setLinkBubble(null)
+      const current = readParams()
+      current.setIsEditingLink(false)
+      current.setLinkBubble(null)
       return handleRichMarkdownEditorClick({
-        activateMarkdownLink,
-        editorRef,
+        activateMarkdownLink: current.activateMarkdownLink,
+        editorRef: current.editorRef,
         event,
         filePath,
         htmlSuperscriptLinkContext,
         isMac,
-        markdownCommentsRef,
-        markdownSourceLineOffsetRef,
-        onOpenDocLinkRef,
+        markdownCommentsRef: current.markdownCommentsRef,
+        markdownSourceLineOffsetRef: current.markdownSourceLineOffsetRef,
+        onOpenDocLinkRef: current.onOpenDocLinkRef,
         pos,
-        rootRef,
+        rootRef: current.rootRef,
         runtimeEnvironmentId,
-        scrollRichMarkdownReviewNoteCardIntoView,
+        scrollRichMarkdownReviewNoteCardIntoView: current.scrollRichMarkdownReviewNoteCardIntoView,
         view,
         worktreeId,
         worktreeRoot
@@ -168,10 +170,14 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
     }
   })
 
+  const heldTabKeys = new Set<string>()
+
   return {
     immediatelyRender: false,
-    content: encodeRawMarkdownHtmlForRichEditor(content, codec, { htmlSuperscriptLinks: true }),
+    content: initialContent,
     contentType: 'markdown' as const,
+    // Nothing listens for Tiptap's delete event, and computing it froze the window after a large paste.
+    enableCoreExtensions: { delete: false },
     editorProps: {
       handleScrollToSelection: handleRichMarkdownViewportReveal,
       attributes: {
@@ -182,7 +188,7 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
         cut: handleRichMarkdownCut,
         paste: (view, event) =>
           handleRichMarkdownPasteAdmission({
-            editor: editorRef.current,
+            editor: readParams().editorRef.current,
             event,
             filePath,
             worktreeId,
@@ -193,7 +199,7 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
       },
       handlePaste: (view, event, slice) =>
         handleRichMarkdownPaste({
-          editor: editorRef.current,
+          editor: readParams().editorRef.current,
           event,
           filePath,
           worktreeId,
@@ -202,27 +208,36 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
           view
         }),
       handleTextInput: (view, from, to, text) => {
-        typedEmptyOrderedListMarkerRef.current = false
+        const current = readParams()
+        current.typedEmptyOrderedListMarkerRef.current = false
         if (text !== ' ' || from !== to || !view.state.selection.empty) {
           return false
         }
         const { $from } = view.state.selection
         const beforeCursor = $from.parent.textBetween(0, $from.parentOffset, '\0', '\0')
-        typedEmptyOrderedListMarkerRef.current = /^\d+\.$/.test(beforeCursor)
+        current.typedEmptyOrderedListMarkerRef.current = /^\d+\.$/.test(beforeCursor)
         return false
       },
-      handleKeyDown: createRichMarkdownKeyHandler({
-        ...params,
-        linkBubbleOwnerId: codec.transport.key,
-        openSelectedHtmlSuperscriptLink: () =>
-          openSelectedHtmlSuperscriptLink({
-            activateMarkdownLink,
-            context: htmlSuperscriptLinkContext,
-            editor: editorRef.current,
-            root: rootRef.current,
-            runtimeEnvironmentId
-          })
-      }),
+      handleKeyDown: (view, event) => {
+        // The key that opened the tab must not type over the restored selection while it is held.
+        if (event.repeat && heldTabKeys.has(event.key)) {
+          return true
+        }
+        heldTabKeys.delete(event.key)
+        const current = readParams()
+        return createRichMarkdownKeyHandler({
+          ...current,
+          linkBubbleOwnerId: codec.transport.key,
+          openSelectedHtmlSuperscriptLink: () =>
+            openSelectedHtmlSuperscriptLink({
+              activateMarkdownLink: current.activateMarkdownLink,
+              context: htmlSuperscriptLinkContext,
+              editor: current.editorRef.current,
+              root: current.rootRef.current,
+              runtimeEnvironmentId
+            })
+        })(view, event)
+      },
       // Shift clicks route only through the DOM handler, including modifier changes during a click.
       handleClick: linkDomEvents.handleProseMirrorClick
     },
@@ -230,20 +245,34 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
       window.api.ui.setMarkdownEditorFocused(true)
     },
     onBlur: () => {
+      const current = readParams()
       window.api.ui.setMarkdownEditorFocused(false)
-      clearAnnotationTarget()
-      params.flushPendingSerialization()
+      current.clearAnnotationTarget()
+      current.flushPendingSerialization()
     },
     onCreate: ({ editor: nextEditor }) => {
+      const current = readParams()
       // Repair empty lists while keeping hard-wrapped prose in one paragraph for CSS reflow.
       normalizeEmptyListItems(nextEditor)
-      lastCommittedMarkdownRef.current = content
+      current.lastCommittedMarkdownRef.current = current.content
       // Seed raw/canonical reconciliation so the first edit preserves source style instead of canonicalizing the whole file.
-      originalSourceRef.current = content
-      baseCanonicalRef.current = nextEditor.getMarkdown()
-      isInitializingRef.current = false
-      cancelAutoFocusRef.current?.()
-      cancelAutoFocusRef.current = autoFocusRichEditor(nextEditor, rootRef.current)
+      current.originalSourceRef.current = current.content
+      keepLoadedCodeEmphasis(nextEditor.state.doc)
+      current.baseCanonicalRef.current = nextEditor.getMarkdown()
+      restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
+      current.isInitializingRef.current = false
+      current.cancelAutoFocusRef.current?.()
+      const active = document.activeElement
+      if (
+        active?.getAttribute('data-tab-id') === current.viewStateId &&
+        active.getAttribute('data-active') === 'true'
+      ) {
+        // The tab still has focus. Apply the restored selection before the next keystroke.
+        heldTabKeys.add('Enter').add(' ')
+        nextEditor.view.focus()
+        return
+      }
+      current.cancelAutoFocusRef.current = autoFocusRichEditor(nextEditor, current.rootRef.current)
     },
     onBeforeCreate: ({ editor: nextEditor }) => {
       setRichMarkdownImageResolverContext(
@@ -258,31 +287,37 @@ export function createRichMarkdownEditorConfig(params: EditorConfigParams): UseE
       )
     },
     onUpdate: ({ editor: nextEditor }) => {
-      syncSlashMenu(nextEditor, rootRef.current, setSlashMenu)
-      syncDocLinkMenu(nextEditor, rootRef.current, setDocLinkMenu)
+      const current = readParams()
+      syncSlashMenu(nextEditor, current.rootRef.current, current.setSlashMenu)
+      syncDocLinkMenu(nextEditor, current.rootRef.current, current.setDocLinkMenu)
       if (!isSingleEmptyTopLevelOrderedList(nextEditor)) {
-        typedEmptyOrderedListMarkerRef.current = false
+        current.typedEmptyOrderedListMarkerRef.current = false
       }
-      if (isInitializingRef.current || isApplyingProgrammaticUpdateRef.current) {
+      if (current.isInitializingRef.current || current.isApplyingProgrammaticUpdateRef.current) {
         return
       }
-      onDirtyStateHintRef.current(true)
-      if (serializeTimerRef.current !== null) {
-        window.clearTimeout(serializeTimerRef.current)
+      current.onDirtyStateHintRef.current(true)
+      if (current.serializeTimerRef.current !== null) {
+        window.clearTimeout(current.serializeTimerRef.current)
       } else {
-        params.pendingEditGenerationRef.current = captureViewEditGeneration(params.fileId)
+        current.pendingEditGenerationRef.current = captureViewEditGeneration(fileId)
       }
-      serializeTimerRef.current = window.setTimeout(() => {
-        params.flushPendingSerialization()
+      current.serializeTimerRef.current = window.setTimeout(() => {
+        readParams().flushPendingSerialization()
       }, 300)
     },
     onSelectionUpdate: ({ editor: nextEditor }) => {
-      syncSlashMenu(nextEditor, rootRef.current, setSlashMenu)
-      syncDocLinkMenu(nextEditor, rootRef.current, setDocLinkMenu)
-      syncAnnotationTarget(nextEditor)
-      if (params.isEditingLinkRef.current) {
-        setIsEditingLink(false)
-        setLinkBubble(null)
+      const current = readParams()
+      // Restoring a caret after "/" or "[[" must not open a menu.
+      if (current.isInitializingRef.current) {
+        return
+      }
+      syncSlashMenu(nextEditor, current.rootRef.current, current.setSlashMenu)
+      syncDocLinkMenu(nextEditor, current.rootRef.current, current.setDocLinkMenu)
+      current.syncAnnotationTarget(nextEditor)
+      if (current.isEditingLinkRef.current) {
+        current.setIsEditingLink(false)
+        current.setLinkBubble(null)
       }
     }
   }

@@ -1,7 +1,7 @@
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { wslGatedReadFile } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FileWithMtime } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -12,7 +12,7 @@ import {
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import { arrayValue, asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import {
   extractContentText,
   normalizeTitleText
@@ -72,20 +72,6 @@ export async function parseJcodeSessionFile(
   let step = fold.next()
   while (!step.done) {
     await waitForAiVaultScan(messages?.drain?.() ?? Promise.resolve(), signal)
-    step = fold.next()
-  }
-  return step.value
-}
-
-export function parseJcodeSessionContent(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {}
-): AiVaultSession | null {
-  const fold = foldJcodeSessionContent(file, content, platform, options)
-  let step = fold.next()
-  while (!step.done) {
     step = fold.next()
   }
   return step.value

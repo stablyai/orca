@@ -1,11 +1,8 @@
 import { useEffect } from 'react'
 
-const ACTIVE_RADIX_MODAL_SELECTOR = [
-  '[data-slot="dialog-content"][data-state="open"]',
-  '[data-slot="dialog-overlay"][data-state="open"]',
-  '[data-slot="sheet-content"][data-state="open"]',
-  '[data-slot="sheet-overlay"][data-state="open"]'
-].join(',')
+// Match the shared open state before checking the four slots on each locked frame.
+const ACTIVE_RADIX_MODAL_SELECTOR =
+  ':is([data-slot="dialog-content"],[data-slot="dialog-overlay"],[data-slot="sheet-content"],[data-slot="sheet-overlay"])[data-state="open"]'
 
 function hasActiveRadixModal(): boolean {
   return document.querySelector(ACTIVE_RADIX_MODAL_SELECTOR) !== null

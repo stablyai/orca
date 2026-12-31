@@ -2,19 +2,17 @@ import { editorOpenTabBarOrder } from '../tabs/workspace-editor-files'
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
+import {
+  getRecentlyClosedTabPosition,
+  type RecentlyClosedTabPosition
+} from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import type { AppState } from '../../../types'
+import { closedEditorFileSnapshot } from '../closing/closed-editor-file-snapshot'
+import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
 import {
-  type ClosedEditorTabSnapshot,
-  MAX_RECENT_CLOSED_EDITOR_TABS,
-  type OpenFile
-} from '../types/open-file'
-import {
-  canReuseLocalWslAlias,
+  findReusableEditorFile,
   getReusableOpenFileModes,
-  isSameEditorOwner,
-  matchesEditorMode,
   resolveEditorFileIdForOwner
 } from '../file-ids/editor-file-ids'
 import {
@@ -26,10 +24,11 @@ import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent } from '../types/editor-open-link-intent'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import {
+  findReplaceablePreviewFile,
   getReplaceablePreviewFileId,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
@@ -39,10 +38,41 @@ export type OpenFileApplyScratch = {
   editorItemFileId: string
   editorItemRelativePath?: string
   editorItemTargetGroupId: string | undefined
+  /** The empty group this open drew for its tab. */
+  splitGroupId?: string
   /** Resolved against the setting inside the reducer so the tab can't disagree with its OpenFile. */
   editorItemIsPreview: boolean
+  /** For Cmd/Ctrl+Shift+T, once main answered: records the preview it replaced, if it did. */
+  recordPreviewMainReplaced?: (s: AppState) => Partial<AppState>
   /** Set when a link's explicit target failed revalidation; state was left untouched. */
   refused: boolean
+}
+
+function recentlyClosedPreviewPatch(
+  s: AppState,
+  placementId: string,
+  preview: OpenFile,
+  position: RecentlyClosedTabPosition | undefined
+): Partial<AppState> {
+  const stack = s.recentlyClosedEditorTabsByWorktree[placementId] ?? []
+  return {
+    recentlyClosedEditorTabsByWorktree: {
+      ...s.recentlyClosedEditorTabsByWorktree,
+      [placementId]: [
+        {
+          ...closedEditorFileSnapshot(preview),
+          reopenId: preview.id,
+          ...(position ? { position } : {})
+        },
+        ...stack
+      ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
+    },
+    recentlyClosedTabKindsByWorktree: pushRecentlyClosedTabKind(
+      s.recentlyClosedTabKindsByWorktree,
+      placementId,
+      'editor'
+    )
+  }
 }
 
 export function applyOpenFileToState(
@@ -87,28 +117,31 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
+  const fileWithProvenance = operationProvenance ? { ...file, operationProvenance } : file
   let aliasInState: OpenFile | undefined
-  const exact = s.openFiles.find((open) => {
-    if (
-      !matchesEditorMode(open, reusableOpenFileModes) ||
-      !isSameEditorOwner(open, worktreeId, runtimeEnvironmentId)
-    ) {
-      return false
+  const matched = findReusableEditorFile(
+    s,
+    fileWithProvenance,
+    runtimeEnvironmentId,
+    reusableOpenFileModes,
+    {
+      executionHostId: options?.executionHostId,
+      alias,
+      onAliasInState: (open) => {
+        aliasInState = open
+      }
     }
-    if (alias && open.id === alias.id && open.filePath === alias.filePath) {
-      aliasInState = open
-    }
-    return (
-      open.filePath === file.filePath || canReuseLocalWslAlias(s, open, file, runtimeEnvironmentId)
-    )
-  })
-  const existing =
-    exact ??
-    (aliasInState &&
-    isLocalEditorFile(s, aliasInState) &&
-    isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
-      ? aliasInState
-      : undefined)
+  )
+  // Why: same-path diffs (staged vs unstaged, two commits) are separate tabs, so a reopened diff reuses only its own saved id.
+  const reopenDiffId = file.mode === 'diff' ? options?.reopenId : undefined
+  const existing = reopenDiffId
+    ? s.openFiles.find((candidate) => candidate.id === reopenDiffId)
+    : (matched ??
+      (aliasInState &&
+      isLocalEditorFile(s, aliasInState) &&
+      isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
+        ? aliasInState
+        : undefined))
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
   const id = existing
     ? existing.id
@@ -129,7 +162,7 @@ export function applyOpenFileToState(
   }
   scratch.editorItemFileId = id
   scratch.editorItemRelativePath =
-    alias && existing?.id === alias.id ? existing.relativePath : undefined
+    existing && existing.filePath !== file.filePath ? existing.relativePath : undefined
   const isPreview = resolveEditorPreviewIntent(s, options?.preview)
   scratch.editorItemIsPreview = isPreview
   const recordReplacedPreview = options?.recordReplacedPreview ?? false
@@ -149,6 +182,7 @@ export function applyOpenFileToState(
       linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
     )
   scratch.editorItemTargetGroupId = targetGroupId
+  scratch.splitGroupId = splitGroup?.id
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
   if (existing) {
@@ -212,34 +246,15 @@ export function applyOpenFileToState(
           }
         : {}
       // Capture evicted previews for Cmd/Ctrl+Shift+T only when requested; explorer single-clicks stay silent.
-      let nextRecentlyClosed = s.recentlyClosedEditorTabsByWorktree
-      let nextRecentlyClosedKinds = s.recentlyClosedTabKindsByWorktree
-      if (recordReplacedPreview && replacedPreview.id !== id) {
-        const {
-          id: _rid,
-          isDirty: _rdirty,
-          mirroredFromRuntimeSession: _rmirrored,
-          ...snap
-        } = replacedPreview
-        const stack = s.recentlyClosedEditorTabsByWorktree[placementId] ?? []
-        const position = getRecentlyClosedTabPosition(s, placementId, replacedPreview.id)
-        nextRecentlyClosed = {
-          ...s.recentlyClosedEditorTabsByWorktree,
-          [placementId]: [
-            {
-              ...(snap as ClosedEditorTabSnapshot),
-              reopenId: replacedPreview.id,
-              ...(position ? { position } : {})
-            },
-            ...stack
-          ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
-        }
-        nextRecentlyClosedKinds = pushRecentlyClosedTabKind(
-          s.recentlyClosedTabKindsByWorktree,
-          placementId,
-          'editor'
-        )
-      }
+      const recentlyClosedUpdate =
+        recordReplacedPreview && replacedPreview.id !== id
+          ? recentlyClosedPreviewPatch(
+              s,
+              placementId,
+              replacedPreview,
+              getRecentlyClosedTabPosition(s, placementId, replacedPreview.id)
+            )
+          : {}
       return {
         ...splitState,
         openFiles: newFiles,
@@ -250,11 +265,20 @@ export function applyOpenFileToState(
         editorViewMode: nextEditorViewMode,
         markdownFrontmatterVisible: nextMarkdownFrontmatterVisible,
         markdownTableOfContentsVisible: nextMarkdownTableOfContentsVisible,
-        recentlyClosedEditorTabsByWorktree: nextRecentlyClosed,
-        recentlyClosedTabKindsByWorktree: nextRecentlyClosedKinds,
+        ...recentlyClosedUpdate,
         ...previewTabBarUpdate,
         ...activeResult
       }
+    }
+    const previewLeftToMain = recordReplacedPreview
+      ? findReplaceablePreviewFile(s, placementId, targetGroupId)
+      : undefined
+    if (previewLeftToMain) {
+      const position = getRecentlyClosedTabPosition(s, placementId, previewLeftToMain.id)
+      scratch.recordPreviewMainReplaced = (now) =>
+        now.openFiles.some((open) => open.id === previewLeftToMain.id)
+          ? now
+          : recentlyClosedPreviewPatch(now, placementId, previewLeftToMain, position)
     }
   }
 

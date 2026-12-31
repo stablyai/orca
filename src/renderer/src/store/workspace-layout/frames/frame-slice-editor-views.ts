@@ -1,27 +1,28 @@
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-layout-view'
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
 import {
+  legacyPullRequestOwnerHost,
   buildRestoredPullRequestFrameFile,
   defaultPullRequestTabLabel,
   isEditorTabContentType
 } from '../../slices/editor/tabs/editor-tab-content-type'
-import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
+import type { EditorTabView } from '#shared/editor/views/editor-tab-view-types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 export const frameEditorFileKey = (worktreeId: string, fileId: string): string =>
   `${worktreeId}\0${fileId}`
 
-export type FramedViewFile = { view: EditorTabView; file: OpenFile }
+type FramedViewFile = { view: EditorTabView; file: OpenFile }
 
 /** Each editor tab's open file as its frame's view rebuilds it, by workspace and file id. */
 export function framedViewFiles(
@@ -36,11 +37,31 @@ export function framedViewFiles(
         if (!files.has(k)) {
           files.set(k, {
             view: tab.editorView.view,
-            file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key })
+            file: {
+              ...openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key }),
+              ...(tab.kind === 'pull-request'
+                ? {
+                    sourceControlOwnerHostId:
+                      tab.sourceControlOwnerHostId ??
+                      tab.editorView.file.sourceControlOwnerHostId ??
+                      ((tab.editorView.file.worktreeId ?? key) === key
+                        ? legacyPullRequestOwnerHost(tab.executionHostId)
+                        : undefined)
+                  }
+                : {})
+            }
           })
         }
       } else if (tab.kind === 'pull-request') {
-        const entry = buildRestoredPullRequestFrameFile(tab.entityId, key, tabLabels[key]?.[tab.id])
+        const entry = buildRestoredPullRequestFrameFile(
+          tab.entityId,
+          key,
+          tabLabels[key]?.[tab.id],
+          tab.sourceControlOwnerHostId ??
+            (tab.entityId === `${key}::pull-request`
+              ? legacyPullRequestOwnerHost(tab.executionHostId)
+              : undefined)
+        )
         const k = frameEditorFileKey(entry.owner, tab.entityId)
         if (!files.has(k)) {
           files.set(k, entry)

@@ -1,7 +1,9 @@
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
+import { PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type {
   ExecutionHostHealth,
   ExecutionHostVmState
-} from '../../../../../shared/execution-host/execution-host-health'
+} from '#shared/execution-host/execution-host-health'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -50,4 +52,33 @@ export function getHostHealthUnavailableDetail(
     case 'local':
       return null
   }
+}
+
+export function getHostSetupUnavailableDetail(
+  host: ExecutionHostRegistryEntry,
+  folderLink: boolean,
+  t: Translate = translate
+): string | null {
+  if (host.health === 'blocked') {
+    return t(
+      'auto.components.settings.RepositoryPane.hostSetupBlockedVersion',
+      'Orca server version is incompatible'
+    )
+  }
+  if (host.kind !== 'runtime') {
+    return null
+  }
+  if (!host.capabilities) {
+    return t(
+      'auto.components.settings.RepositoryPane.hostSetupCheckingCapability',
+      'Checking host capabilities'
+    )
+  }
+  if (folderLink && !host.capabilities.includes(PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY)) {
+    return t(
+      'auto.components.settings.RepositoryPane.hostSetupMissingCapability',
+      'Update Orca on this host to set up projects'
+    )
+  }
+  return null
 }

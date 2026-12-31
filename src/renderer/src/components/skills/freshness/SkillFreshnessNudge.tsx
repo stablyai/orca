@@ -6,10 +6,11 @@ import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActivePr
 import { bundledSkillTargetKey } from '@/lib/skills/runtime/bundled-skill-target'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   bundledSkillNudgeEntries,
   bundledSkillNudgeKey
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-summary'
 import { requestSkillFreshnessUpdateDialog } from './skill-freshness-update-dialog'
 import { autoUpdateUnmodifiedSkills } from './skill-freshness-auto-update'
 import { appStoreActions } from '@/store/actions'
@@ -27,9 +28,10 @@ export function SkillFreshnessNudge(): null {
   const target = useActiveProjectSkillRuntime().bundledSkillTarget
   const targetKey = target ? bundledSkillTargetKey(target) : null
   const state = useSkillFreshness(target)
-  const settingsLoaded = useAppStore((store) => store.settings !== null)
-  const dismissed = useAppStore(
-    (store) => store.settings?.dismissedSkillFreshnessNudges ?? NO_DISMISSED_FRESHNESS_NUDGES
+  const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
+  const dismissed = useAppStoreKey(
+    'settings',
+    (settings) => settings?.dismissedSkillFreshnessNudges ?? NO_DISMISSED_FRESHNESS_NUDGES
   )
   const updateSettings = appStoreActions.updateSettings
   const shownFingerprints = useRef(new Set<string>())

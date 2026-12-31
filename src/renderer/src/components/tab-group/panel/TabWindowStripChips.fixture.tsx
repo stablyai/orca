@@ -1,13 +1,14 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import {
   setWindowOwnershipSnapshot,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from '../TabGroupSplitLayout'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 
 const WT = 'repo-orca::/repo/orca/acme-api'
 const WS_IDENTITY = workspaceIdentityForRenderer(WT, LOCAL_EXECUTION_HOST_ID)
@@ -101,8 +102,8 @@ function seedChip(tabIds: readonly string[]): void {
 }
 
 function StripPreview(): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[WT])
-  const focusedGroupId = useAppStore((state) => state.activeGroupIdByWorktree[WT])
+  const layout = useAppStoreEntry('layoutByWorktree', WT)
+  const focusedGroupId = useAppStoreEntry('activeGroupIdByWorktree', WT)
   return (
     <ConfirmationDialogProvider>
       <div className="flex h-[120px] flex-col border border-border bg-background">

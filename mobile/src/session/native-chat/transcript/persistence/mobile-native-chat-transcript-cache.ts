@@ -1,6 +1,6 @@
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatResumePoint } from '../../../../../../src/shared/rpc-contract/native-chat/native-chat-params'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatResumePoint } from '#shared/rpc-contract/native-chat/native-chat-params'
 import { peekStoredChatTranscript } from './mobile-native-chat-transcript-store'
 
 /** Chats whose rows, row keys and reading state the page keeps between visits. */
@@ -38,14 +38,7 @@ export function heldMobileNativeChatTranscript(
     return cached
   }
   const stored = peekStoredChatTranscript(identity)
-  return stored?.kind === 'terminal'
-    ? {
-        messages: stored.messages,
-        hasMore: stored.hasMore,
-        beforeOffset: stored.beforeOffset,
-        savedAt: stored.savedAt
-      }
-    : undefined
+  return stored?.kind === 'terminal' ? stored : undefined
 }
 
 /** Older hosts send rows with no file offset; those get a normal snapshot. */

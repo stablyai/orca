@@ -1,9 +1,16 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
-import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
+import {
+  isBeyondSymlinkRefusal,
+  pathsBehindLinkedFolders,
+  stageDeletionsBehindLinks
+} from '../../../git/source-control/mutations/linked-folder-stage-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
+import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { runTaskFolderGit } from './task-folder-git'
 
 async function canonicalGitDir(
@@ -25,7 +32,7 @@ export async function assertMemberIdentity(member: TaskFolderMemberCheckout): Pr
   if (
     !dir.isDirectory() ||
     !(marker.isFile() || marker.isDirectory()) ||
-    (gitMarkerInode && gitMarkerInode !== `${marker.dev}:${marker.ino}`)
+    (gitMarkerInode && !companionMarkerInodeMatches(gitMarkerInode, marker.ino))
   ) {
     throw changed
   }
@@ -64,6 +71,58 @@ export async function reviewedStatus(
   return current
 }
 
+// A submodule with only untracked or edited files inside is a listed change, but while its commit is
+// unchanged `git add` has nothing to stage for it: its index entry stays the gitlink HEAD records.
+async function unchangedGitlinks(
+  checkoutPath: string,
+  unstaged: readonly string[]
+): Promise<Set<string>> {
+  const wanted = new Set(unstaged)
+  const gitlinks = new Set<string>()
+  for (const command of bulkPathspecCommands(
+    ['ls-files', '--stage', '-z', '--'],
+    unstaged,
+    checkoutPath,
+    {},
+    'git'
+  )) {
+    for (const entry of (await runTaskFolderGit(checkoutPath, command)).split('\0')) {
+      const file = entry.slice(entry.indexOf('\t') + 1)
+      if (entry.startsWith('160000 ') && wanted.has(file)) {
+        gitlinks.add(file)
+      }
+    }
+  }
+  return gitlinks
+}
+
+async function stageReviewedPaths(
+  member: TaskFolderMemberCheckout,
+  selected: readonly string[]
+): Promise<void> {
+  const { checkoutPath } = member
+  try {
+    for (const command of bulkPathspecCommands(['add', '--'], selected, checkoutPath, {}, 'git')) {
+      await assertMemberIdentity(member)
+      await runTaskFolderGit(checkoutPath, command)
+    }
+  } catch (error) {
+    if (!isBeyondSymlinkRefusal(error)) {
+      throw error
+    }
+    const wslDistro = parseWslUncPath(checkoutPath)?.distro
+    const options = wslDistro ? { wslDistro } : {}
+    const behindLinks = await pathsBehindLinkedFolders(checkoutPath, selected, error, options)
+    // Deletions last: a file Git refuses must not leave them staged alone.
+    await stageReviewedPaths(
+      member,
+      selected.filter((file) => !behindLinks.has(file))
+    )
+    await assertMemberIdentity(member)
+    await stageDeletionsBehindLinks(checkoutPath, behindLinks, options)
+  }
+}
+
 export async function prepareReviewedCommit(
   member: TaskFolderMemberCheckout,
   args: { expectedStatus?: string; selectedPaths?: string[]; stageAllIfIndexEmpty?: boolean }
@@ -82,16 +141,7 @@ export async function prepareReviewedCommit(
     if (!selected.size || [...selected].some((file) => !reviewed.has(file) || file.endsWith('/'))) {
       throw new Error('Select files from the current changes before committing.')
     }
-    for (const command of bulkPathspecCommands(
-      ['add', '--'],
-      [...selected],
-      member.checkoutPath,
-      {},
-      'git'
-    )) {
-      await assertMemberIdentity(member)
-      await runTaskFolderGit(member.checkoutPath, command)
-    }
+    await stageReviewedPaths(member, [...selected])
     // Reject concurrent staging or a reviewed file replaced by a directory.
     const staged = await runTaskFolderGit(member.checkoutPath, [
       'diff',
@@ -101,8 +151,21 @@ export async function prepareReviewedCommit(
       '-z'
     ])
     const indexPaths = staged.split('\0').filter((_, i) => i % 2 === 1)
-    if (indexPaths.length !== selected.size || indexPaths.some((file) => !selected.has(file))) {
+    const indexed = new Set(indexPaths)
+    const unstageable = await unchangedGitlinks(
+      member.checkoutPath,
+      [...selected].filter((file) => !indexed.has(file))
+    )
+    if (
+      indexPaths.length !== selected.size - unstageable.size ||
+      indexPaths.some((file) => !selected.has(file))
+    ) {
       throw new Error('The index changed. Review the staged files before committing.')
+    }
+    if (indexPaths.length === 0) {
+      throw new Error(
+        'Nothing selected can be committed: a submodule records only its commit, not the files changed inside it.'
+      )
     }
     if (
       (await getGitCurrentBranchNameStrict(async (gitArgs) => ({

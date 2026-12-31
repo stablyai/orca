@@ -101,6 +101,11 @@ function matchLiteral(
   if (qualities.includes('field-exact') && normalized === text) {
     return { quality: 'field-exact', ranges: toRanges(field, 0, normalized.length) }
   }
+  // Words and atoms are slices of normalized text. Compact and typo matching run separately.
+  const literalIndex = normalized.indexOf(text)
+  if (literalIndex === -1) {
+    return null
+  }
   if (qualities.includes('word-exact')) {
     const word = field.words.find((entry) => entry.text === text)
     if (word) {
@@ -123,10 +128,6 @@ function matchLiteral(
     }
   }
 
-  const literalIndex = normalized.indexOf(text)
-  if (literalIndex === -1) {
-    return null
-  }
   if (qualities.includes('boundary-substring')) {
     const boundaryIndex = findBoundarySubstringIndex(field, text, literalIndex)
     if (boundaryIndex !== -1) {

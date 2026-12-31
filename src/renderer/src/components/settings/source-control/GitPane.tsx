@@ -2,12 +2,12 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { SourceControlGroupOrder } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { normalizeSourceControlGroupOrder } from '../../../../../shared/source-control/listing/source-control-group-order'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { BranchPrefixSetting } from './BranchPrefixSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { AutoRenameBranchFromWorkSetting } from './AutoRenameBranchFromWorkSetting'
@@ -28,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
-export function shouldShowAutoRenameBranchSetting(
+function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
   hasUnsavedBranchPromptChanges: boolean
 ): boolean {
@@ -51,7 +51,7 @@ type GitPaneProps = {
   settingsSearchQuery?: string
 }
 
-export function SourceControlGroupOrderSetting({
+function SourceControlGroupOrderSetting({
   settings,
   updateSettings
 }: {
@@ -116,7 +116,7 @@ export function GitPane({
   settingsSearchQuery
 }: GitPaneProps): React.JSX.Element | null {
   useUiLanguageRevision()
-  const storeSearchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
 
   const visibleSections = [

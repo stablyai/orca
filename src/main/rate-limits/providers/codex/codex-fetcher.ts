@@ -1,11 +1,11 @@
 import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { isCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isCodexAuthError } from '#shared/agent-accounts/codex/codex-auth-errors'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
@@ -91,7 +91,8 @@ async function fetchViaRpc(
               networkProxySettings: options?.networkProxySettings,
               envOverride: attemptEnv,
               signal: options?.signal,
-              rpcTimeoutMs: RPC_TIMEOUT_MS
+              rpcTimeoutMs: RPC_TIMEOUT_MS,
+              disableLazyToolInstall: true
             },
             (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options, onContact })
           )

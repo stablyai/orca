@@ -1,7 +1,7 @@
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
-} from '../../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { forgetCombinedDiffViewsShowingPath } from './combined-diff-view-cache'
 
 // Module state retains toolbar choices across viewer unmounts within this session.
@@ -12,7 +12,7 @@ export const combinedDiffViewPreferences: {
 
 function handleCombinedDiffExternalFileChange(event: Event): void {
   const detail = (event as CustomEvent<EditorPathMutationTarget>).detail
-  if (detail?.relativePath) {
+  if (detail?.relativePath && !detail.documentPath) {
     // Inactive tabs are unmounted; invalidate their cached bodies before a remount can replay stale content.
     forgetCombinedDiffViewsShowingPath(detail.relativePath)
   }

@@ -1,19 +1,19 @@
 import {
   includesComposedSearchText,
   type ComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 // Bound indexed fields so lowercasing/includes cannot scale with multi-MB prompts.
-export const AUTOMATION_LIST_SEARCH_NAME_MAX_CODE_UNITS = 512
-export const AUTOMATION_LIST_SEARCH_PROJECT_MAX_CODE_UNITS = 1_024
-export const AUTOMATION_LIST_SEARCH_WORKSPACE_MAX_CODE_UNITS = 512
-export const AUTOMATION_LIST_SEARCH_AGENT_MAX_CODE_UNITS = 128
-export const AUTOMATION_LIST_SEARCH_HOST_MAX_CODE_UNITS = 256
-/** Design doc: at most the first 2,048 prompt characters are searchable. */
-export const AUTOMATION_LIST_SEARCH_PROMPT_MAX_CODE_UNITS = 2_048
+const AUTOMATION_LIST_SEARCH_NAME_MAX_CODE_UNITS = 512
+const AUTOMATION_LIST_SEARCH_PROJECT_MAX_CODE_UNITS = 1_024
+const AUTOMATION_LIST_SEARCH_WORKSPACE_MAX_CODE_UNITS = 512
+const AUTOMATION_LIST_SEARCH_AGENT_MAX_CODE_UNITS = 128
+const AUTOMATION_LIST_SEARCH_HOST_MAX_CODE_UNITS = 256
+/** At most the first 2,048 prompt characters are searchable. */
+const AUTOMATION_LIST_SEARCH_PROMPT_MAX_CODE_UNITS = 2_048
 
 /** Indexed when a local automation has no resolved project so "unknown" still matches. */
-export const AUTOMATION_LIST_SEARCH_UNKNOWN_PROJECT = 'unknown project'
+const AUTOMATION_LIST_SEARCH_UNKNOWN_PROJECT = 'unknown project'
 
 export type AutomationListSearchFields = {
   name: string
@@ -45,7 +45,7 @@ const SEARCH_FIELD_CAPS: readonly (readonly [keyof AutomationListSearchIndex, nu
 ]
 
 /** Avoid splitting a surrogate pair at the cap boundary. */
-export function truncateAutomationListSearchField(value: string, maxCodeUnits: number): string {
+function truncateAutomationListSearchField(value: string, maxCodeUnits: number): string {
   if (value.length <= maxCodeUnits) {
     return value
   }
@@ -58,7 +58,7 @@ export function truncateAutomationListSearchField(value: string, maxCodeUnits: n
   return value.slice(0, end)
 }
 
-export function normalizeAutomationListSearchField(
+function normalizeAutomationListSearchField(
   value: string | null | undefined,
   maxCodeUnits: number
 ): string {

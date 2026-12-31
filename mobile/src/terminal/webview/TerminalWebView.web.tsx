@@ -7,6 +7,7 @@ import { TERMINAL_WEBVIEW_FRAME_STYLES } from './terminal-webview-frame-styles'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
 import type { TerminalWebDocument } from '../document/terminal-web-document-mount'
 import { useTerminalWebViewController } from './use-terminal-webview-controller'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Props = TerminalWebViewProps
 
@@ -15,7 +16,7 @@ function describeTerminalDocumentStartupError(error: unknown): string {
     'terminal.webView.documentStartFailed',
     'terminal document failed to start - {{message}}',
     {
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   )
 }
@@ -54,7 +55,11 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
       shown: props.shownAtMount ?? true
     }))
 
-    useImperativeHandle(ref, () => handle, [handle])
+    useImperativeHandle(
+      ref,
+      () => ({ ...handle, screenRows: () => documentRef.current?.screenRows() ?? null }),
+      [handle]
+    )
     // Commit the notify sink before mount; discarded renders must not mutate a callback’s live ref.
     useEffect(() => {
       receiveRef.current = receive

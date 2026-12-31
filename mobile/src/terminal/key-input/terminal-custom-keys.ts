@@ -3,7 +3,7 @@ import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-st
 import {
   TERMINAL_CSI_U_CTRL_ENTER_INPUT,
   TERMINAL_KITTY_ALT_ENTER_INPUT
-} from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+} from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 
 const CUSTOM_ACCESSORY_KEYS_STORAGE_KEY = 'orca:custom-accessory-keys'
 

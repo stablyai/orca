@@ -1,7 +1,8 @@
 import type { ConnectorFailure } from '../../connectors/connector-cloud-contract'
+import { isLocalChatAppSource } from '../../connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../connector-work-link-contract'
 
-/** How an admitted connector request ended, as the machine that ran it says (design item 125). */
+/** How an admitted connector request ended, as the machine that ran it says. */
 export const JOURNAL_CONNECTOR_REPLY_OUTCOMES = [
   'answered',
   'quiet',
@@ -37,15 +38,11 @@ export type JournalConnectorReplyReader = {
   ): Promise<JournalConnectorReplyRow[]>
 }
 
-/** Slack, Discord, Telegram, Feishu/Lark and iMessage conversations are answered through the outbox; others keep their turn's end. */
+/** Slack's, Discord's, Teams' and this computer's own chat apps are answered through the outbox; others keep their turn's end. */
 export const answersThroughOutbox = (source: string): boolean =>
-  source === 'slack' ||
-  source === 'discord' ||
-  source === 'telegram' ||
-  source === 'lark' ||
-  source === 'imessage'
+  source === 'slack' || source === 'discord' || source === 'teams' || isLocalChatAppSource(source)
 
-/** Who may still settle a row (Phase 1): a cut a continuation is owed, and the committed
+/** Who may still settle a row: a cut a continuation is owed, and the committed
  *  continuation message that claimed it. A restart cut names a turn or a send; a usage-limit cut
  *  names its turn. */
 export type JournalConnectorReplyCut = { turnId: string; kind: 'restart' | 'usage_limit' }
@@ -74,6 +71,18 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   acknowledged?: true
 }
 
+/** A filled reply written directly into the outbox (e.g. a local connector's worker-report turn end). */
+export type JournalConnectorFilledReply = {
+  account: string
+  deliveryId: string
+  conversation: { source: string; externalId: string }
+  sessionId: string
+  prose: string
+  filledAt: number
+  turnStartedAt?: number
+  bindingId?: string
+}
+
 /** An outbox row not yet accepted by the cloud. */
 export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   conversation: { source: string; externalId: string }
@@ -82,6 +91,7 @@ export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   /** The message that admitted it: a submission's clientMessageId, or a queue card's id. */
   messageId: string
   queued: boolean
+  bindingId?: string
   cut?: JournalConnectorReplyCut
   claimMessageId?: string
   /** Unfilled: the usage-limit failure its cut keeps for a close without a continuation. */

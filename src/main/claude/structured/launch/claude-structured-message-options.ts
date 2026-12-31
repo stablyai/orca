@@ -15,9 +15,15 @@ import {
   ClaudePermissionModeUnsettled,
   setClaudeAllowedPermissionMode
 } from '../permissions/claude-permission-mode-ladder'
+import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
+import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
+import {
+  syncClaudeTurnBackgroundCompaction,
+  type ClaudeDispatchDeps
+} from './claude-background-compaction'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
@@ -28,7 +34,11 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import {
+  claudeKeepsLevelUnderUltracode,
+  claudeTakesFlagSettings,
+  setClaudeStructuredOption
+} from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
@@ -68,8 +78,35 @@ export async function applyClaudeMessageOptions(
   throwIfSignalAborted(signal)
   // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
   const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
+    (options.effort !== undefined ||
+      options.ultracode !== undefined ||
+      options.fastMode !== undefined) &&
     (await claudeTakesFlagSettings(session))
+  throwIfSignalAborted(signal)
+  const ultracode = takesFlagSettings ? options.ultracode : undefined
+  // An older client turned it on as the level; a setting held from before would turn it back off.
+  if (
+    options.effort === 'ultracode' &&
+    ultracode === undefined &&
+    session.options.delete('ultracode')
+  ) {
+    session.appliedInputOptions.delete('ultracode')
+    session.appliedInputOptions.delete('effort')
+  }
+  // Before the level, whose write repeats it.
+  if (
+    ultracode !== undefined &&
+    session.appliedInputOptions.get('ultracode') !== ultracode &&
+    (await claudeKeepsLevelUnderUltracode(session))
+  ) {
+    await waitForPromiseWithSignal(
+      setClaudeStructuredOption(session, { key: 'ultracode', value: ultracode }, timeoutMs).catch(
+        (error: unknown) => keptCliRefusedFlagSettings(session, error)
+      ),
+      signal
+    )
+  }
+
   throwIfSignalAborted(signal)
   const effort = takesFlagSettings ? options.effort : undefined
   if (effort && session.appliedInputOptions.get('effort') !== effort) {
@@ -212,46 +249,15 @@ export async function applyClaudeFullAccessFallback(
   }
 }
 
-// Bounded so an unanswered request still lets the steer through.
-const CLAUDE_STEER_BACKGROUND_TIMEOUT_MS = 5_000
-
-/** A steer interrupts the running step but waits on foreground work, so top-level subagents and commands move to the background; Ctrl+B would also move a subagent's own commands, which die when it ends. */
-async function backgroundClaudeWorkForSteer(
-  session: ClaudeSession,
-  input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
-  logger: StructuredAgentSessionLogger
-): Promise<void> {
-  const moves = [...session.childWork.live.values()].flatMap((task) =>
-    // A subagent's own tasks (parentTaskId) stay with it.
-    !task.backgrounded && task.parentTaskId === undefined && task.toolUseId
-      ? [
-          session.connection.backgroundTask(task.toolUseId, {
-            timeoutMs: CLAUDE_STEER_BACKGROUND_TIMEOUT_MS
-          })
-        ]
-      : []
-  )
-  for (const move of await Promise.allSettled(moves)) {
-    if (move.status === 'rejected') {
-      neverThrowingStructuredAgentSessionLogger(logger).warn(
-        'moving Claude foreground work to the background for a steer failed',
-        {
-          scope: 'claude-message-options',
-          sessionId: input.sessionId,
-          clientMessageId: input.clientMessageId,
-          error: move.reason
-        }
-      )
-    }
-  }
-}
-
 export async function dispatchClaudeMessage(
   session: ClaudeSession,
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
-  timeoutMs: number | undefined,
-  logger: StructuredAgentSessionLogger = defaultLogger
+  timeoutOrDeps?: number | ClaudeDispatchDeps,
+  loggerArg?: StructuredAgentSessionLogger
 ): ReturnType<StructuredAgentSessionAdapter['dispatch']> {
+  const deps = typeof timeoutOrDeps === 'object' ? timeoutOrDeps : undefined
+  const timeoutMs = typeof timeoutOrDeps === 'number' ? timeoutOrDeps : deps?.requestTimeoutMs
+  const logger = loggerArg ?? deps?.logger ?? defaultLogger
   let ranOptions: Record<string, string> = {}
   const outcome = await dispatchClaudeTurn(session, input, async () => {
     try {
@@ -270,12 +276,11 @@ export async function dispatchClaudeMessage(
       }
       // Input joining a running turn runs on the choices Claude already has;
       // new choices apply at the next new turn.
-      const messageOptions =
-        session.translator?.openTurnHasInputWork ||
-        session.translator?.commandTurnId ||
-        claudeStartedUnechoedSend(session)
-          ? undefined
-          : input.executionOptions
+      const freshTurn =
+        !session.translator?.openTurnHasInputWork &&
+        !session.translator?.commandTurnId &&
+        !claudeStartedUnechoedSend(session)
+      const messageOptions = freshTurn ? input.executionOptions : undefined
       // Claude's refusal mode is no choice of the chat's, so any input moves it to the fallback.
       await (messageOptions !== undefined
         ? applyClaudeMessageOptions(session, messageOptions, timeoutMs, input.signal)
@@ -283,6 +288,23 @@ export async function dispatchClaudeMessage(
           waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), input.signal).then(
             () => applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
           ))
+      if (freshTurn) {
+        await syncClaudeTurnBackgroundCompaction({
+          session,
+          backgroundCompaction: deps?.backgroundCompaction,
+          timeoutMs,
+          logger,
+          signal: input.signal
+        })
+      }
+      await waitForPromiseWithSignal(
+        grantClaudeAttachmentFolders(session, {
+          sessionId: input.sessionId,
+          timeoutMs,
+          logger
+        }),
+        input.signal
+      )
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.onExecutionSnapshot?.()

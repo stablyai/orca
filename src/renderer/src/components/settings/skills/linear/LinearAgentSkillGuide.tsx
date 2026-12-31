@@ -16,7 +16,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 /** The guide renders the skill row, so unlike other providers those facts are required. */
-export type LinearSetupReadiness = TaskProviderReadiness & {
+type LinearSetupReadiness = TaskProviderReadiness & {
   skillInstalled: boolean
   skillChecking: boolean
   skillUnverifiable: boolean
@@ -127,7 +127,7 @@ export function LinearAgentSkillGuide({
       title={t('auto.components.settings.LinearAgentSkillGuide.setupTitle', 'Setup checklist')}
       description={t(
         'auto.components.settings.LinearAgentSkillGuide.setupBody',
-        'All three are required for the full Tasks + agent loop. First-time path is also under Task Sources.'
+        'Complete all three steps to use Linear with agents in Tasks.'
       )}
       action={
         <span className="inline-flex items-center gap-2">

@@ -1,15 +1,14 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { notifyPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
 import { NO_PAIRED_DEVICE_IDS } from './paired-device-id-slot'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { knownRuntimeHostIds } from '@/runtime/hosts/known-runtime-host-ids'
 import { createRuntimeEnvironmentStatusRetention } from './runtime-environment-status-retention'
-import type {
-  RuntimeStatusSlice,
-  RuntimeStatusStoreSetState,
-  RuntimeStatusStoreState
-} from './runtime-status-types'
+import type { AppStoreGet } from '../../types'
+import type { RuntimeStatusSlice, RuntimeStatusStoreSetState } from './runtime-status-types'
 import { stageHostStatuses } from './host-status-transaction-draft'
 
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeEnvironmentStatusesEqual } from './runtime-environment-status-equality'
 import {
   clearRecentRuntimeCompatibilityFailure,
@@ -22,10 +21,11 @@ import {
   dismissRuntimeDisconnectedToast,
   showRuntimeDisconnectedToast
 } from './runtime-environment-disconnect-toast'
-import { reconcileCatalogRows } from '../../../../../shared/collections/catalog-row-reconcile'
+import { reconcileCatalogRows } from '#shared/collections/catalog-row-reconcile'
 import {
   createRuntimeStatusHydration,
-  createUnprobedRuntimeStatusProbe
+  createUnprobedRuntimeStatusProbe,
+  listRuntimeEnvironmentsForDisplay
 } from './runtime-status-hydration'
 import { refreshRuntimeEnvironmentStatus } from './runtime-status-refresh'
 import * as runtimeStatusConnectionGeneration from './runtime-status-connection-generation'
@@ -44,14 +44,37 @@ import {
   classifyPeerReplacements,
   replacedRuntimeEnvironmentIds
 } from './runtime-environment-peer-replacement'
-import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
-import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedHostsOfRetiredMachines } from './relayed-hosts-of-retired-machines'
 import { pruneRemovedHostFilters } from './retired-visible-workspace-hosts'
 
+// Sequence numbers belong to one backend. A catalog read may still be holding its last push.
+let backendGeneration = 0
+
+export function disconnectBackendRuntimeHosts(set: RuntimeStatusStoreSetState): void {
+  backendGeneration++
+  const checkedAt = Date.now()
+  set((state) => {
+    const replacements = Array.from(state.runtimeStatusByEnvironmentId, ([id, entry]) => {
+      const connectionGeneration =
+        runtimeStatusConnectionGeneration.advanceRuntimeEnvironmentConnectionGeneration(id)
+      return [
+        id,
+        { status: null, checkedAt, connectionGeneration, hostContactEpoch: entry.hostContactEpoch }
+      ] as const
+    })
+    return replacements.length ? stageHostStatuses(state, replacements, {}) : state
+  })
+}
+
+function haveSameIds(a: readonly { id: string }[], b: readonly { id: string }[]): boolean {
+  return a.length === b.length && a.every((entry, index) => entry.id === b[index]?.id)
+}
+
 export const createRuntimeStatusSlice: (
   set: RuntimeStatusStoreSetState,
-  get: () => RuntimeStatusStoreState,
+  get: AppStoreGet,
   store?: unknown
 ) => RuntimeStatusSlice = (set, get) => ({
   runtimeEnvironments: [],
@@ -72,6 +95,7 @@ export const createRuntimeStatusSlice: (
 
   setRuntimeEnvironments: (environments) => {
     const previousEnvironments = get().runtimeEnvironments
+    const hadCatalog = get().runtimeEnvironmentCatalogHydrated
     const replacedEnvironmentIds = replacedRuntimeEnvironmentIds(previousEnvironments, environments)
     const peerReplacement = classifyPeerReplacements(
       previousEnvironments,
@@ -159,10 +183,24 @@ export const createRuntimeStatusSlice: (
     for (const id of lineageRetired) {
       get().setRuntimeAgentOrchestrationByPaneKey?.({}, toRuntimeExecutionHostId(id))
     }
+    get().forgetWslHostStatuses?.(removedIds)
     get().forgetRemoteServerUpdates?.(lineageRetired)
+    get().invalidateWorkspaceSpaceForEnvironments?.(lineageRetired)
     // Prune removed environments’ agent/command caches; partial test stores may omit these slices.
     get().retainRuntimeDetectedAgents?.(environments.map((environment) => environment.id))
     get().retainRuntimeTerminalQuickCommands?.(environments.map((environment) => environment.id))
+    // In Orca Web the "local" lists are the paired server's own.
+    if (
+      isPairedWebClientWindow() &&
+      hadCatalog &&
+      (replacedEnvironmentIds.length > 0 || !haveSameIds(previousEnvironments, environments))
+    ) {
+      get().clearLocalDetectedAgents?.()
+      notifyPairedServerChanged()
+      if (environments.length > 0) {
+        void get().ensureNativeDetectedAgents?.()
+      }
+    }
     // A detached environment's mirrored SSH state must not outlive it.
     get().retainEnvironmentSshState?.(environments.map((environment) => environment.id))
     for (const id of replacedEnvironmentIds) {
@@ -199,7 +237,12 @@ export const createRuntimeStatusSlice: (
       })
     if (snapshotOutrunsCatalog(snapshot, get())) {
       // Applied once after the re-read; a catalog that is still behind drops it as before.
-      void refreshRuntimeEnvironmentCatalog().then(apply)
+      const generation = backendGeneration
+      void refreshRuntimeEnvironmentCatalog().then(() => {
+        if (generation === backendGeneration) {
+          apply()
+        }
+      })
       return
     }
     apply()
@@ -304,21 +347,14 @@ export const createRuntimeStatusSlice: (
           // Early hydration may precede reachability; restored client pages need this desktop to attach as host.
           void ensureBrowserClientHostsForRestoredPages(get())
           // Replay closes missed during downtime before restored runtime records can reopen those tabs.
-          const {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          } = get()
-          void replayClientHostedBrowserCloseIntents(environmentId, {
-            clientHostedBrowserCloseIntentsByEnvironment,
-            clearClientHostedBrowserCloseIntents
-          })
+          void replayClientHostedBrowserCloseIntents(environmentId, get())
         }
       },
       (snapshot) => get().applyRuntimeHostStatusSnapshot(snapshot)
     ),
 
   hydrateRuntimeEnvironmentStatuses: createRuntimeStatusHydration({
-    listEnvironments: () => window.api.runtimeEnvironments.list(),
+    listEnvironments: () => listRuntimeEnvironmentsForDisplay(get),
     getCurrentEnvironments: () => get().runtimeEnvironments,
     publishEnvironments: (environments) => get().setRuntimeEnvironments(environments),
     refreshEnvironmentStatus: (environmentId) =>

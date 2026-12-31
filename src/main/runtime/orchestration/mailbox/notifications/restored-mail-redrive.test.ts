@@ -1,250 +1,99 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import { RESTORED_MAIL_BATCH, RestoredMailRedrive } from './restored-mail-redrive'
+// Regression: slow chat-host startup dropped restored-mail flags at 2 s and skipped cold-chat settlement.
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrchestrationDb } from '../../db/orchestration-db'
+import { offerMailToAnyAgent } from '../structured-pointer/restored-mail-admission'
+import { RestoredMailRedrive } from './restored-mail-redrive'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.useRealTimers()
-  vi.doUnmock('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
-  vi.resetModules()
-})
+const SESSION = testOrcaSessionId('9c8d7e6f-1a2b-4c3d-8e4f-5a6b7c8d9e0f')
+const MAILBOX = `orca_session_id:${SESSION}`
 
-it('contains synchronous target-probe and host-store throws across ticks without stranding or leaking handles', async () => {
-  const registryPath =
-    '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-  vi.resetModules()
-  vi.doMock(registryPath, () => ({
-    getStructuredAgentSessionHost: () => ({
-      agentRunning: (sessionId: string) => {
-        if (sessionId === 'session:agent-throws') {
-          throw new Error('unexpected host running check failure')
-        }
-        return sessionId !== 'session:store-throws' && sessionId !== 'session:recheck-throws'
-      },
-      deps: {
-        store: {
-          getRecord: (sessionId: string) => {
-            if (sessionId === 'session:store-throws') {
-              throw new Error('corrupt session lease record')
-            }
-            if (sessionId === 'session:recheck-throws') {
-              return {
-                lease: {
-                  ownerProcess: 1234,
-                  claimStatus: 'live',
-                  unreconciled: true,
-                  handoffStage: null
-                }
-              }
-            }
-            return undefined
-          }
-        }
-      }
-    })
-  }))
+afterEach(() => vi.useRealTimers())
 
-  const { createRuntimeRestoredMailRedrive } = await import('./restored-mail-redrive')
+it('keeps settles and taken across no-host rechecks, re-arms without starving earlier ticks, and expires cleanly', () => {
   vi.useFakeTimers()
-  vi.spyOn(console, 'warn').mockImplementation(() => {
-    const err = Object.assign(new Error('broken stderr'), { code: 'EPIPE' })
-    throw err
-  })
-
-  let failResolve = true
-  let recheckProbes = 0
-  const delivered: string[] = []
-  const redrive = createRuntimeRestoredMailRedrive({
-    hasDb: () => true,
-    closedForQuit: () => false,
-    resolveTarget: (handle) => {
-      if (handle === 'dispatch:resolve-throws' && failResolve) {
-        throw new Error('SQLITE_BUSY: database is locked')
-      }
-      if (handle === 'dispatch:recheck-throws') {
-        recheckProbes++
-        if (recheckProbes >= 2) {
-          throw new Error('SQLITE_IOERR: disk I/O error')
-        }
-        return { sessionId: 'session:recheck-throws' }
-      }
-      if (handle === 'dispatch:agent-throws') {
-        return { sessionId: 'session:agent-throws' }
-      }
-      if (handle === 'dispatch:store-throws') {
-        return { sessionId: 'session:store-throws' }
-      }
-      return { sessionId: `session:${handle}` }
+  let hostUp = false
+  const handles = ['dispatch:cold', 'dispatch:taken', 'dispatch:taken-cold']
+  const delivered: [string, boolean][] = []
+  const redrive = new RestoredMailRedrive({
+    agent: (h) =>
+      !hostUp
+        ? 'no-host'
+        : h === 'dispatch:taken'
+          ? 'running'
+          : h === 'dispatch:later'
+            ? 'none'
+            : 'cold',
+    deliver: (handle, ordinary) => {
+      delivered.push([handle, ordinary])
     },
-    deliver: (handle) => {
-      delivered.push(handle)
-    },
+    stopped: () => false,
     now: () => Date.now()
   })
+  redrive.start(handles, new Set(['dispatch:cold', 'dispatch:taken-cold']))
+  redrive.taken('dispatch:taken')
+  redrive.taken('dispatch:taken-cold')
+  vi.advanceTimersByTime(2_500)
+  expect(delivered).toEqual([])
 
-  // Interleave isolated probe faults across multiple ticks so healthy handles must continue draining.
-  const healthy = Array.from(
-    { length: RESTORED_MAIL_BATCH + 2 },
-    (_, index) => `dispatch:ok-${index}`
-  )
-  redrive.start([
-    'dispatch:resolve-throws',
-    healthy[0],
-    'dispatch:agent-throws',
-    healthy[1],
-    'dispatch:store-throws',
-    'dispatch:recheck-throws',
-    ...healthy.slice(2)
+  hostUp = true
+  redrive.start(handles)
+  vi.advanceTimersByTime(1_800)
+  redrive.start(['dispatch:later'])
+  vi.advanceTimersByTime(200)
+  expect(delivered).toEqual([
+    ['dispatch:cold', false],
+    ['dispatch:taken', true]
   ])
 
-  for (let step = 0; step < 50 && vi.getTimerCount() > 0; step++) {
-    vi.advanceTimersToNextTimer()
-  }
-
-  expect(delivered).toEqual(healthy)
-  expect(redrive.pending).toBe(0)
-  expect(redrive.active).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
-
-  // Dropped throwing handles must not stay leaked in the queued dedupe set.
-  failResolve = false
-  redrive.start(['dispatch:resolve-throws'])
-  vi.advanceTimersToNextTimer()
-  expect(delivered).toEqual([...healthy, 'dispatch:resolve-throws'])
+  delivered.length = 0
+  hostUp = false
+  redrive.start(['dispatch:never'], new Set(['dispatch:never']))
+  vi.advanceTimersByTime(105_000)
+  expect(delivered).toEqual([])
   expect(redrive.pending).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, and arms no stale timer after sync delivery', () => {
-  vi.useFakeTimers()
-
-  // 1. Throwing stopped() inside a tick fails closed and clears pending work without throwing,
-  //    even if the fault is transient on the post-probe stop check.
-  let throwStopped = false
-  const deliveredOnStopThrow: string[] = []
-  const stopping = new RestoredMailRedrive({
-    agent: () => 'running',
-    deliver: (handle) => {
-      deliveredOnStopThrow.push(handle)
-    },
-    stopped: () => {
-      if (throwStopped) {
-        throw new Error('runtime torn down')
-      }
-      return false
-    },
-    now: () => Date.now()
+it('settles cold chat structured mail sends when the chat host installs after no-host rechecks expire', async () => {
+  const rig = await createQueuedMessageTestRig({ sessionId: SESSION, restartable: true })
+  const db = new OrchestrationDb(':memory:')
+  const runtime = new OrcaRuntimeService()
+  const { crew, mail } = runtime.parts
+  onTestFinished(async () => {
+    mail.mailPointerRepointScheduler.clear()
+    mail.stopRestoredMailRedrive()
+    offerMailToAnyAgent(MAILBOX)
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+    db.close()
   })
-  stopping.start(['dispatch:a', 'dispatch:b'])
-  throwStopped = true
-  vi.advanceTimersToNextTimer()
-  expect(deliveredOnStopThrow).toEqual([])
-  expect(stopping.pending).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
-
-  let throwStoppedOnceAfterProbe = false
-  const transientStopDelivered: string[] = []
-  const transientStop = new RestoredMailRedrive({
-    agent: () => {
-      throwStoppedOnceAfterProbe = true
-      return 'running'
-    },
-    deliver: (handle) => {
-      transientStopDelivered.push(handle)
-    },
-    stopped: () => {
-      if (throwStoppedOnceAfterProbe) {
-        throwStoppedOnceAfterProbe = false
-        throw new Error('transient stop-check fault')
-      }
-      return false
-    },
-    now: () => Date.now()
+  await rig.host.flushAllStreamedEvents({ trigger: 'quit' })
+  await rig.crashRestartHostFromDisk()
+  const startsBefore = rig.starts.mock.calls.length
+  const message = db.messages.insertMessage({ from: 'w', to: MAILBOX, subject: 's', body: 'b' })
+  db.structuredMailSends.reserveStructuredMailSend({
+    mailbox_handle: MAILBOX,
+    message_id: message.id,
+    session_id: SESSION,
+    operation_id: '1800000000000-00000000000000000000000000000001',
+    minted_at_ms: 1_800_000_000_000
   })
-  transientStop.start(['dispatch:transient-stop'])
-  vi.advanceTimersToNextTimer()
-  expect(transientStopDelivered).toEqual([])
-  expect(transientStop.pending).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
+  db.inbox.markAsRead([message.id], { kind: 'session', sessionId: SESSION })
 
-  // 2. Throwing now() inside a tick falls back to Date.now() and still delivers.
-  let throwNow = false
-  const deliveredOnNowThrow: string[] = []
-  const clockFault = new RestoredMailRedrive({
-    agent: () => 'running',
-    deliver: (handle) => {
-      deliveredOnNowThrow.push(handle)
-    },
-    stopped: () => false,
-    now: () => {
-      if (throwNow) {
-        throw new Error('clock unavailable')
-      }
-      return Date.now()
-    }
-  })
-  clockFault.start(['dispatch:clock'])
-  throwNow = true
-  vi.advanceTimersToNextTimer()
-  expect(deliveredOnNowThrow).toEqual(['dispatch:clock'])
-  expect(clockFault.pending).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  crew.setOrchestrationDb(db)
+  vi.advanceTimersByTime(105_000)
+  expect(mail.restoredMailRedrive.pending).toBe(0)
 
-  // 3. Re-entrant stop() during an unknown probe must not re-enqueue into the next stage,
-  //    and stop() followed by a throw must not carry error-streak state into a later start().
-  const restartedDelivered: string[] = []
-  const reentrant = new RestoredMailRedrive({
-    agent: (handle) => {
-      if (handle === 'dispatch:reentrant-unknown') {
-        reentrant.stop()
-        return 'unknown'
-      }
-      if (handle === 'dispatch:stop-then-throw') {
-        reentrant.stop()
-        throw new Error('stopped mid-probe')
-      }
-      if (handle === 'dispatch:bad-a' || handle === 'dispatch:bad-b') {
-        throw new Error('subsequent isolated fault')
-      }
-      return 'running'
-    },
-    deliver: (handle) => {
-      restartedDelivered.push(handle)
-    },
-    stopped: () => false,
-    now: () => Date.now()
-  })
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  reentrant.start(['dispatch:reentrant-unknown'])
-  vi.advanceTimersToNextTimer()
-  expect(reentrant.pending).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
-
-  reentrant.start(['dispatch:stop-then-throw'])
-  vi.advanceTimersToNextTimer()
-  expect(reentrant.pending).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
-
-  reentrant.start(['dispatch:bad-a', 'dispatch:bad-b', 'dispatch:healthy'])
-  for (let step = 0; step < 10 && vi.getTimerCount() > 0; step++) {
-    vi.advanceTimersToNextTimer()
-  }
-  expect(restartedDelivered).toEqual(['dispatch:healthy'])
-  expect(reentrant.pending).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
-
-  // 4. Synchronous deliveries that drain the queue in one tick must leave zero stale timers.
-  const synced: string[] = []
-  const syncRedrive = new RestoredMailRedrive({
-    agent: () => 'running',
-    deliver: (handle) => {
-      synced.push(handle)
-    },
-    stopped: () => false,
-    now: () => Date.now()
-  })
-  syncRedrive.start(['dispatch:s1', 'dispatch:s2'])
-  vi.advanceTimersToNextTimer()
-  expect(synced).toEqual(['dispatch:s1', 'dispatch:s2'])
-  expect(syncRedrive.pending).toBe(0)
-  expect(vi.getTimerCount()).toBe(0)
+  setStructuredAgentSessionHost(rig.host)
+  mail.redriveRestoredStructuredMail()
+  vi.advanceTimersByTime(2_500)
+  vi.useRealTimers()
+  await mail.orchestrationStructuredMailboxPointerDelivery.afterPass(MAILBOX, async () => {})
+  expect(db.structuredMailSends.getStructuredMailSends(MAILBOX)).toEqual([])
+  expect(rig.starts.mock.calls.length).toBe(startsBefore)
 })

@@ -7,7 +7,8 @@ import type {
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '../../../shared/computer/computer-use-runtime-types'
+} from '#shared/computer/computer-use-runtime-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   assertMacOSProviderCapability,
   macOSActionCapabilityKey,
@@ -125,10 +126,7 @@ export class MacOSNativeProviderClient {
     try {
       await writeNativeProviderLine(transport, line)
     } catch (error) {
-      const wrapped = new RuntimeClientError(
-        'accessibility_error',
-        error instanceof Error ? error.message : String(error)
-      )
+      const wrapped = new RuntimeClientError('accessibility_error', errorMessage(error))
       const pending = this.pending.get(id)
       if (pending) {
         clearTimeout(pending.timer)

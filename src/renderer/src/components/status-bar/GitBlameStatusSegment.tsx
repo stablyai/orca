@@ -1,7 +1,10 @@
 import { GitCommitHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { readGitCommandFailureMessage } from '../right-sidebar/source-control/commit/git-command-failure-message'
@@ -19,19 +22,23 @@ async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string)
   }
   const { commit } = blame.line
   try {
+    const tab = editorViewTab(useAppStore.getState(), blame.fileId)
+    const placement = tab
+      ? { placementWorkspaceId: tab.worktreeId, targetGroupId: tab.groupId }
+      : undefined
     const result = await getRuntimeGitCommitCompare(git, commit.oid)
     if (result.summary.status !== 'ready') {
       throw new Error(result.summary.errorMessage ?? failureMessage)
     }
-    useAppStore
-      .getState()
-      .openCommitAllDiffs(
-        git.worktreeId,
-        git.worktreePath,
-        result.summary,
-        result.entries,
-        commit.summary
-      )
+    appStoreActions.openCommitAllDiffs(
+      git.worktreeId,
+      git.worktreePath,
+      result.summary,
+      result.entries,
+      commit.summary,
+      undefined,
+      placement
+    )
   } catch (error) {
     toast.error(readGitCommandFailureMessage(error) ?? failureMessage)
   }
@@ -41,7 +48,8 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
   const blame = useFocusedLineBlame()
   // Derived, not stored: only the visible editor's blame shows, so switching worktrees or tabs hides it.
-  const visible = useAppStore(
+  const visible = useAppStoreFields(
+    ['activeTabType', 'activeFileId'],
     (state) =>
       !!blame &&
       !blame.released &&
@@ -79,12 +87,12 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
         {details ? (
           <div className="flex flex-col gap-0.5">
             <span className="font-medium">{details.heading}</span>
-            <span className="text-muted-foreground">
+            <span className="text-background/80 contrast-more:text-background">
               {details.date} · <span className="font-mono">{details.shortOid}</span>
             </span>
             <span>{details.summary}</span>
             {canOpen ? (
-              <span className="text-muted-foreground">
+              <span className="text-background/80 contrast-more:text-background">
                 {t('editor.gitBlame.openCommitHint', 'Click to open the commit')}
               </span>
             ) : null}

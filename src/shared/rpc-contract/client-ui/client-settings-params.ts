@@ -1,9 +1,12 @@
+import { BotWorkIntroSchema } from '../../bots/settings/bot-work-intro'
+import { BotCodeWorkSchema, BotQuestionsSchema } from '../../bots/settings/bot-work-choices'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
 import { TASK_VIEW_PRESET_IDS } from '../../work-items/task-preset-query'
 import type { TaskProvider } from '../../work-items/task-providers'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { isStructuredAgentId } from '../../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { normalizeDisabledTuiAgents } from '../../agent-launch/catalog/tui-agent-selection'
 import {
   normalizeTuiAgentArgsRecord,
@@ -17,6 +20,7 @@ import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-clean
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
+import { HostChatNamingUpdateSchema } from '../../settings/host-chat-naming-settings'
 
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
@@ -45,7 +49,7 @@ export const NativeChatSessionOptionPick = lazyZodSchema(() =>
     z
       .object({
         ...NativeChatSessionOptionPickBase,
-        optionId: z.enum(['fastMode', 'thinking']),
+        optionId: z.enum(['fastMode', 'ultracode', 'thinking']),
         value: z.boolean()
       })
       .strict()
@@ -54,7 +58,9 @@ export const NativeChatSessionOptionPick = lazyZodSchema(() =>
 
 // Any agent Orca launches: picks are keyed by agent id, and every native chat agent remembers them.
 const NativeChatSessionOptionAgent = lazyZodSchema(() =>
-  z.string().refine(isTuiAgent, { message: 'Unknown agent' })
+  z.string().refine((value) => isTuiAgent(value) || isStructuredAgentId(value), {
+    message: 'Unknown agent'
+  })
 )
 
 export const NativeChatSessionOptionsMutation = lazyZodSchema(() =>
@@ -161,11 +167,14 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .unknown()
         .transform((value) => normalizePRBotAuthorOverrides(value))
         .optional(),
-      nativeChatResumeWorkOnRestart: z.boolean().optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+      botFollowUps: z.enum(['queue', 'steer']).optional(),
+      botCodeWork: BotCodeWorkSchema.optional(),
+      botQuestions: BotQuestionsSchema.optional(),
+      botWorkIntro: BotWorkIntroSchema.optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
-      antigravityChatNaming: z.boolean().optional(),
+      chatNaming: HostChatNamingUpdateSchema.optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
       hostNotifications: HostNotificationSettingsUpdate.optional(),
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),

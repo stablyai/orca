@@ -1,3 +1,4 @@
+import { onProviderRelayQuit } from './provider-relay-pooled-chats'
 import { registerAgentProcess } from '../memory/agent-process-registry'
 import type {
   ManagedProviderProcess,
@@ -40,12 +41,16 @@ function relayStopReason(exit: ProviderRelayExit | null): ProviderRelayStopReaso
   if (exit.idleStopped) {
     return 'idle-stopped'
   }
+  if (exit.closed) {
+    return 'closed'
+  }
   return undefined
 }
 
 /**
  * The managed-process surface over a relayed agent. The daemon runs the close ladder and the group
- * reap, so a close here is a request to it; exit proof is the daemon's `relayExit`.
+ * reap, so a close here is a request to it; exit proof is the daemon's `relayExit`, or its
+ * confirmation that the relay is closed when that event never arrives.
  */
 export function relayedManagedProcess(
   child: RelayedProviderChild,
@@ -68,6 +73,8 @@ export function relayedManagedProcess(
       signal: child.signalCode,
       processless: false,
       ...(child.outcomeLost ? { outcomeLost: true as const } : {}),
+      ...(child.exited?.ownerLost ? { ownerLost: true as const } : {}),
+      ...(child.exited?.inputAtExit ? { inputAtExit: child.exited.inputAtExit } : {}),
       ...(relayStop ? { relayStop } : {})
     }
     exited.resolve()
@@ -106,12 +113,22 @@ export function relayedManagedProcess(
       return lastCloseResult
     }
     if (!observed) {
-      await child.close()
+      const closing = child.close()
+      const quit = Promise.withResolvers<boolean>()
+      const off = handOffOnQuit && onProviderRelayQuit(() => quit.resolve(true))
+      if (await Promise.race([closing, quit.promise]).finally(off)) {
+        return { root: 'live', tree: null }
+      }
       // The daemon's close ladder is bounded; a host that stops answering proves nothing.
       const timer = Promise.withResolvers<void>()
       const timeout = setTimeout(timer.resolve, RELAY_CLOSE_WAIT_MS)
       await Promise.race([exited.promise, timer.promise])
       clearTimeout(timeout)
+      if (!observed && child.closeState().isExitConfirmed) {
+        child.noteCloseConfirmed()
+        lastCloseResult = { root: 'exited', tree: 'exited' }
+        return lastCloseResult
+      }
     } else if (!observed.outcomeLost && child.closeState().isCloseUnproven) {
       await child.close()
     }
@@ -134,10 +151,10 @@ export function relayedManagedProcess(
     },
     processless: false,
     get rootVerdict() {
-      return observed || child.handedOff ? 'exited' : 'live'
+      return observed || child.handedOff || lastCloseResult?.root === 'exited' ? 'exited' : 'live'
     },
     get rootExitObserved() {
-      return observed !== null && !observed.outcomeLost
+      return observed !== null && !observed.outcomeLost && !observed.ownerLost
     },
     executableMissing: false,
     spawnAbsence: null,

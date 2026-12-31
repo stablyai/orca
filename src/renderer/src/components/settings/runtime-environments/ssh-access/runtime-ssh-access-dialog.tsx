@@ -1,8 +1,10 @@
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   Dialog,
   DialogContent,
@@ -28,9 +30,16 @@ export function RuntimeSshAccessDialog({
   onChanged: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [dirty, setDirty] = useState(false)
+  const handleOpenChange = (nextOpen: boolean): void => {
+    if (!nextOpen) {
+      setDirty(false)
+    }
+    onOpenChange(nextOpen)
+  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent onInteractOutside={preventOutsideDismissWhenDirty(() => dirty)}>
         <DialogHeader>
           <DialogTitle>
             {t(
@@ -42,7 +51,7 @@ export function RuntimeSshAccessDialog({
           <DialogDescription>
             {t(
               'auto.components.settings.serverList.sshDialogDescription',
-              'Use this when the server isn’t reachable directly. Orca opens a tunnel through an SSH host.'
+              'Tunnel through an SSH host if you can’t reach the server directly.'
             )}
           </DialogDescription>
         </DialogHeader>
@@ -52,10 +61,11 @@ export function RuntimeSshAccessDialog({
           targets={targets}
           onChanged={() => {
             onChanged()
-            onOpenChange(false)
+            handleOpenChange(false)
           }}
+          onDirtyChange={setDirty}
           footerStart={
-            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => handleOpenChange(false)}>
               {t('auto.components.settings.serverList.cancel', 'Cancel')}
             </Button>
           }

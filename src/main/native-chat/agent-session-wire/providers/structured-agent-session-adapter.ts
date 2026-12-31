@@ -1,17 +1,15 @@
-import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
-import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type {
-  AgentSessionMcpOperation,
-  AgentSessionMcpResult
-} from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
+  AgentJournalMcpApp,
+  McpAppToolResult
+} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
+import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
-import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
-import type { StructuredAgentSessionConversationCopyInput } from './structured-agent-session-conversation-copy-input'
+import type { CopyStructuredAgentSessionConversation } from './structured-agent-session-conversation-copy-input'
 import type { CodexAccountUsageRead } from '../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import type { StructuredAgentSessionDispatchInput } from './structured-agent-session-dispatch-input'
-import type { AiVaultConversationCopy } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { StructuredAgentSessionAdapterControls as AdapterControls } from './structured-agent-session-adapter-account'
 import type {
   AgentSessionRewindFork,
@@ -35,6 +33,7 @@ import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-sess
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
+import type * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
@@ -50,10 +49,8 @@ import type {
 } from '../startup/structured-agent-session-startup-attempt-contract'
 import type { AgentSessionCreatePhaseRecorder } from '../../../observability/agent-session-instrumentation'
 import type { AgentSessionStartFailure } from '../startup/structured-agent-session-start-failure'
-import type {
-  StructuredAgentSessionProviderOpen,
-  StructuredAgentSessionProviderOpenResult
-} from '../startup/structured-agent-session-provider-open-contract'
+import type * as ProviderOpen from '../startup/structured-agent-session-provider-open-contract'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 
 import type {
   StructuredAgentSessionLiveOptions,
@@ -61,23 +58,17 @@ import type {
 } from '../options/structured-agent-session-option-models'
 
 export type AgentSessionAcquisition = {
-  accountRecipe?: ClaudeAccountRecipe
   process: AgentSessionProcessIdentity
   /** Spawn-time handles only; protocol handles come from open. */
   link?: AgentSessionProviderHandleLink
   /** Exact host-local child identity, even when acquisitions reuse a durable fence. */
   acquisitionGeneration: string
-  /** The account home this child launched under, when its launch follows the selection. */
-  accountHome?: AgentSessionAccountHome
-  /** A kept agent was reattached: it still runs under the account of its own launch. */
-  reattached?: true
-  /** The home a chat with no conversation yet moved to at this launch, which it keeps. */
-  movedAccountHome?: AgentSessionAccountHome
-  /** Which saved account this child launched on, when the home alone can't say (see
-   *  `launchAccountKey`). */
+  /** Required discriminated account proof from the winning connection or reattach. */
+  launchAccount: AgentSessionLaunchAccountProof
+  /** Operational saved-account key when the home alone can't say (see `launchAccountKey`). */
   accountKey?: string
-  /** Billing/auth identity recorded on `launchedAccount.accountId` when distinct from `accountKey`. */
-  launchedAccountId?: string
+  /** Selection the launch was prepared for, when a failed restore leaves `accountKey` elsewhere. */
+  accountTarget?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
@@ -93,11 +84,7 @@ export type StructuredAgentSessionCommandRun = {
   idle?: true
 }
 
-export type {
-  AgentSessionCommandAdmission,
-  AgentSessionDispatchOutcome,
-  AgentSessionRanOptionsEvidence
-} from './structured-agent-session-dispatch-outcome'
+export type * from './structured-agent-session-dispatch-outcome'
 
 export type StructuredAgentSessionEndedEvent = {
   type: 'ended'
@@ -129,8 +116,14 @@ export type StructuredAgentSessionEndedEvent = {
 
 /** Readiness never waits for optional option reports. */
 export type StructuredAgentSessionOptionsReportedEvent =
-  StructuredAgentSessionProviderOpenResult & {
+  ProviderOpen.StructuredAgentSessionProviderOpenResult & {
     type: 'options-reported'
+    /** A live command changed the selection, conditional on the prior input still being current. */
+    commandSelection?: {
+      clientMessageId: string
+      previous: { model: string; effort?: string }
+      next: { model?: string; effort?: string }
+    }
     sessionId: string
     fence: number
     acquisitionGeneration: string
@@ -160,6 +153,10 @@ export type StructuredAgentSessionAcquireInput = Pick<
   'identity' | 'fence' | 'spawnToken'
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
+    targetAccount?: TargetAccount
+    restartAccountCurrent?: RestartAccountCheck
+    startedFor?: string | undefined
+    passiveRelayRebind?: boolean | undefined
     recordPhase?: AgentSessionCreatePhaseRecorder
     /** Persist process identity before handshake so mid-start crashes leave a recoverable owner; returned process must match. */
     onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
@@ -178,7 +175,13 @@ export type StructuredAgentSessionMcpApps = {
   callTool(
     sessionId: string,
     /** `confirmed`: the person allowed a call the agent would otherwise run unasked. */
-    call: { server: string; tool: string; arguments: Record<string, unknown>; confirmed?: boolean }
+    call: {
+      server: string
+      tool: string
+      arguments: Record<string, unknown>
+      confirmed?: true | { target: string }
+      source?: { app: AgentJournalMcpApp; itemId: string; confirmationOwner: string | null }
+    }
   ): Promise<McpAppToolResult>
   readResource(sessionId: string, read: { server: string; uri: string }): Promise<unknown>
 }
@@ -188,8 +191,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(
     record: AgentSessionRecord,
-    operation: AgentSessionMcpOperation
-  ): Promise<AgentSessionMcpResult>
+    operation: McpOpt.AgentSessionMcpOperation
+  ): Promise<McpOpt.AgentSessionMcpResult>
   /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
   mcpApps?: StructuredAgentSessionMcpApps
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
@@ -199,7 +202,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     threadId: string
     event: Record<string, unknown>
   }): Promise<boolean>
-  open: StructuredAgentSessionProviderOpen
+  open: ProviderOpen.StructuredAgentSessionProviderOpen
   supportsCreate?(location: AgentSessionExecutionLocation, agent: string): boolean
   /** Keep runtime/location support in adapter data for remote enablement. */
   supportsLocation?(location: AgentSessionExecutionLocation): boolean
@@ -254,9 +257,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   }): Promise<{ ok: true } | { ok: false; rejected: string; goalsDisabled?: true }>
   /** Derive unanswered retained work from the live child; false without one. */
   holdsDispatch?(sessionId: string): boolean
+  /** Background calls the provider still holds when a chat reaches a usage limit. */
+  usageLimitWork?(id: string): 'command' | 'schedule-or-workflow' | undefined
+  /** Settles once a usage limit's missing reset for `turnItemId` was read or given up on. */
+  usageLimitResetRead?(sessionId: string, turnItemId: string): Promise<void> | undefined
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
-  /** Settle provider child work whose bounded idle hold elapsed; true when new evidence was queued. */
+  /** Settle provider child work whose process exited or idle hold elapsed; true when new evidence was queued. */
   reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */
   liveTurnId?(sessionId: string): string | null | undefined
@@ -265,6 +272,10 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
+  /** Model-step queue boundary while background work keeps a prompt open, or while the provider
+   *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
+   *  later mail behind boundary-eligible follow-ups until it settles. */
+  queueBoundaryState?(sessionId: string): 'drain' | 'hold' | undefined
   /** The live child opened in another approval mode than requested and this input picks another model. */
   requiresModelTransitionRestart?(input: {
     sessionId: string
@@ -300,6 +311,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   retireStartup?(sessionId: string, acquisitionGeneration: string): void
   /** Undefined preserves the client catalog when the provider reports none. */
   readCommands?(sessionId: string): AgentSessionSlashCommand[] | undefined
+  commandsPending?(sessionId: string, includeRecovery?: boolean): boolean | undefined
   refreshCommands?(sessionId: string): Promise<void>
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Claim the live callback, build reply, commit journal CAS, then answer; reject unbuildable replies before commit. */
@@ -342,14 +354,19 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     agent: string
     accountHome: AgentSessionAccountHome
     prompt: string
+    purpose?: 'conversation-name' | 'prompt-suggestion'
+    model?: string
+    signal?: AbortSignal
     shouldExecute?: () => boolean
   }): Promise<string | null>
   /** Copy the provider conversation without changing the chat’s ID; omit for CLI-based forks. */
-  copyConversation?(
-    input: StructuredAgentSessionConversationCopyInput
-  ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
+  copyConversation?: CopyStructuredAgentSessionConversation
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
-  catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<void>
+  catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<'incomplete' | void>
+  /** Read-only exact-turn usage-limit proof for a foreground root settled during a transient outage. */
+  proveGoneRunUsageLimit?(
+    input: pendingRepair.StructuredAgentSessionPendingGoneRunProofInput
+  ): Promise<pendingRepair.GoneRunUsageLimitProof>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
    *  through the live child holding that conversation, otherwise at rest. Best effort. */
   renameProviderSession?(input: {
@@ -388,3 +405,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Acknowledge only after dead-child, lease and journal ownership release. */
   acknowledgeSessionRelease?(sessionId: string, acquisition?: AcquisitionReceipt): void
 }
+
+export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
+/** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
+export type { RestartSelection } from '../host/structured-agent-session-account-move-transition'

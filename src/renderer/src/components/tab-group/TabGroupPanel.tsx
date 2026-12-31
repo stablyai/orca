@@ -18,11 +18,11 @@ import {
   type Tab,
   type TabContentType,
   type TabGroup
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+} from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { useBotForWorkspace } from '../bots/bot-workspace'
-import { BotPausedBanner } from '../bots/BotPausedBanner'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import {
@@ -230,8 +230,8 @@ export default function TabGroupPanel({
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={(event) => {
-        // Why: a focus-keeping press (the empty pane's Close pane button) must not make this pane active before it closes.
-        if (!isFocusKeepingPress(event.target)) {
+        // Closing a tab or pane must not activate it on press.
+        if (!isFocusKeepingPress(event.target, event.button)) {
           focusGroup()
         }
       }}
@@ -289,19 +289,12 @@ export default function TabGroupPanel({
         className="relative isolate flex-1 min-h-0 overflow-hidden"
         style={bodyAnchorStyle}
       >
-        {/* Why: the empty anchor places the agent-sessions tip in terminal-area content. */}
-        {isFocused ? (
-          <div
-            className="pointer-events-none absolute inset-x-0 top-1/4 h-px"
-            data-contextual-tour-target="workspace-agent-terminal-tip"
-            data-active-content-type={activeTabContentType ?? undefined}
-          />
-        ) : null}
         {activeTabId &&
           activeTabEntityId &&
           activeTabContentType &&
           toVisibleTabType(activeTabContentType) === 'editor' && (
             <TabGroupEditorSlot
+              worktreeId={worktreeId}
               activeFileId={activeTabEntityId}
               activeViewStateId={activeTabId}
               isVisible={isVisible}
@@ -318,6 +311,14 @@ export default function TabGroupPanel({
             autoFocus={isFocused}
             onClosePane={hasSplitGroups ? closeGroup : undefined}
             header={allTabsElsewhere ? <AllTabsElsewhereNotice windows={allTabsElsewhere} /> : null}
+          />
+        ) : null}
+        {/* Keep the agent tip last so changing focus does not restyle the editor after MathML loads. */}
+        {isFocused ? (
+          <div
+            className="pointer-events-none absolute inset-x-0 top-1/4 h-px"
+            data-contextual-tour-target="workspace-agent-terminal-tip"
+            data-active-content-type={activeTabContentType ?? undefined}
           />
         ) : null}
       </div>

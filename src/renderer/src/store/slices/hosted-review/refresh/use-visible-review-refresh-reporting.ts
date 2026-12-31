@@ -1,17 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { subscribeAppStoreKeys, useAppStoreKey } from '../../../use-app-store-keys'
 import { useAppStore } from '../../../index'
 import type { AppState } from '../../../types'
 import {
   canShowRightSidebarForView,
   rightSidebarShowsPullRequestData
-} from '../../../../components/right-sidebar/visibility/right-sidebar-visibility'
+} from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { findWorktreeById, buildPRRefreshCandidate } from '../../../github/refresh/worktree-refresh'
 import { getHostedReviewCacheKey } from '../hosted-review-cache-identity'
 import { getVisibleHostedReviewWorkspaces } from './visible-hosted-review-refresh-targets'
 import { dropBridgeWhileInactive, followActiveForBridgeRows } from './bridge-review-blur-pause'
 import { shouldCoordinateVisibleGitHubReview } from './visible-hosted-review-refresh-ownership'
 import { getPRRefreshRuntimeRepoTarget } from '../../../github/repositories/repository-routing'
-import { reviewForegroundFreshnessMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { reviewForegroundFreshnessMs } from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -19,7 +20,7 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 function visibleReviewWorkspacesForState(state: AppState) {
-  const ids = new Set(state.visibleReviewCardWorktreeIds ?? [])
+  const ids = new Set(state.reviewVisibility.getState().cards)
   // The item page is in the right sidebar, which these views hide.
   if (canShowRightSidebarForView(state.activeView)) {
     for (const id of state.visibleItemPageReviewWorktreeIds ?? []) {
@@ -34,7 +35,7 @@ function visibleReviewWorkspacesForState(state: AppState) {
   )
 }
 
-export function visibleReviewWorktreeIdsForState(state: AppState): string[] {
+function visibleReviewWorktreeIdsForState(state: AppState): string[] {
   // Main's coordinator polls these rows itself, so bridge rows leave the report while inactive.
   const workspaces = dropBridgeWhileInactive(visibleReviewWorkspacesForState(state))
   return [...new Set(workspaces.map(({ worktree }) => worktree.id))]
@@ -83,7 +84,6 @@ const REPORT_INPUT_KEYS = [
   'activeWorkspaceExecutionHostId',
   'rightSidebarOpen',
   'rightSidebarTab',
-  'visibleReviewCardWorktreeIds',
   'visibleItemPageReviewWorktreeIds',
   'visibleWorkspaceHostIds',
   'workspaceHostScope',
@@ -99,14 +99,21 @@ const REPORT_INPUT_KEYS = [
   'hostedReviewCache'
 ] as const
 
-type ReviewReportInputs = Pick<AppState, (typeof REPORT_INPUT_KEYS)[number]>
+type ReviewReportInputs = Pick<AppState, (typeof REPORT_INPUT_KEYS)[number]> & {
+  cards: readonly string[]
+}
 
-export function createVisibleReviewReportIdentitySelector(): (state: AppState) => string {
+function createVisibleReviewReportIdentitySelector(): (state: AppState) => string {
   let previous: ReviewReportInputs | null = null
   let identity = ''
   return (state) => {
     const cachedInputs = previous
-    if (cachedInputs && REPORT_INPUT_KEYS.every((key) => cachedInputs[key] === state[key])) {
+    const { cards } = state.reviewVisibility.getState()
+    if (
+      cachedInputs &&
+      cachedInputs.cards === cards &&
+      REPORT_INPUT_KEYS.every((key) => cachedInputs[key] === state[key])
+    ) {
       return identity
     }
     // Keep only review inputs so terminal output and agent snapshots can be released.
@@ -116,7 +123,7 @@ export function createVisibleReviewReportIdentitySelector(): (state: AppState) =
       activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId,
       rightSidebarOpen: state.rightSidebarOpen,
       rightSidebarTab: state.rightSidebarTab,
-      visibleReviewCardWorktreeIds: state.visibleReviewCardWorktreeIds,
+      cards,
       visibleItemPageReviewWorktreeIds: state.visibleItemPageReviewWorktreeIds,
       visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
       workspaceHostScope: state.workspaceHostScope,
@@ -136,7 +143,7 @@ export function createVisibleReviewReportIdentitySelector(): (state: AppState) =
   }
 }
 
-export function refreshForegroundVisibleReview(state: AppState): void {
+function refreshForegroundVisibleReview(state: AppState): void {
   const id = state.activeWorktreeId
   if (!id || !rightSidebarShowsPullRequestData(state)) {
     return
@@ -172,7 +179,23 @@ export function refreshForegroundVisibleReview(state: AppState): void {
 export function useVisibleReviewRefreshReporting(): void {
   const selectIdentity = useMemo(() => createVisibleReviewReportIdentitySelector(), [])
   const foregroundRef = useRef<string | null>(null)
-  const identity = useAppStore(selectIdentity)
+  const visibility = useAppStoreKey('reviewVisibility')
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const stopInputs = subscribeAppStoreKeys(REPORT_INPUT_KEYS, notify)
+      const stopCards = visibility.subscribe((next, previous) => {
+        if (next.cards !== previous.cards) {
+          notify()
+        }
+      })
+      return () => {
+        stopCards()
+        stopInputs()
+      }
+    },
+    [visibility]
+  )
+  const identity = useSyncExternalStore(subscribe, () => selectIdentity(useAppStore.getState()))
   const report = appStoreActions.reportVisibleGitHubPRRefreshCandidates
   useEffect(() => {
     let mounted = true

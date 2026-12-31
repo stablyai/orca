@@ -1,15 +1,12 @@
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type {
-  CrossStoreInferredSource,
-  CrossStoreParentRef
-} from '../../shared/worktree/lineage-types'
-import type { WorkspaceBotOwner } from '../../shared/worktree/types'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   assertFolderParentSetSupported,
   supportsCrossStoreLineage
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { errorMessage } from '#shared/errors/error-message'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -19,7 +16,8 @@ import { parentCwdNextSteps, withWorktreeSelectorRecovery } from './worktree-sel
 import { getOptionalParentSelector } from '../workspace-selection/caller-folder-workspace'
 import { getEnvParentWorkspace, type CreateParentSelector } from './worktree-create-parent-selector'
 import {
-  resolveCrossEnvironmentParent,
+  resolveCrossEnvironmentParentWithOwner,
+  resolveCrossEnvironmentSetParent,
   resolveParentEnvironment
 } from './worktree-parent-environment'
 
@@ -51,12 +49,24 @@ export async function resolveCreateParentFields(
 ): Promise<Record<string, unknown>> {
   const { explicitParent, inferredParent, cwdContext, noParent } = args
   if (explicitParent.parentEnvironment) {
-    const crossStoreParent = await resolveCrossEnvironmentParent(client, {
-      flags: args.flags,
-      cwd: args.cwd,
-      environment: explicitParent.parentEnvironment
-    })
-    return { crossStoreParent, noParent }
+    const { crossStoreParent, parentBotOwner } = await resolveCrossEnvironmentParentWithOwner(
+      client,
+      {
+        flags: args.flags,
+        cwd: args.cwd,
+        environment: explicitParent.parentEnvironment
+      }
+    )
+    const callerAgentSessionId = readInjectedAgentSessionId()
+    const botOwner =
+      client.isRemote && crossStoreParent.botOwned
+        ? await resolveRemoteExplicitParentBotOwner(client, crossStoreParent, parentBotOwner, {
+            envParentWorkspace: getEnvParentWorkspace(),
+            callerTerminalHandle: args.callerTerminalHandle,
+            ...(callerAgentSessionId ? { callerAgentSessionId } : {})
+          })
+        : undefined
+    return { crossStoreParent, noParent, ...(botOwner ? { botOwner } : {}) }
   }
   const targetParent = {
     parentWorktree: explicitParent.parentWorktree,
@@ -143,19 +153,12 @@ async function inferCallerCrossStoreParent(
     return notNested("this machine's Orca didn't answer in time.")
   }
   try {
-    const status = (await client.call<RuntimeStatus>('status.get')).result
+    const status = (await client.call('status.get')).result
     if (!supportsCrossStoreLineage(status.capabilities)) {
       return notNested(`${serverLabel(client)} needs an Orca update to nest across machines.`)
     }
     const resolved = (
-      await local.call<
-        | {
-            parent: CrossStoreParentRef
-            source: CrossStoreInferredSource
-            botOwner?: WorkspaceBotOwner
-          }
-        | { reason: string }
-      >(
+      await local.call(
         'worktree.resolveCallerParent',
         {
           ...context,
@@ -174,8 +177,41 @@ async function inferCallerCrossStoreParent(
       ...(resolved.botOwner ? { botOwner: resolved.botOwner } : {})
     }
   } catch (error) {
-    return notNested(error instanceof Error ? error.message : String(error))
+    return notNested(errorMessage(error))
   }
+}
+
+/** Remote explicit `--parent-worktree ... --parent-environment ...`: preserve the calling bot chat's owner stamp when parenting under that same bot (#70885). */
+async function resolveRemoteExplicitParentBotOwner(
+  client: RuntimeClient,
+  crossStoreParent: CrossStoreParentRef,
+  parentBotOwner: WorkspaceBotOwner | undefined,
+  ctx: RemoteCallerContext
+): Promise<WorkspaceBotOwner | undefined> {
+  if (!ctx.envParentWorkspace && !ctx.callerTerminalHandle && !ctx.callerAgentSessionId) {
+    return undefined
+  }
+  const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
+  const local = new RuntimeClient(client.userDataPath, ms, null, null)
+  const resolved = await local.call('worktree.resolveCallerParent', ctx, { timeoutMs: ms }).then(
+    (res) => res.result,
+    () => null
+  )
+  if (!resolved || 'reason' in resolved || !resolved.botOwner) {
+    return undefined
+  }
+  const sameParentWorkspace =
+    resolved.parent.installationId === crossStoreParent.installationId &&
+    resolved.parent.workspaceKey === crossStoreParent.workspaceKey
+  const sameBotOwner =
+    parentBotOwner !== undefined &&
+    parentBotOwner.installationId === resolved.botOwner.installationId &&
+    parentBotOwner.botId === resolved.botOwner.botId
+  if (!sameParentWorkspace && !sameBotOwner) {
+    return undefined
+  }
+  const { placement: _placement, ...explicitOwner } = resolved.botOwner
+  return explicitOwner
 }
 
 /** Remote `--no-parent`: carry durable `botOwner` with `placement: 'top-level'` when an agent runs it. */
@@ -188,19 +224,15 @@ async function resolveRemoteNoParentBotOwner(
   }
   const ms = CALLER_PARENT_INFERENCE_BUDGET_MS
   const local = new RuntimeClient(client.userDataPath, ms, null, null)
-  const r = await local
-    .call<{ botOwner?: WorkspaceBotOwner } | { reason: string }>(
-      'worktree.resolveCallerParent',
-      ctx,
-      { timeoutMs: ms }
-    )
-    .then(
-      (res) => res.result,
-      () => null
-    )
-  return r && !('reason' in r) && r.botOwner
-    ? { botOwner: { ...r.botOwner, placement: 'top-level' as const } }
-    : {}
+  const r = await local.call('worktree.resolveCallerParent', ctx, { timeoutMs: ms }).then(
+    (res) => res.result,
+    () => null
+  )
+  if (!r || 'reason' in r || !r.botOwner) {
+    return {}
+  }
+  const { originChatSessionId: _origin, ...owner } = r.botOwner
+  return { botOwner: { ...owner, placement: 'top-level' as const } }
 }
 
 /** `worktree set`'s parent; one in another environment is sent as a verified cross-store ref. */
@@ -210,19 +242,23 @@ export async function resolveSetParentFields(
   client: RuntimeClient
 ): Promise<{
   crossStoreParent?: CrossStoreParentRef
+  crossStoreParentIsBotHome?: true
+  botOwner?: WorkspaceBotOwner
   parentWorktree?: string
   matchFolderWorkspaces?: true
+  takeBotOwnership?: true
 }> {
   const environment = await resolveParentEnvironment(flags, client)
   if (environment) {
-    return {
-      crossStoreParent: await resolveCrossEnvironmentParent(client, { flags, cwd, environment })
-    }
+    return await resolveCrossEnvironmentSetParent(client, { flags, cwd, environment })
   }
   const raw = getOptionalStringFlag(flags, 'parent-worktree')
   const rawKey = raw?.startsWith('id:') ? raw.slice('id:'.length) : raw
   if (rawKey && parseWorkspaceKey(rawKey)?.type === 'folder') {
-    return { parentWorktree: await assertFolderParentSetSupportedBy(client, rawKey) }
+    return {
+      parentWorktree: await assertFolderParentSetSupportedBy(client, rawKey),
+      takeBotOwnership: true
+    }
   }
   const parentWorktree = await withWorktreeSelectorRecovery(
     getOptionalParentSelector(flags, cwd, client),
@@ -230,10 +266,13 @@ export async function resolveSetParentFields(
     raw
   )
   if (parentWorktree && parseWorkspaceKey(parentWorktree)?.type === 'folder') {
-    return { parentWorktree: await assertFolderParentSetSupportedBy(client, parentWorktree) }
+    return {
+      parentWorktree: await assertFolderParentSetSupportedBy(client, parentWorktree),
+      takeBotOwnership: true
+    }
   }
   return parentWorktree && mayNameFolderWorkspace(parentWorktree)
-    ? { parentWorktree, matchFolderWorkspaces: true }
+    ? { parentWorktree, matchFolderWorkspaces: true, takeBotOwnership: true }
     : { parentWorktree }
 }
 
@@ -242,7 +281,7 @@ async function assertFolderParentSetSupportedBy(
   client: RuntimeClient,
   folderKey: string
 ): Promise<string> {
-  const status = (await client.call<RuntimeStatus>('status.get')).result
+  const status = (await client.call('status.get')).result
   assertFolderParentSetSupported(status.capabilities, client.environmentSelector ?? 'this machine')
   return folderKey
 }

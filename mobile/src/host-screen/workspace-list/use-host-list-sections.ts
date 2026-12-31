@@ -53,6 +53,11 @@ export type HostListSectionsInputs = {
   state: HostScreenState
   /** Each host's bots, which lead the list in place of their folder rows. */
   bots: readonly HostBotListing[]
+  /** First bot reads or relay discovery are still in flight for this screen. */
+  botsLive: boolean
+  botsLoading?: boolean
+  /** Relay discovery completed with no fresh snapshot for this connection. */
+  botsDiscoveryFailed?: boolean
   /** A phone's list caps its Bots section so workspaces start on screen one; a sidebar lists every bot. */
   capBots: boolean
   /** Incremented by pull-to-refresh so failed repo icons retry immediately. */
@@ -69,7 +74,7 @@ type BaseListInputs = HostListSectionsInputs & {
   lastVisited: LastVisitedWorktreeOnHost | null
 }
 
-export type HostListSections = {
+type HostListSections = {
   sections: Section[]
   rawSections: Section[]
   uniqueRepos: WorkspaceSectionRepo[]
@@ -103,9 +108,10 @@ function useLineageStores({
   hostInstallationId,
   state
 }: Pick<HostListSectionsInputs, 'hostInstallationId' | 'state'>): MobileLineageStores {
+  const servers = state.serverWorkspaces.lineageHosts ?? state.serverWorkspaces.hosts
   return useMemo(
-    () => ({ ownInstallationId: hostInstallationId, servers: state.serverWorkspaces.hosts }),
-    [hostInstallationId, state.serverWorkspaces.hosts]
+    () => ({ ownInstallationId: hostInstallationId, servers }),
+    [hostInstallationId, servers]
   )
 }
 
@@ -276,6 +282,9 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     hostId: inputs.hostId,
     hostCapabilities: inputs.hostCapabilities,
     listings: bots,
+    listingsLive: inputs.botsLive,
+    loading: inputs.botsLoading,
+    discoveryFailed: inputs.botsDiscoveryFailed,
     rows: displayWorktrees,
     collapsedGroups,
     repoHostIdByRepoId: state.repoHostIdByRepoId,

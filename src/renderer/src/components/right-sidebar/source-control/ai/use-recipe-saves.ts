@@ -1,12 +1,12 @@
 import { useCallback } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId,
   SourceControlTextActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import type { SourceControlAiControllerParams } from './controller-types'
 import {
   saveSourceControlAiActionRecipeForTarget,
@@ -17,13 +17,9 @@ import {
 export function useSourceControlAiRecipeSaves({
   repoHostId,
   getStoreState,
-  updateSettings,
   updateSettingsOrThrow,
   updateRepo
-}: Pick<
-  SourceControlAiControllerParams,
-  'updateSettings' | 'updateSettingsOrThrow' | 'updateRepo'
-> & {
+}: Pick<SourceControlAiControllerParams, 'updateSettingsOrThrow' | 'updateRepo'> & {
   repoHostId: ExecutionHostId | undefined
   getStoreState: NonNullable<SourceControlAiControllerParams['getStoreState']>
 }) {
@@ -37,33 +33,15 @@ export function useSourceControlAiRecipeSaves({
       saveSourceControlAiActionRecipeForTarget({
         hostId: repoHostId,
         getStoreState,
-        updateSettings,
+        updateSettings: updateSettingsOrThrow,
         updateRepo,
         target,
         actionId,
         recipe,
         customAgentCommand
       }),
-    [getStoreState, updateRepo, updateSettings, repoHostId]
-  )
-  const saveLaunchActionDefault = useCallback(
-    (
-      target: SourceControlAiWriteTarget,
-      actionId: SourceControlLaunchActionId,
-      recipe: SourceControlActionRecipe
-    ): Promise<void> =>
-      saveSourceControlAiActionRecipeForTarget({
-        hostId: repoHostId,
-        getStoreState,
-        updateSettings: updateSettingsOrThrow,
-        updateRepo,
-        target,
-        actionId,
-        recipe
-      }),
     [getStoreState, updateRepo, updateSettingsOrThrow, repoHostId]
   )
-
   const handleSaveCommitMessageGenerationDefaults = useCallback(
     (
       target: SourceControlAiWriteTarget,
@@ -93,7 +71,7 @@ export function useSourceControlAiRecipeSaves({
   )
 
   return {
-    saveLaunchActionDefault,
+    saveLaunchActionDefault: saveActionRecipeForTarget,
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults
   }

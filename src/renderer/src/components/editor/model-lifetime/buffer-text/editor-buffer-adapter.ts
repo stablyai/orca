@@ -9,13 +9,13 @@ import {
   editorModelSiblingTabs,
   editorTabModelUri,
   isCodeViewTab
-} from '../../save/queue/editor-save-disk-precondition'
+} from '@/lib/editor/monaco/editor-code-view-tab'
 import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
-} from '../../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import type { FileContent } from '../../loading/editor-panel-content-types'
-import { getModelText, replaceModelText } from './monaco-model-file-text'
+import { getModelText, replaceModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
 export function applyEditorBufferText(
@@ -33,7 +33,7 @@ export function applyEditorBufferText(
   const uris = new Set(
     state.openFiles
       .filter((view) => viewIds.has(view.id) && view.mode === 'edit')
-      .map((view) => editorTabModelUri(state, view))
+      .map((view) => editorTabModelUri(state, view, registry.Uri))
   )
   for (const uri of uris) {
     const model = registry.editor.getModel(registry.Uri.parse(uri))
@@ -110,16 +110,30 @@ export function withRecordDiskText(
 /** Include views of the same record in other workspaces when reloading an externally changed path. */
 export function externalChangeRecordViewIds(
   state: AppState | undefined,
-  panelFiles: readonly OpenFile[],
+  panelFiles: OpenFile[],
   target: EditorPathMutationTarget
 ): Set<string> {
   const storeFiles = state?.openFiles ?? []
-  const matched = getOpenFilesForExternalFileChange([...panelFiles, ...storeFiles], target)
-  return new Set(
-    matched.flatMap((file) =>
-      state && storeFiles.some((tab) => tab.id === file.id)
-        ? editorModelSiblingTabs(state, file).map((tab) => tab.id)
-        : [file.id]
-    )
-  )
+  const ids = new Set<string>()
+  const addMatches = (files: OpenFile[], inStore: boolean): void => {
+    for (const file of getOpenFilesForExternalFileChange(files, target)) {
+      if (ids.has(file.id)) {
+        continue
+      }
+      if (state && (inStore || storeFiles.some((tab) => tab.id === file.id))) {
+        for (const tab of editorModelSiblingTabs(state, file)) {
+          ids.add(tab.id)
+        }
+      } else {
+        ids.add(file.id)
+      }
+    }
+  }
+  if (storeFiles.length > 0) {
+    addMatches(storeFiles, true)
+  }
+  if (panelFiles !== storeFiles && panelFiles.length > 0) {
+    addMatches(panelFiles, false)
+  }
+  return ids
 }

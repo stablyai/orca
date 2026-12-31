@@ -1,7 +1,9 @@
 import type * as Monaco from 'monaco-editor'
 import { useAppStore } from '@/store/index'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { areSameFilePaths } from './definition-candidate-ranking'
+import { findReachablePrivateMembers } from './document-symbol-nesting'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import {
   resolveGrammarForFile,
@@ -14,7 +16,6 @@ import {
   registerNavigationModelContext,
   rememberCrossFileTarget,
   resolveModelNavContext,
-  type NavigationModelContext,
   type PendingCrossFileTarget
 } from './monaco-navigation-context'
 import {
@@ -35,10 +36,11 @@ import {
   registerExtraNavigationProviders,
   STANDALONE_FILE_HOST
 } from './monaco-navigation-providers'
+import { privateNameAtCursor } from './same-file-definition-scan'
 import { resolveSymbolDefinitions } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
-export { getNavigationModelContext, registerNavigationModelContext, type NavigationModelContext }
+export { getNavigationModelContext, registerNavigationModelContext }
 
 function cachedDefinitionPreview(
   model: Monaco.editor.ITextModel,
@@ -49,8 +51,20 @@ function cachedDefinitionPreview(
   if (!symbols || !word) {
     return []
   }
-  return symbols
-    .filter((symbol) => !symbol.outlineOnly && symbol.name === word.word)
+  const privateName = privateNameAtCursor({
+    lineText: model.getLineContent(position.lineNumber),
+    column: position.column,
+    symbolName: word.word
+  })
+  const privateMembers = privateName
+    ? findReachablePrivateMembers(symbols, privateName, position)
+    : []
+  const targets =
+    privateMembers.length > 0
+      ? privateMembers
+      : symbols.filter((symbol) => symbol.name === word.word)
+  return targets
+    .filter((symbol) => !symbol.outlineOnly)
     .map((symbol) => ({ uri: model.uri, range: symbol.selectionRange }))
 }
 
@@ -73,6 +87,8 @@ function openCrossFileDefinition(
     mode: 'edit'
   })
 
+  // References and Peek can open another line of the file than the one remembered.
+  const lineContent = line === target.line ? target.lineContent : undefined
   const language = detectLanguage(target.relativePath)
   const opened = state.openFile(
     {
@@ -93,7 +109,7 @@ function openCrossFileDefinition(
     if (!fileId) {
       return
     }
-    if (language === 'markdown') {
+    if (lineRevealNeedsSourceView(target.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
 
@@ -103,7 +119,11 @@ function openCrossFileDefinition(
       line,
       column,
       matchLength,
-      lfPosition: true
+      lfPosition: true,
+      diskMatch:
+        lineContent === undefined
+          ? undefined
+          : { match: { line, column, matchLength, lineContent } }
     })
   }
   if (typeof opened === 'string') {
@@ -227,7 +247,10 @@ export function installMonacoCodeNavigation(monaco: typeof Monaco): () => void {
                 line: target.line,
                 column: target.column,
                 matchLength:
-                  target.line === target.endLine ? Math.max(0, target.endColumn - target.column) : 0
+                  target.line === target.endLine
+                    ? Math.max(0, target.endColumn - target.column)
+                    : 0,
+                lineContent: target.lineContent
               })
               // Peek resolves locations through Monaco's model registry.
               if (!monaco.editor.getModel(targetUri)) {

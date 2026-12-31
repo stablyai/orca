@@ -1,14 +1,33 @@
 import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
-import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-directories'
+import { getNvmPathSeedDirectories, nvmVersionDirectories } from './nvm-version-directories'
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import {
   getBaseVersionManagerDirectories,
   getSystemCliInstallDirectories
 } from './system-cli-install-dirs'
 import { firstCodexAppFallback } from './codex-app-launcher'
+import {
+  absoluteOverrideCandidates,
+  getExecutableNames,
+  isAntigravityIdeLauncher,
+  isSpawnableCommand,
+  isVsCodeCopilotShim,
+  isWindowsExtensionlessPath,
+  mayBeAntigravityIde
+} from './executable-names'
+
+export {
+  cliInstallDirectories,
+  getExecutableNames,
+  isAntigravityIdeLauncher,
+  isSpawnableCommand,
+  isVsCodeCopilotShim,
+  isWindowsExtensionlessPath,
+  mayBeAntigravityIde
+}
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -22,14 +41,6 @@ export type ResolveCommandOptions = {
   signal?: AbortSignal
 }
 
-export function getExecutableNames(platform: NodeJS.Platform, commandName: string): string[] {
-  if (platform === 'win32') {
-    return [`${commandName}.cmd`, `${commandName}.exe`, `${commandName}.bat`, commandName]
-  }
-
-  return [commandName]
-}
-
 // Windows installers often quote PATH entries; cmd strips only double quotes, so match the terminal.
 export const stripWindowsPathQuotes = (entry: string): string => entry.replace(/^"(.*)"$/, '$1')
 
@@ -38,10 +49,10 @@ export function normalizePathEntry(platform: NodeJS.Platform, entry: string): st
   return platform === 'win32' ? stripWindowsPathQuotes(entry.trim()).trim() : entry
 }
 
-function splitPath(
+export function splitPath(
   pathEnv: string | null | undefined,
   platform: NodeJS.Platform,
-  pathDelimiter: string = delimiter
+  pathDelimiter: string = platform === 'win32' ? ';' : ':'
 ): string[] {
   if (!pathEnv) {
     return []
@@ -106,7 +117,7 @@ export function envWithPathRelativeTo<T extends Record<string, string | undefine
   return key ? { ...env, [key]: pathEnvRelativeTo(env[key], cwd) } : env
 }
 
-function* firstRunnable(
+export function* firstRunnable(
   platform: NodeJS.Platform,
   directories: string[],
   executableNames: string[]
@@ -114,9 +125,19 @@ function* firstRunnable(
   for (const directory of directories) {
     for (const executableName of executableNames) {
       const path = join(directory, executableName)
-      if ((yield { kind: 'runnable', platform, path }) === true) {
-        return path
+      if (
+        isVsCodeCopilotShim(platform, path) ||
+        (yield { kind: 'runnable', platform, path }) !== true
+      ) {
+        continue
       }
+      if (mayBeAntigravityIde(platform, executableName)) {
+        const target = yield { kind: 'realpath', path }
+        if (typeof target === 'string' && isAntigravityIdeLauncher(target)) {
+          continue
+        }
+      }
+      return path
     }
   }
   return null
@@ -139,7 +160,7 @@ function getVersionManagerDirectories(
   const directories = getBaseVersionManagerDirectories(platform, homePath, fnmDirectories)
   const firstNvmMatch = findFirstExecutable(
     platform,
-    getNvmVersionDirectories(homePath),
+    getNvmPathSeedDirectories(homePath),
     executableNames
   )
   if (firstNvmMatch) {
@@ -152,17 +173,17 @@ function getVersionManagerDirectories(
 function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): CliFsReads<string[]> {
   const fnmDirectories = yield* fnmDefaultAliasDirectories(platform, homePath)
   return [
-    ...(yield* nvmVersionDirectories(homePath)),
+    ...(yield* nvmVersionDirectories(platform, homePath)),
     ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
 }
 
 /** PATH entries first; install dirs are listed only once PATH misses. Run with cli-fs-reads. */
-export function* cliCommandLookup(
+export function* findCliCommand(
   commandName: string,
   options: ResolveCommandOptions = {}
-): CliFsReads<string> {
+): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
   const names = getExecutableNames(platform, commandName)
   const pathEnv = options.pathEnv ?? process.env.PATH ?? process.env.Path ?? null
@@ -175,9 +196,15 @@ export function* cliCommandLookup(
       (yield* cliInstallDirectories(platform, home)).filter(allow ?? (() => true)),
       names
     )) ??
-    (yield* firstCodexAppFallback(commandName, platform, home, names, allow)) ??
-    commandName
+    (yield* firstCodexAppFallback(commandName, platform, home, names, allow))
   )
+}
+
+export function* cliCommandLookup(
+  commandName: string,
+  options: ResolveCommandOptions = {}
+): CliFsReads<string> {
+  return (yield* findCliCommand(commandName, options)) ?? commandName
 }
 
 export function resolveCliCommand(
@@ -187,26 +214,44 @@ export function resolveCliCommand(
   return runCliFsReadsSync(cliCommandLookup(commandName, options))
 }
 
+/** Expands a leading `~/` or `~\` against home; direct spawns have no shell to do it. */
+export function expandLeadingHome(
+  command: string,
+  platform: NodeJS.Platform,
+  homePath?: string
+): string {
+  return command.startsWith('~/') || command.startsWith('~\\')
+    ? (platform === 'win32' ? win32 : posix).join(homePath ?? homedir(), command.slice(2))
+    : command
+}
+
 /** A literal override, never falling back to an unverified command name. Run with cli-fs-reads. */
 export function* executableCommandLookup(
   command: string,
   options: ResolveCommandOptions = {}
 ): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
-  const expanded =
-    command.startsWith('~/') || command.startsWith('~\\')
-      ? join(options.homePath ?? homedir(), command.slice(2))
-      : command
-  if (isAbsolute(expanded)) {
-    return (yield { kind: 'runnable', platform, path: expanded }) === true ? expanded : null
+  const pathModule = platform === 'win32' ? win32 : posix
+  const expanded = expandLeadingHome(command, platform, options.homePath)
+  if (pathModule.isAbsolute(expanded)) {
+    for (const candidate of absoluteOverrideCandidates(platform, command, expanded)) {
+      if ((yield { kind: 'runnable', platform, path: candidate }) === true) {
+        return candidate
+      }
+    }
+    return null
   }
   // Relative paths depend on the workspace, which a session-less catalog cannot name.
-  if (expanded.includes('/') || expanded.includes('\\')) {
+  if (
+    expanded.includes('/') ||
+    expanded.includes('\\') ||
+    (platform === 'win32' && /^[A-Za-z]:/.test(expanded))
+  ) {
     return null
   }
   // The lookup returns an absolute path only after a runnable check.
   const resolved = yield* cliCommandLookup(expanded, options)
-  return isAbsolute(resolved) ? resolved : null
+  return pathModule.isAbsolute(resolved) ? resolved : null
 }
 
 export function resolveExecutableCommand(
@@ -216,19 +261,24 @@ export function resolveExecutableCommand(
   return runCliFsReadsSync(executableCommandLookup(command, options))
 }
 
+/** `~/` as a shell reads it: the home folder takes the place of `~`, and the rest stays as typed. */
+export function expandHomePrefix(typed: string, homePath?: string): string {
+  return typed.startsWith('~/') ? `${homePath ?? homedir()}${typed.slice(1)}` : typed
+}
+
 /** Command-setting arguments get the `~/` a shell would expand. */
 export function expandHomeArgs(args: readonly string[], homePath?: string): string[] {
-  return args.map((token) =>
-    token.startsWith('~/') ? resolve(homePath ?? homedir(), token.slice(2)) : token
+  return args.map((token) => expandHomePrefix(token, homePath))
+}
+
+/** Environment values typed in settings get the `~/` a shell would expand in `NAME=~/dir`. */
+export function expandHomeEnv(env: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [name, expandHomePrefix(value)])
   )
 }
 
-// Extensionless commands cannot spawn on Windows; .cmd/.bat use Orca's shim handling.
-export function isSpawnableCommand(platform: NodeJS.Platform, command: string): boolean {
-  return platform !== 'win32' || /\.(exe|com|cmd|bat)$/i.test(command)
-}
-
-/** `resolveCliCommands`' walk: each command's path, or its name when none is found. Run with
+/** Each command's path, or its name when none is found. Run with
  *  cli-fs-reads. */
 export function* cliCommandsLookup(
   commandNames: readonly string[],
@@ -262,21 +312,6 @@ export function* cliCommandsLookup(
   }
 
   return resolved
-}
-
-export function resolveCliCommands(
-  commandNames: readonly string[],
-  options: ResolveCommandOptions = {}
-): Map<string, string> {
-  return runCliFsReadsSync(cliCommandsLookup(commandNames, options))
-}
-
-export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('codex', options)
-}
-
-export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('claude', options)
 }
 
 /** Pair resolved script CLIs with sibling Node on PATH to preserve their installed native-module ABI (#10932).

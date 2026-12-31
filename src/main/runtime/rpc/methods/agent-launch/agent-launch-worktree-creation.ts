@@ -1,11 +1,12 @@
-import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 /** Terminal launches create agent-first worktrees; structured launches create the workspace without an agent and add chat afterwards.
  * The executor chooses; setup, default tabs, provenance and lineage use the normal create path. */
 
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
-import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { buildCliWorkspaceProvenance } from '#shared/worktree/creation/cli-workspace-provenance'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { WorkspaceCreationsPart } from '../../../workspaces/creation/workspace-creations-part'
 import {
   finishAutomationWorkspaceProvenanceRequest,
   releaseAutomationWorkspaceProvenanceRequest,
@@ -13,6 +14,11 @@ import {
   resolveClientAutomationWorkspaceProvenance
 } from '../../../../automations/ownership/workspace-provenance'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
+import {
+  trackWorktreeCreateRefusal,
+  type WorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { combineLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
@@ -20,8 +26,11 @@ import {
   buildManagedWorktreeCreateArgs,
   worktreeCreateRepoSelector
 } from '../workspaces/worktree-create-args'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
-import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '#shared/agent-launch/choices/agent-launch-preferences'
+import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
 
@@ -34,12 +43,15 @@ const STRUCTURED_SETUP_WAIT_TIMEOUT_MS = 60_000
 
 export function agentLaunchWorkspaceFactory(
   context: RpcContext,
-  agent: TuiAgent
+  agent: TuiAgent,
+  refusal: WorktreeCreateRefusal = trackWorktreeCreateRefusal()
 ): AgentLaunchWorkspaceFactory {
   return {
     createFolderWorkspace: agentLaunchFolderWorkspaceCreator(context, agent),
     createRecoveryShell: async (worktreeId) => {
-      await context.runtime.createTerminal(`id:${worktreeId}`, { surfaceOwner: false })
+      await context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+        surfaceOwner: false
+      })
     },
     createWorktree: async ({
       create,
@@ -53,31 +65,34 @@ export function agentLaunchWorkspaceFactory(
       launchSource,
       paneKey,
       options,
-      accountEnv
+      accountEnv,
+      listedEfforts
     }) => {
       const startupLaunchPreferences =
-        startupAgent && toAgentLaunchPreferences(options, startupAgent)
+        startupAgent && toAgentLaunchPreferences(options, startupAgent, listedEfforts)
+      const startupSessionOptions =
+        startupAgent && toTerminalSessionOptionValues(options, startupAgent)
       let promptRodeLaunchCommand = false
       let startupTerminalCreation: RuntimeTerminalCreate | undefined
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.
       const params = create as WorktreeCreateParams
       const { runtime } = context
-      const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
+      const repo = await runtime.showRepo(worktreeCreateRepoSelector(params)).catch(refusal.rethrow)
       const automationProvenance =
         resolveAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           repoSelector: params.repo,
           repo,
           request: params.automationProvenanceRequest,
           ignoreUnknownAutomation: true
         }) ??
         resolveClientAutomationWorkspaceProvenance({
-          authority: runtime,
+          authority: runtime.parts.commands.automations,
           provenance: params.clientAutomationProvenance
         })
       // Reserved before creation so a retry can recover; a failed attempt has to release it.
       try {
-        const result = await runtime.createManagedWorktree({
+        const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
@@ -113,18 +128,24 @@ export function agentLaunchWorkspaceFactory(
             : {}),
           ...(paneKey ? { startupPaneKey: paneKey } : {}),
           ...(startupLaunchPreferences ? { startupLaunchPreferences } : {}),
+          ...(startupSessionOptions ? { startupSessionOptions } : {}),
           ...(startupDraft && startupAgent ? { startupDraftAgent: startupAgent } : {}),
           ...(accountEnv ? { startupAccountEnv: { ...accountEnv } } : {}),
           // Record the launch's agent on the workspace even when it has no startup terminal.
           createdWithAgent: agent,
           ...(promisedAgentChat ? { promisedAgentChat } : {}),
-          ...(onWorkspaceCreated ? { onWorkspaceCreated } : {}),
+          onWorkspaceCreated: (worktreeId) => {
+            refusal.onEffectLeft()
+            onWorkspaceCreated?.(worktreeId)
+          },
+          onUnregisteredCheckoutLeft: refusal.onEffectLeft,
+          onUnregisteredBranchLeft: refusal.onEffectLeft,
           // Chats have no startup command to sequence after setup; provision setup synchronously and return its completion token.
           awaitTerminalProvisioning: true,
           observeSetupCompletion: true
         })
         if (!startupAgent) {
-          await waitForStructuredSetup(runtime, result.setupReceipt)
+          await waitForStructuredSetup(runtime.parts.workspaceCreation, result.setupReceipt)
         }
         finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
         const warning =
@@ -147,7 +168,11 @@ export function agentLaunchWorkspaceFactory(
         }
       } catch (error) {
         releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
-        throw error
+        if (isFolderRepo(repo)) {
+          // Its rollback does not report what it could not remove.
+          throw error
+        }
+        return refusal.rethrow(error)
       }
     }
   }
@@ -164,8 +189,8 @@ function withoutHostActivation(params: WorktreeCreateParams): WorktreeCreatePara
 }
 
 export async function waitForStructuredSetup(
-  runtime: Pick<OrcaRuntimeService, 'waitForSetupTerminalCompletion'>,
-  receipt: Awaited<ReturnType<OrcaRuntimeService['createManagedWorktree']>>['setupReceipt']
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'waitForSetupTerminalCompletion'>,
+  receipt: CreateWorktreeResult['setupReceipt']
 ): Promise<void> {
   if (
     !receipt ||
@@ -179,7 +204,7 @@ export async function waitForStructuredSetup(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      runtime.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
+      workspaceCreation.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
       new Promise<void>((resolve) => {
         timer = setTimeout(() => {
           abort.abort(new Error('structured_setup_wait_timeout'))

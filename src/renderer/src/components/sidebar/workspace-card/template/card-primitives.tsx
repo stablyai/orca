@@ -1,7 +1,7 @@
 import React from 'react'
 import { PluginDeclarativeBadge } from '@/components/plugins/declarative/PluginDeclarativeDisplay'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
-import type { PluginDeclarativeTone } from '../../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeTone } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { cn } from '@/lib/class-names'
 import { cardElement, type CardHostElement } from './card-template-compiler'
 
@@ -73,12 +73,16 @@ function boxAttrs(
       props.grow === true && 'flex-1',
       props.keep === true && 'shrink-0',
       props.push === true && 'ml-auto',
+      props.push === true &&
+        props.keep === true &&
+        '@max-[260px]/card-body:has-[>[data-worktree-card-host-badge][data-drop-at-narrow]:only-child]:hidden',
       props.inset === 'end' && 'pr-1.5',
       props.inset === 'start' && 'pl-1',
       props.inset === 'hair' && 'pr-px',
       pick(OVERFLOW, props.overflow),
       props.hoverGroup === true && 'group/worktree-card',
-      props.anchor === true && 'relative'
+      props.anchor === true && 'relative',
+      props.marker === 'hover-trigger' && '@container/card-body'
     ),
     ...(marker ? { [marker]: '' } : {})
   }

@@ -9,7 +9,13 @@ export type NativeChatContextUsageSummary = {
   percentage: number
   estimated: boolean
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
-  rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
+  rows: readonly {
+    id?: string
+    name: string
+    tokens: number
+    percentage: number
+    deferred?: true
+  }[]
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
@@ -41,6 +47,36 @@ function rowPercentage(tokens: number, windowTokens: number | null): number {
     : 0
 }
 
+/** The names providers print, for rows that arrive without an id. Any other name stays as sent. */
+const CATEGORY_IDS_BY_NAME = new Map([
+  ['System prompt', 'system_prompt'],
+  ['System tools', 'system_tools'],
+  ['System tools (deferred)', 'system_tools_deferred'],
+  ['MCP tools', 'mcp_tools'],
+  ['MCP tools (deferred)', 'mcp_tools_deferred'],
+  ['MCP instructions', 'mcp_instructions'],
+  ['Custom agents', 'custom_agents'],
+  ['Memory files', 'memory_files'],
+  ['Skills', 'skills'],
+  ['Messages', 'messages'],
+  ['Autocompact buffer', 'autocompact_buffer'],
+  ['Compact buffer', 'compact_buffer'],
+  ['Free space', 'free_space']
+])
+
+/** What a row's tokens are: filling the window, held back for compaction, still free, or outside it. */
+export function contextUsageRowGroup(
+  row: NativeChatContextUsageSummary['rows'][number]
+): 'used' | 'reserved' | 'free' | 'deferred' {
+  if (row.deferred) {
+    return 'deferred'
+  }
+  if (row.id === 'free_space') {
+    return 'free'
+  }
+  return row.id === 'autocompact_buffer' || row.id === 'compact_buffer' ? 'reserved' : 'used'
+}
+
 export function summarizeContextUsage(
   usage: StructuredAgentContextUsage
 ): NativeChatContextUsageSummary {
@@ -51,12 +87,16 @@ export function summarizeContextUsage(
     estimated: usage.estimated,
     rows: usage.categories
       .filter((row) => row.tokens > 0)
-      .map((row) => ({
-        name: row.name,
-        tokens: row.tokens,
-        percentage: rowPercentage(row.tokens, usage.windowTokens),
-        ...(row.deferred === true ? { deferred: true as const } : {})
-      }))
+      .map((row) => {
+        const id = row.id || CATEGORY_IDS_BY_NAME.get(row.name)
+        return {
+          ...(id ? { id } : {}),
+          name: row.name,
+          tokens: row.tokens,
+          percentage: rowPercentage(row.tokens, usage.windowTokens),
+          ...(row.deferred === true ? { deferred: true as const } : {})
+        }
+      })
       .sort((left, right) => right.tokens - left.tokens)
   }
 }
@@ -76,12 +116,14 @@ export function keyContextUsageRows(
 /** `18.6k`, `981.4k`, `1M`: capital M, since a lowercase one reads as minutes. */
 export function formatContextTokenCount(tokens: number): string {
   const safe = Math.max(0, tokens)
+  const thousandTenths = Math.round(safe / 100)
   // Compared after rounding, so 999,960 reads `1M` rather than `1000k`.
-  if (Math.round(safe / 100) >= 10_000) {
-    return `${trimZero((safe / 1_000_000).toFixed(1))}M`
+  if (thousandTenths >= 10_000) {
+    const millionTenths = Math.round(safe / 100_000)
+    return `${trimZero((millionTenths / 10).toFixed(1))}M`
   }
   if (safe >= 1_000) {
-    return `${trimZero((safe / 1_000).toFixed(1))}k`
+    return `${trimZero((thousandTenths / 10).toFixed(1))}k`
   }
   return String(Math.round(safe))
 }

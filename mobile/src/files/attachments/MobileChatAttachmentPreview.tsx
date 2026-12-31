@@ -15,13 +15,14 @@ import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
-import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
-import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { createAttachmentTextPreviewHook } from '#shared/attachment-text/use-attachment-text-preview'
+import { chatTextAttachmentName } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
+import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 
@@ -58,10 +59,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
     setBusy(true)
     try {
       const text = await source.copyText()
-      if (
-        new TextEncoder().encode(JSON.stringify({ value: text })).length + 4096 >
-        MOBILE_BRIDGE_MAX_FRAME_BYTES
-      ) {
+      if (exceedsAttachmentClipboardFrame(text)) {
         throw new Error('Full Copy for this attachment needs the upcoming phone update.')
       }
       source.assertCurrent()
@@ -83,7 +81,11 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onActivate}
-      style={[styles.backButton, disabled && styles.saveButtonDisabled]}
+      style={({ pressed }) => [
+        styles.backButton,
+        disabled && styles.saveButtonDisabled,
+        pressed && pressedStyle
+      ]}
     >
       <Text style={styles.meta}>{label}</Text>
     </Pressable>
@@ -151,8 +153,19 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
 }
 
+export function exceedsAttachmentClipboardFrame(text: string): boolean {
+  const budget = MOBILE_BRIDGE_MAX_FRAME_BYTES - 4096
+  // JSON escapes a UTF-16 unit to at most six bytes.
+  if (text.length * 6 + '{"value":""}'.length <= budget) {
+    return false
+  }
+  return new TextEncoder().encode(JSON.stringify({ value: text })).length > budget
+}
+
 export function formatAttachmentPreviewError(message: string, t: Translate): string {
   switch (message) {
+    case 'Attachment changed while it was loading.':
+      return t('chat.attachmentPreview.changed', 'Attachment changed while it was loading.')
     case 'Unreadable attachment reply. Try again.':
       return t(
         'chat.textAttachmentPreview.unreadableReply',

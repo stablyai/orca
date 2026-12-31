@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { usesCustomNotificationSound } from '../../../../../shared/notifications/notification-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { usesCustomNotificationSound } from '#shared/notifications/notification-settings-types'
 import { Label } from '../../ui/label'
 import { Slider } from '../../ui/slider'
 import {
@@ -61,7 +61,7 @@ export function NotificationSoundSection({
       force: true,
       volume: volumeDraft
     })
-    if (!result.played) {
+    if (!result.played && result.reason !== 'deduped') {
       toast.error(
         t(
           'auto.components.settings.NotificationsPane.0fadad17ce',
@@ -169,10 +169,7 @@ export function NotificationSoundSection({
             onValueChange={([value]) => onVolumeDraftChange(value)}
             onValueCommit={([value]) => onVolumeCommit(value)}
             className="flex-1"
-            aria-label={t(
-              'auto.components.settings.NotificationsPane.2a42dd8d6f',
-              'Notification sound volume'
-            )}
+            aria-label={t('auto.components.settings.NotificationsPane.2a42dd8d6f', 'Sound volume')}
           />
           <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
             {volumeDraft}%

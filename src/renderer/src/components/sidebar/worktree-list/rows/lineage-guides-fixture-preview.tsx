@@ -1,8 +1,9 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '#shared/window-ownership/window-ownership-lookup'
 import { createLineageToggleHandlerCache } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import { buildLineageRowProjection } from '../listing/lineage-row-projection'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
@@ -14,8 +15,8 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   defaultHostId: LOCAL_EXECUTION_HOST_ID,
   ownershipIndex: EMPTY_WINDOW_OWNERSHIP_LOOKUP,
   groupBy: 'repo',
+  multipleProjects: false,
   groupKeyByRowKey: new Map(),
-  groupIndexByRowKey: new Map(),
   agentSendTargetWorktreeId: null,
   worktreeDragState: {
     draggingWorktreeId: null,
@@ -30,6 +31,7 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   activeWorktreeId: null,
   activeWorkspaceExecutionHostId: null,
   currentWorktreeId: null,
+  startPageFocused: false,
   highlightedRevealRowKey: null,
   selectedWorktreeIds: new Set(),
   selectedWorktrees: [],
@@ -38,9 +40,7 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   onContextMenuSelect: () => [],
   onImmediateActivate: noop,
   onRowClickCapture: noop,
-  onRowPointerDown: noop,
-  onCardDragStart: noop,
-  onCardDragEnd: noop
+  onRowPointerDown: noop
 }
 
 export function LineageGuidesFixturePreview({
@@ -52,7 +52,7 @@ export function LineageGuidesFixturePreview({
   newCardStyle: boolean
   onToggleGroup?: (key: string) => void
 }): React.JSX.Element {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const v2 = useAppStore(selectDrawsWorktreeCardV2) && newCardStyle
   const ctx: WorktreeItemRowContext = {
     ...rowContext,

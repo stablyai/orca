@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   isGoogleSourceBoundCookie,
   isNonTransplantableCookieDomain
@@ -17,7 +17,7 @@ import { getEncryptionKey } from '../sources/browser-cookie-key'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { isMacPrivacyDenial } from '../sources/browser-cookie-macos-privacy-denial'
 
-export type ChromiumImportPreparation =
+type ChromiumImportPreparation =
   | { context: ChromiumImportContext }
   | { result: BrowserCookieImportResult }
 
@@ -40,7 +40,14 @@ export async function prepareChromiumCookieImport(
   let ownershipTransferred = false
   try {
     // Chromium’s microsecond timestamps can exceed safe JavaScript integers.
-    sourceDb = new DatabaseSync(sourceSnapshot.databasePath, { readOnly: true, readBigInts: true })
+    sourceDb = new DatabaseSync(sourceSnapshot.databasePath, {
+      readOnly: true,
+      readBigInts: true,
+      timeout: 250,
+      defensive: true,
+      limits: { attach: 0 }
+    })
+    sourceDb.exec('PRAGMA query_only = ON; PRAGMA trusted_schema = OFF;')
     // Inspect version-dependent partition columns rather than guessing a missing identity.
     const sourceColumns = new Set(
       sourceDb
