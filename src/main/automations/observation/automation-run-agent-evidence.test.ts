@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationRunAgentEvidence } from './automation-run-agent-evidence'
 import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
@@ -156,4 +156,64 @@ it('blocks a signed-out Claude run unless the account switch continues it', asyn
     }
   }
   expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
+})
+
+it('never fails a healthy run whose terminal is back at its shell', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const finished: Rows = [
+    {
+      agentType: 'claude',
+      state: 'done',
+      stateStartedAt: SENT_AT + 1,
+      mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1, outcome: 'success' },
+      lastAssistantMessage: 'The report.'
+    }
+  ]
+  const settle = (
+    rowReads: readonly Rows[],
+    shellReturns: readonly ('failed' | null)[]
+  ): ReturnType<
+    ReturnType<typeof createRuntimeAutomationRunTerminalObserver>['observeCompletion']
+  > => {
+    let waits = 0
+    return createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: {
+            waitForTerminal: async () => {
+              waits += 1
+              vi.setSystemTime(Date.now() + 30_000)
+              throw new Error('timeout')
+            }
+          },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      {
+        ...makeEvidence([]),
+        getAgentStatusRowsForPane: () => rowReads[Math.min(waits, rowReads.length - 1)],
+        readShellReturn: async () => shellReturns[Math.min(waits, shellReturns.length) - 1]
+      }
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  }
+
+  // The agent finished, then exited, which clears its status.
+  expect(await settle([finished, []], ['failed'])).toMatchObject({
+    status: 'completed',
+    outputSnapshot: { content: 'The report.' }
+  })
+  // The shell shows between restarts of an agent that goes on to finish.
+  expect(
+    await settle([[], [], [], [], [], finished], ['failed', null, 'failed', null])
+  ).toMatchObject({ status: 'completed' })
+  expect(await settle([[]], ['failed'])).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentNoCompletion'
+  })
 })
