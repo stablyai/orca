@@ -9,6 +9,8 @@ import type { TerminalPaneStart } from '@/store/terminals/terminal-state'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
 import { installTerminalLaunchInputAttempt } from './startup/terminal-launch-input-attempt'
 import { reattachRoutedPaneAfterStart } from './attach/routed-pane-restart-reattach'
+import { offersPaneOwnerRetry } from './host-ownership/pane-owner-recovery'
+import { defersToMainPaneStart } from './spawn/main-pane-start-request'
 import { bindHandleReattachResult } from './reattach/reattach-result-handler'
 import { showPaneTerminalEnded, waitsForMainPaneStart } from './spawn/main-pane-start-wait'
 import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
@@ -232,6 +234,14 @@ it('shows only what the last wake of a refused pane ended in', async () => {
   showTab(tabId, 'pty-old')
   await sleepWorkspace()
   const { session, shown } = paneWithErrors(tabId)
+  const report = session.deps.onPtyErrorRef!.current
+  let offeredWhenShown: boolean | undefined
+  session.deps.onPtyErrorRef = {
+    current: (...error) => {
+      report(...error)
+      offeredWhenShown ??= offersPaneOwnerRetry(session.transport)
+    }
+  }
   let answer = UNREADABLE
   vi.stubGlobal('window', {
     api: {
@@ -261,6 +271,8 @@ it('shows only what the last wake of a refused pane ended in', async () => {
     {}
   )
   expect(shown()?.refusal).toBe('unreadable')
+  expect(offeredWhenShown).toBe(true)
+  expect(session.transport.retryPaneOwner).toBeDefined()
 
   answer = REMOVED
   await session.transport.retryPaneOwner?.()
@@ -271,48 +283,46 @@ it('shows only what the last wake of a refused pane ended in', async () => {
   expect(shown()).toEqual({ refusal: null, error: 'spawn EACCES' })
 })
 
-it.each(['before', 'after'])(
-  'offers a working retry when a paired Restart is refused %s its reply',
-  async (refused) => {
-    showTab('tab-paired', 'pty-old')
+it('offers Try again on a paired pane only where a retry is registered', () => {
+  showTab('tab-paired', 'pty-old')
+  const publish = (start?: TerminalPaneStart): void =>
+    useAppStore.setState({
+      terminalPaneStartsByPaneKey: start ? { [makePaneKey('tab-paired', LEAF_ID)]: start } : {}
+    })
+  const refused: TerminalPaneStart = { status: 'failed', reason: UNREADABLE }
+  const offered = (start: (session: ConnectPanePtySession) => void) => {
+    publish()
     const { session, shown } = paneWithErrors('tab-paired')
     session.runtimeEnvironmentId = 'env-1'
-    const sent: unknown[] = []
-    Object.assign(window.api, {
-      runtime: {
-        call: async ({ method, params }: { method: string; params: unknown }) => {
-          sent.push({ method, params })
-          return { ok: true, result: { ok: true, frameSeq: 0, result: {} } }
-        }
-      }
-    })
-    const fail = (): void =>
-      useAppStore.setState({
-        terminalPaneStartsByPaneKey: {
-          [session.cacheKey]: { status: 'failed', reason: UNREADABLE }
-        }
-      })
-    if (refused === 'before') {
-      fail()
-    }
-    reattachRoutedPaneAfterStart(session, 'pty-old')
-    if (refused === 'after') {
-      fail()
-    }
+    session.transport.getRuntimeEnvironmentId = () => 'env-1'
+    start(session)
     expect(shown()?.refusal).toBe('unreadable')
-
-    expect(await session.transport.retryPaneOwner?.()).toBe('held')
-    expect(sent).toEqual([
-      {
-        method: 'layout.apply',
-        params: expect.objectContaining({
-          command: expect.objectContaining({ type: 'startPane', paneKey: session.cacheKey })
-        })
-      }
-    ])
-    expect(shown()?.refusal).toBe('unreadable')
+    return offersPaneOwnerRetry(session.transport)
   }
-)
+
+  expect
+    .soft(
+      offered((session) => {
+        publish(refused)
+        reattachRoutedPaneAfterStart(session, 'pty-old')
+      })
+    )
+    .toBe(false)
+  expect
+    .soft(
+      offered((session) => {
+        reattachRoutedPaneAfterStart(session, 'pty-old')
+        publish(refused)
+      })
+    )
+    .toBe(false)
+  expect(
+    offered((session) => {
+      publish(refused)
+      defersToMainPaneStart(session, () => {})
+    })
+  ).toBe(true)
+})
 
 const freshSpawnStubs = {
   clearPaneMode2031State: () => {},

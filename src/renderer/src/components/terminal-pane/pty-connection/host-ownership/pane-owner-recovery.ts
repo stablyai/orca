@@ -1,7 +1,7 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
-import type { PaneOwnerRetryOutcome } from '../../pty-transport/pty-transport-types'
+import type { PaneOwnerRetryOutcome, PtyTransport } from '../../pty-transport/pty-transport-types'
 import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
 
@@ -12,6 +12,13 @@ export function isPaneOwnerRefusal(message: string): boolean {
     message.includes('terminal_pane_owner_unverified') ||
     findDataAccountRefusal(message) !== null
   )
+}
+
+/** Local refusals always arm a retry, some only after the error is drawn; a paired one arms it at once or never. */
+export function offersPaneOwnerRetry(
+  transport: Pick<PtyTransport, 'getRuntimeEnvironmentId' | 'retryPaneOwner'> | undefined
+): boolean {
+  return !transport?.getRuntimeEnvironmentId?.() || transport.retryPaneOwner !== undefined
 }
 
 type PaneOwnerRecoverySession = PaneSessionBase &

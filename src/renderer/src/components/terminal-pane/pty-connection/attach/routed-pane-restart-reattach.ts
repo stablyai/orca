@@ -6,8 +6,6 @@ import {
   showPaneStartFailure,
   waitsForMainPaneStart
 } from '../spawn/main-pane-start-wait'
-import { armHeldPaneStartRetry } from '../spawn/main-pane-start-request'
-import type { MainPaneStartSession } from '../spawn/main-pane-start-request-session'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
@@ -16,7 +14,6 @@ const ROUTED_RESTART_BIND_TIMEOUT_MS = 10_000
 
 export function reattachRoutedPaneAfterStart(
   session: DeferredSessionReattachConnectSession &
-    MainPaneStartSession &
     Pick<ConnectPanePtySession, 'resetFreshSpawnFollowOutput'>,
   replacedPtyId: string | null
 ): void {
@@ -56,7 +53,7 @@ export function reattachRoutedPaneAfterStart(
         const status = start?.status
         if (status === 'failed') {
           finish()
-          attachAfterStart()
+          showPaneStartFailure(session, start.reason)
           return
         }
         if (
@@ -82,12 +79,7 @@ export function reattachRoutedPaneAfterStart(
     }, ROUTED_RESTART_BIND_TIMEOUT_MS)
     session.waitTeardowns.push(teardown)
   }
-  // A failed start shows why, offers its retry and still attaches once a later start binds.
-  const attachAfterStart = (): void => {
-    const armRetry = (reason?: string): void => armHeldPaneStartRetry(session, reason)
-    if (!waitsForMainPaneStart(session, attach, armRetry)) {
-      attach()
-    }
+  if (!waitsForMainPaneStart(session, attach)) {
+    attach()
   }
-  attachAfterStart()
 }
