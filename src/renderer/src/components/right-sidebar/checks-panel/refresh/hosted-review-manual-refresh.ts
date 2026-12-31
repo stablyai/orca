@@ -83,18 +83,28 @@ export function isWslHostStoppedOrIdle(executionHostId: string): boolean {
   )
 }
 
-export async function refreshWslFallbackCard(
-  groups: Pick<ChecksPanelGroups, 'workspace' | 'review'>,
+export async function refreshFallbackCard(
+  groups: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'eligibility'>,
   prNumber: number | null,
   stoppedOrIdleAtClick: boolean,
   isCurrent: () => boolean
 ): Promise<boolean> {
   const { repo, branch } = groups.workspace
+  // Creation defaults to GitHub before eligibility resolves, even on other forges.
+  const providerUnresolved =
+    prNumber == null &&
+    groups.review.prNumber == null &&
+    groups.review.linkedPR == null &&
+    !groups.review.activeReview &&
+    !groups.review.hostedReview &&
+    groups.eligibility.hostedReviewCreation?.provider !== 'github'
   if (
     isCurrent() &&
     repo &&
     branch &&
-    (stoppedOrIdleAtClick || isWslHostStoppedOrIdle(getRepoExecutionHostId(repo)))
+    (providerUnresolved ||
+      stoppedOrIdleAtClick ||
+      isWslHostStoppedOrIdle(getRepoExecutionHostId(repo)))
   ) {
     await refreshHostedReviewForClick(
       groups,

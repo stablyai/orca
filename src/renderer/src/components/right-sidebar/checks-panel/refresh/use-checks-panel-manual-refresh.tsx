@@ -22,7 +22,7 @@ import {
   checksPanelManualRefreshProvider,
   isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
-  refreshWslFallbackCard,
+  refreshFallbackCard,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -218,11 +218,11 @@ export function useChecksPanelManualRefresh(
               }
             }
           )
-          // The PR read also writes GitHub's review card; only stopped/idle WSL hosts keep the card read.
+          // A confirmed GitHub PR read also writes the review card.
           const prLookupFailed =
             !refreshedPR && useAppStore.getState().prRefreshStates[prCacheKey]?.status === 'error'
           if (
-            !(await refreshWslFallbackCard(
+            !(await refreshFallbackCard(
               groups,
               refreshedPR?.number ?? null,
               wslHostStoppedOrIdleAtClick,
