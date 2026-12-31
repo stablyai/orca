@@ -12,14 +12,22 @@ export function renderMobileTasksListSurface(
   model: ConnectionPresentationModel & ProjectBoard,
   openProjectCard: OpenProjectRow['setProjectRowItem'],
   bottomBarHeight: number,
-  tabLists: TaskTabLists
+  tabLists: TaskTabLists,
+  openWorkspaceCreate: WorkspaceCreation['openWorkspaceCreate']
 ) {
   // Kept rows are drawn as they were while a dropped connection comes back.
   if (!model.tasksSupported && !model.showsKeptRows) {
     return renderMobileTasksSupportState(model, bottomBarHeight)
   }
   if (model.tasksView !== 'board') {
-    return <MobileTasksList model={model} bottomBarHeight={bottomBarHeight} tabLists={tabLists} />
+    return (
+      <MobileTasksList
+        model={model}
+        bottomBarHeight={bottomBarHeight}
+        tabLists={tabLists}
+        openWorkspaceCreate={openWorkspaceCreate}
+      />
+    )
   }
   return model.isGithubProjectSearch
     ? renderMobileTasksGitHubProjectList(model, openProjectCard, bottomBarHeight)

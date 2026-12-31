@@ -1,4 +1,4 @@
-import type { TaskProvider } from '../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 
 /**
  * The phone's task sources; never empty, falling back to GitHub like the shared availability filter.

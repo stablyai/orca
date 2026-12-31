@@ -1,4 +1,4 @@
-import type { WorkspaceAttachment } from '../../../../src/shared/worktree/types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { urlScope } from './task-workspace-project'
 import {

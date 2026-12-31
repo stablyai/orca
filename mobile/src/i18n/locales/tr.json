@@ -6787,6 +6787,9 @@
     "setUpGitHub": {
       "title": "{{computer}} üzerinde GitHub’ı kurun",
       "steps": "GitHub CLI’yi oraya kurun, ardından gh auth login komutunu çalıştırın."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea görevleri yüklenemedi"
     }
   },
   "terminal": {

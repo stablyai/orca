@@ -24,6 +24,7 @@ const entryKey = (entry: TaskListEntry) => entry.key
 type TasksListProps = {
   model: ConnectionPresentationModel
   bottomBarHeight: number
+  openWorkspaceCreate: WorkspaceCreation['openWorkspaceCreate']
   tabLists: TaskTabLists
 }
 
@@ -160,6 +161,7 @@ function Tasks({ restarts = 0, ...props }: TasksListProps & Waiting) {
 function TaskRows({
   model,
   bottomBarHeight,
+  openWorkspaceCreate,
   tabLists,
   paused,
   listId
@@ -178,6 +180,7 @@ function TaskRows({
     githubTotalPages,
     handleGitHubPageChange,
     insets,
+    giteaItemDetailSupported,
     keptListPending,
     listsGitHub,
     loadMoreTaskStreams,
@@ -243,11 +246,16 @@ function TaskRows({
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
         void openExternalLink(item.source.targetUrl)
+      } else if (item.provider === 'gitea' && !giteaItemDetailSupported) {
+        // Older hosts have no Gitea detail read for phones.
+        if (taskUiReady) {
+          openWorkspaceCreate(item)
+        }
       } else {
         setActionItem(item)
       }
     },
-    [setActionItem]
+    [giteaItemDetailSupported, openWorkspaceCreate, setActionItem, taskUiReady]
   )
   const { client } = model
   const readItemAhead = useCallback(

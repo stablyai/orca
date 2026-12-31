@@ -6,7 +6,7 @@ import { requireGitHubTaskTarget, taskItemResultKey } from './github-task-identi
 import { taskReference } from '../task-list/task-row-lines'
 import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { useCallback, useEffect, useState } from 'react'
-import type { HostedReviewItem } from '../mobile-tasks-project-workspace-types'
+import type { HostedTaskItem } from '../mobile-tasks-project-workspace-types'
 import { withHostedItemState } from './mobile-tasks-item-mapping'
 import {
   githubIssueUpdate,
@@ -32,9 +32,13 @@ type StatusActionsInput = Pick<
 
 async function writeHostedState(
   client: NonNullable<StatusActionsInput['client']>,
-  item: HostedReviewItem,
+  item: HostedTaskItem,
   closing: boolean
 ) {
+  if (item.provider === 'gitea') {
+    await writeGiteaState(client, item, closing ? 'closed' : 'open')
+    return { ok: true, error: undefined }
+  }
   const { number } = item.source
   const repo = `id:${item.source.repoId}`
   if (item.provider === 'gitlab') {
@@ -93,10 +97,10 @@ export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActi
   } = model
   const itemToast = useTransientToast()
   const { showActionToast } = itemToast
-  const [undoing, setUndoing] = useState<HostedReviewItem | null>(null)
+  const [undoing, setUndoing] = useState<HostedTaskItem | null>(null)
   /** Closes or reopens it: the page says so at once, and is put back if the computer refuses. */
   const toggleHostedState = useCallback(
-    async (item: HostedReviewItem): Promise<void> => {
+    async (item: HostedTaskItem): Promise<void> => {
       if (!client || item.source.state === 'merged') {
         return
       }
@@ -111,7 +115,7 @@ export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActi
       const changed = withHostedItemState(item, nextState)
       const result = claimItemResult(item)
       const key = taskItemResultKey(item)
-      const show = (shown: HostedReviewItem) =>
+      const show = (shown: HostedTaskItem) =>
         hydrateActionItem((current) =>
           current && taskItemResultKey(current) === key ? shown : current
         )

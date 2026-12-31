@@ -15,6 +15,10 @@ import {
 import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import {
+  readGiteaItemDetail,
+  withFreshGiteaState
+} from '../providers/gitea/mobile-gitea-item-detail'
+import {
   createJiraTask,
   createLinearTask,
   jiraDetail,
@@ -100,7 +104,13 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       // Closing ends the open; reopening the same item is a new one.
       lastLoadedItem.current = null
     }
-    if (!tasksSupported || !actionItem || !client) {
+    // Older hosts have no Gitea detail read for phones; their Gitea rows open the workspace form.
+    if (
+      !tasksSupported ||
+      !actionItem ||
+      !client ||
+      (actionItem.provider === 'gitea' && !giteaItemDetailSupported)
+    ) {
       setDetailLoading(false)
       setDetailError('')
       return
@@ -237,20 +247,22 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       if (actionItem.provider === 'gitea') {
         const { payload, fresh } = await readGiteaItemDetail(client, actionItem)
         if (!stale) {
-          setDetailPayload(payload)
-          hydrateActionItem((current) =>
-            current?.provider === 'gitea' && current.key === actionItem.key
+          showDetail(payload)
+          if (isSaving()) {
+            return
+          }
+          hydrateHostedTask(model, (current) =>
+            current.provider === 'gitea' && current.key === actionItem.key
               ? withFreshGiteaState(current, fresh)
               : current
           )
-          setItems((current) => {
-            const next = current.map((candidate) =>
-              candidate.provider === 'gitea' && candidate.key === actionItem.key
-                ? withFreshGiteaState(candidate, fresh)
-                : candidate
+          setItems((rows) =>
+            updateRows(rows, (row) =>
+              row.provider === 'gitea' && row.key === actionItem.key
+                ? withFreshGiteaState(row, fresh)
+                : row
             )
-            return next.some((candidate, index) => candidate !== current[index]) ? next : current
-          })
+          )
         }
         return
       }

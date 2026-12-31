@@ -6917,6 +6917,9 @@
     "setUpGitHub": {
       "title": "Set up GitHub on {{computer}}",
       "steps": "Install the GitHub CLI there, then run gh auth login."
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Failed to load Gitea tasks"
     }
   },
   "terminal": {

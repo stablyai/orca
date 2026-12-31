@@ -91,12 +91,11 @@ export function mobileTasksItemMenuActions(
   if (actionItem.provider === 'gitea' && actionItem.source.state !== 'merged') {
     const closing = actionItem.source.state !== 'closed'
     actions.push({
-      label: taskStatusActionLabel(actionItem, t),
+      label: hostedStateActionLabel(actionItem.source.type, closing, t),
       icon: closing ? X : RefreshCw,
       disabled: mutatingStatus,
       onPress: () =>
         setPendingHostedStateChange({
-          source: 'task',
           item: actionItem,
           nextState: closing ? 'closed' : 'open'
         })

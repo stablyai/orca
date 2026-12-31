@@ -6783,6 +6783,9 @@
     "setUpGitHub": {
       "title": "在 {{computer}} 上设置 GitHub",
       "steps": "在那台电脑上安装 GitHub CLI，然后运行 gh auth login。"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "加载 Gitea 任务失败"
     }
   },
   "terminal": {

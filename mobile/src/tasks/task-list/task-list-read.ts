@@ -1,7 +1,7 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
 import { readGiteaRepoTasks } from '../providers/gitea/mobile-gitea-task-source'
-import { joinSentences } from '../../../../src/shared/text/sentence-joining'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { translate } from '../../i18n/mobile-i18n'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
 import {

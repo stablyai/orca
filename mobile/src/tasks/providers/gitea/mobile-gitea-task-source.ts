@@ -1,4 +1,4 @@
-import type { GiteaWorkItemFilter } from '../../../../../src/shared/gitea/gitea-types'
+import type { GiteaWorkItemFilter } from '#shared/gitea/gitea-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'

@@ -16,6 +16,7 @@ vi.mock('./repository-ref', async (importOriginal) => ({
   getGiteaRepoRef: async () => ({
     owner: 'team',
     repo: 'repo',
+    host: 'gitea.example',
     apiBaseUrl: 'https://gitea.example/api/v1'
   })
 }))

@@ -82,6 +82,9 @@ export type HostedReviewItem =
   | Extract<TaskItem, { provider: 'github' }>
   | Extract<TaskItem, { provider: 'gitlab' }>
 
+/** An issue or review whose state and comments the phone can change; Gitea has no merge here. */
+export type HostedTaskItem = HostedReviewItem | Extract<TaskItem, { provider: 'gitea' }>
+
 /** A merge keeps the head it was started on, so a push read while its sheets are up is not merged unseen. */
 export type HostedMergeStart = MergeHead & { item: HostedReviewItem }
 
@@ -90,7 +93,7 @@ export type PendingHostedMerge = HostedMergeStart & {
 }
 
 export type PendingHostedStateChange = {
-  item: HostedReviewItem
+  item: HostedTaskItem
   nextState: 'open' | 'opened' | 'closed'
 }
 

@@ -39,7 +39,7 @@ export function keepUnreadRows(
   const missed = <Item extends TaskItem>(items: readonly Item[]) =>
     items.filter(
       (item) =>
-        (item.provider === 'github' || item.provider === 'gitlab') &&
+        (item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea') &&
         !seen.has(item.key) &&
         (parts.has(item.source.repoId) || parts.has(`${item.source.repoId}\n${item.source.type}`))
     )

@@ -1,17 +1,17 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo } from 'react'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
   buildWorkspaceSourceSelection,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 import {
   getLinkedItemDisplayName,
   getSmartNameSelection as getFolderSmartNameSelection
 } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
-import { getLinearIssueWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinearIssueWorkspaceName } from '#shared/workspace/naming/workspace-name'
 import type { SmartWorkspaceNameSelection } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useTaskSourceItemActions } from './task-source-item-actions'
 

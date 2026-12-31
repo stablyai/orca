@@ -12425,7 +12425,13 @@
           "integrationsLink": "Intégrations",
           "skillHint": ". Une fois Linear connecté, des exemples d'utilisation restent disponibles sous Paramètres → Linear.",
           "incompleteBannerBodyWithLinear": "Développez un fournisseur pour le connecter ou le masquer. Pour Linear, configurez l’accès API, installez le skill et activez Afficher dans Tâches.",
-          "30255b39dc": "Fournisseurs de tâches"
+          "30255b39dc": "Fournisseurs de tâches",
+          "connectGiteaTitle": "Connecter Gitea",
+          "connectGiteaDescription": "Ajoutez un serveur Gitea ou Forgejo avec un jeton d’accès personnel.",
+          "manageGitea": "Gérer les serveurs",
+          "addGitea": "Ajouter un serveur Gitea",
+          "giteaLabel": "Gitea",
+          "giteaDescription": "Connectez un serveur Gitea ou Forgejo pour afficher ses tickets et pull requests dans Tâches."
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Atténuez les volets inactifs.",

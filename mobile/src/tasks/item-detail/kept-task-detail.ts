@@ -4,7 +4,7 @@ import { isReviewItem } from './mobile-tasks-item-mapping'
 
 /** Whether some of its comments could not be read. An issue's can fail with its description. */
 export function hasUnreadComments(item: ActionableTaskItem, detail: DetailPayload): boolean {
-  if (detail.provider === 'gitlab') {
+  if (detail.provider === 'gitlab' || detail.provider === 'gitea') {
     return false
   }
   return (

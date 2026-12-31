@@ -15,9 +15,16 @@ export function navTitle(item: ActionableTaskItem): string {
 }
 
 export function navSubtitle(item: ActionableTaskItem): string {
-  return item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea'
-    ? item.source.repoName
-    : item.subtitle
+  switch (item.provider) {
+    case 'github':
+    case 'gitlab':
+    case 'gitea':
+      return item.source.repoName
+    case 'linear':
+      return item.source.team.name
+    case 'jira':
+      return item.source.project.name || item.source.project.key
+  }
 }
 
 export function authorOf(item: ActionableTaskItem): string | null {

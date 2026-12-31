@@ -10,6 +10,7 @@ import {
   taskLinearStatusRead,
   taskPreflightRead
 } from '../../../tasks/screen-state/mobile-task-runtime-operations'
+import { mobileTaskProviders } from '../../../tasks/mobile-task-providers'
 import { resolveLinearStatusWorkspaceId } from '../../../tasks/screen-state/task-queries'
 import {
   filterAvailableTaskProviders,
@@ -219,10 +220,13 @@ export function useNewWorkspaceRuntimeContext(
         ? resolveLinearStatusWorkspaceId(linearStatus)
         : null
       const visibleProviders = normalizeVisibleTaskProviders(settingsValue?.visibleTaskProviders)
-      const availableProviders = filterAvailableTaskProviders(visibleProviders, {
-        gitlabInstalled: glabInstalled,
-        linearConnected
-      }).filter((provider) => visibleProviders.includes(provider))
+      const availableProviders = mobileTaskProviders(
+        filterAvailableTaskProviders(visibleProviders, {
+          gitlabInstalled: glabInstalled,
+          linearConnected
+        }).filter((provider) => visibleProviders.includes(provider)),
+        { giteaListed: false }
+      )
       publish({ availableProviders, linearWorkspaceId })
       const [jiraRes] = await jiraProbe
       if (!signal.aborted) {

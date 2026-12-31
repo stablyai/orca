@@ -76,38 +76,6 @@ export function TaskItemToast({ model }: { model: ConnectionPresentationModel })
   )
 }
 
-function navTitle(item: ActionableTaskItem): string {
-  switch (item.provider) {
-    case 'github':
-    case 'gitea':
-      return `#${item.source.number}`
-    case 'gitlab':
-      return `${item.source.type === 'mr' ? '!' : '#'}${item.source.number}`
-    case 'linear':
-      return item.source.identifier
-    case 'jira':
-      return item.source.key
-  }
-}
-
-function navSubtitle(item: ActionableTaskItem): string {
-  switch (item.provider) {
-    case 'github':
-    case 'gitlab':
-      return item.source.repoName
-    case 'linear':
-      return item.source.team.name
-    case 'jira':
-      return item.source.project.name || item.source.project.key
-  }
-}
-
-function authorOf(item: ActionableTaskItem): string | null {
-  return item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea'
-    ? item.source.author
-    : null
-}
-
 /** One issue or PR as a page pushed over the list: facts, description, discussion, and Start workspace at the foot. */
 export function MobileTasksItemDetailPage({
   model,
@@ -422,7 +390,7 @@ function ChecksList({ detail }: { detail: DetailPayload }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  if (detail.provider !== 'github') {
+  if (detail.provider !== 'github' && detail.provider !== 'gitea') {
     return null
   }
   return (
