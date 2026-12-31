@@ -19,6 +19,7 @@ import { createBridgeHost } from '../host-bridge/bridge-host'
 import { playPageHaptic } from '../native-capabilities/page-haptics'
 import { usePageFoldDivision } from '../page-geometry/page-fold-division'
 import { usePageFontScale } from '../page-geometry/page-font-scale'
+import { repeatsLastPush } from '../../navigation/repeated-push'
 import { cancelledShellNavigationTarget } from '../routing/cancelled-navigation-target'
 import { useShellPageBack } from '../routing/use-shell-page-back'
 import type { AppPageGeneration } from './app-page-generation'
@@ -188,7 +189,11 @@ export function AppPageScreen({
       onNavigate: (href, replace) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge has parsed it as a rooted path.
         const target = href as Href
-        void (replace ? router.replace(target) : router.push(target))
+        if (replace) {
+          router.replace(target)
+        } else if (!repeatsLastPush(href)) {
+          router.push(target)
+        }
       },
       onNavigateBack: () => {
         if (!router.canGoBack()) {

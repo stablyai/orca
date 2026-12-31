@@ -1,6 +1,6 @@
 import { useQuickCommandEditor, type QuickCommandSession } from './quick-command-recovery'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent, useDiscardQuestion } from '../../components/sheets/ConfirmModal'
 import {
@@ -23,6 +23,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 // The menu closes, then opens the sheet: its read stays wanted across that gap.
 const MENU_HANDOFF_MS = 1000
+const VIEW_DEPTH = { list: 0, editor: 1, agent: 2, delete: 2 } as const
 
 function useMenuHandoff(menuOpen: boolean): boolean {
   const [held, setHeld] = useState(menuOpen)
@@ -215,7 +216,7 @@ export function QuickCommandsSheet(props: Props) {
 
   return (
     <BottomDrawer visible={visible} question={guard.question} {...dismissProps} onClose={close}>
-      <Fragment key={view}>
+      <PushLevels level={view} depth={VIEW_DEPTH[view]}>
         {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
         {visible && view === 'editor' && draft ? (
           <SheetHeader
@@ -325,7 +326,7 @@ export function QuickCommandsSheet(props: Props) {
             }}
           />
         ) : null}
-      </Fragment>
+      </PushLevels>
     </BottomDrawer>
   )
 }
