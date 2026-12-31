@@ -71,8 +71,6 @@ export function useMobileSessionMarkdownActions(
   })
   // Tabs typed in while their save was on the wire: that save must not claim the newer text.
   const editedDuringSaveRef = useRef(new Set<string>())
-  // What a save sent when the connection took its answer: the file may hold it already.
-  const lostSavesRef = useRef(new Map<string, string>())
   const updateMarkdownLocalContent = useCallback(
     (tabId: string, content: string) => {
       keepReturnedFile(scopeRef.current.selection.pendingSelectionRef, tabId)
@@ -246,15 +244,15 @@ export function useMobileSessionMarkdownActions(
       })
       triggerSelection()
       const target = { worktree: `id:${scopeRef.current.route.worktreeId}`, tabId: tab.id }
-      const lost = lostSavesRef.current.get(tab.id)
+      const lostSaves = !kept && current?.status === 'ready' ? current.lostSaves : undefined
       let sent: string | undefined
       try {
         // Why re-read: the save still refuses a change made after the one being overwritten.
         const read =
-          overwrite || lost !== undefined
+          overwrite || lostSaves
             ? markdownTabRead.interpret(await markdownTabRead.request(client, target))
             : undefined
-        const onFile = overwrite || read?.content === lost ? read : undefined
+        const onFile = read && (overwrite || lostSaves?.includes(read.content)) ? read : undefined
         const source =
           onFile?.content ?? (current?.status === 'ready' ? current.content : undefined)
         sent = source === undefined ? edits.content : await withSourceStyle(source, edits.content)
@@ -264,7 +262,6 @@ export function useMobileSessionMarkdownActions(
           content: sent
         })
         const result = markdownTabSave.interpret(response)
-        lostSavesRef.current.delete(tab.id)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
         }
@@ -301,9 +298,7 @@ export function useMobileSessionMarkdownActions(
         return true
       } catch (error) {
         triggerError()
-        if (sent !== undefined && isRpcDeliveryUnknown(error)) {
-          lostSavesRef.current.set(tab.id, sent)
-        }
+        const lost = isRpcDeliveryUnknown(error) ? sent : undefined
         const conflict = error instanceof Error && error.message === 'conflict'
         const message = markdownSaveErrorMessage(error)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
@@ -318,6 +313,7 @@ export function useMobileSessionMarkdownActions(
             ...existing,
             localRevision: (existing.localRevision ?? 0) + 1,
             saving: false,
+            ...(lost === undefined ? {} : { lostSaves: [...(existing.lostSaves ?? []), lost] }),
             // Kept words are not in this document; its own bar offers them.
             ...(kept
               ? {}

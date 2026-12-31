@@ -118,14 +118,14 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
         : readStatus,
     [readStatus, staging.moves]
   )
-  const noteActionError = useLostBranchWork(status, loaders.statusReadAt, setWorkflowError)
+  const noteLostWork = useLostBranchWork(status, loaders.statusReadAt, setWorkflowError)
   const setActionError = useCallback(
-    (next: string | null) => {
+    (next: string | null, lostAction?: string) => {
       setWorkflowError(next)
       clearStagingFailure()
-      noteActionError(next, busyActionRef.current)
+      noteLostWork(lostAction ?? null)
     },
-    [clearStagingFailure, noteActionError, setWorkflowError]
+    [clearStagingFailure, noteLostWork, setWorkflowError]
   )
   const dismissActionError = useCallback(() => setActionError(null), [setActionError])
   // Kept apart from `status`: Create PR prepares from the plain status and must not act on this.

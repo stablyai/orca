@@ -1,5 +1,5 @@
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { MobileGitUpstreamStatus } from '../git/git-status-reply-schema'
+import type { MobileGitStatusHostPayload } from '../git/git-status-reply-schema'
 
 /** Starts the busy action of a switch; the branch's name follows. */
 export const CHECKOUT_ACTION = 'checkout:'
@@ -24,9 +24,10 @@ export function isBranchWork(actionId: string): boolean {
 /** Whether the branch as it stands shows that a Push, Pull or Sync went through. */
 export function branchShowsDone(
   actionId: string,
-  { hasUpstream, ahead, behind }: MobileGitUpstreamStatus
+  status: MobileGitStatusHostPayload | null
 ): boolean {
   const work = REMOTE_WORK[actionId]
+  const { hasUpstream = false, ahead, behind } = status?.upstreamStatus ?? {}
   return (
     hasUpstream &&
     ((work === 'push' && ahead === 0) ||
