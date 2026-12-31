@@ -8,10 +8,12 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getSmartGitHubSubmitResolution,
   getSmartGitHubSubmitIntent,
-  lookupSmartGitHubSubmitItem
+  lookupSmartGitHubSubmitItem,
+  type SmartGitHubSubmitIntent
 } from '@/lib/work-items/github/smart-github-submit'
 import { getForkPushWarning } from '#shared/new-workspace/fork-push-warning'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import {
   lookupGitHubWorkItemForSource,
@@ -30,6 +32,34 @@ import {
 
 import { resolveGitLabMrSubmit } from './gitlab-submit-resolution'
 import { getUnresolvedSmartGitHubSubmitMessage } from './github-submit-unresolved-message'
+
+/** Asks every repo of a group; one without any GitHub counts as asked. */
+async function lookupGroupGitHubItems(
+  repos: readonly Repo[],
+  intent: SmartGitHubSubmitIntent
+): Promise<ReturnType<typeof readGroupGitHubLookups>> {
+  const lookups = repos.map((repo) =>
+    lookupSmartGitHubSubmitItem({
+      repoPath: repo.path,
+      repoId: repo.id,
+      sourceContext: buildTaskSourceContextFromRepo({
+        provider: 'github',
+        projectId: repo.id,
+        repo
+      }),
+      intent,
+      wakeWslDistro: true,
+      workItem: lookupGitHubWorkItemForSource,
+      workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
+    }).catch((error: unknown) => {
+      if (hasNoGitHubToAsk(error)) {
+        return null
+      }
+      throw error
+    })
+  )
+  return readGroupGitHubLookups(repos, await Promise.allSettled(lookups))
+}
 
 export function useGitHubSubmitResolution(
   groups: Pick<
@@ -162,32 +192,9 @@ export function useGitHubSubmitResolution(
 
       const submitSelection = { kind: 'github-submit-lookup', query: name } as const
       smartSourceSelectionRef.current = submitSelection
-      const groupRepos = isProjectGroupTarget ? folderSourceRepos.filter(isGitRepoKind) : []
-      const { items: groupItems, uncheckedRepos } = readGroupGitHubLookups(
-        groupRepos,
-        await Promise.allSettled(
-          groupRepos.map((repo) => {
-            const sourceContext = buildTaskSourceContextFromRepo({
-              provider: 'github',
-              projectId: repo.id,
-              repo
-            })
-            return lookupSmartGitHubSubmitItem({
-              repoPath: repo.path,
-              repoId: repo.id,
-              sourceContext,
-              intent,
-              wakeWslDistro: true,
-              workItem: lookupGitHubWorkItemForSource,
-              workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
-            }).catch((error: unknown) => {
-              if (hasNoGitHubToAsk(error)) {
-                return null
-              }
-              throw error
-            })
-          })
-        )
+      const { items: groupItems, uncheckedRepos } = await lookupGroupGitHubItems(
+        isProjectGroupTarget ? folderSourceRepos.filter(isGitRepoKind) : [],
+        intent
       )
       // A bare number names one item per repo, so only the user can say which one it is.
       if (

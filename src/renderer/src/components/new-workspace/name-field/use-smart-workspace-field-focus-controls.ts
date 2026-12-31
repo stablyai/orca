@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useOpeningFocusRing } from '@/lib/keyboard/use-opening-focus-ring'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
@@ -105,6 +105,15 @@ export function useSmartWorkspaceFieldFocusControls({
     [disabled, mode]
   )
   const onScreen = useAppStateViewActive()
+  const askInSourceList = useEffectEvent((): void => {
+    // The Linear or Branches tab would hide the question behind its own filters.
+    setMode('smart')
+    openSourcePopover('smart')
+    // Pressing Create dropped focus; typing that went on in another field keeps it.
+    if (!isTextField(document.activeElement)) {
+      localInputRef.current?.focus({ preventScroll: true })
+    }
+  })
   useEffect(() => {
     if (!githubNumberChoice) {
       return
@@ -114,14 +123,9 @@ export function useSmartWorkspaceFieldFocusControls({
       setOpen(false)
       return
     }
-    // The Linear or Branches tab would hide the question behind its own filters.
-    setMode('smart')
-    openSourcePopover('smart')
-    // Pressing Create dropped focus; typing that went on in another field keeps it.
-    if (!isTextField(document.activeElement)) {
-      localInputRef.current?.focus({ preventScroll: true })
-    }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- one question opens the list once per showing.
+    // An open list closes in a timer after the click on Create, so the question opens after that.
+    const timer = setTimeout(() => askInSourceList(), 0)
+    return () => clearTimeout(timer)
   }, [githubNumberChoice, onScreen])
   const handleSourcePopoverOpenChange = useCallback(
     (next: boolean): void => {
