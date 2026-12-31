@@ -1,6 +1,5 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../../shared/bot-types'
-import { botItemDescriptionSnippet } from '../../../shared/bots/items/bot-item-description-snippet'
 import {
   botItemEventId,
   type BotItem,
@@ -35,7 +34,6 @@ export async function botItemViewsFromRows(
   items: readonly BotItemRecord[],
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
   summary: boolean,
-  includeDescriptionSnippet = false,
   workerOptions?: { ownerDetail: true; signal?: AbortSignal; onDeadlineExpired?: () => void }
 ): Promise<BotItem[]> {
   workerOptions?.signal?.throwIfAborted()
@@ -59,10 +57,7 @@ export async function botItemViewsFromRows(
     const waitText = typeof wait?.data.note === 'string' ? wait.data.note : null
     const { madeBy } = item
     const ownerName = nameOf(item.ownerBotId)
-    const descriptionSnippet =
-      summary && includeDescriptionSnippet && item.description
-        ? botItemDescriptionSnippet(item.description)
-        : ''
+    const descriptionSnippet = rows.descriptionSnippets[item.uid]
     return {
       uid: item.uid,
       number: item.number,
@@ -129,7 +124,7 @@ export async function ownerShowBotItem(
   const recentViews = recent.map(eventViewOf)
   let workersTimedOut = false
   const [[view], commentMail] = await Promise.all([
-    botItemViewsFromRows(deps, [record], rows, false, false, {
+    botItemViewsFromRows(deps, [record], rows, false, {
       ownerDetail: true,
       ...(signal ? { signal } : {}),
       onDeadlineExpired: () => {

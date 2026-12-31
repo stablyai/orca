@@ -328,6 +328,7 @@ export class BotItemsReads {
     /** Whose unseen marks `othersLast` holds: the owner's (kept on each row), or a teammate's. */
     viewer = BOT_ITEM_OWNER_VIEWER,
     includeLinks = true,
+    includeDescriptionSnippets = false,
     waitingAsk: (item: BotItemRecord) => number | null = (item) =>
       this.transactions.waitingAsk(item)
   ): BotItemViewRows {
@@ -338,7 +339,8 @@ export class BotItemsReads {
       withWaitingAsks,
       viewer,
       this.canMutateSchema,
-      includeLinks
+      includeLinks,
+      includeDescriptionSnippets
     )
   }
 

@@ -5,6 +5,7 @@ import {
   parseBotItemNumber,
   type BotItemStatus
 } from '#shared/bots/items/bot-items'
+import { botItemDescriptionSnippet } from '#shared/bots/items/bot-item-description-snippet'
 import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
 import { botItemQuestionPairing } from '#shared/bots/items/bot-item-question-answers'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -40,6 +41,8 @@ export type BotItemViewRows = {
   waits: Record<string, BotItemEventRecord>
   othersLast: Record<string, number>
   waitingAsks: Record<string, string>
+  /** Made here because Markdown in many long descriptions would stall the main thread. */
+  descriptionSnippets: Record<string, string>
 }
 
 export function readBotItemViewRows(
@@ -49,7 +52,8 @@ export function readBotItemViewRows(
   withWaitingAsks = false,
   viewer = BOT_ITEM_OWNER_VIEWER,
   currentSchema = false,
-  includeLinks = true
+  includeLinks = true,
+  includeDescriptionSnippets = false
 ): BotItemViewRows {
   const columns = itemColumns(currentSchema)
   const ids = JSON.stringify(uids)
@@ -144,6 +148,13 @@ export function readBotItemViewRows(
       waitingAsks[item.uid] = botItemEventId(ask)
     }
   }
+  const descriptionSnippets: Record<string, string> = {}
+  for (const item of includeDescriptionSnippets ? items : []) {
+    const snippet = item.description ? botItemDescriptionSnippet(item.description) : ''
+    if (snippet) {
+      descriptionSnippets[item.uid] = snippet
+    }
+  }
   return {
     items,
     links,
@@ -151,7 +162,8 @@ export function readBotItemViewRows(
     partiallyAnsweredQuestions,
     waits,
     othersLast,
-    waitingAsks
+    waitingAsks,
+    descriptionSnippets
   }
 }
 
@@ -263,6 +275,7 @@ export function readOwnerShowRows(
     withWaitingAsks: boolean,
     viewer: string,
     includeLinks: boolean,
+    includeDescriptionSnippets: boolean,
     waitingAsk: (item: BotItemRecord) => number | null
   ) => BotItemViewRows,
   query: BotItemOwnerShowQuery
@@ -291,7 +304,7 @@ export function readOwnerShowRows(
       : tables.events(record.uid, query.after, query.limit + 1)
     const rows = query.eventsOnly
       ? null
-      : viewRows([record.uid], true, query.viewer, true, (item) =>
+      : viewRows([record.uid], true, query.viewer, true, false, (item) =>
           waitingAskOf(db, item.uid, keeps, pending)
         )
     const recent = query.eventsOnly

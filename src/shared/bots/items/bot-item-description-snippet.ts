@@ -21,8 +21,9 @@ export function botItemDescriptionSnippet(text: string): string {
     const plain = markdownPlainText(scanEnd === -1 ? text : text.slice(0, scanEnd), {
       isWholeSource: true
     })
-    // Twice the limit keeps a table header that lost its delimiter row at the cut out of the preview.
-    if (scanEnd === -1 || plain.length > 2 * BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT) {
+    // The last line can be a table header cut off from its delimiter row, so the preview must end before it.
+    const lastLineLength = scanEnd - text.lastIndexOf('\n', scanEnd - 1)
+    if (scanEnd === -1 || plain.length > BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT + lastLineLength) {
       return clipAtWord(plain, BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT)
     }
     scanLength = 2 * scanEnd
