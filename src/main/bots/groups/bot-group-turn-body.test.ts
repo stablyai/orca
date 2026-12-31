@@ -9,6 +9,10 @@ import {
   fitBotGroupContext,
   type BotGroupMessage
 } from '#shared/bots/groups/bot-group'
+import {
+  BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH,
+  BOT_GROUP_ANNOUNCEMENT_PROMPT_LABEL
+} from '#shared/bots/groups/bot-group-announcement'
 import { ownerChatLines } from '../soul-memory/bot-memory-tidy-up'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { botGroupTurnWords } from './bot-group-turn-words'
@@ -179,6 +183,30 @@ it('gives every member the owner announcement outside the quoted room history', 
   )
   expect(body.quoted?.some(([start, end]) => text.slice(start, end) === context)).toBe(true)
   expect(botGroupTurnWords(text)).toBe('Continue.')
+})
+
+it.each([
+  ['blank lines', 'First paragraph.\n\nSecond paragraph.'],
+  ['U+2028', 'Before\u2028after'],
+  ['the maximum length', 'x'.repeat(BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH)]
+])('extracts the post after an announcement containing %s', (_name, announcement) => {
+  const original = line({ text: 'Continue.' })
+  const body = botGroupTurnBody({
+    message: original,
+    original,
+    botName: 'Forge',
+    roomName: 'Release',
+    announcement,
+    peerNames: ['Scout'],
+    context: '[]'
+  })
+  const text = body.blocks[0]?.type === 'text' ? body.blocks[0].text : ''
+  expect(botGroupTurnWords(text)).toBe('Continue.')
+})
+
+it('keeps an ordinary owner message that starts with an announcement-shaped prefix', () => {
+  const text = `${BOT_GROUP_ANNOUNCEMENT_PROMPT_LABEL}\n${JSON.stringify('Not a group turn.\n\nStill owner words.')}\n\nPasted owner content.`
+  expect(botGroupTurnWords(text)).toBe(text)
 })
 
 it('gives a member the start and end of a post too long for the room history', () => {

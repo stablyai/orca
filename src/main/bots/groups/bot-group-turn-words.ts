@@ -14,9 +14,11 @@ export function botGroupTurnWords(text: string): string {
   const announcementEnd = afterTitle.startsWith(announcementStart)
     ? afterTitle.indexOf('\n\n', announcementStart.length)
     : -1
-  const withoutAnnouncement =
-    announcementEnd === -1
-      ? text
-      : `${text.slice(0, titleEnd)}${afterTitle.slice(announcementEnd + 2)}`
-  return withoutAnnouncement.replace(BEFORE_POST_WORDS, '')
+  if (announcementEnd !== -1) {
+    const withoutAnnouncement = `${text.slice(0, titleEnd)}${afterTitle.slice(announcementEnd + 2)}`
+    if (BEFORE_POST_WORDS.test(withoutAnnouncement)) {
+      return withoutAnnouncement.replace(BEFORE_POST_WORDS, '')
+    }
+  }
+  return text.replace(BEFORE_POST_WORDS, '')
 }
