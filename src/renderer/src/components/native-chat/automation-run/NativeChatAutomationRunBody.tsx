@@ -141,7 +141,7 @@ function RunActions({
   }
   return (
     // The end padding keeps a check after the last link inside the card.
-    <div className="mt-2 flex flex-wrap gap-3.5 pe-1">
+    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-3.5 pe-1">
       {openOn ? (
         <button
           type="button"
