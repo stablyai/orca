@@ -233,6 +233,7 @@ export function MobileSessionActiveContent(props: {
                 }
               : undefined
           }
+          keyboardLift={keyboardLift}
         />
         {toast}
       </View>

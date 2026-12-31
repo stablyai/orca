@@ -57,7 +57,10 @@ async function writeInOrder(
       .then((read) => read.draft)
       // An unreadable screen still gets the widest clear.
       .catch(() => undefined)
-    if ([draft, params.resolvedLaunchDraft?.text].some(isTooTallForAgentTuiClear)) {
+    if (
+      turn.overtaken ||
+      [draft, params.resolvedLaunchDraft?.text].some(isTooTallForAgentTuiClear)
+    ) {
       return refused
     }
     writes.unshift({ text: AGENT_TUI_CLEAR_INPUT_MAX, settleMs: CLEAR_SETTLE_MS })
