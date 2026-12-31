@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseBotToolPaste, parseMcpServersPaste } from './bot-tool-paste'
+import { botToolDraftError, draftFromServer } from './bots/tools/bot-tool-draft'
+import { englishTranslate } from './i18n/english-translate'
 
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
@@ -103,6 +105,30 @@ describe('parseMcpServersPaste', () => {
   it('reads a quoted Windows executable as a command, not JSON', () => {
     expect(parseMcpServersPaste('"C:\\Program Files\\mcp\\server.exe" --stdio', 'win32')).toEqual([
       { name: 'tool', command: 'C:\\Program Files\\mcp\\server.exe', args: ['--stdio'] }
+    ])
+  })
+
+  it('drops "Copy as path" quotes from a Windows executable and keeps other quotes', () => {
+    const typed = [
+      '"C:\\Program Files\\Server\\server.exe"',
+      '"\\\\host\\share\\server.exe"',
+      '"C:\\Server\\server.exe "',
+      '"npx"',
+      '"C:\\Server\\server.exe" --dir "C:\\work"',
+      '"/usr/local/bin/server"'
+    ]
+    const mcpServers = Object.fromEntries(
+      typed.map((command, index) => [`server-${index}`, { command }])
+    )
+    const servers = paste(JSON.stringify({ mcpServers }))
+
+    expect(servers.map((server) => 'command' in server && server.command)).toEqual([
+      'C:\\Program Files\\Server\\server.exe',
+      '\\\\host\\share\\server.exe',
+      'C:\\Server\\server.exe',
+      '"npx"',
+      '"C:\\Server\\server.exe" --dir "C:\\work"',
+      '"/usr/local/bin/server"'
     ])
   })
 
@@ -234,5 +260,29 @@ describe('parseBotToolPaste', () => {
     expect(() =>
       parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
     ).toThrow('balanced quotes')
+  })
+})
+
+describe('botToolDraftError', () => {
+  it('keeps a saved value when the Executable differs only by "Copy as path" quotes', () => {
+    const edit = (saved: string, typed: string) => {
+      const server = {
+        name: 'files',
+        command: saved,
+        args: [],
+        env: [{ key: 'TOKEN', configured: true }]
+      }
+      return botToolDraftError(
+        { ...draftFromServer(server), command: typed },
+        'win32',
+        englishTranslate,
+        { version: '1', server }
+      )
+    }
+
+    expect(edit('C:\\Server\\server.exe', '"C:\\Server\\server.exe"')).toBeNull()
+    // An older host returns the quotes it saved.
+    expect(edit('"C:\\Server\\server.exe"', '"C:\\Server\\server.exe"')).toBeNull()
+    expect(edit('C:\\Server\\server.exe', '"C:\\Other\\server.exe"')).toMatch(/destination changed/)
   })
 })
