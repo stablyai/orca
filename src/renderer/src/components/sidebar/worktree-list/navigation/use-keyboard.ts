@@ -10,7 +10,10 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../../../shared/keybindings/types'
+import type {
+  KeybindingActionId,
+  KeybindingInput
+} from '../../../../../../shared/keybindings/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import {
   getPinnedWorktreeDisplayPolicy,
@@ -32,7 +35,7 @@ import {
   setSidebarKeyboardPreview,
   useSidebarCycleOrigin
 } from './sidebar-keyboard-cycle-state'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { listenForAppShortcuts } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import {
   computeUnmountedSidebarRows,
   registerWorktreeViewportKeyboardHandler
@@ -48,6 +51,7 @@ export { withKeyboardPreview } from './worktree-keyboard-cycle'
 
 export function readWorktreeListShortcut(
   e: KeyboardEvent,
+  input: KeybindingInput,
   focusOnly = false
 ): 'focus' | 'up' | 'down' | undefined {
   const { activeModal, keybindings } = useAppStore.getState()
@@ -58,7 +62,7 @@ export function readWorktreeListShortcut(
 
   const platform = getShortcutPlatform()
   const matches = (action: KeybindingActionId) =>
-    keybindingMatchesAction(action, e, platform, keybindings) &&
+    keybindingMatchesAction(action, input, platform, keybindings) &&
     !textFieldClaimsActionKey(e, action) &&
     !hasVisibleOverlay()
   if (matches('sidebar.focusWorktreeList')) {
@@ -216,8 +220,8 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
     const endListNavigation = () => {
       viewportRef.current?.scrollRef.current?.removeAttribute('data-keyboard-navigation')
     }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const shortcut = readWorktreeListShortcut(e)
+    const handleKeyDown = (e: KeyboardEvent, input: KeybindingInput) => {
+      const shortcut = readWorktreeListShortcut(e, input)
       if (shortcut === 'focus') {
         dropPreview()
         if (onPendingFocus) {
@@ -252,7 +256,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       }
     }
     const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler()
-    addAppKeyListener('keydown', handleKeyDown)
+    const stopListening = listenForAppShortcuts(handleKeyDown)
     const controller = new AbortController()
     const capture = { signal: controller.signal, capture: true }
     window.addEventListener('keyup', commitPreview, capture)
@@ -262,7 +266,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
     window.addEventListener('blur', cancelNavigation, { signal: controller.signal })
     return () => {
       unregisterViewportHandler()
-      removeAppKeyListener('keydown', handleKeyDown)
+      stopListening()
       controller.abort()
       viewportRef.current?.resetDeleteGesture()
     }
