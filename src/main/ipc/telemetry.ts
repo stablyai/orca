@@ -97,6 +97,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_hook_ran_long',
   'agent_started',
   'terminal_agent_wake_outcome',
+  'terminal_account_refused',
   'agent_hook_setup_ended',
   'agent_hook_first_heard',
   'agent_hook_setting_changed',
