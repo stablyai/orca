@@ -61,6 +61,7 @@ import { errorMessage } from '../../../src/shared/errors/error-message'
 import { useThemedStyles } from '../theme/themed-styles'
 import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-accounts-screen-sign-in'
 import { triggerError } from '../platform/haptics/haptics'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 type AccountsNotice = { title: string; message: string }
 
@@ -407,28 +408,31 @@ export function MobileAccountsScreen() {
             connState={connState}
             hostName={hostName}
             error={error}
+            isReading={accounts.isReading}
             onRetry={() => void refresh()}
           />
         ) : (
-          <EarlierUsageContext value={earlier}>
-            <HostOfflineBanner hostName={hostName} state={offlineBanner} />
-            {renderProviderSection('claude')}
-            {renderProviderSection('codex')}
-            <ProviderAccountSections
-              client={client}
-              live={live}
-              snapshot={snapshot}
-              now={now}
-              reloadKey={providerAccountsReload}
-              busyAccountId={busyAccountId}
-              switchBlocked={busyAccountId !== null || resettingCodex || !live}
-              onBusyAccountId={setBusyAccountId}
-              onSwitched={showSwitched}
-              onNotice={setNotice}
-              onToast={showToast}
-            />
-            {signIn.supported ? null : <ManageOnDesktopHint />}
-          </EarlierUsageContext>
+          <LoadedContent>
+            <EarlierUsageContext value={earlier}>
+              <HostOfflineBanner hostName={hostName} state={offlineBanner} />
+              {renderProviderSection('claude')}
+              {renderProviderSection('codex')}
+              <ProviderAccountSections
+                client={client}
+                live={live}
+                snapshot={snapshot}
+                now={now}
+                reloadKey={providerAccountsReload}
+                busyAccountId={busyAccountId}
+                switchBlocked={busyAccountId !== null || resettingCodex || !live}
+                onBusyAccountId={setBusyAccountId}
+                onSwitched={showSwitched}
+                onNotice={setNotice}
+                onToast={showToast}
+              />
+              {signIn.supported ? null : <ManageOnDesktopHint />}
+            </EarlierUsageContext>
+          </LoadedContent>
         )}
       </ScrollView>
       {signIn.overlay}

@@ -11,7 +11,7 @@ import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-t
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type OpenTabOccupantAgentInput = {
+type OpenTabOccupantAgentInput = {
   tabId: string
   /** Use the resolved tab-strip label, not a terminal record that may retain stale Terminal N while unified OSC text is current. */
   title?: string

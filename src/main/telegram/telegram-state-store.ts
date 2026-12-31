@@ -14,6 +14,7 @@ import {
   removePendingStatusMessage,
   upsertPendingStatusMessage,
   type PersistedTelegramState,
+  type TelegramOwnPost,
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
@@ -26,6 +27,7 @@ const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
+const MAX_OWN_POSTS = 10
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
@@ -245,6 +247,31 @@ export class TelegramStateStore {
     // Before Telegram hears that it was handled, as it does not say it again.
     await this.flush()
     return hasMoved
+  }
+
+  /** Keeps the bot's own posts in a private chat since the person last wrote there. */
+  async rememberPost(botId: string, chatId: number, post: TelegramOwnPost): Promise<void> {
+    await this.load()
+    const byChat = (this.ensureBot(botId).ownPosts ??= {})
+    byChat[chatId] = [...(byChat[chatId] ?? []), post].slice(-MAX_OWN_POSTS)
+    this.schedulePersist()
+  }
+
+  postsBefore = (botId: string, chatId: number, messageId: number): readonly TelegramOwnPost[] =>
+    this.state.bots[botId]?.ownPosts?.[chatId]?.filter((post) => post.messageId < messageId) ?? []
+
+  /** A chat took the person's message: the posts before it are answered, in whatever topic. */
+  forgetPostsBefore(botId: string, chatId: number, messageId: number): void {
+    const byChat = this.state.bots[botId]?.ownPosts
+    if (byChat?.[chatId]) {
+      const later = byChat[chatId].filter((post) => post.messageId > messageId)
+      if (later.length > 0) {
+        byChat[chatId] = later
+      } else {
+        delete byChat[chatId]
+      }
+      this.schedulePersist()
+    }
   }
 
   /** Today's id of a group, for an id that is written down somewhere. */

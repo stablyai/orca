@@ -22,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
-} from '../../../../src/shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
@@ -40,11 +40,11 @@ export function useMobileTasksRuntimeHydration(
     | 'setGithubProjectSettings'
     | 'setGithubProjectTable'
   >,
-  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>,
+  openRow: Pick<OpenProjectRow, 'closeProjectRow' | 'setProjectRepoNotInOrca'>,
   openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
   const { setActionItem } = openItem
-  const { clearProjectRowDetail, closeProjectRow } = openRow
+  const { closeProjectRow, setProjectRepoNotInOrca } = openRow
   const {
     closeBoardPickers,
     setGithubProjectHiddenFieldIdsByView,
@@ -59,6 +59,7 @@ export function useMobileTasksRuntimeHydration(
     hostId,
     resetGitHubItemsState,
     setError,
+    setGithubMissing,
     setGitlabMissing,
     setItems,
     setLinearConnected,
@@ -73,11 +74,9 @@ export function useMobileTasksRuntimeHydration(
     setLinearStatusPickerItem,
     setLinearTeams,
     setLinearWorkspaces,
-    setMergeMethodProjectRow,
     setMergeMethodTaskItem,
     setPendingHostedMerge,
     setPendingHostedStateChange,
-    setPendingProjectGitHubMerge,
     setRuntimeTaskSettings,
     setSelectedLinearTeamIds,
     setSelectedLinearWorkspaceId,
@@ -127,6 +126,7 @@ export function useMobileTasksRuntimeHydration(
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
     setVisibleProviders(nextVisibleProviders)
+    setGithubMissing(hydration.ghMissing === true)
     setGitlabMissing(preferredProviders.includes('gitlab') && !hydration.glabInstalled)
     setLinearFilter(normalizeLinearFilter(resume.linearPreset))
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)
@@ -191,14 +191,12 @@ export function useMobileTasksRuntimeHydration(
       clearPendingTrackerSetup()
       setShowFilterSheet(false)
       closeBoardPickers()
-      clearProjectRowDetail()
+      setProjectRepoNotInOrca(null)
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
-      setPendingProjectGitHubMerge(null)
       setPendingHostedStateChange(null)
       setMergeMethodTaskItem(null)
-      setMergeMethodProjectRow(null)
       applyKeptView(readKeptTaskHydration(queryClient, hostId))
       return
     }
@@ -209,14 +207,12 @@ export function useMobileTasksRuntimeHydration(
     clearPendingTrackerSetup()
     setShowFilterSheet(false)
     closeBoardPickers()
-    clearProjectRowDetail()
+    setProjectRepoNotInOrca(null)
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
-    setPendingProjectGitHubMerge(null)
     setPendingHostedStateChange(null)
     setMergeMethodTaskItem(null)
-    setMergeMethodProjectRow(null)
 
     // A revisit opens on the hydration this document last read for the host; the reads below confirm or correct it.
     const kept = readKeptTaskHydration(queryClient, hostId)
@@ -256,15 +252,13 @@ export function useMobileTasksRuntimeHydration(
         closeBoardPickers()
         setActionItem(null)
         closeProjectRow()
-        clearProjectRowDetail()
+        setProjectRepoNotInOrca(null)
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)
         setPendingHostedMerge(null)
-        setPendingProjectGitHubMerge(null)
         setPendingHostedStateChange(null)
         setMergeMethodTaskItem(null)
-        setMergeMethodProjectRow(null)
         closeWorkspaceCreation()
         setTaskStateHydrated(false)
         return

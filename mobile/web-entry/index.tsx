@@ -76,13 +76,18 @@ import {
 } from '../src/mobile-web-shell/bridge/page-lifecycle/page-ios-too-old'
 import { preloadBootRoutes } from '../src/navigation/boot-route-preload'
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
+import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
+import { hostOs } from '../src/platform/host-os.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
+import { startOpeningWhatWasPressed } from '../src/platform/pressed-target.web'
+import { applyPageTextScale } from '../src/platform/web-document/page-text-scale'
 import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
 import { AppPageRpcClientProvider } from '../src/transport/connection/app-page-client-context.web'
+import { askApp } from '../src/mobile-web-shell/bridge/app-page/page-app-settings'
 import {
   publishPageComputers,
   type PageComputers
@@ -223,8 +228,14 @@ bootstrapShellPage({
     // Apply before the first render so no component paints the default dark palette first.
     applyMobileColorScheme(session.colorScheme)
     client.onColorSchemeUpdate(applyMobileColorScheme)
+    applyPageTextScale(session.fontScale)
+    client.onFontScaleUpdate(applyPageTextScale)
     // Before any screen reads the paired list, which on an app page is the app's.
     const computers = shell === null ? null : publishPageComputers(client, shell.channels)
+    // Apps up to 0.0.89 go back from a swipe anywhere on their pages until one asks for this.
+    if (hostOs() === 'ios') {
+      void askApp({ action: 'back-from-edge-only', on: true }).catch(() => {})
+    }
     publishPageHomeTab(session.route?.params?.[HOME_TAB_ROUTE_PARAM] ?? null)
     publishAlertPresenter(
       session.grants.native.includes(BRIDGE_ALERT_VERB)
@@ -280,6 +291,9 @@ bootstrapShellPage({
       bridgeExternalLinkMaxChars((grant) => session.grants.native.includes(grant))
     )
     publishHapticsNotifier((kind) => client.notifyHaptics(kind))
+    publishContainedFaultReporter((error, componentStack) => {
+      client.notifyPageFault(error, componentStack, true)
+    })
     const canReturnConnectorLinks = session.grants.native.includes(BRIDGE_CONNECTOR_RETURN_GRANT)
     publishConnectorReturnReach(canReturnConnectorLinks)
     if (canReturnConnectorLinks) {
@@ -296,11 +310,13 @@ bootstrapShellPage({
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
+      motionMs: () => client.getShellSession()?.keyboardMotionMs,
       subscribe: client.onKeyboardInsetUpdate
     })
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
     startAnsweringStatusBarTaps()
+    startOpeningWhatWasPressed()
     // Without a host in init, leave every storage key unwritable for older shells.
     publishPageStorage(
       session.storage,

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** The Paused bots section's key among a host's opens. */
 export const HOST_BOTS_PAUSED_OPEN_KEY = 'bots-paused'

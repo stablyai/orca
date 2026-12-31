@@ -20,7 +20,7 @@ import type { JournalSqlReads } from '../../native-chat/agent-session-journal/jo
 import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
 import { gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 
-export type BotChatReads = {
+type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
    *  submissions that say who opened each turn and which sends it took; callers still filter by time. */
   messagesSince: (

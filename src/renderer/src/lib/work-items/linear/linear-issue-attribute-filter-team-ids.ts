@@ -43,7 +43,7 @@ export function unionLinearMetadataById<T extends { id: string }>(groups: readon
   return out
 }
 
-export type LinearMetadataNameGroup = { key: string; name: string; ids: string[] }
+type LinearMetadataNameGroup = { key: string; name: string; ids: string[] }
 
 /** Collapse same-named per-team states/labels into one picker row that selects all their ids. */
 export function groupLinearMetadataByName<T extends { id: string; name: string }>(

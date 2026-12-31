@@ -1,12 +1,12 @@
-import type { BotChangeKind } from '../../../../src/shared/bots/core/bot-change-scope'
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { BotChangeKind } from '#shared/bots/core/bot-change-scope'
+import type { BotGroup } from '#shared/bots/groups/bot-group-schema'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   readBotComputerAnswers,
   type BotComputerAnswer
 } from '../../bots/links/bot-link-host-reads'
 import { readHostAccessRequests } from '../../bots/access/bot-access-request-operations'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { groupList } from '../../bots/bot-group-operations'
 import type { NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'

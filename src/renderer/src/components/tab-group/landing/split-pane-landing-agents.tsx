@@ -235,7 +235,7 @@ export function LandingAgentResults({
           selection="palette"
           onSelect={() => runLaunch(row)}
         >
-          <AgentIcon agent={row.agent} size={16} />
+          <AgentIcon agent={row.agent} icon={row.icon} size={16} />
           <span className="min-w-0 flex-1 truncate">{rowLabel(row, t)}</span>
           {rowStatusLabel(row, t) ? (
             <span className="text-xs text-muted-foreground">{rowStatusLabel(row, t)}</span>

@@ -17,11 +17,13 @@ const MAX_FILE_RESULTS = 8
 
 /** Go to File's search, shown only once the user types; recent files stay in Go to File. */
 export function useLandingFileResults({
+  groupId,
   worktreeId,
   worktreePath,
   query,
   onResultsChange
 }: {
+  groupId: string
   worktreeId: string
   worktreePath: string | null
   query: string
@@ -79,9 +81,18 @@ export function useLandingFileResults({
             value={`file:${path}`}
             selection="palette"
             onSelect={() => {
-              void openQuickOpenFile(path, worktreeId, worktreePath, target, deferredQuery).catch(
-                (error: unknown) => toast.error(errorMessage(error))
-              )
+              // Why: the file check is async, so name this pane instead of whichever has focus later.
+              void openQuickOpenFile(
+                path,
+                worktreeId,
+                worktreePath,
+                target,
+                deferredQuery,
+                undefined,
+                {
+                  targetGroupId: groupId
+                }
+              ).catch((error: unknown) => toast.error(errorMessage(error)))
             }}
           >
             <FileTypeIcon filePath={path} className="size-4 text-muted-foreground" />

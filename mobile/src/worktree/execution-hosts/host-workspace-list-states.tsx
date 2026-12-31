@@ -26,8 +26,13 @@ export function HostWorkspaceListStates(
     onShowPausedBots?: () => void
     onClearSearch: () => void
     onReconnect: () => void
+    redialing: boolean
     /** A workspace can start here, from the bar's +. */
     canCreate: boolean
+    /** The computer has no project to start one in. */
+    noProjects: boolean
+    /** Null when the computer can't take one from a phone. */
+    onAddProject: (() => void) | null
     onClearFilters: () => void
     onRetryLoad: () => void
   }
@@ -64,7 +69,13 @@ export function HostWorkspaceListStates(
             'Check that your computer is awake and Orca is running'
           )
         }
-        action={{ label: t('common.offline.reconnect', 'Reconnect'), onPress: props.onReconnect }}
+        action={{
+          label: props.redialing
+            ? t('connection.connectionHealth.connecting', 'Connecting…')
+            : t('common.offline.reconnect', 'Reconnect'),
+          onPress: props.onReconnect,
+          disabled: props.redialing
+        }}
         bottomInset={bottomInset}
       />
     )
@@ -82,6 +93,23 @@ export function HostWorkspaceListStates(
   }
   if (state === 'empty') {
     const paused = props.pausedBotMatches ?? 0
+    if (props.noProjects && props.canCreate && !props.search && props.activeFilterCount === 0) {
+      return (
+        <MobileStateView
+          icon={FolderTree}
+          title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+          action={
+            props.onAddProject
+              ? {
+                  label: t('projectAdmission.addProject', 'Add project'),
+                  onPress: props.onAddProject
+                }
+              : null
+          }
+          bottomInset={bottomInset}
+        />
+      )
+    }
     return props.search ? (
       paused > 0 && props.onShowPausedBots ? (
         <MobileNoMatchState

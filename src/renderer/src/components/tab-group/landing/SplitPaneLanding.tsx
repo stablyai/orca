@@ -207,6 +207,7 @@ export function SplitPaneLanding({
   }
 
   const fileResults = useLandingFileResults({
+    groupId,
     worktreeId,
     worktreePath,
     query,

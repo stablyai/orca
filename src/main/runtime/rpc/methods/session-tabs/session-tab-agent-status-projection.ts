@@ -15,7 +15,7 @@ import {
 type SessionTabsPayload = RuntimeMobileSessionTabsResult | RuntimeMobileSessionTabsSnapshot
 
 /** Names the phone app, not desktop, as the update; capped at 128px / one line, so ~15-18 characters render. */
-export const STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE = 'Update mobile'
+const STRUCTURED_CHAT_UPDATE_REQUIRED_TAB_TITLE = 'Update mobile'
 
 function clientCanRenderStructuredAgentSessionTab(
   tab: RuntimeMobileSessionAgentTab,

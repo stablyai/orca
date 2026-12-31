@@ -97,6 +97,7 @@ export const CLIENT_EVENT_METHODS = [
             if (
               (event.type === 'agentOrchestrationChanged' ||
                 event.type === 'activityMarksChanged' ||
+                event.type === 'threadsChanged' ||
                 event.type === 'terminalAgentAttention') &&
               clientKind === 'mobile'
             ) {

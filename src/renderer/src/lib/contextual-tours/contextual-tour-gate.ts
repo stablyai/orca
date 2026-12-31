@@ -3,12 +3,12 @@ import type {
   ContextualTourStep
 } from '#shared/feature-education/contextual-tours/contextual-tours'
 
-export type ContextualTourTarget = {
+type ContextualTourTarget = {
   element: Element
   rect: DOMRect
 }
 
-export type ContextualTourRequestDecision =
+type ContextualTourRequestDecision =
   | { kind: 'start'; stepIndex: number }
   | {
       kind: 'blocked'

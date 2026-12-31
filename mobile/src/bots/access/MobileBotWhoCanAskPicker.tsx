@@ -1,13 +1,13 @@
 // Who can ask › Add people: the desktop's BotWhoCanAskPicker as a page. Who can ask already comes first,
 // ticked; ticking adds and unticking takes out, once saved.
 import { useEffect, useState } from 'react'
-import type { BotMember } from '../../../../src/shared/bot-types'
+import type { BotMember } from '#shared/bot-types'
 import {
   foundAsMember,
   tellNamesakesApart,
   type BotPeopleFound,
   type BotPersonFound
-} from '../../../../src/shared/bots/access/bot-people-found'
+} from '#shared/bots/access/bot-people-found'
 import {
   memberTickChanges,
   memberTickRoom,
@@ -15,8 +15,8 @@ import {
   openMemberTicks,
   type BotMemberChanges,
   type BotMemberTicks
-} from '../../../../src/shared/bots/access/bot-member-ticks'
-import { memberSearchText } from '../../../../src/shared/bots/access/bot-member-search-text'
+} from '#shared/bots/access/bot-member-ticks'
+import { memberSearchText } from '#shared/bots/access/bot-member-search-text'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
