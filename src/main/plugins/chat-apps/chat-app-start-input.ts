@@ -18,7 +18,7 @@ import type { SenderRole } from '../../local-connectors/sender-role'
 import type { ChatAppFiles } from './chat-app-files'
 import { forwardedContext } from './chat-app-forwards'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
-import { tagNote, type NameOf } from './chat-app-tags'
+import { tagNote, withoutAgentTags, type NameOf } from './chat-app-tags'
 
 const QUOTE_MAX_CHARS = 8_000
 
@@ -126,6 +126,34 @@ export function startInputOf(
     prompt: text,
     asker: { ...asker, ...(note ? { note } : {}) },
     ...(files ? { images: files.images } : {}),
+    ...(hasForwarded || !asked.text ? { notAnAnswer: true as const } : {}),
     reply: { account: localReplyAccount(key)!, bindingId: account.binding }
+  }
+}
+
+/** `isLinked`: the chat has read the start of its thread already. */
+export function aboutWhat(
+  { replyTo, threadStart, forwarded = [] }: ChatIncoming,
+  isLinked: boolean
+) {
+  const start = isLinked ? undefined : threadStart
+  const isSame = replyTo?.id === start?.id
+  const quoted =
+    isSame && start
+      ? {
+          ...start,
+          sender: start.sender ?? replyTo?.sender,
+          text: start.text ?? replyTo?.text,
+          files: start.files ?? replyTo?.files
+        }
+      : (replyTo ?? start)
+  const plain = <Q extends { text?: string }>(quote: Q | undefined) =>
+    quote?.text ? { ...quote, text: withoutAgentTags(quote.text) } : quote
+  return {
+    quoted: plain(quoted),
+    opening: isSame || !replyTo ? undefined : plain(start),
+    hasWords: [quoted, start, ...forwarded].some(
+      (words) => words?.text?.trim() || words?.files?.length
+    )
   }
 }

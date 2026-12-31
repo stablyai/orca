@@ -2,7 +2,7 @@
 // gets out of their way by showing just below or above them, so pages never reserve space for it.
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 import type { FloatingTerminalTriggerKeepClearRect } from './floating-terminal-trigger-position'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const NONE: readonly FloatingTerminalTriggerKeepClearRect[] = []
 type Registration = {

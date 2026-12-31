@@ -13,7 +13,7 @@ import {
 } from '../images/rich-markdown-image-context'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 
-export type RichMarkdownReconcileSerializerContext = {
+type RichMarkdownReconcileSerializerContext = {
   allowTagsInDetailsCode: boolean
   htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
   imageResolverContext: RichMarkdownImageResolverContext

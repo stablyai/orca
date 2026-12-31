@@ -12,7 +12,6 @@ import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-res
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import {
@@ -57,14 +56,17 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 type AttributionHost = Pick<
-  StructuredAgentSessionHostDeps,
-  'launchAccountHome' | 'usageLimitAutoContinue'
+  UsageLimitContinueDeps['host'],
+  'launchAccountHome' | 'usageLimitAutoContinue' | 'adapter'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 export class UsageLimitAccountHolds {
   private readonly holds = new Map<string, UsageLimitAccountHold>()
   private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
-  private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
+  private readonly bindings = new Map<
+    string,
+    UsageLimitAttributionBinding & { scheduleHeld: boolean }
+  >()
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
   private readonly movedSince = new Map<string, UsageLimitAccountMove>()
@@ -94,7 +96,8 @@ export class UsageLimitAccountHolds {
     host: AttributionHost,
     limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
     now = Date.now()
-  ): Promise<void> {
+  ): Promise<boolean | undefined> {
+    let childWorkActive = false
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record,
@@ -156,6 +159,7 @@ export class UsageLimitAccountHolds {
             ? home
             : movedTo
         if (movedTo && !savedMove?.renewed && (await this.cutAgentHasOpenWork(id, limited))) {
+          childWorkActive = true
           home = hit.home ?? home
           movedTo = null
           savedMove = null
@@ -177,7 +181,10 @@ export class UsageLimitAccountHolds {
       return
     }
     this.scopes.set(id, scope)
-    this.bindings.set(id, binding)
+    this.bindings.set(id, {
+      ...binding,
+      scheduleHeld: childWorkActive && host.adapter?.usageLimitWork?.(id)?.schedule === true
+    })
     const demand = record ? recordQuotaDemand(record, group) : undefined
     if (record) {
       this.providers.set(id, record.provider)
@@ -197,6 +204,7 @@ export class UsageLimitAccountHolds {
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
+    return childWorkActive
   }
 
   attributionBinding = (id: string) => this.bindings.get(id)
@@ -342,14 +350,18 @@ export class UsageLimitAccountHolds {
     id: string,
     cut: UsageLimitHoldCut & Pick<HostUsageLimitCut, 'signedOut'>,
     now: number,
-    notBefore = 0
+    sweep?: { retryAt: number }
   ) {
+    // A deferred account move still replaces the agent if the reset sends first.
+    if (this.bindings.get(id)?.scheduleHeld) {
+      return 'queue_or_busy'
+    }
     return accountHoldReadiness({
       hold: this.verdict(id, cut, now),
       record: this.holds.get(id),
       scope: this.scopes.get(id),
       now,
-      notBefore,
+      sweep,
       movedFree:
         this.isMoved?.(id, cutRefForMovedCheck(cut)) === true &&
         isFreeMove(this.movedSince.get(id), cut)

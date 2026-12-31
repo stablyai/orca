@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-export type WslHostConnectOnLaunch = {
+type WslHostConnectOnLaunch = {
   /** Absent means on (#49559): only a host the user turned off reads false. */
   isOn: (environmentId: string) => boolean
   /** Null when this main can't save the switch (an older preload). */

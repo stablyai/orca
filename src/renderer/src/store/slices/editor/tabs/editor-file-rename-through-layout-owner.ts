@@ -19,7 +19,7 @@ import {
   framesShowTabRekeys,
   type TabRekey
 } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
-import type { EditorFileRename } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { EditorFileRename } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type {

@@ -19,12 +19,27 @@ declare module 'monaco-editor/esm/vs/basic-languages/cpp/cpp.js' {
   export const language: languages.IMonarchLanguage
 }
 
+declare module 'monaco-editor/esm/vs/basic-languages/csharp/csharp.js' {
+  import type { languages } from 'monaco-editor'
+  export const language: languages.IMonarchLanguage
+}
+
 declare module 'monaco-editor/esm/vs/basic-languages/hcl/hcl.js' {
   import type { languages } from 'monaco-editor'
   export const language: languages.IMonarchLanguage
 }
 
 declare module 'monaco-editor/esm/vs/basic-languages/julia/julia.js' {
+  import type { languages } from 'monaco-editor'
+  export const language: languages.IMonarchLanguage
+}
+
+declare module 'monaco-editor/esm/vs/basic-languages/kotlin/kotlin.js' {
+  import type { languages } from 'monaco-editor'
+  export const language: languages.IMonarchLanguage
+}
+
+declare module 'monaco-editor/esm/vs/basic-languages/ruby/ruby.js' {
   import type { languages } from 'monaco-editor'
   export const language: languages.IMonarchLanguage
 }
@@ -39,7 +54,17 @@ declare module 'monaco-editor/esm/vs/basic-languages/rust/rust.js' {
   export const language: languages.IMonarchLanguage
 }
 
+declare module 'monaco-editor/esm/vs/basic-languages/scala/scala.js' {
+  import type { languages } from 'monaco-editor'
+  export const language: languages.IMonarchLanguage
+}
+
 declare module 'monaco-editor/esm/vs/basic-languages/shell/shell.js' {
+  import type { languages } from 'monaco-editor'
+  export const language: languages.IMonarchLanguage
+}
+
+declare module 'monaco-editor/esm/vs/basic-languages/sql/sql.js' {
   import type { languages } from 'monaco-editor'
   export const language: languages.IMonarchLanguage
 }

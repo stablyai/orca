@@ -2,7 +2,7 @@
  * Electron allows one session.webRequest listener per event, and any listener at all turns off
  * extensions' own chrome.webRequest for the whole session (electron_browser_client.cc
  * WillCreateURLLoaderFactory checks HasListener). Orca's handlers report what they see here so
- * browser extensions can still observe requests (browser-extension-web-request.ts).
+ * browser extensions can still observe requests (browser-extension-web-request-observer.ts).
  */
 
 export type ObservedWebRequestEvent =

@@ -8,7 +8,7 @@ import {
   type PtyIncarnationId
 } from '../../terminal/pty/lifecycle/pty-incarnation'
 
-export function parseOrphanGroupLayout(value: unknown): TabGroupLayoutNode | null {
+function parseOrphanGroupLayout(value: unknown): TabGroupLayoutNode | null {
   const stack: { value: unknown; depth: number }[] = [{ value, depth: 0 }]
   let count = 0
   while (stack.length > 0) {
@@ -58,7 +58,7 @@ export const TerminalOrphanGroupLayout = lazyZodSchema(() =>
     .pipe(z.custom<TabGroupLayoutNode>((value) => value !== null, 'Invalid orphan group layout'))
 )
 
-export const TerminalOrphanTopology = lazyZodSchema(() =>
+const TerminalOrphanTopology = lazyZodSchema(() =>
   z.object({
     tabs: z
       .array(
@@ -86,7 +86,7 @@ export const TerminalOrphanTopology = lazyZodSchema(() =>
   })
 )
 
-export const TerminalOrphanIncarnationId = lazyZodSchema(() =>
+const TerminalOrphanIncarnationId = lazyZodSchema(() =>
   z.custom<PtyIncarnationId>(isPtyIncarnationId, 'Invalid PTY incarnation')
 )
 

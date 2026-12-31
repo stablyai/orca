@@ -21,7 +21,7 @@ const LOG_TIMEOUT_MS = 5_000
 const LOG_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 const LOG_PREDICATE = '(subsystem == "com.apple.TCC") OR (sender == "Sandbox")'
 
-export type TccLogVerdict = {
+type TccLogVerdict = {
   logAccess: TccLogAccess
   tccdAsked: TccAsked
   authValue: TccAuthValue
@@ -31,7 +31,7 @@ export type TccLogVerdict = {
   kernelDeny: KernelDeny
 }
 
-export type TccLogSubject = {
+type TccLogSubject = {
   helperPid: number
   /** Helper executable path; tccd names it in attribution lines. */
   helperPath: string | null
@@ -115,7 +115,7 @@ function authReasonOf(raw: string | undefined): TccAuthReason {
 }
 
 /** Derive enums from lines about the helper; raw `log show --style ndjson` text is never kept. */
-export function parseTccLogVerdict(
+function parseTccLogVerdict(
   stdout: string,
   subject: TccLogSubject,
   logAccess: TccLogAccess

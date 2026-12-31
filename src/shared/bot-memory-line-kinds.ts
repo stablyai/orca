@@ -1,10 +1,10 @@
 // What a MEMORY.md line says it is, by its first word after the date ("Rule:", "Prefers:", …), and
 // whether an untyped line still reads like a standing instruction from the owner.
 
-export const BOT_MEMORY_KINDS = ['rule', 'preference', 'decision', 'lesson', 'fact'] as const
-export type BotMemoryKind = (typeof BOT_MEMORY_KINDS)[number]
+const BOT_MEMORY_KINDS = ['rule', 'preference', 'decision', 'lesson', 'fact'] as const
+type BotMemoryKind = (typeof BOT_MEMORY_KINDS)[number]
 
-export const BOT_MEMORY_KIND_WORDS: Record<BotMemoryKind, string> = {
+const BOT_MEMORY_KIND_WORDS: Record<BotMemoryKind, string> = {
   rule: 'Rule',
   preference: 'Prefers',
   decision: 'Decided',
@@ -31,7 +31,7 @@ export function botMemoryLineKind(text: string): {
 }
 
 /** Kinds only the owner's own words may change or retire. */
-export function isOwnerKind(kind: BotMemoryKind | null): boolean {
+function isOwnerKind(kind: BotMemoryKind | null): boolean {
   return kind === 'rule' || kind === 'preference' || kind === 'decision'
 }
 
@@ -39,7 +39,7 @@ const STANDING_WORDS =
   /\b(always|never|from now on|don['\u2019]?t|do not|stop|must|only|instead of|use \S+ instead)\b/i
 
 /** Words that make an instruction standing rather than one-off. */
-export function hasStandingWords(text: string): boolean {
+function hasStandingWords(text: string): boolean {
   return STANDING_WORDS.test(text)
 }
 

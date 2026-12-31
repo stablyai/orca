@@ -16,7 +16,6 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { SparsePreset } from '../../../shared/worktree/create-types'
 import type { RetiredNameRegistry } from '../../../shared/worktree/naming/retired-name-registry'
-import '../profile-index-store'
 import {
   NEW_PROFILE_UI_SEEDS,
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS,

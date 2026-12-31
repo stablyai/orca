@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import {
   Setup,
   clickAddRepositories,

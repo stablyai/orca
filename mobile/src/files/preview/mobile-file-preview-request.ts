@@ -30,8 +30,8 @@ import {
 } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import { readCachedLargeHtmlPreview, settleMobileFilePreviewRead } from './mobile-html-chunk-read'
 
-export type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
-export type MobileTerminalArtifactPreviewReadMethod =
+type MobileFilePreviewReadMethod = 'files.read' | 'files.readPreview'
+type MobileTerminalArtifactPreviewReadMethod =
   | 'files.readTerminalArtifact'
   | 'files.readTerminalArtifactPreview'
 
@@ -43,7 +43,7 @@ export type MobileFilePreviewSource =
     }
   | MobileTerminalArtifactPreviewSource
 
-export type MobileFilePreviewRequest =
+type MobileFilePreviewRequest =
   | {
       method: MobileFilePreviewReadMethod
       params: { worktree: string; relativePath: string }

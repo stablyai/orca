@@ -23,19 +23,22 @@ import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
 import { whomReadIsFor, whyNotAsThem } from '../../../../bots/turns/bot-read-for'
+import { sameSession } from '../../../../bots/turns/bot-turn-for'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
 
-/** Refuses any ref or explicit cross-app --workspace before dispatching; never guesses on bare workspace names. */
+/** Refuses any ref or explicit cross-app --workspace before dispatching; never guesses on bare workspace names,
+ *  nor on what `find` looks for: a channel may be called ENG-42. */
 export function enforceScopedSource(
   source: ConnectorSource | undefined,
   ref: string | undefined,
-  workspace: string | undefined
+  workspace: string | undefined,
+  verb: ConnectorActionVerb
 ): void {
   if (source) {
     const refusal =
-      wrongSourceRefusal(source, ref) ??
+      wrongSourceRefusal(source, ref, { findsNames: verb === 'find' }) ??
       wrongSourceRefusal(source, workspace, { explicitOnly: true })
     if (refusal !== null) {
       throw new ConnectorActError(refusal.code, refusal.message)
@@ -159,6 +162,7 @@ export async function dispatchLocalConnectorAction(
     { verb: input.verb, ref: input.ref, args },
     {
       bot: input.bot,
+      sessionId: input.sessionId,
       runtime,
       wakingTarget: target,
       readIsFor: async () => {
@@ -166,6 +170,9 @@ export async function dispatchLocalConnectorAction(
         read = await whomReadIsFor(runtime, input.bot.id, input.sessionId, verifiedSessionId, turn)
         return localReadIsFor(read, target !== null)
       },
+      verified:
+        caller.verifiedSessionId !== undefined &&
+        sameSession(caller.verifiedSessionId, input.sessionId),
       ...(context.signal ? { signal: context.signal } : {})
     }
   )

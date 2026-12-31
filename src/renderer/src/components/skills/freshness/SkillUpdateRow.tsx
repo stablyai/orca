@@ -1,11 +1,11 @@
 import { useId } from 'react'
-import type { BundledSkillLocation } from '../../../../../shared/skills/bundled/bundled-skill-locations'
-import type { BundledSkillOutcome } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillLocation } from '#shared/skills/bundled/bundled-skill-locations'
+import type { BundledSkillOutcome } from '#shared/skills/bundled/bundled-skill-plan'
 import {
   bundledSkillOutcomeText,
   type BundledSkillPlanSkillSummary
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import { bundledSkillOutcomeRefusalNotices } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
+} from '#shared/skills/bundled/bundled-skill-summary'
+import { bundledSkillOutcomeRefusalNotices } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import { useTranslate } from '@/i18n/use-translate'
 import { Checkbox } from '@/components/ui/checkbox'
 import {

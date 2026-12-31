@@ -8,12 +8,12 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import WebSocket from 'ws'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { removeTreeSync } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { REGISTER_DEVICE_KEY_METHOD } from '../../../../shared/remote-runtime/pairing/device-key-capability'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
+import { REGISTER_DEVICE_KEY_METHOD } from '#shared/remote-runtime/pairing/device-key-capability'
 import {
   encodeDeviceProofMessage,
   type DeviceProofPurpose
-} from '../../../../shared/remote-runtime/pairing/device-key-proof'
+} from '#shared/remote-runtime/pairing/device-key-proof'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { SimulatedMobileE2EEV2Peer } from '../../mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'

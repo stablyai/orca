@@ -328,6 +328,10 @@ export class HistoryManager {
     return this.savingWriter(sessionId)?.hasUnsavedOutput === true
   }
 
+  async isLogCut(sessionId: string): Promise<boolean> {
+    return (await this.savingWriter(sessionId)?.isLogCut()) === true
+  }
+
   keptOutput(sessionId: string): KeptOutput | null {
     return this.savingWriter(sessionId)?.keptOutput ?? null
   }

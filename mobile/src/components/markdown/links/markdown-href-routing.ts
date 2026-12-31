@@ -7,7 +7,7 @@ import { formatFileLinkLocation } from '../../../../../src/shared/file-links/fil
 import { routeNativeChatHrefWithAnchor } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
 
-export type MarkdownHrefRoute =
+type MarkdownHrefRoute =
   | { kind: 'web'; url: string }
   | { kind: 'file'; pathText: string; anchor?: string }
   | { kind: 'item'; number: number }

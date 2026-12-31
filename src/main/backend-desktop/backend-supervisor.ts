@@ -1,20 +1,18 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
-import type {
-  BackendPortRpc,
-  BackendPortRpcCallOptions
-} from '../../shared/backend/backend-port-rpc'
+import type { BackendPortRpc, BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT,
   type AutomationUsageClient,
   type BackendConnectionState,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
@@ -28,6 +26,7 @@ import {
   backendRoleMessages,
   createConnectionStateTracker,
   isBackendUnavailable,
+  withoutWslWake,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
 import { onAppWindowsChanged } from '../window/app-window-registry'
@@ -50,7 +49,9 @@ export class BackendSupervisor {
   private firstStart = true
   private startsWithoutReady = 0
   private readonly waitingReads = new Set<(retry: boolean) => void>()
-  private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
+  private stopChild:
+    | ((deadlineMs: number, reason: AgentSessionResumeTrigger) => Promise<void>)
+    | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -228,6 +229,7 @@ export class BackendSupervisor {
             signal.addEventListener('abort', abort, { once: true })
           })
         }
+        params = withoutWslWake(params)
       }
     }
   }
@@ -321,7 +323,7 @@ export class BackendSupervisor {
     })
   }
 
-  stop(): Promise<void> {
+  stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
       this.waitingReads.forEach((finish) => finish(false))
@@ -339,7 +341,7 @@ export class BackendSupervisor {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000, reason)
     })()
     return this.stopping
   }
@@ -369,7 +371,7 @@ export class BackendSupervisor {
   }
 
   private async ensureReady(explicit: boolean): Promise<void> {
-    if (!this.desiredRunning) {
+    if (!this.desiredRunning || (!this.ready && this.options?.deferRestart?.())) {
       throw new Error('Orca is shutting down.')
     }
     if (explicit && this.disposeFailedStartup && !this.disposeFailedStartup()) {

@@ -1,4 +1,4 @@
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   getRuntimeEnvironmentRegistration,
   getRuntimeEnvironmentRevision,

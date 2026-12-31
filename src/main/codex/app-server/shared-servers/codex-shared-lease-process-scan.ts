@@ -19,7 +19,7 @@ const PS_COLUMNS = ['-o', 'pid=', '-o', 'ppid=', '-o', 'comm=']
  *  couldn't be read, so a scan with any is no proof that a lease's commands are gone.
  *  `bounded`: false when an untagged orphan of a chat could exist outside the scan's view, so
  *  finding no tagged process proves nothing. */
-export type CodexLeaseProcessScan = {
+type CodexLeaseProcessScan = {
   tagged: (leaseId: string) => number[]
   unreadable: number[]
   bounded: boolean
@@ -76,7 +76,7 @@ function byTag(entries: readonly (readonly [number, string | null])[]) {
     entries.flatMap(([pid, tag]) => (tag === leaseId ? [pid] : []))
 }
 
-export type LinuxProcess = { parent: number | null; name: string }
+type LinuxProcess = { parent: number | null; name: string }
 
 // Linux keeps 15 characters of a process name, so `orca-provider-exec` reads `orca-provider-e`.
 const isLauncherName = (name: string | undefined): boolean =>
@@ -84,7 +84,7 @@ const isLauncherName = (name: string | undefined): boolean =>
 
 /** Own-user processes with their parent and name, from one `ps` child so Electron main parses one
  *  table instead of walking /proc; the walk is the fallback where ps can't run. */
-export const readOwnLinuxProcesses = coalescedReading(
+const readOwnLinuxProcesses = coalescedReading(
   // A chat's commands run as this user; another user's process can't be one of them.
   async () =>
     (await readOwnLinuxProcessesWithPs()) ?? (await walkLinuxProcesses(process.getuid?.()))

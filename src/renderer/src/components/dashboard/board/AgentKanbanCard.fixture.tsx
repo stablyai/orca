@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { DashboardCard } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardCard } from '#shared/agent-status/presentation/dashboard-snapshot'
 import { AgentKanbanCard } from './AgentKanbanCard'
 
 const completed: DashboardCard = {

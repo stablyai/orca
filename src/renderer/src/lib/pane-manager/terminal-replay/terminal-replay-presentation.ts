@@ -7,7 +7,7 @@ import {
 import { releaseTerminalReplayFrame, retainTerminalReplayFrame } from './terminal-replay-frame'
 
 // Why a cap: a fit deferred until reveal (or a stuck parse) must never leave a live pane unpainted.
-export const TERMINAL_REPLAY_PRESENTATION_MAX_HOLD_MS = 1_000
+const TERMINAL_REPLAY_PRESENTATION_MAX_HOLD_MS = 1_000
 
 export type TerminalReplayPresentationTarget = {
   element?: unknown
