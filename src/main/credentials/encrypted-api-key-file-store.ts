@@ -260,7 +260,7 @@ export function createEncryptedApiKeyFileStore({
   }
 
   return {
-    has: () => inCredentialFileOrder(getApiKeyPath(), has),
+    has,
     save: (key) => inCredentialFileOrder(getApiKeyPath(), () => save(key)),
     read: () => inCredentialFileOrder(getApiKeyPath(), read),
     clear: () => inCredentialFileOrder(getApiKeyPath(), clear),

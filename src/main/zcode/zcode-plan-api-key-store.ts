@@ -2,6 +2,7 @@ import {
   inCredentialFileOrder,
   credentialFileExists,
   hardenCredentialFile,
+  stageCredentialFile,
   writeCredentialEnvelope as writeSecureFile
 } from '../credentials/credential-file-io'
 import {
@@ -64,24 +65,22 @@ async function readEnvelope(envelope: ZcodePlanApiKeyEnvelope): Promise<string> 
 }
 
 export async function hasZcodePlanApiKey(): Promise<boolean> {
-  return inCredentialFileOrder(`${getZcodePlanApiKeyPath()}.mutation`, async () => {
-    const keyPath = getZcodePlanApiKeyPath()
-    if (!(await credentialFileExists(keyPath))) {
-      return false
+  const keyPath = getZcodePlanApiKeyPath()
+  if (!(await credentialFileExists(keyPath))) {
+    return false
+  }
+  try {
+    await hardenCredentialFile(keyPath)
+  } catch (error) {
+    if (!warnedZcodePlanApiKeyStatusHardenFailure) {
+      warnedZcodePlanApiKeyStatusHardenFailure = true
+      console.warn(
+        '[zcode] Failed to harden GLM Coding Plan API key file while checking status',
+        error
+      )
     }
-    try {
-      await hardenCredentialFile(keyPath)
-    } catch (error) {
-      if (!warnedZcodePlanApiKeyStatusHardenFailure) {
-        warnedZcodePlanApiKeyStatusHardenFailure = true
-        console.warn(
-          '[zcode] Failed to harden GLM Coding Plan API key file while checking status',
-          error
-        )
-      }
-    }
-    return true
-  })
+  }
+  return true
 }
 
 export async function getZcodePlanApiKeyProtection(): Promise<SecretAtRestProtection | null> {
@@ -97,37 +96,6 @@ export async function getZcodePlanApiKeyProtection(): Promise<SecretAtRestProtec
       return null
     }
   })
-}
-
-async function rollbackPlaintextEnvelope(
-  keyPath: string,
-  attemptedEnvelope: string,
-  previousEnvelope: Buffer | null
-): Promise<void> {
-  const attempted = Buffer.from(attemptedEnvelope, 'utf8')
-  try {
-    if (!(await readFile(keyPath)).equals(attempted)) {
-      return
-    }
-    if (previousEnvelope) {
-      try {
-        await writeSecureFile(keyPath, previousEnvelope.toString('utf8'), {
-          shouldPublish: async () => (await readFile(keyPath)).equals(attempted)
-        })
-      } catch {
-        // A failed restore may already have published the previous envelope.
-      }
-    }
-    const currentEnvelope = await readFile(keyPath)
-    if (
-      currentEnvelope.equals(attempted) &&
-      (!previousEnvelope || !currentEnvelope.equals(previousEnvelope))
-    ) {
-      await rm(keyPath, { force: true })
-    }
-  } catch {
-    // Unreadable current bytes do not establish ownership of the rejected write.
-  }
 }
 
 export async function saveZcodePlanApiKey(key: string): Promise<void> {
@@ -151,22 +119,16 @@ export async function saveZcodePlanApiKey(key: string): Promise<void> {
     console.warn(
       '[zcode] safeStorage encryption unavailable — storing GLM Coding Plan API key in plaintext'
     )
-    const keyPath = getZcodePlanApiKeyPath()
-    // Capture old bytes before secure publication can replace them yet report restriction failure; rollback must preserve the working key.
-    let previousEnvelope: Buffer | null = null
-    if (await credentialFileExists(keyPath)) {
-      try {
-        previousEnvelope = await readFile(keyPath)
-      } catch {
-        previousEnvelope = null
-      }
-    }
-    const attemptedEnvelope = encodeApiKeyEnvelope('plaintext', prepared.payload)
-    const wroteRestricted = await writeSecureFile(keyPath, attemptedEnvelope)
-    // Unrestricted plaintext must never be acknowledged as saved.
-    if (!wroteRestricted) {
-      await rollbackPlaintextEnvelope(keyPath, attemptedEnvelope, previousEnvelope)
-      throw new Error('GLM Coding Plan API key could not be stored securely on this device')
+    try {
+      await stageCredentialFile(
+        getZcodePlanApiKeyPath(),
+        encodeApiKeyEnvelope('plaintext', prepared.payload),
+        { createDirectory: true, requirePrivateWindowsFile: true }
+      )
+    } catch (cause) {
+      throw new Error('GLM Coding Plan API key could not be stored securely on this device', {
+        cause
+      })
     }
     cachedZcodePlanApiKey = trimmed
   })

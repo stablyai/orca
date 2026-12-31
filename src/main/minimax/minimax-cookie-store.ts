@@ -125,21 +125,19 @@ export async function getMiniMaxSessionCookieProtection(): Promise<SecretAtRestP
 }
 
 export async function hasMiniMaxSessionCookie(): Promise<boolean> {
-  return inCredentialFileOrder(`${getMiniMaxCookiePath()}.mutation`, async () => {
-    const keyPath = getMiniMaxCookiePath()
-    if (!(await credentialFileExists(keyPath))) {
-      return false
+  const keyPath = getMiniMaxCookiePath()
+  if (!(await credentialFileExists(keyPath))) {
+    return false
+  }
+  try {
+    await hardenCredentialFile(keyPath)
+  } catch (error) {
+    if (!warnedMiniMaxCookieStatusHardenFailure) {
+      warnedMiniMaxCookieStatusHardenFailure = true
+      console.warn('[minimax] Failed to harden MiniMax cookie file while checking status', error)
     }
-    try {
-      await hardenCredentialFile(keyPath)
-    } catch (error) {
-      if (!warnedMiniMaxCookieStatusHardenFailure) {
-        warnedMiniMaxCookieStatusHardenFailure = true
-        console.warn('[minimax] Failed to harden MiniMax cookie file while checking status', error)
-      }
-    }
-    return true
-  })
+  }
+  return true
 }
 
 export async function saveMiniMaxSessionCookie(cookie: string): Promise<void> {
