@@ -1936,6 +1936,20 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "install": {
+      "title": "チャットを始めるには {{agent}} をインストールしてください",
+      "continueTitle": "続けるには {{agent}} をインストールしてください",
+      "install": "{{agent}} をインストール",
+      "installShort": "インストール",
+      "tryAgain": "再試行",
+      "failedTitle": "{{agent}} をインストールできませんでした",
+      "installing": "{{agent}} をインストール中",
+      "checkCommand": "設定 › Agent の「コマンド」を確認してください",
+      "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+      "website": "{{agent}} のウェブサイトを開きます。",
+      "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+      "terminalShort": "ターミナルでインストールします"
     }
   },
   "common": {
@@ -6687,6 +6701,8 @@
       "loadGitLabTasksFailed": "GitLab タスクの読み込みに失敗しました",
       "loadGitHubTasksFailed": "GitHub タスクの読み込みに失敗しました",
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
+      "linearCredentialLocked": "保存された Linear の認証情報を復号できませんでした。キーチェーンへのアクセスを許可するか、Linear を再接続してください。",
+      "loadLinearIssuesFailed": "Linear の Issue を読み込めませんでした。もう一度お試しください。",
       "loadMoreGitHubTasksFailed": "GitHub タスクの追加読み込みに失敗しました",
       "loadTasksFailed": "タスクの読み込みに失敗しました",
       "updateIssueSourceFailed": "Issue ソースの更新に失敗しました",

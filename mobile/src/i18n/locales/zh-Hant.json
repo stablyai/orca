@@ -1866,6 +1866,20 @@
       "wordsOnly": "這裡只能用文字回答。關閉此列後，即可在聊天中傳送檔案。",
       "noLongerOpen": "這個問題已不需要回答。關閉此列即可返回聊天。",
       "openInItems": "在「項目」中開啟"
+    },
+    "install": {
+      "title": "安裝 {{agent}} 即可開始聊天",
+      "continueTitle": "安裝 {{agent}} 以繼續",
+      "install": "安裝 {{agent}}",
+      "installShort": "安裝",
+      "tryAgain": "再試一次",
+      "failedTitle": "無法安裝 {{agent}}",
+      "installing": "正在安裝 {{agent}}",
+      "checkCommand": "檢查「設定 › 代理程式」中的命令",
+      "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
+      "website": "開啟 {{agent}} 的網站。",
+      "pairedTerminal": "在執行此聊天的電腦的終端機中安裝。",
+      "terminalShort": "在終端機中安裝"
     }
   },
   "common": {
@@ -6618,6 +6632,8 @@
       "loadGitLabTasksFailed": "載入 GitLab 任務失敗",
       "loadGitHubTasksFailed": "載入 GitHub 任務失敗",
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
+      "linearCredentialLocked": "無法解密已儲存的 Linear 憑證。請允許存取鑰匙圈，或重新連線 Linear。",
+      "loadLinearIssuesFailed": "無法載入 Linear 議題。請再試一次。",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
       "updateIssueSourceFailed": "更新議題來源失敗",

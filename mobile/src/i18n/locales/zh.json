@@ -1866,6 +1866,20 @@
       "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
       "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
       "openInItems": "在“事项”中打开"
+    },
+    "install": {
+      "title": "安装 {{agent}} 以开始聊天",
+      "continueTitle": "安装 {{agent}} 以继续",
+      "install": "安装 {{agent}}",
+      "installShort": "安装",
+      "tryAgain": "重试",
+      "failedTitle": "无法安装 {{agent}}",
+      "installing": "正在安装 {{agent}}",
+      "checkCommand": "检查设置 › 智能体中的命令",
+      "orCheckCommand": "或检查设置 › 智能体中的命令",
+      "website": "打开 {{agent}} 的网站。",
+      "pairedTerminal": "在运行此聊天的电脑的终端中安装。",
+      "terminalShort": "在终端中安装"
     }
   },
   "common": {
@@ -6618,6 +6632,8 @@
       "loadGitLabTasksFailed": "加载 GitLab 任务失败",
       "loadGitHubTasksFailed": "加载 GitHub 任务失败",
       "loadLinearContextFailed": "加载 Linear 上下文失败",
+      "linearCredentialLocked": "无法解密已保存的 Linear 凭据。请允许访问钥匙串，或重新连接 Linear。",
+      "loadLinearIssuesFailed": "无法加载 Linear 议题。请重试。",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
       "updateIssueSourceFailed": "更新议题源失败",

@@ -5582,6 +5582,20 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
+    },
+    "install": {
+      "title": "Install {{agent}} to start chatting",
+      "continueTitle": "Install {{agent}} to continue",
+      "install": "Install {{agent}}",
+      "installShort": "Install",
+      "tryAgain": "Try again",
+      "failedTitle": "Couldn't install {{agent}}",
+      "installing": "Installing {{agent}}",
+      "checkCommand": "Check its Command in Settings › Agents",
+      "orCheckCommand": "Or check its Command in Settings › Agents",
+      "website": "Opens {{agent}}'s website.",
+      "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+      "terminalShort": "Installs in a terminal"
     }
   },
   "sourceControl": {
@@ -6752,6 +6766,8 @@
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
+      "linearCredentialLocked": "Could not decrypt saved Linear credential. Approve Keychain access or reconnect Linear.",
+      "loadLinearIssuesFailed": "Unable to load Linear issues. Try again.",
       "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
       "loadTasksFailed": "Failed to load tasks",
       "updateIssueSourceFailed": "Failed to update issue source",

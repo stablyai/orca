@@ -1936,6 +1936,20 @@
       "wordsOnly": "텍스트로만 답변할 수 있습니다. 채팅에 파일을 보내려면 이 표시줄을 닫으세요.",
       "noLongerOpen": "더 이상 답변할 필요가 없습니다. 이 표시줄을 닫고 채팅으로 돌아가세요.",
       "openInItems": "항목에서 열기"
+    },
+    "install": {
+      "title": "채팅을 시작하려면 {{agent}}을(를) 설치하세요",
+      "continueTitle": "계속하려면 {{agent}}을(를) 설치하세요",
+      "install": "{{agent}} 설치",
+      "installShort": "설치",
+      "tryAgain": "다시 시도",
+      "failedTitle": "{{agent}}을(를) 설치하지 못했습니다",
+      "installing": "{{agent}} 설치 중",
+      "checkCommand": "설정 › 에이전트에서 명령을 확인하세요",
+      "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
+      "website": "{{agent}} 웹사이트를 엽니다.",
+      "pairedTerminal": "이 채팅을 실행하는 컴퓨터의 터미널에서 설치됩니다.",
+      "terminalShort": "터미널에서 설치됩니다"
     }
   },
   "common": {
@@ -6693,6 +6707,8 @@
       "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
       "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
+      "linearCredentialLocked": "저장된 Linear 자격 증명을 복호화하지 못했습니다. 키체인 접근을 허용하거나 Linear를 다시 연결하세요.",
+      "loadLinearIssuesFailed": "Linear 이슈를 불러오지 못했습니다. 다시 시도하세요.",
       "loadMoreGitHubTasksFailed": "GitHub 작업을 더 불러오지 못했습니다",
       "loadTasksFailed": "작업을 불러오지 못했습니다",
       "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다",
