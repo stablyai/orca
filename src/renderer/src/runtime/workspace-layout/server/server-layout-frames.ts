@@ -211,7 +211,7 @@ function openServerFrames(
         const ws = t.type === 'records' ? t.workspaces : [{ key: t.key, change: t.type }]
         for (const c of ws) {
           const e = c.change === 'removed' ? (replayed.delete(c.key), null) : replayed.get(c.key)
-          const hit = c.change !== 'records' || ('tabs' in c && (c.tabs || c.browserTabs))
+          const hit = c.change !== 'records' || Boolean(c.tabs || c.browserTabs)
           void (hit && (e && (e.dirty = true), checkedRev.delete(c.key)))
         }
       }
