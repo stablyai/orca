@@ -23,6 +23,7 @@ import {
   createAttachmentChunkPipeline,
   type AttachmentBatchSlotGate
 } from '#shared/agent-session/agent-session-attachment-upload-pipeline'
+import { openAttachmentUploadPacer } from '#shared/agent-session/agent-session-attachment-upload-pacer'
 import { createHostUploadLimit } from '#shared/file-access/wsl-read-limit'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
@@ -61,6 +62,7 @@ type UploadContext = AgentSessionAttachmentUploadTarget & {
 }
 
 type AttachmentUploadOptions = {
+  environmentId?: string
   signal?: AbortSignal
   pipelinedChunks?: boolean
   streamedUpload?: UploadContext
@@ -95,15 +97,21 @@ async function uploadAttachment(
     : startUpload())
   let ackedBytes = 0
   options?.onProgress?.(0, file.byteLength)
+  const pace =
+    !options?.streamedUpload && options?.environmentId
+      ? openAttachmentUploadPacer(options.environmentId)
+      : undefined
   const pipeline = options?.streamedUpload
     ? undefined
     : createAttachmentChunkPipeline(
         async (contentBase64, offset, onDispatched, chunkSignal) => {
-          await call(
-            'agentSessionAttachment.uploadAppend',
-            { uploadId, offset, contentBase64 },
-            { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
-          )
+          const append = () =>
+            call(
+              'agentSessionAttachment.uploadAppend',
+              { uploadId, offset, contentBase64 },
+              { timeoutMs: appendTimeoutMs, signal: chunkSignal, onDispatched }
+            )
+          await (pace ? pace.run(append, chunkSignal) : append())
           ackedBytes = Math.min(
             file.byteLength,
             ackedBytes + base64DecodedByteLength(contentBase64)
@@ -141,6 +149,7 @@ async function uploadAttachment(
     await call('agentSessionAttachment.uploadAbort', { uploadId }, { abort: true }).catch(() => {})
     throw error
   } finally {
+    pace?.close()
     options?.slotGate?.release()
   }
 }
@@ -178,6 +187,7 @@ const uploadBufferToAgentSessionAttachments = (
   buffer: Buffer
 ) =>
   uploadBufferWith(environmentCall(context), context.sessionId, name, buffer, {
+    environmentId: context.environmentId,
     signal: context.signal,
     pipelinedChunks: context.pipelinedChunks === true,
     streamedUpload: streamedUploadContext(context)
@@ -306,6 +316,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
               writeSlice
             }),
           {
+            environmentId: context.environmentId,
             signal: context.signal,
             pipelinedChunks: context.pipelinedChunks === true,
             streamedUpload: streamedUploadContext(context),

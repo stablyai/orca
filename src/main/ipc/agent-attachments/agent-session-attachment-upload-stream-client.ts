@@ -11,6 +11,7 @@ import {
   ATTACHMENT_STREAM_STALL_MS,
   ATTACHMENT_STREAM_WINDOW_BYTES
 } from '#shared/agent-session/agent-session-attachment-upload-stream'
+import { openAttachmentUploadPacer } from '#shared/agent-session/agent-session-attachment-upload-pacer'
 import type { CopyTranslate } from '#shared/i18n/english-translate'
 import type { AgentSessionAttachmentUploadTarget } from '#shared/agent-session/agent-session-attachments'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
@@ -79,6 +80,8 @@ export async function streamAgentSessionAttachmentUpload(
     checkCurrent()
   }
   let subscription: Awaited<ReturnType<typeof subscribeRuntimeEnvironment>> | undefined
+  const pace = openAttachmentUploadPacer(environmentId)
+  const releases: ((acked: boolean) => void)[] = []
   try {
     const environment = await resolveEnvironment(userDataPath, environmentId)
     checkCurrent()
@@ -145,6 +148,7 @@ export async function streamAgentSessionAttachmentUpload(
             reply.written <= sent
           ) {
             acked = reply.written
+            releases.shift()?.(true)
             onProgress?.(acked)
           } else if (reply.type === 'end' && started && acked === size) {
             ended = true
@@ -169,6 +173,8 @@ export async function streamAgentSessionAttachmentUpload(
         }
         const next = sent + bytes.byteLength
         await waitFor(() => next - acked <= ATTACHMENT_STREAM_WINDOW_BYTES)
+        releases.push(await pace.acquire(signal))
+        checkCurrent()
         sent = next
         if (!stream.sendBinary(bytes)) {
           throw new Error(attachmentUploadConnectionClosedMessage(translate))
@@ -179,6 +185,8 @@ export async function streamAgentSessionAttachmentUpload(
     )
     await waitFor(() => ended)
   } finally {
+    releases.length = 0
+    pace.close()
     clearTimeout(stall)
     signal.removeEventListener('abort', notify)
     stopRetirement()

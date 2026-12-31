@@ -34,6 +34,8 @@ vi.mock('node:fs/promises', async (original) => {
 })
 
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
+import { uploadBufferWith } from '../../ipc/agent-attachments/agent-session-attachment-upload'
+import type { AgentSessionAttachmentCall } from '../../ipc/agent-attachments/agent-session-attachment-upload'
 
 const roots: string[] = []
 afterEach(async () => {
@@ -147,5 +149,78 @@ describe('AgentSessionAttachmentStore pipelined appends', () => {
     await expect(queued).rejects.toThrow('Attachment upload was not found')
     expect(fault.writes).toEqual(['ab'])
     expect(store.isUploadInFlight(uploadId)).toBe(false)
+  })
+
+  it('bounds older-server uploadAppend concurrency and releases slots after a refusal', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-attachment-pacer-'))
+    roots.push(root)
+    const store = new AgentSessionAttachmentStore(join(root, 'attachments'), {
+      hasSession: () => true
+    })
+    let failSecondAppend = true
+    const makeCall = () => {
+      let activeAppends = 0
+      let maxConcurrentAppends = 0
+      const call: AgentSessionAttachmentCall = async (method, params, options) => {
+        if (!params || typeof params !== 'object') {
+          throw new Error(`Missing params for ${method}`)
+        }
+        if (
+          method === 'agentSessionAttachment.uploadStart' &&
+          'sessionId' in params &&
+          'name' in params
+        ) {
+          return store.startUpload({ callerKey: 'c1', ...params })
+        }
+        if (method === 'agentSessionAttachment.uploadAppend' && 'offset' in params) {
+          options?.onDispatched?.()
+          activeAppends += 1
+          maxConcurrentAppends = Math.max(maxConcurrentAppends, activeAppends)
+          try {
+            if (failSecondAppend && params.offset > 0) {
+              failSecondAppend = false
+              throw new Error('Server refused chunk')
+            }
+            return await store.appendChunk({ callerKey: 'c1', ...params })
+          } finally {
+            activeAppends -= 1
+          }
+        }
+        if (method === 'agentSessionAttachment.uploadCommit' && 'uploadId' in params) {
+          return store.commitUpload({ callerKey: 'c1', uploadId: params.uploadId })
+        }
+        if ('uploadId' in params) {
+          return store.abortUpload({ callerKey: 'c1', uploadId: params.uploadId })
+        }
+        throw new Error(`Unexpected ${method}`)
+      }
+      return { call, max: () => maxConcurrentAppends }
+    }
+
+    const payload = Buffer.alloc(2 * 1024 * 1024, 0x61)
+    await expect(
+      uploadBufferWith(makeCall().call, 's1', 'fail.bin', payload, {
+        environmentId: 'env-older',
+        pipelinedChunks: true
+      })
+    ).rejects.toThrow('Server refused chunk')
+
+    // Non-pipelined older server never sees more than 1 append at a time.
+    const singleCall = makeCall()
+    const single = await uploadBufferWith(singleCall.call, 's1', 'old.bin', payload, {
+      environmentId: 'env-older',
+      pipelinedChunks: false
+    })
+    expect(singleCall.max()).toBe(1)
+    expect((await readFile(single.path)).byteLength).toBe(payload.byteLength)
+
+    // Pipelined older server never sees more than 4 appends at a time per file.
+    const pipelinedCall = makeCall()
+    const pipelined = await uploadBufferWith(pipelinedCall.call, 's1', 'pipe.bin', payload, {
+      environmentId: 'env-older',
+      pipelinedChunks: true
+    })
+    expect(pipelinedCall.max()).toBeLessThanOrEqual(4)
+    expect((await readFile(pipelined.path)).byteLength).toBe(payload.byteLength)
   })
 })

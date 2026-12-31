@@ -21,6 +21,7 @@ import {
   createAttachmentChunkPipeline,
   type AttachmentBatchSlotGate
 } from '#shared/agent-session/agent-session-attachment-upload-pipeline'
+import { openAttachmentUploadPacer } from '#shared/agent-session/agent-session-attachment-upload-pacer'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
@@ -134,17 +135,19 @@ async function uploadWebAgentSessionAttachment(
   }
   const { uploadId } = await (slotGate ? slotGate.acquire(startUpload, signal) : startUpload())
   let sentBytes = 0
+  const pace = openAttachmentUploadPacer(target.environmentId)
   const pipeline = createAttachmentChunkPipeline(
     async (contentBase64, offset, onDispatched, chunkSignal) => {
-      await callPinned(
-        target,
-        'agentSessionAttachment.uploadAppend',
-        { uploadId, offset, contentBase64 },
-        {
-          timeoutMs: appendTimeoutMs,
-          signal: signal ? AbortSignal.any([signal, chunkSignal]) : chunkSignal,
-          onDispatched
-        }
+      const appendSignal = signal ? AbortSignal.any([signal, chunkSignal]) : chunkSignal
+      await pace.run(
+        () =>
+          callPinned(
+            target,
+            'agentSessionAttachment.uploadAppend',
+            { uploadId, offset, contentBase64 },
+            { timeoutMs: appendTimeoutMs, signal: appendSignal, onDispatched }
+          ),
+        appendSignal
       )
       sentBytes = Math.min(file.byteLength, sentBytes + base64DecodedByteLength(contentBase64))
       controls?.onProgress?.(sentBytes)
@@ -175,6 +178,7 @@ async function uploadWebAgentSessionAttachment(
     await callPinned(target, 'agentSessionAttachment.uploadAbort', { uploadId }).catch(() => {})
     throw error
   } finally {
+    pace.close()
     signal?.removeEventListener('abort', onAbort)
     slotGate?.release()
   }
