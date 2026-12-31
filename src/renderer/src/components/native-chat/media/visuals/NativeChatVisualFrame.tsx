@@ -103,12 +103,12 @@ export function NativeChatVisualFrame({
   }, [allowExternalOrigins, visual.html])
 
   const [reported, setReported] = useState<{ channel: string; height: number }>()
-  // Keep the row stable while a new 100%-height page measures in a shorter frame.
-  const measuredHeight =
-    reported?.channel === built.channel ? reported.height : keptVisualHeights.get(visual.revision)
+  // The same HTML can have a different height in another pane.
+  const measuredHeight = reported?.channel === built.channel ? reported.height : undefined
   const height =
     measuredHeight ??
     (heightMemoryKey ? keptVisualHeights.get(heightMemoryKey) : undefined) ??
+    keptVisualHeights.get(visual.revision) ??
     reported?.height ??
     NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
 

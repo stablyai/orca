@@ -76,6 +76,21 @@ function groupRestoreTarget(
   return { target: Math.max(0, row.start + offset), ready: measured && !loading }
 }
 
+function watchGroupRestore(viewport: HTMLElement, restore: () => void) {
+  const size = new ResizeObserver(restore)
+  size.observe(viewport)
+  // A visual can finish at its placeholder height. Retry after row measurements, even then.
+  const loading = new MutationObserver(() => {
+    size.unobserve(viewport)
+    size.observe(viewport)
+  })
+  loading.observe(viewport, { subtree: true, attributeFilter: ['data-native-chat-visual-loading'] })
+  return () => {
+    size.disconnect()
+    loading.disconnect()
+  }
+}
+
 export function BotGroupMessageList({
   messages,
   members,
@@ -224,13 +239,13 @@ export function BotGroupMessageList({
     useNativeChatViewMemory<BotGroupReadingAnchor>('bot-group-reading-anchor')
   const pendingRestoreRef = useRef(savedReadingAnchor?.atEnd === false ? savedReadingAnchor : null)
   const pendingIndexRef = useRef(-1)
-  const restoreObserverRef = useRef<ResizeObserver | null>(null)
+  const stopWatchingRef = useRef<(() => void) | null>(null)
   const latestAnchorRef = useRef<BotGroupReadingAnchor>({ atEnd: true })
   const cancelPendingRestore = useCallback(() => {
     pendingRestoreRef.current = null
     restoredAnchorKeyRef.current = null
-    restoreObserverRef.current?.disconnect()
-    restoreObserverRef.current = null
+    stopWatchingRef.current?.()
+    stopWatchingRef.current = null
   }, [])
 
   // Keep the last reading position even if the scroller detaches before unmount cleanup.
@@ -310,10 +325,8 @@ export function BotGroupMessageList({
     if (!pendingRestoreRef.current || !viewport || typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => restoreReadingPosition())
-    observer.observe(viewport)
-    restoreObserverRef.current = observer
-    return () => observer.disconnect()
+    stopWatchingRef.current = watchGroupRestore(viewport, () => restoreReadingPosition())
+    return stopWatchingRef.current
   }, [viewport])
 
   useEffect(
