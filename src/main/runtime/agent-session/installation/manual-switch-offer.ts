@@ -34,7 +34,7 @@ type Receipt = {
   queue: accounts.HostAccountMutationQueue
   pick: Pick
   sessions: typeof discoverChats
-  pressed?: string
+  pressed?: Promise<string | undefined>
   owner?: string
   listing?: Promise<Answer>
   offer?: Offer
@@ -85,8 +85,10 @@ export function watchSelectionReceipts(
         }
         receipt.owner = owner
         if (limitedChat && provider === 'claude') {
-          receipt.pressed = limitedChat.sessionId
-          void movePressedChat(receipt, limitedChat).catch(() => listFailed(receipt))
+          receipt.pressed = movePressedChat(receipt, limitedChat).catch(() => {
+            listFailed(receipt)
+            return undefined
+          })
         }
         return pick.manualSwitchId
       })
@@ -105,9 +107,9 @@ async function movePressedChat(receipt: Receipt, { sessionId, turnItemId }: acco
   try {
     await receipt.sessions(pick, batch)
     const row = await batch.rows.get(sessionId)?.(true)
-    if (row?.limitTurn === turnItemId && pick.current()) {
-      await row.run?.()
-    }
+    return row?.limitTurn === turnItemId && pick.current() && row.run && !(await row.run())
+      ? sessionId
+      : undefined
   } finally {
     batch.release?.()
   }
@@ -204,9 +206,10 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     if (!(await pick.credentials()) || !pick.current()) {
       return none
     }
+    const pressed = await receipt.pressed
     await sessions(pick, batch, previous?.keys)
-    if (receipt.pressed) {
-      batch.rows.delete(receipt.pressed)
+    if (pressed) {
+      batch.rows.delete(pressed)
     }
     if (admitted && previous) {
       await queue.runMoves(() => execute(receipt, batch, previous.keys, admitted), pick.running)
@@ -232,7 +235,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     if (unread && pick.current()) {
       listFailed(receipt, unread)
     }
-    const sleeping = sleepingPanes(pick, previous?.sleeping)
+    const sleeping = sleepingPanes(pick, previous?.sleeping, keys)
     if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }
