@@ -7130,7 +7130,8 @@
       "scheduledElsewhere": "여기에 저장되어 있지만 원격 런타임에서 실행되도록 예약되어 있습니다.",
       "targetMissing": "SSH 호스트가 더 이상 등록되어 있지 않습니다.",
       "targetReplaced": "SSH 호스트가 제거된 후 다시 추가되었으므로 이 자동화를 다시 연결해야 합니다.",
-      "workspaceHostAmbiguous": "워크스페이스가 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다."
+      "workspaceHostAmbiguous": "워크스페이스가 여러 호스트에 걸쳐 있어 소유자를 하나로 정할 수 없습니다.",
+      "workspaceOnPairedServer": "워크스페이스가 페어링된 서버에 속해 있어 여기에서 실행할 수 없습니다."
     },
     "runFailures": {
       "precheckExitLine": "종료 {{exitCode}} · {{line}}",
@@ -7560,7 +7561,6 @@
       "unread": "읽지 않음",
       "hideWorkers": "{{workers}} 숨기기",
       "showWorkers": "{{workers}} 표시",
-      "noComputerTitle": "연결된 컴퓨터 없음",
       "showMore": "{{shown}}개 더 보기",
       "remaining": "{{left}}개 남음",
       "showMoreWorkspaces_one": "워크스페이스 {{count}}개 더 보기",
@@ -10768,7 +10768,6 @@
       "caughtUp": "새 활동이 없습니다",
       "pairComputer": "컴퓨터를 페어링하면 해당 컴퓨터의 활동이 여기에 표시됩니다.",
       "loading": "활동 불러오는 중…",
-      "noComputerBody": "컴퓨터가 연결되면 여기에 활동이 표시됩니다.",
       "noUnread": "읽지 않은 활동이 없습니다",
       "body": "확인이 필요한 에이전트, 완료된 턴, bot의 요청이 여기에 표시됩니다."
     },
@@ -10815,7 +10814,6 @@
     "emptyTitle": "아직 스레드가 없습니다",
     "pairComputer": "컴퓨터를 페어링하면 스레드가 여기에 표시됩니다.",
     "loading": "스레드를 불러오는 중…",
-    "noComputerBody": "컴퓨터가 연결되면 스레드가 여기에 표시됩니다.",
     "emptyBody": "에이전트를 시작하면 스레드가 여기에 표시됩니다.",
     "segments": {
       "workspaces": "워크스페이스"
@@ -10828,7 +10826,6 @@
     "emptyTitle": "워크스페이스가 없습니다",
     "pairComputer": "컴퓨터를 페어링하면 워크스페이스가 여기에 표시됩니다.",
     "loading": "워크스페이스를 불러오는 중…",
-    "noComputerBody": "컴퓨터가 연결되면 워크스페이스가 여기에 표시됩니다.",
     "filteredTitle": "이 필터와 일치하는 워크스페이스가 없습니다",
     "clearFilters": "필터 지우기",
     "emptyBody": "워크스페이스를 만들면 여기에 표시됩니다.",
