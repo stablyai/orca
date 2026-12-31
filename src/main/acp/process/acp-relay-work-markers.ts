@@ -8,7 +8,7 @@ import {
 import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
 
 /**
- * These launch as today: a private temp folder is the launch's own and goes at its exit; a sign-in
+ * False for agents Orca starts itself, not under the daemon: a private temp folder is the launch's own and goes at its exit; a sign-in
  * link is read from stderr as it arrives, which a relay only sends at exit; an agent whose launches
  * record an account must be seen to exit before an account switch writes its login; concurrent
  * prompt steering overlaps wire prompts, which single-prompt relay floors do not adopt.

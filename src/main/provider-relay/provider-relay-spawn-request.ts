@@ -67,7 +67,7 @@ function providerRelaySpawnSpec(
 ): ProviderRelaySpawnSpec | null {
   const identity = client.getDaemonIdentity()
   // A daemon kept from another bundle relays too, when it speaks the relay protocol. Without kept
-  // state a reattach would have nothing to restore, so such a launch goes as today.
+  // state a reattach would have nothing to restore, so Orca starts such an agent itself.
   const missing = missingProviderRelayCapability(identity, keep !== undefined)
   if (!identity || missing) {
     traceProviderRelayCapabilityFallback(identity, missing ?? 'providerRelay')

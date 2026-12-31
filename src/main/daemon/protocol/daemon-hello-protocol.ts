@@ -31,7 +31,7 @@ export type DaemonEndpointIdentity = {
   providerRelayAcks?: true
   /** Holds a loopback tool relay front for the agents it keeps (`toolRelayFrontOpen`). */
   toolRelayFront?: true
-  /** Supports attachment-scoped byte-credit delivery windows (`relayCredit`, `attachmentId`). */
+  /** Supports attachment-scoped byte-credit delivery windows (`initialCreditBytes` and `attachmentId` on `relayAttach`). */
   providerRelayFlowControl?: true
   /** Holds Pi `extension_ui_request` dialogs until `extension_ui_response` or `agent_end`. */
   providerRelayTypedDialogs?: true

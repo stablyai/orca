@@ -260,7 +260,7 @@ function withoutSetupId<T extends { runContext?: object | null }>(row: T): T {
   return { ...row, runContext }
 }
 
-// Drop canonical self-aliases; findMissingWslMoveAliases separately verifies UNC alias retention.
+// A worktree must not list its own id among the ids it used to have.
 function dropSelfPriorIds(canonical: unknown): void {
   const meta = fieldOf(canonical, 'worktreeMeta')
   if (!isPlainRecord(meta)) {
