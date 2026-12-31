@@ -31,7 +31,7 @@ export async function dragElement(
     element: string,
     captured: CapturedTarget,
     mayScroll: boolean
-  ): Promise<Point & { inView: boolean }> => {
+  ): Promise<Point & { inView: boolean; reachesPage: boolean }> => {
     const middle = await elementCalls.callElementFunction(
       sessionName,
       captured,
@@ -43,7 +43,12 @@ export async function dragElement(
     if (!isPlainRecord(middle) || typeof middle.x !== 'number' || typeof middle.y !== 'number') {
       throw new BrowserError('browser_error', `Could not resolve ${element} in the page`)
     }
-    return { x: middle.x, y: middle.y, inView: middle.inView === true }
+    return {
+      x: middle.x,
+      y: middle.y,
+      inView: middle.inView === true,
+      reachesPage: middle.reachesPage === true
+    }
   }
 
   // Hover scrolls to the element and refuses a covered one. The target goes first, so that the
@@ -53,19 +58,28 @@ export async function dragElement(
   // Kept for the whole drag: once it starts, the page may change what the selector matches.
   const target = await capture(to)
   const source = await capture(from)
-  // Points in a frame of another site count from that frame.
+  // Points in a frame of another site or origin count from that frame, not from the page.
   if (target.captured.sessionId || source.captured.sessionId) {
     await run(['drag', from, to])
     return
   }
   const start = await findMiddle(from, source, false)
   const drop = await findMiddle(to, target, false)
+  if (!start.reachesPage || !drop.reachesPage) {
+    await run(['drag', from, to])
+    return
+  }
+  const distance = Math.hypot(drop.x - start.x, drop.y - start.y)
+  const startShare = Math.min(1, DRAG_START_PIXELS / distance)
   try {
     // The page may have moved the source since the hover.
     await moveTo(start.x, start.y)
     await run(['mouse', 'down'])
-    // The drag must begin while the source is still under the pointer.
-    await moveTo(start.x + DRAG_START_PIXELS, start.y)
+    // The drag must begin before the page scrolls, and towards the target: sliders that see a first
+    // move across their axis ignore the rest.
+    await (distance > 0
+      ? moveTo(start.x + (drop.x - start.x) * startShare, start.y + (drop.y - start.y) * startShare)
+      : moveTo(start.x + DRAG_START_PIXELS, start.y))
     const end = drop.inView ? drop : await findMiddle(to, target, true)
     const path = ['--steps', '10', '--duration', '100']
     await run(['mouse', 'move', String(end.x - 1), String(end.y - 1), ...path])

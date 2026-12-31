@@ -143,24 +143,27 @@ export const READ_ELEMENT_VALUE_FUNCTION = `function () {
 }`
 
 // Returns the element's middle, counted from the page, after scrolling there if allowed and needed.
+// A frame of another origin hides its place from script: reachesPage is then false.
 export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
-  const isInView = (node, x, y) => node.getRootNode().elementsFromPoint(x, y).includes(node);
+  const isInView = (node, x, y) => node.getRootNode().elementsFromPoint(x, y).some((hit) => node.contains(hit));
   const locate = () => {
-    const box = this.getBoundingClientRect();
+    // The box around a wrapped link can have its middle beside every line.
+    const box = [...this.getClientRects()].reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
     let x = box.x + box.width / 2;
     let y = box.y + box.height / 2;
     let inView = isInView(this, x, y);
-    let frame = this.ownerDocument.defaultView.frameElement;
-    for (; frame; frame = frame.ownerDocument.defaultView.frameElement) {
+    let view = this.ownerDocument.defaultView;
+    for (let frame = view.frameElement; frame; frame = view.frameElement) {
+      view = frame.ownerDocument.defaultView;
       const outer = frame.getBoundingClientRect();
-      const { paddingLeft, paddingTop } = frame.ownerDocument.defaultView.getComputedStyle(frame);
+      const { paddingLeft, paddingTop } = view.getComputedStyle(frame);
       const left = frame.clientLeft + parseFloat(paddingLeft);
       const top = frame.clientTop + parseFloat(paddingTop);
       x = outer.x + (left + x) * (outer.width / frame.offsetWidth || 1);
       y = outer.y + (top + y) * (outer.height / frame.offsetHeight || 1);
       inView &&= isInView(frame, x, y);
     }
-    return { x, y, inView };
+    return { x, y, inView, reachesPage: view === view.top };
   };
   if (this.getClientRects().length === 0) return 'it is not visible';
   const place = locate();
