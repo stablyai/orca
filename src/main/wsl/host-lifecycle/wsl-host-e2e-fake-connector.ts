@@ -164,7 +164,7 @@ export function createFakeWslHostConnector(
       }
       return stopWslHostServer({
         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
-        refuseFirst: { unknownCount: stopOptions?.toRestart ?? false },
+        refuseFirstFor: stopOptions?.toRestart ? 'restart' : 'remove',
         closeBridge: async () => {
           if (active.delete(key(distro))) {
             onChange(distro, null, { state: 'closed' })
