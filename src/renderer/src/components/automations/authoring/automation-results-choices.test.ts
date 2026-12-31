@@ -180,6 +180,7 @@ it('checks the saved place an editor reads only after it opened', async () => {
 })
 
 it('drops the answers of another computer that has the same bot', async () => {
+  const here: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
   const { result, rerender } = renderHook(
     (hostId: ExecutionHostId) =>
       useBotResultPlaces({
@@ -189,7 +190,7 @@ it('drops the answers of another computer that has the same bot', async () => {
         search: '',
         saved: 'slack:T1:C2'
       }),
-    { initialProps: LOCAL_EXECUTION_HOST_ID as ExecutionHostId }
+    { initialProps: here }
   )
   await pass(0)
   await waiting.shift()!.answer({ places: [slack('C1', '#here')], saved: { gone: true } })
