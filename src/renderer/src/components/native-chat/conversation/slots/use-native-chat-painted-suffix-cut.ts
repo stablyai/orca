@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
-  reconcileNativeChatExpandedKey,
+  reconcileNativeChatExpandedKeys,
   type NativeChatExpandedKeyAlias
 } from '../../messages/disclosure/native-chat-expanded-keys'
 import {
@@ -32,8 +32,8 @@ export function useNativeChatPaintedSuffixCut({
   structureRows: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
   expandedTurnKeys: ReadonlySet<string>
-  onToggleExpandedTurn?: (turnKey: string, alias?: NativeChatExpandedKeyAlias) => void
-  onReconcileExpandedTurn?: (from: string, to: string) => void
+  onToggleExpandedTurn?: (turnKey: string, aliases?: readonly NativeChatExpandedKeyAlias[]) => void
+  onReconcileExpandedTurn?: (aliases: readonly NativeChatExpandedKeyAlias[]) => void
 }) {
   const visitKey = `${transcriptKey}:${session.transcriptIdentity ?? ''}:${session.transcriptGeneration ?? session.olderHistoryGeneration}`
   const [paintedSuffix] = useState(createPaintedSuffixCut)
@@ -47,19 +47,17 @@ export function useNativeChatPaintedSuffixCut({
   )
   useLayoutEffect(() => {
     if (reanchored) {
-      onReconcileExpandedTurn?.(reanchored.from, reanchored.to)
+      onReconcileExpandedTurn?.(reanchored)
     }
   }, [reanchored, onReconcileExpandedTurn])
   const effectiveExpandedTurnKeys = useMemo(
-    () =>
-      reanchored
-        ? reconcileNativeChatExpandedKey(expandedTurnKeys, reanchored.from, reanchored.to)
-        : expandedTurnKeys,
+    () => reconcileNativeChatExpandedKeys(expandedTurnKeys, reanchored),
     [expandedTurnKeys, reanchored]
   )
+  const aliases = paintedCut?.resolvedPartialAliases
   const toggleExpandedTurn = useCallback(
-    (key: string) => onToggleExpandedTurn?.(key, reanchored),
-    [reanchored, onToggleExpandedTurn]
+    (key: string) => onToggleExpandedTurn?.(key, aliases),
+    [aliases, onToggleExpandedTurn]
   )
   return {
     visitKey,

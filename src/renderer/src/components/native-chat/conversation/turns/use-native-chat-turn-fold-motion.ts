@@ -51,9 +51,9 @@ export function useNativeChatTurnFoldMotion({
   // Find also expands turns, but its history hold must survive until navigation lands.
   const [turnToggleRevision, noteTurnToggle] = useReducer((value: number) => value + 1, 0)
   const onToggleExpandedTurn = useCallback(
-    (key: string, alias?: NativeChatExpandedKeyAlias) =>
+    (key: string, aliases?: readonly NativeChatExpandedKeyAlias[]) =>
       animateTurnFold(scrollRef.current, () => {
-        toggle(key, alias)
+        toggle(key, aliases)
         noteTurnToggle()
       }),
     [scrollRef, toggle]

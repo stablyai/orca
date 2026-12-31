@@ -4,7 +4,7 @@ import {
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
 import {
-  reconcileNativeChatExpandedKey,
+  reconcileNativeChatExpandedKeys,
   toggleNativeChatExpandedKey,
   type NativeChatExpandedKeyAlias
 } from './native-chat-expanded-keys'
@@ -16,9 +16,9 @@ export function useNativeChatExpandedTurns(
   transcriptKey: string
 ): [
   ReadonlySet<string>,
-  (turnKey: string, alias?: NativeChatExpandedKeyAlias) => void,
+  (turnKey: string, aliases?: readonly NativeChatExpandedKeyAlias[]) => void,
   (turnKey: string) => void,
-  (from: string, to: string) => void
+  (aliases: readonly NativeChatExpandedKeyAlias[]) => void
 ] {
   const [expanded, setExpanded] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
@@ -26,8 +26,8 @@ export function useNativeChatExpandedTurns(
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const toggle = useCallback(
-    (turnKey: string, alias?: NativeChatExpandedKeyAlias) =>
-      setExpanded((current) => toggleNativeChatExpandedKey(current, turnKey, alias)),
+    (turnKey: string, aliases?: readonly NativeChatExpandedKeyAlias[]) =>
+      setExpanded((current) => toggleNativeChatExpandedKey(current, turnKey, aliases)),
     [setExpanded]
   )
   const expand = useCallback(
@@ -38,8 +38,8 @@ export function useNativeChatExpandedTurns(
     [setExpanded]
   )
   const reconcile = useCallback(
-    (from: string, to: string) =>
-      setExpanded((current) => reconcileNativeChatExpandedKey(current, from, to)),
+    (aliases: readonly NativeChatExpandedKeyAlias[]) =>
+      setExpanded((current) => reconcileNativeChatExpandedKeys(current, aliases)),
     [setExpanded]
   )
   return [expanded, toggle, expand, reconcile]

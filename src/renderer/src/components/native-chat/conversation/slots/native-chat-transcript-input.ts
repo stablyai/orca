@@ -94,17 +94,10 @@ export type NativeChatPaintedCut = {
   readonly frozenFoldBoundaries?: NativeChatFoldBoundary
   readonly openingTailSeq?: number
   readonly openingTailIndex?: number
-  /** Stable painted member id, opening turn key, and resolved key (`null` = absent) of a partial turn. */
-  readonly paintedPartialMemberId?: string
-  readonly paintedPartialTurnKey?: string
-  readonly resolvedPartialTurnKey?: string | null
-}
-
-function nativeChatHasCutBounds(cut?: NativeChatPaintedCut): boolean {
-  return (
-    cut !== undefined &&
-    (cut.frozenFoldBoundaries !== undefined || cut.openingTailSeq !== undefined)
-  )
+  /** Painted partial-turn members (`memberId -> opening partial turn key`) and their resolved keys/aliases. */
+  readonly paintedPartials?: ReadonlyMap<string, string>
+  readonly resolvedPartialTurnKeys?: ReadonlySet<string>
+  readonly resolvedPartialAliases?: readonly NativeChatExpandedKeyAlias[]
 }
 
 function upperBound(sorted: readonly number[], seq: number, low = 0): number {
@@ -186,21 +179,42 @@ export function nativeChatResolvePaintedCut(
   turnKeys: readonly (string | undefined)[],
   cut?: NativeChatPaintedCut
 ): NativeChatPaintedCut | undefined {
-  const id = cut?.paintedPartialMemberId
-  if (id === undefined || cut?.resolvedPartialTurnKey !== undefined) {
+  const partials = cut?.paintedPartials
+  if (!partials?.size || cut?.resolvedPartialTurnKeys !== undefined) {
     return cut
   }
-  const key = turnKeys[rows.findIndex((row) => row.id === id)]
-  return { ...cut, resolvedPartialTurnKey: key ?? null }
+  const resolvedPartialTurnKeys = new Set<string>()
+  let resolvedPartialAliases: NativeChatExpandedKeyAlias[] | undefined
+  for (let i = 0, remaining = partials.size; i < rows.length && remaining > 0; i += 1) {
+    const from = partials.get(rows[i]!.id)
+    if (from === undefined) {
+      continue
+    }
+    remaining -= 1
+    const to = turnKeys[i]
+    if (to !== undefined) {
+      resolvedPartialTurnKeys.add(to)
+      if (to !== from) {
+        ;(resolvedPartialAliases ??= []).push({ from, to })
+      }
+    }
+  }
+  return {
+    ...cut,
+    resolvedPartialTurnKeys,
+    ...(resolvedPartialAliases ? { resolvedPartialAliases } : {})
+  }
 }
 
 export function nativeChatReanchoredExpanded(
   expanded: ReadonlySet<string>,
   cut?: NativeChatPaintedCut
-): NativeChatExpandedKeyAlias | undefined {
-  const from = cut?.paintedPartialTurnKey
-  const to = cut?.resolvedPartialTurnKey
-  return from && to && to !== from && expanded.has(from) ? { from, to } : undefined
+): readonly NativeChatExpandedKeyAlias[] | undefined {
+  const active =
+    expanded.size > 0
+      ? cut?.resolvedPartialAliases?.filter(({ from }) => expanded.has(from))
+      : undefined
+  return active?.length ? active : undefined
 }
 
 function isPastOpeningTail(
@@ -228,20 +242,17 @@ function updateFrozenBoundaries(
 export function createNativeChatCutZoneCursor(
   cut?: NativeChatPaintedCut
 ): ((pos: NativeChatMessage['journalPosition']) => number | undefined) | undefined {
-  if (!nativeChatHasCutBounds(cut)) {
+  if (!cut || (cut.frozenFoldBoundaries === undefined && cut.openingTailSeq === undefined)) {
     return undefined
   }
-  const { frozenFoldBoundaries, openingTailSeq, openingTailIndex = 0 } = cut!
+  const { frozenFoldBoundaries, openingTailSeq, openingTailIndex = 0 } = cut
   const lookup = createPrependZoneLookup(frozenFoldBoundaries)
-  return (pos) => {
-    if (!pos) {
-      return undefined
-    }
-    if (isPastOpeningTail(pos, openingTailSeq, openingTailIndex)) {
-      return -1
-    }
-    return lookup(pos.sequence)
-  }
+  return (pos) =>
+    !pos
+      ? undefined
+      : isPastOpeningTail(pos, openingTailSeq, openingTailIndex)
+        ? -1
+        : lookup(pos.sequence)
 }
 
 function firstLoadedPositioned(
@@ -257,15 +268,32 @@ function firstLoadedPositioned(
   return undefined
 }
 
-function findLoadedTurnMemberId(
+function updatePaintedPartials(
+  existing: ReadonlyMap<string, string> | undefined,
+  loadedIds: ReadonlySet<string> | undefined,
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
-  turnKey: string | undefined,
+  visiblePartialKey: string | undefined,
   isLoaded: (row: NativeChatMessage) => boolean
-): string | undefined {
-  return turnKey === undefined
-    ? undefined
-    : rows.find((row, i) => turnKeys[i] === turnKey && isLoaded(row))?.id
+): ReadonlyMap<string, string> | undefined {
+  let next: Map<string, string> | undefined
+  let hasVisibleKey = false
+  if (existing) {
+    for (const [memberId, turnKey] of existing) {
+      if (loadedIds !== undefined && !loadedIds.has(memberId)) {
+        ;(next ??= new Map(existing)).delete(memberId)
+      } else if (turnKey === visiblePartialKey) {
+        hasVisibleKey = true
+      }
+    }
+  }
+  if (visiblePartialKey !== undefined && !hasVisibleKey) {
+    const memberId = rows.find((row, i) => turnKeys[i] === visiblePartialKey && isLoaded(row))?.id
+    if (memberId !== undefined && !(next ?? existing)?.has(memberId)) {
+      ;(next ??= new Map(existing)).set(memberId, visiblePartialKey)
+    }
+  }
+  return next ? (next.size > 0 ? next : undefined) : existing
 }
 
 export function createPaintedSuffixCut() {
@@ -300,7 +328,14 @@ export function createPaintedSuffixCut() {
       if (anchor && anchor.visitKey !== visitKey) {
         anchor = null
       }
-      if (args.readCurrent === undefined || args.hasJournal === false) {
+      if (
+        args.readCurrent === undefined ||
+        args.hasJournal === false ||
+        args.isVisible === false ||
+        args.firstScreen ||
+        args.readPhase !== 'ready' ||
+        !args.hasDrawnSlots
+      ) {
         return
       }
       const isLoaded = (row: NativeChatMessage) => !loadedIds || loadedIds.has(row.id)
@@ -308,25 +343,20 @@ export function createPaintedSuffixCut() {
         args.partialTurnKey !== undefined && args.partialTurnKey !== args.foldedCutTurnKey
           ? args.partialTurnKey
           : undefined
-      const canPaint =
-        args.isVisible !== false &&
-        !args.firstScreen &&
-        args.readPhase === 'ready' &&
-        args.hasDrawnSlots
-      if (!canPaint) {
-        return
-      }
+      const { structureRows: rows, turnKeys } = args
+      const nextPartials = (existing?: ReadonlyMap<string, string>) =>
+        updatePaintedPartials(existing, loadedIds, rows, turnKeys, visiblePartialKey, isLoaded)
       if (anchor) {
         let nextCut = anchor.cut
         let nextHeadMemberId = anchor.headMemberId
         let nextHeadFirstRowId = anchor.headFirstRowId
-        const topRowId = args.structureRows[0]?.id
+        const topRowId = rows[0]?.id
         if (
           topRowId !== anchor.headFirstRowId ||
           (loadedIds !== undefined && !loadedIds.has(anchor.headMemberId))
         ) {
           nextHeadFirstRowId = topRowId
-          const first = firstLoadedPositioned(args.structureRows, isLoaded)
+          const first = firstLoadedPositioned(rows, isLoaded)
           if (!first) {
             anchor = null
             return
@@ -349,21 +379,9 @@ export function createPaintedSuffixCut() {
             }
           }
         }
-        const nextPartial =
-          nextCut.paintedPartialMemberId !== undefined &&
-          loadedIds !== undefined &&
-          !loadedIds.has(nextCut.paintedPartialMemberId)
-            ? undefined
-            : nextCut.paintedPartialMemberId
-        const paintedPartialMemberId =
-          nextPartial ??
-          findLoadedTurnMemberId(args.structureRows, args.turnKeys, visiblePartialKey, isLoaded)
-        if (paintedPartialMemberId !== nextCut.paintedPartialMemberId) {
-          nextCut = {
-            ...nextCut,
-            paintedPartialMemberId,
-            paintedPartialTurnKey: paintedPartialMemberId ? visiblePartialKey : undefined
-          }
+        const paintedPartials = nextPartials(nextCut.paintedPartials)
+        if (paintedPartials !== nextCut.paintedPartials) {
+          nextCut = { ...nextCut, paintedPartials }
         }
         if (
           nextCut !== anchor.cut ||
@@ -379,14 +397,14 @@ export function createPaintedSuffixCut() {
         }
         return
       }
-      const first = firstLoadedPositioned(args.structureRows, isLoaded)
+      const first = firstLoadedPositioned(rows, isLoaded)
       if (!first) {
         return
       }
       let tail: NativeChatMessage['journalPosition']
       if (args.readCurrent === false) {
-        for (let index = args.structureRows.length - 1; index >= 0; index -= 1) {
-          const row = args.structureRows[index]!
+        for (let index = rows.length - 1; index >= 0; index -= 1) {
+          const row = rows[index]!
           const pos = row.journalPosition
           if (pos !== undefined && isLoaded(row)) {
             tail = pos
@@ -394,22 +412,15 @@ export function createPaintedSuffixCut() {
           }
         }
       }
-      const paintedPartialMemberId = findLoadedTurnMemberId(
-        args.structureRows,
-        args.turnKeys,
-        visiblePartialKey,
-        isLoaded
-      )
+      const paintedPartials = nextPartials()
       anchor = {
         visitKey,
         headMemberId: first.row.id,
-        headFirstRowId: args.structureRows[0]?.id,
+        headFirstRowId: rows[0]?.id,
         cut: {
           frozenFoldBoundaries: { seq: first.pos.sequence, next: null },
           ...(tail ? { openingTailSeq: tail.sequence, openingTailIndex: tail.index } : {}),
-          ...(paintedPartialMemberId
-            ? { paintedPartialMemberId, paintedPartialTurnKey: visiblePartialKey }
-            : {})
+          ...(paintedPartials ? { paintedPartials } : {})
         }
       }
     }

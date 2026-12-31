@@ -80,8 +80,8 @@ type UseNativeChatTranscriptSlotsInput = Omit<
   isVisible?: boolean
   botHome?: { firstScreen: unknown }
   loadedMessageIds?: ReadonlySet<string>
-  onToggleExpandedTurn?: (turnKey: string, alias?: NativeChatExpandedKeyAlias) => void
-  onReconcileExpandedTurn?: (from: string, to: string) => void
+  onToggleExpandedTurn?: (turnKey: string, aliases?: readonly NativeChatExpandedKeyAlias[]) => void
+  onReconcileExpandedTurn?: (aliases: readonly NativeChatExpandedKeyAlias[]) => void
   /** The live turn is over, and only drawn as working until it folds. */
   turnEnded: boolean
   line: {

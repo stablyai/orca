@@ -60,7 +60,7 @@ function nativeChatQuietTurns(
     turnStatuses.completedByTurn,
     (key) =>
       key === partialTurnKey ||
-      key === input.paintedCut?.resolvedPartialTurnKey ||
+      input.paintedCut?.resolvedPartialTurnKeys?.has(key) === true ||
       turnDiffs.has(key) ||
       openedPullRequests?.has(key) === true,
     { botChat, botAnswers: input.botAnswers }

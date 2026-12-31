@@ -6,29 +6,33 @@ export type NativeChatExpandedKeyAlias = {
   readonly to: string
 }
 
-/** Replaces an old partial-turn key with its resolved key, preserving every unrelated key. */
-export function reconcileNativeChatExpandedKey(
+/** Replaces reanchored partial-turn keys with their resolved keys, preserving unrelated keys. */
+export function reconcileNativeChatExpandedKeys(
   current: ReadonlySet<string>,
-  from: string,
-  to: string
+  aliases?: readonly NativeChatExpandedKeyAlias[]
 ): ReadonlySet<string> {
-  if (from === to || !current.has(from)) {
+  if (!aliases?.length) {
     return current
   }
-  const next = new Set(current)
-  next.delete(from)
-  next.add(to)
-  return next
+  let next: Set<string> | undefined
+  for (const { from, to } of aliases) {
+    if (from !== to && current.has(from)) {
+      next ??= new Set(current)
+      next.delete(from)
+      next.add(to)
+    }
+  }
+  return next ?? current
 }
 
 /** Opens or closes `key`, dropping the oldest open one when the set is full. */
 export function toggleNativeChatExpandedKey(
   current: ReadonlySet<string>,
   key: string,
-  alias?: NativeChatExpandedKeyAlias
+  aliases?: readonly NativeChatExpandedKeyAlias[]
 ): ReadonlySet<string> {
-  const base = alias ? reconcileNativeChatExpandedKey(current, alias.from, alias.to) : current
-  const target = alias && key === alias.from ? alias.to : key
+  const base = reconcileNativeChatExpandedKeys(current, aliases)
+  const target = aliases?.find(({ from }) => from === key)?.to ?? key
   const next = new Set(base)
   if (next.has(target)) {
     next.delete(target)
