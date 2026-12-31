@@ -80,7 +80,7 @@ async function holdChildQuestion() {
   hold(COORDINATOR, parent.id, upstream)
   await endTurn(COORDINATOR)
   const told = () => db.questions.getQuestion(asked)?.told
-  return { db, runId, parent, child, asked, upstream, told, hold, settle, endTurn, restart }
+  return { db, runId, parent, child, asked, upstream, told, ask, hold, settle, endTurn, restart }
 }
 
 type Held = Awaited<ReturnType<typeof holdChildQuestion>>
@@ -137,6 +137,15 @@ it.each(ENDS)(
     expect(notices).toHaveLength(1)
   }
 )
+
+it("does not hold a child's question on one its parent had already passed up", async () => {
+  const { db, parent, child, told, ask, hold, endTurn } = await holdChildQuestion()
+  const later = ask(child.id, 'term_child', `dispatch:${parent.id}`, PARENT)
+  hold(PARENT, child.id, later)
+  await endTurn(PARENT)
+  expect(db.questions.getQuestion(later)?.told).toBe('unanswered')
+  expect(told()).toBeNull()
+})
 
 it.each([
   { sent: 'before', createdAt: '2020-01-01 00:00:00', told: 'unanswered' },

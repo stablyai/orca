@@ -35,16 +35,18 @@ const SENT_BEFORE_HAND_BACK = `asked.to_handle = 'run:' || q.run_id
 
 // An ask is held only by mail to the asker threaded to that question, here or relayed to a paired
 // computer, from its Run's current coordinator or the worker it was asked of. That worker's hold
-// counts only while its own question is open, whose answer or notice wakes it; else both could rest
-// forever with no one told. A reply ends the hold, as does the Run losing that coordinator or that
-// worker's Dispatch ending; a waiting ask still returns at its timeout, left pending.
+// counts only while a question it asked after this one is open, whose answer or notice wakes it;
+// else both could rest forever with no one told. A reply ends the hold, as does the Run losing that
+// coordinator or that worker's Dispatch ending; a waiting ask still returns at its timeout, left
+// pending.
 // A `question` back never holds: an asker waiting in `ask --wait` can't read it until told.
 const QUESTION_HOLDS = `SELECT 1 FROM question_threads q
   JOIN messages asked ON asked.id = q.message_id
   WHERE q.message_id = ?1 AND (
     asked.to_handle NOT LIKE 'dispatch:%' OR EXISTS (SELECT 1 FROM question_threads up
+      JOIN messages passed_up ON passed_up.id = up.message_id
       WHERE up.dispatch_id = substr(asked.to_handle, ${'dispatch:'.length + 1})
-        AND up.status = 'pending' AND up.told IS NULL)
+        AND up.status = 'pending' AND up.told IS NULL AND passed_up.sequence > asked.sequence)
   ) AND (
     EXISTS (SELECT 1 FROM messages sent
       WHERE sent.thread_id = q.message_id AND sent.to_handle = 'dispatch:' || q.dispatch_id
