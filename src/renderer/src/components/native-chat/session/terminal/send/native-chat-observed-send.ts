@@ -77,6 +77,7 @@ export function sendNativeChatObservedWrites(
             options.onDeliverySettled?.(false)
             markSubmitted(index === 0 ? 'not-submitted' : 'uncertain')
           }
+          let enterSent = false
           markWriteStarted()
           void sendRuntimePtyInputVerified(ptyId, data, 'driving', {
             ...writeOptions,
@@ -84,6 +85,7 @@ export function sendNativeChatObservedWrites(
             onAdmitted:
               write.afterPasteOf !== undefined
                 ? () => {
+                    enterSent = true
                     markEnterSent()
                     options.onSubmit?.()
                   }
@@ -91,6 +93,10 @@ export function sendNativeChatObservedWrites(
           })
             .then((accepted) => {
               if (isCancelled()) {
+                // A card stopped this send with its Enter out; only a refusal proves it never arrived.
+                if (enterSent && !accepted) {
+                  options.onWriteRejected?.()
+                }
                 return
               }
               if (!accepted) {
@@ -102,6 +108,9 @@ export function sendNativeChatObservedWrites(
             // Lost acknowledgments must not replay bytes; submit the possibly delivered body as on the unobserved path.
             .catch((error: unknown) => {
               if (isCancelled()) {
+                if (enterSent && isRuntimeRequestUnsent(error)) {
+                  options.onWriteRejected?.()
+                }
                 return
               }
               if (isRuntimeRequestUnsent(error)) {

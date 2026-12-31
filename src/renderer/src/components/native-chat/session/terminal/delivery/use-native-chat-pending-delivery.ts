@@ -32,6 +32,9 @@ import {
 const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
 
 function holdStartedAt(entry: NativeChatPendingSend): number | undefined {
+  if (entry.delivery === 'rejected') {
+    return entry.mayHaveArrived?.shown ? undefined : entry.mayHaveArrived?.since
+  }
   return entry.delivery || entry.unanswered?.shown
     ? undefined
     : (entry.writeUnconfirmedAt ?? entry.unanswered?.since)
@@ -55,7 +58,8 @@ function useUnconfirmedSendHold(args: {
     const deadlines = pending.flatMap((entry) => {
       const since = holdStartedAt(entry)
       // A landed send can never be due; its past deadline would block later notices.
-      return since === undefined || (entry.unanswered && !visible.has(entry))
+      return since === undefined ||
+        ((entry.unanswered || entry.mayHaveArrived) && !visible.has(entry))
         ? []
         : [since + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
     })
@@ -88,9 +92,11 @@ function useUnconfirmedSendHold(args: {
           return entries.map((entry) =>
             !due.has(entry.id)
               ? entry
-              : entry.unanswered
-                ? { ...entry, unanswered: { ...entry.unanswered, shown: true as const } }
-                : { ...entry, delivery: 'unconfirmed' as const }
+              : entry.delivery === 'rejected' && entry.mayHaveArrived
+                ? { ...entry, mayHaveArrived: { ...entry.mayHaveArrived, shown: true as const } }
+                : entry.unanswered
+                  ? { ...entry, unanswered: { ...entry.unanswered, shown: true as const } }
+                  : { ...entry, delivery: 'unconfirmed' as const }
           )
         })
       },
@@ -198,7 +204,24 @@ export function useNativeChatPendingDelivery(args: {
     [cancel, returnToDraft, scope, terminalTabId]
   )
   const reject = useCallback(
-    (id: string) => save((entries) => rejectNativeChatPendingSend(entries, id)),
+    (id: string) =>
+      save((entries) => {
+        const rejected = rejectNativeChatPendingSend(entries, id)
+        return rejected.some((entry) => entry.id === id && entry.mayHaveArrived)
+          ? rejected.map((entry) =>
+              entry.id === id ? { ...entry, mayHaveArrived: undefined } : entry
+            )
+          : rejected
+      }),
+    [save]
+  )
+  const rejectUncertain = useCallback(
+    (id: string) =>
+      save((entries) =>
+        rejectNativeChatPendingSend(entries, id).map((entry) =>
+          entry.id === id ? { ...entry, mayHaveArrived: { since: Date.now() } } : entry
+        )
+      ),
     [save]
   )
   const holdUnconfirmed = useCallback(
@@ -208,6 +231,7 @@ export function useNativeChatPendingDelivery(args: {
         entries.map((entry) =>
           entry.id === id &&
           (!entry.delivery || entry.recovery) &&
+          !entry.mayHaveArrived &&
           entry.writeUnconfirmedAt === undefined
             ? {
                 ...entry,
@@ -250,6 +274,10 @@ export function useNativeChatPendingDelivery(args: {
       return NO_NOTICES
     }
     const result = new Map<string, NativeChatDeliveryNotice>()
+    const unconfirmedText = t(
+      'components.native-chat.failureWords.unconfirmed',
+      "Couldn't confirm whether this was sent. It hasn't been resent."
+    )
     for (const entry of pending) {
       // In flight: the transcript works the chat from Send, as for structured chats.
       if (
@@ -263,18 +291,22 @@ export function useNativeChatPendingDelivery(args: {
       if (entry.unanswered?.shown && !entry.delivery) {
         // No buttons: its row may still arrive, and would then retire a later message with the same text.
         result.set(`pending:${entry.id}`, {
-          text: t(
-            'components.native-chat.failureWords.unconfirmed',
-            "Couldn't confirm whether this was sent. It hasn't been resent."
-          )
+          text: unconfirmedText
         })
       }
       if (entry.delivery !== 'rejected') {
         continue
       }
+      if (entry.mayHaveArrived && !entry.mayHaveArrived.shown) {
+        result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
+        continue
+      }
       result.set(`pending:${entry.id}`, {
-        text: t('components.native-chat.messageNotSent', 'Message not sent'),
-        ...(composerRef
+        text: entry.mayHaveArrived
+          ? unconfirmedText
+          : t('components.native-chat.messageNotSent', 'Message not sent'),
+        // No Send when the agent may already have it.
+        ...(composerRef && !entry.mayHaveArrived
           ? {
               onSend: () => {
                 if (composerRef.current?.resend?.(entry.text, entry.imagePaths)) {
@@ -299,6 +331,7 @@ export function useNativeChatPendingDelivery(args: {
     record,
     cancel,
     reject,
+    rejectUncertain,
     returnToComposer,
     holdUnconfirmed,
     holdUnanswered,
