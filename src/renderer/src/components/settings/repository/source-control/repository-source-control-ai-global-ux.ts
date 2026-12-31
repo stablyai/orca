@@ -260,6 +260,7 @@ export function useRepositorySourceControlAiGlobalUx({
       actionTextDrafts,
       actionDirtyById,
       savingActionIds,
+      repo,
       immediateRepoAiRef,
       queueRef,
       repoIdRef,

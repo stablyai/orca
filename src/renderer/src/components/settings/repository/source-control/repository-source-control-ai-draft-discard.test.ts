@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import type { RepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
@@ -24,6 +25,7 @@ const settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi' | 'de
 }
 const source = normalizeSourceControlAiSettings(undefined, undefined)
 const updateRepo = vi.fn(async (_repoId: string, _updates: SourceControlAiRepoUpdate) => true)
+const repo: RepoHostTarget = { id: 'repo-1', connectionId: null, executionHostId: 'local' }
 
 function setup(
   onDraftDirtyChange: (dirty: boolean) => void,
@@ -33,7 +35,7 @@ function setup(
   return renderHook(
     (props: { discardSignal: number }) =>
       useRepositorySourceControlAiGlobalUx({
-        repoId: 'repo-1',
+        repo,
         persistedRepoAi,
         settings,
         source,

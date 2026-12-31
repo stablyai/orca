@@ -1,4 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { RepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { SourceControlActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
@@ -20,6 +21,7 @@ export type SaveRepositoryAiActionRecipeTextDeps = {
   actionTextDrafts: Partial<Record<SourceControlActionId, ActionRecipeTextDraft>>
   actionDirtyById: Record<SourceControlActionId, boolean>
   savingActionIds: Partial<Record<SourceControlActionId, boolean>>
+  repo: RepoHostTarget
   immediateRepoAiRef: MutableRefObject<RepoSourceControlAiOverrides>
   queueRef: MutableRefObject<ReturnType<typeof createRepoAiPersistQueue>>
   repoIdRef: MutableRefObject<string>
@@ -43,6 +45,7 @@ export async function saveRepositoryAiActionRecipeText(
     actionTextDrafts,
     actionDirtyById,
     savingActionIds,
+    repo,
     immediateRepoAiRef,
     queueRef,
     repoIdRef,
@@ -73,20 +76,14 @@ export async function saveRepositoryAiActionRecipeText(
       if (!hasOwnActionOverride(next.actionOverrides, actionId)) {
         next = withRepoAiActionMode(next, settings, actionId, 'override')
       }
-      return withRepoAiActionRecipeText(next, settings, actionId, draft, repoIdForWrite)
+      return withRepoAiActionRecipeText(next, settings, actionId, draft, repo)
     })
     if (repoIdRef.current !== repoIdForWrite || !mountedRef.current || !ok) {
       return
     }
     // Built outside a state updater: replaying the menu edits reads the store's current settings.
     commitImmediate(
-      withRepoAiActionRecipeText(
-        immediateRepoAiRef.current,
-        settings,
-        actionId,
-        draft,
-        repoIdForWrite
-      )
+      withRepoAiActionRecipeText(immediateRepoAiRef.current, settings, actionId, draft, repo)
     )
     setActionTextDrafts((current) =>
       clearActionTextDraftIfUnchanged(current, actionId, actionTextDrafts[actionId] ?? draft)
