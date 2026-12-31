@@ -24,16 +24,18 @@ import type {
   WorkspaceListItem,
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
-import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
-import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
+import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { getWorktreeCardDetails } from '#shared/worktree/row-display/card-properties'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostListHeader } from './host-list-header'
 import { HostListSkeleton } from './host-list-skeleton'
+import { useSessionReadAhead } from './use-session-read-ahead'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
@@ -52,6 +54,8 @@ import {
 } from '../../home/list-style/use-simple-workspace-parts'
 import { useLineageFolds } from '../../home/list-style/use-lineage-folds'
 import { useActiveWorktreeScroll } from '../../hooks/use-active-worktree-scroll'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 // Past this, grey rows say too little: the list says in words that it is still loading.
 const LATE_ANSWER_MS = 5_000
@@ -133,6 +137,9 @@ export function HostWorkspaceList({
   )
   const { collapsedGroups } = controller
   const isSearching = state.search.trim().length > 0
+  // The list stays mounted through a search nothing matches, to come back to its place after.
+  const showsList =
+    hasRows || (isSearching && !refused && !waitsForRows && controller.feed?.kind !== 'reopen')
   const { groupBy, agentActivityDisplayMode } = state.view
   const { toggleCollapsed: saveCollapsed, toggleWorktreeLineage } = settings
   const reduced = useReduceMotion()
@@ -162,11 +169,6 @@ export function HostWorkspaceList({
     hasRows && !controller.hidden
   )
   const { cancelScrollRetry } = activeWorktreeScroll
-  // React Native Web never fires onScrollBeginDrag; its types omit onWheel.
-  const userScrollHandlers =
-    Platform.OS === 'web'
-      ? { onTouchMove: cancelScrollRetry, onWheel: cancelScrollRetry }
-      : { onScrollBeginDrag: cancelScrollRetry }
   const simplePhase = useCombinedFoldPhase(lineagePhaseOf, inactive.phaseOf)
   const { setActionTarget } = state
   const { openWorktreeSession, setWorktreeUnread, togglePin } = actions
@@ -196,6 +198,7 @@ export function HostWorkspaceList({
     },
     [isReadOnly, openWorktreeSession]
   )
+  const readRowAhead = useSessionReadAhead(controller, lineage.sections)
   const statusLive = connState === 'connected'
 
   const renderSectionHeader = useCallback(
@@ -253,6 +256,7 @@ export function HostWorkspaceList({
                   lastChild={isLastLineageChild(section.data, index)}
                   isReadOnly={isReadOnly}
                   unsavedName={unsavedRename(renameDrafts, hostId, item)}
+                  onPressIn={readRowAhead}
                   onPress={openRow}
                   onLongPress={item.botHome === true ? undefined : setActionTarget}
                   onToggleLineage={isSearching ? undefined : toggleLineage}
@@ -278,6 +282,7 @@ export function HostWorkspaceList({
                 hideRepo={groupBy === 'repo' && !view.showProjectName}
                 cardDetails={cardDetails}
                 agentActivityDisplayMode={agentActivityDisplayMode}
+                onPressIn={readRowAhead}
                 onPress={openRow}
                 onAgentPress={openRow}
                 statusLive={statusLive && !view.hostContextHealthLabel}
@@ -323,6 +328,7 @@ export function HostWorkspaceList({
       groupBy,
       agentActivityDisplayMode,
       openRow,
+      readRowAhead,
       statusLive,
       setActionTarget,
       isSearching,
@@ -360,9 +366,10 @@ export function HostWorkspaceList({
         activeFilterCount={controller.activeFilterCount}
         pausedBotMatches={sectionsResult.pausedBotMatches}
         onShowPausedBots={sectionsResult.showPausedBots}
-        bottomInset={hasRows ? 0 : Math.max(bottomBarHeight, insets.bottom)}
+        bottomInset={showsList ? 0 : Math.max(bottomBarHeight, insets.bottom)}
         onClearSearch={() => state.setSearch('')}
-        onReconnect={controller.reconnect}
+        onReconnect={controller.redial}
+        redialing={controller.redialing}
         canCreate={canCreate}
         onClearFilters={settings.clearFilters}
         onRetryLoad={() => void catalog.onRefresh()}
@@ -383,23 +390,24 @@ export function HostWorkspaceList({
 
   return (
     <>
-      {hasRows ? null : listHeader}
+      {showsList ? null : listHeader}
 
       {controller.feed?.kind === 'reopen' ? (
         <HostWorkspaceListReopen aboveRows={sections.length > 0} />
-      ) : hasRows ? null : waitsForRows && !answerIsLate ? (
+      ) : showsList ? null : waitsForRows && !answerIsLate ? (
         <HostListSkeleton />
       ) : (
         listState
       )}
 
-      {hasRows && (
+      {showsList && (
         <ArrivalFade animate={openedEmpty && reduced === false} style={styles.listArrival}>
           <SectionList
             ref={activeWorktreeScroll.sectionListRef}
             style={activeWorktreeScroll.placing && styles.listPlacing}
             ListHeaderComponent={listHeader}
             ListFooterComponent={listState ?? undefined}
+            ListFooterComponentStyle={!hasRows && { flexGrow: 1 }}
             sections={lineage.sections}
             extraData={colorScheme}
             initialNumToRender={16}
@@ -411,12 +419,15 @@ export function HostWorkspaceList({
             stickySectionHeadersEnabled={false}
             // Why: keep the search IME up while tapping clear.
             keyboardShouldPersistTaps="handled"
-            // React Native Web dismisses on-drag for any scroll, including one caused by narrowing search.
-            keyboardDismissMode={Platform.OS === 'web' ? 'none' : 'on-drag'}
+            {...controller.listHoldProps}
+            {...dragDismissesKeyboard(() => {
+              cancelScrollRetry()
+              controller.listHoldProps.onScrollBeginDrag?.()
+            })}
             onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
-            {...userScrollHandlers}
             contentContainerStyle={[
               styles.list,
+              !hasRows && { flexGrow: 1 },
               // Before the bar measures, the safe area still keeps the last row off the home indicator.
               { paddingBottom: Math.max(bottomBarHeight, insets.bottom) + spacing.sm },
               isWideLayout &&
@@ -435,8 +446,12 @@ export function HostWorkspaceList({
             }
             renderItem={renderItem}
           />
+          <ListMoves
+            data={isSearching || activeWorktreeScroll.placing ? undefined : lineage.sections}
+          />
         </ArrivalFade>
       )}
+      <SearchScroll query={state.search} list={activeWorktreeScroll.sectionListRef} />
     </>
   )
 }

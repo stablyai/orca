@@ -4,6 +4,8 @@ import type { AgentListRow } from '../agents/agent-list-rows'
 import { agentRowSwipeActions, type AgentListRowHandlers } from '../agents/agent-row-swipe-actions'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
+import type { HostProfile } from '../host-catalog/host-profile'
+import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
@@ -19,6 +21,8 @@ import { homeListStylesSheet } from './home-list-styles'
 export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   leading: ReactNode
   title: string
+  /** Named when another row has the same title. */
+  computer: HostProfile | null
   ask: string
   /** Its asks behind this one. */
   more: number
@@ -35,6 +39,8 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(homeListStylesSheet)
   const { agent, handlers } = props
+  const computer = useHostDisplay(props.computer).title
+  const ask = props.computer ? `${computer} · ${props.ask}` : props.ask
   const more = props.more > 0 ? `+${props.more}` : null
   const swipe = agent && handlers ? agentRowSwipeActions(agent, handlers, colors, t) : {}
   const longPress =
@@ -58,14 +64,14 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
     ...(swipe.trailing ? [{ name: 'clear', label: swipe.trailing.accessibilityLabel }] : [])
   ]
   return (
-    <SwipeRowActions key={agent?.key} {...swipe}>
+    <SwipeRowActions key={agent?.key} {...swipe} inMenu>
       {(guardPress) => (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={[
             props.title,
             unread ? t('agents.list.unread', 'Unread') : null,
-            props.ask,
+            ask,
             more,
             props.age
           ]
@@ -100,7 +106,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
                 </Text>
                 <View style={styles.askLine}>
                   <Text style={styles.ask} numberOfLines={1}>
-                    {props.ask}
+                    {ask}
                   </Text>
                   {more ? <Text style={styles.more}>{more}</Text> : null}
                   <Text style={styles.age}>{props.age}</Text>

@@ -6,8 +6,8 @@ import { Keyboard, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
@@ -42,6 +42,7 @@ import { useMcpServerActions } from './use-mcp-server-actions'
 import { useMcpServersData } from './use-mcp-servers-data'
 import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
 import { useHostName } from '../host-catalog/use-host-name'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export function MobileMcpServersScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -135,16 +136,15 @@ export function MobileMcpServersScreen() {
       onConfirm: discard
     })
   }
-  useBackClaim(() => {
-    if (workspacesPager.page) {
-      workspacesPager.close()
-    } else if (pager.page) {
-      pager.close()
-    } else {
-      return false
-    }
-    return true
-  })
+  useBackClaim(
+    pager.page
+      ? () => {
+          const { close } = workspacesPager.page ? workspacesPager : pager
+          close()
+          return true
+        }
+      : null
+  )
 
   // Only claim MCP servers are unavailable once connected status is readable and settled.
   const provenUnavailable = !capable && online && !statusPending && statusReadable
@@ -170,18 +170,20 @@ export function MobileMcpServersScreen() {
       fill={!showList}
     >
       {showList ? (
-        <MobileMcpServerList
-          servers={servers}
-          discovered={data.discovered}
-          problems={data.problems}
-          agents={data.agents}
-          workspaceNames={workspaceNames}
-          online={online}
-          onOpen={open}
-          onAdd={() => setAdding(true)}
-          onMove={actions.move}
-          onCopy={actions.copy}
-        />
+        <LoadedContent>
+          <MobileMcpServerList
+            servers={servers}
+            discovered={data.discovered}
+            problems={data.problems}
+            agents={data.agents}
+            workspaceNames={workspaceNames}
+            online={online}
+            onOpen={open}
+            onAdd={() => setAdding(true)}
+            onMove={actions.move}
+            onCopy={actions.copy}
+          />
+        </LoadedContent>
       ) : provenUnavailable ? (
         <MobileStateView
           icon={Server}

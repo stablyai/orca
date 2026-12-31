@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import type { AgentSessionAccountUsage } from '../../../../../src/shared/agent-session/lifecycle/accounts/agent-session-account-usage'
-import { AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { AgentSessionAccountUsage } from '#shared/agent-session/lifecycle/accounts/agent-session-account-usage'
+import { AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
 import type { MobileStructuredAgentSessionArgs } from '../agent-session/mobile-structured-agent-session-contract'
 import { callAgentSession } from '../agent-session/mobile-structured-agent-session-rpc'

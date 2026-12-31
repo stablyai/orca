@@ -20,7 +20,7 @@ import { createMobileSessionTabsDelivery } from './mobile-session-tabs-delivery'
 
 export type SessionTabsDelivery = ReturnType<typeof createMobileSessionTabsDelivery>
 
-export type SessionTabsPublicationHost = {
+type SessionTabsPublicationHost = {
   readonly listeners: MobileSessionTabListeners
   readonly snapshots: MobileSessionSnapshotsByWorktree
   readonly inventory: SessionTabsInventoryPublication

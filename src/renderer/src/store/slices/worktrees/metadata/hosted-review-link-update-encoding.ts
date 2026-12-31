@@ -11,7 +11,7 @@ export function getHostedReviewLinkForMetaRefresh(
   return Object.hasOwn(updates, key) ? (updates[key] ?? null) : (existingWorktree?.[key] ?? null)
 }
 
-export function hasExplicitPushTargetClear(updates: Partial<WorktreeMeta>): boolean {
+function hasExplicitPushTargetClear(updates: Partial<WorktreeMeta>): boolean {
   return Object.hasOwn(updates, 'pushTarget') && updates.pushTarget === undefined
 }
 

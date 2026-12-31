@@ -71,6 +71,14 @@ export type TerminalRestoreStep = (typeof terminalRestoreSteps)[number]
 export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
   z.discriminatedUnion('call', [
     z.object({
+      call: z.literal('prestageBunAotRuntime'),
+      args: z.object({ version: z.string().min(1) })
+    }),
+    z.object({
+      call: z.literal('trustFloatingDirectory'),
+      args: z.object({ path: z.string().min(1) })
+    }),
+    z.object({
       call: z.literal('authorizeLocalPath'),
       args: z.object({ path: z.string() })
     }),
@@ -90,6 +98,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       reason: z.literal('windows-administrator').optional()
     }),
     z.object({ call: z.literal('settleCloudSessions') }),
+    z.object({ call: z.literal('flushDiagnostics'), cutoffMs: z.number().int().nonnegative() }),
     z.object({
       call: z.literal('restoreTerminals'),
       args: z.object({ step: z.enum(terminalRestoreSteps) })

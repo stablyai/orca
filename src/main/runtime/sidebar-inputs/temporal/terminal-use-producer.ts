@@ -6,16 +6,13 @@ import {
 import type { AgentPaneWorkspace } from '../../../agent-hooks/observations/agent-transition-detector'
 
 /** At most one write per workspace per minute; cleanup judges idleness in days. */
-export const TERMINAL_USE_THROTTLE_MS = 60_000
+const TERMINAL_USE_THROTTLE_MS = 60_000
 
 type TerminalUseRecord = { lastTerminalUseAt?: number }
 
-export type TerminalUseStore = WorkspaceRecordStore<
-  TerminalUseRecord,
-  { lastTerminalUseAt: number }
->
+type TerminalUseStore = WorkspaceRecordStore<TerminalUseRecord, { lastTerminalUseAt: number }>
 
-export type TerminalUseSources = {
+type TerminalUseSources = {
   store: () => TerminalUseStore | null
   /** The workspace a PTY belongs to on this host, or null when this host does not know it. */
   workspaceOfPty: (ptyId: string) => AgentPaneWorkspace | null
