@@ -100,12 +100,15 @@ export async function runClaudeCommandProcess(
       if (chatBase?.PATH || chatBase?.Path) {
         networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
       }
-    } else if (!(await startFindsAccountCommand('claude', hostClaudeCommand))) {
+    } else {
+      const startable = await startFindsAccountCommand('claude', hostClaudeCommand)
+      if (options.signal?.aborted) {
+        throw new Error('Claude sign-in was cancelled.')
+      }
       // Starting it anyway would only flash a console on Windows before failing.
-      throw claudeMissingError(hostClaudeCommand)
-    }
-    if (options.signal?.aborted) {
-      throw new Error('Claude sign-in was cancelled.')
+      if (!startable) {
+        throw claudeMissingError(hostClaudeCommand)
+      }
     }
   }
   return new Promise((resolvePromise, rejectPromise) => {

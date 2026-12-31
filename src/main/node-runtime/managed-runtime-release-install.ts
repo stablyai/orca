@@ -303,12 +303,12 @@ export function installFailureForClients(error: unknown): ManagedRuntimeInstallF
 
 function isNetworkFailure(error: unknown): boolean {
   const cause = error instanceof ArchiveDownloadError ? error.cause : error
-  if (cause instanceof ReleaseMismatchError) {
-    return false
-  }
   // A body of another size with a wrong hash is a cut-off download or a proxy's own page.
   if (error instanceof ArchiveDownloadError && isChecksumMismatch(cause)) {
     return true
+  }
+  if (cause instanceof ReleaseMismatchError) {
+    return false
   }
   return (
     isRetryableDownloadError(cause) ||

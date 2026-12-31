@@ -10,6 +10,7 @@ import {
 } from '#shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { httpStatusError } from '../../network/transient-download-error'
 import { getMainHttpClient } from '../../network/http-client'
 import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/managed-runtime-release'
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
@@ -100,14 +101,16 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   const { fetch } = getMainHttpClient()
   const versionResponse = await fetch(`${RELEASES}/${channel}`, { signal })
   if (!versionResponse.ok) {
-    throw new Error(`Claude release lookup failed (${versionResponse.status})`)
+    const { status } = versionResponse
+    throw httpStatusError(`Claude release lookup failed (${status})`, status)
   }
   const version = (await versionResponse.text()).trim()
   const manifestResponse = await fetch(`${RELEASES}/${encodeURIComponent(version)}/manifest.json`, {
     signal
   })
   if (!manifestResponse.ok) {
-    throw new Error(`Claude ${version} manifest lookup failed (${manifestResponse.status})`)
+    const { status } = manifestResponse
+    throw httpStatusError(`Claude ${version} manifest lookup failed (${status})`, status)
   }
   const manifest = manifestSchema.parse(await manifestResponse.json())
   const build = manifest.platforms[platform]
