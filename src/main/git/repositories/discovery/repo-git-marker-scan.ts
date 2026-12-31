@@ -5,9 +5,7 @@ import { normalizeRuntimePathSeparators } from '#shared/file-access/cross-platfo
 import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 
-export type GitMarkerScanResult =
-  | { status: 'valid'; rootPath: string }
-  | { status: 'absent' | 'invalid' }
+type GitMarkerScanResult = { status: 'valid'; rootPath: string } | { status: 'absent' | 'invalid' }
 
 /** Filesystem fallback for genuine Git metadata when git cannot answer cleanly. */
 export function scanGitMarkerSync(path: string): GitMarkerScanResult {

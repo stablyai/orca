@@ -5,19 +5,19 @@ import type { NotificationWorkspaceOwner } from '#shared/notifications/notificat
 import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
 
 /** sessionId: the chat a structured tab shows, whose markers sit under its conversation address. */
-export type OnScreenAttentionTarget = {
+type OnScreenAttentionTarget = {
   worktreeId: string | null
   tabId: string
   sessionId?: string
 }
 
 /** What a visible, focused window shows: its workspaces (main and floating) and their tabs. */
-export type OnScreenAttention = {
+type OnScreenAttention = {
   workspaceIds: readonly string[]
   targets: readonly OnScreenAttentionTarget[]
 }
 
-export type TerminalPaneAttentionTarget = {
+type TerminalPaneAttentionTarget = {
   worktreeId: string
   tabId: string
   paneKey: string
@@ -29,7 +29,7 @@ export type TerminalPaneAttentionTarget = {
  * as new as the save. `pending`, maybe never saved: no. `opened`: no, a paired host also lowers the
  * flag when this window opens the workspace.
  */
-export type MarkerRaiseState = 'pending' | 'opened' | { savedActivityAt: number }
+type MarkerRaiseState = 'pending' | 'opened' | { savedActivityAt: number }
 
 /** The unread records and every transition on them; in-`set()` ones live in `subject-attention-transitions.ts`. */
 export type WorkspaceAttentionSlice = {

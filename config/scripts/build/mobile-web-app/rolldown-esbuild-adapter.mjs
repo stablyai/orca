@@ -292,7 +292,13 @@ export async function build(options, { moduleGroups = [], lazyRouteModule } = {}
     cwd: options.absWorkingDir,
     input: { [options.entryNames]: options.entryPoints[0] },
     platform: 'browser',
-    logLevel: 'silent',
+    logLevel: 'warn',
+    // Rolldown only warns and leaves a `require` that throws on the phone; it skips ones inside a try.
+    onLog(_level, log) {
+      if (log.code === 'UNRESOLVED_IMPORT') {
+        throw new Error(log.message)
+      }
+    },
     // Off: it folds shared modules into the entry, so chunks import it back and form cycles.
     experimental: { chunkOptimization: false },
     plugins: [plugin],

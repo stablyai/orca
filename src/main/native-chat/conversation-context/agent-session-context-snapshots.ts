@@ -163,7 +163,7 @@ export async function stageAgentSessionContextSnapshot(
  * cap, so deleted chats' and workspaces' hand-offs can't pile up. Runs off the hand-off, at most
  * hourly from hand-offs; never fails one.
  */
-export function sweepAgentSessionContextSnapshots(root: string): Promise<void> {
+function sweepAgentSessionContextSnapshots(root: string): Promise<void> {
   const running = sweeps.get(root)
   if (running) {
     return running

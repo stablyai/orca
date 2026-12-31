@@ -41,7 +41,7 @@ export function crewChatStatusChange(sessionId: string): CrewInvalidation {
 }
 
 /** A hook status row added, changed or removed: a status and name change about its pane alone. */
-export function crewStatusRowChange(mutation: {
+function crewStatusRowChange(mutation: {
   before: { paneKey: string } | null
   after: { paneKey: string } | null
 }): CrewInvalidation {
@@ -236,7 +236,7 @@ export class CrewRelevance {
 export const TERMINAL_IDENTITY_CHANGE: CrewInvalidation = new Set(['identity'])
 
 /** Only bindings a row can show: an unrelated pane's row appearing or leaving rebuilds nothing. */
-export function crewShownBindings(
+function crewShownBindings(
   rows: CrewReadDependencies['statuses'],
   relevance: CrewRelevance | undefined
 ): Map<string, CrewReadDependencies['statuses'][number]['binding']> {
