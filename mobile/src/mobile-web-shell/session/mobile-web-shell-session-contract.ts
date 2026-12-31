@@ -16,6 +16,7 @@ export type MobileWebShellGates = {
   readonly statusPending: boolean
   // Unreadable includes absent/undecodable replies; their empty capabilities must not masquerade as bundle-unavailable.
   readonly statusReadable: boolean
+  readonly statusRetrying?: boolean
   readonly reachability: MobileWebShellReachability
   // Unreachable, but still redialing within the attempts the UI calls connecting; absent reads as false.
   readonly retrying?: boolean

@@ -1,16 +1,21 @@
 // Who may make a bot leave a thread, as Orca marks each delivery: a person who can ask the
 // bot, writing in that very thread.
-import { DISCORD_WORKSPACE } from '../../shared/connector-bot-discord-contract'
+import { DISCORD_WORKSPACE } from '#shared/connector-bot-discord-contract'
 import {
   isSlackChannelThread,
   slackPlaceOfRef,
   slackThreadKeyOf,
   type SlackConversationLike
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import {
   parseLarkConversationExternalId,
   parseLarkOwnerOpenIdContainer
 } from '../lark/lark-message-text'
+import {
+  isLocalGroupChatSource,
+  type LocalGroupChatSource
+} from '#shared/connectors/external-conversation-link'
+import { isPluginGroupConversation } from '#shared/connectors/plugin-chat-accounts'
 import type { LarkStateStore } from '../lark/lark-state-store'
 import {
   isPrivateTelegramChatId,
@@ -60,10 +65,27 @@ export function isKnownLarkGroupThread(
 }
 
 /** True for a Telegram group forum topic or reply chain (never a DM or private topic). */
-export function isTelegramGroupThread({ source, externalId }: ThreadKey): boolean {
+function isTelegramGroupThread({ source, externalId }: ThreadKey): boolean {
   const t = source === 'telegram' ? parseTelegramConversationExternalId(externalId) : null
   return Boolean(t && t.kind !== 'dm' && !isPrivateTelegramChatId(t.chatId))
 }
+
+/** Whether a chat app of this computer says a thread is a group's: only that one can be left. */
+const LOCAL_GROUP_THREADS: Record<LocalGroupChatSource, (key: ThreadKey) => boolean> = {
+  lark: isLarkGroupThread,
+  telegram: isTelegramGroupThread,
+  plugin: ({ externalId }) => isPluginGroupConversation(externalId)
+}
+
+export const isLocalGroupThread = (key: ThreadKey): boolean =>
+  isLocalGroupChatSource(key.source) && LOCAL_GROUP_THREADS[key.source](key)
+
+const CHANNEL_KINDS: ReadonlySet<string> = new Set(['channel', 'public_channel', 'private_channel'])
+
+/** Whether a Teams message was written in a channel, where every message is in a thread. A direct
+ *  message, a group chat and a place of unknown kind have none to leave. */
+export const isTeamsChannelPlace = (place: { kind: string } | undefined): boolean =>
+  place !== undefined && CHANNEL_KINDS.has(place.kind)
 
 type Asker = Parameters<typeof askedInThread>[0]
 
@@ -94,13 +116,13 @@ export function askedInThread(
       (asker.place.id === discord.threadId || asker.place.id === discord.containerId)
     )
   }
-  if (conversation.source === 'lark') {
-    return isLarkGroupThread(conversation) && asker.place?.kind === 'channel'
+  if (conversation.source === 'teams') {
+    return isTeamsChannelPlace(asker.place)
   }
   return (
-    conversation.source === 'telegram' &&
-    isTelegramGroupThread(conversation) &&
-    asker.place?.kind === 'group_message'
+    isLocalGroupThread(conversation) &&
+    (asker.place?.kind === 'group_message' ||
+      (conversation.source === 'lark' && asker.place?.kind === 'channel'))
   )
 }
 

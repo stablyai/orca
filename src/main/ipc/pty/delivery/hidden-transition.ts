@@ -1,24 +1,25 @@
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
-import { mainDeliveryBreadcrumbs } from './debug'
-import { extractCompleteRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
-import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from './constants'
-import { pendingPtyDataText } from './pending-pty-chunks'
+import { mainDeliveryBreadcrumbs } from '../../../pty/delivery/debug'
+import { extractCompleteRendererQueryData } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { DROPPED_QUERY_SALVAGE_MAX_CHARS } from '../../../pty/delivery/constants'
+import { pendingPtyDataText } from '../../../pty/delivery/pending-pty-chunks'
 import {
   isHiddenRendererPaneMounted,
   isHiddenRendererPty,
   markHiddenRendererPty,
-  recordHiddenPendingPtyDataDrop,
+  recordHiddenRendererPtyDataDrop,
   releaseWithheldHiddenDropMarker,
   shouldDropHiddenRendererPtyData,
   setRendererHiddenClaim,
   takeVisibleReportUnhideEpisode,
   unmarkHiddenRendererPty
-} from './pty-hidden-delivery-gate'
-import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
-import { invalidatePendingPtyDrainPolicy } from './visibility-state'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
+import { sealHiddenPtyTail } from '../../../pty/delivery/pty-hidden-delivery-tail'
+import { pendingDrewInlineImage } from '../../../pty/delivery/pty-inline-image-output'
+import { invalidatePendingPtyDrainPolicy } from '../../../pty/delivery/visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
-import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import type { PendingPtyData } from '../../../pty/delivery/pty-pending-data-drain-contract'
 
 export function transitionHiddenRendererPtyDeliveryState(
   session: PtyIpcSession,
@@ -52,7 +53,7 @@ export function transitionSpawnHiddenRendererPtyDeliveryState(
       session,
       id,
       'hidden-drop',
-      session.runtime?.getPtyOutputSequence(id),
+      session.runtime?.parts.output.getPtyOutputSequence(id),
       transition.hiddenDropEpisode
     )
   }
@@ -62,7 +63,7 @@ export function transitionSpawnHiddenRendererPtyDeliveryState(
 export function invalidateHiddenRendererPtyTail(
   session: PtyIpcSession,
   id: string,
-  markerSeq: number | undefined = session.runtime?.getPtyOutputSequence(id)
+  markerSeq: number | undefined = session.runtime?.parts.output.getPtyOutputSequence(id)
 ): void {
   const episode = releaseWithheldHiddenDropMarker(id)
   if (episode !== undefined) {
@@ -86,7 +87,7 @@ export function revealHiddenRendererPty(
   if (!transition.droppedWhileHidden || transition.hiddenDropEpisode === sentEpisode) {
     return undefined
   }
-  const markerSeq = session.runtime?.getPtyOutputSequence(id)
+  const markerSeq = session.runtime?.parts.output.getPtyOutputSequence(id)
   // The latch stays until the painted ACK either way; a tail the renderer cannot continue falls back to its snapshot.
   const sent = sendModelRestoreNeededMarker(
     session,
@@ -94,7 +95,9 @@ export function revealHiddenRendererPty(
     'unhide',
     markerSeq,
     transition.hiddenDropEpisode,
-    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq)
+    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq),
+    undefined,
+    transition.droppedInlineImage
   )
   return sent ? transition.hiddenDropEpisode : undefined
 }
@@ -106,7 +109,10 @@ function keepQueriesForMountedPane(
   pending: PendingPtyData
 ): void {
   // A parked pane would answer at its next mount, and a remote view's own reply is accepted once the host pane hides.
-  if (!isHiddenRendererPaneMounted(id) || session.runtime?.hasRemoteTerminalViewSubscriber(id)) {
+  if (
+    !isHiddenRendererPaneMounted(id) ||
+    session.runtime?.parts.views.hasRemoteTerminalViewSubscriber(id)
+  ) {
     return
   }
   // Queries only: a hidden pane ignores the sentinel's mode bytes, and scanning for them can take tens of ms.
@@ -131,8 +137,16 @@ export function dropHiddenPendingPtyData(
   session: PtyIpcSession,
   id: string,
   pending: PendingPtyData
-): ReturnType<typeof recordHiddenPendingPtyDataDrop> {
-  const drop = recordHiddenPendingPtyDataDrop(id, pending)
+): ReturnType<typeof recordHiddenRendererPtyDataDrop> {
+  const chars = pending.totalChars ?? pending.data.length
+  const drop = recordHiddenRendererPtyDataDrop(
+    id,
+    chars,
+    // A byte-cap sentinel carries no data yet stands for output the PTY printed.
+    chars > 0 || pending.droppedOutput === true,
+    undefined,
+    pendingDrewInlineImage(pending)
+  )
   if (drop.shouldEmitActivityNotice) {
     sendPtyHiddenOutputActivity(session, id)
   }
@@ -192,7 +206,7 @@ export function updateHiddenRendererPtyClaim(
         session,
         args.id,
         'hidden-drop',
-        session.runtime?.getPtyOutputSequence(args.id),
+        session.runtime?.parts.output.getPtyOutputSequence(args.id),
         drop.hiddenDropEpisode
       )
     }

@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type * as HostShutdownState from '../../../startup/quit/host-shutdown-state'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type * as HostShutdownState from '../../../host/host-shutdown-state'
+import type * as SystemSessionEnding from '../../../host/system-session-ending'
 import { setupTerminals } from '../../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
@@ -13,12 +14,17 @@ import { DaemonServer } from '../../server/daemon-server'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { DaemonClient } from '../../transport/client/daemon-client'
+import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-pane-exit'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 
-const shutdown = vi.hoisted(() => ({ requested: false }))
-vi.mock('../../../startup/quit/host-shutdown-state', async (importOriginal) => ({
+const shutdown = vi.hoisted(() => ({ requested: false, sessionEnding: false }))
+vi.mock('../../../host/host-shutdown-state', async (importOriginal) => ({
   ...(await importOriginal<typeof HostShutdownState>()),
   isHostShuttingDown: () => shutdown.requested
+}))
+vi.mock('../../../host/system-session-ending', async (importOriginal) => ({
+  ...(await importOriginal<typeof SystemSessionEnding>()),
+  isSystemSessionEnding: () => shutdown.sessionEnding
 }))
 
 type EndProcess = (code: number, cause?: TerminalExitCause) => void
@@ -30,13 +36,28 @@ describe('terminals ending as their host goes down', () => {
 
   afterEach(async () => {
     shutdown.requested = false
+    shutdown.sessionEnding = false
     for (const cleanup of cleanups.splice(0).toReversed()) {
       await cleanup()
     }
   })
 
+  function spawnInDistro(wslDistro: string | undefined): void {
+    const { request } = DaemonClient.prototype
+    const spy = vi.spyOn(DaemonClient.prototype, 'request')
+    cleanups.push(() => spy.mockRestore())
+    spy.mockImplementation(async function (this: DaemonClient, type, ...args) {
+      const reply = await request.call(this, type, ...args)
+      return type === 'createOrAttach' && wslDistro ? { ...Object(reply), wslDistro } : reply
+    })
+  }
+
   /** Saved, used terminal tabs whose processes run in a daemon, wired as the server wires them. */
-  async function runningTabs(count: number, readHostStopping: () => Promise<boolean>) {
+  async function runningTabs(
+    count: number,
+    readHostStopping?: () => Promise<boolean>,
+    readRunningWslDistros?: ReadRunningWslDistros
+  ) {
     const { runtime, store, terminals } = await setupTerminals(count)
     const dir = mkdtempSync(join(tmpdir(), 'orca-host-stop-'))
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
@@ -71,6 +92,7 @@ describe('terminals ending as their host goes down', () => {
       ...endpoint,
       historyPath: join(dir, 'history'),
       readHostStopping,
+      readRunningWslDistros,
       preservedEndpointLossProbeDelaysMs: [0],
       preservedDaemonExited: () => true
     })
@@ -78,7 +100,7 @@ describe('terminals ending as their host goes down', () => {
     const exits: DaemonPtyRouterExitEvent[] = []
     adapter.onExit((exit: DaemonPtyRouterExitEvent) => {
       exits.push(exit)
-      void runtime.onPtyExit(exit.id, exit.code, undefined, {
+      void runtime.parts.exits.onPtyExit(exit.id, exit.code, undefined, {
         providerExitObserved: true,
         cause: exit.cause,
         hostLost: exit.hostLost
@@ -88,7 +110,7 @@ describe('terminals ending as their host goes down', () => {
       await adapter.spawn({ sessionId: `pty-${index}`, cols: 80, rows: 24 })
     }
     for (const { handle } of terminals) {
-      await runtime.sendTerminal(
+      await runtime.parts.input.sendTerminal(
         handle,
         { text: 'ls', enter: true },
         { inputKind: 'driving', bypassPluginHooks: true }
@@ -120,6 +142,62 @@ describe('terminals ending as their host goes down', () => {
     await vi.waitFor(() => expect(exits).toHaveLength(3))
     expect(savedTabs()).toHaveLength(3)
     expect(exits[0]).toMatchObject({ code: -1, hostLost: true, hostStopping: true })
+  })
+
+  // Windows ends the terminals seconds before it tells Orca that the session ends.
+  it.each([
+    ['a Windows shell', undefined],
+    ['a WSL shell, its distro still listed', 'Ubuntu']
+  ])('keeps the tabs Windows ends at shutdown: %s', async (_, wslDistro) => {
+    spawnInDistro(wslDistro)
+    const readRunning = vi.fn(async () => ({
+      status: 'confirmed' as const,
+      distros: ['Ubuntu']
+    }))
+    const { endAll, exits, historyIsRestorable, savedTabs } = await runningTabs(
+      2,
+      undefined,
+      readRunning
+    )
+
+    endAll(0x40010004, { kind: 'exited', exitCode: 0x40010004 })
+
+    await vi.waitFor(() => expect(exits).toHaveLength(2))
+    expect(savedTabs()).toHaveLength(2)
+    expect(exits[0]).toMatchObject({ code: -1, hostLost: true, hostStopping: true })
+    expect(historyIsRestorable('pty-1')).toBe(true)
+    expect(readRunning).not.toHaveBeenCalled()
+  })
+
+  it('keeps a WSL tab when Windows says the session ends while WSL is asked', async () => {
+    spawnInDistro('Ubuntu')
+    const { endAll, exits, historyIsRestorable, savedTabs } = await runningTabs(
+      1,
+      undefined,
+      async () => {
+        shutdown.sessionEnding = true
+        return { status: 'unavailable' }
+      }
+    )
+
+    endAll(1, { kind: 'exited', exitCode: 1 })
+
+    await vi.waitFor(() => expect(exits).toHaveLength(1))
+    expect(savedTabs()).toHaveLength(1)
+    expect(historyIsRestorable('pty-1')).toBe(true)
+  })
+
+  it.each([
+    ['Ctrl+C', 0xc000013a],
+    ['exit 1', 1],
+    ['exit', 0]
+  ])('closes the tab of a Windows shell the user ended: %s', async (_, code) => {
+    const { endAll, exits, savedTabs } = await runningTabs(1)
+
+    endAll(code, { kind: 'exited', exitCode: code })
+
+    await vi.waitFor(() => expect(exits).toHaveLength(1))
+    expect(savedTabs()).toHaveLength(0)
   })
 
   it('keeps the tabs once the server itself was told to stop, whatever systemd answers', async () => {

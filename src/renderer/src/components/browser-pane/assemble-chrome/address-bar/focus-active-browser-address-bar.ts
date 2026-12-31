@@ -3,11 +3,11 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import type { AppState } from '@/store/types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
-export type ActiveBrowserAddressBarFocusState = Pick<
+type ActiveBrowserAddressBarFocusState = Pick<
   AppState,
   | 'activeView'
   | 'activeModal'

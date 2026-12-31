@@ -1,6 +1,6 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
-import { browserPagesOnlySessionTabs } from '../../../../../shared/remote-runtime/session-graph/session-tabs-without'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { browserPagesOnlySessionTabs } from '#shared/remote-runtime/session-graph/session-tabs-without'
 import { useAppStore } from '@/store/index'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
@@ -16,7 +16,7 @@ import {
 } from '../state'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 
-export type ScopedSessionTabsFrame = {
+type ScopedSessionTabsFrame = {
   snapshot: RuntimeMobileSessionTabsResult
   options: WebSessionTabsSnapshotApplyOptions | undefined
   /** A paired desktop's frame for a workspace another server owns. */

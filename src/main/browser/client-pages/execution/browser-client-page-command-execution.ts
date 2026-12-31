@@ -1,12 +1,12 @@
-import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_FILE_CHANNEL_REQUIRED_ERROR,
   requiresBrowserClientFileChannel
-} from '../../../../shared/browser/client-hosting/browser-client-file-channel-methods'
-import { AGENT_DOWNLOAD_START_TIMEOUT_MS } from '../../../../shared/browser/downloads/agent-download-timing'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/client-hosting/browser-client-file-channel-methods'
+import { AGENT_DOWNLOAD_START_TIMEOUT_MS } from '#shared/browser/downloads/agent-download-timing'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { executeBrowserClientUploadCommand } from '../../client-hosts/file-transfers/browser-client-upload-command'
 import type { BrowserClientPageCommandExecutorDependencies } from './browser-client-page-command-executor-dependencies'
 import {

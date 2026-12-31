@@ -1,6 +1,6 @@
 import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
-import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { formatGrabPayloadsForClipboard } from '../../../../../../shared/browser/annotations/browser-element-clipboard'
+import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-grab-types'
+import { formatGrabPayloadsForClipboard } from '#shared/browser/annotations/browser-element-clipboard'
 import type { ShowGrabToast } from '../../describe-page/browser-page-types'
 import { formatGrabPayloadAsText } from './GrabConfirmationSheet'
 import {

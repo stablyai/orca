@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AgentJournalToolCallItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import * as payload from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import * as cut from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'

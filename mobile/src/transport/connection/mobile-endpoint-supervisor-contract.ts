@@ -1,9 +1,9 @@
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { RelayHostCloseReason } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { HostGoodPath } from './host-path-memory'
 import type { MobileRelayCredentialBundle } from '../../host-credentials/mobile-relay-credential-bundle'
 import type { MobileRelayRpcSession } from '../relay/mobile-relay-rpc-session-contract'
-import type { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import type { resolveRelayEndpoint } from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { MobileConnectionPath } from './stable-logical-rpc-client'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
@@ -34,5 +34,6 @@ export type MobileEndpointSupervisorDependencies = {
   randomBytes: (length: number) => Uint8Array
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout
+  getGraceMs?: () => number
   onLog?: ConnectionLogSink
 }

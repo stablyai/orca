@@ -6,7 +6,7 @@ import { unified } from 'unified'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
 import { matchHtmlSuperscriptLinkSource } from '../../rich-markdown/citations/rich-markdown-html-superscript-link-source'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../source-scanning/markdown-frontmatter'
-import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
+import { foldWhitespace } from '#shared/text/whitespace-folding'
 
 export type MarkdownTocLevel = 1 | 2 | 3 | 4 | 5
 

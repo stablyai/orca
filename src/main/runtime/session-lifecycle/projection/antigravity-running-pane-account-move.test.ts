@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   partialRuntimeStore,
   storeFolderWorkspace
@@ -31,7 +31,7 @@ let folder: string
 const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
   for (const runtime of createdRuntimes.splice(0)) {
-    runtime.onPtyExit(AGY, 0)
+    runtime.parts.exits.onPtyExit(AGY, 0)
   }
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   vi.restoreAllMocks()
@@ -119,7 +119,7 @@ async function runtimeWithAgyTerminal(
   const runtime = new AgyTerminalTestRuntime(store)
   createdRuntimes.push(runtime)
   const events: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -128,6 +128,7 @@ async function runtimeWithAgyTerminal(
       return true
     },
     getForegroundProcess: async () => 'agy',
+    confirmForegroundProcess: async () => 'agy',
     getSize: () => size
   })
   // The relaunch itself is the terminal service's; this records what it was asked to start.
@@ -143,7 +144,7 @@ async function runtimeWithAgyTerminal(
     }
   )
   const restarts = vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace')
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   registerBoundPty(
     runtime,
     AGY,
@@ -180,7 +181,9 @@ it('never restarts under Keep', async () => {
   })
   selectHostAccount('next')
 
-  expect(await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })).toEqual({})
+  expect(
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })
+  ).toEqual({})
   await settled()
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
 })
@@ -209,19 +212,21 @@ it.each([
   async (screen, stops) => {
     const { runtime, events, restarts } = await runtimeWithAgyTerminal({}, { cols: 120, rows: 40 })
     runtime.parts.records.ptysById.get(AGY)!.launchAgent = 'antigravity'
-    runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+    runtime.parts.usageLimits.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
     stopAtUsageLimit(runtime)
-    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')!.terminal!
+    const terminal = runtime.parts.usageLimits
+      .getAutomaticSwitchRuntime()
+      .adapters.get('antigravity')!.terminal!
     const recovery = Promise.withResolvers<void>()
     selectHostAccount('next')
-    await runtime.onAntigravityAccountSwitched({
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({
       from: 'prev',
       to: 'next',
       runningSessions: 'restart',
       recoverLimited: { terminal, done: recovery.promise }
     })
     const fixture = join(__dirname, `../../__fixtures__/antigravity-1-4-11-${screen}.txt`)
-    runtime.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
+    runtime.parts.ingestion.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
     recovery.resolve()
 
     await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
@@ -229,3 +234,30 @@ it.each([
     expect(events.filter((event) => !event.startsWith('launch'))).toEqual(stops)
   }
 )
+
+it.each([
+  ['agy', true],
+  ['vim', false]
+])('uses confirmed foreground %s when the quick read reports bash', async (foreground, inFront) => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'bash',
+    confirmForegroundProcess: async () => foreground
+  })
+  const moves = runtime.parts.usageLimits.antigravityPaneMoves
+  expect(await moves.isInFront(AGY, 'initial')).toBe(inFront)
+})
+
+it('excludes a saved agy conversation from the window restart list after suspension', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.ptyController!.confirmForegroundProcess = async () => 'bash'
+  selectHostAccount('next')
+  const reply = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: 'next',
+    movesRunningSessions: true
+  })
+  expect(reply.runningTerminals?.terminals).toEqual([])
+})

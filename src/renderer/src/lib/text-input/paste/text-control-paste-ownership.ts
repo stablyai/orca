@@ -6,7 +6,7 @@ import {
 import { measureTextControlPasteByteLength } from './text-control-paste'
 import { INPUT_PROXY_SELECTOR } from '../focus/editable-target'
 
-export type TextControlPastePayloadOwnership =
+type TextControlPastePayloadOwnership =
   | {
       action: 'allow-native'
       reason: 'empty' | 'small'

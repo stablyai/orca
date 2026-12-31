@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isNonRetryableScheduledFailure } from './service-claude-freshness'
 import {
   ACTIVE_FAILURE_REFETCH_MS,

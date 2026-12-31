@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlAiPrCreationDefaults } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -7,7 +7,7 @@ import {
   hostedReviewBaseMatchesHead,
   normalizeHostedReviewHeadRef,
   normalizeHostedReviewBaseRef as stripBaseRef
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
 import {
   localizedCreateFailure,
@@ -56,13 +56,8 @@ export function useSourceControlHostedReviewCreation({
   worktreePath
 }: Pick<
   SourceControlCreateReviewComposer,
-  | 'prAiGenerationEnabled'
-  | 'prBase'
-  | 'prBody'
-  | 'prDraft'
   | 'prFieldRevisions'
   | 'prFieldsAreSeedPlaceholders'
-  | 'prTitle'
   | 'pullRequestFieldsInitialized'
   | 'handleGeneratePullRequestFields'
 > & {
@@ -78,7 +73,12 @@ export function useSourceControlHostedReviewCreation({
   hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   prImageUploadPendingRef?: React.RefObject<boolean>
+  prAiGenerationEnabled: boolean
+  prBase: string
+  prBody: string
+  prDraft: boolean
   prGenerating: boolean
+  prTitle: string
   remoteStatus?: SourceControlWorktreeContext['remoteStatus']
   worktreePath: string | null
 }) {
@@ -145,12 +145,13 @@ export function useSourceControlHostedReviewCreation({
       }
 
       setCreatePrIntentNotice(operationStore, null)
+      const startedInForeground = createdReviewIsForeground(activeWorktreeId)
       const createdContext = (): HostedReviewCreatedContext => ({
         repoPath: activeRepo.path,
         repoId: activeRepo.id,
         branch: branchName,
         worktreeId: activeWorktreeId,
-        openChecks: createdReviewIsForeground(activeWorktreeId)
+        openChecks: startedInForeground && createdReviewIsForeground(activeWorktreeId)
       })
       try {
         const createInput = {
@@ -179,7 +180,11 @@ export function useSourceControlHostedReviewCreation({
             },
             context
           )
-          if (context.openChecks && currentDefaults.openAfterCreate) {
+          if (
+            context.openChecks &&
+            currentDefaults.openAfterCreate &&
+            createdReviewIsForeground(context.worktreeId)
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           return

@@ -8,7 +8,7 @@ import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { CODEX_RELAY_WORK_MARKERS } from '../codex/app-server/codex-app-server-relay'
 import {
   forgetProviderRelayRunVerdict,

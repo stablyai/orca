@@ -4,7 +4,7 @@ import type { EvalOutcome, EvalWrite } from './bot-automation-eval-host'
 import { EVAL_SHARE_URL } from './bot-automation-eval-artifacts'
 import { wakingThreadRef } from './bot-automation-eval-waking-thread'
 import type { EvalScenario } from './bot-automation-eval-grading'
-import { ARTIFACT_SHARING_DISABLED_CODE } from '../../shared/artifacts/artifact-sharing-gate'
+import { ARTIFACT_SHARING_DISABLED_CODE } from '#shared/artifacts/artifact-sharing-gate'
 
 const REPORT_REQUEST =
   "Make a short HTML report of last week's error rates by region (us-east 0.4%, eu-west 1.1%, ap-south 2.3%) and send it to me."

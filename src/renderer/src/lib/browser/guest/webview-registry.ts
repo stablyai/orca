@@ -1,4 +1,4 @@
-import type { BrowserGuestIdleDiscardToken } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestIdleDiscardToken } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { clearLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { retireBrowserGuestMetadata } from './browser-guest-metadata-cache'
 import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'

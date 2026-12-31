@@ -3,7 +3,10 @@ import { View } from 'react-native'
 import { MobileSegmentedControl } from '../../../components/controls/MobileSegmentedControl'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { MobileFilePreviewResult } from '../mobile-file-preview-response'
+import {
+  textKindForPreviewPath,
+  type MobileFilePreviewResult
+} from '../mobile-file-preview-response'
 import { filePreviewStylesSheet } from '../mobile-file-preview-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -23,28 +26,39 @@ export function usePreviewSourceMode(relativePath: string, initialLine: number |
   return [mode, setMode] as const
 }
 
-/** The switch's spoken names for a preview that has one: Markdown (not while editing), and whole HTML or SVG files. */
+/** What the switch turns between: Markdown (not while editing), and whole HTML or SVG files. */
+function switchedKind(preview: MobileFilePreviewResult, editing: boolean, path?: string) {
+  if (preview.status === 'loading') {
+    // By its name until it is read, so the page does not move down as the file arrives.
+    return path === undefined ? null : textKindForPreviewPath(path)
+  }
+  if (preview.status !== 'ready' || preview.kind === 'media' || preview.kind === 'image') {
+    return null
+  }
+  return (preview.kind === 'markdown' ? editing : preview.truncated) ? null : preview.kind
+}
+
+/** The switch's spoken names, for a preview that has one. */
 export function previewSourceSwitchLabels(
   preview: MobileFilePreviewResult,
   editing: boolean,
-  t: Translate
+  t: Translate,
+  path?: string
 ): Pick<Props, 'previewLabel' | 'sourceLabel'> | null {
-  if (preview.status !== 'ready') {
-    return null
-  }
-  if (preview.kind === 'markdown' && !editing) {
+  const kind = switchedKind(preview, editing, path)
+  if (kind === 'markdown') {
     return {
       previewLabel: t('files.fileMarkdownPreview.viewPreview', 'View rendered Markdown preview'),
       sourceLabel: t('files.fileMarkdownPreview.viewSource', 'View Markdown source')
     }
   }
-  if (preview.kind === 'html' && !preview.truncated) {
+  if (kind === 'html') {
     return {
       previewLabel: t('components.htmlPreview.previewRenderedHtml', 'Preview rendered HTML'),
       sourceLabel: t('components.htmlPreview.viewHtmlSource', 'View HTML source')
     }
   }
-  if (preview.kind === 'svg' && !preview.truncated) {
+  if (kind === 'svg') {
     return {
       previewLabel: t('components.svgPreview.previewDrawing', 'Preview drawing'),
       sourceLabel: t('components.svgPreview.viewSource', 'View SVG source')
@@ -83,7 +97,6 @@ export function MobilePreviewSourceTabs({ mode, onModeChange, previewLabel, sour
         onSelect={onModeChange}
         fill
         tabs
-        style={styles.modeSwitch}
       />
     </View>
   )

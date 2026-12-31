@@ -1,16 +1,16 @@
 // Persist each store before its ledger entry; restart retries only unrecorded rewrites.
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope,
   wslMoveRewriteDrives
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import type {
   WslMovePendingRendererRewrite,
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
-} from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
   listWslMoveCutovers,

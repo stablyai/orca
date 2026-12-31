@@ -3,8 +3,7 @@ import {
   releaseBrowserAutomationVisibility
 } from '@/store/slices/browser/pages/browser-automation-visibility-store'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 
@@ -42,42 +41,15 @@ function findBrowserPageWorktreeId(store: AppState, browserPageId: string): stri
   return null
 }
 
-function isBrowserPageInWorktree(
-  store: AppState,
-  worktreeId: string,
-  browserPageId: string
-): boolean {
-  for (const workspace of store.browserTabsByWorktree[worktreeId] ?? []) {
-    if (
-      workspace.id === browserPageId ||
-      workspace.activePageId === browserPageId ||
-      workspace.pageIds?.includes(browserPageId) ||
-      store.browserPagesByWorkspace[workspace.id]?.some((page) => page.id === browserPageId)
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
 export function acquireBrowserAutomationBootstrapLease(
   worktreeId: string | null | undefined,
-  browserPageId?: string | null,
-  options?: { floatingOnly?: boolean }
+  browserPageId?: string | null
 ): void {
   const store = useAppStore.getState()
-  const targetWorktreeId = options?.floatingOnly
-    ? worktreeId != null
-      ? isFloatingWorkspaceId(worktreeId)
-        ? worktreeId
-        : null
-      : browserPageId &&
-          isBrowserPageInWorktree(store, FLOATING_TERMINAL_WORKTREE_ID, browserPageId)
-        ? FLOATING_TERMINAL_WORKTREE_ID
-        : null
-    : (worktreeId ??
-      (browserPageId ? findBrowserPageWorktreeId(store, browserPageId) : null) ??
-      store.activeWorktreeId)
+  const targetWorktreeId =
+    worktreeId ??
+    (browserPageId ? findBrowserPageWorktreeId(store, browserPageId) : null) ??
+    store.activeWorktreeId
   if (!targetWorktreeId) {
     return
   }

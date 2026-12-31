@@ -1,7 +1,7 @@
 import { CancelledError } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
-import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { mobileLinearIssueReadFailure } from '../providers/linear/linear-issue-read-failure'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 
@@ -57,7 +57,7 @@ export function streamFailure(provider: TaskProvider, err: unknown): string {
     return ''
   }
   if (provider === 'linear') {
-    return linearIssueReadFailureMessage(err)
+    return mobileLinearIssueReadFailure(err)
   }
   return err instanceof Error
     ? err.message

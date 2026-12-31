@@ -2,8 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import type {
   AgentListPublication,
   AgentListVerdictUpdate
-} from '../../../shared/agent-status/presentation/agent-list-status'
-import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/presentation/agent-list-status'
+import type { ActivityMarkPatch } from '#shared/agent-status/activity-marks/activity-mark-patch'
 import { notifyRuntimeListeners } from '../events/runtime-listener-delivery'
 
 /** A read, manual-unread turn, or clear this host applied to a pane's marks without the window. */

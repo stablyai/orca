@@ -1,7 +1,7 @@
 // The agents shared with this account, as its sharing switch (`teamSharingOn`) allows: off, nothing
 // reads the cloud, lists a share or keeps a link up, and the kept shares stay on disk as they are.
-import type { SharedBotHostsState } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { Bot } from '../../../shared/bot-types'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { Bot } from '#shared/bot-types'
 import { endSharedBotHostConnections } from './shared-bot-host-link'
 import { sharedBotHostKey, type SharedBotHostEntry } from './shared-bot-host-store'
 import { SharedBotHosts, type SharedBotHostsDeps } from './shared-bot-hosts'
@@ -57,7 +57,7 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
   private runsHere({ shareId, botId }: { shareId: string; botId: string }): boolean {
     const { bots, hostKey } = this.own()
     const kept = this.store.get(shareId)
-    const listed = this.shares?.get(shareId)
+    const listed = this.currentShares()?.get(shareId)
     return (
       hostKey === (listed ? listed.hostKey : kept && sharedBotHostKey(kept)) &&
       bots.some((bot) => bot.id === botId && bot.shares?.some((own) => own.shareId === shareId))

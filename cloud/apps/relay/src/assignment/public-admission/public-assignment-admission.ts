@@ -185,10 +185,7 @@ export class RelayPublicAssignmentAdmission {
       return this.reject('host-rate-limited', notifyRejected)
     }
     this.cancelQueuedAssignment(relayHostId)
-    if (
-      this.active < this.options.maxConcurrent &&
-      !this.activeAssignmentHosts.has(relayHostId)
-    ) {
+    if (this.active < this.options.maxConcurrent && !this.activeAssignmentHosts.has(relayHostId)) {
       this.recordAttempt(this.lastReservedAttemptByHost, relayHostId, now)
       return this.createLease(relayHostId, 'reserved')
     }

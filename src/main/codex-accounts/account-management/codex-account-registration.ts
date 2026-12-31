@@ -3,15 +3,15 @@ import { replaceCodexAuth } from '../../codex/structured/launch/codex-auth-epoch
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/file-write/windows-transient-lock-removal'
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
@@ -31,8 +31,8 @@ import {
   normalizeCodexRuntimeSelection,
   setSelectedCodexAccountIdForTarget
 } from './runtime-selection'
-import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 
 type CodexAccountRegistrationDependencies = {
   store: Store
@@ -114,10 +114,8 @@ export class CodexAccountRegistration {
     const managedHomePath =
       await this.dependencies.managedHomePaths.ensureForReauthentication(account)
     const accountTarget = getCodexSelectionTargetForAccount(account)
-    const selectedAccountId = getSelectedCodexAccountIdForTarget(
-      this.dependencies.store.getSettings(),
-      accountTarget
-    )
+    const initialSettings = this.dependencies.store.getSettings()
+    const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings, accountTarget)
     // Capture activation intent before login; background polling can clear selection while OAuth is open.
     const activateAfterLogin =
       options?.activateIfSelectionWasEmpty === true && selectedAccountId === null
@@ -136,10 +134,18 @@ export class CodexAccountRegistration {
     const updatedAccounts = settings.codexManagedAccounts.map((entry) =>
       entry.id === accountId ? { ...entry, ...loginFields, updatedAt: now } : entry
     )
+    const currentSelection = normalizeCodexRuntimeSelection(settings)
     const activeSelection = setSelectedCodexAccountIdForTarget(
-      normalizeCodexRuntimeSelection(settings),
+      accountTarget.runtime !== 'wsl' && !activateAfterLogin && !currentSelection.hostPick
+        ? {
+            ...currentSelection,
+            hostPick: normalizeCodexRuntimeSelection(initialSettings).hostPick
+          }
+        : currentSelection,
       activateAfterLogin ? accountId : selectedAccountId,
-      accountTarget
+      accountTarget,
+      activateAfterLogin ? 'person' : undefined,
+      'registration'
     )
 
     // Restore this runtime's selection while retaining current validation of other runtimes.
@@ -244,7 +250,9 @@ export class CodexAccountRegistration {
       activeCodexManagedAccountIdsByRuntime: setSelectedCodexAccountIdForTarget(
         selection,
         account.id,
-        targetSelection
+        targetSelection,
+        'person',
+        'registration'
       )
     })
     try {

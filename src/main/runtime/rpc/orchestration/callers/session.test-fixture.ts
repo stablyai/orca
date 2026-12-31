@@ -81,23 +81,20 @@ export function createSessionCallerHarness(
 ): SessionCallerHarness {
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
     handle === WORKER_HANDLE ? WORKER_PANE : null
   )
   vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
-    runtime.getTerminalPaneKey(handle)
+    runtime.parts.records.getTerminalPaneKey(handle)
   )
   const records = new Map<string, AgentSessionRecord>([
     [SESSION_X, sessionRecord(SESSION_X, { providerId: PROVIDER_ID_X })],
     [SESSION_Y, sessionRecord(SESSION_Y)]
   ])
   // This host has records but no journal that can prove a handoff.
-  const mailSource: Pick<
-    StructuredAgentSessionHost,
-    'holdMailSources' | 'observeConversationPublications'
-  > = {
+  const mailReads: Pick<StructuredAgentSessionHost['reads'], 'holdMailSources'> = {
     async holdMailSources(attempts, signal) {
       signal.throwIfAborted()
       let held = true
@@ -116,13 +113,12 @@ export function createSessionCallerHarness(
           held = false
         }
       }
-    },
-    observeConversationPublications: () => () => {}
+    }
   }
   hostRef.current = {
     publishBackgroundTasks: () => {},
-    ...mailSource,
-    reads: { childLaunchPermissionMode: () => undefined },
+    observeConversationPublications: () => () => {},
+    reads: { ...mailReads, childLaunchPermissionMode: () => undefined },
     deps: {
       adapter: {},
       store: {

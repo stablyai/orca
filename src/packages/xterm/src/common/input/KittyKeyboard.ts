@@ -380,9 +380,7 @@ export class KittyKeyboard {
       !ev.ctrlKey;
     const textCode = reportAssociatedText ? ev.key.codePointAt(0) : undefined;
 
-    const needsEventType = reportEventTypes &&
-      eventType !== KittyKeyboardEventType.PRESS &&
-      (eventType === KittyKeyboardEventType.RELEASE || textCode === undefined);
+    const needsEventType = reportEventTypes && eventType !== KittyKeyboardEventType.PRESS;
 
     if (modifiers > 0 || needsEventType || textCode !== undefined) {
       seq += ';';

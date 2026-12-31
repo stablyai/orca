@@ -28,6 +28,7 @@ import {
 import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
+  isAgentSessionAttachmentUploadId,
   parseAgentSessionAttachmentStorePath
 } from './agent-session-attachment-references'
 
@@ -41,6 +42,8 @@ export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
   /** The chats whose messages claim an upload; absent where no journal holds claims. */
   claimingSessions?: (uploadId: string) => Promise<readonly string[]>
+  /** The uploads a chat's messages claim; absent where no journal holds claims. */
+  claimedUploads?: (sessionId: string) => Promise<readonly string[]>
 }
 
 export class AgentSessionAttachmentStore {
@@ -55,6 +58,7 @@ export class AgentSessionAttachmentStore {
   // Latest content write per folder, and pending writes by file so a re-send queues nothing.
   private readonly contentWrites = new Map<string, Promise<void>>()
   private readonly pendingContent = new Set<string>()
+  private contentWritesFailing = false
   // The chat each upload this launch was made for: it reads its file back before any message claims it
   // (a composer chip's thumbnail), which a shared agent's guard asks the claims for.
   private readonly uploadedFor = new AttachmentUploaderChats(UPLOAD_IDLE_TTL_MS)
@@ -242,7 +246,19 @@ export class AgentSessionAttachmentStore {
       .then(() => writeContent(uploadDir, path, bytes))
       // Once more, in case a sweep removed a crash-left part folder mid-write.
       .catch(() => writeContent(uploadDir, path, bytes))
-      .catch(() => {})
+      .then(
+        () => {
+          this.contentWritesFailing = false
+        },
+        (error: unknown) => {
+          if (!this.contentWritesFailing) {
+            // The code only: the path can carry the name of a person's file.
+            const code = error instanceof Error && 'code' in error ? error.code : 'unknown'
+            console.warn('[agent-session-attachments] Failed to store a chat file:', code)
+          }
+          this.contentWritesFailing = true
+        }
+      )
     this.contentWrites.set(uploadId, written)
     this.pendingContent.add(path)
     void written.then(() => {
@@ -279,14 +295,24 @@ export class AgentSessionAttachmentStore {
     return readAttachmentTextChunk(this.rootDir, request, maxContentBytes)
   }
 
-  /** The chats whose messages claim the stored file at `filePath`, and the one it was uploaded for this
-   *  launch; none for a path outside the store. */
+  /** The chats whose messages claim an upload. */
+  async uploadClaims(uploadId: string): Promise<readonly string[]> {
+    return (await this.options.claimingSessions?.(uploadId)) ?? []
+  }
+
+  /** The uploads the chat's messages claim, newest first. */
+  async claimedUploads(sessionId: string): Promise<readonly string[]> {
+    const uploadIds = (await this.options.claimedUploads?.(sessionId)) ?? []
+    return uploadIds.filter(isAgentSessionAttachmentUploadId)
+  }
+
+  /** The chats `uploadClaims` gives, and the one the file was uploaded for this launch. */
   async claimingSessions(filePath: string): Promise<readonly string[]> {
     const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
     if (!stored) {
       return []
     }
-    const claimed = (await this.options.claimingSessions?.(stored.uploadId)) ?? []
+    const claimed = await this.uploadClaims(stored.uploadId)
     const uploader = this.uploadedFor.chatOf(stored.uploadId)
     return uploader && !claimed.includes(uploader) ? [...claimed, uploader] : claimed
   }

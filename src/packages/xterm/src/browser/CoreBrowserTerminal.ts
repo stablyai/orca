@@ -184,6 +184,7 @@ export class CoreBrowserTerminal extends CoreTerminal implements ITerminal {
     // Setup InputHandler listeners
     this._register(this._inputHandler.onRequestBell(() => this._onBell.fire()));
     this._register(this._inputHandler.onRequestRefreshRows((e) => this.refresh(e?.start ?? 0, e?.end ?? (this.rows - 1))));
+    this._register(this._inputHandler.onWillSynchronizeOutput(() => this._renderService?.flushQueuedRender()));
     this._register(this._inputHandler.onRequestSendFocus(() => this._reportFocus()));
     this._register(this._inputHandler.onRequestReset(() => this.reset()));
     this._register(this._inputHandler.onRequestWindowsOptionsReport(type => this._reportWindowsOptions(type)));

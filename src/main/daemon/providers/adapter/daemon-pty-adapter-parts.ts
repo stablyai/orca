@@ -1,4 +1,5 @@
 import { CheckpointAdmission } from '../checkpointing/daemon-checkpoint-admission'
+import { DeepSaveSlot } from '../checkpointing/daemon-deep-save-slot'
 import { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
 import { CheckpointSessionQueue } from '../checkpointing/daemon-checkpoint-session-queue'
 import { DaemonPtyBufferSnapshots } from '../checkpointing/daemon-pty-buffer-snapshots'
@@ -7,7 +8,6 @@ import { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkp
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { HistoryManager } from '../../history/storage/history-manager'
-import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
 import { readSystemdStopping } from '../../process-scopes/systemd-stopping-state'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
@@ -54,11 +54,12 @@ export function createDaemonPtyAdapterParts(
     tokenPath: opts.tokenPath,
     protocolVersion: opts.protocolVersion
   })
-  meterDaemonBusyReply(client)
   const historyManager = opts.historyPath
     ? new HistoryManager(opts.historyPath, { resizeModel: () => client.getDaemonResizeModel() })
     : null
   const historyReader = opts.historyPath ? new HistoryReader(opts.historyPath) : null
+
+  const needs = new CheckpointNeeds()
 
   // Every part's constructor names the few of these it may use.
   const shared = {
@@ -71,7 +72,8 @@ export function createDaemonPtyAdapterParts(
     focusTracker: new DaemonPtyFocusTracker(),
     producers: new DaemonPtyProducers(client),
     locks: new DaemonPtyHistoryLocks(historyManager !== null),
-    needs: new CheckpointNeeds(),
+    needs,
+    deepSaves: new DeepSaveSlot(needs.savedRows),
     admission: new CheckpointAdmission(),
     queue: new CheckpointSessionQueue(),
     ensureConnected: (deadlineMs?: number): Promise<void> => connection.ensureConnected(deadlineMs),
@@ -89,7 +91,6 @@ export function createDaemonPtyAdapterParts(
       auditContext: {
         protocolGeneration: client.protocolVersion,
         provider: 'local-daemon',
-        endpoint: opts.socketPath,
         tokenPath: opts.tokenPath,
         endpointKind: process.platform === 'win32' ? 'windows-named-pipe' : 'unix-socket',
         profileScope: opts.profileScope ?? ''

@@ -1,19 +1,25 @@
 import { toast } from 'sonner'
 import {
   classifyRejectedWindowsPath,
-  type WindowsPathAccess
-} from '../../../../../shared/file-access/windows-path-access'
+  type WindowsPathAccess,
+  type WindowsPathRejection
+} from '#shared/file-access/windows-path-access'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   wslHostWindowsDriveRefusalForPickedPath,
   type WslHostWindowsDriveRefusal
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { translate } from '@/i18n/i18n'
 
-export type DroppedHostPath = { hostId: ExecutionHostId; path: string }
+export type DroppedHostPath = {
+  hostId: ExecutionHostId
+  path: string
+  /** The user already chose folder and host, so the host step adds it without another click. */
+  addNow?: true
+}
 
 export function readDroppedHostPath(modalData: Record<string, unknown>): DroppedHostPath | null {
   const value = modalData.droppedHostPath
@@ -62,26 +68,25 @@ export async function pickWslHostFolder(
   return null
 }
 
-function showWslHostFolderRefusal(
-  rejection: Exclude<ReturnType<typeof classifyRejectedWindowsPath>, { kind: 'windows-drive' }>,
-  distro: string
-): void {
-  const title =
-    rejection.kind === 'other-distro'
-      ? translate(
-          'auto.components.sidebar.addRepoWslHostFolderPicker.otherDistro',
-          'That folder is in {{value0}}, not {{value1}}.',
-          { value0: rejection.distro, value1: distro }
-        )
-      : translate(
-          'auto.components.sidebar.addRepoWslHostFolderPicker.outsideDistro',
-          'Pick a folder inside {{value0}}.',
-          { value0: distro }
-        )
+export function wslHostFolderRefusalTitle(rejection: WindowsPathRejection, distro: string): string {
+  return rejection.kind === 'other-distro'
+    ? translate(
+        'auto.components.sidebar.addRepoWslHostFolderPicker.otherDistro',
+        'That folder is in {{value0}}, not {{value1}}.',
+        { value0: rejection.distro, value1: distro }
+      )
+    : translate(
+        'auto.components.sidebar.addRepoWslHostFolderPicker.outsideDistro',
+        'Pick a folder inside {{value0}}.',
+        { value0: distro }
+      )
+}
+
+function showWslHostFolderRefusal(rejection: WindowsPathRejection, distro: string): void {
   const description = translate(
     'auto.components.sidebar.addRepoWslHostFolderPicker.underDistro',
     'This host can only add folders under \\\\wsl.localhost\\{{value0}}.',
     { value0: distro }
   )
-  toast.error(title, { description })
+  toast.error(wslHostFolderRefusalTitle(rejection, distro), { description })
 }

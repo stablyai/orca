@@ -27,6 +27,7 @@ export default function WorkspaceRunTargetCombobox({
   ...picker
 }: {
   hostOptions: readonly ProjectHostSetupOption[]
+  heading?: string
   hostValue: string | null
   hostExecutionHostId?: ExecutionHostId | null
   onHostChange?: (setupId: string) => void
@@ -47,7 +48,9 @@ export default function WorkspaceRunTargetCombobox({
     option.id === hostValue && (!hostExecutionHostId || option.hostId === hostExecutionHostId)
   const ready = hostOptions.filter((option) => option.kind === 'ready')
   const selected =
-    ready.find(isSelected) ?? ready.find((option) => option.aliasSetups?.some(isSelected))
+    ready.find(isSelected) ??
+    ready.find((option) => option.aliasSetups?.some(isSelected)) ??
+    hostOptions.find(isSelected)
 
   const connectHost = async (option: NeedsSetupProjectHostOption): Promise<void> => {
     if (!onConnectHost || connectingHosts.has(option.hostId)) {
@@ -65,15 +68,20 @@ export default function WorkspaceRunTargetCombobox({
       })
   }
 
+  const byLabel = Map.groupBy(hostOptions, (option) => option.label)
   const options = hostOptions.map((option): RunTargetHostOption => {
     const id = getProjectHostSetupSelectionKey(option)
     const { hostId, label } = option
+    // Without a project there is no checkout path to distinguish identically named machines.
+    const identity = !option.projectId && (byLabel.get(label)?.length ?? 0) > 1 ? hostId : undefined
+    const fieldLabel = identity && `${label} (${identity})`
     if (option.kind === 'ready') {
       return {
         id,
         hostId,
         label,
-        detail: option.path,
+        fieldLabel,
+        detail: identity ?? option.path,
         searchText: option.detail,
         available: true,
         onSelect: () => onHostChange?.(id)
@@ -86,7 +94,9 @@ export default function WorkspaceRunTargetCombobox({
       id,
       hostId,
       label,
-      detail: connect || setLocation ? '' : option.detail,
+      fieldLabel,
+      detail: identity ?? (connect || setLocation ? '' : option.detail),
+      description: identity && option.detail,
       searchText: option.detail,
       available: false,
       icon: (

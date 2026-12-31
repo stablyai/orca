@@ -24,7 +24,9 @@ export function hydrateBotSidebarState(
   | 'botGroupItemsEverywhere'
   | 'botItemActivityMarks'
   | 'sidebarBotsHeight'
+  | 'sidebarBotsHeightIsExact'
   | 'sidebarThreadsHeight'
+  | 'sidebarThreadsSizedWithoutProjects'
   | 'sidebarProjectsFirst'
   | 'sidebarThreadsPosition'
 > {
@@ -35,7 +37,9 @@ export function hydrateBotSidebarState(
     botGroupItemsEverywhere: normalizeBotGroupItemsEverywhere(ui.botGroupItemsEverywhere),
     botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
+    sidebarBotsHeightIsExact: ui.sidebarBotsHeightIsExact === true,
     sidebarThreadsHeight: normalizeSidebarBotsHeight(ui.sidebarThreadsHeight),
+    sidebarThreadsSizedWithoutProjects: ui.sidebarThreadsSizedWithoutProjects === true,
     sidebarProjectsFirst: ui.sidebarProjectsFirst === true,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(ui.sidebarThreadsPosition)
   }

@@ -1,4 +1,4 @@
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 
 // A query uses a partial index only when its WHERE repeats the index's terms verbatim, so these are
 // literals, not bound parameters.

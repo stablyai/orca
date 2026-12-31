@@ -22,6 +22,7 @@ import {
   recordHostGoodPath
 } from './host-path-memory'
 import { upgradeDirectMobileRelay } from '../relay/mobile-relay-direct-upgrade'
+import { verificationProbeLog } from '../../diagnostics/connection/direct-connection-log'
 import { directPathForEndpoint } from '../relay/mobile-direct-endpoint-probe'
 import { directProbeTimeoutMsForEndpoint } from '../relay/mobile-direct-return-probe'
 import { MobileRelayDirectUpgradeController } from '../relay/mobile-relay-direct-upgrade-controller'
@@ -33,6 +34,11 @@ import {
   type HostDirectEndpointFollower
 } from './host-direct-endpoint-follower'
 import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
+import { showPassOf } from '../../account/computers/phone-pass'
+import {
+  getCachedRelayBackgroundGraceMs,
+  loadRelayBackgroundGraceMs
+} from '../../storage/preferences'
 
 type EndpointLifecycle = {
   setForeground(foreground: boolean, fromBackground?: boolean): void
@@ -60,7 +66,7 @@ export function startMobileEndpointLifecycle(
     client: logical,
     hostId: initialHost.id,
     saved: initialHost,
-    openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
+    openDirect: (endpoint) => openHostDirect(initialHost, endpoint, verificationProbeLog(onLog)),
     isForeground: () => foreground,
     onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now
@@ -139,6 +145,7 @@ function openHostDirect(host: HostProfile, endpoint: string, onLog: ConnectionLo
   return connect(endpoint, host.deviceToken, host.publicKeyB64, {
     onLog,
     hostId: host.id,
+    showPass: showPassOf(host),
     prepareDeviceKeyAuth: (allowDeviceKey) =>
       prepareMobileDeviceKeyAuthSession({
         hostId: host.id,
@@ -155,6 +162,8 @@ function createSupervisor(
   relay: MobileRelayEndpoint,
   onLog: ConnectionLogSink
 ): MobileEndpointSupervisor {
+  // Warm the saved background grace ahead of the first background switch.
+  void loadRelayBackgroundGraceMs()
   return new MobileEndpointSupervisor(logical, host.id, relay, {
     openDirect: () => openHostDirect(host, directEndpoints.directEndpoint(), onLog),
     // Getters: each return probe reads the saved endpoint, which follows a moved desktop.
@@ -178,6 +187,7 @@ function createSupervisor(
         onHostCloseReason,
         onLog,
         hostId: host.id,
+        showPass: showPassOf(host),
         prepareDeviceKeyAuth: (allowDeviceKey) =>
           prepareMobileDeviceKeyAuthSession({
             hostId: host.id,
@@ -198,6 +208,10 @@ function createSupervisor(
     now: Date.now,
     randomBytes: randomSecureBytes,
     setTimer: defaultScheduleTimer,
-    clearTimer: defaultCancelTimer
+    clearTimer: defaultCancelTimer,
+    getGraceMs: () => {
+      void loadRelayBackgroundGraceMs()
+      return getCachedRelayBackgroundGraceMs()
+    }
   })
 }

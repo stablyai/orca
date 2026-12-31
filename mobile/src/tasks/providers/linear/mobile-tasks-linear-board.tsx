@@ -2,13 +2,11 @@ import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-
 import { View, Text, ScrollView, Pressable } from 'react-native'
 import { spacing, pressedStyle } from '../../../theme/mobile-theme'
 import { ChevronDown } from 'lucide-react-native'
-import {
-  ignoreKeptRowPress,
-  renderMobileTasksListState
-} from '../../task-list/mobile-tasks-list-state'
+import { renderMobileTasksListState } from '../../task-list/mobile-tasks-list-state'
 import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
 import { linearIssueSecondaryParts } from '../../item-detail/mobile-tasks-reviewer-linear'
+import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
 
 export function renderMobileTasksLinearBoard(
   model: ConnectionPresentationModel,
@@ -21,15 +19,12 @@ export function renderMobileTasksLinearBoard(
     linearBoardSections,
     linearIssuesForView,
     mutatingStatus,
+    setActionItem,
+    setLinearStatusPickerItem,
     styles,
     t,
     taskUiReady
   } = model
-  // The last list, kept before Tasks is ready, is read-only.
-  const setActionItem = taskUiReady ? model.setActionItem : ignoreKeptRowPress
-  const setLinearStatusPickerItem = taskUiReady
-    ? model.setLinearStatusPickerItem
-    : ignoreKeptRowPress
   const listState = renderMobileTasksListState(model, linearIssuesForView.length, bottomBarHeight)
   if (listState) {
     return listState
@@ -52,7 +47,7 @@ export function renderMobileTasksLinearBoard(
             </Text>
             <Text style={styles.boardCount}>{section.issues.length}</Text>
           </View>
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} {...dragDismissesKeyboard()}>
             {section.issues.map((issue) => (
               <Pressable
                 key={issue.id}
@@ -78,7 +73,7 @@ export function renderMobileTasksLinearBoard(
                       styles.linearStatePill,
                       pressed && pressedStyle
                     ]}
-                    disabled={mutatingStatus}
+                    disabled={mutatingStatus || !taskUiReady}
                     accessibilityRole="button"
                     accessibilityLabel={t(
                       'tasks.linearList.changeStatusFrom',

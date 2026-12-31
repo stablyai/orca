@@ -40,7 +40,7 @@ export function withRepoSectionDisplayLabels<
 }
 
 /** Visible activity always beats placeholder addedAt; within each tier, newest timestamps rank first. */
-type RecentRank = { hasActivity: boolean; ts: number }
+export type RecentRank = { hasActivity: boolean; ts: number }
 
 export function recentRankForEntry(
   entry: readonly [string, ProjectSectionEntry<ActivityItem, ProjectSectionRepo>]
@@ -108,7 +108,7 @@ function manualRankForEntry(
   return rank
 }
 
-export function getManualOrderAnchorRepo<R extends ProjectSectionRepo>(
+function getManualOrderAnchorRepo<R extends ProjectSectionRepo>(
   group: ProjectSectionEntry<unknown, R>,
   repoMap: ReadonlyMap<string, R>,
   repoOrder: ReadonlyMap<string, number> | undefined

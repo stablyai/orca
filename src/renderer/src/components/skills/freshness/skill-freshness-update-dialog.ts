@@ -1,5 +1,5 @@
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type SkillFreshnessUpdateDialogRequest = { target?: BundledSkillTarget | null }
 

@@ -30,7 +30,8 @@ import {
   paneShowsWslHostStoppedCard
 } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { useWslStartCardInView } from '@/runtime/hosts/wsl/wsl-start-card-in-view'
-import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { withoutWslHostRefusalLines } from '#shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 
@@ -46,7 +47,7 @@ const WslHostSetAsideCard = lazy(() =>
   }))
 )
 
-/** Reconnect connects first a server that refused pairing or a WSL host waiting on the user's
+/** Reconnect connects first a server that refused pairing or one waiting on the user's
  *  Connect, signs in SSH hosts awaiting credentials, or otherwise retries the pane. */
 export function createPaneRecoveryReconnect(
   getTransport: () => PtyTransport | undefined,
@@ -128,6 +129,12 @@ export function TerminalPaneRecoveryPortals({
     null
   )
   const awaitingConnect = waitFor === 'connect'
+  // Only connecting the paired computer lifts a disconnect that also holds its relayed WSL hosts.
+  const pairedEnvironmentId = ownerEnvironmentId && pairingEnvironmentId(ownerEnvironmentId)
+  // Main refuses all calls to a server the user disconnected, so a pane retry alone does nothing.
+  const disconnectedByUser = useAppStoreKey('runtimeStatusByEnvironmentId', (statuses) =>
+    pairedEnvironmentId ? statuses.get(pairedEnvironmentId)?.snapshot?.retired === true : false
+  )
   // Even while Connect is running or has failed, refused panes wait for Ready.
   const refusingUntilReady = waitFor !== null
   const { setTerminalError, setTerminalErrorsByPaneId } = controller
@@ -232,7 +239,8 @@ export function TerminalPaneRecoveryPortals({
         )
         const onReconnect = createPaneRecoveryReconnect(
           () => paneTransportsRef.current.get(pane.id),
-          pairingRefusedEnvironmentId ?? (awaitingConnect ? ownerEnvironmentId : null),
+          pairingRefusedEnvironmentId ??
+            (awaitingConnect || disconnectedByUser ? pairedEnvironmentId : null),
           awaitingSignIn
         )
         // Why with or without a recovery: a stopped distro's pane is dead either way, and only Start revives it.

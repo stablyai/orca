@@ -4,12 +4,12 @@ import {
   recognizeAgentProcess,
   recognizeAgentProcessFromCommandLine,
   type RecognizedAgentProcess
-} from '../../../../shared/agent-status/process/agent-process-recognition'
+} from '#shared/agent-status/process/agent-process-recognition'
 import {
   resolveOuterWrapperForegroundIdentity,
   shouldInspectOuterWrapperForegroundProcess
-} from '../../../../shared/agent-status/process/foreground-wrapper-agent'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-status/process/foreground-wrapper-agent'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { readPaneConsoleProcessIds, type ReadConsoleProcessIds } from './console-attached-processes'
 import { candidateMatchesContextPath, normalizeContextPaths } from './context-path-match'
 import { withoutPiShellToolChildren } from './pi-shell-tool-children'
@@ -38,7 +38,7 @@ export type AgentForegroundResolutionOptions = {
   includeCommandLines?: boolean
 }
 
-export type WindowsAgentForegroundResolution = {
+type WindowsAgentForegroundResolution = {
   available: boolean
   processName: string | null
   /** Unambiguous recognized-name anchor; use the outer wrapper PID so embedded-child restarts do not imply exit. */

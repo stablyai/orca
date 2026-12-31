@@ -1,4 +1,4 @@
-import * as hostShutdown from '../../../startup/quit/host-shutdown-state'
+import * as hostShutdown from '../../../host/host-shutdown-state'
 import {
   DaemonEndpointOwnershipError,
   takeDaemonAdoptionLeaseRelease
@@ -294,7 +294,12 @@ export function createCurrentDaemonAdapter(
     runtimeDir,
     packagedAppVersion: spawner.staleDaemonRecycleVersion,
     historyPath,
-    respawn,
+    respawn: async (reason) => {
+      const release = await respawn(reason)
+      // A refused bind can move the respawned daemon's socket.
+      adapter?.followSocket(spawner.endpoint.socketPath)
+      return release
+    },
     onAuthenticatedIdentity: (identity) =>
       reconcile.noteDaemonIncarnationObservedLive(spawner, identity),
     onIdleRetirementAccepted: (identity) =>

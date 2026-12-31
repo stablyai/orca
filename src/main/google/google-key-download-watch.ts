@@ -4,14 +4,14 @@
 import { watch } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
+import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
 import type {
   GoogleSetupFileResult,
   GoogleSetupFoundKey
-} from '../../shared/google/google-setup-ipc-types'
+} from '#shared/google/google-setup-ipc-types'
 import { parseGoogleClientFile } from './google-client-file'
-import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
-import { englishTranslate } from '../../shared/i18n/english-translate'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
 // Google names the key client_secret_<id>.json; a repeat download adds " (1)" before .json.

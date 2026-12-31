@@ -4,8 +4,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { Webhook } from 'lucide-react-native'
-import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+import { COMPOSIO_PAGES } from '#shared/composio/composio-apps'
+import { errorMessage } from '#shared/errors/error-message'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
@@ -69,7 +69,7 @@ export function MobileComposioEventsCard({
     let replied = false
     const read = () => {
       const ticket = ++asked.current
-      void composioEventsStatusRead
+      return composioEventsStatusRead
         .request(client, { botId, hookId, trigger: slug })
         .then((response) => composioEventsStatusRead.interpret(response))
         .then(
