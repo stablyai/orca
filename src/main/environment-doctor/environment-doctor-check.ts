@@ -2,9 +2,9 @@ import type {
   EnvironmentDoctorCategory,
   EnvironmentDoctorCheck,
   EnvironmentDoctorCheckStatus
-} from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import { stripCredentialsFromMessage } from '../../shared/git/remotes/git-remote-error'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { stripCredentialsFromMessage } from '#shared/git/remotes/git-remote-error'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type EnvironmentDoctorCommandResult = {
   code: number | null

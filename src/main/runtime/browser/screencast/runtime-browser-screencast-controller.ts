@@ -1,5 +1,5 @@
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { noteBrowserPageRemoteViewers } from '../../../browser/guest-lifecycle/browser-page-remote-viewers'
 import {
@@ -155,7 +155,7 @@ export class RuntimeBrowserScreencastController {
     let activeBrowserPageId: string | null = null
     let activePageStream: BrowserScreencastSubscriber | null = null
     let ended = false
-    let cancelledBeforeStart = false
+    const startup = new AbortController()
     let readyEmitted = false
     let resolveActiveDone!: () => void
     const activeDone = new Promise<void>((resolve) => {
@@ -173,7 +173,7 @@ export class RuntimeBrowserScreencastController {
     }
     const cancel = (emitEnd = false): void => {
       if (!screencast) {
-        cancelledBeforeStart = true
+        startup.abort()
         return
       }
       end(emitEnd)
@@ -196,6 +196,7 @@ export class RuntimeBrowserScreencastController {
     options.signal?.addEventListener('abort', abortScreencast, { once: true })
     try {
       screencast = await this.deps.getCommands().browserScreencast(params, {
+        signal: startup.signal,
         sendBinary: sendBinaryAfterReady,
         registerBinaryMessageHandler: options.registerBinaryMessageHandler,
         emit: options.emit,
@@ -203,7 +204,7 @@ export class RuntimeBrowserScreencastController {
         agent: options.agent,
         isBotShare: options.isBotShare
       })
-      if (cancelledBeforeStart || !isCurrentOwner() || options.signal?.aborted) {
+      if (startup.signal.aborted || !isCurrentOwner() || options.signal?.aborted) {
         end(false)
         await screencast.session.done
         return

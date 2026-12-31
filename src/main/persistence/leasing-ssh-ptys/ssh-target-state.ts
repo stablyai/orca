@@ -143,16 +143,6 @@ export function removeDeletedSshConfigAlias(
   operations.scheduleSave(['deletedSshConfigAliases'])
 }
 
-export function clearDeletedSshConfigAliases(operations: SshTargetStateOperations): void {
-  if (
-    operations.state.deletedSshConfigAliases &&
-    operations.state.deletedSshConfigAliases.length > 0
-  ) {
-    operations.state.deletedSshConfigAliases = []
-    operations.scheduleSave(['deletedSshConfigAliases'])
-  }
-}
-
 export function getRemovedSshTargetTombstones(state: PersistedState): RemovedSshTargetTombstone[] {
   return [...(state.removedSshTargetTombstones ?? [])]
 }

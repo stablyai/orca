@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useState, useRef, useEffect } from 'react'
-import type { JiraIssueType, JiraCreateField } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssueType, JiraCreateField } from '#shared/jira/jira-types'
 import { useTaskCreationDraftRetention } from '@/components/task-page/creation/use-task-creation-draft-retention'
 import { writeNewJiraIssueDraft } from '../../task-page-draft-storage'
 export function useTaskPageJiraCreationState(

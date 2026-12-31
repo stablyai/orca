@@ -11,7 +11,7 @@ import { onRunningWslDistrosStopped } from '../../../wsl/discovery/wsl-running-d
 import { readWslDistroBootId } from '../../../wsl/discovery/wsl-distro-boot-id'
 import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
-export type WslPaneBootIdentityDeps = {
+type WslPaneBootIdentityDeps = {
   isRunning: (distro: string) => Promise<boolean>
   /** Null when the id could not be read. */
   readBootId: (distro: string) => Promise<string | null>
@@ -21,7 +21,7 @@ export type WslPaneBootIdentityDeps = {
   noteMayHaveStopped?: (distro: string, options: { shellExit: boolean }) => void
 }
 
-export const PRODUCTION_WSL_PANE_BOOT_IDENTITY_DEPS: WslPaneBootIdentityDeps = {
+const PRODUCTION_WSL_PANE_BOOT_IDENTITY_DEPS: WslPaneBootIdentityDeps = {
   isRunning: isWslDistroRunningForBackgroundWork,
   readBootId: readWslDistroBootId,
   onDistrosStopped: onRunningWslDistrosStopped,

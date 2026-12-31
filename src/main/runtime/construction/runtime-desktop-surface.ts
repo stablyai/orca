@@ -28,7 +28,7 @@ export type RuntimeDesktopSurface = {
   isAwayForMobileNotifications?(): boolean | undefined
   /** A separate desktop process can answer only asynchronously. */
   requestDesktopAway?(signal: AbortSignal): Promise<boolean | undefined>
-  /** Show a native notification. Returns false when the host cannot, so callers can say so.
+  /** Show a native notification. False when the host cannot, so callers can say so; a separate desktop process answers later and never rejects.
    *  `sound` is the one chosen in Settings; a host that can play it mutes the banner's OS tone. */
   showNotification(input: {
     id?: string
@@ -39,7 +39,7 @@ export type RuntimeDesktopSurface = {
     worktreeId?: string
     paneKey?: string
     botId?: string
-  }): boolean
+  }): boolean | Promise<boolean>
   /** Takes down a bot item's banners; on macOS also those from before a restart, only `ids` when given. */
   removeNotifications?(paneKey: string, ids?: readonly string[]): void
   /** Sends to every open renderer window. Absent where there is no desktop. */

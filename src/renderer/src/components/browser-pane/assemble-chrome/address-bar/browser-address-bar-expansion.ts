@@ -1,13 +1,13 @@
 import { useEffect, useState, type RefObject } from 'react'
 
 // Overlay below this slot width so the toolbar’s shrinkable address bar remains editable when other controls squeeze it.
-export const BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH = 220
+const BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH = 220
 
-export function isBrowserAddressBarCollapsed(inlineWidth: number | null): boolean {
+function isBrowserAddressBarCollapsed(inlineWidth: number | null): boolean {
   return inlineWidth !== null && inlineWidth < BROWSER_ADDRESS_BAR_MIN_INLINE_WIDTH
 }
 
-export function shouldOverlayBrowserAddressBar({
+function shouldOverlayBrowserAddressBar({
   inlineWidth,
   focused
 }: {

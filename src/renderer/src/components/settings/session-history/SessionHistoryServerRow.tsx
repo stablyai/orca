@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
@@ -10,7 +10,7 @@ import {
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
 import type { SessionSearchComputerState } from './session-search-computer-rollup'
 import {

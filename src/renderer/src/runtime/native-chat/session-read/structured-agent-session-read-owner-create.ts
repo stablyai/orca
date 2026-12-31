@@ -1,6 +1,6 @@
 import { tellChatReadListeners } from './chat-read-listener-guard'
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
 import { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 import { createReadOwnerReplyTextInterest } from './structured-agent-session-reply-text-interest'
@@ -13,7 +13,7 @@ import {
 } from './structured-agent-session-read-snapshot-store'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
 import { ownItemLimitFrom } from '#shared/agent-session/view/structured-agent-session-item-retention'
-import { hasExcessStructuredAgentSessionHistory } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
+import { hasExcessStructuredAgentSessionHistory } from '#shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadEffects,

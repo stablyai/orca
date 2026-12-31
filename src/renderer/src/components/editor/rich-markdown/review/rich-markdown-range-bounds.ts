@@ -1,11 +1,11 @@
 import type { RichMarkdownAnnotationHighlightRange } from './rich-markdown-annotation-highlight'
 
-export type RichMarkdownLineBlock = {
+type RichMarkdownLineBlock = {
   readonly startLine: number
   readonly endLine: number
 }
 
-export type RichMarkdownLineRange = {
+type RichMarkdownLineRange = {
   lineNumber: number
   startLine?: number
 }

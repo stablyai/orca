@@ -239,8 +239,12 @@ function isRelayResetReply(reply: unknown): boolean {
 
 export function mobileStructuredSessionHref(
   hostId: string,
-  target: StructuredSessionOpenTarget
+  target: StructuredSessionOpenTarget,
+  workspaceName?: string | null
 ): string {
-  const paneKey = chatPaneKey(target.sessionId)
-  return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?paneKey=${encodeURIComponent(paneKey)}`
+  const params = new URLSearchParams({
+    paneKey: chatPaneKey(target.sessionId),
+    ...(workspaceName ? { name: workspaceName } : {})
+  })
+  return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?${params.toString()}`
 }

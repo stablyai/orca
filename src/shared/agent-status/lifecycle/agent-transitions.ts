@@ -14,10 +14,10 @@ import { detectAgentStatusFromTitle } from '../title/agent-title-status'
 export const AGENT_DONE_QUIET_MS = 1_500
 
 /** Wait out brief OSC 7501 blocked:auth spikes while agents such as agy refresh an expired token. */
-export const AGENT_AUTH_BLOCK_QUIET_MS = 3_000
+const AGENT_AUTH_BLOCK_QUIET_MS = 3_000
 
 /** Wait out Claude permission requests that the user's own PermissionRequest hook answers. */
-export const CLAUDE_PERMISSION_QUIET_MS = 1_000
+const CLAUDE_PERMISSION_QUIET_MS = 1_000
 
 type QuietAttentionStatusSource = {
   state: AgentStatusState

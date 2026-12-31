@@ -1,10 +1,10 @@
 import type {
   ActiveRightSidebarTab,
   RightSidebarExplorerView
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
-import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
+} from '#shared/ui-chrome/ui-chrome-types'
+import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
 
-export type RightSidebarRoute = {
+type RightSidebarRoute = {
   rightSidebarTab: ActiveRightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
 }
@@ -21,7 +21,7 @@ export function getExplorerTreeView(state: {
   return searchState?.active ? 'search' : state.rightSidebarExplorerView
 }
 
-export type NormalizeRightSidebarRouteOptions = {
+type NormalizeRightSidebarRouteOptions = {
   /** Drop keys only for known-uninstalled plugins, retaining disabled/unknown-during-hydration routes; render-time resolveRightSidebarEffectiveTab still guards. */
   installedPluginTabKeys?: ReadonlySet<string>
 }

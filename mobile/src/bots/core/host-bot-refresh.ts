@@ -10,9 +10,9 @@ import {
   readBotChangeScopeWithItems,
   type BotChangeInterest,
   type BotChangeScope
-} from '../../../../src/shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 
-export type HostBotRefreshReason = 'unlisted'
+type HostBotRefreshReason = 'unlisted'
 
 /** Re-reads a bot view the way the host list re-reads workspaces: on the host's botsChanged, after a
  *  reconnect and on the foreground, never in the background. A stream not up yet, or a read that

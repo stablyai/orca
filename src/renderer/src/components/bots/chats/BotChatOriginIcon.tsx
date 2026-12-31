@@ -4,7 +4,7 @@ import { Activity, CalendarClock, House, MessageSquare } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type {
   BotChatOrigin,
@@ -108,10 +108,11 @@ export function BotChatStatusSlot({
   onClick?: (event: React.MouseEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const kind = useChatKindLabel(chat)
   const liveState = useBotChatStateLabel(chat)
   const stopped = liveState === null && stop !== null
-  const state = stopped ? usageLimitStopTip(t, stop) : liveState
+  const state = stopped ? usageLimitStopTip(t, stop, intlLocale) : liveState
   // Another person's Home Chat draws a house, as the viewer's own does; unknown origins fall back to MessageSquare.
   const Icon = ORIGIN_ICONS[chat.homeOf ? 'home' : knownOrigin(chat.origin)]
   return (

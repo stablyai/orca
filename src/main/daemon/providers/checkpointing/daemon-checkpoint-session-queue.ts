@@ -1,6 +1,6 @@
 // Serialize per session so a stalled checkpoint cannot block other terminals; deadlines abandon waits, not writes.
 
-export const CHECKPOINT_SESSION_QUEUE_MAX_PENDING = 3
+const CHECKPOINT_SESSION_QUEUE_MAX_PENDING = 3
 
 type DeadlineCallbacks = {
   onDeadline?: () => void

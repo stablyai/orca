@@ -184,6 +184,7 @@ export async function installOnJournal(
   )
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
+    store,
     logger: deps.logger
   })
   const isReadOnly = (sessionId: string): boolean =>
@@ -206,6 +207,7 @@ export async function installOnJournal(
     ...(deps.assertQueuedMessageAllowed
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
+    ...(deps.chatPaused ? { chatPaused: deps.chatPaused } : {}),
     ...(deps.restartContinued ? { restartContinued: deps.restartContinued } : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),

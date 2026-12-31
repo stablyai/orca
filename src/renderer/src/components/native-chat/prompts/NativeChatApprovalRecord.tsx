@@ -6,7 +6,7 @@ import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX, SquareTerminal } fro
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { truncateToolDetail } from '../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
 import {
   NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS,
