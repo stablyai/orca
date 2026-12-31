@@ -5233,7 +5233,8 @@
         "gitlabSearchIssues": "GitLab の Issue または #123 を検索",
         "gitlabSearchMrs": "GitLab の MR を検索",
         "blockedBadge": "ブロック中",
-        "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中"
+        "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中",
+        "blockedByOpenIssues_one": "{{count}} 件のオープンな Issue によりブロック中"
       },
       "Terminal": {
         "73768427cf": "閉じる",
@@ -6530,7 +6531,8 @@
             "cannotOpenInCli": "このセッションは CLI で開けません。",
             "queuedPromptsTitle": "キュー内のプロンプトはターミナルに移動しません",
             "queuedPromptsDescription_other": "このチャットのキューには {{count}} 件のプロンプトがあります。ターミナルセッションは Orca のプロンプトキューを引き継げません。プロンプトはチャットに残り、そこで実行される場合があります。",
-            "queuedPromptsUnknownDescription": "このチャットのキューにプロンプトがあるかどうかを確認できませんでした。ターミナルセッションは Orca のプロンプトキューを引き継げません。キュー内のプロンプトはチャットに残り、そこで実行される場合があります。"
+            "queuedPromptsUnknownDescription": "このチャットのキューにプロンプトがあるかどうかを確認できませんでした。ターミナルセッションは Orca のプロンプトキューを引き継げません。キュー内のプロンプトはチャットに残り、そこで実行される場合があります。",
+            "queuedPromptsDescription_one": "このチャットには {{count}} 件の待機プロンプトがあります。"
           },
           "tabCreateEntry": {
             "fileNotFound": "ファイルが見つかりません: {{path}}",
@@ -19608,7 +19610,8 @@
           "editAddressControl": "アドレスを編集",
           "networkBlockedHostsOverflow": "{{hosts}}、ほか {{count}} 件",
           "networkBlockedNotice_other": "{{hosts}} への {{count}} 件のリクエストをブロックしました。プレビューはワークスペースのファイルのみを読み込むため、このページの一部が動作しない場合があります。",
-          "openInSystemBrowser": "システムブラウザで開く"
+          "openInSystemBrowser": "システムブラウザで開く",
+          "networkBlockedNotice_one": "{{hosts}} への {{count}} 件のリクエストをブロックしました。"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "デフォルトでは、大きな差分はレンダリングされません。",
@@ -25001,7 +25004,8 @@
           "tooLargeToKeep_one": "{{count}} 個のファイルは大きすぎるため、このメッセージを閉じると保持されません。今すぐ開き直してください。",
           "tooLargeToKeep_other": "{{count}} 個のファイルは大きすぎるため、このメッセージを閉じると保持されません。今すぐ開き直してください。",
           "line_one": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}",
-          "line_other": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}"
+          "line_other": "{{count}} 個のファイルの未保存の編集内容が破棄されます: {{files}}",
+          "discardedWithServer_one": "このホスト上の {{count}} 個のファイルの未保存の編集は破棄されます。"
         },
         "archiveHookOnlyInCheckout": "アーカイブスクリプトは実行されません：チェックアウトの orca.yaml にはありますが、プロジェクトのルートには orca.yaml がありません。実行するには、先に同じコマンドを「プロジェクト設定 › フック」に保存してください。",
         "localOnlyFiles": {
@@ -25024,7 +25028,10 @@
         "lostTexts": {
           "chatDrafts_other": "{{count}} 件の未送信のチャットメッセージが削除されます。",
           "savedTerminals_other": "{{count}} 個のターミナルに保存されたテキストが削除されます。",
-          "keptFiles_other": "見つからないワークスペースから保持されていた {{count}} 個のファイルの未保存の編集は削除されます: {{files}}"
+          "keptFiles_other": "見つからないワークスペースから保持されていた {{count}} 個のファイルの未保存の編集は削除されます: {{files}}",
+          "chatDrafts_one": "{{count}} 件の未送信のチャットメッセージが削除されます。",
+          "keptFiles_one": "見つからないワークスペースから保持されていた {{count}} 個のファイルの未保存の編集は削除されます: {{files}}",
+          "savedTerminals_one": "{{count}} 個のターミナルに保存されたテキストが削除されます。"
         }
       },
       "atRiskLocalFiles": {
@@ -27007,7 +27014,10 @@
         "partitionSkipped": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
         "partitionSkipped_other": "{{count}} 件の Cookie のサイトパーティションを読み取れませんでした。",
         "writeRejected": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
-        "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
+        "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。",
+        "partitionSkipped_one": "{{count}} 件の Cookie に読み取れないサイトパーティションがありました。",
+        "undecryptable_one": "{{count}} 件の Cookie を復号できませんでした。ブラウザを閉じるか",
+        "writeRejected_one": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
       },
       "actionShort": "インポート",
       "status": {
@@ -27166,7 +27176,13 @@
       "back": "戻る",
       "failed": "データをインポートできませんでした。もう一度お試しください。",
       "profilesCount_other": "{{count}} 件のプロファイル",
-      "profilesCount_one": "{{count}} 件のプロファイル"
+      "profilesCount_one": "{{count}} 件のプロファイル",
+      "cookiesAppBound_one": "{{count}} 件の Cookie はアプリバインド暗号化のため復号できません。",
+      "cookiesKeyringUnavailable_one": "システムキーリングが利用できないため {{count}} 件の Cookie を復号できませんでした。",
+      "cookiesPartitionSkipped_one": "{{count}} 件の Cookie に読み取れないサイトパーティションがあり、スキップしました。",
+      "cookiesUndecryptable_one": "{{count}} 件の Cookie を復号できませんでした。ブラウザを完全に",
+      "fileImported_one": "ファイルから {{count}} 件の Cookie を取り込みました。",
+      "passwordsUndecryptableCsvHint_one": "保存済みの {{count}} 件のパスワードを復号できませんでした。{{browser}} から CSV をエクスポートして取り込んでください。"
     },
     "passkey": {
       "notice": {
@@ -27560,7 +27576,8 @@
       "hostOnlyExistingTitle": "このフォルダーを {{distro}} ホストに追加",
       "hostOnlyExistingWhy": "Orca は Windows から WSL フォルダーを開かなくなりました。",
       "hostOnlyTitle": "このフォルダーを追加するには {{distro}} をホストとして実行してください",
-      "hostOnlyWhy": "Orca は Windows から WSL フォルダーを開かなくなりました。ホストでは、Git、ファイル、ターミナルが Linux 内で実行されます。"
+      "hostOnlyWhy": "Orca は Windows から WSL フォルダーを開かなくなりました。ホストでは、Git、ファイル、ターミナルが Linux 内で実行されます。",
+      "foldersNotAdded_one": "{{count}} 個の WSL フォルダーを追加できませんでした"
     },
     "hiddenProjects": {
       "hidden": "{{name}} を非表示にしました",
@@ -27635,7 +27652,8 @@
       "failed": "ワークスペースをウィンドウへ移動できませんでした。",
       "projectOpenFailed": "プロジェクトを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "プロジェクトをメインウィンドウに戻せませんでした。",
-      "thisComputer": "このコンピュータ"
+      "thisComputer": "このコンピュータ",
+      "andMore_one": "他 {{count}} 件"
     },
     "projectWindow": {
       "searchProject": "{{project}} を検索",
@@ -28538,7 +28556,8 @@
     "sessionAccountUnknown": "不明",
     "errors": {
       "runtimeHostsUnavailable": "ランタイムホストが利用できません。"
-    }
+    },
+    "childSessions_one": "{{count}} 個の子セッション"
   },
   "common": {
     "new": "新規",
@@ -29501,7 +29520,9 @@
     "hiddenByRepoScope": "リポジトリの範囲により {{count}} 件を非表示",
     "empty": {
       "unmatchedRepos_other": "リポジトリが Orca に追加されていないか、GitHub のリモートと照合できなかったため、{{count}} 件の項目が非表示になっています。",
-      "unselectedRepos_other": "リポジトリが Orca で選択されていないため、{{count}} 件の項目が非表示になっています。"
+      "unselectedRepos_other": "リポジトリが Orca で選択されていないため、{{count}} 件の項目が非表示になっています。",
+      "unmatchedRepos_one": "リポジトリが Orca に追加されていないため、{{count}} 件が非表示になっています。",
+      "unselectedRepos_one": "リポジトリが Orca で選択されていないため、{{count}} 件が非表示になっています。"
     },
     "layout": {
       "board": "ボード",
@@ -31127,7 +31148,8 @@
       "tooLargeDetailsStep": "その大部分はメモやレビューコメントなどのワークスペースの詳細です。一度に移動するプロジェクトを減らすか、不要になったワークスペースを先に削除してください。",
       "tooLargeTabsStep": "一度に移動するプロジェクトを減らすか、先に未使用のタブを閉じて古いターミナル履歴を消去してください。",
       "tooLargeStep": "一度に移動するプロジェクトを減らしてください。",
-      "notMainWindow": "WSL ホストへの移動は Orca のメインウィンドウで開始します。このプロジェクトを専用ウィンドウで開いている場合は、先にメインウィンドウに戻してください。"
+      "notMainWindow": "WSL ホストへの移動は Orca のメインウィンドウで開始します。このプロジェクトを専用ウィンドウで開いている場合は、先にメインウィンドウに戻してください。",
+      "tooLargeProjects_one": "{{count}} 件のプロジェクトの保存済み状態は大きすぎるため、一度に移動できません（{{size}}、上限 {{limit}}）。"
     },
     "step": {
       "preparing": "準備中",
@@ -31265,7 +31287,14 @@
       "autoMovedNoticeSkippedNamesMore": "{{names}} ほか {{others}} 件",
       "autoMovedNoticeChats_other": "開いているチャットは引き続きこのコンピュータにあります。サイドバーの「WSL ホストに移動済み」の下に表示されます。",
       "showChats_other": "チャットを表示",
-      "unlistedWorkspaces_other": "Git の一覧から外れたため、次のワークスペースは {{distro}} ホストに表示されません: {{names}}。フォルダーはディストリビューション内に残っています。"
+      "unlistedWorkspaces_other": "Git の一覧から外れたため、次のワークスペースは {{distro}} ホストに表示されません: {{names}}。フォルダーはディストリビューション内に残っています。",
+      "autoMovedNoticeBlockedNamed_one": "{{count}} 件のプロジェクト（{{names}}）は、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeBlocked_one": "{{count}} 件のプロジェクトは、保存済みデータの一部を Orca がまだ移動できないため、このコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedNoticeChats_one": "開いているチャットは引き続きこのコンピュータにあります。サイドバーの「WSL ホストに移動済み」の下に表示されます。",
+      "autoMovedNoticeUnlisted_one": "ほかに {{count}} 件のプロジェクトもこのコンピューターに残りました。理由は設定で {{distro}} ホストの「プロジェクトを移動」を選択すると確認できます。",
+      "autoMovedPartNoticeNext_one": "次に離席したとき、Orca はもう片方を試します。",
+      "showChats_one": "チャットを表示",
+      "unlistedWorkspaces_one": "Git の一覧から外れたため、次のワークスペースは {{distro}} ホストに表示されません: {{names}}。フォルダーはディストリビューション内に残っています。"
     },
     "bridgePrompt": {
       "label": "プロジェクトを {{distro}} ホストに移動",
@@ -31364,7 +31393,8 @@
       "open": "オープン",
       "later": "後で",
       "hide": "今後表示しない",
-      "handedOver_other": "{{count}} 件の編集は、WSL ホスト上の元のワークスペースに移されました。そこに表示されない場合は、Orca を再起動してください。"
+      "handedOver_other": "{{count}} 件の編集は、WSL ホスト上の元のワークスペースに移されました。そこに表示されない場合は、Orca を再起動してください。",
+      "handedOver_one": "{{count}} 件の編集は、WSL ホスト上の元のワークスペースに移されました。そこに表示されない場合は、Orca を再起動してください。"
     },
     "leftOut": {
       "remove": "このコンピューターから削除",
@@ -36338,7 +36368,8 @@
       "last": "このフォルダー内の最後の決定です",
       "unavailable": "保留中の決定はありません。",
       "activity": "アクティビティを表示",
-      "loadFailed": "保留中の決定を読み込めませんでした。"
+      "loadFailed": "保留中の決定を読み込めませんでした。",
+      "size_one": "ボット {{count}} 件"
     },
     "offlineSkills": {
       "inWsl": "オフラインの WSL プロジェクトからスキルを読み込みませんでした：{{projects}}。使用するには、スキルのフォルダーを {{bot}} の設定内の自身のスキルにコピーしてください。",
@@ -37515,7 +37546,8 @@
       "woke": "再開済み",
       "section": "スヌーズ済み",
       "wokeFrom": "スヌーズから再開",
-      "quarterHour": "15 分"
+      "quarterHour": "15 分",
+      "forHours_one": "{{count}} 時間"
     },
     "newChat": "新規チャット",
     "options": "スレッドのオプション",
@@ -37601,7 +37633,9 @@
       "gitTooOld": "このプロジェクトには WSL ディストリビューション内にワークスペースがあります。Windows ドライブに移動するには、Orca は Git for Windows 2.33 以降が必要ですが、このコンピューターには {{version}} があります。Git for Windows を更新してから、再確認してください。",
       "onWindowsGit_other": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成できます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",
       "driveBlocked": "Git for Windows はまだ Windows ドライブ上のこれらのワークスペースを引き継げないため、何も移動できません:",
-      "onDrive": "これらのワークスペースはすでに Windows ドライブ上にあります。移動に合わせて Git for Windows に切り替わります: {{paths}}"
+      "onDrive": "これらのワークスペースはすでに Windows ドライブ上にあります。移動に合わせて Git for Windows に切り替わります: {{paths}}",
+      "onWindowsGit_one": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成できます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",
+      "text_one": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成し、このプロジェクトを Git for Windows に切り替えられます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。"
     },
     "failed": "Orca はこれらのワークスペースを移動できませんでした。",
     "confirm": {
@@ -37626,7 +37660,9 @@
       "closedChats_other": "{{count}} 個の閉じたチャットは履歴に残りますが、新しいフォルダーでは続けられない場合があります: {{names}}",
       "whatOnWindowsGit": "Orca はこれらのワークスペースを新しいフォルダーに再作成してから再起動します。",
       "togetherOnWindowsGit": "まとめて移動します。1 つでも再作成できない場合、すべて古いフォルダーに戻ります。",
-      "onDrive": "これらのワークスペースはそのままの場所に残り、Git for Windows に切り替わります: {{paths}}。WSL ターミナルの Git は、プロジェクトと同じドライブにあるものだけで引き続き動作します。"
+      "onDrive": "これらのワークスペースはそのままの場所に残り、Git for Windows に切り替わります: {{paths}}。WSL ターミナルの Git は、プロジェクトと同じドライブにあるものだけで引き続き動作します。",
+      "closedChats_one": "{{count}} 個の閉じたチャットは履歴に残りますが、新しいフォルダーでは続けられない場合があります: {{names}}",
+      "title_one": "ワークスペースを Windows に移動しますか？"
     },
     "notice": {
       "copied": "パスをコピーしました",
@@ -37639,7 +37675,8 @@
       "onlyThere": "古いフォルダーにのみ存在:",
       "copyOldPath": "古いパスをコピー",
       "dismiss": "閉じる",
-      "moved_other": "{{count}} 個のワークスペースが Windows ドライブに移動され、このプロジェクトは Git for Windows を使用します。"
+      "moved_other": "{{count}} 個のワークスペースが Windows ドライブに移動され、このプロジェクトは Git for Windows を使用します。",
+      "moved_one": "{{count}} 個のワークスペースが Windows ドライブに移動され、このプロジェクトは Git for Windows を使用します。"
     },
     "blocker": {
       "uncommittedChanges": "未コミットの変更があります。先にコミットするかスタッシュしてください。",
@@ -37830,7 +37867,9 @@
       "copyFailed": "手順をコピーできませんでした。",
       "copied": "コピーしました",
       "copySteps": "手順をコピー",
-      "notSent": "{{host}} の Orca は更新されましたが、タスクは送信されませんでした。下の選択肢を確認してから送信してください。"
+      "notSent": "{{host}} の Orca は更新されましたが、タスクは送信されませんでした。下の選択肢を確認してから送信してください。",
+      "disconnects_one": "Orca はそこで再起動し、開いている {{count}} 件のターミナルが切断される可能性があります",
+      "firstDisconnects_one": "{{host}} のターミナル {{count}} 件が切断される可能性があります"
     },
     "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
     "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
