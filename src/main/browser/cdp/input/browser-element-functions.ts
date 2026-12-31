@@ -151,7 +151,8 @@ export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
   const isInView = (node, x, y) => {
     const parent = node.ownerSVGElement ?? node.parentElement;
     const hit = node.getRootNode().elementFromPoint(x, y);
-    return hit !== null && (node.contains(hit) || hit === parent);
+    if (hit === null || node.contains(hit)) return hit !== null;
+    return hit === parent && node.ownerDocument.defaultView.getComputedStyle(node).visibility === 'visible';
   };
   const locate = () => {
     // The box around a wrapped link can have its middle beside every line.

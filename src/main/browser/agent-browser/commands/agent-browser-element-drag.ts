@@ -103,7 +103,8 @@ export async function dragElement(
             start.y + (drop.y - start.y) * startShare
           )
         : moveTo(start.x + DRAG_START_PIXELS, start.y))
-      const end = drop.inView ? drop : await findMiddle(to, target, true)
+      // The page may make room as the drag begins, which moves the target.
+      const end = await findMiddle(to, target, !drop.inView)
       const path = ['--steps', '10', '--duration', '100']
       await run(['mouse', 'move', String(end.x - 1), String(end.y - 1), ...path])
       // The first move over a drop zone only enters it; it accepts the drop on the next one.
