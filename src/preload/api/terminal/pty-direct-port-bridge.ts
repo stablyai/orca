@@ -20,6 +20,8 @@ import { endsLine, PtyInputJournals } from './pty-input-journals'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 
 const droppedReconnectInputPtyIds = new Set<string>()
+/** Terminals with an unanswered close: only a refused or failed one announces a loss. */
+const closing = new Set<string>()
 const droppedReconnectInputListeners = new Set<(ptyIds: string[]) => void>()
 let dispatcherReadySent = false
 type TerminalDriverChange = { ptyId: string; driver: RuntimeTerminalDriverState }
@@ -90,15 +92,11 @@ function refuseLineSuffix(id: string, data: string): boolean {
 }
 
 function reportDropped(): void {
-  if (
-    (!portOpen && gap === 0) ||
-    !droppedReconnectInputPtyIds.size ||
-    !droppedReconnectInputListeners.size
-  ) {
+  const ids = [...droppedReconnectInputPtyIds].filter((id) => !closing.has(id))
+  if ((!portOpen && gap === 0) || !ids.length || !droppedReconnectInputListeners.size) {
     return
   }
-  const ids = [...droppedReconnectInputPtyIds]
-  droppedReconnectInputPtyIds.clear()
+  ids.forEach((id) => droppedReconnectInputPtyIds.delete(id))
   droppedReconnectInputListeners.forEach((listener) => listener(ids))
 }
 
@@ -185,7 +183,7 @@ function startPtyDelivery(): void {
   })
   ipcRenderer.on('runtime:terminalDriverChanged', (_event, change: TerminalDriverChange) => {
     if (change.driver.kind === 'mobile') {
-      journals.forgetWaiting(change.ptyId)
+      journals.letGo(change.ptyId)
     }
   })
   globalThis.addEventListener?.('pagehide', () => journals.rememberAtReload())
@@ -332,15 +330,22 @@ export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   }
   const closes = channel === 'pty:kill' || channel === 'pty:killFenced'
   const id = closes && hasPtyId(payload) ? payload.id : undefined
-  // The stop can reach the shell late: text from a lost connection or a refusal must not run first.
-  const dropped = id && journals.forgetAtClose(id)
-  // The rest of the line is refused from here on. Only a refused or failed close announces the loss.
-  const unannounced = id && dropped && interruptLine(id, dropped.endsLine)
+  if (id) {
+    closing.add(id)
+    journals.letGo(id, true)
+  }
   const reply = invokeDirect(channel, payload)
-  if (unannounced) {
+  if (id) {
     void reply
       .then(isRefused, () => true)
-      .then((alive) => (alive ? announceLost(id) : interrupted.delete(id)))
+      .then((alive) => {
+        closing.delete(id)
+        if (alive) {
+          reportDropped()
+        } else if (droppedReconnectInputPtyIds.delete(id)) {
+          interrupted.delete(id)
+        }
+      })
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The same registered IPC handler supplies the bridge's typed return value on both transports.
   return reply as Promise<T>

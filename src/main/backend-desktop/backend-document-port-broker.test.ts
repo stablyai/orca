@@ -436,8 +436,7 @@ it('delivers typing once and in order through two lost connections, or none of w
     ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
     ptyApi.onData(() => {})
     await flush()
-    let inputShell = 'shell-1'
-    let gone = ''
+    let [inputShell, gone] = ['shell-1', '']
     ipc.invoke = async (channel, args) =>
       channel === 'pty:spawn' ? { id: args?.sessionId, inputShell } : args?.id !== gone
     const attach = (sessionId = 't') => ptyApi.spawn({ cols: 80, rows: 24, sessionId })
@@ -482,7 +481,6 @@ it('delivers typing once and in order through two lost connections, or none of w
     ptyApi.write('t', 'f', 'driving')
     await type('g')
     settle(last, { stream, shell: 'shell-1', applied: 5, reason: 'gap' })
-    await flush()
     settle(last, { stream, shell: 'shell-1', applied: 6 })
     await flush()
     expect(third.at(-1)?.p).toMatchObject({ data: 'g', resumed: true })
@@ -525,20 +523,24 @@ it('delivers typing once and in order through two lost connections, or none of w
     settle(last, { ...moved, applied: 0, reason: 'refused' })
     await vi.advanceTimersByTimeAsync(700)
     expect(lost).toEqual(['t'])
-    // Closed while a refused key is on its way again: a late refusal must not send it once more.
+    // A phone takes control and gives it back while a refused key is on its way again.
     await attach()
     await type('n')
-    const refusal = { ...third[0].p, applied: 0, reason: 'not-ready' }
-    settle(last, refusal)
+    const refuse = () => settle(last, { ...third.at(-1)!.p, applied: 0, reason: 'not-ready' })
+    refuse()
     await vi.advanceTimersByTimeAsync(100)
     // A reload in that moment names the terminal, as the text can still be refused.
     vi.stubGlobal('sessionStorage', { setItem: (_key: string, ids: string) => lost.push(ids) })
     ipc.emit('pagehide')
-    expect(lost).toEqual(['t', '["t"]'])
-    ptyApi.kill('t').catch(() => {})
-    settle(last, refusal)
+    ipc.emit('runtime:terminalDriverChanged', {}, { ptyId: 't', driver: { kind: 'mobile' } })
+    refuse()
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(third.filter(({ p }) => p)).toHaveLength(2)
+    // Closed before the first answer. A late refusal sends neither key again; only the phone's gives a notice.
+    await type('o')
+    refuse()
+    ptyApi.kill('t').catch(() => {})
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect([...lost, ...third.map(({ p }) => p?.data)].join()).toBe('t,["t"],t,n,n,o,')
   } finally {
     ;[pair, replacement, last].forEach((port) => port.backendSide.close())
     vi.unstubAllGlobals()

@@ -19,6 +19,8 @@ type Line = {
   journal: Journal
   target: Target
   sentThrough: number
+  /** Sent before a close or a phone's control: never sent again. */
+  sentOnceThrough: number
   confirmed: number
   /** The last key while it is unconfirmed and was sent once: only then does "unknown" prove it unwritten. */
   last?: { seq: number; text: string }
@@ -90,6 +92,7 @@ export class PtyInputJournals {
       }),
       target: this.targetOf(id, () => line),
       sentThrough: 0,
+      sentOnceThrough: 0,
       confirmed: 0,
       held: false,
       refused: false,
@@ -245,21 +248,20 @@ export class PtyInputJournals {
     }
   }
 
-  /** The terminal changed hands: only text already with the service still belongs to it. */
-  forgetWaiting(id: string, announce?: boolean): void {
+  /** The terminal closes or a phone took control: what waits is dropped, what was sent is not sent again. */
+  letGo(id: string, announce?: boolean): void {
+    const line = this.lines.get(id)
+    if (line) {
+      line.sentOnceThrough = line.sentThrough
+      this.forgetWaiting(id, announce)
+    }
+  }
+
+  private forgetWaiting(id: string, announce?: boolean): void {
     const line = this.lines.get(id)
     if (line && this.isWaiting(id)) {
       this.drop(id, line, announce ?? line.interrupted)
     }
-  }
-
-  /** A late refusal must not send text again after the close. */
-  forgetAtClose(id: string): Pick<Line, 'endsLine'> | undefined {
-    const line = this.mustGoFirst(id) ? this.lines.get(id) : undefined
-    if (line) {
-      this.forget(id)
-    }
-    return line
   }
 
   private drop(id: string, line: Line, announce: boolean): void {
@@ -300,6 +302,11 @@ export class PtyInputJournals {
             return false
           }
           const { shell, journal, sentThrough } = line
+          if (seq <= line.sentOnceThrough) {
+            // Not at once: the journal sets its next timer after this call.
+            queueMicrotask(() => this.lose(id, line))
+            return false
+          }
           const resumed = seq <= sentThrough
           const p = { id, data, inputKind: 'driving', stream: journal.sessionId, shell, seq }
           line.last = resumed ? undefined : { seq, text: data }
@@ -325,6 +332,7 @@ export class PtyInputJournals {
       !this.shells.has(id) ||
       !last ||
       last.seq === 1 ||
+      last.seq <= line.sentOnceThrough ||
       last.seq !== line.confirmed + 1 ||
       last.seq !== line.sentThrough
     ) {
