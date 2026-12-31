@@ -43,7 +43,7 @@ export function NativeChatKeptAccountDock({
   const { account } = kept
   const card = account ? (
     <NativeChatDockJoinedCardFrame>
-      <div className="flex min-h-8 min-w-0 items-center gap-2 py-[3px] pr-2.5 pl-3.5">
+      <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 py-[3px] pr-2.5 pl-3.5">
         <AlertCircle aria-hidden className="size-3.5 shrink-0 text-status-warning-foreground" />
         {account.state === 'removed' ? (
           <Removed {...kept} account={account} />
@@ -119,7 +119,7 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
       <p className="flex min-w-0 flex-1 overflow-hidden select-text py-px leading-5 text-foreground">
         <NamedText text={text} names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }} />
       </p>
-      {remote?.prompt}
+      {remote?.prompt && <div className="order-last w-full">{remote.prompt}</div>}
       {signIn ? (
         <Tooltip>
           <TooltipTrigger asChild>
