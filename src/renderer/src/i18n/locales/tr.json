@@ -27588,7 +27588,10 @@
         "silentDescription": "Terminal hizmeti yanıt vermiyor. Yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere bu hizmette çalışan terminalleri ve ajanları, ayrıca hizmet yanıt vermeyi bıraktıktan sonra açtıklarınızı sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak ana makinelerdeki terminaller etkilenmez.",
         "killAllSessionsDescription": "Açık sekmesi olmayanlar dahil her terminal oturumunu ve ajanlarını sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi.",
-        "restartDescription": "Yeniden başlatmak, açık terminallerinizde çalışan her şeyi (ajanlar dahil) sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak sunuculardaki terminaller etkilenmez."
+        "restartDescription": "Yeniden başlatmak, açık terminallerinizde çalışan her şeyi (ajanlar dahil) sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak sunuculardaki terminaller etkilenmez.",
+        "restartedOlderServiceKept": "Terminal hizmeti yeniden başlatıldı.",
+        "adoptedOlderKeptDescription": "Yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere terminallerinizi ve ajanlarınızı sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Daha eski bir terminal hizmeti, terminalleri ve ajanlarıyla birlikte çalışmaya devam eder ancak Orca bunlara erişemez.",
+        "olderServiceKept": "Daha eski bir terminal hizmeti, terminalleri ve ajanlarıyla birlikte çalışmaya devam eder ancak Orca bunlara erişemez."
       }
     },
     "sidebar": {
