@@ -179,9 +179,20 @@ export function useMobileTasksRouteAndItemState() {
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const { createTitle, setCreateTitle, createBody, setCreateBody } =
-    useTaskCreateDraft(showCreateTask)
-  const [createRepoId, setCreateRepoId] = useState<string | null>(null)
+  const { createDraftRepoId, setCreateDraftRepoId, ...createDraft } = useTaskCreateDraft(
+    hostId,
+    showCreateTask
+  )
+  const [pickedCreateRepoId, setCreateRepoId] = useState<string | null>(null)
+  // Kept text goes to the repository it was typed for, not to the first one after Tasks opens again.
+  const createRepoId = createDraftRepoId || pickedCreateRepoId
+  const keepCreateRepoId = useCallback(
+    (repoId: string | null) => {
+      setCreateRepoId(repoId)
+      setCreateDraftRepoId(repoId ?? '')
+    },
+    [setCreateDraftRepoId]
+  )
   const [createTeamId, setCreateTeamId] = useState<string | null>(null)
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -340,12 +351,10 @@ export function useMobileTasksRouteAndItemState() {
     setShowCreateTask,
     showCreateTargetPicker,
     setShowCreateTargetPicker,
-    createTitle,
-    setCreateTitle,
-    createBody,
-    setCreateBody,
+    ...createDraft,
     createRepoId,
     setCreateRepoId,
+    keepCreateRepoId,
     createTeamId,
     setCreateTeamId,
     linearTeams,

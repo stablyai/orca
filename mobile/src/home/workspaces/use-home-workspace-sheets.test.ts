@@ -7,6 +7,7 @@ import type { HostRowSheets } from '../../host-screen/host-screen-view'
 import { mountFixture } from '../../test-support/mount-fixture'
 import { acceptedRowWrites } from '../../worktree/catalog/accepted-row-writes'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
+import { markRowDelete, rowDeletes } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { useHomeWorkspaceSheets, withRowEdits } from './use-home-workspace-sheets'
@@ -69,7 +70,9 @@ const Home = () => {
   home = useHomeWorkspaceSheets(data, listShown, 0)
   return createElement(Fragment, null, ...home.sheets)
 }
-const listed = (hostId: string) => withRowEdits(infos[hostId], home.edits[hostId] ?? new Map()).rows
+const edited = (hostId: string) =>
+  withRowEdits(infos[hostId], home.edits[hostId], rowDeletes().get(hostId))
+const listed = (hostId: string) => edited(hostId).rows
 const redraw = () => act(async () => renderer?.update(createElement(Home)))
 // The sheets load with the first press.
 const swipeOnB = () =>
@@ -78,8 +81,8 @@ const swipeOnB = () =>
     await import('../../host-screen/host-screen-view')
     await new Promise((resolve) => setImmediate(resolve))
   })
-const deleteOnB = (isTaken: boolean | 'deleted', deleted = row) =>
-  act(() => page.mounted.get('b')?.onRowTaken('b', deleted, isTaken))
+const deleteOnB = (state: 'asked' | 'accepted' | 'failed', deleted = row) =>
+  markRowDelete('b', deleted, state)
 /** B's list lands, from a read that began after `seen` accepted deletes: all of them unless given. */
 const listOnB = (
   rows: Worktree[],
@@ -103,6 +106,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => renderer?.unmount())
+  deleteOnB('failed')
 })
 
 it('confirms and hides only on the pressed computer when two list the same workspace id', async () => {
@@ -110,45 +114,42 @@ it('confirms and hides only on the pressed computer when two list the same works
   expect([...page.mounted.values()].map(({ press }) => [press.hostId, press.row])).toEqual([
     ['b', row]
   ])
-  deleteOnB(true)
+  deleteOnB('asked')
   expect(listed('a')).toEqual([row])
   expect(listed('b')).toEqual([])
 })
 
 it('shows the row again when its delete fails', async () => {
   await swipeOnB()
-  deleteOnB(true)
-  deleteOnB(false)
+  deleteOnB('asked')
+  deleteOnB('failed')
   expect(listed('b')).toEqual([row])
-  // An empty entry would filter this computer's list on every later update.
-  expect(home.edits).toEqual({})
 })
 
 it('shows a row again when its accepted delete fails before the next list', async () => {
   await swipeOnB()
-  deleteOnB(true)
+  deleteOnB('asked')
   // A script may run for minutes; no list shows the row meanwhile.
   listOnB([row])
   expect(listed('b')).toEqual([])
   const before = acceptedRowWrites()
-  deleteOnB('deleted')
+  deleteOnB('accepted')
   listOnB([row], before)
   expect(listed('b')).toEqual([])
   listOnB([row])
   expect(listed('b')).toEqual([row])
-  expect(home.edits).toEqual({})
 })
 
 it('keeps quick deletes hidden until a list read after them, though an earlier read was replaced', async () => {
   const other = { ...row, worktreeId: 'repo-1::/w/other' }
   await swipeOnB()
   listOnB([row, other])
-  deleteOnB(true)
-  deleteOnB(true, other)
-  deleteOnB('deleted')
+  deleteOnB('asked')
+  deleteOnB('asked', other)
+  deleteOnB('accepted')
   // The read for the first delete was replaced, so nothing new landed.
   await redraw()
-  deleteOnB('deleted', other)
+  deleteOnB('accepted', other)
   await redraw()
   expect(listed('b')).toEqual([])
   // The first is gone; the second failed.
@@ -159,8 +160,8 @@ it('keeps quick deletes hidden until a list read after them, though an earlier r
 it('keeps a deleted row hidden through a failed read, and lets the next good one decide', async () => {
   await swipeOnB()
   const before = acceptedRowWrites()
-  deleteOnB(true)
-  deleteOnB('deleted')
+  deleteOnB('asked')
+  deleteOnB('accepted')
   // A failed read keeps the last list.
   listOnB([row], before, { catalogUnavailable: true, staleCounts: true })
   expect(listed('b')).toEqual([])
@@ -173,27 +174,16 @@ it('frees a WSL row by its own list, not by the computer’s', async () => {
   const wsl = (writesSeen: number) => ({
     wslWorkspaces: [{ hostId: wslRow.hostId, writesSeen, rows: [wslRow] }]
   })
-  const wslListed = () => withRowEdits(infos.b, home.edits.b ?? new Map()).wslWorkspaces?.[0]?.rows
+  const wslListed = () => edited('b').wslWorkspaces?.[0]?.rows
   await swipeOnB()
   const before = acceptedRowWrites()
   listOnB([], before, wsl(before))
-  deleteOnB(true, wslRow)
-  deleteOnB('deleted', wslRow)
+  deleteOnB('asked', wslRow)
+  deleteOnB('accepted', wslRow)
   listOnB([], acceptedRowWrites(), wsl(before))
   expect(wslListed()).toEqual([])
   listOnB([], acceptedRowWrites(), wsl(acceptedRowWrites()))
   expect(wslListed()).toEqual([wslRow])
-})
-
-it('stops hiding a row once its computer no longer lists it', async () => {
-  await swipeOnB()
-  deleteOnB(true)
-  infos = { ...infos, b: lists('b', []) }
-  act(() => renderer?.update(createElement(Home)))
-  // The same id listed later is a new workspace.
-  infos = { ...infos, b: lists('b', [row]) }
-  act(() => renderer?.update(createElement(Home)))
-  expect(listed('b')).toEqual([row])
 })
 
 it('drops a press the user moved on from, so no Delete confirm opens later', async () => {

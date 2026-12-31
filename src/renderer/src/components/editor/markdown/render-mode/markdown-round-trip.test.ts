@@ -480,6 +480,25 @@ describe('rich markdown heading closing sequence', () => {
   })
 })
 
+describe('rich markdown heading line breaks', () => {
+  it.each([
+    ['Foo\nbar\n===', '# Foo bar'],
+    ['Foo  \nbar\n---', '## Foo<br>bar'],
+    ['$HOME  \n$PATH\n---', '## $HOME<br>$PATH'],
+    ['Hello!  \n(2026)\n---', '## Hello!<br>(2026)'],
+    ['<!--\nnote\n-->\nTitle\n===', '# <!--\nnote\n--> Title']
+  ])('saves %j as one heading', (source, expected) => {
+    // Why: text after a line break left the heading and reopened as a paragraph.
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+
+  it('stays in code mode when no node reads an HTML line back', () => {
+    // Why: saving would write the internal envelope into the file in place of `<br>`.
+    expect(getMarkdownRichModeUnsupportedReason('Thanks  \n<br>\n---')).toBe('html-or-jsx')
+  })
+})
+
 describe('rich markdown table cell pipes', () => {
   const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
 

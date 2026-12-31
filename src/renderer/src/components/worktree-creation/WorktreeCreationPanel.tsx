@@ -66,7 +66,7 @@ export default function WorktreeCreationPanel({
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
   const isVmCreation = entry.phase === 'provisioning-vm'
   const title = pendingCreationTitle(entry, t)
-  const elapsedLabel = formatElapsedTime(now - entry.startedAt)
+  const elapsedLabel = formatElapsedTime(now - entry.startedAt, t)
   const checkoutProgress = getVisibleCheckoutProgress(entry)
   const agentLabel =
     entry.request.agent && canSwitchCreationToChat(entry)
@@ -215,7 +215,7 @@ export default function WorktreeCreationPanel({
               <span id={progressLabelId} className="tabular-nums">
                 {getCreationProgressLabel(entry, t)}
               </span>
-              <span className="text-muted-foreground/70">{elapsedLabel}</span>
+              <span className="whitespace-nowrap text-muted-foreground/70">{elapsedLabel}</span>
             </div>
             {checkoutProgress ? (
               <Progress

@@ -13,7 +13,7 @@ import { getRelayPtyId, tryGetProviderForPty } from '../../../providers/pty/regi
 import {
   KEEP_HISTORY_STOP_POLL_MS,
   KEEP_HISTORY_STOP_SETTLE_MS
-} from '../delivery/visibility-state'
+} from '../../../pty/delivery/visibility-state'
 import { clearProviderPtyState } from './state-cleanup'
 import {
   PtyExitProof,

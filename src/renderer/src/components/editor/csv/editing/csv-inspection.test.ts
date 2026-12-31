@@ -1,5 +1,11 @@
 import { expect, it } from 'vitest'
-import { csvInspectionRows } from './csv-inspection'
+import {
+  csvInspectionRows,
+  keepCsvRows,
+  undoneCsvRowChange,
+  remapCsvInspectionSelection
+} from './csv-inspection'
+import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 
 it('sorts adjacent negative int64 values by their exact value', () => {
   const rows = [['amount'], ['-9223372036854775807'], ['-9223372036854775808'], ['0'], ['2']]
@@ -40,4 +46,43 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   ]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 3, 1])
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
+})
+
+it('keeps edited and added rows under a filter through undo while other rows come and go', () => {
+  const file = [['task'], ['todo A'], ['done B'], ['closed C'], ['todo D']]
+  const edited = { kind: 'edit', rows: [2] } as const
+  const added = { kind: 'insert', rows: [4] } as const
+  const deleted = { kind: 'delete', rows: [1] } as const
+  const shown = (kept: readonly boolean[], rows: string[][]) =>
+    csvInspectionRows(rows, 'todo', null, undefined, undefined, kept)
+
+  const afterEdit = keepCsvRows([], 5, edited)
+  const afterAdd = keepCsvRows(afterEdit, 5, added)
+  const afterDelete = keepCsvRows(afterAdd, 6, deleted)
+  const withAdded = file.toSpliced(4, 0, [''])
+  expect(shown(afterAdd, withAdded)).toEqual([1, 2, 4, 5])
+  expect(shown(afterDelete, withAdded.toSpliced(1, 1))).toEqual([1, 3, 4])
+
+  const undoneDelete = keepCsvRows(afterDelete, 5, undoneCsvRowChange(deleted))
+  const undoneAdd = keepCsvRows(undoneDelete, 6, undoneCsvRowChange(added))
+  expect(shown(undoneDelete, withAdded)).toEqual([1, 2, 4, 5])
+  expect(shown(undoneAdd, file)).toEqual([1, 2, 4])
+})
+
+it('keeps a record selected after another program changed the file, or nothing', () => {
+  const view = (source: string) => ({
+    document: parseCsvTextDocument(source, ','),
+    inspectionRows: null
+  })
+  const before = view('guest,paid\nMia,no\nNoah,no\n')
+  const cell = { row: 2, column: 1 }
+  const rowIn = (after: string) =>
+    remapCsvInspectionSelection({ anchor: cell, focus: cell }, before, view(after))?.focus.row
+
+  expect(rowIn('guest,paid\nMia,no\nNoah,no\nIda,no\n')).toBe(2)
+  expect(rowIn('guest,paid\nIda,no\nMia,no\nNoah,no\n')).toBe(3)
+  expect(rowIn('guest,paid\nMia,no\nNoah,yes\n')).toBeUndefined()
+  expect(rowIn('guest,paid\nNoah,no\nMia,no\nNoah,no\n')).toBeUndefined()
+  // The same cells under other headings are other fields.
+  expect(rowIn('paid,guest\nMia,no\nNoah,no\n')).toBeUndefined()
 })

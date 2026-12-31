@@ -19,6 +19,10 @@ import { retainClaudeSettledRequests } from '#shared/agent-hook-listener/claude-
 import { reduceHostTurnEnd } from '#shared/agent-hook-listener/state/agent-hook-turn-end-timing'
 import { previousCodexTurnContext } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
 import {
+  reportsOnlyClaudeModel,
+  withReportedClaudeModel
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-model-switch'
+import {
   reportsOnlyComposerDraft,
   withReportedComposerDraft
 } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
@@ -100,9 +104,18 @@ export function applyRelayHookEvent(
   ) {
     return undefined
   }
-  if (incoming.restatesClientRow) {
+  const reportsOnlyModel = reportsOnlyClaudeModel(incoming)
+  if (incoming.restatesClientRow || reportsOnlyModel) {
     // Why: if cached, its placeholder turn would replay as real state.
     if (!host.isPaneSurfaceRetired(incoming.paneKey)) {
+      if (previous && reportsOnlyModel) {
+        cacheRelayLegacyAgentStatus(
+          host.state,
+          withReportedClaudeModel(previous, incoming),
+          MAX_CACHED_PANES,
+          (paneKey) => host.clearPaneState(paneKey)
+        )
+      }
       host.forward(buildRelayHookEnvelope(incoming, source, env, version, options))
     }
     return undefined
