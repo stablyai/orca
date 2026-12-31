@@ -35,7 +35,9 @@ export class HiddenOutputRestoreQueue {
 
   /** Output is waiting, or was lost to the cap. */
   get blocksOutput(): boolean {
-    return this.queued.length > 0 || this.dropped !== null
+    return (
+      this.dropped !== null || this.queued.some(({ data, coveredOutput }) => data || coveredOutput)
+    )
   }
 
   /** Past the cap the oldest output goes, as the coming image most likely shows it; returns what went. */
@@ -67,6 +69,13 @@ export class HiddenOutputRestoreQueue {
     this.dropped = {
       seq: seq === undefined ? this.dropped?.seq : Math.max(seq, this.dropped?.seq ?? seq),
       imagesBefore
+    }
+  }
+
+  /** The parser forgot the record it was reading: what comes next would print the rest of it as text. */
+  forgetOpenStatusPart(): void {
+    if (this.queued.at(-1)?.data === '') {
+      this.queued.pop()
     }
   }
 

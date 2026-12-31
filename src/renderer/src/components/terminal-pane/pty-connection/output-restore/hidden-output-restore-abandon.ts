@@ -1,7 +1,7 @@
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import { answerQueriesOf, withoutAnsweredQueries } from './answered-queries'
-import { settleShownPart } from './hidden-output-restore-drain'
+import { passStatusPart, settleShownPart } from './hidden-output-restore-drain'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
   HiddenOutputRestore,
@@ -167,6 +167,8 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
         if (admitted !== null) {
           pendingData += admitted
         }
+      } else if (!chunk.data) {
+        pendingData += passStatusPart(session, chunk)
       }
       session.rendererSequence.record(chunk)
     }

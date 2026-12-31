@@ -2,6 +2,7 @@ import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/termi
 import type { PtyDataMeta } from './pty-dispatcher'
 
 const CAN = '\x18'
+const AGENT_STATUS_START = '\x1b]9999;'
 
 // Deliveries with an unknown start (bytes before them were lost) skipped before resuming anyway: a
 // gap no snapshot repairs (restore unavailable, plain output that never reaches an escape) must not
@@ -87,6 +88,22 @@ export class TerminalStreamPosition {
       this.continuesExactlyAt(ptyId, seq) ||
       (seq === 0 && (this.ptyId !== ptyId || this.seq === null))
     )
+  }
+
+  /**
+   * Passes over output that was only part of an agent status record, which is taken out before xterm.
+   * Returns what to write in its place, or null when it does not follow what xterm parsed.
+   */
+  passStatusPart(ptyId: string, startSeq: number, endSeq: number): string | null {
+    const { seq, replayedEscapeTail: tail } = this
+    if (!this.exact || this.ptyId !== ptyId || seq === null || startSeq > seq || seq >= endSeq) {
+      return null
+    }
+    this.anchor(ptyId, endSeq)
+    // A snapshot taken inside the record left its start in xterm, and its end never comes.
+    const isOpenInXterm =
+      !!tail && (tail.startsWith(AGENT_STATUS_START) || AGENT_STATUS_START.startsWith(tail))
+    return isOpenInXterm ? CAN : ''
   }
 
   /**

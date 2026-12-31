@@ -50,6 +50,25 @@ export function settleShownPart(
   }
 }
 
+type PaneStreamPlace = Pick<
+  ConnectPanePtySession,
+  'transport' | 'streamPosition' | 'restoredSnapshot'
+>
+
+/** What to write for a queued status part, if anything. */
+export function passStatusPart(
+  { transport, streamPosition, restoredSnapshot }: PaneStreamPlace,
+  { seq = 0, rawLength = 0 }: PendingHiddenOutputRestoreChunk
+): string {
+  const ptyId = transport.getPtyId()
+  const written = ptyId ? streamPosition.passStatusPart(ptyId, seq - rawLength, seq) : null
+  if (written === null) {
+    return ''
+  }
+  restoredSnapshot.advanceTo(seq)
+  return written
+}
+
 export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
   // 'drained' = painted all queued bytes; 'refetch' = only a fresher snapshot can show what is missing.
   session.drainPendingLiveChunksAfterSnapshot = function (
@@ -88,6 +107,11 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
             session.writePtyOutputToXterm(admitted, true)
           }
           session.rendererSequence.record(delivered)
+        } else if (!chunk.data) {
+          const written = passStatusPart(session, chunk)
+          if (written) {
+            session.writePtyOutputToXterm(written, true)
+          }
         }
       }
     }
