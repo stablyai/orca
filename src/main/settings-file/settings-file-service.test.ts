@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -13,6 +14,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as directoryWatch from '../filesystem/directory-entry-watch'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import type { Store } from '../persistence/loading-store/store'
 import { PORTABLE_SETTING_KEYS } from '#shared/settings/settings-file/portable-settings'
@@ -316,6 +318,85 @@ describe.skipIf(process.platform === 'win32')('settings.json in a dotfiles repo'
     writeFileSync(target, '{"terminal.fontSize": 18}')
     chmodSync(target, 0o640)
     symlinkSync(target, path)
+  })
+
+  it('follows a replaced directory link and watches the new target', async () => {
+    const gen1 = join(root, 'gen1')
+    const gen2 = join(root, 'gen2')
+    const current = join(root, 'current')
+    mkdirSync(gen1)
+    mkdirSync(gen2)
+    writeFileSync(join(gen1, 'settings.json'), '{"terminal.fontSize": 18}')
+    writeFileSync(join(gen2, 'settings.json'), '{"terminal.fontSize": 22}')
+    symlinkSync(gen1, current)
+    path = join(current, 'settings.json')
+    const watches = new Map<
+      string,
+      { change: (name: string | null) => void; close: ReturnType<typeof vi.fn> }
+    >()
+    const spy = vi
+      .spyOn(directoryWatch, 'watchDirectoryEntries')
+      .mockImplementation((dir, names, change) => {
+        const close = vi.fn()
+        watches.set(join(dir, names[0] ?? ''), { change, close })
+        return { close, ready: Promise.resolve() }
+      })
+    try {
+      const { store, service } = await launch()
+      await service.startWatching()
+      const realRoot = realpathSync(root)
+      const oldWatch = watches.get(join(realRoot, 'gen1', 'settings.json'))
+      expect(oldWatch).toBeDefined()
+      symlinkSync(gen2, join(root, 'next'))
+      renameSync(join(root, 'next'), current)
+      const linkWatch = watches.get(join(realRoot, 'current'))
+      expect(linkWatch).toBeDefined()
+      linkWatch?.change('current')
+      await vi.waitFor(() => expect(store.getSettings().terminalFontSize).toBe(22))
+      expect(oldWatch?.close).toHaveBeenCalled()
+      const newWatch = watches.get(join(realRoot, 'gen2', 'settings.json'))
+      expect(newWatch).toBeDefined()
+      expect(spy.mock.calls.every(([dir]) => dir !== realpathSync('/'))).toBe(true)
+      writeFileSync(join(gen2, 'settings.json'), '{"terminal.fontSize": 24}')
+      newWatch?.change('settings.json')
+      await vi.waitFor(() => expect(store.getSettings().terminalFontSize).toBe(24))
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('keeps watching a file link reached through a parent symlink and ..', async () => {
+    const subdir = join(root, 'gen1', 'subdir')
+    const config = join(root, 'gen1', 'config')
+    const v1 = join(root, 'v1.json')
+    const v2 = join(root, 'v2.json')
+    mkdirSync(subdir, { recursive: true })
+    mkdirSync(config, { recursive: true })
+    writeFileSync(v1, '{"terminal.fontSize": 18}')
+    writeFileSync(v2, '{"terminal.fontSize": 25}')
+    symlinkSync(v1, join(config, 'settings.json'))
+    symlinkSync(subdir, join(root, 'current'))
+    symlinkSync(`${join(root, 'current')}/../config`, join(root, 'linked-dir'))
+    path = join(root, 'linked-dir', 'settings.json')
+    const watches = new Map<string, (name: string | null) => void>()
+    const spy = vi
+      .spyOn(directoryWatch, 'watchDirectoryEntries')
+      .mockImplementation((dir, names, change) => {
+        watches.set(join(dir, names[0] ?? ''), change)
+        return { close: vi.fn(), ready: Promise.resolve() }
+      })
+    try {
+      const { store, service } = await launch()
+      await service.startWatching()
+      const fileLinkWatch = watches.get(join(realpathSync(config), 'settings.json'))
+      expect(fileLinkWatch).toBeDefined()
+      symlinkSync(v2, join(config, 'next.json'))
+      renameSync(join(config, 'next.json'), join(config, 'settings.json'))
+      fileLinkWatch?.('settings.json')
+      await vi.waitFor(() => expect(store.getSettings().terminalFontSize).toBe(25))
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('writes through the link and keeps it and the file mode', async () => {

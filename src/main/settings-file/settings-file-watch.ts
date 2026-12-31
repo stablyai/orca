@@ -1,5 +1,5 @@
 import { readlink, realpath } from 'node:fs/promises'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, join, parse, resolve } from 'node:path'
 import {
   watchDirectoryEntries,
   type DirectoryEntryWatch
@@ -7,26 +7,42 @@ import {
 
 const RETRY_MS = 60_000
 const MAX_LINKS = 40
+const SEPARATOR = process.platform === 'win32' ? /[\\/]+/ : /\/+/
 
 /** After `ready`, a read misses no later change. */
 export type SettingsFileWatch = { close: () => void; ready: Promise<void> }
 
 /** The file, every link it goes through, and where it ends, which may not exist. */
 async function linkChain(path: string): Promise<{ entries: Set<string>; complete: boolean }> {
-  const entries = new Set([path])
-  let entry = path
-  for (let count = 0; count < MAX_LINKS; count++) {
-    const next = await readlink(entry).catch(() => null)
-    if (next === null) {
-      break
+  const entries = new Set<string>()
+  let root = parse(resolve(path)).root
+  let current = root
+  const queue = resolve(path).slice(root.length).split(SEPARATOR).filter(Boolean)
+  for (let links = 0, part = queue.shift(); part !== undefined; part = queue.shift()) {
+    if (part === '.' || part === '..') {
+      current = part === '..' ? dirname(current) : current
+      continue
     }
-    // A relative link starts from its folder's real location.
-    const folder = await realpath(dirname(entry)).catch(() => dirname(entry))
-    entry = resolve(folder, next)
-    entries.add(entry)
+    const next = join(current, part)
+    const link = links < MAX_LINKS ? await readlink(next).catch(() => null) : null
+    if (link !== null) {
+      links += 1
+      if (current !== root) {
+        entries.add(next)
+      }
+      const targetRoot = parse(link).root
+      root = targetRoot ? parse(resolve(current, targetRoot)).root : root
+      current = targetRoot ? root : current
+      queue.unshift(...link.slice(targetRoot.length).split(SEPARATOR).filter(Boolean))
+    } else {
+      current = next
+      if (queue.length === 0 && current !== root) {
+        entries.add(current)
+      }
+    }
   }
   const target = await realpath(path).catch(() => null)
-  if (target !== null) {
+  if (target !== null && target !== parse(target).root) {
     entries.add(target)
   }
   return { entries, complete: target !== null }
