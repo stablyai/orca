@@ -26,7 +26,7 @@ import {
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 
 import { getLocalBaseRefDriftWarningForWorktreeCreate } from '../../../git/worktrees/creation/worktree-base-drift-warning'
-import type { LocalBaseRefDriftWarning } from '../../../../shared/worktree/base-refs/base-ref-drift-types'
+import type { LocalBaseRefDriftWarning } from '#shared/worktree/base-refs/base-ref-drift-types'
 import { readDefaultBaseRefWithLocalGit } from '../../../git/refs/resolution/repo-default-base-ref'
 import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
 import {
