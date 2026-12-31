@@ -7,8 +7,11 @@ import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
 } from '#shared/runtime/desktop-bun-aot-runtime'
+import { forwardBackendAppearance } from '../ipc/runtime-client/backend-appearance'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
+import { registerLazyMobileHandlers } from '../ipc/register-lazy-mobile-handlers'
+import { publishDesktopRelayStatus } from './cloud-startup/main-process-relay-status'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '#shared/backend/backend-control-lane'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -282,6 +285,7 @@ export async function initializeBackendOwnedMainProcessReady(
   }
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
+  registerLazyMobileHandlers()
   coreIpcForwarder.register()
   const disposeUiChromeBridge = registerBackendUiChromeBridge({
     coreIpcForwarder,
@@ -350,6 +354,7 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.invalidate()
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
+  const appearanceConnectionChanged = forwardBackendAppearance(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     if (connected && state.deepLinks.hasPendingBotLink()) {
       sendToMainWindow('ui:botLinkPending')
@@ -358,6 +363,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
@@ -385,6 +391,9 @@ export async function initializeBackendOwnedMainProcessReady(
   const unsubscribeInstall = updateInstallAborted.subscribe(resumeAfterVeto)
   const unsubscribeMacQuit = deferredMacQuitCancelled.subscribe(resumeAfterVeto)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (!next.connected) {
+      publishDesktopRelayStatus('offline')
+    }
     if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
       const reason = backendLossRecovery(getProfileUserDataPath(), profile.profile.id)
       if (recovery.onLoss(backend, reason, isQuittingOrUpdating())) {
@@ -407,6 +416,7 @@ export async function initializeBackendOwnedMainProcessReady(
       clearClosedMainEffectDelegateState()
       coreIpcForwarder.refreshBunRuntimeStatus(next.incarnation)
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
+      sendToAllFullWindows('mobile:devicesChanged')
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
@@ -434,6 +444,7 @@ export async function initializeBackendOwnedMainProcessReady(
     backendTrayAndQuit.dispose()
     disposePowerSignals()
     disposeFocusAndWslSignals()
+    appearanceConnectionChanged(false)
     disposeUiChromeBridge()
     stopHttp1Sync?.()
     disposeNativeSettingsEffects()
