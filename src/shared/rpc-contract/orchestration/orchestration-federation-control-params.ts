@@ -9,6 +9,13 @@ export const FederationDispatchParams = lazyZodSchema(() =>
   })
 )
 
+export const FederationStopParams = lazyZodSchema(() =>
+  FederationDispatchParams.extend({
+    /** Also stop helpers whose earlier stop was not proven. */
+    retryUnproven: z.literal(true).optional()
+  })
+)
+
 export const FederationReleaseParams = lazyZodSchema(() =>
   FederationDispatchParams.extend({
     homeSettledState: z.enum(['abandoned', 'stopped']).optional()

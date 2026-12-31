@@ -73,6 +73,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   piExtensionPolicy?: () => PiExtensionPolicy
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
+  /** Whether this chat runs a worker with a token limit. */
+  limitsTokens?: (sessionId: string) => boolean
   /** Opt-in sidecar prompt suggestions for ACP and other non-native structured agents. */
   sidecarPromptSuggestions?: {
     isEnabled: () => boolean
@@ -209,6 +211,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
 } & Pick<
     StructuredAgentSessionHostDeps,
     | 'onRequestFailure'
+    | 'onTokensSpent'
     | 'onKeptAgentGone'
     | 'onIdleProviderDeath'
     | 'onUserClosedProvider'

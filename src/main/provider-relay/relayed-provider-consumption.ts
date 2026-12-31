@@ -20,6 +20,15 @@ export type ProviderRelayRecordTaking = {
   seq?: () => number | null
 }
 
+/** Where the record being handled sits in a relayed agent's output, which later attaches keep. */
+export function relayedPosition(child: {
+  relayId: string
+  stdout: { relayRecords: ProviderRelayRecordTaking }
+}): { stream: string; position: number } | undefined {
+  const position = child.stdout.relayRecords.seq?.() ?? null
+  return position === null ? undefined : { stream: child.relayId, position }
+}
+
 /**
  * A framer's record callbacks, counted against a relayed stream's `relayRecords` (claimed now), so
  * its acks never pass a record the reader hasn't handled. A plain stream's callbacks are unchanged.

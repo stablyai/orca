@@ -96,6 +96,7 @@ export function createLocalWorkerStartDispatch(
     agent: agent ?? null,
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
+    ...(params.maxTokens ? { tokenLimit: { max: params.maxTokens, used: 0 } } : {}),
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree
       ? params.setup

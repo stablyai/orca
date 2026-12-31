@@ -7,6 +7,7 @@ import type {
   ClaudeStreamJsonLaunch
 } from '../claude-stream-json-connection'
 import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
+import { relayedPosition } from '../../provider-relay/relayed-provider-consumption'
 import { traceRelayFallback } from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS, claudeRelayAttachTaskIds } from './claude-relay-markers'
 import type { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
@@ -218,7 +219,7 @@ export async function openKeptClaudeAgentConnection(
     if (typeof message.type === 'string' && TRANSPORT_TYPES.has(message.type)) {
       return
     }
-    handlers.onMessage?.(message)
+    handlers.onMessage?.(message, relayedPosition(child))
   }
   // A line that couldn't be delivered is never acked: the agent is closed as broken, and the
   // next message resumes from Claude's transcript.

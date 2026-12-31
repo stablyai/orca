@@ -1,3 +1,4 @@
+import type { AgentTokenSpend } from '#shared/agent-session/agent-token-spend'
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
@@ -296,6 +297,8 @@ export type StructuredAgentSessionHostDeps = {
    *  drop exactly the failures nobody sees in the UI. */
   logger: StructuredAgentSessionLogger
   onRequestFailure?: (failure: failures.StructuredAgentSessionRequestFailure) => void
+  /** Tokens a chat's agent used since the last call, its subagents' included; must not throw. */
+  onTokensSpent?: (sessionId: string, spend: AgentTokenSpend) => void
   /** A kept provider ended before it could be reattached, and its journal has settled. */
   onKeptAgentGone?: (sessionId: string, fence: number, journal: AgentSessionJournal) => void
   /** A provider died on its own with no running or failed request to carry the news. */

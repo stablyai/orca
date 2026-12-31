@@ -25,6 +25,7 @@ import { CLAUDE_RELAY_WORK_MARKERS } from '../relay/claude-relay-markers'
 import { claudeLaunchToolsKey, claudeRelayKeepFor } from '../relay/claude-relay-kept-mode'
 import { ClaudeRelaySpawnStandIn } from '../relay/claude-relay-spawn-stand-in'
 import { relayedClaudeChildTree } from '../relay/claude-relayed-child-tree'
+import { relayedPosition } from '../../provider-relay/relayed-provider-consumption'
 import { claudeRelaySdkRecordTaking } from '../relay/claude-relay-sdk-record-taking'
 import {
   createClaudeChildTreeReaper,
@@ -51,6 +52,8 @@ export type ClaudeCodeProcessSpawn = {
   readonly relayed: boolean
   /** Orca handled a message the SDK yielded; a relay acks only what was handled. */
   handled: (message: Record<string, unknown>) => void
+  /** Where a relayed agent's message being handled sits in its output. */
+  position: () => { stream: string; position: number } | undefined
   /** Descendant evidence for the close ladder; the daemon's own exit proof when relayed. */
   treeReaper: (exited: () => boolean) => ClaudeChildTreeReaper
   /** The SDK's `canUseTool` option, whose aborts after this child's output ended say so. */
@@ -111,6 +114,7 @@ export function createClaudeCodeProcessSpawn(
   let managed: ManagedProviderProcess | null = null
   let relayed = false
   let taking: ReturnType<typeof claudeRelaySdkRecordTaking> | null = null
+  let position: ClaudeCodeProcessSpawn['position'] = () => undefined
   let bound: Promise<void> = Promise.resolve()
   return {
     spawn: (options) => {
@@ -170,6 +174,7 @@ export function createClaudeCodeProcessSpawn(
           kept?.managed ?? (admit ? await spawnWithProviderAdmission(admit, direct) : direct())
         if (kept) {
           taking = claudeRelaySdkRecordTaking(kept.child.stdout.relayRecords)
+          position = () => relayedPosition(kept.child)
           // Same tick as the SDK's reader, so the tap sees every line it reads.
           if (standIn.stdout.listenerCount('data') + standIn.stdout.listenerCount('readable') > 0) {
             standIn.stdout.on('data', taking.observe)
@@ -210,6 +215,7 @@ export function createClaudeCodeProcessSpawn(
       return relayed
     },
     handled: (message) => taking?.handled(message),
+    position: () => position(),
     agentEndedCanUseTool: (canUseTool) => claudeAgentEndedCanUseTool(canUseTool, () => managed),
     agentEndedOnElicitation: (onElicitation) =>
       claudeAgentEndedOnElicitation(onElicitation, () => managed),

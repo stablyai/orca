@@ -29,6 +29,7 @@ import {
   releaseClaudeCommandEvidence
 } from '../turns/claude-command-turn'
 import { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
+import { ClaudeTokenSpend } from '../../context-usage/claude-token-spend'
 import { ClaudePromptCacheClock } from '../../context-usage/claude-prompt-cache-clock'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
@@ -79,6 +80,7 @@ export function createClaudeJournalTranslator(
   const markFinishedReply = createClaudeReplyBoundary({ sink: deps.sink, turn })
   const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
+  const tokenSpend = new ClaudeTokenSpend()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)
   const isMonitorCall = (id: string) => toolOrigins.has(id) && tools.get(id)?.name === 'Monitor'
@@ -196,6 +198,10 @@ export function createClaudeJournalTranslator(
       taskAnswers.observe(event.message, at)
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
       promptCache.observe(event)
+      const spend = tokenSpend.observe(event.message, event.from)
+      if (spend) {
+        deps.sink.addTokenSpend?.(spend)
+      }
       usageLimits.observe(event.message, at, turn.usageLimitAttempt, event.startedSend)
       markFinishedReply(event.message)
       if (absorbClaudeCommandFrame(messageContext, event.message, at)) {

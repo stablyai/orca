@@ -87,6 +87,8 @@ export type ClaudeStructuredLaunchPartDeps = {
   cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
+  /** Whether this chat has a token limit, which needs its nested subagents' output too. */
+  limitsTokens?: (sessionId: string) => boolean
   /** This host's opt-in to background compaction, read at each spawn. */
   backgroundCompaction?: () => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
@@ -233,7 +235,10 @@ export function claudeStructuredLaunchPart(
             // The turn translator relies on Claude's authoritative idle frame when no result arrives.
             [CLAUDE_SESSION_STATE_EVENTS_ENV]: '1',
             CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP:
-              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
+              base.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1',
+            ...(deps.limitsTokens?.(identity.sessionId)
+              ? { CLAUDE_CODE_FORWARD_SUBAGENT_TEXT: '1' }
+              : {})
           },
           visuals?.visuals ?? null
         ),

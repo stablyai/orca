@@ -41,6 +41,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
+      /** Stops the worker once it has used this many tokens. */
+      maxTokens: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
        *  start and kept on the Dispatch; opaque to orchestration. */

@@ -4,6 +4,7 @@ import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-p
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import { terminalTokenLimitError } from '../admission/worker-token-limit-admission'
 import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
@@ -29,7 +30,7 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
-  params: Pick<WorkerStartInput, 'modelFromBotChat' | 'effortFromBotChat'>
+  params: Pick<WorkerStartInput, 'maxTokens' | 'modelFromBotChat' | 'effortFromBotChat'>
   /** The mode preflight chose; a terminal's launch is already settled for its host. */
   mode: AgentLaunchModeReceipt
   launch: ResolvedWorkerLaunch
@@ -75,6 +76,9 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (args.params.maxTokens) {
+        throw terminalTokenLimitError()
+      }
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       if (args.mode.mode === 'structured') {

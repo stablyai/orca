@@ -5,7 +5,11 @@ import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { OrchestrationError } from '../../orchestration-error'
 import { environmentStoreWriteCount } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { RuntimeRequestGuard } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { pairedOrchestrationPeers, type OrchestrationWorkerServer } from '../environment-transport'
+import {
+  pairedOrchestrationPeers,
+  type OrchestrationEnvironmentCallOptions,
+  type OrchestrationWorkerServer
+} from '../environment-transport'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -44,6 +48,7 @@ export async function callRemoteOwnedServer(
     requestId?: string
     asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
+    requires?: OrchestrationEnvironmentCallOptions['requires']
   }
 ): Promise<unknown> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
@@ -139,7 +144,8 @@ export async function callRemoteOwnedServer(
     },
     {
       expectedEnvironmentPairingRevision: checked.pairingRevision,
-      prepareGuard
+      prepareGuard,
+      ...(call.requires ? { requires: call.requires } : {})
     }
   )
 }

@@ -26,6 +26,7 @@ import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-ex
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import type { AgentTokenSpend } from '#shared/agent-session/agent-token-spend'
 import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-delivery'
 import { isRecord } from '#shared/validation/record'
 
@@ -102,7 +103,7 @@ export type ClaudeStreamJsonLaunch = {
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {
-  onMessage?: (message: Record<string, unknown>) => void
+  onMessage?: (message: Record<string, unknown>, from?: AgentTokenSpend['from']) => void
   /** Raw stdout before the SDK reads it, for state that must keep wire order with permission requests. */
   onStdout?: (chunk: Buffer | string) => void
   /** The connection is to an agent kept from before this app, ahead of any of its output; may
@@ -300,7 +301,7 @@ export async function openClaudeStreamJsonConnection(
   }
 
   const readerDone = readClaudeMessages(session, waitUntilReadable, readerTimedOut, (message) => {
-    handlers.onMessage?.(message)
+    handlers.onMessage?.(message, spawner.position())
     spawner.handled(message)
   }).catch((error: unknown) =>
     handleTransportFailure(error instanceof Error ? error : new Error(String(error)))

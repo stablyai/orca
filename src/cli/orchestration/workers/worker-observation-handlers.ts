@@ -1,4 +1,5 @@
 import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
+import { workerTokenLimit } from '#shared/orchestration/workers/worker-token-limit'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
@@ -30,6 +31,10 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       const settings = workerSettings(value.worker.startOptions)
       if (settings) {
         lines.push(formatFieldPairs({ settings }))
+      }
+      const tokenLimit = workerTokenLimit(value.worker.startOptions)
+      if (tokenLimit) {
+        lines.push(formatFieldPairs({ tokenLimit }))
       }
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)

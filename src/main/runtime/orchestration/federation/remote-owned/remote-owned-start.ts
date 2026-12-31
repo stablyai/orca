@@ -6,13 +6,15 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { prepareCodeWorkTip } from '../../../rpc/methods/orchestration/worker/start/worker-code-work-tip'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
+import { serverTokenLimitError } from '../../../rpc/methods/orchestration/worker/start/admission/worker-token-limit-admission'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
   callRemoteStartWithRetryLaunchFallback,
@@ -36,7 +38,7 @@ import {
 } from '../../db/remote-owned/remote-placement-hold'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
-import { serverSupports } from './remote-owned-capabilities'
+import { serverSupports, serverSupportsNow } from './remote-owned-capabilities'
 import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resendLostStart } from './resend-lost-start'
 import { trackRemoteStartSend } from './remote-starts-being-sent'
@@ -83,6 +85,20 @@ export async function forwardedChatLineage(
     : {}
 }
 
+/** An older server would drop the limit and run the worker without one. */
+export async function refuseUnsupportedTokenLimit(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer,
+  { maxTokens }: Pick<StartParams, 'maxTokens'>
+): Promise<void> {
+  if (
+    maxTokens &&
+    !(await serverSupportsNow(runtime, server, ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY))
+  ) {
+    throw serverTokenLimitError(server.name)
+  }
+}
+
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
  *  caller made itself, stay here. */
 export function serverStartOptions(params: WorkerStartInput) {
@@ -125,6 +141,7 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.on!)
+  await refuseUnsupportedTokenLimit(runtime, server, params)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -214,7 +231,15 @@ export async function startRemoteOwnedWorker(
             params: { ...baseParams, model, effort },
             timeoutMs,
             requestId: forward.key,
-            whileLink: ['open']
+            whileLink: ['open'],
+            ...(params.maxTokens
+              ? {
+                  requires: {
+                    capability: ORCHESTRATION_WORKER_TOKEN_LIMIT_RUNTIME_CAPABILITY,
+                    refusal: serverTokenLimitError(server.name)
+                  }
+                }
+              : {})
           })
         )
     })

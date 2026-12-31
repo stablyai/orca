@@ -72,7 +72,7 @@ export async function stopStructuredWorker(
   },
   closeOptions: Pick<
     StructuredAgentSessionCloseOptions,
-    'evictedBy' | 'admitClose' | 'closesHeldTab'
+    'evictedBy' | 'admitClose' | 'closesHeldTab' | 'keepsTab'
   >
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()

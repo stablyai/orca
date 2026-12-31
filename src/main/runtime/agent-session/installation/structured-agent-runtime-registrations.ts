@@ -171,6 +171,7 @@ function createClaudeAdapter(
           ...(deps.nativeChatPromptSuggestions
             ? { promptSuggestions: deps.nativeChatPromptSuggestions }
             : {}),
+          ...(deps.limitsTokens ? { limitsTokens: deps.limitsTokens } : {}),
           ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction)
         }),
         deps.workspaceTrust

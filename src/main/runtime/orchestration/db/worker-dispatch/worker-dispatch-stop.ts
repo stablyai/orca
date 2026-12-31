@@ -20,6 +20,13 @@ import {
   transitionLifecycleWithDb
 } from '../lifecycle-transition'
 
+export type WorkerStopOptions = {
+  /** The worker showed it still runs after a stop nobody could prove. */
+  retryUnproven?: true
+  /** Stops the agent of a chat the user keeps open; its tab stays. */
+  evenIfKept?: true
+}
+
 export class WorkerStopStore extends OrchestrationStore {
   isDispatchProcessCurrent(params: {
     dispatchId: string
@@ -54,7 +61,8 @@ export class WorkerStopStore extends OrchestrationStore {
 
   beginWorkerStop(
     dispatchId: string,
-    runtimeEpoch: string
+    runtimeEpoch: string,
+    { retryUnproven, evenIfKept }: WorkerStopOptions = {}
   ):
     | { disposition: 'stopping'; worker: WorkerDispatchRow; dispatch: DispatchContextRow }
     | { disposition: 'already_settled'; worker: WorkerDispatchRow; dispatch: DispatchContextRow }
@@ -82,9 +90,15 @@ export class WorkerStopStore extends OrchestrationStore {
           this.db.exec('COMMIT')
           return { disposition: 'already_settled', worker, dispatch }
         }
-        refuseStopWhileKeptOpen(this.orchestration, dispatchId)
+        if (!evenIfKept) {
+          refuseStopWhileKeptOpen(this.orchestration, dispatchId)
+        }
         // A different runtime epoch may retry a stranded stop; this epoch must preserve its in-flight stopping verdict for the exit event.
-        if (!isWorkerStoppable(worker) && !isStopStrandedByAnotherRuntime(worker, runtimeEpoch)) {
+        if (
+          !isWorkerStoppable(worker) &&
+          !isStopStrandedByAnotherRuntime(worker, runtimeEpoch) &&
+          !(retryUnproven && worker.state === 'stop_unknown')
+        ) {
           throw new OrchestrationError(
             'dispatch_inactive',
             `Dispatch ${dispatchId} cannot stop from ${worker.state}.`

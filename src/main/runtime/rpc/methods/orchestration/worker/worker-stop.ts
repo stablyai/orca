@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterWorkerStartWait } from './start/readiness/worker-start-waits'
 import { isWorkerAwaitingAgent } from '../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -11,6 +12,8 @@ import type {
   HelperStopOutcome,
   WorkerStopReceipt
 } from '../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+import type { WorkerStopOptions } from '../../../../orchestration/db/worker-dispatch/worker-dispatch-stop'
+import { isUserKeptWorkerTerminalOwner } from '../../../../orchestration/db/worker-terminal/worker-terminal-user-keep'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { stopSingleWorker, type StopMutation } from './stop/single-worker-stop'
 import { settleRestartCutStart } from '../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
@@ -33,19 +36,34 @@ export const ORCHESTRATION_WORKER_STOP_METHODS = [
 export function stopWorkerAndHelpers(
   runtime: OrcaRuntimeService,
   dispatchId: string,
-  mutation: StopMutation
+  mutation: StopMutation,
+  options: WorkerStopOptions = {}
 ): Promise<WorkerStopReceipt> {
-  return dedupeWorkerStop(runtime, dispatchId, async () => {
-    const stopped = await stopSingleWorker(runtime, dispatchId, mutation)
+  return dedupeWorkerStop(runtime, dispatchId, options, async () => {
+    const stopped = await stopSingleWorker(runtime, dispatchId, mutation, options)
     const db = runtime.parts.orchestration.getOrchestrationDb()
     // An unproven stop whose process is gone ends its worker as abandoned.
     const ended =
       stopped.state === 'stopped' ||
       db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'abandoned'
-    if (ended && !stopped.alreadySettled) {
+    const tabStays = options.evenIfKept && isUserKeptWorkerTerminalOwner(db, dispatchId)
+    if (ended && !stopped.alreadySettled && !tabStays) {
       await closeStoppedWorkerTerminals(runtime, db, dispatchId)
     }
-    return withStoppedHelpers(runtime, dispatchId, mutation, stopped)
+    return withStoppedHelpers(runtime, dispatchId, mutation, stopped, options)
+  })
+}
+
+/** A chat still using tokens is still running, whatever an earlier unproven stop concluded. */
+export function stopWorkerAtTokenLimit(
+  runtime: OrcaRuntimeService,
+  dispatchId: string
+): Promise<WorkerStopReceipt> {
+  // A new ID per try: a server replays the first answer to a repeated one, an unproven stop included.
+  const mutation = { requestId: `token-limit:${randomUUID()}` }
+  return stopWorkerAndHelpers(runtime, dispatchId, mutation, {
+    retryUnproven: true,
+    evenIfKept: true
   })
 }
 
@@ -54,11 +72,12 @@ export async function withStoppedHelpers(
   runtime: OrcaRuntimeService,
   creatorDispatchId: string,
   mutation: StopMutation,
-  receipt: WorkerStopReceipt
+  receipt: WorkerStopReceipt,
+  { retryUnproven }: WorkerStopOptions = {}
 ): Promise<WorkerStopReceipt> {
   const helpers = [
     ...(receipt.helpers ?? []),
-    ...(await stopHelpers(runtime, creatorDispatchId, mutation))
+    ...(await stopHelpers(runtime, creatorDispatchId, mutation, { retryUnproven }))
   ]
   return helpers.length ? { ...receipt, helpers } : receipt
 }
@@ -66,7 +85,9 @@ export async function withStoppedHelpers(
 async function stopHelpers(
   runtime: OrcaRuntimeService,
   creatorDispatchId: string,
-  mutation: StopMutation
+  mutation: StopMutation,
+  // Never `evenIfKept`: only the limited worker's own tokens are counted.
+  options: Pick<WorkerStopOptions, 'retryUnproven'>
 ): Promise<HelperStopOutcome[]> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const outcomes = await mapWithConcurrency(
@@ -81,14 +102,15 @@ async function stopHelpers(
       if (state === 'starting' && !isWorkerAwaitingAgent(worker)) {
         return [
           { ...helper, outcome: 'starting', state },
-          ...(await stopHelpers(runtime, dispatchId, mutation))
+          ...(await stopHelpers(runtime, dispatchId, mutation, options))
         ]
       }
       try {
         const receipt = await stopWorkerAndHelpers(
           runtime,
           dispatchId,
-          helperMutation(mutation, dispatchId)
+          helperMutation(mutation, dispatchId),
+          options
         )
         // A helper whose host could not stop its own helpers is not done, settled or not.
         const outcome = receipt.helperStopError
@@ -114,7 +136,7 @@ async function stopHelpers(
         const lastError = errorMessage(error)
         return [
           { ...helper, outcome: 'unconfirmed', state, lastError },
-          ...(await stopHelpers(runtime, dispatchId, mutation))
+          ...(await stopHelpers(runtime, dispatchId, mutation, options))
         ]
       }
     }
@@ -196,13 +218,15 @@ export async function stopHelperAfterStart(
 
 const activeStopByRuntime = new WeakMap<
   OrcaRuntimeService,
-  Map<string, Promise<WorkerStopReceipt>>
+  Map<string, { rules: string; receipt: Promise<WorkerStopReceipt> }>
 >()
 
-/** Coalesce same-runtime stops so only one closes; beginWorkerStop admits this epoch only to recover a row stranded by a dead runtime. */
+/** Coalesce same-runtime stops under the same rules so only one closes; under other rules, wait, then decide anew.
+ *  beginWorkerStop admits this epoch only to recover a row stranded by a dead runtime. */
 function dedupeWorkerStop(
   runtime: OrcaRuntimeService,
   dispatchId: string,
+  options: WorkerStopOptions,
   stop: () => Promise<WorkerStopReceipt>
 ): Promise<WorkerStopReceipt> {
   let active = activeStopByRuntime.get(runtime)
@@ -211,14 +235,16 @@ function dedupeWorkerStop(
     activeStopByRuntime.set(runtime, active)
   }
   const inFlight = active.get(dispatchId)
+  const rules = `${options.retryUnproven === true}:${options.evenIfKept === true}`
   if (inFlight) {
-    return inFlight
+    const again = () => dedupeWorkerStop(runtime, dispatchId, options, stop)
+    return inFlight.rules === rules ? inFlight.receipt : inFlight.receipt.then(again, again)
   }
   const started = stop().finally(() => {
-    if (active.get(dispatchId) === started) {
+    if (active.get(dispatchId)?.receipt === started) {
       active.delete(dispatchId)
     }
   })
-  active.set(dispatchId, started)
+  active.set(dispatchId, { rules, receipt: started })
   return started
 }

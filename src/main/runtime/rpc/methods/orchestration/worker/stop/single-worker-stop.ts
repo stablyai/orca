@@ -32,16 +32,22 @@ import { archiveWorkerOutputBeforeStop } from './worker-stop-archive'
 import { archiveFinishedCodexWorker } from '../codex-worker-thread'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import type { WorkerStopOptions } from '../../../../../orchestration/db/worker-dispatch/worker-dispatch-stop'
 import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import { bounceStoppedWorkerUnreadMail } from '../../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 
-export type StopMutation = RpcContext['orchestrationMutation']
+type OrchestrationMutation = NonNullable<RpcContext['orchestrationMutation']>
+/** A stop only forwards the request ID; Orca's own stops have no caller to name. */
+export type StopMutation =
+  | (Pick<OrchestrationMutation, 'requestId'> & Partial<OrchestrationMutation>)
+  | undefined
 
 /** Fence and stop exactly one Dispatch's worker, as worker-stop always has. */
 export async function stopSingleWorker(
   runtime: OrcaRuntimeService,
   dispatchId: string,
-  orchestrationMutation: StopMutation
+  orchestrationMutation: StopMutation,
+  options: WorkerStopOptions = {}
 ): Promise<WorkerStopReceipt> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
@@ -63,7 +69,11 @@ export async function stopSingleWorker(
         requestId ? { orchestrationRequestId: requestId } : undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
       )
-    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
+    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId(), {
+      retryUnproven: options.retryUnproven
+    })
+    // An older host ignores the retry and refuses those helpers, as before.
+    const stopParams = { dispatchId, ...(options.retryUnproven ? { retryUnproven: true } : {}) }
     if (begun.disposition === 'already_settled') {
       // Its host may still run helpers an earlier, partial stop left; a capable host stops them.
       const settled = settledReceipt(dispatchId, begun.worker.state)
@@ -74,7 +84,7 @@ export async function stopSingleWorker(
         }
         const remote = await call(
           'orchestration.federationStop',
-          { dispatchId },
+          stopParams,
           orchestrationMutation.requestId
         )
         return {
@@ -102,7 +112,7 @@ export async function stopSingleWorker(
         )
       }
       const remote = RemoteStopReceipt.parse(
-        await call('orchestration.federationStop', { dispatchId }, orchestrationMutation.requestId)
+        await call('orchestration.federationStop', stopParams, orchestrationMutation.requestId)
       )
       if (remote.state === 'stopped') {
         const worker = db.workerStops.reconcileFederatedWorkerStop(dispatchId)
@@ -143,7 +153,7 @@ export async function stopSingleWorker(
     }
   }
 
-  const receipt = await stopLocalWorker(runtime, db, dispatchId)
+  const receipt = await stopLocalWorker(runtime, db, dispatchId, options)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   // A stop of a chat that is still starting reports once that start ends.
   if (!receipt.alreadySettled && worker?.state !== 'stopping' && isFencedByStop(worker)) {
@@ -155,10 +165,15 @@ export async function stopSingleWorker(
 async function stopLocalWorker(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options: WorkerStopOptions
 ): Promise<WorkerStopReceipt> {
   const awaitingAgent = isWorkerAwaitingAgent(db.workerDispatches.getWorkerDispatch(dispatchId))
-  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
+  const begun = db.workerStops.beginWorkerStop(
+    dispatchId,
+    runtime.parts.host.getRuntimeId(),
+    options
+  )
   cancelWorkerStartWait(dispatchId)
   if (begun.disposition === 'already_settled') {
     return settledReceipt(dispatchId, begun.worker.state)
@@ -223,7 +238,7 @@ async function stopLocalWorker(
       'none'
     )
   }
-  const unclosable = refuseCloseOfHeldTerminal(db, dispatchId)
+  const unclosable = refuseCloseOfHeldTerminal(db, dispatchId, options.evenIfKept)
   if (unclosable) {
     return unclosable
   }

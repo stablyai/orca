@@ -1,4 +1,5 @@
 import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
+import { workerTokenLimit } from '#shared/orchestration/workers/worker-token-limit'
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
 import { isActionableOrchestrationFleetAttention } from '../../../shared/orchestration/fleet/orchestration-fleet-attention'
@@ -16,6 +17,7 @@ import type {
 
 type WorkerShowFields = {
   settings?: ReturnType<typeof workerSettings>
+  tokenLimit?: ReturnType<typeof workerTokenLimit>
   dispatchId: string
   taskId?: string
   runId?: string
@@ -60,6 +62,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       state: value.worker.state,
       stage: value.worker.stage,
       settings: workerSettings(value.worker.startOptions),
+      tokenLimit: workerTokenLimit(value.worker.startOptions),
       liveness: livenessField(value.projection),
       activity: knownActivity(value.projection),
       lastActivity: lastActivity(value.projection),

@@ -97,7 +97,8 @@ export class RuntimeOrchestrationFederation {
         'Connected-server orchestration is unavailable in this runtime.'
       )
     }
-    const { expectedEnvironmentPairingRevision, contractVerified, ...sendOptions } = internal ?? {}
+    const { expectedEnvironmentPairingRevision, contractVerified, requires, ...sendOptions } =
+      internal ?? {}
     const send = (expectedRuntimeId?: string, selectedParams: unknown = params) =>
       transport.call(
         selector,
@@ -116,7 +117,8 @@ export class RuntimeOrchestrationFederation {
             selector,
             method,
             params,
-            verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
+            // The cache proves only the contract, so a required capability is asked for each time.
+            verifiedRuntimeIds: requires ? new Map() : this.contractVerifiedRuntimeIds,
             verifiedInterruptSupport: this.verifiedInterruptSupport,
             send,
             verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
@@ -157,6 +159,9 @@ export class RuntimeOrchestrationFederation {
         'The connected worker server does not support the current orchestration contract. No effects were applied.',
         orchestrationMigrationData('runtime_capability_missing')
       )
+    }
+    if (internal?.requires && !status.capabilities.includes(internal.requires.capability)) {
+      throw internal.requires.refusal
     }
     const runtimeId = statusResponse._meta.runtimeId
     const supportsSendInterrupt =

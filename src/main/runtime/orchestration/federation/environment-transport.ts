@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { fingerprintAuthenticatedPairingCredential } from '../../rpc/server/pairing/device-principal'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { UnsentRequestError } from './unsent-request-error'
 import type {
   RuntimeRequestGuard,
   RuntimeRequestPreparation,
@@ -22,6 +24,8 @@ export type OrchestrationEnvironmentCallOptions = {
   prepareRequest?: RuntimeRequestPreparation
   prepareGuard?: RuntimeRequestGuard
   contractVerified?: boolean
+  /** Send a mutation only to a runtime that just reported this capability; otherwise throw `refusal`, unsent. */
+  requires?: { capability: RuntimeCapability; refusal: UnsentRequestError }
   expectedEnvironmentPairingRevision?: number
   /** Probe a server for a read without making it an active status/connection owner. */
   observeOnly?: true

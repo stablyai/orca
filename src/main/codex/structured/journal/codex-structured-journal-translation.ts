@@ -16,6 +16,7 @@ import {
   restoreCodexHistoryItem,
   restoreCodexJournalThread
 } from './codex-structured-journal-translation-restore'
+import { CodexTokenSpend } from './codex-token-spend'
 import { CodexJournalTurnBoundaries } from './codex-structured-journal-translation-turn-boundaries'
 import { createCodexJournalTranslatorWriters } from './codex-structured-journal-translation-writers'
 import { publishCodexTurnLifecycle } from './codex-structured-journal-translation-turns'
@@ -53,6 +54,7 @@ function createCodexTranslation(
     goals,
     prompts
   } = createCodexJournalTranslatorWriters(deps)
+  const tokenSpend = new CodexTokenSpend()
   const flushStreams = (threadId?: string): CodexJournalTranslationAdmission =>
     items.streams.flush(threadId)
       ? CODEX_JOURNAL_ADMITTED
@@ -184,6 +186,10 @@ function createCodexTranslation(
           const capturedAt = event.observedAt ?? deps.now?.() ?? Date.now()
           const { threadId, params } = event
           compactions.observeUsage(threadId, params)
+          const spend = tokenSpend.observe(threadId, params, activeTurns.current(threadId) !== null)
+          if (spend) {
+            deps.sink.addTokenSpend?.(spend)
+          }
           contextUsage.recordPrimary(primaryThreadId, {
             activeTurns,
             attributionFor,

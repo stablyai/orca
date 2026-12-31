@@ -1,3 +1,4 @@
+import type { AgentTokenSpend } from '#shared/agent-session/agent-token-spend'
 import type { JournalItemEcho } from '../../agent-session-journal/projection/journal-item-echo'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -180,6 +181,7 @@ export type StructuredAgentSessionEventTarget = {
   publish: dispatch.StructuredAgentSessionTargetPublish
   publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
   publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
+  tokensSpent?: (spend: AgentTokenSpend) => void
   /** Who is subscribed; `read` runs only when one of them can take what it reads. Null for nobody. */
   liveTextReaders?: () => LiveTextReaders | null
   publishLiveText?: (read: LiveTextRead) => void
