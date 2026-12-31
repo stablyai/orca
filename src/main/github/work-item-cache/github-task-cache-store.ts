@@ -1,94 +1,30 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { z } from 'zod'
 import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
-import {
-  GITHUB_ISSUE_STATE_REASONS,
-  type GitHubWorkItem
-} from '#shared/github/work-items/work-item-types'
-import {
-  GITHUB_TASK_CACHE_STATES,
-  type GitHubTaskCacheState
-} from '#shared/github/work-items/github-task-cache-types'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { sortWorkItemsByNumber } from '#shared/work-items/work-item-order'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { GITHUB_TASK_CACHE_STATES } from '#shared/github/work-items/github-task-cache-types'
 import { buildGitHubTaskCacheKey, type GitHubTaskCacheKeyParts } from './github-task-cache-scope'
+import {
+  deduplicateAndCapIssues,
+  GITHUB_TASK_CACHE_SCHEMA_VERSION,
+  persistedCacheSchema,
+  type GitHubTaskCacheEntry
+} from './github-task-cache-schema'
 
 type MainWorkItem = Omit<GitHubWorkItem, 'repoId'>
 
-const GITHUB_TASK_CACHE_SCHEMA_VERSION = 1
 const DEFAULT_GITHUB_TASK_CACHE_TTL_MS = 15 * 60_000
 const DEFAULT_GITHUB_TASK_CACHE_SWR_MS = 60 * 60_000
 export const DEFAULT_MAX_ISSUES_PER_ENTRY = 500
 const DEFAULT_MAX_CACHE_ENTRIES = 200
 const DEFAULT_MAX_TOTAL_ISSUES = 10_000
 
-const MAX_TITLE_CHARS = 512
-const MAX_URL_CHARS = 1024
-const MAX_LABELS = 50
-const MAX_ASSIGNEES = 20
-
-const cachedAssigneeSchema = lazyZodSchema(() =>
-  z.object({
-    login: z.string(),
-    name: z.string().nullable(),
-    avatarUrl: z.string()
-  })
-)
-
-const cachedIssueSchema = lazyZodSchema(() =>
-  z.object({
-    id: z.string(),
-    type: z.literal('issue'),
-    number: z.number().int().positive(),
-    title: z.string(),
-    state: z.enum(['open', 'closed']),
-    stateReason: z.enum(GITHUB_ISSUE_STATE_REASONS).nullable().optional(),
-    url: z.string(),
-    labels: z.array(z.string()),
-    labelColors: z.record(z.string(), z.string()).optional(),
-    updatedAt: z.string(),
-    createdAt: z.string().optional(),
-    author: z.string().nullable(),
-    authorAvatarUrl: z.string().optional(),
-    commentCount: z.number().int().nonnegative().optional(),
-    openBlockerCount: z.number().int().positive().optional(),
-    assignees: z.array(cachedAssigneeSchema).optional(),
-    apiHost: z.string().optional(),
-    repo: z.string()
-  })
-)
-
-const cachedEntrySchema = lazyZodSchema(() =>
-  z.object({
-    accountScope: z.string(),
-    repoKey: z.string(),
-    state: z.enum(GITHUB_TASK_CACHE_STATES),
-    fetchedAt: z.number().finite(),
-    complete: z.boolean(),
-    items: z.array(cachedIssueSchema)
-  })
-)
-
-const persistedCacheSchema = lazyZodSchema(() =>
-  z.object({
-    version: z.literal(GITHUB_TASK_CACHE_SCHEMA_VERSION),
-    entries: z.record(z.string(), cachedEntrySchema)
-  })
-)
-
-type CachedGitHubTaskIssue = z.infer<typeof cachedIssueSchema>
-
-type GitHubTaskCacheEntry = {
-  accountScope: string
-  repoKey: string
-  state: GitHubTaskCacheState
-  fetchedAt: number
-  complete: boolean
-  items: CachedGitHubTaskIssue[]
+type InvalidationWatermark = {
+  seq: number
+  at: number
 }
 
 type GitHubTaskCacheLookup =
@@ -106,93 +42,6 @@ type GitHubTaskCacheStoreOptions = {
   now?: () => number
 }
 
-function sanitizeCachedIssue(item: MainWorkItem, repoKey: string): CachedGitHubTaskIssue | null {
-  if (item.type !== 'issue' || !Number.isSafeInteger(item.number) || item.number <= 0) {
-    return null
-  }
-  const labels = item.labels.slice(0, MAX_LABELS)
-  const labelColors = item.labelColors
-    ? Object.fromEntries(
-        labels
-          .map((label) => [label, item.labelColors?.[label]])
-          .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-      )
-    : undefined
-  const assignees = item.assignees?.slice(0, MAX_ASSIGNEES).map((assignee) => ({
-    login: assignee.login,
-    name: assignee.name ?? null,
-    avatarUrl: assignee.avatarUrl ?? ''
-  }))
-  const stateReason =
-    item.stateReason === null
-      ? null
-      : GITHUB_ISSUE_STATE_REASONS.find((reason) => reason === item.stateReason)
-  return {
-    id: item.id,
-    type: 'issue',
-    number: item.number,
-    title: item.title.slice(0, MAX_TITLE_CHARS),
-    state: item.state === 'closed' ? 'closed' : 'open',
-    ...(stateReason !== undefined ? { stateReason } : {}),
-    url: item.url.slice(0, MAX_URL_CHARS),
-    labels,
-    ...(labelColors && Object.keys(labelColors).length > 0 ? { labelColors } : {}),
-    updatedAt: item.updatedAt,
-    ...(item.createdAt ? { createdAt: item.createdAt } : {}),
-    author: item.author ?? null,
-    ...(item.authorAvatarUrl ? { authorAvatarUrl: item.authorAvatarUrl } : {}),
-    ...(typeof item.commentCount === 'number' && item.commentCount >= 0
-      ? { commentCount: Math.floor(item.commentCount) }
-      : {}),
-    ...(typeof item.openBlockerCount === 'number' && item.openBlockerCount > 0
-      ? { openBlockerCount: Math.floor(item.openBlockerCount) }
-      : {}),
-    ...(assignees ? { assignees } : {}),
-    ...(item.apiHost ? { apiHost: item.apiHost } : {}),
-    repo: repoKey
-  }
-}
-
-export function toMainWorkItem(cached: CachedGitHubTaskIssue): MainWorkItem {
-  const item: Omit<GitHubWorkItem, 'repoId'> = {
-    id: cached.id,
-    type: 'issue',
-    number: cached.number,
-    title: cached.title,
-    state: cached.state,
-    ...(cached.stateReason !== undefined ? { stateReason: cached.stateReason } : {}),
-    url: cached.url,
-    labels: [...cached.labels],
-    ...(cached.labelColors ? { labelColors: { ...cached.labelColors } } : {}),
-    updatedAt: cached.updatedAt,
-    ...(cached.createdAt ? { createdAt: cached.createdAt } : {}),
-    author: cached.author,
-    ...(cached.authorAvatarUrl ? { authorAvatarUrl: cached.authorAvatarUrl } : {}),
-    ...(cached.commentCount !== undefined ? { commentCount: cached.commentCount } : {}),
-    ...(cached.openBlockerCount !== undefined ? { openBlockerCount: cached.openBlockerCount } : {}),
-    ...(cached.assignees
-      ? { assignees: cached.assignees.map((assignee) => ({ ...assignee })) }
-      : {}),
-    ...(cached.apiHost ? { apiHost: cached.apiHost } : {})
-  }
-  return item
-}
-
-function deduplicateAndCapIssues(
-  items: readonly MainWorkItem[],
-  repoKey: string,
-  maxIssuesPerEntry: number
-): CachedGitHubTaskIssue[] {
-  const byNumber = new Map<number, CachedGitHubTaskIssue>()
-  for (const item of items) {
-    const sanitized = sanitizeCachedIssue(item, repoKey)
-    if (sanitized) {
-      byNumber.set(sanitized.number, sanitized)
-    }
-  }
-  return sortWorkItemsByNumber([...byNumber.values()]).slice(0, maxIssuesPerEntry)
-}
-
 export class GitHubTaskCacheStore {
   private readonly filePath: string
   private readonly ttlMs: number
@@ -202,6 +51,9 @@ export class GitHubTaskCacheStore {
   private readonly maxTotalIssues: number
   private readonly now: () => number
   private readonly entries = new Map<string, GitHubTaskCacheEntry>()
+  private readonly keyInvalidations = new Map<string, InvalidationWatermark>()
+  private readonly repoInvalidations = new Map<string, InvalidationWatermark>()
+  private mutationSeq = 0
   private loadPromise: Promise<void> | null = null
   private writeChain: Promise<void> = Promise.resolve()
 
@@ -215,9 +67,33 @@ export class GitHubTaskCacheStore {
     this.now = options.now ?? (() => Date.now())
   }
 
+  nowMs(): number {
+    return this.now()
+  }
+
+  currentMutationSeq(): number {
+    return this.mutationSeq
+  }
+
   private ensureLoaded(): Promise<void> {
     this.loadPromise ??= this.loadFromDisk()
     return this.loadPromise
+  }
+
+  private mergeDiskWatermarks(
+    target: Map<string, InvalidationWatermark>,
+    persisted: Record<string, number> | undefined
+  ): void {
+    if (!persisted) {
+      return
+    }
+    for (const [key, at] of Object.entries(persisted)) {
+      const existing = target.get(key)
+      target.set(key, {
+        seq: existing?.seq ?? 0,
+        at: existing ? Math.max(existing.at, at) : at
+      })
+    }
   }
 
   private async loadFromDisk(): Promise<void> {
@@ -229,7 +105,12 @@ export class GitHubTaskCacheStore {
         return
       }
       this.entries.clear()
+      this.mergeDiskWatermarks(this.keyInvalidations, parsed.data.invalidatedAt)
+      this.mergeDiskWatermarks(this.repoInvalidations, parsed.data.invalidatedRepos)
       for (const [key, entry] of Object.entries(parsed.data.entries)) {
+        if (this.isRejectedByAnyWatermark(key, entry.repoKey, entry.fetchedAt, undefined)) {
+          continue
+        }
         this.entries.set(key, {
           accountScope: entry.accountScope,
           repoKey: entry.repoKey,
@@ -239,6 +120,7 @@ export class GitHubTaskCacheStore {
           items: entry.items.slice(0, this.maxIssuesPerEntry)
         })
       }
+      this.pruneInvalidations()
       this.evictOverCaps(null)
     } catch (error) {
       this.entries.clear()
@@ -246,6 +128,35 @@ export class GitHubTaskCacheStore {
         console.warn('[github-task-cache] Ignoring unreadable or corrupt cache file:', error)
       }
     }
+  }
+
+  private isRejectedByWatermark(
+    watermark: InvalidationWatermark | undefined,
+    fetchedAt: number,
+    startSeq: number | undefined
+  ): boolean {
+    if (!watermark) {
+      return false
+    }
+    if (startSeq !== undefined && watermark.seq > 0) {
+      if (startSeq < watermark.seq) {
+        return true
+      }
+      return fetchedAt < watermark.at
+    }
+    return fetchedAt <= watermark.at
+  }
+
+  private isRejectedByAnyWatermark(
+    key: string,
+    repoKey: string,
+    fetchedAt: number,
+    startSeq: number | undefined
+  ): boolean {
+    return (
+      this.isRejectedByWatermark(this.keyInvalidations.get(key), fetchedAt, startSeq) ||
+      this.isRejectedByWatermark(this.repoInvalidations.get(repoKey), fetchedAt, startSeq)
+    )
   }
 
   private classifyEntry(entry: GitHubTaskCacheEntry, allowStale: boolean): GitHubTaskCacheLookup {
@@ -257,6 +168,17 @@ export class GitHubTaskCacheStore {
       return { status: 'stale', entry }
     }
     return { status: 'miss', reason: 'expired' }
+  }
+
+  async hasEntriesForRepo(ownerRepo: GitHubTaskCacheKeyParts['ownerRepo']): Promise<boolean> {
+    await this.ensureLoaded()
+    const repoKey = githubRepoIdentityKey(ownerRepo)
+    for (const entry of this.entries.values()) {
+      if (entry.repoKey === repoKey) {
+        return true
+      }
+    }
+    return false
   }
 
   async read(
@@ -298,42 +220,34 @@ export class GitHubTaskCacheStore {
   async write(
     parts: GitHubTaskCacheKeyParts,
     items: readonly MainWorkItem[],
-    options: { complete?: boolean; fetchedAt?: number; persistImmediately?: boolean } = {}
-  ): Promise<GitHubTaskCacheEntry> {
+    options: {
+      complete?: boolean
+      fetchedAt?: number
+      startSeq?: number
+      persistImmediately?: boolean
+    } = {}
+  ): Promise<GitHubTaskCacheEntry | null> {
     await this.ensureLoaded()
     const key = buildGitHubTaskCacheKey(parts)
     const repoKey = githubRepoIdentityKey(parts.ownerRepo)
     const fetchedAt = options.fetchedAt ?? this.now()
-    const complete = options.complete === true
+    if (this.isRejectedByAnyWatermark(key, repoKey, fetchedAt, options.startSeq)) {
+      return null
+    }
     const existing = this.entries.get(key)
     // Never let an older out-of-order write overwrite a fresher snapshot.
     if (existing && existing.fetchedAt > fetchedAt) {
       return existing
     }
 
-    let nextItems = deduplicateAndCapIssues(items, repoKey, this.maxIssuesPerEntry)
-    let nextComplete = complete
-    // Never downgrade an existing fresh complete snapshot with a smaller partial page.
-    if (
-      existing &&
-      existing.complete &&
-      !complete &&
-      this.classifyEntry(existing, false).status === 'fresh'
-    ) {
-      nextItems = deduplicateAndCapIssues(
-        [...existing.items.map(toMainWorkItem), ...items],
-        repoKey,
-        this.maxIssuesPerEntry
-      )
-      nextComplete = true
-    }
-
+    // Never carry forward existing.complete onto a partial write, which would hide gaps created outside Orca.
+    const nextItems = deduplicateAndCapIssues(items, repoKey, this.maxIssuesPerEntry)
     const entry: GitHubTaskCacheEntry = {
       accountScope: parts.accountScope,
       repoKey,
       state: parts.state,
       fetchedAt,
-      complete: nextComplete,
+      complete: options.complete === true,
       items: nextItems
     }
     this.entries.set(key, entry)
@@ -346,24 +260,82 @@ export class GitHubTaskCacheStore {
     return entry
   }
 
+  /** Record a synchronous invalidation watermark immediately before any async scope resolution. */
+  markRepoInvalidated(ownerRepo: GitHubTaskCacheKeyParts['ownerRepo']): void {
+    const repoKey = githubRepoIdentityKey(ownerRepo)
+    this.mutationSeq += 1
+    const at = this.now()
+    const prev = this.repoInvalidations.get(repoKey)
+    this.repoInvalidations.set(repoKey, {
+      seq: this.mutationSeq,
+      at: prev ? Math.max(prev.at, at) : at
+    })
+  }
+
   async invalidateRepo(
     accountScope: string,
     ownerRepo: GitHubTaskCacheKeyParts['ownerRepo']
   ): Promise<void> {
+    this.mutationSeq += 1
+    const seq = this.mutationSeq
+    const at = this.now()
+    const keys = GITHUB_TASK_CACHE_STATES.map((state) =>
+      buildGitHubTaskCacheKey({ accountScope, ownerRepo, state })
+    )
+    for (const key of keys) {
+      const prev = this.keyInvalidations.get(key)
+      this.keyInvalidations.set(key, {
+        seq: Math.max(prev?.seq ?? 0, seq),
+        at: prev ? Math.max(prev.at, at) : at
+      })
+    }
     await this.ensureLoaded()
-    let removed = false
-    for (const state of GITHUB_TASK_CACHE_STATES) {
-      if (this.entries.delete(buildGitHubTaskCacheKey({ accountScope, ownerRepo, state }))) {
-        removed = true
+    for (const key of keys) {
+      this.entries.delete(key)
+    }
+    this.pruneInvalidations()
+    await this.enqueuePersist()
+  }
+
+  async invalidateAllScopesForRepo(ownerRepo: GitHubTaskCacheKeyParts['ownerRepo']): Promise<void> {
+    this.markRepoInvalidated(ownerRepo)
+    await this.ensureLoaded()
+    const repoKey = githubRepoIdentityKey(ownerRepo)
+    for (const [key, entry] of this.entries.entries()) {
+      if (entry.repoKey === repoKey) {
+        this.entries.delete(key)
       }
     }
-    if (removed) {
-      await this.enqueuePersist()
-    }
+    this.pruneInvalidations()
+    await this.enqueuePersist()
   }
 
   flush(): Promise<void> {
     return this.writeChain
+  }
+
+  private pruneWatermarkMap(map: Map<string, InvalidationWatermark>, maxSize: number): void {
+    const cutoff = this.now() - (this.ttlMs + this.staleWhileRevalidateMs)
+    for (const [key, watermark] of map.entries()) {
+      if (watermark.at < cutoff) {
+        map.delete(key)
+      }
+    }
+    if (map.size <= maxSize) {
+      return
+    }
+    const oldest = [...map.entries()].sort(([, left], [, right]) => left.at - right.at)
+    for (const [key] of oldest) {
+      if (map.size <= maxSize) {
+        break
+      }
+      map.delete(key)
+    }
+  }
+
+  private pruneInvalidations(): void {
+    this.pruneWatermarkMap(this.keyInvalidations, this.maxEntries * 3)
+    this.pruneWatermarkMap(this.repoInvalidations, this.maxEntries)
   }
 
   private evictOverCaps(pinnedKey: string | null): void {
@@ -389,9 +361,17 @@ export class GitHubTaskCacheStore {
   }
 
   private enqueuePersist(): Promise<void> {
+    const invalidatedAt = Object.fromEntries(
+      [...this.keyInvalidations.entries()].map(([key, watermark]) => [key, watermark.at])
+    )
+    const invalidatedRepos = Object.fromEntries(
+      [...this.repoInvalidations.entries()].map(([key, watermark]) => [key, watermark.at])
+    )
     const snapshot = JSON.stringify({
       version: GITHUB_TASK_CACHE_SCHEMA_VERSION,
-      entries: Object.fromEntries(this.entries.entries())
+      entries: Object.fromEntries(this.entries.entries()),
+      ...(Object.keys(invalidatedAt).length > 0 ? { invalidatedAt } : {}),
+      ...(Object.keys(invalidatedRepos).length > 0 ? { invalidatedRepos } : {})
     })
     const next = this.writeChain.then(() => this.writeAtomic(snapshot))
     this.writeChain = next.catch(() => {})

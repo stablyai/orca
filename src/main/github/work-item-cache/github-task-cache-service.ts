@@ -9,10 +9,11 @@ import {
   issueCacheStateForQuery
 } from './github-task-cache-filter'
 import {
-  buildGitHubTaskCacheAccountScope,
-  buildGitHubTaskCacheKey
+  buildGitHubTaskCacheKey,
+  resolveGitHubTaskCacheAccountScope
 } from './github-task-cache-scope'
-import { getDefaultGitHubTaskCacheStore, toMainWorkItem } from './github-task-cache-store'
+import { toMainWorkItem } from './github-task-cache-schema'
+import { getDefaultGitHubTaskCacheStore } from './github-task-cache-store'
 
 type MainWorkItem = Omit<GitHubWorkItem, 'repoId'>
 
@@ -36,17 +37,40 @@ const activeIssueFetches = new Map<string, ActiveFetchState>()
 
 type IssuePageFetchToken = {
   readonly key: string
+  readonly accountScope: string
   readonly generation: number
   readonly startedAt: number
+  readonly startSeq: number
   overlapped: boolean
 }
 
-export function beginIssuePageFetch(
+export function resolveAccountScopeForExecution(
+  context: GitHubTaskCacheExecutionContext
+): Promise<string | null> {
+  return resolveGitHubTaskCacheAccountScope({
+    host: context.ownerRepo.host ?? context.host,
+    ghAccount: context.ghAccount,
+    connectionId: context.connectionId,
+    wslDistro: context.wslDistro,
+    env: context.env
+  })
+}
+
+export async function beginIssuePageFetch(
   context: GitHubTaskCacheExecutionContext,
-  query: ParsedTaskQuery
-): IssuePageFetchToken {
+  query: ParsedTaskQuery,
+  page: number
+): Promise<IssuePageFetchToken | null> {
+  const store = getDefaultGitHubTaskCacheStore()
+  if (!store || page !== 1 || !isUnfilteredIssueListQuery(query)) {
+    return null
+  }
+  const accountScope = await resolveAccountScopeForExecution(context)
+  if (!accountScope) {
+    return null
+  }
   const key = buildGitHubTaskCacheKey({
-    accountScope: accountScopeForExecution(context),
+    accountScope,
     ownerRepo: context.ownerRepo,
     state: issueCacheStateForQuery(query)
   })
@@ -56,16 +80,21 @@ export function beginIssuePageFetch(
   activeIssueFetches.set(key, { generation, inFlight })
   return {
     key,
+    accountScope,
     generation,
-    startedAt: Date.now(),
+    startedAt: store.nowMs(),
+    startSeq: store.currentMutationSeq(),
     overlapped: inFlight > 1
   }
 }
 
-export function endIssuePageFetch(token: IssuePageFetchToken): {
+export function endIssuePageFetch(token: IssuePageFetchToken | null): {
   isLatest: boolean
   overlapped: boolean
 } {
+  if (!token) {
+    return { isLatest: true, overlapped: false }
+  }
   const current = activeIssueFetches.get(token.key)
   if (!current) {
     return { isLatest: true, overlapped: token.overlapped }
@@ -79,16 +108,6 @@ export function endIssuePageFetch(token: IssuePageFetchToken): {
     current.inFlight = remaining
   }
   return { isLatest, overlapped }
-}
-
-export function accountScopeForExecution(context: GitHubTaskCacheExecutionContext): string {
-  return buildGitHubTaskCacheAccountScope({
-    host: context.ownerRepo.host ?? context.host,
-    ghAccount: context.ghAccount,
-    connectionId: context.connectionId,
-    wslDistro: context.wslDistro,
-    env: context.env
-  })
 }
 
 export async function tryReadCachedIssuePage(args: {
@@ -106,7 +125,14 @@ export async function tryReadCachedIssuePage(args: {
   if (!store || !canServeIssueQueryFromCache(args.query)) {
     return null
   }
-  const accountScope = accountScopeForExecution(args.context)
+  // Avoid reading gh hosts.yml when the repo has no cached entries at all.
+  if (!(await store.hasEntriesForRepo(args.context.ownerRepo))) {
+    return null
+  }
+  const accountScope = await resolveAccountScopeForExecution(args.context)
+  if (!accountScope) {
+    return null
+  }
   const state = issueCacheStateForQuery(args.query)
   const keyParts = { accountScope, ownerRepo: args.context.ownerRepo, state }
   const lookup = await store.read(keyParts, { allowStale: true })
@@ -118,6 +144,13 @@ export async function tryReadCachedIssuePage(args: {
   const unfiltered = isUnfilteredIssueListQuery(args.query)
   // Filtered or fuzzy queries require a complete snapshot so matches on later pages are not hidden.
   if (!lookup.entry.complete && (!unfiltered || lookup.entry.items.length < offset + args.limit)) {
+    return null
+  }
+  // Fall back to live search if a label/assignee filter runs over issues whose associations were truncated.
+  if (
+    (args.query.labels.length > 0 && lookup.entry.items.some((item) => item.labelsTruncated)) ||
+    (args.query.assignee !== null && lookup.entry.items.some((item) => item.assigneesTruncated))
+  ) {
     return null
   }
 
@@ -148,11 +181,11 @@ export function recordFetchedIssuePage(args: {
   page: number
   items: readonly MainWorkItem[]
   complete: boolean
-  fetchToken?: IssuePageFetchToken
+  fetchToken: IssuePageFetchToken | null
   isLatest?: boolean
   overlapped?: boolean
 }): void {
-  if (args.isLatest === false) {
+  if (args.isLatest === false || !args.fetchToken) {
     return
   }
   const store = getDefaultGitHubTaskCacheStore()
@@ -164,25 +197,37 @@ export function recordFetchedIssuePage(args: {
   if (!complete && (args.overlapped === true || args.items.length < 10)) {
     return
   }
-  const accountScope = accountScopeForExecution(args.context)
   const state = issueCacheStateForQuery(args.query)
   void store
-    .write({ accountScope, ownerRepo: args.context.ownerRepo, state }, args.items, {
-      complete,
-      fetchedAt: args.fetchToken?.startedAt
-    })
+    .write(
+      { accountScope: args.fetchToken.accountScope, ownerRepo: args.context.ownerRepo, state },
+      args.items,
+      {
+        complete,
+        fetchedAt: args.fetchToken.startedAt,
+        startSeq: args.fetchToken.startSeq
+      }
+    )
     .catch((error: unknown) => {
       console.warn('[github-task-cache] Failed to persist fetched issues:', error)
     })
 }
 
-export function invalidateGitHubTaskCacheForRepo(context: GitHubTaskCacheExecutionContext): void {
+export async function invalidateGitHubTaskCacheForRepo(
+  context: GitHubTaskCacheExecutionContext
+): Promise<void> {
   const store = getDefaultGitHubTaskCacheStore()
   if (!store) {
     return
   }
-  const accountScope = accountScopeForExecution(context)
-  void store.invalidateRepo(accountScope, context.ownerRepo).catch((error: unknown) => {
+  // Stamp the repo invalidation watermark synchronously so any in-flight fetch started before this mutation is rejected.
+  store.markRepoInvalidated(context.ownerRepo)
+  try {
+    const accountScope = await resolveAccountScopeForExecution(context)
+    await (accountScope
+      ? store.invalidateRepo(accountScope, context.ownerRepo)
+      : store.invalidateAllScopesForRepo(context.ownerRepo))
+  } catch (error: unknown) {
     console.warn('[github-task-cache] Failed to invalidate cached issues:', error)
-  })
+  }
 }

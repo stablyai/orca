@@ -19,7 +19,11 @@ import { restIssueActor } from '../map/issue-actor'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
 import { buildWorkItemListRequest, type WorkItemRestGate } from './work-item-list-request'
 import { buildWorkItemSearch } from './work-item-search-query'
-import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
+import {
+  MAX_WORK_ITEM_SEARCH_PAGE_SIZE,
+  searchWorkItemPage,
+  usesGraphqlWorkItemSearch
+} from './work-item-search-page'
 
 type Actor = { __typename?: string; login: string; avatarUrl?: string }
 type IssueNode = {
@@ -60,7 +64,7 @@ function buildIssueCacheContext(args: {
   }
 }
 
-export async function listIssueWorkItemPage(args: {
+type ListIssueWorkItemPageArgs = {
   repoPath: string
   ownerRepo: OwnerRepo
   query: ParsedTaskQuery
@@ -72,8 +76,16 @@ export async function listIssueWorkItemPage(args: {
   noCache?: boolean
   skipExhausted?: boolean
   skipCacheWrite?: boolean
+  initialCursor?: { position: number; cursor: string }
   runRest?: WorkItemRestGate
-}): Promise<MainWorkItem[]> {
+}
+
+export async function listIssueWorkItemPageDetailed(args: ListIssueWorkItemPageArgs): Promise<{
+  items: MainWorkItem[]
+  exhausted: boolean
+  nextCursor?: { position: number; cursor: string }
+}> {
+  const effectiveLimit = Math.min(MAX_WORK_ITEM_SEARCH_PAGE_SIZE, args.limit)
   const cacheContext = buildIssueCacheContext(args)
   const cachedItems = await tryReadCachedIssuePage({
     context: cacheContext,
@@ -90,15 +102,15 @@ export async function listIssueWorkItemPage(args: {
         ...args,
         query: refreshQuery,
         page: 1,
-        limit: Math.min(100, Math.max(args.limit, 100)),
+        limit: Math.min(MAX_WORK_ITEM_SEARCH_PAGE_SIZE, Math.max(args.limit, 100)),
         noCache: true
       })
     }
   })
   if (cachedItems !== null) {
-    return cachedItems
+    return { items: cachedItems, exhausted: cachedItems.length < effectiveLimit }
   }
-  const fetchToken = beginIssuePageFetch(cacheContext, args.query)
+  const fetchToken = await beginIssuePageFetch(cacheContext, args.query, args.page)
   const preferGraphql = usesGraphqlWorkItemSearch(args.ownerRepo, args.options)
   const options = preferGraphql
     ? { ...args.options, env: { ...(args.options.env ?? process.env) } }
@@ -110,7 +122,7 @@ export async function listIssueWorkItemPage(args: {
           ...args.query,
           scope: 'issue'
         })
-        const { nodes, acceptEnd } = await searchWorkItemPage<IssueNode>({
+        const { nodes, acceptEnd, exhausted, nextCursor } = await searchWorkItemPage<IssueNode>({
           search,
           repository: args.ownerRepo,
           searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
@@ -119,7 +131,8 @@ export async function listIssueWorkItemPage(args: {
           page: args.page,
           options,
           noCache: args.noCache,
-          skipExhausted: args.skipExhausted
+          skipExhausted: args.skipExhausted,
+          initialCursor: args.initialCursor
         })
         const items: MainWorkItem[] = []
         for (const node of nodes) {
@@ -177,12 +190,12 @@ export async function listIssueWorkItemPage(args: {
             query: args.query,
             page: args.page,
             items,
-            complete: items.length < args.limit,
+            complete: exhausted,
             fetchToken,
             ...settled
           })
         }
-        return items
+        return { items, exhausted, ...(nextCursor ? { nextCursor } : {}) }
       } catch (error) {
         if (
           error instanceof Error &&
@@ -202,9 +215,9 @@ export async function listIssueWorkItemPage(args: {
     const runRest = () => ghExecFileAsync(request.args, options)
     const { stdout } = await (args.runRest ? args.runRest(runRest) : runRest())
     noteRepositoryRateLimitSpend(args.ownerRepo, 'search', 1, options)
-    const items = z
-      .array(z.record(z.string(), z.unknown()))
-      .parse(JSON.parse(stdout))
+    const rawItems = z.array(z.record(z.string(), z.unknown())).parse(JSON.parse(stdout))
+    const exhausted = rawItems.length < effectiveLimit
+    const items = rawItems
       .filter((item) => !('pull_request' in item))
       .map((item) => mapIssueWorkItem(item, args.ownerRepo))
     const settled = endIssuePageFetch(fetchToken)
@@ -214,14 +227,20 @@ export async function listIssueWorkItemPage(args: {
         query: args.query,
         page: args.page,
         items,
-        complete: items.length < args.limit,
+        complete: exhausted,
         fetchToken,
         ...settled
       })
     }
-    return items
+    return { items, exhausted }
   } catch (error) {
     endIssuePageFetch(fetchToken)
     throw error
   }
+}
+
+export async function listIssueWorkItemPage(
+  args: ListIssueWorkItemPageArgs
+): Promise<MainWorkItem[]> {
+  return (await listIssueWorkItemPageDetailed(args)).items
 }

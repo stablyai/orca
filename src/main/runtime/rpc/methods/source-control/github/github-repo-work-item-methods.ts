@@ -64,7 +64,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     share: 'not-shared',
     callers: {
       phone: 'execution-host',
-      teammate: { class: 'scoped', hostWindow: 'none', member: true }
+      teammate: 'refused'
     },
     params: PrefetchGitHubTasks,
     handler: async (params, { runtime }): Promise<RpcResultByMethod['github.prefetchTasks']> =>

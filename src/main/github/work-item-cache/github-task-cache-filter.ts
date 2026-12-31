@@ -129,17 +129,25 @@ function parseIssueNumberToken(token: string): number | null {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
 }
 
+type SearchTerm = {
+  value: string
+  quoted: boolean
+}
+
 function scoreTokenMatch(
-  token: string,
+  term: SearchTerm,
   item: MainWorkItem,
   titleLower: string,
   labelsLower: readonly string[],
   authorLower: string,
   assigneeLoginsLower: readonly string[]
 ): number {
-  const issueNumber = parseIssueNumberToken(token)
-  if (issueNumber !== null && item.number === issueNumber) {
-    return 1000
+  const token = term.value
+  if (!term.quoted) {
+    const issueNumber = parseIssueNumberToken(token)
+    if (issueNumber !== null && item.number === issueNumber) {
+      return 1000
+    }
   }
 
   const titleAt = titleLower.indexOf(token)
@@ -167,7 +175,26 @@ function scoreTokenMatch(
     return 110
   }
 
+  // Quoted tokens require a contiguous substring match, never a fuzzy subsequence.
+  if (term.quoted) {
+    return 0
+  }
   return fuzzySubsequenceScore(token, titleLower)
+}
+
+function matchesLabelFilter(itemLabels: ReadonlySet<string>, labelFilter: string): boolean {
+  const lower = labelFilter.toLowerCase()
+  if (itemLabels.has(lower)) {
+    return true
+  }
+  // Matches task-query.ts / buildWorkItemSearch: comma-separated values without whitespace/quotes are OR alternatives.
+  if (lower.includes(',') && !/[\s"]/.test(labelFilter)) {
+    return lower
+      .split(',')
+      .map((part) => part.trim())
+      .some((part) => part.length > 0 && itemLabels.has(part))
+  }
+  return false
 }
 
 function matchesStructuredFilters(item: MainWorkItem, query: ParsedTaskQuery): boolean {
@@ -195,7 +222,7 @@ function matchesStructuredFilters(item: MainWorkItem, query: ParsedTaskQuery): b
   }
   if (query.labels.length > 0) {
     const itemLabels = new Set(item.labels.map((label) => label.toLowerCase()))
-    if (!query.labels.every((label) => itemLabels.has(label.toLowerCase()))) {
+    if (!query.labels.every((label) => matchesLabelFilter(itemLabels, label))) {
       return false
     }
   }
@@ -212,14 +239,17 @@ export function filterAndRankCachedIssues(
     return sortWorkItemsByNumber(filtered)
   }
 
-  const tokens = tokenizeTaskSearchQuery(freeText)
-    .map((token) => token.value.trim().toLowerCase())
-    .filter((token) => token.length > 0)
-  if (tokens.length === 0) {
+  const terms: SearchTerm[] = tokenizeTaskSearchQuery(freeText)
+    .map((token) => ({
+      value: token.value.trim().toLowerCase(),
+      quoted: token.raw.startsWith('"') || token.raw.startsWith("'")
+    }))
+    .filter((term) => term.value.length > 0)
+  if (terms.length === 0) {
     return sortWorkItemsByNumber(filtered)
   }
 
-  const fullPhrase = freeText.toLowerCase()
+  const fullPhrase = terms.map((term) => term.value).join(' ')
   const ranked: { item: MainWorkItem; score: number }[] = []
   for (const item of filtered) {
     const titleLower = item.title.toLowerCase()
@@ -231,9 +261,9 @@ export function filterAndRankCachedIssues(
 
     let totalScore = 0
     let matchedAll = true
-    for (const token of tokens) {
+    for (const term of terms) {
       const tokenScore = scoreTokenMatch(
-        token,
+        term,
         item,
         titleLower,
         labelsLower,
@@ -249,7 +279,7 @@ export function filterAndRankCachedIssues(
     if (!matchedAll) {
       continue
     }
-    if (tokens.length > 1 && titleLower.includes(fullPhrase)) {
+    if (terms.length > 1 && titleLower.includes(fullPhrase)) {
       totalScore += 150
     }
     ranked.push({ item, score: totalScore })

@@ -1,7 +1,15 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { updateIssue } from './issue-update'
 import { updateIssueBySlug } from '../project-view/mutations'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { resolveGitHubTaskCacheAccountScope } from '../work-item-cache/github-task-cache-scope'
+import {
+  _setGitHubTaskCacheStoreForTests,
+  GitHubTaskCacheStore
+} from '../work-item-cache/github-task-cache-store'
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: vi.fn()
@@ -429,4 +437,58 @@ it('updates the close reason through closeIssue when project-view closes an alre
 
   expect(result).toEqual({ ok: true })
   expect(storedReason).toBe('NOT_PLANNED')
+})
+
+it('invalidates the GitHub task cache even when a partial update fails after reopening (r5109006597)', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-issue-update-cache-'))
+  const ghAccount = { host: 'github.com', user: 'alice' }
+  const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
+  const store = new GitHubTaskCacheStore({
+    filePath: join(dir, 'github-tasks-cache-v1.json'),
+    ttlMs: 60_000
+  })
+  _setGitHubTaskCacheStoreForTests(store)
+  try {
+    const scope = (await resolveGitHubTaskCacheAccountScope({ host: 'github.com', ghAccount }))!
+    await store.write(
+      { accountScope: scope, ownerRepo: repository, state: 'closed' },
+      [
+        {
+          id: 'issue:7',
+          type: 'issue',
+          number: 7,
+          title: 'Old closed title',
+          state: 'closed',
+          url: 'https://github.com/acme/project/issues/7',
+          labels: [],
+          updatedAt: '2026-12-30T00:00:00Z',
+          author: 'alice'
+        }
+      ],
+      { complete: true, persistImmediately: true }
+    )
+
+    vi.mocked(ghExecFileAsync)
+      .mockReset()
+      .mockResolvedValueOnce({ stdout: '', stderr: '' }) // reopen succeeds
+      .mockRejectedValueOnce(new Error('gh: could not edit acme/project#7: title rejected'))
+
+    const result = await updateIssue(
+      '/repo',
+      7,
+      { state: 'open', title: 'Updated title' },
+      null,
+      { ghAccount },
+      undefined,
+      repository
+    )
+    expect(result.ok).toBe(false)
+    await store.flush()
+    expect(
+      await store.read({ accountScope: scope, ownerRepo: repository, state: 'closed' })
+    ).toEqual({ status: 'miss', reason: 'absent' })
+  } finally {
+    _setGitHubTaskCacheStoreForTests(null)
+    await rm(dir, { recursive: true, force: true })
+  }
 })

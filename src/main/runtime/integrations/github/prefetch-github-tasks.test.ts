@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,8 +10,10 @@ import { listWorkItems } from '../../../github/client/list/list-work-items'
 import { WORK_ITEM_SEARCH_CACHE_MS } from '../../../github/client/list/work-item-search-batch'
 import {
   _setGitHubTaskCacheStoreForTests,
+  getDefaultGitHubTaskCacheStore,
   GitHubTaskCacheStore
 } from '../../../github/work-item-cache/github-task-cache-store'
+import { teammateMethodClass } from '../../../bots/team-share/teammate-rules'
 import { prefetchGitHubTasks } from './prefetch-github-tasks'
 
 const {
@@ -86,10 +88,25 @@ function makeRepo(id: string, name: string, path: string, kind: 'git' | 'folder'
 
 describe('prefetchGitHubTasks host RPC orchestration and warm cache serving', () => {
   let tempDir = ''
+  let ghConfigDir = ''
   let store: GitHubTaskCacheStore
+
+  async function writeGhHostsUser(user: string): Promise<void> {
+    await mkdir(ghConfigDir, { recursive: true })
+    await writeFile(
+      join(ghConfigDir, 'hosts.yml'),
+      `github.com:\n  git_protocol: https\n  user: ${user}\n`,
+      'utf8'
+    )
+  }
 
   beforeEach(async () => {
     tempDir = await mkdtemp(join(tmpdir(), 'orca-prefetch-gh-tasks-'))
+    ghConfigDir = join(tempDir, 'gh-config')
+    await writeGhHostsUser('remyleone')
+    vi.stubEnv('GH_CONFIG_DIR', ghConfigDir)
+    vi.stubEnv('GH_TOKEN', '')
+    vi.stubEnv('GITHUB_TOKEN', '')
     store = new GitHubTaskCacheStore({
       filePath: join(tempDir, 'github-tasks-cache-v1.json'),
       ttlMs: 600_000
@@ -105,7 +122,10 @@ describe('prefetchGitHubTasks host RPC orchestration and warm cache serving', ()
   })
 
   afterEach(async () => {
+    await getDefaultGitHubTaskCacheStore()?.flush()
+    await store.flush()
     _setGitHubTaskCacheStoreForTests(null)
+    vi.unstubAllEnvs()
     if (tempDir) {
       await rm(tempDir, { recursive: true, force: true })
     }
@@ -364,5 +384,59 @@ describe('prefetchGitHubTasks host RPC orchestration and warm cache serving', ()
     })
     expect(warmUpdated.items.map((item) => item.number)).toEqual([11])
     expect(ghExecFileAsyncMock).not.toHaveBeenCalled()
+  })
+
+  it('isolates repair-required getLocalGitArgs throws inside per-repo error handling (r5109006641)', async () => {
+    const brokenRepo = makeRepo('repo-broken', 'broken', '/repos/broken')
+    const healthyRepo = makeRepo('repo-healthy', 'healthy', '/repos/healthy')
+    resolveIssueSourceMock.mockImplementation(async (repoPath: string) => ({
+      source:
+        repoPath === '/repos/healthy'
+          ? { owner: 'acme', repo: 'healthy', host: 'github.com' }
+          : null,
+      fellBack: false
+    }))
+    ghExecFileAsyncMock.mockResolvedValue({
+      stdout: JSON.stringify({
+        data: {
+          rateLimit: { cost: 1 },
+          r0: {
+            issueCount: 1,
+            pageInfo: { endCursor: 'h1', hasNextPage: false },
+            nodes: [makeIssueNode('healthy', 1, 'Healthy task', 'OPEN')]
+          }
+        }
+      }),
+      stderr: ''
+    })
+    const deps = {
+      listRepos: () => [brokenRepo, healthyRepo],
+      resolveRepo: async (selector: RuntimeRepoSelector) => {
+        const text = typeof selector === 'string' ? selector : selector.selector
+        if (text === 'id:repo-broken') {
+          return brokenRepo
+        }
+        throw new Error(`Not found: ${text}`)
+      },
+      getLocalGitArgs: (repo: Repo): [] => {
+        if (repo.id === 'repo-broken') {
+          throw new Error('Project runtime requires repair before git commands can run.')
+        }
+        return []
+      }
+    }
+
+    const allRes = await prefetchGitHubTasks(deps, { all: true, state: 'open' })
+    expect(allRes.prefetchedRepos).toBe(1)
+    expect(allRes.failedRepos).toBe(1)
+    expect(allRes.repos.find((r) => r.repoId === 'repo-broken')?.error).toMatch(/repair/i)
+
+    const slugRes = await prefetchGitHubTasks(deps, { repos: ['acme/healthy'], state: 'open' })
+    expect(slugRes.prefetchedRepos).toBe(1)
+    expect(slugRes.failedRepos).toBe(0)
+  })
+
+  it('refuses teammate RPC admission for github.prefetchTasks so teammates cannot enumerate all repos (r5109006646)', () => {
+    expect(teammateMethodClass('github.prefetchTasks')).toBe('refused')
   })
 })

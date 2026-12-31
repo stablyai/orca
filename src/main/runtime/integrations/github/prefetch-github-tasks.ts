@@ -16,7 +16,7 @@ import { prefetchGitHubRepoIssues } from '../../../github/client/list/prefetch-w
 import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositories/github-api-repository'
 import { isGitHubHostAuthenticated } from '../../../github/repositories/github-enterprise-repository'
 import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
-import { accountScopeForExecution } from '../../../github/work-item-cache/github-task-cache-service'
+import { resolveAccountScopeForExecution } from '../../../github/work-item-cache/github-task-cache-service'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
 
@@ -115,9 +115,9 @@ async function resolveRegisteredRepoTarget(
       }
     }
   }
-  const localGitOptions = deps.getLocalGitArgs(repo)[0]
-  const connectionId = getRepoRoutingConnectionId(repo)
   try {
+    const localGitOptions = deps.getLocalGitArgs(repo)[0]
+    const connectionId = getRepoRoutingConnectionId(repo)
     const resolved = await readGitHubRepoPathUnlessWslStopped(
       repo.path,
       localGitOptions?.wslDistro,
@@ -144,12 +144,13 @@ async function resolveRegisteredRepoTarget(
         }
       }
     }
-    const accountScope = accountScopeForExecution({
-      ownerRepo: resolved.source,
-      connectionId,
-      wslDistro: localGitOptions?.wslDistro,
-      ghAccount: localGitOptions?.ghAccount
-    })
+    const accountScope =
+      (await resolveAccountScopeForExecution({
+        ownerRepo: resolved.source,
+        connectionId,
+        wslDistro: localGitOptions?.wslDistro,
+        ghAccount: localGitOptions?.ghAccount
+      })) ?? `uncached:${connectionId ?? localGitOptions?.wslDistro ?? 'local'}`
     return {
       kind: 'ready',
       repoId: repo.id,
@@ -228,7 +229,8 @@ async function resolveExplicitSelector(
     }
   }
 
-  const accountScope = accountScopeForExecution({ ownerRepo: slug })
+  const accountScope =
+    (await resolveAccountScopeForExecution({ ownerRepo: slug })) ?? 'uncached:local'
   return {
     kind: 'ready',
     repoPath: process.cwd(),
