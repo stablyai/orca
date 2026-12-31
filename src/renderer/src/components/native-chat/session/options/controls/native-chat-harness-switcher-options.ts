@@ -1,3 +1,4 @@
+import { isFastServiceTier } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
@@ -14,7 +15,8 @@ import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   SessionOptionDescriptor,
-  SessionOptionValue
+  SessionOptionValue,
+  SessionOptionWriteOptions
 } from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
@@ -33,6 +35,7 @@ export type NativeChatComposerPickedSwitch = {
   ultracode?: string
   fastMode?: string
   serviceTier?: string
+  fastTier?: boolean
 }
 
 export function switchOptionsFromChoices(
@@ -47,14 +50,24 @@ export function switchOptionsFromChoices(
   return Object.keys(result).length > 0 ? result : undefined
 }
 
-export function switchModelLabel(
-  entry: AgentPickerEntry,
-  choices: AgentDedicatedChoices
-): string | undefined {
-  if (typeof choices.model !== 'string' || !entry.catalog || !('models' in entry.catalog)) {
-    return undefined
+export function switchModelDetails(
+  entry: AgentPickerEntry | undefined,
+  picked: Record<string, string> | undefined,
+  speedPicked?: boolean
+) {
+  const models = entry && entry.catalog.origin !== 'unknown' ? entry.catalog.models : []
+  const listed = models.find((model) => model.id === picked?.model)
+  const tier = listed?.serviceTiers?.find((item) => item.value === picked?.serviceTier)
+  // A model-less speed edit needs a catalog id for the write, without picking that model.
+  const pickedForModel =
+    entry?.agent === 'codex' && speedPicked
+      ? (picked?.model ??
+        models.find((model) => model.serviceTiers?.length || model.supportsFastMode)?.id)
+      : undefined
+  return {
+    label: listed?.label,
+    speed: { fastTier: tier && isFastServiceTier(tier), pickedForModel }
   }
-  return entry.catalog.models.find((item) => item.id === choices.model)?.label
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
@@ -71,12 +84,17 @@ export function harnessSwitcherValue(
   activeAgent: string,
   live: readonly SessionOptionDescriptor[]
 ): AgentPickerDraft | undefined {
+  // A display default belongs to this model only and must never become a pick.
+  const speed =
+    !picked && activeAgent === 'codex'
+      ? live.find((row) => row.id === 'serviceTier' && row.valueSource === 'default')
+      : undefined
   const { model, ...options } = picked
     ? (picked.options ?? {})
     : Object.fromEntries(
         live.flatMap((row) => {
           const value = descriptorValue(row)
-          return value && PICKED_IDS.has(row.id) && row.valueSource !== 'unknown'
+          return value && PICKED_IDS.has(row.id) && row.valueSource !== 'unknown' && row !== speed
             ? [[row.id, value]]
             : []
         })
@@ -85,7 +103,14 @@ export function harnessSwitcherValue(
   if (!isTuiAgent(agent)) {
     return undefined
   }
-  return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
+  return {
+    agent,
+    surface: 'chat',
+    choices: { ...(model ? { model } : {}), options },
+    ...(!picked && agent === 'codex' && options.serviceTier === undefined
+      ? { liveSpeed: { model, tier: speed && descriptorValue(speed) } }
+      : {})
+  }
 }
 
 /** Unset only until the session answers; an agent-chosen (Auto) or signed-out row never settles. */
@@ -100,8 +125,9 @@ export function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[],
   entry: AgentPickerEntry | undefined,
-  modelPicked = false
-): [SessionOptionDescriptor, SessionOptionValue][] {
+  modelPicked = false,
+  speedPicked = false
+): [SessionOptionDescriptor, SessionOptionValue, SessionOptionWriteOptions?][] {
   const newModel =
     picked?.model !== undefined &&
     live.some((row) => row.id === 'model' && descriptorValue(row) !== picked.model)
@@ -110,8 +136,14 @@ export function liveHarnessPick(
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
     .flatMap(([id, value]) => {
       const row = live.find((candidate) => candidate.id === id)
-      // Why: a picked model passes even when shown; the popover's set writes it only if default or unknown.
-      const repick = modelPicked && id === 'model'
+      const speed = entry?.agent === 'codex' && (id === 'serviceTier' || id === 'fastMode')
+      const unpicked = row?.valueSource === 'default' || row?.valueSource === 'unknown'
+      // Omission would inherit workspace Fast. The bot needs this fallback, the owner's defaults don't.
+      const fallback = speed && !speedPicked && modelPicked && value === 'default' && unpicked
+      if (speed && !speedPicked && !fallback) {
+        return []
+      }
+      const repick = (modelPicked && id === 'model') || (speed && unpicked && speedPicked)
       // An effort edit can carry the model from before the chat switched.
       if (
         entry?.agent === 'antigravity' &&
@@ -140,7 +172,8 @@ export function liveHarnessPick(
       ) {
         return []
       }
-      return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
+      const next = row.kind.type === 'boolean' ? value === 'true' : value
+      return [[row, next, fallback ? { implicitSpeed: true } : undefined]]
     })
 }
 
@@ -302,13 +335,15 @@ export function harnessSwitchOptionsLabel(
   if (!pendingSwitch) {
     return liveOptionsLabel.replaceAll(' · ', ' ')
   }
-  return pendingSwitch.effort && pendingSwitch.effort !== 'default'
-    ? nativeChatSessionChoiceShortLabel(
-        { value: pendingSwitch.effort, label: pendingSwitch.effort },
-        say,
-        'effort'
-      )
-    : ''
+  const { effort, fastMode, serviceTier, fastTier } = pendingSwitch
+  const level =
+    effort && effort !== 'default'
+      ? nativeChatSessionChoiceShortLabel({ value: effort, label: effort }, say, 'effort')
+      : ''
+  const fast =
+    fastTier ??
+    (serviceTier ? serviceTier === 'fast' || serviceTier === 'priority' : fastMode === 'true')
+  return [level, fast && say('fast')].filter(Boolean).join(' ')
 }
 
 // Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).

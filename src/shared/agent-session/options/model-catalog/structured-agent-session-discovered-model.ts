@@ -76,6 +76,25 @@ export function isFastServiceTier(
   return tier.label.toLowerCase() === 'fast' || tier.value.toLowerCase() === 'fast'
 }
 
+export function listedOptionValue(option: CatalogOption, value?: string): string | undefined {
+  return option.id === 'serviceTier' && value === 'fast' ? listedOptionDefault(option, true) : value
+}
+
+export function listedOptionDefault(
+  option: CatalogOption,
+  fastMode?: string | boolean
+): string | undefined {
+  const { kind } = option
+  if (kind.type === 'boolean') {
+    return String(kind.defaultValue)
+  }
+  if (option.id === 'serviceTier' && fastMode !== undefined) {
+    const fast = fastMode === true || fastMode === 'true'
+    return (fast && kind.choices.find(isFastServiceTier)?.value) || 'default'
+  }
+  return kind.defaultIsCliDefault ? kind.defaultValue : undefined
+}
+
 /** Standard plus the tiers the model lists, valued by tier id; one choice in place of Fast. */
 export function serviceTierOption(
   tiers: readonly AgentSessionOptionChoice[],

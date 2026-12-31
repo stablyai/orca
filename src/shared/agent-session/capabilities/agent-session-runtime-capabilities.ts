@@ -1,3 +1,4 @@
+import { AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY } from '../../native-chat/input/native-chat-session-options'
 import { AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES } from '../view/agent-session-attention-capabilities'
 import { AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY } from '../agent-session-attachment-upload-stream'
 import { AGENT_SESSION_BACKGROUND_TASK_FINISHED_RUNS_CAPABILITY } from '../background-tasks/agent-session-background-task-finished-runs-capability'
@@ -211,6 +212,7 @@ export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
     AGENT_SESSION_RESTORE_SOURCE_PANE_RUNTIME_CAPABILITY,
+    AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY,
     AGENT_SESSION_TEXT_ATTACHMENT_READ_CAPABILITY,
     ...AGENT_SESSION_STOP_RUNTIME_CAPABILITIES,
     ...AGENT_SESSION_CREATE_RUNTIME_CAPABILITIES,

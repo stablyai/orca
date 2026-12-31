@@ -19,7 +19,10 @@ import {
   effectiveAgentEffort
 } from '../reconciliation/structured-agent-session-effective-effort'
 import { effectiveServiceTier } from '../reconciliation/structured-agent-session-effective-tier'
-import { serviceTierOption } from '../model-catalog/structured-agent-session-discovered-model'
+import {
+  isFastServiceTier,
+  serviceTierOption
+} from '../model-catalog/structured-agent-session-discovered-model'
 import {
   structuredAgentSessionModelId,
   type StructuredAgentSessionOptionRecord
@@ -100,28 +103,27 @@ function valuesUnderControls(
   if (
     typeof tier !== 'string' ||
     !control ||
-    values.serviceTier?.source === 'applied' ||
-    values.model?.source === 'default' ||
+    (tier !== 'fast' &&
+      (values.serviceTier?.source === 'applied' || values.model?.source === 'default')) ||
     (olderHost && tier === 'flex')
   ) {
     return values
   }
+  const fastServiceTier =
+    tier === 'fast' && control.kind.type === 'select'
+      ? control.kind.choices.find(isFastServiceTier)?.value
+      : undefined
+  const reported = tier !== 'fast' || values.serviceTier?.source === 'reported'
   const effective = effectiveServiceTier({
     tier,
+    fastServiceTier,
     modelTiers: tierChoices(control),
-    listedTiers: catalog.models.flatMap((model) => model.options.flatMap(tierChoices)),
-    // The answer's tier is the agent's own report when no listed model offers it.
-    reported: true
+    listedTiers: reported ? catalog.models.flatMap((row) => row.options.flatMap(tierChoices)) : [],
+    reported
   })
-  return effective === tier
-    ? values
-    : { ...values, serviceTier: { value: effective, source: 'default' } }
-}
-
-export function structuredAgentSessionDrawnValues(
-  state: StructuredAgentSessionOptionState
-): Readonly<Record<string, TrackedNativeChatSessionOption>> {
-  return drawnModelControls(state)?.values ?? state.record.values
+  const source =
+    effective === fastServiceTier ? (values.serviceTier?.source ?? 'default') : 'default'
+  return effective === tier ? values : { ...values, serviceTier: { value: effective, source } }
 }
 
 /** Current draft/catalog observations extend display authority without changing accepted input. */
@@ -161,15 +163,16 @@ function drawnModelControls(state: StructuredAgentSessionOptionState) {
         { catalog, verifiedModelIds: state.verifiedModelIds },
         shown.controlsModelId
       )?.options ??
-      models.find((model) => model.id === shown.controlsModelId)?.options ??
-      [])
+      models.find((model) => model.id === shown.controlsModelId && model.options.length)?.options ??
+      (record.agent === 'codex' ? modellessControls(catalog, record) : []))
     : modellessControls(catalog, record)
   // Normalize only under the named model’s listed controls; stand-ins/unlisted models preserve host values.
   const normalises =
-    shown.shown.currentId !== null &&
+    shown.controlsModelId !== null &&
+    (shown.shown.currentId !== null || record.values.serviceTier?.value === 'fast') &&
     structuredAgentSessionDescribedModel(
       { catalog, verifiedModelIds: state.verifiedModelIds },
-      shown.shown.currentId
+      shown.controlsModelId
     ) !== undefined
   let values = normalises
     ? valuesUnderControls(catalog, controls, record.values, state.olderHost === true)
@@ -221,8 +224,9 @@ function modellessControls(
     .flatMap((option) =>
       option.id === 'serviceTier' && option.kind.type === 'select' ? option.kind.choices : []
     )
-    .find((choice) => choice.value === tier)
-  return named ? [serviceTierOption([named])] : []
+    .find((choice) => (tier === 'fast' ? isFastServiceTier(choice) : choice.value === tier))
+  // Until the model is known, send the saved Fast marker, never another model’s native id.
+  return named ? [serviceTierOption([{ ...named, value: tier }])] : []
 }
 
 function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionOptionDescriptor[] {

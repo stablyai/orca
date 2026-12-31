@@ -59,7 +59,7 @@ export function pickedSwitchSummary(
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
-    ...(serviceTier ? { serviceTier } : {})
+    ...(serviceTier ? { serviceTier, fastTier: picked.fastTier } : {})
   }
 }
 
@@ -99,13 +99,15 @@ export function resolveHarnessSwitchCurrent(args: {
       : undefined
   if (hostStaged) {
     // The host's label names what it staged; a matching local pick's label fills in for older hosts.
-    const modelLabel =
-      hostStaged.modelLabel ??
-      (localCurrent?.agent === hostStaged.agent &&
+    const local =
+      localCurrent?.agent === hostStaged.agent &&
       localCurrent.options?.model === hostStaged.options?.model
-        ? localCurrent.modelLabel
-        : undefined)
-    return { ...hostStaged, ...(modelLabel ? { modelLabel } : {}), pickedFromAgent: activeAgent }
+        ? localCurrent
+        : undefined
+    const modelLabel = hostStaged.modelLabel ?? local?.modelLabel
+    const fastTier =
+      local?.options?.serviceTier === hostStaged.options?.serviceTier ? local?.fastTier : undefined
+    return { ...hostStaged, modelLabel, fastTier, pickedFromAgent: activeAgent }
   }
   return stagedTargetSupported && stagedTargetSelection !== undefined ? undefined : localCurrent
 }

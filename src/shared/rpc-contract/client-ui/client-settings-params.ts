@@ -68,6 +68,8 @@ export const NativeChatSessionOptionsMutation = lazyZodSchema(() =>
     z
       .object({
         type: z.literal('apply-picks'),
+        explicitSpeed: z.literal(true).optional(),
+        fastServiceTier: z.string().trim().min(1).max(512).optional(),
         agent: NativeChatSessionOptionAgent,
         picks: z.array(NativeChatSessionOptionPick).min(1).max(8),
         /** The chat the picks were made in; a bot's conversation keeps them on the bot. Older clients omit it. */

@@ -2,6 +2,8 @@ import { modelMenuOptions } from '../../agent-session/options/view/model-menu-op
 import { listedModelDescribing } from '../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import {
   discoveredModel,
+  isFastServiceTier,
+  serviceTierOption,
   structuredModelEfforts
 } from '../../agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { createClaudeCatalogOptions } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
@@ -41,7 +43,8 @@ export function agentPickerOptions(
 export function agentPickerEntryOptions(
   entry: ModelMenuEntry & Pick<AgentPickerEntry, 'terminal'>,
   model: string | undefined,
-  surface: AgentPickerSurface
+  surface: AgentPickerSurface,
+  tier?: string
 ): CatalogOption[] {
   if (entry.textGeneration) {
     const live = agentPickerModels(entry).find((row) => row.id === (model ?? entry.terminal.model))
@@ -66,7 +69,15 @@ export function agentPickerEntryOptions(
       : rows.find((row) => row.isDefault)
     : rows.find((row) => row.id === model || (model === undefined && row.isDefault))
   if (composer && !live && model) {
-    return []
+    options = []
+  }
+  if (!live && tier && tier !== 'default' && surface === 'chat' && entry.agent === 'codex') {
+    const named = rows
+      .flatMap((row) => row.serviceTiers ?? [])
+      .find((choice) => (tier === 'fast' ? isFastServiceTier(choice) : choice.value === tier))
+    if (named) {
+      options.push(serviceTierOption([{ ...named, value: tier }]))
+    }
   }
   if (entry.catalog.origin === 'unknown' || !live) {
     // Options composed into the model id do nothing until there is a model.

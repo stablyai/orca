@@ -28,7 +28,7 @@ import { agentPickerEffectiveChoices } from '#shared/agent-launch/picker/agent-l
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
-  SessionOptionValue
+  SessionOptionPickerWrite
 } from '#shared/native-chat/input/native-chat-session-options'
 import {
   sessionOptionsCliUpdateFromView,
@@ -46,7 +46,7 @@ import {
   liveHarnessPick,
   mergeLiveActiveCatalog,
   modelRowStillLoading,
-  switchModelLabel,
+  switchModelDetails,
   switchOptionsFromChoices
 } from './native-chat-harness-switcher-options'
 
@@ -98,7 +98,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
   pendingIds: ReadonlySet<string>
   cliUpdate?: SessionOptionsCliUpdate
   onActiveCliUpdated?: () => void
-  onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+  onSetOption: SessionOptionPickerWrite
   onClose: () => void
   onNotePick: () => void
 }
@@ -301,10 +301,11 @@ function HarnessSwitcherBody({
   const applyActive = (
     picked: Record<string, string> | undefined,
     entry?: AgentPickerEntry,
-    modelPicked?: boolean
+    modelPicked?: boolean,
+    speedPicked?: boolean
   ) => {
-    const writes = liveHarnessPick(picked, live, entry, modelPicked)
-    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const writes = liveHarnessPick(picked, live, entry, modelPicked, speedPicked)
+    const apply = () => writes.forEach(([row, next, options]) => onSetOption(row, next, options))
     const switched = harnessSwitch.switchTo(activeAgent)
     // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
     if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
@@ -359,8 +360,8 @@ function HarnessSwitcherBody({
       const picked = choices
         ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...shownOptions } })
         : undefined
-      const label = entry && choices ? switchModelLabel(entry, choices) : undefined
-      track(harnessSwitch.switchTo(agent, picked, label))
+      const { label, speed } = switchModelDetails(entry, picked, chat?.speedPicked)
+      track(harnessSwitch.switchTo(agent, picked, label, undefined, speed))
       return
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
@@ -368,7 +369,7 @@ function HarnessSwitcherBody({
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
-    applyActive(picked, entry, modelPicked)
+    applyActive(picked, entry, modelPicked, chat?.speedPicked)
   }
   return (
     <AgentLaunchPickerDropdown

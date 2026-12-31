@@ -47,27 +47,23 @@ export function useBotChatHarnessSwitch(
         : null,
     [place, botName, defaultAgent]
   )
-  const harnessSwitch = useMemo(() => {
+  const harnessSwitch = useMemo<NativeChatHarnessSwitchControl | null>(() => {
     if (!control || control.unavailable || place !== 'home' || !botName) {
       return control
     }
     const { switchTo, activeAgent, selectedAgent } = control
     return {
       ...control,
-      switchTo: async (
-        agent: string,
-        options?: Readonly<Record<string, string>>,
-        modelLabel?: string
-      ): Promise<boolean> => {
+      switchTo: async (agent, options, modelLabel, _confirmed, speed) => {
         // A model or effort change within the chosen agent, or going back, applies quietly.
         if (agent === activeAgent || agent === selectedAgent) {
-          return switchTo(agent, options, modelLabel)
+          return switchTo(agent, options, modelLabel, undefined, speed)
         }
         if (!(await confirmHomeSwitch(botName, agent))) {
           return false
         }
         const canConfirm = botHostHas(hostId, AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY)
-        return switchTo(agent, options, modelLabel, canConfirm)
+        return switchTo(agent, options, modelLabel, canConfirm, speed)
       }
     }
   }, [control, place, botName, confirmHomeSwitch, hostId])

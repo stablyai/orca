@@ -12,6 +12,7 @@ import { readHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalo
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { agentPickerArgumentsKnown } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+import { agentPickerLiveSpeed } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
 import {
   isFastServiceTier,
@@ -108,7 +109,8 @@ export function agentLaunchSetupState(
       : undefined)
   // Settled with nothing chosen still lets the user pick; nothing is checked and the agent keeps its own default.
   const catalog = agentLaunchSetupCatalogState(entry, models, currentModel, draft.surface)
-  const options = agentPickerEntryOptions(entry, currentModel, draft.surface)
+  const tier = agentPickerLiveSpeed(draft)?.tier ?? argumentsView.choices.options?.serviceTier
+  const options = agentPickerEntryOptions(entry, currentModel, draft.surface, tier)
   return {
     argumentsView,
     models,

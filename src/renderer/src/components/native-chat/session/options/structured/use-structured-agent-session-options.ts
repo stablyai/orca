@@ -12,7 +12,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
-import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type {
+  SessionOptionsSurface,
+  SessionOptionWriteOptions
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
   structuredAgentSessionOptionSnapshot
@@ -156,8 +159,12 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       queues: appliesOnAttach,
       ...(!transportEnabled
         ? {
-            hold: (id: string, encoded: string, view: typeof optionState) =>
-              holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view)
+            hold: (
+              id: string,
+              encoded: string,
+              view: typeof optionState,
+              implicitSpeed?: boolean
+            ) => holdStructuredAgentSessionLaunchOption(sessionId, id, encoded, view, implicitSpeed)
           }
         : {}),
       flush: () => {
@@ -190,8 +197,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   useEffect(() => () => writer.dropQueued(), [controller, writer])
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
-    async (id: string, value: string | boolean) => {
-      await setStructuredOption(id, value)
+    async (id: string, value: string | boolean, write?: SessionOptionWriteOptions) => {
+      await setStructuredOption(id, value, write)
       return {
         snapshot: lockSnapshotRef.current(
           structuredAgentSessionShownSnapshot(

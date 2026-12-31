@@ -19,8 +19,8 @@ export function usePendingNativeChatHarnessSwitch(
   const agent = pendingCreationChatAgent(entry)
   const creationId = entry?.creationId
   const { released, supported, unavailable } = useHarnessSwitchAvailability(target)
-  const switchTo = useCallback(
-    async (nextAgent: string, nextOptions?: Readonly<Record<string, string>>): Promise<boolean> => {
+  const switchTo = useCallback<NativeChatHarnessSwitchControl['switchTo']>(
+    async (nextAgent, nextOptions, _label, _confirmed, speed) => {
       const store = useAppStore.getState()
       const current = creationId ? store.pendingWorktreeCreations[creationId] : undefined
       if (
@@ -50,7 +50,7 @@ export function usePendingNativeChatHarnessSwitch(
         }
       })
       if (target) {
-        rememberChosenModel(target, nextAgent, nextOptions, current.creationId)
+        rememberChosenModel(target, nextAgent, nextOptions, current.creationId, speed)
       }
       return true
     },

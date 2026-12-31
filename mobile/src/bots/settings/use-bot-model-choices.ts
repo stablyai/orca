@@ -22,6 +22,7 @@ import {
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { codexLaunchOptions } from '#shared/native-chat/input/session-options/codex-chat-speed'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -47,6 +48,7 @@ export type HostModelChoices = {
   catalog: AgentSessionModelCatalogResult
   /** The computer's chat defaults for this agent in the folder, as a new chat would seed them. */
   seed: Record<string, string> | undefined
+  inheritsChatSpeed?: boolean
 }
 
 async function readHostCatalog(
@@ -90,7 +92,9 @@ async function readHostChoices(
         )
       : Promise.resolve(undefined)
   ])
-  return { catalog, seed: parseStructuredLaunchSeedOptions(support?.seedOptions) }
+  const seed = parseStructuredLaunchSeedOptions(support?.seedOptions)
+  const inheritsChatSpeed = support?.inheritsChatSpeed === true
+  return { catalog, seed: seed && codexLaunchOptions(agent, seed), inheritsChatSpeed }
 }
 
 export function useHostTargetModelChoices(

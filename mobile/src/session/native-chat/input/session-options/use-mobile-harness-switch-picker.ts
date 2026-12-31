@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
+import { listedOptionValue } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import {
   agentPickerEntryOptions,
   agentPickerModels
@@ -71,6 +72,11 @@ function buildTargetSwitchPatch(args: {
   const entry = host ? targetEntry(pending.agent, host.catalog) : null
   const models = entry ? agentPickerModels(entry, 'chat') : []
   if (descriptorId === 'model') {
+    const seed = host?.seed
+    const tier = !pending.model && (!seed?.model || host?.inheritsChatSpeed) && seed?.serviceTier
+    if (pending.agent === 'codex' && !options.fastMode && (tier === 'fast' || tier === 'default')) {
+      options.serviceTier ??= tier
+    }
     options.model = String(value)
     const nextOptions = entry
       ? new Map(agentPickerEntryOptions(entry, options.model, 'chat').map((o) => [o.id, o]))
@@ -81,12 +87,15 @@ function buildTargetSwitchPatch(args: {
         continue
       }
       const next = nextOptions.get(id)
+      const mapped = next && listedOptionValue(next, current)
       if (
         !next ||
         (next.kind.type === 'select' &&
-          !next.kind.choices.some((choice) => choice.value === current))
+          !next.kind.choices.some((choice) => choice.value === mapped))
       ) {
         delete options[id]
+      } else if (mapped) {
+        options[id] = mapped
       }
     }
   } else {

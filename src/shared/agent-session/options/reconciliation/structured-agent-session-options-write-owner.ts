@@ -34,7 +34,8 @@ type WriteContext = {
   hold?: (
     id: string,
     encoded: string,
-    view: StructuredAgentSessionOptionState
+    view: StructuredAgentSessionOptionState,
+    implicitSpeed?: boolean
   ) => Promise<SelectionOutcome> | null
   /** `queued` is true when it sends picks taken before the chat attached. */
   flush: (isCurrent: () => boolean, queued?: boolean) => void
@@ -129,6 +130,7 @@ function effortShownWithModel(
 }
 
 export type StructuredAgentSessionOptionWriteOptions = {
+  implicitSpeed?: boolean
   requireConfirmed?: boolean
   onUnconfirmed?: () => void
   /** Queued and held writes can settle after setOption returns. */
@@ -223,7 +225,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         }
       }
       if (context.hold) {
-        const held = context.hold(id, encoded, view)
+        const held = context.hold(id, encoded, view, options?.implicitSpeed)
         if (held) {
           options?.onIssued?.(held)
         }
@@ -253,7 +255,11 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
             providerStarting: context.providerStarting
           }
         },
-        pick?.adoptModelAsLaunchDefault === false ? false : undefined
+        {
+          adoptsModel: pick?.adoptModelAsLaunchDefault === false ? false : undefined,
+          implicitSpeed: options?.implicitSpeed,
+          fastServiceTier: pick?.fastServiceTier
+        }
       )
       options?.onIssued?.(operation.result)
       context.flush(isCurrent)

@@ -243,12 +243,14 @@ export function composeCodexSessionOptionCatalog(
     ? (input.reportedServiceTier ?? CODEX_DEFAULT_SERVICE_TIER)
     : undefined
   const selectedTier = input.current.serviceTier ?? reportedTier
-  const modelTiers = models.find((row) => row.id === model)?.serviceTiers
+  const currentModel = models.find((row) => row.id === model)
+  const modelTiers = currentModel?.serviceTiers
   const serviceTier =
     selectedTier && modelTiers
       ? effectiveServiceTier({
           tier: selectedTier,
           modelTiers: modelTiers.map((row) => row.value),
+          fastServiceTier: selectedTier === 'fast' ? codexFastServiceTier(currentModel) : undefined,
           listedTiers:
             listing.listedServiceTiers ??
             models.flatMap((row) => row.serviceTiers?.map((tier) => tier.value) ?? []),
@@ -256,10 +258,7 @@ export function composeCodexSessionOptionCatalog(
         })
       : selectedTier
   // Older clients only read Fast; any other tier leaves their toggle unset.
-  const fastMode = codexFastModeOfServiceTier(
-    serviceTier,
-    models.find((entry) => entry.id === model)
-  )
+  const fastMode = codexFastModeOfServiceTier(serviceTier, currentModel)
   const support = codexFastModeSupport(models)
   return {
     models,

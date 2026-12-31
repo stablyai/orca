@@ -123,7 +123,7 @@ export type PersistedNativeChatSessionOptions = Partial<
   Record<
     string,
     SavedSessionOptions & {
-      interactive?: SavedSessionOptions
+      interactive?: SavedSessionOptions & { serviceTier?: string; fastMode?: boolean }
       interactiveByAccount?: Record<string, SavedSessionOptions>
     }
   >
@@ -138,9 +138,14 @@ export function remembersInteractiveChatPicks(
   return INTERACTIVE_PICK_AGENTS.some((candidate) => candidate === agent)
 }
 
+// Older desktop clients also submit Standard when the user changes only the model.
+export const AGENT_SESSION_EXPLICIT_CODEX_SPEED_CAPABILITY = 'agent-session.explicit-codex-speed.v1'
+
 export type NativeChatSessionOptionSettingsMutation =
   | {
       type: 'apply-picks'
+      explicitSpeed?: true
+      fastServiceTier?: string
       agent: AgentType
       picks: readonly {
         modelId: string
@@ -152,6 +157,15 @@ export type NativeChatSessionOptionSettingsMutation =
       sessionId?: string
     }
   | { type: 'clear-model-if-missing'; agent: AgentType; availableModelIds: readonly string[] }
+
+export function codexSpeedPick(
+  mutation: Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>
+) {
+  return (
+    mutation.agent === 'codex' &&
+    mutation.picks.findLast(({ optionId }) => optionId === 'serviceTier' || optionId === 'fastMode')
+  )
+}
 
 /** The user's own CLI on the chat's host, too old for models on Orca's list. */
 export type SessionOptionsCliUpdate = {
@@ -173,6 +187,15 @@ export type SessionOptionsCliUpdate = {
 /** `onListed` runs once the asked-for list has arrived, or can't. */
 export type ModelListDemand = { onListed?: () => void }
 
+/** A model switch can need Standard without the owner having picked a new default speed. */
+export type SessionOptionWriteOptions = { implicitSpeed?: boolean }
+
+export type SessionOptionPickerWrite = (
+  descriptor: SessionOptionDescriptor,
+  value: SessionOptionValue,
+  options?: SessionOptionWriteOptions
+) => void
+
 export type SessionOptionsSurface = {
   demandModelCatalog?: (demand?: ModelListDemand) => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
@@ -183,7 +206,11 @@ export type SessionOptionsSurface = {
   admits?: (id: string, value: SessionOptionValue) => boolean
   getSnapshot(): SessionOptionDescriptor[]
   /** Apply an absolute target; known flip-only options use their tracked baseline. */
-  setOption(id: string, value: SessionOptionValue): Promise<SessionOptionSetResult>
+  setOption(
+    id: string,
+    value: SessionOptionValue,
+    options?: SessionOptionWriteOptions
+  ): Promise<SessionOptionSetResult>
   /** Invoke the value-less action exposed by the current descriptor. */
   invokeAction(id: string): Promise<SessionOptionSetResult>
   subscribe(listener: (snapshot: SessionOptionDescriptor[]) => void): () => void
