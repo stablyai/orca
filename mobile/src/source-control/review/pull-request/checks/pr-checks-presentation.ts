@@ -1,9 +1,9 @@
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type { PRState } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../../../src/shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
 import { prStateToken } from '../../status/pr-state-token'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -17,14 +17,24 @@ export type MobileStatusToken =
   | 'statusPurple'
   | 'textSecondary'
 
-export type CheckOutcome = 'success' | 'pending' | 'failure' | 'neutral'
+type CheckOutcome = 'success' | 'pending' | 'failure' | 'neutral'
 type CheckPresentationOutcome = CheckOutcome | 'cancelled'
 
 export function checkOutcome(check: PRCheckDetail): CheckPresentationOutcome | 'none' {
   return getProviderChecksOutcome(summarizeProviderChecks([check]))
 }
 
-export type PRChecksSummary = {
+export function checkNeedsAction(check: PRCheckDetail): boolean {
+  return check.conclusion === 'action_required'
+}
+
+export function checksNeedActionLabel(count: number, t: Translate): string {
+  return count === 1
+    ? t('pullRequest.checkStatus.checksNeedAction_one', '{{count}} check needs action', { count })
+    : t('pullRequest.checkStatus.checksNeedAction_other', '{{count}} checks need action', { count })
+}
+
+type PRChecksSummary = {
   total: number
   passed: number
   pending: number
@@ -119,7 +129,7 @@ export function prCheckKey(check: PRCheckDetail): string {
   return `name:${check.name}`
 }
 
-export type PRStateBadge = {
+type PRStateBadge = {
   label: string
   token: MobileStatusToken
 }
@@ -136,4 +146,23 @@ function prStateLabels(t: Translate): Record<PRState, string> {
 // Use shared prStateToken so sidebar and workspace badge agree on merged/open/closed/draft colors.
 export function prStateBadge(state: PRState, t: Translate): PRStateBadge {
   return { label: prStateLabels(t)[state] ?? state, token: prStateToken(state) }
+}
+
+const isPRState = (state: string): state is PRState =>
+  state === 'open' || state === 'merged' || state === 'draft' || state === 'closed'
+
+/** The state's word; one the host hasn't read stays as it came. */
+export function prStateWord(state: string, t: Translate): string {
+  return isPRState(state) ? prStateBadge(state, t).label : state
+}
+
+/** What a row's label says for its pull request. */
+export function spokenPullRequest(
+  { number, state }: { number: number; state: string },
+  t: Translate
+): string {
+  const spoken = t('homeWorkspaces.simple.pullRequest', 'Pull request {{state}}', {
+    state: prStateWord(state, t)
+  })
+  return `${spoken} #${number}`
 }

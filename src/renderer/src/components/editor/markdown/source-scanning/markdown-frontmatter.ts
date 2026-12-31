@@ -3,16 +3,9 @@ import {
   frontMatterLineEnding,
   prependFrontMatter,
   type FrontMatter
-} from '../../../../../../shared/markdown/markdown-front-matter'
-import {
-  splitByteOrderMark,
-  withByteOrderMarkOf
-} from '../../../../../../shared/text/byte-order-mark'
-import {
-  detectDominantEol,
-  restoreEol,
-  toLf
-} from '../../../../../../shared/editor/saving/editor-line-endings'
+} from '#shared/markdown/markdown-front-matter'
+import { splitByteOrderMark, withByteOrderMarkOf } from '#shared/text/byte-order-mark'
+import { detectDominantEol, restoreEol, toLf } from '#shared/editor/saving/editor-line-endings'
 
 // Parsers must accept the same --- (YAML) and +++ (TOML) blocks as extractFrontMatter.
 export const MARKDOWN_FRONT_MATTER_FORMATS: RemarkFrontMatterOptions = ['yaml', 'toml']

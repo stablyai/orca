@@ -1,5 +1,5 @@
-import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
-import { isWslHostsInternalGateOpen } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
+import { isWslHostsInternalGateOpen } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import {
   wslHostsPolicyAutoMove,
   wslHostsPolicyBridgeOfflineRollout,
@@ -7,11 +7,11 @@ import {
   wslHostsPolicyMovedProjects,
   wslHostsPolicyState,
   type WslHostsPolicy
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import {
   WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT,
   WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT
-} from '../../../shared/wsl-move/wsl-move-rollout-stage'
+} from '#shared/wsl-move/wsl-move-rollout-stage'
 import { listWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import type { WslBridgeStaysOnReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { configureWslHostsGate } from './wsl-host-gate'

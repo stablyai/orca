@@ -1,10 +1,10 @@
 import type { AppState } from '@/store/types'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE,
   isWslHostRestartDeferral
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 type WslRuntimeUpdateState = Pick<
   AppState,

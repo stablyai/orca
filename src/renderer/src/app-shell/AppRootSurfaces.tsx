@@ -22,7 +22,7 @@ import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
-import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
+import { WindowDropSurfaces } from './WindowDropSurfaces'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
 import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
@@ -30,6 +30,7 @@ import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLoc
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
+import { HookQuestionOverComposer } from '../components/sidebar/workspace-creation/hook-trust/HookQuestionOverComposer'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import {
@@ -65,6 +66,7 @@ import {
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
+  MoveTabToWorkspaceDialog,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
@@ -208,6 +210,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <NodeDistMirrorDialog />
           </ModalBoundary>
         ) : null}
+        {activeModal === 'move-tab-to-workspace' ? (
+          <ModalBoundary boundaryId="modal.move-tab-to-workspace" resetKey>
+            <MoveTabToWorkspaceDialog />
+          </ModalBoundary>
+        ) : null}
         <AgentCliUpdateFailedDialogHost />
         <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
@@ -320,7 +327,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.window-drop-highlight" resetKey>
-        <WindowDropHighlightOverlay />
+        <WindowDropSurfaces />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-old-orca-chats' ? (
@@ -339,6 +346,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
         <OrcaYamlTrustDialogHost />
+        <HookQuestionOverComposer />
       </Suspense>
       {hasSshCredentialRequest ? (
         <Suspense fallback={null}>

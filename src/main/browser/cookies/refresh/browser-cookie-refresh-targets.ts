@@ -1,10 +1,10 @@
 import { whenBrowserRoutePartitionsReady } from '../../routing/partitions/browser-route-partition-retirement-gate'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
-} from '../../../../shared/browser/cookies/browser-cookie-refresh'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/cookies/browser-cookie-refresh'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import type { CookieRefreshApproval } from '../imports/cookie-import-contracts'
 import { readCookieImportRecord } from './browser-cookie-import-record'
@@ -19,9 +19,11 @@ async function refreshJar(target: BrowserCookieRefreshTarget): Promise<JarLookup
   }
   try {
     if (target.environmentId) {
-      const { getPairedRuntimeBrowserClientRouteIdentity } =
+      const { getPairedRuntimeBrowserClientRouteIdentity, nextTabClientRouteIdentity } =
         await import('../../client-hosts/lifecycle/paired-runtime-browser-client-host-state')
-      const routeIdentity = getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+      const routeIdentity = target.browserPageId
+        ? getPairedRuntimeBrowserClientRouteIdentity(target.environmentId)
+        : await nextTabClientRouteIdentity(target.environmentId)
       if (!routeIdentity) {
         return { notHosted: true }
       }

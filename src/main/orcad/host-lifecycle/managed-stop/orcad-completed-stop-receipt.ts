@@ -120,7 +120,7 @@ export function persistOrcadCompletedStopReceipt(
   return receipt
 }
 
-export function readOrcadDaemonRetirementRecord(
+function readOrcadDaemonRetirementRecord(
   request: OrcadManagedStopRequest
 ): OrcadDaemonRetirementRecord | null {
   return readOrcadStopReceipt(request, 'retirement', OrcadDaemonRetirementRecordSchema)

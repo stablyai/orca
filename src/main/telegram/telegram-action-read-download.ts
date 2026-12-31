@@ -1,14 +1,14 @@
 // On-demand file download handler for `orca telegram read <messageRef> --download <fileId>`.
-import { botTelegramBots } from '../../shared/bot-types'
+import { botTelegramBots } from '#shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import { classifyDownloadedAttachment } from '../external-conversations/connector-inbound-attachments'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalActionContext } from '../local-connectors/chat-actions'
 import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { parseTelegramRef, type TelegramActionHost } from './telegram-action-refs'
+import { readTelegramRef, type TelegramActionHost } from './telegram-action-refs'
 import { TELEGRAM_MAX_INBOUND_FILE_BYTES } from './telegram-bot-api'
 import { downloadTelegramFile, mapTelegramDownloadError } from './telegram-media'
 
@@ -36,7 +36,10 @@ export async function handleTelegramRead(
       'Telegram has no chat history. Pass `--download <file id>` with a message ref from earlier context.'
     )
   }
-  const dest = rawRef ? parseTelegramRef(rawRef) : null
+  const dest = rawRef ? readTelegramRef(host, rawRef) : null
+  if (dest?.kind === 'left') {
+    return refuse('not_found', GONE)
+  }
   if (!dest || dest.kind !== 'message') {
     return refuse('invalid_args', 'Pass a Telegram message ref from earlier context to --download.')
   }
@@ -56,7 +59,7 @@ export async function handleTelegramRead(
     return refuse('not_found', GONE)
   }
   const { noAccess } = quotedAuthorAccess(
-    context.bot,
+    host.stateStore.withGroupsNow(context.bot),
     'telegram',
     botId,
     cred.ownerUserId,

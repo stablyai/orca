@@ -6,7 +6,7 @@ import {
   clearPaneSleepingInView,
   isPaneSleepingInView
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { createProjectMovePauseFollower } from './project-move-pause-follower'
 
 const WT = 'repo-1::/work/wt'

@@ -3,16 +3,16 @@
 
 import type { Page } from '@stablyai/playwright-test'
 import type { RuntimeClient } from '../../../../src/cli/runtime/client'
-import type { WorkspaceLayoutModel } from '../../../../src/shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
 import {
   diffOracleLayouts,
   formatViolations,
   toOracleLayout,
   type OracleLayout
 } from './workspace-layout-oracle-model'
-import { checkWorkspaceLayoutModelRules } from '../../../../src/shared/workspace-layout/invariants/workspace-layout-model-rules'
-import { checkWorkspaceLayoutRules } from '../../../../src/shared/workspace-layout/invariants/workspace-layout-rules'
-import type { WorkspaceLayoutPartition } from '../../../../src/shared/workspace-layout/invariants/workspace-layout-rule-types'
+import { checkWorkspaceLayoutModelRules } from '#shared/workspace-layout/invariants/workspace-layout-model-rules'
+import { checkWorkspaceLayoutRules } from '#shared/workspace-layout/invariants/workspace-layout-rules'
+import type { WorkspaceLayoutPartition } from '#shared/workspace-layout/invariants/workspace-layout-rule-types'
 import {
   liveLayoutModels,
   type LiveLayoutFeed,
@@ -21,7 +21,7 @@ import {
 import { compareClientToRuntime, compareDrawnToRuntime } from './workspace-layout-oracle-compare'
 import { readClientView, readDrawnLayout, type ClientView } from './workspace-layout-oracle-views'
 import { expectedDifferences, type ExpectedLayout } from './workspace-layout-oracle-expected'
-import { checkLayoutRoundTrip } from '../../../../src/shared/workspace-layout/persistence/workspace-layout-round-trip-check'
+import { checkLayoutRoundTrip } from './workspace-layout-round-trip-check'
 import { checkPaneMarkers } from './workspace-layout-oracle-markers'
 import { installRemountCounter, readRemountCounts } from './workspace-layout-oracle-watch'
 import { unexpectedFindings } from './workspace-layout-oracle-known-on-main'

@@ -5,7 +5,7 @@ import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 
 type AdjacentEditorOpenInput = {
   layout: TabGroupLayoutNode

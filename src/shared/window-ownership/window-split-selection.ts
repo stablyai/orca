@@ -1,5 +1,6 @@
 import type { WorkspaceVisibleTabType } from '../workspace-layout/tab-groups/tab-types'
 import { isPlainRecord } from '../validation/plain-record'
+import { isNonEmptyString } from '../validation/non-empty-string'
 
 /** A tab window's selection in the workspace it shares; the workspace's owner keeps the desktop record's. */
 export type WindowSplitSelection = {
@@ -8,10 +9,6 @@ export type WindowSplitSelection = {
   readonly activeTabType: WorkspaceVisibleTabType | null
   readonly activeFileId: string | null
   readonly activeBrowserTabId: string | null
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0
 }
 
 function nullableId(value: unknown): string | null | undefined {

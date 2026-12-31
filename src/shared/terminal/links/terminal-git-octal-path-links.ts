@@ -1,5 +1,5 @@
 import { parseLineColumn } from '../../file-links/file-link-location'
-import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
+import { decodeGitCQuotedPath } from '../../git/paths/git-cquoted-path'
 import type { DetectedTerminalFileLinkRange } from './terminal-file-link-detection-ranges'
 import { readGitDiffUnprefixedRange } from './terminal-git-diff-header-path'
 import type { ParsedTerminalFileLink } from './terminal-links'

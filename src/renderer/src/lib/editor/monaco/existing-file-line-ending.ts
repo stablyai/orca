@@ -1,5 +1,5 @@
 import type { editor } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 
 type EolModel = Pick<editor.ITextModel, 'getEOL'>
 

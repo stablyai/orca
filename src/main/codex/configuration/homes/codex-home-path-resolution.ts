@@ -1,10 +1,10 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import {
   isLegacySharedCodexHome,
   isPerAccountManagedCodexHome
-} from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 
 export const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
 

@@ -18,7 +18,7 @@ function constantTimeEqualBuffer(stored: string, candidateBuf: Buffer): boolean 
   return storedBuf.length === candidateBuf.length && timingSafeEqual(storedBuf, candidateBuf)
 }
 
-export type PairingTokenMatcher = {
+type PairingTokenMatcher = {
   matchesDevice: (device: DeviceEntry) => boolean
   matchesExchange: (device: DeviceEntry) => boolean
 }

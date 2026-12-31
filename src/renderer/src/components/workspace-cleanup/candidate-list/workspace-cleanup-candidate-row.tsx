@@ -3,10 +3,13 @@ import { Loader2 } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import {
+  getKnownWorkspaceCleanupActivityAt,
+  type WorkspaceCleanupCandidate
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
-import { getWorkspaceCleanupCandidateHostId } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { getWorkspaceCleanupCandidateHostId } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { WorkspaceCleanupRetryButton } from '../removal/workspace-cleanup-retry-button'
 import type {
   WorkspaceCleanupPickRow,
@@ -132,7 +135,11 @@ export const CandidateRow = React.memo(function CandidateRow({
           </span>
         ) : null}
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-          {formatWorkspaceCleanupRelativeTime(candidate.lastActivityAt, now, t)}
+          {formatWorkspaceCleanupRelativeTime(
+            getKnownWorkspaceCleanupActivityAt(candidate),
+            now,
+            t
+          )}
         </span>
       </label>
       {locked ? (

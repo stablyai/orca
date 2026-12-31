@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs'
 import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -92,6 +93,21 @@ it('never checkpoints away a pending reclaim, so a quit mid-scan loses no usage'
   await writeFile(history.other, turn('other', 2, 50) + turn('other', 3, 25))
   await history.scan('wt', true)
   expect(await history.scan('wt')).toEqual([['wt', 175]])
+})
+
+it('hands shared turns to the fork when their owner is deleted between its stat and its read', async () => {
+  const owner = join(directory, 'a-owner.jsonl')
+  const fork = join(directory, 'b-fork.jsonl')
+  await writeFile(owner, turn('original', 1, 100))
+  await writeFile(fork, turn('fork', 1, 100))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([owner, fork])
+  const first = await scanClaudeUsageFiles([])
+  await writeFile(owner, turn('original', 1, 100) + turn('original', 2, 50))
+  const second = await scanClaudeUsageFiles([], first.processedFiles, () =>
+    rmSync(owner, { force: true })
+  )
+  expect(second.processedFiles.map((file) => file.path)).toEqual([fork])
+  expect(second.dailyAggregates.map((day) => day.inputTokens)).toEqual([100])
 })
 
 it('counts usage with non-string IDs, cwd and model while still merging duplicates by UUID or message ID', async () => {

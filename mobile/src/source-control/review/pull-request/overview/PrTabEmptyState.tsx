@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { GitPullRequest, Link2 } from 'lucide-react-native'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { normalizeHostedReviewHeadRef } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import { shortRefLabel } from '#shared/source-control/short-ref-label'
+import { normalizeHostedReviewHeadRef } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { fetchWorktreeGitHubPRLink } from '../../creation/mobile-pr-link'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
@@ -68,12 +69,12 @@ export function PrTabEmptyState({ tab, branchCompare }: Props) {
         ? t(
             'pullRequest.emptyState.commitsReady_one',
             '{{count}} commit on {{branch}} is ready to go into {{base}}.',
-            { count: commits, branch: gitBranch, base: branchCompare.baseRef }
+            { count: commits, branch: gitBranch, base: shortRefLabel(branchCompare.baseRef) }
           )
         : t(
             'pullRequest.emptyState.commitsReady_other',
             '{{count}} commits on {{branch}} are ready to go into {{base}}.',
-            { count: commits, branch: gitBranch, base: branchCompare.baseRef }
+            { count: commits, branch: gitBranch, base: shortRefLabel(branchCompare.baseRef) }
           )
       : gitBranch
         ? isGitLab

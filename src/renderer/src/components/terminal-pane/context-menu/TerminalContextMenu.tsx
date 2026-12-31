@@ -209,7 +209,7 @@ function TerminalContextMenuItems({
       paste: formatPrimaryShortcutLabel('terminal.paste', keybindings),
       splitRight: formatPrimaryShortcutLabel('terminal.splitRight', keybindings),
       splitDown: formatPrimaryShortcutLabel('terminal.splitDown', keybindings),
-      equalize: formatPrimaryShortcutLabel('terminal.equalizePaneSizes', keybindings),
+      equalize: formatOptionalPrimaryShortcutLabel('terminal.equalizePaneSizes', keybindings),
       expand: formatPrimaryShortcutLabel('terminal.expandPane', keybindings),
       copySessionId: formatOptionalPrimaryShortcutLabel('terminal.copySessionId', keybindings),
       close: formatPrimaryShortcutLabel('terminal.closePane', keybindings),
@@ -217,7 +217,6 @@ function TerminalContextMenuItems({
     }),
     [keybindings]
   )
-  const showEqualizeShortcut = shortcuts.equalize !== 'Unassigned'
   return (
     <>
       <DropdownMenuItem onSelect={onCopy}>
@@ -293,7 +292,7 @@ function TerminalContextMenuItems({
         <DropdownMenuItem onSelect={onEqualizePaneSizes}>
           <PanelsTopLeft />
           {t('auto.components.terminal.pane.TerminalContextMenu.06c2b0f043', 'Equalize Panes')}
-          {showEqualizeShortcut ? (
+          {shortcuts.equalize ? (
             <DropdownMenuShortcut>{shortcuts.equalize}</DropdownMenuShortcut>
           ) : null}
         </DropdownMenuItem>

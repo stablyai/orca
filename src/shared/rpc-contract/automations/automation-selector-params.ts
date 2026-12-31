@@ -1,6 +1,5 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import {
   ClientWriteId,
   OptionalBoolean,
@@ -15,12 +14,6 @@ import {
   MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS,
   normalizeAutomationPrecheckTimeoutSeconds
 } from '../../automations/launch/automation-precheck'
-
-export const TuiAgent = lazyZodSchema(() =>
-  requiredString('Missing provider').refine(isTuiAgent, {
-    message: 'Unknown provider'
-  })
-)
 
 export const AutomationWorkspaceMode = lazyZodSchema(() =>
   z.enum(['existing', 'new_per_run']).optional()

@@ -1,9 +1,9 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getTerminalActivationSpawnSuppression } from '../../../terminals/pty/terminal-activation-spawn-suppression'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
-import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
+import { buildWorktreePurgeState } from '../teardown/purge/worktree-purge-state'
 import { locateTerminalTab } from '../../../terminals/ownership/terminal-tab-location'
 import {
   admitTerminalRecoveryRemount,

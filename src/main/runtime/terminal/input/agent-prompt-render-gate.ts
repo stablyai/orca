@@ -28,7 +28,7 @@ export type AgentPromptRenderGate = {
   dispose: () => void
 }
 
-export type AgentPromptRenderGateHost = {
+type AgentPromptRenderGateHost = {
   getPtyAgent(ptyId: string): TerminalAgent | null
   /** Settles once the screen model has caught up; nullish when the pane has no screen to read. */
   catchUpScreen(ptyId: string): Promise<object | null | undefined>
@@ -45,7 +45,8 @@ export function createAgentPromptRenderGate(
   prompt?: string
 ): AgentPromptRenderGate | null {
   const agent = host.getPtyAgent(ptyId)
-  if (agent !== 'claude' && agent !== 'codex') {
+  const isClaude = agent === 'claude' || agent === 'claude-agent-teams'
+  if (!isClaude && agent !== 'codex') {
     return null
   }
   let armed = false
@@ -136,11 +137,10 @@ export function createAgentPromptRenderGate(
         }
         const typed = screen ? host.readComposerTypedText(ptyId) : null
         const cols = host.getTerminalSize(ptyId)?.cols
-        const wrapColumns =
-          agent === 'claude' && cols ? cols - CLAUDE_COMPOSER_WRAP_INSET_COLUMNS : undefined
+        const wrapColumns = isClaude && cols ? cols - CLAUDE_COMPOSER_WRAP_INSET_COLUMNS : undefined
         if (
           !isCompleteAgentPromptDraft(typed, prompt, wrapColumns) &&
-          !(agent === 'claude'
+          !(isClaude
             ? isClaudePastedTextChipDraft(typed, prompt)
             : isCodexPastedContentChipDraft(typed, prompt))
         ) {
