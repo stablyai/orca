@@ -56,7 +56,7 @@ let lastRead = Promise.resolve()
 
 /** Reads what the image replaces ahead, a little in each turn of the event loop for all viewers that fell behind. */
 export function takeImageAndReadAhead<T>(
-  { unreadOutput }: TerminalMultiplexStream,
+  { unreadOutput }: { unreadOutput: { output: UnreadTerminalOutput } | null },
   takeImage: () => Promise<T>
 ): Promise<T> {
   // An older app has nothing to read ahead, and its image goes out at the same moment as ever.

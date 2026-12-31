@@ -18,7 +18,7 @@ import {
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { answerQueriesHeldByPause } from './terminal-multiplex-output-pause'
-import { continueBehindImage } from './terminal-multiplex-recovery-image'
+import { continueBehindImage, takeImageAndReadAhead } from './terminal-multiplex-recovery-image'
 import {
   discardPendingMultiplexOutput,
   replaySnapshotCoveredQueries
@@ -48,12 +48,11 @@ export async function publishMultiplexInitialSnapshot(
     : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
   const numbering = runtime.parts.output.outputSequences.numberingOf(ptyId)
   let read = await runtime.parts.queries.readTerminal(request.terminal)
-  let serialized = await serializeBudgetedMobileSnapshot(
-    runtime.parts.screens,
-    ptyId,
-    undefined,
-    firstRows
-  )
+  const takeImage = () =>
+    takeImageAndReadAhead(stream, () =>
+      serializeBudgetedMobileSnapshot(runtime.parts.screens, ptyId, undefined, firstRows)
+    )
+  let serialized = await takeImage()
   if (!isMultiplexStreamAttached(state, stream)) {
     return null
   }
@@ -61,12 +60,7 @@ export async function publishMultiplexInitialSnapshot(
   if (stream.pendingOutputOverflowed) {
     discardPendingMultiplexOutput(stream)
     read = await runtime.parts.queries.readTerminal(request.terminal)
-    serialized = await serializeBudgetedMobileSnapshot(
-      runtime.parts.screens,
-      ptyId,
-      undefined,
-      firstRows
-    )
+    serialized = await takeImage()
     if (!isMultiplexStreamAttached(state, stream)) {
       return null
     }
