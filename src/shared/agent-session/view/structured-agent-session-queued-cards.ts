@@ -381,9 +381,22 @@ export function queuedMessageReturnedNotice(
   if (dispatchWasWithdrawn({ dispatchState: 'rejected', reason, rejection })) {
     return 'withdrawn'
   }
+  const fact = readWholeAgentSessionFailureFact(rejection)
+  if (fact?.kind === 'notSignedIn' && !fact.agent) {
+    return reason?.trim()
+      ? structuredAgentSessionAttemptFailureParts(
+          { kind: 'rejected', reason },
+          { retryControl: true }
+        )
+      : structuredAgentSessionAttemptFailureParts(
+          { kind: 'rejected', reason: null },
+          { retryControl: true },
+          fact
+        )
+  }
   return structuredAgentSessionAttemptFailureParts(
     { kind: 'rejected', reason },
     { agentName, retryControl: true },
-    readWholeAgentSessionFailureFact(rejection)
+    fact
   )
 }
