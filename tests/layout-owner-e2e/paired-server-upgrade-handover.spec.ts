@@ -13,12 +13,12 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
-import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '../../src/shared/workspace-layout/published-layout/layout-intents-capability'
-import type { RuntimeTerminalListResult } from '../../src/shared/terminal/runtime/runtime-terminal-contracts'
+import { LAYOUT_INTENTS_RUNTIME_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   HOST_TERMINAL_SURFACE_SEPARATOR,
   toWebTerminalSurfaceTabId
-} from '../../src/shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
 import { expect, test } from './electron-app/orca-app'
 import {
   launchHeadlessPairedRuntimeHost,

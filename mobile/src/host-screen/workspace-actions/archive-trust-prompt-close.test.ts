@@ -70,6 +70,7 @@ vi.mock('react-native-reanimated', async () => {
 vi.mock('react-native-gesture-handler', () => {
   const pan = () => {
     const gesture = {
+      enabled: () => gesture,
       activeOffsetY: () => gesture,
       simultaneousWithExternalGesture: () => gesture,
       onBegin: (begin: unknown) => Object.assign(gesture, { begin }),
@@ -155,6 +156,7 @@ const drag = (distance: number) =>
   })
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
   phone.ends = []
   phone.scrolledTo = []
   phone.canSpeak = true
@@ -207,11 +209,14 @@ beforeEach(async () => {
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()
+  // Up long enough that a backdrop tap is no longer the second half of the one that opened it.
+  vi.advanceTimersByTime(400)
   phone.scrolledTo = []
 })
 
 afterEach(() => {
   act(() => screen.unmount())
+  vi.useRealTimers()
 })
 
 it.each([

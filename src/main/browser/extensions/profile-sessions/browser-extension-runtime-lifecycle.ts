@@ -9,10 +9,10 @@ type LoadedVersions = NonNullable<BrowserExtensionProfileState['lastLoaded']>
 /** startup: the profile's first load this launch; reload: Settings › Reload or a store update. */
 export type BrowserExtensionLoadKind = 'startup' | 'reload' | 'other'
 
-export type RuntimeLifecycleEvent = { event: 'onInstalled' | 'onStartup'; args: unknown[] }
+type RuntimeLifecycleEvent = { event: 'onInstalled' | 'onStartup'; args: unknown[] }
 
 /** What Chrome fires for one load, given the versions this profile last loaded. */
-export function decideRuntimeLifecycleEvents(
+function decideRuntimeLifecycleEvents(
   last: LoadedVersions | undefined,
   current: LoadedVersions,
   kind: BrowserExtensionLoadKind

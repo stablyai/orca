@@ -3,10 +3,8 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import { githubPrRepoSlugSchema } from '../../source-control/review/github-operations/github-pr-read-reply-schema'
 import {
   taskProjectAccessibleListSchema,
-  taskProjectCommentWriteSchema,
   taskProjectMutationStatusSchema,
   taskProjectRefSchema,
-  taskProjectRowDetailSchema,
   taskProjectViewListSchema,
   taskProjectViewTableSchema
 } from './task-project-board-reply-schema'
@@ -54,16 +52,6 @@ export const githubProjectRefResolve = bindDeferredRpcOperation(
   })
 )
 
-export const githubProjectRowDetailRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.row-details',
-    method: 'github.project.workItemDetailsBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-row-details', taskProjectRowDetailSchema)
-  })
-)
-
 // The caller reads ok unguarded; reject null envelopes as incompatible replies before either property access.
 export const githubProjectIssueUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -82,16 +70,6 @@ export const githubProjectPullRequestUpdate = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('github-project-updated-pull-request', taskProjectMutationStatusSchema)
-  })
-)
-
-export const githubProjectCommentWrite = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.add-issue-comment',
-    method: 'github.project.addIssueCommentBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-issue-comment', taskProjectCommentWriteSchema)
   })
 )
 

@@ -83,7 +83,7 @@ Shell startup files that print text, folders with tens of thousands of entries, 
 
 ## The orca CLI on an SSH host
 
-By default, `orca` commands run on an SSH host reach only that host's own terminals and orchestration messages. An agent there can still report back to a coordinator that dispatched it, but it can't reach your other hosts, desktop control, accounts, or settings. To let that host's agents create worktrees, open terminals, or dispatch work through `orca`, turn on **Allow this host's orca CLI to control Orca** for that host (Settings → Remote hosts → edit the host → Advanced). Terminals carried over from v1.4.224 do not have `orca`; run `orca` commands in a new terminal on the same host.
+By default, `orca` commands run on an SSH host reach only that host's own terminals and orchestration messages. An agent there can still report back to a coordinator that dispatched it, but it can't reach your other hosts, desktop control, accounts, or settings. To let that host's agents use browser tabs in its workspaces, turn on **Browser tab control** for that host (Settings → Remote hosts → edit the host → Advanced). Terminals carried over from v1.4.224 do not have `orca`; run `orca` commands in a new terminal on the same host.
 
 When deleting an SSH workspace that Orca cannot delete on the host, **Remove from Orca** removes it from the app and leaves its files on the host.
 

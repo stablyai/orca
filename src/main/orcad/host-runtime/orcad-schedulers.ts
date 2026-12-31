@@ -8,7 +8,11 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { startWorkspaceCleanupRunner } from '../../workspaces/cleanup/workspace-cleanup-runner-startup'
 import { getWorkspaceCleanupRunner } from '../../workspaces/cleanup/workspace-cleanup-runner-registry'
-import { orcadAutomationsKeepHostBusy, startOrcadAutomations } from './orcad-automations'
+import {
+  isOrcadAutomationRunning,
+  orcadHasEnabledAutomation,
+  startOrcadAutomations
+} from './orcad-automations'
 import type { OrcadUsageClients } from './orcad-usage-service'
 
 /** The host's own background jobs: automation schedules and workspace cleanup rules. */
@@ -42,9 +46,14 @@ export function startOrcadSchedulers(
 
 /** A cleanup run mid-removal must finish before idle exit, like a pending automation run. */
 export function orcadSchedulersKeepHostBusy(runtime: OrcaRuntimeService, store: Store): boolean {
+  return orcadHasEnabledAutomation(store) || isOrcadBackgroundJobRunning(runtime, store)
+}
+
+/** Work under way now; a schedule that only waits for its time doesn't count. */
+export function isOrcadBackgroundJobRunning(runtime: OrcaRuntimeService, store: Store): boolean {
   return (
     agentCliAutoUpdate(runtime).loaded?.installing() === true ||
-    orcadAutomationsKeepHostBusy(store) ||
+    isOrcadAutomationRunning(store) ||
     getWorkspaceCleanupRunner(runtime)?.isRunning() === true
   )
 }

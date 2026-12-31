@@ -1,7 +1,7 @@
 import type WebSocket from 'ws'
 import type { RawData } from 'ws'
 import type { CredentialReservation } from '../../credentials/credential-store.js'
-import type { RelayClientAcceptStage } from '../../observability/relay-observability.js'
+import type { RelayClientAcceptStage } from '../../observability/relay-runtime-observer.js'
 import type { PendingHostDataReservation } from '../relay-connection-ledger.js'
 
 // Carries the phone-side accept clock across to the desktop's data leg, which

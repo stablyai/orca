@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { PluginDeclarativeIssue } from './use-plugin-declarative-tree'
 
 /** How long the "Reloaded" mark stays after a dev hot reload. */
-export const PLUGIN_DECLARATIVE_RELOADED_NOTICE_MS = 2_000
+const PLUGIN_DECLARATIVE_RELOADED_NOTICE_MS = 2_000
 
 /**
  * A components panel's issue: a load failure (a broken dev save) is a persistent inline error
