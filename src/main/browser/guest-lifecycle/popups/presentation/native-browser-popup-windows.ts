@@ -1,5 +1,5 @@
 import type { BaseWindow, BrowserWindow, WebContents } from 'electron'
-import type { HoldQuitNotice } from '../../../../../shared/mac-hold-quit'
+import type { HoldQuitNotice } from '#shared/mac-hold-quit'
 
 // Window-wide menu and renderer routing must distinguish web popups and extension windows from Orca renderers.
 const nativeBrowserPopupWindows = new WeakSet<BrowserWindow>()
@@ -25,14 +25,25 @@ function notifyQuitSurfaceChanged(): void {
 }
 
 export function registerNativePopupQuitSurface(
-  contents: WebContents,
+  contents: WebContents | readonly WebContents[],
   surface: NativePopupQuitSurface
 ): () => void {
-  popupQuitSurfaces.set(contents, surface)
-  notifyQuitSurfaceChanged()
+  const targets = Array.isArray(contents) ? contents : [contents]
+  for (const target of targets) {
+    popupQuitSurfaces.set(target, surface)
+  }
+  if (targets.length > 0) {
+    notifyQuitSurfaceChanged()
+  }
   return () => {
-    if (popupQuitSurfaces.get(contents) === surface) {
-      popupQuitSurfaces.delete(contents)
+    let changed = false
+    for (const target of targets) {
+      if (popupQuitSurfaces.get(target) === surface) {
+        popupQuitSurfaces.delete(target)
+        changed = true
+      }
+    }
+    if (changed) {
       notifyQuitSurfaceChanged()
     }
   }

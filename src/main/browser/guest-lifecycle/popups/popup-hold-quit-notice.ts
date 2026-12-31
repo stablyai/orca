@@ -1,5 +1,5 @@
 import { WebContentsView, type BaseWindow, type BrowserWindow, type WebContents } from 'electron'
-import { HOLD_QUIT_DURATION_MS, type HoldQuitNotice } from '../../../../shared/mac-hold-quit'
+import { HOLD_QUIT_DURATION_MS, type HoldQuitNotice } from '#shared/mac-hold-quit'
 import { translateMain } from '../../../i18n/main-i18n'
 import {
   registerNativePopupQuitSurface,
@@ -108,18 +108,17 @@ export function attachPopupBarQuitNotice(options: {
   bar: WebContents
   layout: (height: number) => void
 }): void {
-  const presenter = createPresenter(options.bar, (active) =>
+  const presenter = createPresenter(options.bar, (active) => {
+    if (options.window.isDestroyed()) {
+      return
+    }
     options.layout(POPUP_ORIGIN_BAR_HEIGHT + (active ? QUIT_NOTICE_HEIGHT : 0))
-  )
+  })
   const surface = { window: options.window, notice: presenter.notice }
-  const unregister = [options.contents, options.bar].map((contents) =>
-    registerNativePopupQuitSurface(contents, surface)
-  )
+  const unregister = registerNativePopupQuitSurface([options.contents, options.bar], surface)
   options.window.once('closed', () => {
     presenter.dispose()
-    for (const remove of unregister) {
-      remove()
-    }
+    unregister()
   })
 }
 

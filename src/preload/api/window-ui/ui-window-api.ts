@@ -12,7 +12,7 @@ import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
-import type { HoldQuitNotice } from '../../../shared/mac-hold-quit'
+import type { HoldQuitNotice } from '#shared/mac-hold-quit'
 
 export type UiWindowApi = {
   onHoldQuitNotice?: (callback: (notice: HoldQuitNotice) => void) => () => void

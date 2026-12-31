@@ -25,8 +25,10 @@ export function getDesktopHoldQuitSurface(
   if (host.isDestroyed()) {
     return null
   }
-  const window = BrowserWindow.fromWebContents(host)
-  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+  // BrowserWindow.fromWebContents delegates to BaseWindow.fromWebContents and returns plain BaseWindows without webContents.
+  const window: (BaseWindow & { webContents?: WebContents }) | null =
+    BrowserWindow.fromWebContents(host)
+  if (!window || window.isDestroyed() || !window.webContents || window.webContents.isDestroyed()) {
     return null
   }
   const renderer = window.webContents

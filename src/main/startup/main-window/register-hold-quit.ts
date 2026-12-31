@@ -3,7 +3,7 @@ import { isFullTrustWindowSender, senderIs } from '../../window/app-window-regis
 import { mainProcessState as state } from '../main-process-state'
 import { quitFromUserCommand } from './main-window-actions'
 import { rebuildAppMenu } from '../../menu/register-app-menu'
-import { isHoldQuitEnabled } from '../../../shared/mac-hold-quit'
+import { isHoldQuitEnabled } from '#shared/mac-hold-quit'
 export function registerHoldQuit(
   settingsSource: Parameters<typeof installDesktopHoldQuit>[0]['settings']
 ) {

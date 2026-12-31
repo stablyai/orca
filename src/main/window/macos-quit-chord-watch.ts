@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { HOLD_QUIT_DURATION_MS } from '../../shared/mac-hold-quit'
+import { HOLD_QUIT_DURATION_MS } from '#shared/mac-hold-quit'
 import type { HoldQuitWatchEvent } from './hold-quit-gesture'
 
 const requireNative = createRequire(import.meta.url)

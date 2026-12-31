@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { HOLD_QUIT_DURATION_MS } from '../../shared/mac-hold-quit'
+import { HOLD_QUIT_DURATION_MS } from '#shared/mac-hold-quit'
 
 type NativeAddonMock = {
   install: ReturnType<typeof vi.fn>

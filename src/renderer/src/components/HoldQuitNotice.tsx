@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Progress } from './ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
-import { HOLD_QUIT_DURATION_MS, type HoldQuitNotice as Notice } from '../../../shared/mac-hold-quit'
+import { HOLD_QUIT_DURATION_MS, type HoldQuitNotice as Notice } from '#shared/mac-hold-quit'
 
 export function HoldQuitHint({
   phase,

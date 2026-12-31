@@ -48,7 +48,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
-import { normalizeHoldQuitMode } from '../../../shared/mac-hold-quit'
+import { normalizeHoldQuitMode } from '#shared/mac-hold-quit'
 
 export type SettingsMutationOperations = {
   state: PersistedState

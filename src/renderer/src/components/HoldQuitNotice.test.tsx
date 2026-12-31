@@ -3,7 +3,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { Toaster } from 'sonner'
 import { HoldQuitHint, HoldQuitNotice } from './HoldQuitNotice'
-import type { HoldQuitNotice as Notice } from '../../../shared/mac-hold-quit'
+import type { HoldQuitNotice as Notice } from '#shared/mac-hold-quit'
 
 let emit: (notice: Notice) => void = () => {}
 const originalApi = window.api

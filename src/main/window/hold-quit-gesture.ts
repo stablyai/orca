@@ -3,7 +3,7 @@ import {
   type HoldQuitInput,
   type HoldQuitMode,
   type HoldQuitNotice
-} from '../../shared/mac-hold-quit'
+} from '#shared/mac-hold-quit'
 
 export type HoldQuitWatchEvent = 'watching' | 'held' | 'released' | 'unavailable'
 

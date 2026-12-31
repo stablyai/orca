@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { HoldQuitMode } from '../../shared/mac-hold-quit'
+import type { HoldQuitMode } from '#shared/mac-hold-quit'
 import { HoldQuitGesture, type HoldQuitWatchEvent } from './hold-quit-gesture'
 
 function fixture(initialMode: HoldQuitMode = 'while-working') {

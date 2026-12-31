@@ -3,9 +3,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { HoldQuitWatchEvent } from './hold-quit-gesture'
-import { isHoldQuitEnabled, type HoldQuitMode } from '../../shared/mac-hold-quit'
+import { isHoldQuitEnabled, type HoldQuitMode } from '#shared/mac-hold-quit'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
-import { registerNativePopupQuitSurface } from '../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
+import {
+  onNativePopupQuitSurfaceChanged,
+  registerNativePopupQuitSurface
+} from '../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
 
 const mocks = vi.hoisted(() => {
   const watches: { emit: (event: HoldQuitWatchEvent) => void; cancel: ReturnType<typeof vi.fn> }[] =
@@ -56,13 +59,17 @@ const popupWindow = Object.assign(new EventEmitter(), {
   isDestroyed: () => popupWindow.destroyed
 })
 const popupNotice = vi.fn()
-const windowOwners = new Map([
+const windowOwners = new Map<
+  Contents,
+  typeof mainWindow | typeof popoutWindow | typeof popupWindow
+>([
   [main, mainWindow],
   [popout, popoutWindow]
 ])
 vi.mock('electron', () => ({
   app,
   ipcMain: ipc,
+  WebContentsView: class {},
   webContents: { getAllWebContents: () => allContents },
   BrowserWindow: {
     fromWebContents: (contents: Contents) => windowOwners.get(contents) ?? null
@@ -80,6 +87,9 @@ vi.mock('./macos-quit-chord-watch', () => ({
   }
 }))
 const { installDesktopHoldQuit } = await import('./desktop-hold-quit')
+const { getDesktopHoldQuitSurface } = await import('./desktop-hold-quit-surface')
+const { attachPopupBarQuitNotice } =
+  await import('../browser/guest-lifecycle/popups/popup-hold-quit-notice')
 const { webContents, BrowserWindow } = await import('electron')
 const { createAppMenuQuitItem } = await import('../menu/app-menu-quit-item')
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')
@@ -666,5 +676,83 @@ it('guards idle Cmd+Q in always mode and switches cleanly between always, while-
   f.setMode('off')
   expect(mocks.setMonitorEnabled).toHaveBeenLastCalledWith(false)
   expect(f.menu().role).toBe('quit')
+  f.dispose()
+})
+
+it('returns null without throwing when BrowserWindow.fromWebContents returns a plain BaseWindow without webContents', () => {
+  const popupContents = new Contents(20)
+  const popupBar = new Contents(21)
+  allContents.push(popupContents, popupBar)
+  windowOwners.set(popupContents, popupWindow)
+  windowOwners.set(popupBar, popupWindow)
+
+  const f = fixture()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+  expect(getDesktopHoldQuitSurface(popupContents as never)).toBeNull()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+  expect(getDesktopHoldQuitSurface(popupBar as never)).toBeNull()
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+  const unregister = registerNativePopupQuitSurface(popupContents as never, {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed BaseWindow lifecycle.
+    window: popupWindow as never,
+    notice: popupNotice
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+  expect(getDesktopHoldQuitSurface(popupBar as never)).toBeNull()
+  unregister()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+  expect(getDesktopHoldQuitSurface(popupContents as never)).toBeNull()
+  f.dispose()
+})
+
+it('registers popup content and origin bar atomically and cleans up on BaseWindow close', () => {
+  const popupContents = new Contents(22)
+  const popupBar = new Contents(23)
+  allContents.push(popupContents, popupBar)
+  windowOwners.set(popupContents, popupWindow)
+  windowOwners.set(popupBar, popupWindow)
+  const layout = vi.fn()
+  const surfaceChanged = vi.fn()
+  const unsubscribe = onNativePopupQuitSurfaceChanged(surfaceChanged)
+  const f = fixture()
+
+  attachPopupBarQuitNotice({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed BaseWindow lifecycle.
+    window: popupWindow as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+    contents: popupContents as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+    bar: popupBar as never,
+    layout
+  })
+  expect(surfaceChanged).toHaveBeenCalledTimes(1)
+
+  ipc.emit('ui:holdQuitActivity', { sender: main }, true)
+
+  popupBar.emit('did-finish-load')
+  const executeJavaScript = vi.fn(() => Promise.resolve(undefined))
+  Object.assign(popupBar, { executeJavaScript })
+
+  key(popupContents)
+  expect(executeJavaScript).toHaveBeenCalledTimes(1)
+  expect(layout).toHaveBeenCalledWith(98)
+
+  key(popupBar)
+  expect(executeJavaScript).toHaveBeenCalledTimes(2)
+
+  popupWindow.destroyed = true
+  popupWindow.emit('closed')
+  expect(surfaceChanged).toHaveBeenCalledTimes(2)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+  expect(getDesktopHoldQuitSurface(popupContents as never)).toBeNull()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the consumed WebContents methods.
+  expect(getDesktopHoldQuitSurface(popupBar as never)).toBeNull()
+
+  layout.mockClear()
+  popupBar.emit('did-finish-load')
+  expect(layout).not.toHaveBeenCalled()
+
+  unsubscribe()
   f.dispose()
 })
