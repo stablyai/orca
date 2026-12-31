@@ -4,6 +4,10 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab, useBots } from '@/lib/bot-catalog'
 import { botTarget } from '@/lib/bot-hosts'
+import {
+  NativeChatVisualOwnerContext,
+  type NativeChatVisualOwner
+} from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import {
   canMoveBetweenWindows,
@@ -18,6 +22,7 @@ import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownersh
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { openBotSession } from '@/components/bots/chats/bot-session-open'
 import { useStructuredAgentSessionRead } from '@/components/native-chat/session/structured/read/use-structured-agent-session-read'
@@ -34,9 +39,20 @@ import {
   stepBackBotMentionPeek,
   takeBotMentionPeekReturnFocus
 } from './bot-mention-peek-modal'
-import { BotMentionPeekSurface, type BotMentionPeekWindowAction } from './BotMentionPeekSurface'
+import {
+  BotMentionPeekContent,
+  BotMentionPeekDialogFrame,
+  type BotMentionPeekWindowAction
+} from './BotMentionPeekSurface'
 
-function BotMentionPeekSessionBody({
+function readCurrentOrigin(): { worktreeId: string | null; tabId: string | null } {
+  const state = useAppStore.getState()
+  const worktreeId = state.activeWorktreeId
+  const tabId = worktreeId ? (selectActiveTabForWorktree(state, worktreeId)?.id ?? null) : null
+  return { worktreeId, tabId }
+}
+
+function BotMentionPeekSessionContent({
   bot,
   sessionId,
   chatId,
@@ -44,9 +60,7 @@ function BotMentionPeekSessionBody({
   windowAction,
   canGoBack,
   onGoBack,
-  onJumpToBot,
-  onOpenChange,
-  onCloseAutoFocus
+  onJumpToBot
 }: {
   bot: Bot
   sessionId: string
@@ -56,8 +70,6 @@ function BotMentionPeekSessionBody({
   canGoBack: boolean
   onGoBack: () => void
   onJumpToBot: () => void
-  onOpenChange: (open: boolean) => void
-  onCloseAutoFocus: (event: Event) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const target = useMemo(() => botTarget(bot), [bot])
@@ -125,26 +137,34 @@ function BotMentionPeekSessionBody({
         t('bots.mentionPeek.hostUnreachable', 'Could not reach this bot host right now.'))
       : null
 
+  const peekVisualOwner = useMemo<NativeChatVisualOwner>(
+    () => ({
+      target,
+      sessionId,
+      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId)
+    }),
+    [bot.folderWorkspaceId, sessionId, target]
+  )
+
   return (
-    <BotMentionPeekSurface
-      open
-      onOpenChange={onOpenChange}
-      bot={bot}
-      hostLabel={hostLabel}
-      chatId={chatId}
-      session={session}
-      journalItems={read.state.items}
-      journalSubmissions={read.state.submissions}
-      journalLatestTurn={read.state.latestTurn}
-      isWorking={isWorking}
-      needsDecision={pendingPrompts.length > 0}
-      errorMessage={errorMessage}
-      canGoBack={canGoBack}
-      onGoBack={onGoBack}
-      onJumpToBot={onJumpToBot}
-      windowAction={windowAction}
-      onCloseAutoFocus={onCloseAutoFocus}
-    />
+    <NativeChatVisualOwnerContext.Provider value={peekVisualOwner}>
+      <BotMentionPeekContent
+        bot={bot}
+        hostLabel={hostLabel}
+        chatId={chatId}
+        session={session}
+        journalItems={read.state.items}
+        journalSubmissions={read.state.submissions}
+        journalLatestTurn={read.state.latestTurn}
+        isWorking={isWorking}
+        needsDecision={pendingPrompts.length > 0}
+        errorMessage={errorMessage}
+        canGoBack={canGoBack}
+        onGoBack={onGoBack}
+        onJumpToBot={onJumpToBot}
+        windowAction={windowAction}
+      />
+    </NativeChatVisualOwnerContext.Provider>
   )
 }
 
@@ -171,23 +191,26 @@ export default function BotMentionPeekDialog(): React.JSX.Element | null {
 
   // Close automatically if another action navigated the underlying workspace away.
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
-  const [openedWorktreeId] = useState(activeWorktreeId)
+  const [openedOrigin] = useState(readCurrentOrigin)
   useEffect(() => {
-    if (activeWorktreeId !== openedWorktreeId) {
+    if (activeWorktreeId !== openedOrigin.worktreeId) {
       closeModal()
     }
-  }, [activeWorktreeId, closeModal, openedWorktreeId])
+  }, [activeWorktreeId, closeModal, openedOrigin.worktreeId])
 
   const handleCloseAutoFocus = useCallback(
     (event: Event) => {
       event.preventDefault()
       const returnFocusTo = takeBotMentionPeekReturnFocus()
-      const stayed = useAppStore.getState().activeWorktreeId === openedWorktreeId
+      const currentOrigin = readCurrentOrigin()
+      const stayed =
+        currentOrigin.worktreeId === openedOrigin.worktreeId &&
+        currentOrigin.tabId === openedOrigin.tabId
       if (stayed && returnFocusTo?.isConnected) {
         returnFocusTo.focus({ preventScroll: true })
       }
     },
-    [openedWorktreeId]
+    [openedOrigin.tabId, openedOrigin.worktreeId]
   )
 
   const handleJumpToBot = useCallback(() => {
@@ -262,48 +285,54 @@ export default function BotMentionPeekDialog(): React.JSX.Element | null {
     }
   }, [bot, closeModal, hostOffline, ownershipSnapshot, t])
 
+  const handleOpenChange = useCallback(
+    (open: boolean) => {
+      if (!open) {
+        closeModal()
+      }
+    },
+    [closeModal]
+  )
+
   if (!request) {
     return null
   }
 
   const sessionId = requestChatId ?? bot?.chatSessionId ?? null
-  const onOpenChange = (open: boolean): void => {
-    if (!open) {
-      closeModal()
-    }
-  }
+  const canGoBack = hasBotMentionPeekBack()
 
-  if (bot && sessionId) {
-    return (
-      <BotMentionPeekSessionBody
-        key={`${bot.hostId}:${bot.id}:${sessionId}`}
-        bot={bot}
-        sessionId={sessionId}
-        chatId={requestChatId}
-        hostLabel={hostLabel}
-        windowAction={windowAction}
-        canGoBack={hasBotMentionPeekBack()}
-        onGoBack={stepBackBotMentionPeek}
-        onJumpToBot={handleJumpToBot}
-        onOpenChange={onOpenChange}
-        onCloseAutoFocus={handleCloseAutoFocus}
-      />
-    )
-  }
-
+  // Keep one Dialog frame mounted across chained peeks, session-id updates, and missing-bot states
+  // so Radix teardown runs only on an actual final dismissal.
   return (
-    <BotMentionPeekSurface
+    <BotMentionPeekDialogFrame
       open
-      onOpenChange={onOpenChange}
-      bot={bot}
-      hostLabel={hostLabel}
-      chatId={requestChatId}
-      session={null}
-      canGoBack={hasBotMentionPeekBack()}
-      onGoBack={stepBackBotMentionPeek}
-      onJumpToBot={bot ? handleJumpToBot : undefined}
-      windowAction={windowAction}
+      onOpenChange={handleOpenChange}
       onCloseAutoFocus={handleCloseAutoFocus}
-    />
+    >
+      {bot && sessionId ? (
+        <BotMentionPeekSessionContent
+          key={`${bot.hostId}:${bot.id}:${sessionId}`}
+          bot={bot}
+          sessionId={sessionId}
+          chatId={requestChatId}
+          hostLabel={hostLabel}
+          windowAction={windowAction}
+          canGoBack={canGoBack}
+          onGoBack={stepBackBotMentionPeek}
+          onJumpToBot={handleJumpToBot}
+        />
+      ) : (
+        <BotMentionPeekContent
+          bot={bot}
+          hostLabel={hostLabel}
+          chatId={requestChatId}
+          session={null}
+          canGoBack={canGoBack}
+          onGoBack={stepBackBotMentionPeek}
+          onJumpToBot={bot ? handleJumpToBot : undefined}
+          windowAction={windowAction}
+        />
+      )}
+    </BotMentionPeekDialogFrame>
   )
 }

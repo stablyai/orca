@@ -150,10 +150,12 @@ const BILLING_PEEK_SESSION: NativeChatLiveSession = {
 
 function ConversationFixture({
   initialPeekBot = null,
-  offlineError = null
+  offlineError = null,
+  peekContentClassName
 }: {
   initialPeekBot?: Bot | null
   offlineError?: string | null
+  peekContentClassName?: string
 }): React.JSX.Element {
   const [peekBot, setPeekBot] = useState<Bot | null>(initialPeekBot)
   const userRef = useRef<HTMLDivElement>(null)
@@ -219,6 +221,7 @@ function ConversationFixture({
             needsDecision={!offlineError && peekBot.id === BILLING_BOT.id}
             errorMessage={offlineError}
             onJumpToBot={() => setPeekBot(null)}
+            contentClassName={peekContentClassName}
             windowAction={{
               kind: 'new-window',
               disabled: Boolean(offlineError),
@@ -253,6 +256,13 @@ export const ambiguousMenu = defineFixture({
 export const peekLightbox = defineFixture({
   width: 960,
   render: () => <ConversationFixture initialPeekBot={BILLING_BOT} />
+})
+
+export const peekNarrow = defineFixture({
+  width: 480,
+  render: () => (
+    <ConversationFixture initialPeekBot={BILLING_BOT} peekContentClassName="sm:max-w-[420px]" />
+  )
 })
 
 export const peekRemoteOffline = defineFixture({

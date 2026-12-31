@@ -26,12 +26,16 @@ type ClickableBotMentionResolution<B extends ClickableBotCandidate> =
 const SEPARATOR_PATTERN = /[\s\-_:'’/]/
 const CJK_CHAR = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u
 const UPPER_OR_NON_ASCII_OR_DIGIT = /[A-Z0-9]|[^\p{ASCII}]/u
-const LEFT_BLOCKER = /[\p{L}\p{N}_/\\@.-]/u
-const LEFT_CJK_BLOCKER = /[A-Za-z0-9_/\\@.-]/
-const RIGHT_BLOCKER = /[\p{L}\p{N}_/\\-]/u
-const RIGHT_CJK_BLOCKER = /[A-Za-z0-9_/\\-]/
-const WORD_CHAR = /[\p{L}\p{N}]/u
-const URL_PATTERN = /\b(?:https?|file|orca):\/\/[^\s<>()[\]"']+|\bmailto:[^\s<>()[\]"']+/gi
+// Include combining marks (\p{M}) so accented graphemes like `Triage\u0301` or `x\u0301Triage` are never split.
+const LEFT_BLOCKER = /[\p{L}\p{N}\p{M}_/\\@.-]/u
+const RIGHT_BLOCKER = /[\p{L}\p{N}\p{M}_/\\-]/u
+// CJK prose has no spaces between words, so CJK bot names intentionally allow adjacent CJK characters
+// (for example matching a CJK bot name inside unspaced CJK text) while still blocking ASCII/path/combining chars.
+const LEFT_CJK_BLOCKER = /[A-Za-z0-9_/\\@.-]|\p{M}/u
+const RIGHT_CJK_BLOCKER = /[A-Za-z0-9_/\\-]|\p{M}/u
+const WORD_CHAR = /[\p{L}\p{N}\p{M}]/u
+// Exclude all RFC 3986 scheme:// URLs (http, https, ftp, file, orca, etc.) and mailto: addresses.
+const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s<>()[\]"']+|\bmailto:[^\s<>()[\]"']+/gi
 
 const GENERIC_SINGLE_WORD_NAMES = new Set([
   'admin',
@@ -136,7 +140,18 @@ type PreparedCandidate = {
   endsWithCjk: boolean
 }
 
-function prepareCandidates(names: readonly string[]): PreparedCandidate[] {
+type PreparedRoster = {
+  count: number
+  byPrefix: ReadonlyMap<string, readonly PreparedCandidate[]>
+}
+
+const preparedRosterCache = new WeakMap<readonly string[], PreparedRoster>()
+
+function prepareRoster(names: readonly string[]): PreparedRoster {
+  const cached = preparedRosterCache.get(names)
+  if (cached) {
+    return cached
+  }
   const seen = new Set<string>()
   const prepared: PreparedCandidate[] = []
   for (const name of names) {
@@ -144,6 +159,9 @@ function prepareCandidates(names: readonly string[]): PreparedCandidate[] {
       continue
     }
     const folded = foldSearchText(name)
+    if (folded.length < 2) {
+      continue
+    }
     const exactCase = !SEPARATOR_PATTERN.test(name)
     const key = exactCase ? `exact:${name}` : `fold:${folded}`
     if (seen.has(key)) {
@@ -161,7 +179,19 @@ function prepareCandidates(names: readonly string[]): PreparedCandidate[] {
   }
   // Longest match first so "Billing Bot" always wins over "Billing".
   prepared.sort((a, b) => b.folded.length - a.folded.length || b.name.length - a.name.length)
-  return prepared
+  const byPrefix = new Map<string, PreparedCandidate[]>()
+  for (const candidate of prepared) {
+    const prefix = candidate.folded.slice(0, 2)
+    const bucket = byPrefix.get(prefix)
+    if (bucket) {
+      bucket.push(candidate)
+    } else {
+      byPrefix.set(prefix, [candidate])
+    }
+  }
+  const roster: PreparedRoster = { count: prepared.length, byPrefix }
+  preparedRosterCache.set(names, roster)
+  return roster
 }
 
 function findUrlRanges(text: string): [start: number, end: number][] {
@@ -209,8 +239,8 @@ export function botPlainNameMentions(
   if (!text || names.length === 0) {
     return text ? [{ text, mention: false }] : []
   }
-  const candidates = prepareCandidates(names)
-  if (candidates.length === 0) {
+  const roster = prepareRoster(names)
+  if (roster.count === 0) {
     return [{ text, mention: false }]
   }
   const foldedText = foldSearchText(text)
@@ -224,7 +254,7 @@ export function botPlainNameMentions(
   let urlIndex = 0
   let foldedCursor = 0
 
-  while (foldedCursor < foldedText.length) {
+  while (foldedCursor < foldedText.length - 1) {
     const origStart = starts ? starts[foldedCursor] : foldedCursor
     while (urlIndex < urls.length && urls[urlIndex][1] <= origStart) {
       urlIndex++
@@ -241,13 +271,20 @@ export function botPlainNameMentions(
       continue
     }
 
+    const bucket = roster.byPrefix.get(foldedText.slice(foldedCursor, foldedCursor + 2))
+    if (!bucket) {
+      foldedCursor++
+      continue
+    }
+
     let matched: { name: string; origEnd: number; nextFolded: number } | null = null
-    for (const candidate of candidates) {
+    for (const candidate of bucket) {
       if (!foldedText.startsWith(candidate.folded, foldedCursor)) {
         continue
       }
       const nextFolded = foldedCursor + candidate.folded.length
-      const origEnd = ends ? ends[nextFolded] : nextFolded
+      // originalEndByNormalizedOffset stores each normalized character's exclusive source end.
+      const origEnd = ends ? ends[nextFolded - 1] : nextFolded
       if (origEnd === undefined || origEnd <= origStart) {
         continue
       }

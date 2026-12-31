@@ -60,12 +60,87 @@ const BOT_PLAIN_PROPERTY = 'dataOrcaBotPlain'
 const SKIPPED = new Set([
   'code',
   'inlineCode',
+  'heading',
   'link',
   'linkReference',
   'html',
   'math',
   'inlineMath'
 ])
+
+const VOID_HTML_TAGS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'param',
+  'source',
+  'track',
+  'wbr'
+])
+
+const RAW_HTML_TOKEN = /<!--[\s\S]*?-->|<(\/?)([A-Za-z][A-Za-z0-9:-]*)(?:\s[^<>]*?)?(\/?)>/g
+
+function collectClosingTagCounts(children: readonly MarkdownNode[]): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const child of children) {
+    if (child.type !== 'html' || !child.value) {
+      continue
+    }
+    RAW_HTML_TOKEN.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = RAW_HTML_TOKEN.exec(child.value)) !== null) {
+      const [, slash, rawName] = match
+      if (slash === '/' && rawName) {
+        const tag = rawName.toLowerCase()
+        counts.set(tag, (counts.get(tag) ?? 0) + 1)
+      }
+    }
+  }
+  return counts
+}
+
+function advanceRawHtmlStack(
+  htmlValue: string,
+  openStack: string[],
+  remainingClosings: Map<string, number>
+): void {
+  RAW_HTML_TOKEN.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = RAW_HTML_TOKEN.exec(htmlValue)) !== null) {
+    const [, slash, rawName, selfClosing] = match
+    if (!rawName) {
+      continue
+    }
+    const tag = rawName.toLowerCase()
+    if (slash === '/') {
+      const remaining = remainingClosings.get(tag) ?? 0
+      if (remaining > 0) {
+        remainingClosings.set(tag, remaining - 1)
+      }
+      const openIndex = openStack.lastIndexOf(tag)
+      if (openIndex !== -1) {
+        openStack.length = openIndex
+      }
+      continue
+    }
+    if (selfClosing === '/' || VOID_HTML_TAGS.has(tag)) {
+      continue
+    }
+    // Only open a raw HTML region when a matching closing tag exists in this sibling list so unpaired `<tag>` text cannot suppress mentions for the rest of a paragraph.
+    const availableClosings = remainingClosings.get(tag) ?? 0
+    const alreadyOpen = openStack.filter((entry) => entry === tag).length
+    if (availableClosings > alreadyOpen) {
+      openStack.push(tag)
+    }
+  }
+}
 
 type MarkdownNode = {
   type: string
@@ -179,12 +254,23 @@ function splitMentions(
   everyone: boolean,
   source: string,
   slackMentions: boolean,
-  plainBotNames: readonly string[]
+  plainBotNames: readonly string[],
+  insideRawHtml = false
 ): void {
   if (SKIPPED.has(node.type) || !node.children) {
     return
   }
+  const openRawHtmlStack: string[] = []
+  const remainingClosings = insideRawHtml ? null : collectClosingTagCounts(node.children)
   node.children = node.children.flatMap((child) => {
+    if (child.type === 'html' && child.value !== undefined && remainingClosings) {
+      advanceRawHtmlStack(child.value, openRawHtmlStack, remainingClosings)
+      return [child]
+    }
+    const inRawHtml = insideRawHtml || openRawHtmlStack.length > 0
+    if (inRawHtml) {
+      return [child]
+    }
     if (child.type === 'text' && child.value !== undefined && !child.data) {
       return mentionNodes(child.value, names, everyone, plainBotNames)
     }
@@ -192,7 +278,7 @@ function splitMentions(
     if (bot) {
       return [bot]
     }
-    splitMentions(child, names, everyone, source, slackMentions, plainBotNames)
+    splitMentions(child, names, everyone, source, slackMentions, plainBotNames, false)
     return [child]
   })
 }

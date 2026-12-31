@@ -39,14 +39,14 @@ describe('botPlainNameMentions', () => {
     ])
   })
 
-  it('skips URLs, file paths, file extensions, email-like handles, and hyphenated tokens', () => {
+  it('skips generic URL schemes, file paths, file extensions, email-like handles, and hyphenated tokens', () => {
     const text =
-      'See https://example.com/Billing-Bot and orca://bot/Triage or src/Triage/index.ts, Triage.ts, my-Triage, user@Triage, and Triage.'
+      'See https://example.com/Billing-Bot, ftp://example.org/a?owner=Triage, and orca://bot/Triage or src/Triage/index.ts, Triage.ts, my-Triage, user@Triage, and Triage.'
     const segments = botPlainNameMentions(text, ['Billing Bot', 'Triage'])
 
     expect(segments).toEqual([
       {
-        text: 'See https://example.com/Billing-Bot and orca://bot/Triage or src/Triage/index.ts, Triage.ts, my-Triage, user@Triage, and ',
+        text: 'See https://example.com/Billing-Bot, ftp://example.org/a?owner=Triage, and orca://bot/Triage or src/Triage/index.ts, Triage.ts, my-Triage, user@Triage, and ',
         mention: false
       },
       { text: 'Triage', mention: true, name: 'Triage' },
@@ -66,6 +66,51 @@ describe('botPlainNameMentions', () => {
       { text: ' escalates it to ', mention: false },
       { text: 'billing bot', mention: true, name: 'Billing Bot' },
       { text: '.', mention: false }
+    ])
+  })
+
+  it('keeps accurate source end offsets when search folding drops combining dots and never splits combining marks', () => {
+    const roster = ['Billing Bot', 'Triage', '請求ボット']
+
+    expect(botPlainNameMentions('I\u0307 Billing Bot.', roster)).toEqual([
+      { text: 'I\u0307 ', mention: false },
+      { text: 'Billing Bot', mention: true, name: 'Billing Bot' },
+      { text: '.', mention: false }
+    ])
+
+    expect(botPlainNameMentions('I\u0307 Billing Bot!!', roster)).toEqual([
+      { text: 'I\u0307 ', mention: false },
+      { text: 'Billing Bot', mention: true, name: 'Billing Bot' },
+      { text: '!!', mention: false }
+    ])
+
+    expect(botPlainNameMentions('I\u0307 met Billing Bot', roster)).toEqual([
+      { text: 'I\u0307 met ', mention: false },
+      { text: 'Billing Bot', mention: true, name: 'Billing Bot' }
+    ])
+
+    expect(botPlainNameMentions('I\u0307 met Billing Bot next', roster)).toEqual([
+      { text: 'I\u0307 met ', mention: false },
+      { text: 'Billing Bot', mention: true, name: 'Billing Bot' },
+      { text: ' next', mention: false }
+    ])
+
+    expect(botPlainNameMentions('Triage\u0301 handles this', roster)).toEqual([
+      { text: 'Triage\u0301 handles this', mention: false }
+    ])
+
+    expect(botPlainNameMentions('x\u0301Triage handles this', roster)).toEqual([
+      { text: 'x\u0301Triage handles this', mention: false }
+    ])
+
+    expect(botPlainNameMentions('𐐀Triage handles this', roster)).toEqual([
+      { text: '𐐀Triage handles this', mention: false }
+    ])
+
+    // Intentional CJK behavior: CJK bot names match inside unspaced CJK text.
+    expect(botPlainNameMentions('請求ボット管理', roster)).toEqual([
+      { text: '請求ボット', mention: true, name: '請求ボット' },
+      { text: '管理', mention: false }
     ])
   })
 })

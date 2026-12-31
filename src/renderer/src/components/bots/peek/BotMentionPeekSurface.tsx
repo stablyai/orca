@@ -1,5 +1,5 @@
 // Presentational quick-peek chat lightbox surface shared by the live dialog and component fixtures.
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import {
   AlertCircle,
   AppWindow,
@@ -37,7 +37,10 @@ import { NativeChatMessageList } from '@/components/native-chat/NativeChatMessag
 import { NativeChatInSubagentSheet } from '@/components/native-chat/subagents/native-chat-subagent-sheet-context'
 import { NativeChatToolRunWindowProvider } from '@/components/native-chat/tools/runs/native-chat-tool-run-window-context'
 import { NativeChatSlackPeopleContext } from '@/components/native-chat/native-chat-markdown-mentions'
-import { NativeChatPeekSelfBotContext } from '@/components/native-chat/NativeChatClickableBotMention'
+import {
+  NativeChatPeekScopeContext,
+  type NativeChatPeekScope
+} from '@/components/native-chat/NativeChatClickableBotMention'
 import type { NativeChatLiveSession } from '@/components/native-chat/session/terminal/read/native-chat-live-session-contract'
 import type {
   AgentJournalRenderItem,
@@ -56,9 +59,7 @@ export type BotMentionPeekWindowAction = {
   onTrigger: () => void
 }
 
-type BotMentionPeekSurfaceProps = {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+type BotMentionPeekContentProps = {
   bot: Bot | null
   hostLabel?: string | null
   chatId?: string
@@ -73,7 +74,39 @@ type BotMentionPeekSurfaceProps = {
   onGoBack?: () => void
   onJumpToBot?: () => void
   windowAction?: BotMentionPeekWindowAction | null
+}
+
+type BotMentionPeekDialogFrameProps = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onCloseAutoFocus?: (event: Event) => void
+  contentClassName?: string
+  children: ReactNode
+}
+
+/** Stable modal frame kept mounted across chained peeks so focus and Back stack stay intact. */
+export function BotMentionPeekDialogFrame({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  contentClassName,
+  children
+}: BotMentionPeekDialogFrameProps): React.JSX.Element {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        surface="panel"
+        onCloseAutoFocus={onCloseAutoFocus}
+        className={cn(
+          'flex h-[min(78dvh,720px)] w-[min(92vw,840px)] max-w-[calc(100%-2rem)] flex-col overflow-hidden sm:max-w-[840px]',
+          contentClassName
+        )}
+      >
+        {children}
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function BotMentionPeekHeader({
@@ -87,7 +120,7 @@ function BotMentionPeekHeader({
   onJumpToBot,
   windowAction
 }: Pick<
-  BotMentionPeekSurfaceProps,
+  BotMentionPeekContentProps,
   | 'bot'
   | 'hostLabel'
   | 'chatId'
@@ -103,8 +136,8 @@ function BotMentionPeekHeader({
   const subtitleParts = [scopeLabel, hostLabel].filter(Boolean)
 
   return (
-    <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-popover px-4 py-2.5">
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-popover px-4 py-2.5">
+      <div className="flex min-w-44 flex-1 items-center gap-2.5">
         {canGoBack && onGoBack ? (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -159,7 +192,7 @@ function BotMentionPeekHeader({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
         {bot && onJumpToBot ? (
           <Button type="button" variant="outline" size="xs" onClick={onJumpToBot}>
             <ArrowUpRight className="size-3.5" />
@@ -210,7 +243,7 @@ function BotMentionPeekBody({
   onJumpToBot,
   syntaxColorScheme
 }: Pick<
-  BotMentionPeekSurfaceProps,
+  BotMentionPeekContentProps,
   | 'bot'
   | 'session'
   | 'journalItems'
@@ -224,7 +257,10 @@ function BotMentionPeekBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const slackPeople = useMemo(() => (session ? slackPeopleOf(session.messages) : null), [session])
-  const selfBotKey = bot ? botRefKey(bot) : null
+  const peekScope = useMemo<NativeChatPeekScope | null>(
+    () => (bot ? { hostId: bot.hostId, selfBotKey: botRefKey(bot) } : null),
+    [bot]
+  )
 
   if (!bot) {
     return (
@@ -298,7 +334,7 @@ function BotMentionPeekBody({
   }
   return (
     <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
-      <NativeChatPeekSelfBotContext.Provider value={selfBotKey}>
+      <NativeChatPeekScopeContext.Provider value={peekScope}>
         <NativeChatInSubagentSheet value>
           <NativeChatToolRunWindowProvider isVisible find={NO_FIND}>
             <NativeChatSlackPeopleContext.Provider value={slackPeople}>
@@ -314,15 +350,13 @@ function BotMentionPeekBody({
             </NativeChatSlackPeopleContext.Provider>
           </NativeChatToolRunWindowProvider>
         </NativeChatInSubagentSheet>
-      </NativeChatPeekSelfBotContext.Provider>
+      </NativeChatPeekScopeContext.Provider>
     </SyntaxColorSchemeContext.Provider>
   )
 }
 
-/** Presentational quick-peek lightbox surface, shared by the live dialog and component fixtures. */
-export function BotMentionPeekSurface({
-  open,
-  onOpenChange,
+/** Header, transcript body, and footer rendered inside a stable BotMentionPeekDialogFrame. */
+export function BotMentionPeekContent({
   bot,
   hostLabel,
   chatId,
@@ -336,86 +370,101 @@ export function BotMentionPeekSurface({
   canGoBack = false,
   onGoBack,
   onJumpToBot,
-  windowAction,
-  onCloseAutoFocus
-}: BotMentionPeekSurfaceProps): React.JSX.Element {
+  windowAction
+}: BotMentionPeekContentProps): React.JSX.Element {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const appearance = useNativeChatAppearanceStyle(settings)
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        surface="panel"
-        onCloseAutoFocus={onCloseAutoFocus}
-        className="flex h-[min(78dvh,720px)] w-[min(92vw,840px)] max-w-[calc(100%-2rem)] flex-col overflow-hidden sm:max-w-[840px]"
+    <>
+      <BotMentionPeekHeader
+        bot={bot}
+        hostLabel={hostLabel}
+        chatId={chatId}
+        isWorking={isWorking}
+        needsDecision={needsDecision}
+        canGoBack={canGoBack}
+        onGoBack={onGoBack}
+        onJumpToBot={onJumpToBot}
+        windowAction={windowAction}
+      />
+
+      <div
+        className={cn(
+          NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+          appearance.colorScheme === 'dark'
+            ? 'nc-d'
+            : appearance.colorScheme === 'light'
+              ? 'nc-l'
+              : undefined,
+          'relative flex min-h-0 flex-1 flex-col overflow-hidden [container-type:size]'
+        )}
+        style={appearance}
+        data-native-chat-scheme={appearance.colorScheme}
       >
-        <BotMentionPeekHeader
+        <BotMentionPeekBody
           bot={bot}
-          hostLabel={hostLabel}
-          chatId={chatId}
+          session={session}
+          journalItems={journalItems}
+          journalSubmissions={journalSubmissions}
+          journalLatestTurn={journalLatestTurn}
           isWorking={isWorking}
-          needsDecision={needsDecision}
-          canGoBack={canGoBack}
-          onGoBack={onGoBack}
+          errorMessage={errorMessage}
           onJumpToBot={onJumpToBot}
-          windowAction={windowAction}
+          syntaxColorScheme={syntaxColorScheme}
         />
+      </div>
 
-        <div
-          className={cn(
-            NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
-            appearance.colorScheme === 'dark'
-              ? 'nc-d'
-              : appearance.colorScheme === 'light'
-                ? 'nc-l'
-                : undefined,
-            'relative flex min-h-0 flex-1 flex-col overflow-hidden [container-type:size]'
-          )}
-          style={appearance}
-          data-native-chat-scheme={appearance.colorScheme}
-        >
-          <BotMentionPeekBody
-            bot={bot}
-            session={session}
-            journalItems={journalItems}
-            journalSubmissions={journalSubmissions}
-            journalLatestTurn={journalLatestTurn}
-            isWorking={isWorking}
-            errorMessage={errorMessage}
-            onJumpToBot={onJumpToBot}
-            syntaxColorScheme={syntaxColorScheme}
-          />
-        </div>
-
-        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-popover px-4 py-2 text-xs text-muted-foreground">
-          {needsDecision && bot ? (
-            <>
-              <span className="min-w-0 truncate text-foreground">
-                {t(
-                  'bots.mentionPeek.needsDecisionBanner',
-                  '{{name}} is waiting for your decision.',
-                  { name: bot.name }
-                )}
-              </span>
-              {onJumpToBot ? (
-                <Button type="button" variant="default" size="xs" onClick={onJumpToBot}>
-                  {t('bots.mentionPeek.openToRespond', 'Open to respond')}
-                </Button>
-              ) : null}
-            </>
-          ) : (
-            <span className="min-w-0 truncate">
-              {t(
-                'bots.mentionPeek.footerHint',
-                'Quick peek — close to return to your chat without losing your place.'
-              )}
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-border bg-popover px-4 py-2 text-xs text-muted-foreground">
+        {needsDecision && bot ? (
+          <>
+            <span className="min-w-0 truncate text-foreground">
+              {t('bots.mentionPeek.needsDecisionBanner', '{{name}} is waiting for your decision.', {
+                name: bot.name
+              })}
             </span>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
+            {onJumpToBot ? (
+              <Button type="button" variant="default" size="xs" onClick={onJumpToBot}>
+                {t('bots.mentionPeek.openToRespond', 'Open to respond')}
+              </Button>
+            ) : null}
+          </>
+        ) : (
+          <span className="min-w-0 truncate">
+            {t(
+              'bots.mentionPeek.footerHint',
+              'Quick peek — close to return to your chat without losing your place.'
+            )}
+          </span>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** Complete presentational lightbox dialog used by component fixtures. */
+export function BotMentionPeekSurface({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  contentClassName,
+  ...contentProps
+}: BotMentionPeekContentProps & {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCloseAutoFocus?: (event: Event) => void
+  contentClassName?: string
+}): React.JSX.Element {
+  return (
+    <BotMentionPeekDialogFrame
+      open={open}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
+      contentClassName={contentClassName}
+    >
+      <BotMentionPeekContent {...contentProps} />
+    </BotMentionPeekDialogFrame>
   )
 }

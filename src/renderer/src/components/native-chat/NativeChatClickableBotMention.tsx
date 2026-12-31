@@ -49,6 +49,7 @@ type NativeChatClickableBotsOverride = {
   activeHostId: ExecutionHostId | null
   selfBotKey?: string | null
   hostLabels?: ReadonlyMap<ExecutionHostId, string>
+  clientHosts?: ReadonlyMap<ExecutionHostId, string>
   onPeek?: (request: BotMentionPeekRequest, trigger: HTMLElement | null) => void
   onJump?: (bot: Bot, chatId?: string) => void
 }
@@ -58,8 +59,13 @@ export const NativeChatClickableBotsContext = createContext<NativeChatClickableB
   null
 )
 
-/** Self-bot key scoped to an open quick-peek dialog so the peeked bot does not linkify itself. */
-export const NativeChatPeekSelfBotContext = createContext<string | null>(null)
+export type NativeChatPeekScope = {
+  hostId: ExecutionHostId
+  selfBotKey: string
+}
+
+/** Active peek host and self-bot scope so nested mentions resolve on the peeked bot's host. */
+export const NativeChatPeekScopeContext = createContext<NativeChatPeekScope | null>(null)
 
 const NO_BOTS: readonly Bot[] = []
 const readNoBots = (): readonly Bot[] => NO_BOTS
@@ -83,20 +89,23 @@ function useClickableBotScope(): {
   onJump: (bot: Bot, chatId?: string) => void
 } {
   const override = useContext(NativeChatClickableBotsContext)
-  const peekSelfBotKey = useContext(NativeChatPeekSelfBotContext)
+  const peekScope = useContext(NativeChatPeekScopeContext)
   const enabled = useBotsEnabled() && override === null
   const catalogBots = usePassiveBotRoster(enabled)
   const visualOwner = useNativeChatVisualOwner()
   const selfBot = useBotForChat(override ? null : visualOwner, null)
-  const activeHostId: ExecutionHostId | null = override
-    ? override.activeHostId
-    : visualOwner
-      ? getRuntimeTargetHostId(visualOwner.target)
-      : LOCAL_EXECUTION_HOST_ID
-  const clientHosts = usePairedServerClientHosts(override ? null : activeHostId)
+  const activeHostId: ExecutionHostId | null =
+    peekScope?.hostId ??
+    (override
+      ? override.activeHostId
+      : visualOwner
+        ? getRuntimeTargetHostId(visualOwner.target)
+        : LOCAL_EXECUTION_HOST_ID)
+  const liveClientHosts = usePairedServerClientHosts(override ? null : activeHostId)
+  const clientHosts = override?.clientHosts ?? liveClientHosts
   const bots = override ? override.bots : enabled ? catalogBots : NO_BOTS
   const selfBotKey =
-    peekSelfBotKey ??
+    peekScope?.selfBotKey ??
     (override ? (override.selfBotKey ?? null) : selfBot ? botRefKey(selfBot) : null)
   const onPeek =
     override?.onPeek ??
@@ -125,7 +134,7 @@ function useClickableBotScope(): {
 /** Memoized eligible plain-text bot names for markdown linkification; stable across status polls. */
 export function useNativeChatPlainBotNames(enabled: boolean): readonly string[] | null {
   const override = useContext(NativeChatClickableBotsContext)
-  const peekSelfBotKey = useContext(NativeChatPeekSelfBotContext)
+  const peekScope = useContext(NativeChatPeekScopeContext)
   const botsEnabled = useBotsEnabled()
   const readCatalog = enabled && override === null && botsEnabled
   const catalogBots = usePassiveBotRoster(readCatalog)
@@ -133,7 +142,7 @@ export function useNativeChatPlainBotNames(enabled: boolean): readonly string[] 
   const selfBot = useBotForChat(readCatalog ? visualOwner : null, null)
   const bots = !enabled ? NO_BOTS : override ? override.bots : readCatalog ? catalogBots : NO_BOTS
   const selfBotKey =
-    peekSelfBotKey ??
+    peekScope?.selfBotKey ??
     (override ? (override.selfBotKey ?? null) : selfBot ? botRefKey(selfBot) : null)
 
   const key = bots
@@ -249,7 +258,7 @@ export function NativeChatClickableBotMention({
   mentionName?: string
   plain?: boolean
   fallbackClassName?: string
-  children: ReactNode
+  children?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const { bots, activeHostId, selfBotKey, clientHosts, hostLabelsOverride, onPeek, onJump } =
