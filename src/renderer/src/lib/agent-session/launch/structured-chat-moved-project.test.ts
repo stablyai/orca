@@ -645,4 +645,25 @@ it('does not append a spared source draft into destination from an already-open 
   await nativeChatComposerDraftWritesSettled()
   expect(await checkChatDraftMoveSettled(OLD_DRAFT, newScope)).toBe(true)
   expect(draftOf('new')).toBe('keep me')
+
+  // Aborted settled-move write does not pin a stale base and reconciles with newer destination edits on retry.
+  disk.update = update
+  disk.drafts.set(OLD_DRAFT, { text: 'competing', images: [], savedAt: 30 })
+  disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 31 })
+  await reload([OLD_DRAFT])
+  updateNativeChatComposerDraft(newScope, { text: 'my own destination edit' }, 'deferred')
+  disk.update = async (k, apply, retire, receipts) => {
+    await update(k, (...a) => (apply(...a), undefined), retire, receipts)
+    throw new DOMException('aborted', 'AbortError')
+  }
+  await moveChatDraft(destination, 'old-chat')
+  await nativeChatComposerDraftWritesSettled()
+  disk.update = update
+  await disk.write(newScope, { text: 'first + newer from A', images: [], savedAt: 32 })
+  expect(await nativeChatComposerDraftWriteSettled(newScope)).toBe(true)
+  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
+    'competing',
+    'first + newer from A\n\nmy own destination edit'
+  ])
+  expect(draftOf('new')).toBe('first + newer from A\n\nmy own destination edit')
 })

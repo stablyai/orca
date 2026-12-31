@@ -35,21 +35,16 @@ const targetKey = (target: RuntimeClientTarget) =>
 
 const initial = useAppStore.getState()
 
-function makeClosedRow(
+const makeClosedRow = (
   chat: string,
   host: SavedThread['host'],
   workspace: string,
   done = false
-): SidebarThread {
+): SidebarThread => {
+  const pane = chatPaneKey(chat)
+  const key = settledThreadKey({ host, workspace, agent: 'claude', chat, provider: null, pane })
   const saved: SavedThread = {
-    key: settledThreadKey({
-      host,
-      workspace,
-      agent: 'claude',
-      chat,
-      provider: null,
-      pane: chatPaneKey(chat)
-    }),
+    key,
     host,
     workspace,
     agent: 'claude',
@@ -57,31 +52,46 @@ function makeClosedRow(
     at: 1,
     chat,
     provider: null,
-    pane: chatPaneKey(chat),
+    pane,
     ...(done ? { done: true, completionAt: 2 } : {})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useWithoutMovedCopies only reads paneKey and saved.
-  return {
-    paneKey: `history:${saved.key}`,
-    paneTitle: chat,
-    saved
-  } as SidebarThread
+  return { paneKey: `history:${key}`, paneTitle: chat, saved } as SidebarThread
 }
 
-function makeOpenRow(chat: string): SidebarThread {
+const makeOpenRow = (chat: string) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useWithoutMovedCopies only reads paneKey and saved.
-  return { paneKey: chatPaneKey(chat), paneTitle: chat } as SidebarThread
-}
+  ({ paneKey: chatPaneKey(chat), paneTitle: chat }) as SidebarThread
+
+const movedNote = (
+  sessionId: string,
+  installationId: string,
+  targetSessionId: string,
+  label = 'Office',
+  workspaceId = 'repo::/local/work'
+): AgentSessionConversationName => ({
+  sessionId,
+  conversationName: sessionId,
+  movedTo: { state: 'moved', label, workspaceId, installationId, sessionId: targetSessionId }
+})
+
+const emitSnapshot = (hostKey: string, conversationNames: AgentSessionConversationName[]) =>
+  act(() =>
+    subscriptions.get(hostKey)?.[0]?.onEvent({
+      type: 'snapshot',
+      sessions: [],
+      namingActiveSessionIds: [],
+      conversationNames
+    })
+  )
 
 function makeHistory(
   open: SidebarThread[],
   closedOpen: SidebarThread[],
   closedDone: SidebarThread[] = []
 ): ReturnType<typeof useThreadHistory> {
-  const openSet = new Set(open.map((row) => row.paneKey))
-  const byPane = new Map(
-    [...closedOpen, ...closedDone].map((row) => [row.paneKey, row.saved!] as const)
-  )
+  const openSet = new Set(open.map((r) => r.paneKey))
+  const byPane = new Map([...closedOpen, ...closedDone].map((r) => [r.paneKey, r.saved!] as const))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useWithoutMovedCopies only reads threads, doneThreads, listed, and closed.
   return {
     threads: open,
@@ -90,10 +100,7 @@ function makeHistory(
     closed: {
       threads: closedOpen,
       doneThreads: closedDone,
-      records: {
-        get: (pane: string) => byPane.get(pane),
-        values: () => byPane.values()
-      }
+      records: { get: (pane: string) => byPane.get(pane), values: () => byPane.values() }
     }
   } as never
 }
@@ -110,12 +117,9 @@ beforeEach(() => {
       subscriptions.set(key, list)
       return {
         unsubscribe: () => {
-          const current = subscriptions.get(key)
-          if (current) {
-            const index = current.indexOf(entry)
-            if (index !== -1) {
-              current.splice(index, 1)
-            }
+          const idx = subscriptions.get(key)?.indexOf(entry) ?? -1
+          if (idx !== -1) {
+            subscriptions.get(key)?.splice(idx, 1)
           }
         }
       }
@@ -140,6 +144,9 @@ afterEach(() => {
   useAppStore.setState(initial)
 })
 
+const flush = () => act(async () => void (await Promise.resolve()))
+const titles = (rows: SidebarThread[]) => rows.map((r) => r.paneTitle)
+
 it('hides closed moved local source rows on remote-only reload with one host feed subscription', async () => {
   const history = makeHistory(
     [makeOpenRow('basket-office'), makeOpenRow('plain-office')],
@@ -150,63 +157,28 @@ it('hides closed moved local source rows on remote-only reload with one host fee
     [makeClosedRow('plain-local', 'local', 'repo::/local/plain', true)]
   )
   const { result } = renderHook(() => useWithoutMovedCopies(history))
-
-  await act(async () => {
-    await Promise.resolve()
-  })
-
-  // One host-level subscription for all 3 closed local chats, never per-row.
+  await flush()
   expect(subscribeStatus).toHaveBeenCalledTimes(1)
   expect(subscribeStatus.mock.calls[0]?.[0]).toEqual({ kind: 'local' })
 
-  act(() => {
-    subscriptions.get('local')?.[0]?.onEvent({
-      type: 'snapshot',
-      sessions: [],
-      namingActiveSessionIds: [],
-      conversationNames: [
-        {
-          sessionId: 'basket-local',
-          conversationName: 'BASKET',
-          movedTo: {
-            state: 'moved',
-            label: 'Office',
-            workspaceId: 'repo::/office/QA/basket',
-            installationId: 'office-install',
-            sessionId: 'basket-office'
-          }
-        },
-        {
-          sessionId: 'plain-local',
-          conversationName: 'PLAIN',
-          movedTo: {
-            state: 'moved',
-            label: 'Office',
-            workspaceId: 'repo::/office/QA/plain',
-            installationId: 'office-install',
-            sessionId: 'plain-office'
-          }
-        }
-      ]
-    })
-  })
-
-  expect(result.current.threads.map((row) => row.paneTitle)).toEqual([
-    'basket-office',
-    'plain-office'
+  emitSnapshot('local', [
+    movedNote(
+      'basket-local',
+      'office-install',
+      'basket-office',
+      'Office',
+      'repo::/office/QA/basket'
+    ),
+    movedNote('plain-local', 'office-install', 'plain-office', 'Office', 'repo::/office/QA/plain')
   ])
-  expect(result.current.closed.threads.map((row) => row.paneTitle)).toEqual(['recovery-local'])
+  expect(titles(result.current.threads)).toEqual(['basket-office', 'plain-office'])
+  expect(titles(result.current.closed.threads)).toEqual(['recovery-local'])
   expect(result.current.closed.doneThreads).toEqual([])
 
   // Unpairing the destination computer brings the moved local copies back.
-  act(() => {
-    useAppStore.setState({ runtimeEnvironments: [] })
-  })
-  expect(result.current.closed.threads.map((row) => row.paneTitle)).toEqual([
-    'basket-local',
-    'recovery-local'
-  ])
-  expect(result.current.closed.doneThreads.map((row) => row.paneTitle)).toEqual(['plain-local'])
+  act(() => useAppStore.setState({ runtimeEnvironments: [] }))
+  expect(titles(result.current.closed.threads)).toEqual(['basket-local', 'recovery-local'])
+  expect(titles(result.current.closed.doneThreads)).toEqual(['plain-local'])
 })
 
 it('does not subscribe to a disconnected remote host for closed rows, and subscribes once connected', async () => {
@@ -215,10 +187,7 @@ it('does not subscribe to a disconnected remote host for closed rows, and subscr
     [makeClosedRow('office-source', 'runtime:office', 'repo::/office/work')]
   )
   const { result } = renderHook(() => useWithoutMovedCopies(history))
-
-  await act(async () => {
-    await Promise.resolve()
-  })
+  await flush()
   expect(subscribeStatus).not.toHaveBeenCalled()
 
   act(() => {
@@ -240,52 +209,71 @@ it('does not subscribe to a disconnected remote host for closed rows, and subscr
       ])
     })
   })
-
-  await act(async () => {
-    await Promise.resolve()
-    await Promise.resolve()
-  })
+  await flush()
+  await flush()
   expect(subscribeStatus).toHaveBeenCalledTimes(1)
   expect(subscribeStatus.mock.calls[0]?.[0]).toEqual({
     kind: 'environment',
     environmentId: 'office'
   })
 
-  act(() => {
-    subscriptions.get('environment:office')?.[0]?.onEvent({
-      type: 'snapshot',
-      sessions: [],
-      namingActiveSessionIds: [],
-      conversationNames: [
-        {
-          sessionId: 'office-source',
-          conversationName: 'Office chat',
-          movedTo: {
-            state: 'moved',
-            label: 'Local',
-            workspaceId: 'repo::/local/work',
-            installationId: 'local-install',
-            sessionId: 'local-dest'
-          }
-        }
-      ]
-    })
-  })
-
+  emitSnapshot('environment:office', [
+    movedNote('office-source', 'local-install', 'local-dest', 'Local')
+  ])
   expect(result.current.closed.threads).toEqual([])
 })
 
 it('does not activate a local status feed when no other computer is paired', async () => {
   useAppStore.setState({ runtimeEnvironments: [] })
-  const history = makeHistory([], [makeClosedRow('ordinary-local', 'local', 'repo::/local/work')])
-  const { result } = renderHook(() => useWithoutMovedCopies(history))
-
-  await act(async () => {
-    await Promise.resolve()
+  let reads = 0
+  const rows = Array.from({ length: 300 }, (_, i) => {
+    const row = makeClosedRow(`ordinary-${i}`, 'local', 'repo::/local/work')
+    const saved = { ...row.saved! }
+    Object.defineProperty(saved, 'chat', { get: () => ((reads += 1), `ordinary-${i}`) })
+    return { ...row, saved }
   })
-
+  const history = makeHistory([], rows)
+  const { result } = renderHook(() => useWithoutMovedCopies(history))
+  await flush()
+  expect(reads).toBe(0)
   expect(subscribeStatus).not.toHaveBeenCalled()
   expect(result.current).toBe(history)
+})
+
+it('keeps a local chat moved A -> B -> A hidden after unpairing B and restarting with no open tabs', async () => {
+  const closed = [
+    makeClosedRow('local-a', 'local', 'repo::/local/work'),
+    makeClosedRow('local-a-back', 'local', 'repo::/local/work')
+  ]
+  const first = renderHook(() => useWithoutMovedCopies(makeHistory([], closed)))
+  await flush()
+  emitSnapshot('local', [movedNote('local-a', 'local-install', 'local-a-back', 'Local')])
+  expect(titles(first.result.current.closed.threads)).toEqual(['local-a-back'])
+  first.unmount()
+
+  // Unpair B, close all tabs, and restart (in-memory state cleared, persisted local redirect survives).
+  const restart = () => {
+    resetStructuredAgentSessionStatusFeedsForTests()
+    resetMovedChatsForTests(true)
+    subscriptions.clear()
+    subscribeStatus.mockClear()
+  }
+  restart()
+  useAppStore.setState({ runtimeEnvironments: [] })
+  const restarted = renderHook(() => useWithoutMovedCopies(makeHistory([], closed)))
+  await flush()
+  expect(titles(restarted.result.current.closed.threads)).toEqual(['local-a-back'])
+
+  // Offline B -> A' redirect where persisted map still pointed at B until local feed refreshes.
+  restarted.unmount()
+  localStorage.setItem('orca:local-moved-chats:v1', JSON.stringify({ 'local-a': 'office-install' }))
+  restart()
+  const offline = renderHook(() => useWithoutMovedCopies(makeHistory([], closed)))
+  await flush()
+  expect(subscribeStatus).toHaveBeenCalledTimes(1)
+  expect(titles(offline.result.current.closed.threads)).toEqual(['local-a', 'local-a-back'])
+  emitSnapshot('local', [movedNote('local-a', 'local-install', 'local-a-back', 'Local')])
+  expect(titles(offline.result.current.closed.threads)).toEqual(['local-a-back'])
 })
 
 it('accepts a movedFrom-only naming update after host upgrade', () => {
