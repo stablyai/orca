@@ -241,6 +241,7 @@
       "notificationSettingsFailed": "通知設定を更新できませんでした。もう一度お試しください。",
       "progress": "オンボーディングの進行状況",
       "saveChoiceFailed": "選択内容を保存できませんでした。もう一度お試しください。",
+      "saveChoiceUnconfirmed": "Orca は選択内容が保存されたことを確認できませんでした。",
       "stepProgress": "{{total}} ステップ中 {{step}} ステップ目"
     },
     "notifications": {
@@ -3485,7 +3486,10 @@
         "openSite": "{{site}} を開こうとしています",
         "useTool": "{{tool}} を使おうとしています"
       },
-      "moreWaiting": "あと {{count}} 件が待機中"
+      "moreWaiting": "あと {{count}} 件が待機中",
+      "previousAsk": "前の要対応",
+      "nextAsk": "次の要対応",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新規"
@@ -3493,7 +3497,10 @@
     "beside": {
       "opensFullScreen": "全画面で開きます",
       "nothingOpen": "何も開いていません",
-      "pickFromList": "リストから選ぶとここに開きます。"
+      "pickFromList": "リストから選ぶとここに開きます。",
+      "foldList": "リストをたたむ",
+      "allClear": "対応待ちはありません。次は何をしますか？",
+      "whatsNext": "次は何をしますか？"
     }
   },
   "hooks": {
@@ -3687,6 +3694,7 @@
       "markRead": "既読にする",
       "markUnread": "未読にする",
       "muteNotifications": "通知をミュート",
+      "muteUnconfirmed": "Orca は通知の変更が保存されたことを確認できませんでした。",
       "unmuteNotifications": "通知のミュートを解除",
       "status": "状態",
       "handOff": "引き継ぐ",
@@ -3804,6 +3812,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "アーカイブスクリプトの信頼設定に失敗しました。",
+      "archiveUnreadable": "アーカイブスクリプトは実行されませんでした。orca.yaml を読み取れません。ワークスペースは保持されています。ファイルを修正するか、もう一度削除するとスクリプトなしで削除されます。",
       "keptUnconfirmed": "Git で確認できなかったため、Orca はワークスペースを保持しました。",
       "keptListed": "Git にこのパスのチェックアウトが登録されているため、Orca はワークスペースを保持しました。",
       "archiveScriptChanged": "アーカイブスクリプトは実行されませんでした。承認後に orca.yaml が変更されました。ワークスペースは保持されています。新しいスクリプトを確認するには、もう一度削除してください。"
@@ -9504,7 +9513,13 @@
       "composioKeyNeedsPermission": "この Composio のキーには権限が不足しています。{{permission}} が必要です。",
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
-      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。",
+      "deleteChatsUnavailable": "現在このボットのチャットを開けないため、何も削除されませんでした。",
+      "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
+      "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
+      "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "automations": {
       "couldNotFinish": "完了できませんでした",

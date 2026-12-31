@@ -4,10 +4,13 @@ import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { NativeChatSessionOptionSettingsMutation } from '#shared/native-chat/input/native-chat-session-options'
 import { chosenModelOptionPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { beginSessionPickSave } from '#shared/native-chat/input/session-options/unanswered-session-pick-saves'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isWriteKnownFailed } from '@/runtime/rpc/calls/remembered-runtime-write'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -54,11 +57,13 @@ export function enqueueSessionOptionSettingsWrite(
   if (mutation.type !== 'apply-picks' || !mutation.sessionId) {
     return Promise.resolve()
   }
+  const answered = beginSessionPickSave(getRuntimeTargetHostId(target), mutation)
   return callRuntimeRpc(target, 'settings.mutateNativeChatSessionOptions', mutation, options)
-    .then(() => undefined)
+    .then(() => void answered(true))
     .catch((error: unknown) => {
       // A host that can't keep this pick, such as an older one, has no failed save to report.
       if (
+        answered(false) ||
         isRefusedByHost(error) ||
         hasRuntimeRpcErrorCode(error, 'forbidden') ||
         hasRuntimeRpcErrorCode(error, 'invalid_argument')
@@ -66,10 +71,15 @@ export function enqueueSessionOptionSettingsWrite(
         return
       }
       toast.error(
-        translate(
-          'settings.agents.saveFailed',
-          'Couldn’t save agent settings. Check the host connection and try again.'
-        ),
+        isWriteKnownFailed(error)
+          ? translate(
+              'settings.agents.saveFailed',
+              'Couldn’t save agent settings. Check the host connection and try again.'
+            )
+          : translate(
+              'settings.agents.choiceSaveUnconfirmed',
+              'Orca couldn’t confirm that your choice was saved.'
+            ),
         { id: 'session-option-settings-write' }
       )
     })
