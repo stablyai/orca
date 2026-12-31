@@ -25,8 +25,6 @@ export function useWorkspaceKanbanColumnResize(
   const committedWidthRef = useRef(nextCommittedWidth)
   const commitWidthRef = useRef(onCommitWidth)
   const dragRef = useRef<AbortController | null>(null)
-  const startXRef = useRef(0)
-  const startWidthRef = useRef(columnWidth)
   const draftWidthRef = useRef(columnWidth)
   const frameRef = useRef<number | null>(null)
 
@@ -90,16 +88,6 @@ export function useWorkspaceKanbanColumnResize(
     commitDraftWidth()
   }, [commitDraftWidth, resetDocumentStyles])
 
-  const handlePointerMove = useCallback(
-    (event: PointerEvent) => {
-      if (!dragRef.current) {
-        return
-      }
-      publishDraftWidth(startWidthRef.current + event.clientX - startXRef.current)
-    },
-    [publishDraftWidth]
-  )
-
   useEffect(() => {
     return () => {
       if (!dragRef.current) {
@@ -126,17 +114,27 @@ export function useWorkspaceKanbanColumnResize(
       const drag = new AbortController()
       dragRef.current = drag
       const { signal } = drag
+      const { pointerId, clientX: startX } = event
+      const startWidth = draftWidthRef.current
+      const handlePointerMove = (move: PointerEvent): void => {
+        if (move.pointerId === pointerId) {
+          publishDraftWidth(startWidth + move.clientX - startX)
+        }
+      }
+      const handlePointerEnd = (end: PointerEvent): void => {
+        if (end.pointerId === pointerId) {
+          stopResize()
+        }
+      }
       window.addEventListener('pointermove', handlePointerMove, { signal })
-      window.addEventListener('pointerup', stopResize, { signal })
-      window.addEventListener('pointercancel', stopResize, { signal })
+      window.addEventListener('pointerup', handlePointerEnd, { signal })
+      window.addEventListener('pointercancel', handlePointerEnd, { signal })
       window.addEventListener('blur', stopResize, { signal })
       setIsResizingColumn(true)
-      startXRef.current = event.clientX
-      startWidthRef.current = draftWidthRef.current
       document.body.style.cursor = 'col-resize'
       document.body.style.userSelect = 'none'
     },
-    [handlePointerMove, stopResize]
+    [publishDraftWidth, stopResize]
   )
 
   const onColumnResizeKeyDown = useCallback(
