@@ -28,23 +28,26 @@ async function inspectCurrentGroup(
   groupId: string,
   hostId: ExecutionHostId
 ): Promise<GroupHookCheckResult> {
+  const target = ipcOrRuntimeTargetForHostId(hostId)
   for (let attempt = 0; attempt < 3; attempt++) {
     const result = await checkRuntimeGroupHooks(hostId, groupId, { background: true })
-    const { projectGroups, fetchProjectGroups } = useAppStore.getState()
-    const row = projectGroups.find((entry) => projectGroupMatchesOwnerHost(entry, groupId, hostId))
-    if (
-      areHookSettingsDraftsEqual(
-        getHookSettingsDraft(row?.hookSettings),
-        getHookSettingsDraft(result.hookSettings)
-      )
-    ) {
+    const reported = getHookSettingsDraft(result.hookSettings)
+    const rowIsCurrent = (): boolean => {
+      const row = useAppStore
+        .getState()
+        .projectGroups.find((entry) => projectGroupMatchesOwnerHost(entry, groupId, hostId))
+      return areHookSettingsDraftsEqual(getHookSettingsDraft(row?.hookSettings), reported)
+    }
+    if (rowIsCurrent()) {
       return result
     }
-    const target = ipcOrRuntimeTargetForHostId(hostId)
-    await fetchProjectGroups({
+    await useAppStore.getState().fetchProjectGroups({
       runtimeEnvironmentId: target && runtimeTargetEnvironmentId(target),
       throwOnError: true
     })
+    if (rowIsCurrent()) {
+      return result
+    }
   }
   throw new Error('The group kept changing while it was read.')
 }
