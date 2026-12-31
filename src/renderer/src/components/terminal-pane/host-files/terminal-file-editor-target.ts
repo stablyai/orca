@@ -1,11 +1,10 @@
 import { findWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
 import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
-import {
-  isWindowsAbsolutePathLike,
-  normalizeRuntimePathForComparison
-} from '#shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { editorBufferPathKey } from '@/store/slices/editor/buffers/editor-buffer-identity'
+import { matchesWindowsPathSpelling } from '@/store/slices/editor/file-ids/windows-editor-path-aliases'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -49,6 +48,8 @@ function openFileMatchesExecutionHost(
   return !(openFile.runtimeEnvironmentId === null && executionHostId.startsWith('runtime:'))
 }
 
+const NOT_LOCAL_WINDOWS = (): boolean => false
+
 function collectOpenSiblingWorkspaceIds(
   openFiles: readonly OpenFile[],
   filePath: string,
@@ -58,7 +59,7 @@ function collectOpenSiblingWorkspaceIds(
 ): Set<string> | null {
   let workspaceIds: Set<string> | null = null
   const isWindowsPath = isWindowsAbsolutePathLike(filePath)
-  let normalizedWindowsPath: string | undefined
+  let windowsFileKey: string | undefined
   let foldedPath: string | undefined
   for (const openFile of openFiles) {
     if (
@@ -70,9 +71,14 @@ function collectOpenSiblingWorkspaceIds(
     const pathMatches =
       openFile.filePath === filePath ||
       (isWindowsPath &&
+        !openFile.terminalArtifactGrantId &&
         isWindowsAbsolutePathLike(openFile.filePath) &&
-        normalizeRuntimePathForComparison(openFile.filePath) ===
-          (normalizedWindowsPath ??= normalizeRuntimePathForComparison(filePath))) ||
+        matchesWindowsPathSpelling(
+          openFile.filePath,
+          filePath,
+          NOT_LOCAL_WINDOWS,
+          (windowsFileKey ??= editorBufferPathKey(filePath, true))
+        )) ||
       (foldUnicode &&
         openFile.filePath.normalize('NFC') === (foldedPath ??= filePath.normalize('NFC')))
     if (!pathMatches || !openFileMatchesExecutionHost(openFile, executionHostId)) {
@@ -94,6 +100,8 @@ export function resolveLinkedFileEditorTarget(args: {
   hostExecutionHostId: ExecutionHostId | undefined
   granted: boolean
   escapesWorktree: boolean
+  confined?: boolean
+  explicitSourceGroup?: boolean
 }): LinkedFileEditorTarget {
   const { filePath, worktreeId, worktreePath, fileContext } = args
   const runtimeOwnerId = runtimeTargetEnvironmentId(fileContext.target) ?? args.sourceRuntimeOwnerId
@@ -109,6 +117,8 @@ export function resolveLinkedFileEditorTarget(args: {
     ? toWorktreeRelativePath(filePath, worktreePath, { foldUnicode })
     : null
   if (
+    !args.confined &&
+    (!args.explicitSourceGroup || maybeRelative === null) &&
     !args.granted &&
     !args.escapesWorktree &&
     !isFloatingWorkspaceId(worktreeId) &&

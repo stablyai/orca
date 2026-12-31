@@ -146,6 +146,8 @@ function resolveTarget(args: {
   runtimeEnvironmentId?: string | null
   connectionId?: string
   escapesWorktree?: boolean
+  confined?: boolean
+  explicitSourceGroup?: boolean
 }) {
   const runtimeId = args.runtimeEnvironmentId ?? null
   return resolveLinkedFileEditorTarget({
@@ -162,13 +164,19 @@ function resolveTarget(args: {
     sourceRuntimeOwnerId: runtimeId,
     hostExecutionHostId: undefined,
     granted: false,
-    escapesWorktree: args.escapesWorktree ?? false
+    escapesWorktree: args.escapesWorktree ?? false,
+    confined: args.confined,
+    explicitSourceGroup: args.explicitSourceGroup
   })
 }
 
+const ROOT = '/srv/monorepo'
+const APP = `${ROOT}/packages/app`
+const MONOREPO_FILE = `${APP}/index.ts`
+
 describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
   it('routes nested folder links to the most-specific open sibling tab on a paired runtime', () => {
-    const filePath = '/srv/monorepo/packages/app/index.ts'
+    const hostId = 'runtime:paired-studio' as const
     useAppStore.setState({
       ...initialState,
       worktreesByRepo: {
@@ -177,7 +185,7 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
             id: 'wt-parent',
             repoId: 'repo-remote',
             path: '/srv/monorepo',
-            hostId: 'runtime:paired-studio',
+            hostId,
             runtimeOwnerEnvironmentId: 'paired-studio'
           })
         ]
@@ -185,26 +193,22 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
       folderWorkspaces: [
         makeFolderWorkspace({
           id: 'fw-pkgs',
-          folderPath: '/srv/monorepo/packages',
-          executionHostId: 'runtime:paired-studio'
+          folderPath: `${ROOT}/packages`,
+          executionHostId: hostId
         }),
-        makeFolderWorkspace({
-          id: 'fw-app',
-          folderPath: '/srv/monorepo/packages/app',
-          executionHostId: 'runtime:paired-studio'
-        })
+        makeFolderWorkspace({ id: 'fw-app', folderPath: APP, executionHostId: hostId })
       ],
       openFiles: [
         makeOpenFile({
           id: 'tab-pkgs',
-          filePath,
+          filePath: MONOREPO_FILE,
           relativePath: 'app/index.ts',
           worktreeId: 'folder:fw-pkgs',
           runtimeEnvironmentId: 'paired-studio'
         }),
         makeOpenFile({
           id: 'tab-app',
-          filePath,
+          filePath: MONOREPO_FILE,
           relativePath: 'index.ts',
           worktreeId: 'folder:fw-app',
           runtimeEnvironmentId: 'paired-studio'
@@ -213,37 +217,31 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
     })
 
     const target = {
-      filePath,
+      filePath: MONOREPO_FILE,
       worktreeId: 'wt-parent',
       worktreePath: '/srv/monorepo',
       runtimeEnvironmentId: 'paired-studio'
     }
     expect(resolveTarget(target)).toEqual({
       worktreeId: 'folder:fw-app',
-      executionHostId: 'runtime:paired-studio',
+      executionHostId: hostId,
       relativePath: 'index.ts'
     })
 
     useAppStore.setState({ openFiles: [] })
     expect(resolveTarget(target)).toEqual({
       worktreeId: 'wt-parent',
-      executionHostId: 'runtime:paired-studio',
+      executionHostId: hostId,
       relativePath: 'packages/app/index.ts'
     })
   })
 
   it('routes a nested SSH folder file link to its open sibling tab', () => {
-    const filePath = '/srv/monorepo/packages/app/index.ts'
     useAppStore.setState({
       ...initialState,
       worktreesByRepo: {
         'repo-ssh': [
-          makeWorktree({
-            id: 'wt-ssh',
-            repoId: 'repo-ssh',
-            path: '/srv/monorepo',
-            hostId: 'ssh:devbox'
-          })
+          makeWorktree({ id: 'wt-ssh', repoId: 'repo-ssh', path: ROOT, hostId: 'ssh:devbox' })
         ]
       },
       folderWorkspaces: [
@@ -256,7 +254,7 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
       openFiles: [
         makeOpenFile({
           id: 'tab-ssh-app',
-          filePath,
+          filePath: MONOREPO_FILE,
           relativePath: 'index.ts',
           worktreeId: 'folder:fw-ssh-app',
           runtimeEnvironmentId: null
@@ -266,7 +264,7 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
 
     expect(
       resolveTarget({
-        filePath,
+        filePath: MONOREPO_FILE,
         worktreeId: 'wt-ssh',
         worktreePath: '/srv/monorepo',
         connectionId: 'devbox'
@@ -278,17 +276,12 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
     })
   })
 
-  it('matches Windows spelling differences while keeping POSIX filenames case-sensitive', () => {
+  it('matches Windows drive/slash aliases while keeping filename case differences separate', () => {
     useAppStore.setState({
       ...initialState,
       worktreesByRepo: {
         'repo-win': [
-          makeWorktree({
-            id: 'wt-win',
-            repoId: 'repo-win',
-            path: 'C:\\Repo',
-            hostId: 'ssh:winbox'
-          })
+          makeWorktree({ id: 'wt-win', repoId: 'repo-win', path: 'C:\\Repo', hostId: 'ssh:winbox' })
         ],
         'repo-linux': [
           makeWorktree({
@@ -329,22 +322,20 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
       ]
     })
 
-    expect(
-      resolveTarget({
-        filePath: 'c:/repo/packages/app/index.ts',
-        worktreeId: 'wt-win',
-        worktreePath: 'C:\\Repo',
-        connectionId: 'winbox'
-      })
-    ).toEqual({
+    const winBase = { worktreeId: 'wt-win', worktreePath: 'C:\\Repo', connectionId: 'winbox' }
+    expect(resolveTarget({ ...winBase, filePath: 'c:/Repo/Packages/App/Index.ts' })).toEqual({
       worktreeId: 'folder:fw-win-app',
       executionHostId: 'ssh:winbox',
-      relativePath: 'index.ts'
+      relativePath: 'Index.ts'
     })
-
+    expect(resolveTarget({ ...winBase, filePath: 'c:/Repo/Packages/App/index.ts' })).toEqual({
+      worktreeId: 'wt-win',
+      executionHostId: 'ssh:winbox',
+      relativePath: 'Packages/App/index.ts'
+    })
     expect(
       resolveTarget({
-        filePath: '/srv/monorepo/packages/app/index.ts',
+        filePath: MONOREPO_FILE,
         worktreeId: 'wt-linux',
         worktreePath: '/srv/monorepo',
         connectionId: 'linuxbox'
@@ -356,11 +347,10 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
     })
   })
 
-  it('guards cross-host collisions, symlink escapes, parent fallbacks, and local opens', () => {
-    const filePath = '/srv/monorepo/packages/app/index.ts'
+  it('guards cross-host, confineTo, explicit source group, symlinks, parents, and local', () => {
     const localTab = makeOpenFile({
       id: 'tab-local-app',
-      filePath,
+      filePath: MONOREPO_FILE,
       relativePath: 'index.ts',
       worktreeId: 'folder:fw-local-app',
       runtimeEnvironmentId: null
@@ -369,20 +359,10 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
       ...initialState,
       worktreesByRepo: {
         'repo-ssh': [
-          makeWorktree({
-            id: 'wt-ssh',
-            repoId: 'repo-ssh',
-            path: '/srv/monorepo',
-            hostId: 'ssh:devbox'
-          })
+          makeWorktree({ id: 'wt-ssh', repoId: 'repo-ssh', path: ROOT, hostId: 'ssh:devbox' })
         ],
         'repo-local': [
-          makeWorktree({
-            id: 'wt-local',
-            repoId: 'repo-local',
-            path: '/srv/monorepo',
-            hostId: 'local'
-          })
+          makeWorktree({ id: 'wt-local', repoId: 'repo-local', path: ROOT, hostId: 'local' })
         ]
       },
       folderWorkspaces: [
@@ -405,7 +385,7 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
       openFiles: [
         makeOpenFile({
           id: 'tab-other-host',
-          filePath,
+          filePath: MONOREPO_FILE,
           relativePath: 'index.ts',
           worktreeId: 'folder:fw-other-app',
           sourceControlOwnerHostId: 'ssh:otherbox',
@@ -416,29 +396,30 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
     })
 
     const sshParent = {
-      filePath,
+      filePath: MONOREPO_FILE,
       worktreeId: 'wt-ssh',
       worktreePath: '/srv/monorepo',
       connectionId: 'devbox'
     }
-    expect(resolveTarget(sshParent)).toEqual({
+    const sshInWorktree = {
       worktreeId: 'wt-ssh',
       executionHostId: 'ssh:devbox',
       relativePath: 'packages/app/index.ts'
-    })
+    }
+    expect(resolveTarget(sshParent)).toEqual(sshInWorktree)
 
     useAppStore.setState({
       openFiles: [
         makeOpenFile({
           id: 'tab-ssh-app',
-          filePath,
+          filePath: MONOREPO_FILE,
           relativePath: 'index.ts',
           worktreeId: 'folder:fw-ssh-app',
           runtimeEnvironmentId: null
         }),
         makeOpenFile({
           id: 'tab-ssh-parent',
-          filePath,
+          filePath: MONOREPO_FILE,
           relativePath: 'packages/app/index.ts',
           worktreeId: 'wt-ssh',
           runtimeEnvironmentId: null
@@ -450,11 +431,26 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
     expect(resolveTarget({ ...sshParent, escapesWorktree: true })).toEqual({
       worktreeId: 'wt-ssh',
       executionHostId: 'ssh:devbox',
-      relativePath: filePath
+      relativePath: MONOREPO_FILE
+    })
+    expect(resolveTarget({ ...sshParent, confined: true })).toEqual(sshInWorktree)
+    expect(resolveTarget({ ...sshParent, explicitSourceGroup: true })).toEqual(sshInWorktree)
+    expect(
+      resolveTarget({
+        filePath: MONOREPO_FILE,
+        worktreeId: 'wt-ssh-outside',
+        worktreePath: '/srv/other',
+        connectionId: 'devbox',
+        explicitSourceGroup: true
+      })
+    ).toEqual({
+      worktreeId: 'folder:fw-ssh-app',
+      executionHostId: 'ssh:devbox',
+      relativePath: 'index.ts'
     })
     expect(
       resolveTarget({
-        filePath,
+        filePath: MONOREPO_FILE,
         worktreeId: 'folder:fw-ssh-app',
         worktreePath: '/srv/monorepo/packages/app',
         connectionId: 'devbox'
@@ -465,7 +461,7 @@ describe('resolveLinkedFileEditorTarget nested folder sibling routing', () => {
       relativePath: 'index.ts'
     })
     expect(
-      resolveTarget({ filePath, worktreeId: 'wt-local', worktreePath: '/srv/monorepo' })
+      resolveTarget({ filePath: MONOREPO_FILE, worktreeId: 'wt-local', worktreePath: ROOT })
     ).toEqual({
       worktreeId: 'wt-local',
       executionHostId: 'local',
