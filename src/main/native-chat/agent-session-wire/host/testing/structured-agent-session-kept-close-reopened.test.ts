@@ -8,6 +8,7 @@ import {
   setProviderRelayRunPlacement
 } from '../../../../provider-relay/app-provider-relays'
 import { forgetListedProviderRelayChat } from '../../../../provider-relay/provider-relay-launch-inventory'
+import { invalidateProviderRelayLookup } from '../../../../provider-relay/provider-relay-targeted-lookup'
 import * as attribution from '../../../../runtime/agent-session/records/agent-session-runtime-attribution'
 import { releaseStoredAgentSessionOwnerAfterSurfaceClose } from '../../../../runtime/agent-session/ownership/agent-session-surface-release-transition'
 import { closeStructuredAgentSessionChild } from '../../../../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -33,6 +34,7 @@ afterEach(async () => {
   setStructuredAgentSessionHost(null)
   installProviderRelayRoute(null)
   forgetListedProviderRelayChat(SESSION)
+  invalidateProviderRelayLookup(INSTANCE)
   forgetOwedAgentStop(SESSION)
   await rig?.dispose()
   rig = undefined
@@ -64,6 +66,7 @@ async function relayedWorkingChat(relayId: string) {
   })
   rig = current
   const sent = await current.workingSend()
+  await current.settleAccepted(sent, 'cut')
   current.providerEvents().appendItem(
     { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'cut-turn', ordinal: 0 },
     {
@@ -142,7 +145,12 @@ async function unlistedKeptChat(connectionLost = false, relayId = 'r-unlisted') 
     })
   }
   const listed: ProviderRelayInfo[] = [{ ...relay(relayId), chatKey: SESSION }]
-  const daemonState = { silent: true, listed, beforeList: async (): Promise<void> => {} }
+  const daemonState = {
+    silent: true,
+    listed,
+    beforeList: async (): Promise<void> => {},
+    beforeClose: async (): Promise<void> => {}
+  }
   const client = daemon(INSTANCE, () => daemonState.listed)
   const answer = client.request.bind(client)
   const closeRequests: string[] = []
@@ -152,6 +160,7 @@ async function unlistedKeptChat(connectionLost = false, relayId = 'r-unlisted') 
     }
     if (type === 'relayClose') {
       closeRequests.push(type)
+      await daemonState.beforeClose()
     }
     if (daemonState.silent) {
       throw new Error(`${type} timed out`)
@@ -240,6 +249,26 @@ it.each(['before the queued close runs', 'during its liveness check'])(
     expect(closeRequests).toEqual([])
   }
 )
+
+it('settles the turn of a chat reopened while its close went unanswered', async () => {
+  const { current, client, daemonState } = await unlistedKeptChat(false, 'r-reopened-unanswered')
+  daemonState.silent = false
+  await current.host.conversation(SESSION)
+  await current.store.setSessionTabVisibility(SESSION, false)
+  daemonState.beforeClose = async () => {
+    daemonState.silent = true
+    await current.store.setSessionTabVisibility(SESSION, true)
+  }
+  await current.host.close(SESSION, 'user-close')
+  expect(current.host.hasSession(SESSION)).toBe(true)
+  expect(await turnState(current)).toEqual(['running'])
+
+  daemonState.listed = []
+  daemonState.silent = false
+  client.connectedListeners.each((hello) => hello())
+
+  await eventually(async () => expect(await turnState(current)).toEqual(['interrupted']))
+})
 
 it('ends the agent of a chat closed while its daemon was silent once the daemon answers', async () => {
   const { current, client, daemonState, closeRequests } = await unlistedKeptChat()

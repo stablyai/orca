@@ -17,7 +17,8 @@ import { forgetOwedAgentStop, oweKeptAgentStop } from './structured-agent-sessio
 import type { StructuredAgentSessionEvictedBy } from './structured-agent-session-stop-cause'
 
 /** Stops a closed chat's provider. One a person's close ended while it ran did not exit on its own,
- *  so the host hears of it. Call under the session's serialization. */
+ *  so the host hears of it. Call under the session's serialization. 'reopened' means the chat was
+ *  opened again before its agent was proven stopped. */
 export async function stopClosedChat(
   context: StructuredAgentSessionLifetimeContext,
   serialize: (sessionId: string, task: () => Promise<void>) => Promise<void>,
@@ -31,7 +32,7 @@ export async function stopClosedChat(
     evictedBy?: StructuredAgentSessionEvictedBy
     closedWhenAsked: boolean
   }
-): Promise<void> {
+): Promise<'closed' | 'reopened'> {
   const session = context.sessions.get(sessionId)
   const running = session?.child
   await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, { cause, evictedBy })
@@ -57,14 +58,14 @@ export async function stopClosedChat(
       if (verdict === 'gone') {
         await settleEndedKeptAgentTurn(context, sessionId)
         forgetOwedAgentStop(sessionId)
-        return
+        return 'closed'
       }
       stillRuns = verdict === 'kept'
     }
     const fence = context.deps.store.getConversation(sessionId)?.currentFence
     const turn = stillRuns ? await session?.journal.reads.runningTurn({ root: true }) : null
     if (shouldStop && !shouldStop()) {
-      return
+      return 'reopened'
     }
     const settle =
       session && turn
@@ -79,19 +80,21 @@ export async function stopClosedChat(
         )
       }
       if (!(await stopKeptAgentTurn(context, sessionId, shouldStop))) {
-        return
+        // The cancelled close may still have reached the agent; the owed stop settles its turn.
+        oweKeptAgentStop(context, serialize, sessionId, cause)
+        return 'reopened'
       }
       forgetOwedAgentStop(sessionId)
     } catch (error) {
-      if (shouldStop && !shouldStop()) {
-        return
-      }
       const alreadyOwed = oweKeptAgentStop(context, serialize, sessionId, cause)
+      if (shouldStop && !shouldStop()) {
+        return 'reopened'
+      }
       // Only a person's repeated close goes through; an evict's caller acts on the proof each time.
       if (!alreadyOwed || cause === 'evict') {
         throw error
       }
-      return
+      return 'closed'
     } finally {
       session?.journal.stopMarks.settled(settle)
     }
@@ -104,4 +107,5 @@ export async function stopClosedChat(
   if (cause === 'user-close' && running && ended?.cause === 'user-close') {
     context.deps.onUserClosedProvider?.({ sessionId, fence: ended.fence })
   }
+  return 'closed'
 }

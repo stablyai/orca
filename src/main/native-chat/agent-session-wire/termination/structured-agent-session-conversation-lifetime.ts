@@ -97,6 +97,9 @@ export function createStructuredAgentSessionConversationLifetime(
       })
     }
     const result = await stop()
+    if (result === 'reopened') {
+      return result
+    }
     finishClose?.()
     try {
       await closeConversation(sessionId)

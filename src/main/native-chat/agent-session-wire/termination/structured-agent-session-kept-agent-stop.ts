@@ -113,7 +113,7 @@ async function endKeptAgent(
 type KeptAgentContext = Pick<StructuredAgentSessionMutationContext, 'deps' | 'sessions'>
 
 /** Ends a kept agent for a Stop or close and settles its turn: no child exists to report the end.
- *  Returns false only when `shouldStop` cancelled the stop before issuing a destructive close. */
+ *  Returns false when `shouldStop` cancelled it, which a close already sent may not have heeded. */
 export async function stopKeptAgentTurn(
   context: KeptAgentContext,
   sessionId: string,
