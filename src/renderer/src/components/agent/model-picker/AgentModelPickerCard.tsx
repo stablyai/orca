@@ -23,10 +23,15 @@ export function agentModelCardRow(
     return picked
   }
   const lit = rows.find((row) => row.key === highlight.lit)
+  if (!lit?.toggles) {
+    return lit
+  }
+  // An agent's row names no model to set, unless the picked one is folded under it.
+  if (lit.setup) {
+    return lit.current ? lit : undefined
+  }
   // A row that only shows more rows sets nothing, so the card stays on the one before it.
-  return lit?.toggles && !lit.setup
-    ? (rows.find((row) => row.key === highlight.before) ?? picked)
-    : lit
+  return rows.find((row) => row.key === highlight.before) ?? picked
 }
 
 /** A bot brings its own model, so there is nothing here to set. */

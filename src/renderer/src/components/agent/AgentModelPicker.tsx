@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { Command, CommandInput, CommandList } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
+  modelJumpTarget,
   AgentModelPickerSearchTrailing,
   AgentModelPickerSection,
   AgentModelPickerSkeleton,
@@ -304,7 +306,13 @@ export function AgentModelPicker({
   const jump = useLatestHandler((to: AgentModelJump) => {
     clearTimeout(leaving.current)
     scroll.browse()
-    highlight.move(to.isRow ? to.key : undefined)
+    const line = modelJumpTarget(sections, to)
+    if (to.isRow && line?.toggles === 'closed') {
+      // The rail scrolls next, which needs the opened rows' height.
+      flushSync(() => line.onSelect(false))
+    } else {
+      highlight.move(line?.opened ?? line?.key)
+    }
   })
   const fold = ({ key, onFold }: Section): void => {
     scroll.backToHeading(key)
