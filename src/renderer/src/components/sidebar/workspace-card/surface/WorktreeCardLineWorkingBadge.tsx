@@ -13,7 +13,7 @@ import type { TitleStatus } from './worktree-card-title-status'
 
 type WorktreeLineMark = BotRowMark | 'monitoring' | 'page-prompt'
 
-type WorktreeLineWorkingPlacement = 'project' | 'agent' | 'end' | null
+type WorktreeLineWorkingPlacement = 'project' | 'agent' | null
 
 /** A 1.5px gap cut around the 8px bottom-right corner spinner so row hover and selection show through. */
 export const WORKTREE_LINE_ICON_WORKING_CUTOUT: React.CSSProperties = {
@@ -47,8 +47,7 @@ export function useWorktreeLineProjectRepo(shown: boolean, worktree: Worktree): 
   )
 }
 
-/** Where a one-line card draws its live Working spinner: on the leading icon when one is shown,
- *  else in the end slot so hiding both icons never drops the running signal. */
+/** The leading icon that carries a one-line card's Working spinner; null leaves the state in the end slot. */
 export function worktreeLineWorkingPlacement({
   mark,
   statusShown,
@@ -66,10 +65,7 @@ export function worktreeLineWorkingPlacement({
   if (hasProjectBadge) {
     return 'project'
   }
-  if (hasAgentIcon) {
-    return 'agent'
-  }
-  return 'end'
+  return hasAgentIcon ? 'agent' : null
 }
 
 /** Corner working spinner for a one-line worker card's leading icon; pair with WORKTREE_LINE_ICON_WORKING_CUTOUT. */
