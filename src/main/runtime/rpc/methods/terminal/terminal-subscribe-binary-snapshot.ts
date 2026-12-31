@@ -87,7 +87,7 @@ export function pushLiveOutput(
     }
     output.noteImageEscape(image.openEscape, image.seq)
     const escape = output.openEscapeAt(Math.max(reader.settledSeq, image.seq))
-    if (escape !== image.openEscape) {
+    if (escape !== image.openEscape && !image.isStringOver) {
       state.outputBatcher.push(CANCEL + escape)
     }
     chunk = rest
@@ -356,7 +356,10 @@ async function publishSnapshot(
   if (snapshotOutputSeq === undefined) {
     state.unreadOutput.release()
   } else {
-    state.firstImage = { seq: snapshotOutputSeq, openEscape: escapeTail, numbering }
+    // A terminal runs a string at the ESC of its end, and a phone that comes back did so before.
+    const isStringOver =
+      escapeTail === '\x1b' && state.unreadOutput.reader.settledSeq >= snapshotOutputSeq
+    state.firstImage = { seq: snapshotOutputSeq, openEscape: escapeTail, numbering, isStringOver }
     state.unreadOutput.output.noteImageEscape(escapeTail, snapshotOutputSeq)
     // What was dropped behind the image goes with it.
     pushReplacedOutput(state, initialOutputOverflowed ? Infinity : snapshotOutputSeq)
