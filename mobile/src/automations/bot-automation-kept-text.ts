@@ -19,7 +19,7 @@ const FIELDS = ['name', 'prompt'] as const
 export type AutomationTextField = (typeof FIELDS)[number]
 
 /** Which saved text each field's text started from, as a hash. */
-type TextStarts = Partial<Record<AutomationTextField, string>>
+export type TextStarts = Partial<Record<AutomationTextField, string>>
 const startField = (field: AutomationTextField) => spareDraftField(`${field}From`)
 
 // As a save compares them.

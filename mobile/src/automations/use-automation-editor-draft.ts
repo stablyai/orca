@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDraftEdits, newAutomationDraft, type AutomationDraft } from './automation-draft'
+import {
+  replacesOtherText,
+  useTextStarts,
+  type AutomationTextField
+} from './bot-automation-kept-text'
 import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
 import {
   discardAutomationEditorDraft,
   laySavedEdits,
   readAutomationEditorDraft,
+  readAutomationEditorStarts,
   saveAutomationEditorDraft,
   watchAutomationEditorDraft
 } from './automation-editor-draft-row'
@@ -50,6 +56,11 @@ export function useAutomationEditorDraft(
   const original = useRef(opened)
   const [saved] = useState(() => (initialDraft ? null : readAutomationEditorDraft(draftKey)))
   const [draft, setDraft] = useState(() => initialDraft ?? { ...opened, ...saved })
+  const [starts, setStarts] = useTextStarts(
+    draft,
+    original.current,
+    saved ? readAutomationEditorStarts(draftKey) : {}
+  )
   // The user's choices, even where one equals the form it was opened on.
   const chosen = useRef(new Set(Object.keys(saved ?? {})))
 
@@ -59,19 +70,21 @@ export function useAutomationEditorDraft(
       (edits) => {
         Object.keys(edits).forEach((field) => chosen.current.add(field))
         setDraft((form) => laySavedEdits(form, original.current, edits))
+        setStarts((now) => ({ ...now, ...readAutomationEditorStarts(draftKey) }))
       },
       (edits, before) => {
         // A choice equal to what the form opened on is no edit, so it is this editor's alone.
         const own = [...chosen.current].filter((field) => !(field in before))
         chosen.current = new Set([...own, ...Object.keys(edits)])
         setDraft({ ...original.current, ...edits })
+        setStarts(readAutomationEditorStarts(draftKey))
       }
     )
   }, [draftKey])
 
   useEffect(() => {
-    saveAutomationEditorDraft(draftKey, automationDraftEdits(original.current, draft))
-  }, [draft, draftKey])
+    saveAutomationEditorDraft(draftKey, automationDraftEdits(original.current, draft), starts)
+  }, [draft, draftKey, starts])
 
   return {
     draft,
@@ -88,6 +101,13 @@ export function useAutomationEditorDraft(
         )
         return { ...form, ...Object.fromEntries(edits) }
       })
+    },
+    /** The saved text is no longer the one this edit started from, so a save would replace it unseen. */
+    savedTextChanged: (field: AutomationTextField) =>
+      replacesOtherText(field, draft, original.current, original.current, starts),
+    useSavedText: (field: AutomationTextField) => {
+      chosen.current.delete(field)
+      setDraft((form) => ({ ...form, [field]: original.current[field] }))
     },
     /** Marks fields the user set, so `rebase` keeps them whatever they hold. */
     choose: (fields: readonly string[]) => fields.forEach((field) => chosen.current.add(field)),
