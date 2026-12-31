@@ -40,11 +40,6 @@ import {
   getCodexTerminalServerIsolationTitle
 } from './runtime/codex-terminal-server-isolation-copy'
 import {
-  getCodexGlobalInstructionsOverrideDescription,
-  getCodexGlobalInstructionsOverrideSearchKeywords,
-  getCodexGlobalInstructionsOverrideTitle
-} from './behavior/codex-global-instructions-override-copy'
-import {
   getCodexHistorySharingDescription,
   getCodexHistorySharingSearchKeywords,
   getCodexHistorySharingTitle
@@ -104,7 +99,6 @@ type AgentsPaneSearchOptions = {
   includeAgentChatChoice?: boolean
   includeAgentRuntime?: boolean
   includeAgentWorkspaceTrust?: boolean
-  includeCodexGlobalInstructionsOverride?: boolean
   includeCodexTerminalServerIsolation?: boolean
   includeAgentCacheTimerDuration?: boolean
 }
@@ -122,7 +116,6 @@ export const AGENT_DEFAULT_SURFACE_SECTION_ID = 'agents-default-surface'
 export const AGENT_PERMISSIONS_SECTION_ID = 'agents-permissions'
 const AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID = 'agent-workspace-trust'
 const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
-const CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_SEARCH_ENTRY_ID = 'codex-global-instructions-override'
 const CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID = 'codex-terminal-server-isolation'
 const AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID = 'agent-cache-timer-duration'
 
@@ -218,12 +211,6 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getCodexHistorySharingDescription(),
     keywords: getCodexHistorySharingSearchKeywords()
   },
-  {
-    title: getCodexGlobalInstructionsOverrideTitle(),
-    id: CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_SEARCH_ENTRY_ID,
-    description: getCodexGlobalInstructionsOverrideDescription(),
-    keywords: getCodexGlobalInstructionsOverrideSearchKeywords()
-  },
   { ...getDeleteOrcaChatsSearchEntry(), id: DELETE_ORCA_CHATS_SEARCH_ENTRY_ID },
   { ...getDeleteAgentHistorySearchEntry(), id: DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID },
   {
@@ -303,7 +290,6 @@ export function getAgentsPaneSearchEntries({
   includeAgentChatChoice = false,
   includeAgentRuntime = true,
   includeAgentWorkspaceTrust = true,
-  includeCodexGlobalInstructionsOverride = true,
   includeCodexTerminalServerIsolation = true,
   includeAgentCacheTimerDuration = false
 }: AgentsPaneSearchOptions = {}) {
@@ -315,7 +301,6 @@ export function getAgentsPaneSearchEntries({
     [!includeAgentChatChoice, AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID],
     [!includeAgentRuntime, AGENT_RUNTIME_SEARCH_ENTRY_ID],
     [!includeAgentWorkspaceTrust, AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID],
-    [!includeCodexGlobalInstructionsOverride, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_SEARCH_ENTRY_ID],
     [!includeCodexTerminalServerIsolation, CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID],
     [!includeAgentCacheTimerDuration, AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID]
   ]

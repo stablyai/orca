@@ -1,5 +1,13 @@
 import type * as Fs from 'node:fs'
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -24,7 +32,8 @@ vi.mock('node:fs', async (importOriginal) => {
 
 import {
   markCopiedResource,
-  readCopiedResourceSource
+  readCopiedResourceSource,
+  readFallbackCopyMarker
 } from './codex-managed-home-resource-copy-marker'
 
 describe('managed home resource copy marker', () => {
@@ -50,5 +59,34 @@ describe('managed home resource copy marker', () => {
     const markerDir = join(home, '.orca-resource-copies')
     expect(readdirSync(markerDir)).toEqual(['skills.json'])
     expect(statSync(join(markerDir, 'skills.json')).mode & 0o777).toBe(0o600)
+  })
+
+  it('requires AGENTS.override.md fallback copies to be regular files', () => {
+    const home = mkdtempSync(join(tmpdir(), 'orca-resource-copy-marker-override-'))
+    dirs.push(home)
+    const sourcePath = join(home, 'source-override.md')
+    const targetPath = join(home, 'AGENTS.override.md')
+    writeFileSync(sourcePath, 'global override\n')
+    markCopiedResource(home, 'AGENTS.override.md', sourcePath, {
+      contents: Buffer.from('global override\n')
+    })
+
+    // Regular file matches.
+    writeFileSync(targetPath, 'global override\n')
+    expect(
+      readFallbackCopyMarker(targetPath, home, 'AGENTS.override.md', sourcePath)
+    ).not.toBeNull()
+
+    // Directory is rejected.
+    rmSync(targetPath)
+    mkdirSync(targetPath)
+    expect(readFallbackCopyMarker(targetPath, home, 'AGENTS.override.md', sourcePath)).toBeNull()
+
+    // Symlink is rejected (non-Windows).
+    if (process.platform !== 'win32') {
+      rmSync(targetPath, { recursive: true })
+      symlinkSync(sourcePath, targetPath)
+      expect(readFallbackCopyMarker(targetPath, home, 'AGENTS.override.md', sourcePath)).toBeNull()
+    }
   })
 })

@@ -34,7 +34,6 @@ Many Codex users run multiple accounts to stretch rate limits. Orca's account sw
 | `rules/*.rules`                                                                      | Copy named `_orca-global-*.rules` | The account's own rules files are kept                        |
 
 - **Settings changed inside Codex**: choices such as the model are saved back to `~/.codex/config.toml`. Folder trust and MCP servers added inside an account stay in that account.
-- **Global `AGENTS.override.md` verification (opt-in)**: turn on **Settings → Agents → Require current Codex `AGENTS.override.md`** to verify before each Codex launch, account switch, prepared-launch reuse, and session restore that the effective `AGENTS.override.md` matches your current global file by SHA-256. Orca refreshes stale Orca-managed mirrors automatically, and stops the launch with an explanation when the global file is missing, unreadable, or conflicts with an account's own or locally modified `AGENTS.override.md` — keeping the account's file untouched.
 - **Sign-in and history**: `auth.json` is never shared between accounts. Session history is shared through `~/.codex` unless you turn off **Settings → Agents → Share Codex history across accounts**.
 - **WSL accounts**: Orca mirrors only `config.toml`, `AGENTS.md`, and `AGENTS.override.md`, all as copies, from the distro's own `~/.codex`.
 

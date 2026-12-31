@@ -1,12 +1,5 @@
-import { join } from 'node:path'
 import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
-  CodexGlobalInstructionsOverrideError,
-  isCodexGlobalInstructionsOverrideRequired,
-  verifyCodexGlobalInstructionsOverrideForLaunch
-} from '../../../codex/configuration/homes/codex-global-instructions-override'
-import {
-  CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY,
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
@@ -24,7 +17,7 @@ import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
 import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
 import type { LegacyWslAuthDrains } from '../wsl/legacy-wsl-auth-drains'
 import type { WslAccountHistory } from '../wsl/wsl-account-history'
-import { getWslSystemCodexHomePath, resolveWslDefaultTarget } from '../wsl/wsl-codex-home-paths'
+import { resolveWslDefaultTarget } from '../wsl/wsl-codex-home-paths'
 import type { WslCodexHomes } from '../wsl/wsl-codex-homes'
 import { syncWslConfigAndGlobalInstructionsForLaunch } from '../wsl/wsl-launch-config-sync'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -135,28 +128,6 @@ export class LaunchHomePreparation {
       await syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath, !requireRunning)
       // Each step above only logs a stop.
       await requireRunning?.()
-      if (
-        options?.launchesCodex !== false &&
-        isCodexGlobalInstructionsOverrideRequired(store.getSettings())
-      ) {
-        const wslSystemHomePath = getWslSystemCodexHomePath(wslTarget)
-        if (!wslSystemHomePath) {
-          const distroLabel = wslTarget.wslDistro?.trim() || 'default WSL distro'
-          throw new CodexGlobalInstructionsOverrideError({
-            reason: 'missing-global-override',
-            systemOverridePath: `~/.codex/${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} (${distroLabel})`,
-            managedOverridePath: homePath
-              ? join(homePath, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY)
-              : undefined,
-            message: `Codex launch stopped: global ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} is required by Orca settings, but Orca could not resolve the WSL global Codex home for ${distroLabel}.`
-          })
-        }
-        await verifyCodexGlobalInstructionsOverrideForLaunch({
-          managedHomePath: homePath,
-          systemHomePath: wslSystemHomePath,
-          preferCopy: true
-        })
-      }
       // Re-read selection after async prep so a concurrent account switch prepares and returns the new home.
       if (wslHomes.getSelectedHomePath(wslTarget) === homePath) {
         return homePath
@@ -222,16 +193,7 @@ export class LaunchHomePreparation {
           preResolved
         )
     })
-    const verifyOverrideIfRequired = async (managedHomePath: string | null): Promise<void> => {
-      if (
-        options?.launchesCodex !== false &&
-        isCodexGlobalInstructionsOverrideRequired(store.getSettings())
-      ) {
-        await verifyCodexGlobalInstructionsOverrideForLaunch({ managedHomePath })
-      }
-    }
     if (perAccountHome) {
-      await verifyOverrideIfRequired(perAccountHome)
       return perAccountHome
     }
     if (options?.assertHome && hadSelfContainedAccount) {
@@ -241,7 +203,6 @@ export class LaunchHomePreparation {
       // Null leaves CODEX_HOME uninjected; refresh the retired mirror only for retained panes.
       mirrorUpkeep.copyLoginIntoEmptySystemHome()
       mirrorUpkeep.reconcileForRetainedPanes()
-      await verifyOverrideIfRequired(null)
       return null
     }
     this.deps.sessionMigration.recordLaunch(launchEnv)
@@ -250,10 +211,8 @@ export class LaunchHomePreparation {
       await assertStableHome()
     }
     syncSystemCodexResourcesIntoManagedHome()
-    const runtimeHomePath = this.deps.layout.getRuntimeHomePath()
-    await verifyOverrideIfRequired(runtimeHomePath)
     if (options?.reusePreparedLaunch) {
-      return runtimeHomePath
+      return this.deps.layout.getRuntimeHomePath()
     }
     if (options?.deferConfigSync) {
       options.deferConfigSync({
@@ -273,6 +232,6 @@ export class LaunchHomePreparation {
         resolveHostCodexSessionSourceHome(store.getSettings())
       )
     }
-    return runtimeHomePath
+    return this.deps.layout.getRuntimeHomePath()
   }
 }

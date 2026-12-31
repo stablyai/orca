@@ -15,11 +15,6 @@ import { codexHookService } from '../../hooks/installation/hook-service'
 import { getDefaultWslDistro } from '../../../wsl/discovery/distro-catalog'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
-import {
-  isCodexGlobalInstructionsOverrideError,
-  isCodexGlobalInstructionsOverrideRequired,
-  verifyCodexGlobalInstructionsOverrideForLaunch
-} from './codex-global-instructions-override'
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
@@ -47,7 +42,6 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     const verification: { check?: () => Promise<void> } = {}
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
     let configComplete = false
-    let blockedByOverrideCheck = false
     let configResult: { value: boolean } | { error: unknown } | undefined
     const configPreparation: CodexLaunchConfigPreparation = {
       pendingMirror: () => {
@@ -86,7 +80,6 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
         assertHome: launchContext?.assertHome,
         reusePreparedLaunch: launchContext?.reusePreparedLaunch,
-        launchesCodex: launchContext?.launchesCodex,
         deferConfigSync: launchContext?.reusePreparedLaunch
           ? undefined
           : (homes) => {
@@ -116,17 +109,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       } else {
         runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
       }
-      const verifyHostOverrideIfRequired = async (): Promise<void> => {
-        if (
-          target?.runtime !== 'wsl' &&
-          launchContext?.launchesCodex !== false &&
-          isCodexGlobalInstructionsOverrideRequired(deps.getSettings())
-        ) {
-          await verifyCodexGlobalInstructionsOverrideForLaunch({ managedHomePath: runtimeHomePath })
-        }
-      }
       if (launchContext?.reusePreparedLaunch) {
-        await verifyHostOverrideIfRequired()
         configComplete = true
         return runtimeHomePath
       }
@@ -145,7 +128,6 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         if (verification.check) {
           await verification.check()
         }
-        await verifyHostOverrideIfRequired()
         return null
       }
       const hookTarget =
@@ -238,15 +220,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       if (verification.check) {
         await verification.check()
       }
-      await verifyHostOverrideIfRequired()
       return runtimeHomePath
-    } catch (error) {
-      if (isCodexGlobalInstructionsOverrideError(error)) {
-        blockedByOverrideCheck = true
-      }
-      throw error
     } finally {
-      if (!targetAccount && !configComplete && !blockedByOverrideCheck) {
+      if (!targetAccount && !configComplete) {
         configPreparation.run()
       }
     }

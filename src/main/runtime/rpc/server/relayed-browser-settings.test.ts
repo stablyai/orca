@@ -43,7 +43,6 @@ const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
 // A value each desktop-only key accepts that differs from its default.
 const written = {
   codexTerminalServerIsolation: false,
-  codexRequireGlobalInstructionsOverride: true,
   terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,

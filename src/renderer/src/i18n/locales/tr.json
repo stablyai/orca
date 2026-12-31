@@ -2224,14 +2224,7 @@
       },
       "runtimeWhere": "Orca'nın ajanları nerede arayıp başlatacağını seçin.",
       "readyCount": "hazır",
-      "otherBuiltInClis": "Algılanmayan diğer yerleşik CLI'lar",
-      "codexGlobalInstructionsOverride": {
-        "title": "Güncel genel Codex AGENTS.override.md dosyasını zorunlu kıl",
-        "description": "Başlatmadan önce yönetilen Codex dizinlerini genel AGENTS.override.md dosyanızla karşılaştırıp doğrular. Orca yansıtılan kopyalarını otomatik olarak oluşturur ve yeniler; genel dosya eksik veya okunamıyorsa ya da bir hesap dosyası çakışıyor veya yenilenemiyorsa, hesap dosyalarının üzerine yazmadan Codex'i durdurur.",
-        "searchAgentsOverride": "AGENTS.override.md",
-        "searchGlobalInstructions": "genel talimatlar",
-        "searchStale": "güncel değil"
-      }
+      "otherBuiltInClis": "Algılanmayan diğer yerleşik CLI'lar"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "sembolik bağlantı",

@@ -6,7 +6,6 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
-import { isCodexGlobalInstructionsOverrideError } from '../../configuration/homes/codex-global-instructions-override'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { prepareLegacySharedCodexSessionResume } from './codex-legacy-session-resume'
 import {
@@ -63,9 +62,6 @@ export async function prepareCodexAiVaultSessionResume(
     try {
       await readyForkLaunchHome(args, options)
     } catch (error) {
-      if (isCodexGlobalInstructionsOverrideError(error)) {
-        throw error
-      }
       // Why: hook setup is best-effort; the fork still launches without it.
       console.warn('[codex-ai-vault-resume] could not ready the fork launch home:', error)
     }

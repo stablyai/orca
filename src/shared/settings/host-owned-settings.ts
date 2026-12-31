@@ -287,8 +287,6 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   // Sharing shell history can expose commands from other workspaces.
   'terminalScopeHistoryByWorktree',
   'codexTerminalServerIsolation',
-  // Prevents agents or CLI callers from disabling global AGENTS.override.md enforcement.
-  'codexRequireGlobalInstructionsOverride',
   'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',

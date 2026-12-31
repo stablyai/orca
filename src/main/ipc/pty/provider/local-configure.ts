@@ -73,9 +73,7 @@ export function configureLocalPtyProvider(args: {
       codexSelectionTarget,
       ctx?.codexHomePathOverride
         ? ctx.codexHomePathOverride.value
-        : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv, {
-            launchesCodex: ctx?.launchAgent === 'codex'
-          })) ?? null)
+        : ((await getSelectedCodexHomePath?.(codexSelectionTarget, baseEnv)) ?? null)
     )
     const skipCodexHomeEnv = ctx?.isWsl === true && !selectedCodexHomePath
     const isWsl = ctx?.isWsl === true

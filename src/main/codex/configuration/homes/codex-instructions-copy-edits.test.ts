@@ -1,8 +1,77 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import type * as NodeFs from 'node:fs'
+import type * as NodeOs from 'node:os'
+import {
+  constants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { syncCodexGlobalInstructionsIntoManagedHome } from './codex-home-paths'
+
+const fsHooks = vi.hoisted(
+  (): {
+    homedir?: string
+    onBeforeSymlink?: (target: string) => void
+    onBeforeCopyFile?: (dest: string, mode?: number) => void
+    onBeforeCp?: (dest: string) => void
+    failMarkerWrite?: boolean
+  } => ({})
+)
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeOs>()
+  return { ...actual, homedir: () => fsHooks.homedir || actual.homedir() }
+})
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFs>()
+  const patched = {
+    ...actual,
+    symlinkSync: (
+      target: Parameters<typeof actual.symlinkSync>[0],
+      path: Parameters<typeof actual.symlinkSync>[1],
+      type?: Parameters<typeof actual.symlinkSync>[2]
+    ) => {
+      fsHooks.onBeforeSymlink?.(String(path))
+      return actual.symlinkSync(target, path, type)
+    },
+    copyFileSync: (
+      src: Parameters<typeof actual.copyFileSync>[0],
+      dest: Parameters<typeof actual.copyFileSync>[1],
+      mode?: Parameters<typeof actual.copyFileSync>[2]
+    ) => {
+      fsHooks.onBeforeCopyFile?.(String(dest), mode)
+      return actual.copyFileSync(src, dest, mode)
+    },
+    cpSync: (
+      src: Parameters<typeof actual.cpSync>[0],
+      dest: Parameters<typeof actual.cpSync>[1],
+      opts?: Parameters<typeof actual.cpSync>[2]
+    ) => {
+      fsHooks.onBeforeCp?.(String(dest))
+      return actual.cpSync(src, dest, opts)
+    },
+    writeFileSync: (...args: Parameters<typeof actual.writeFileSync>) => {
+      if (fsHooks.failMarkerWrite && String(args[0]).includes('.orca-resource-copies')) {
+        throw Object.assign(new Error('simulated marker write failure'), { code: 'ENOSPC' })
+      }
+      return actual.writeFileSync(...args)
+    }
+  }
+  return { ...patched, default: patched }
+})
+
+import {
+  syncCodexGlobalInstructionsIntoManagedHome,
+  syncSystemCodexResourcesIntoManagedHome
+} from './codex-home-paths'
 
 let root: string
 let source: string
@@ -27,6 +96,12 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  delete fsHooks.homedir
+  delete fsHooks.onBeforeSymlink
+  delete fsHooks.onBeforeCopyFile
+  delete fsHooks.onBeforeCp
+  fsHooks.failMarkerWrite = false
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   rmSync(root, { recursive: true, force: true })
 })
@@ -75,4 +150,131 @@ it('keeps a folder that replaced the copy', () => {
   sync()
 
   expect(readFileSync(join(copy, 'mine.md'), 'utf-8')).toBe('my rules\n')
+})
+
+it('copies and refreshes AGENTS.override.md in copy-only mode while preserving account edits and dereferencing symlink sources', () => {
+  const overrideSource = join(root, 'system', 'AGENTS.override.md')
+  const overrideCopy = join(root, 'managed', 'AGENTS.override.md')
+  const overrideBackup = `${overrideCopy}.orca-backup`
+  writeFileSync(overrideSource, 'override v1\r\n')
+  sync()
+  expect(readFileSync(overrideCopy, 'utf-8')).toBe('override v1\r\n')
+
+  // Untouched Orca-owned copy refreshes cleanly on global update.
+  writeFileSync(overrideSource, 'override v2\r\n')
+  sync()
+  expect(readFileSync(overrideCopy, 'utf-8')).toBe('override v2\r\n')
+  expect(existsSync(overrideBackup)).toBe(false)
+
+  // Locally edited copy is preserved untouched (no overwrite, no backup, no deletion).
+  writeFileSync(overrideCopy, 'account local override\r\n')
+  writeFileSync(overrideSource, 'override v3\r\n')
+  sync()
+  expect(readFileSync(overrideCopy, 'utf-8')).toBe('account local override\r\n')
+  expect(existsSync(overrideBackup)).toBe(false)
+
+  rmSync(overrideSource)
+  sync()
+  expect(readFileSync(overrideCopy, 'utf-8')).toBe('account local override\r\n')
+
+  // Symlinked global source is materialized as a regular file in copy-only mode.
+  if (process.platform !== 'win32') {
+    const linkedManaged = join(root, 'managed-from-symlink')
+    const realOverride = join(root, 'real-override.md')
+    writeFileSync(realOverride, 'from symlink target\r\n')
+    symlinkSync(realOverride, overrideSource)
+    syncCodexGlobalInstructionsIntoManagedHome({
+      systemHomePath: join(root, 'system'),
+      managedHomePath: linkedManaged
+    })
+    const copied = join(linkedManaged, 'AGENTS.override.md')
+    expect(lstatSync(copied).isSymbolicLink()).toBe(false)
+    expect(lstatSync(copied).isFile()).toBe(true)
+    expect(readFileSync(copied, 'utf-8')).toBe('from symlink target\r\n')
+  }
+})
+
+it('never replaces or deletes an account AGENTS.override.md file or directory that appears concurrently', () => {
+  const systemHome = join(root, 'system')
+  writeFileSync(join(systemHome, 'AGENTS.override.md'), 'global override\n')
+
+  // 1. Account file appears right before copy fallback: must use atomic COPYFILE_EXCL and preserve it.
+  const copyFileRaceHome = join(root, 'race-copy-file')
+  let sawExclusiveCopy = false
+  fsHooks.onBeforeCopyFile = (dest, mode) => {
+    if (dest.endsWith('AGENTS.override.md')) {
+      sawExclusiveCopy = ((mode ?? 0) & constants.COPYFILE_EXCL) !== 0
+      writeFileSync(dest, 'concurrent account file\n')
+    }
+  }
+  fsHooks.onBeforeCp = (dest) => {
+    if (dest.endsWith('AGENTS.override.md')) {
+      writeFileSync(dest, 'concurrent account file\n')
+    }
+  }
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: copyFileRaceHome
+  })
+  expect(sawExclusiveCopy).toBe(true)
+  expect(readFileSync(join(copyFileRaceHome, 'AGENTS.override.md'), 'utf-8')).toBe(
+    'concurrent account file\n'
+  )
+  delete fsHooks.onBeforeCopyFile
+  delete fsHooks.onBeforeCp
+
+  // 2. Account directory appears right before copy fallback: directory and contents must survive untouched.
+  const copyDirRaceHome = join(root, 'race-copy-dir')
+  const createConcurrentDir = (dest: string): void => {
+    if (dest.endsWith('AGENTS.override.md')) {
+      mkdirSync(dest, { recursive: true })
+      writeFileSync(join(dest, 'keep.md'), 'precious account content\n')
+    }
+  }
+  fsHooks.onBeforeCopyFile = (dest) => createConcurrentDir(dest)
+  fsHooks.onBeforeCp = (dest) => createConcurrentDir(dest)
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: copyDirRaceHome
+  })
+  expect(lstatSync(join(copyDirRaceHome, 'AGENTS.override.md')).isDirectory()).toBe(true)
+  expect(readFileSync(join(copyDirRaceHome, 'AGENTS.override.md', 'keep.md'), 'utf-8')).toBe(
+    'precious account content\n'
+  )
+  delete fsHooks.onBeforeCopyFile
+  delete fsHooks.onBeforeCp
+
+  // 3. Account file appears right before symlinkSync (EEXIST): must return without overwriting.
+  const symlinkRaceHome = join(root, 'race-symlink-file')
+  const fakeHome = join(root, 'fake-home')
+  mkdirSync(join(fakeHome, '.codex'), { recursive: true })
+  mkdirSync(symlinkRaceHome, { recursive: true })
+  writeFileSync(join(fakeHome, '.codex', 'AGENTS.override.md'), 'global override\n')
+  fsHooks.homedir = fakeHome
+  vi.stubEnv('CODEX_HOME', undefined)
+  vi.stubEnv('ORCA_CODEX_HOME', undefined)
+  let sawSymlinkAttempt = false
+  fsHooks.onBeforeSymlink = (target) => {
+    if (target.endsWith('AGENTS.override.md')) {
+      sawSymlinkAttempt = true
+      writeFileSync(target, 'concurrent symlink race file\n')
+    }
+  }
+  syncSystemCodexResourcesIntoManagedHome(symlinkRaceHome)
+  expect(sawSymlinkAttempt).toBe(true)
+  expect(readFileSync(join(symlinkRaceHome, 'AGENTS.override.md'), 'utf-8')).toBe(
+    'concurrent symlink race file\n'
+  )
+  delete fsHooks.onBeforeSymlink
+  delete fsHooks.homedir
+
+  // 4. If marker write fails after this call created AGENTS.override.md, roll back the unmarked file.
+  const rollbackHome = join(root, 'rollback-unmarked')
+  fsHooks.failMarkerWrite = true
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: rollbackHome
+  })
+  fsHooks.failMarkerWrite = false
+  expect(existsSync(join(rollbackHome, 'AGENTS.override.md'))).toBe(false)
 })

@@ -189,3 +189,33 @@ it('uses the default instructions while the configured home has none', () => {
   syncSystemCodexResourcesIntoManagedHome(account)
   expect(readFileSync(join(account, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
 })
+
+it('mirrors AGENTS.override.md from default or custom CODEX_HOME, cleans up removed mirrors, and keeps account files', () => {
+  const defaultOverride = join(fakeHomeDir, '.codex', 'AGENTS.override.md')
+  const customHome = join(fakeHomeDir, 'custom-override')
+  const account = join(userDataDir, 'override-account')
+  const ownAccount = join(userDataDir, 'own-override-account')
+  mkdirSync(customHome)
+  mkdirSync(ownAccount)
+  writeFileSync(defaultOverride, 'default override v1\n')
+  writeFileSync(join(ownAccount, 'AGENTS.override.md'), 'account override\n')
+
+  syncSystemCodexResourcesIntoManagedHome(account)
+  syncSystemCodexResourcesIntoManagedHome(ownAccount)
+  expect(readFileSync(join(account, 'AGENTS.override.md'), 'utf-8')).toBe('default override v1\n')
+  expect(readFileSync(join(ownAccount, 'AGENTS.override.md'), 'utf-8')).toBe('account override\n')
+
+  writeFileSync(join(customHome, 'AGENTS.override.md'), 'custom override v2\n')
+  vi.stubEnv('CODEX_HOME', customHome)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  syncSystemCodexResourcesIntoManagedHome(ownAccount)
+  expect(readFileSync(join(account, 'AGENTS.override.md'), 'utf-8')).toBe('custom override v2\n')
+  expect(readFileSync(join(ownAccount, 'AGENTS.override.md'), 'utf-8')).toBe('account override\n')
+
+  rmSync(join(customHome, 'AGENTS.override.md'))
+  rmSync(defaultOverride)
+  syncSystemCodexResourcesIntoManagedHome(account)
+  syncSystemCodexResourcesIntoManagedHome(ownAccount)
+  expect(() => lstatSync(join(account, 'AGENTS.override.md'))).toThrow()
+  expect(readFileSync(join(ownAccount, 'AGENTS.override.md'), 'utf-8')).toBe('account override\n')
+})

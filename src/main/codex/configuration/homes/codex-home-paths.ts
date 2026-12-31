@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
+  constants,
+  copyFileSync,
   cpSync,
   lstatSync,
   mkdirSync,
@@ -252,11 +254,11 @@ function holdsOnlyCodexSystemSkills(skillsPath: string): boolean {
   return entry.name === CODEX_SYSTEM_SKILLS_DIR && entry.isDirectory()
 }
 
-function isCopyExistError(error: unknown): boolean {
+function isAlreadyPresentError(error: unknown): boolean {
   return (
     error instanceof Error &&
     'code' in error &&
-    (error.code === 'EEXIST' || error.code === 'ERR_FS_CP_EEXIST')
+    (error.code === 'EEXIST' || error.code === 'EISDIR')
   )
 }
 
@@ -270,26 +272,37 @@ function copySystemCodexResourceAsOwnedFallback(
   const isInstructions = isCodexGlobalInstructionsEntry(entryName)
   const isOverride = entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
   // Renamed into place once marked: a crash that left it unmarked would freeze it as the user's own.
-  // For AGENTS.override.md, copy directly with errorOnExist=true so a concurrently created account file is never replaced.
+  // For AGENTS.override.md, create targetPath exclusively so a concurrent file or folder is never replaced or removed.
   const copyPath = isInstructions && !isOverride ? `${targetPath}.orca-copy.tmp` : targetPath
+  let createdCopy = !isOverride
   try {
-    if (!isOverride) {
+    if (isOverride) {
+      copyFileSync(sourcePath, copyPath, constants.COPYFILE_EXCL)
+      createdCopy = true
+    } else {
       removeUnderOwnName(copyPath)
+      cpSync(sourcePath, copyPath, {
+        recursive: true,
+        force: false,
+        errorOnExist: true,
+        // Materialize symlinked instructions: WSL cannot use a copied host-side link.
+        dereference: isInstructions
+      })
     }
-    cpSync(sourcePath, copyPath, {
-      recursive: true,
-      force: false,
-      errorOnExist: true,
-      // Materialize symlinked instructions: WSL cannot use a copied host-side link.
-      dereference: isInstructions
-    })
     const contents = isInstructions ? readFileSync(copyPath) : undefined
     markCopiedResource(managedHomePath, entryName, sourcePath, { contents })
     if (copyPath !== targetPath) {
       renameFileWithWindowsRetry(copyPath, targetPath)
     }
   } catch (copyError) {
-    if (isOverride && isCopyExistError(copyError)) {
+    if (isOverride && !createdCopy) {
+      if (!isAlreadyPresentError(copyError)) {
+        console.warn(
+          '[codex-home] Failed to mirror system Codex resource:',
+          entryName,
+          symlinkError ?? copyError
+        )
+      }
       return
     }
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
@@ -335,11 +348,12 @@ function discardResourceCopy(
 ): boolean {
   const entryName = basename(targetPath)
   if (ownedCopy && isCodexGlobalInstructionsEntry(entryName)) {
-    const contents = observe(() => ({
-      copy: readFileSync(targetPath),
-      replacement: replacementPath && readFileSync(replacementPath)
-    }))
-    if (contents.kind !== 'present') {
+    const contents = observe(() => {
+      const paths = replacementPath ? [targetPath, replacementPath] : [targetPath]
+      const [copy, replacement] = paths.map((path) => readFileSync(path))
+      return { copy, replacement }
+    })
+    if (contents.kind !== 'present' || !contents.value.copy) {
       return false
     }
     const { copy, replacement } = contents.value

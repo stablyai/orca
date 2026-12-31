@@ -1,16 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as WslCodexHomePaths from '../wsl/wsl-codex-home-paths'
 
-const {
-  blockedWslDistroForExecMock,
-  syncWslConfigMock,
-  getWslHomeAsyncMock,
-  getWslSystemCodexHomePathMock
-} = vi.hoisted(() => ({
+const { blockedWslDistroForExecMock, syncWslConfigMock, getWslHomeAsyncMock } = vi.hoisted(() => ({
   blockedWslDistroForExecMock: vi.fn(async () => false),
   syncWslConfigMock: vi.fn(async () => {}),
-  getWslHomeAsyncMock: vi.fn(async () => String.raw`\\wsl.localhost\Ubuntu\home\alice`),
-  getWslSystemCodexHomePathMock: vi.fn<() => string | null>(() => null)
+  getWslHomeAsyncMock: vi.fn(async () => String.raw`\\wsl.localhost\Ubuntu\home\alice`)
 }))
 
 vi.mock('../../../wsl/discovery/wsl-background-exec-gate', () => ({
@@ -25,19 +18,6 @@ vi.mock('../wsl/wsl-launch-config-sync', () => ({
   syncWslConfigAndGlobalInstructionsForLaunch: syncWslConfigMock
 }))
 
-vi.mock('../wsl/wsl-codex-home-paths', async (importOriginal) => {
-  const actual = await importOriginal<typeof WslCodexHomePaths>()
-  return {
-    ...actual,
-    getWslSystemCodexHomePath: getWslSystemCodexHomePathMock
-  }
-})
-
-import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
-import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { isCodexGlobalInstructionsOverrideError } from '../../../codex/configuration/homes/codex-global-instructions-override'
-import { HostAccountHistory } from './host-account-history'
-import { HostAccountSelection } from './host-account-selection'
 import { LaunchHomePreparation } from './launch-home-preparation'
 
 describe('LaunchHomePreparation.prepareWithHistory (WSL)', () => {
@@ -45,8 +25,6 @@ describe('LaunchHomePreparation.prepareWithHistory (WSL)', () => {
     blockedWslDistroForExecMock.mockClear()
     syncWslConfigMock.mockClear()
     getWslHomeAsyncMock.mockClear()
-    getWslSystemCodexHomePathMock.mockReset()
-    getWslSystemCodexHomePathMock.mockReturnValue(null)
   })
 
   it('re-prepares and returns the newly selected WSL home when selection switches during async prep', async () => {
@@ -107,71 +85,6 @@ describe('LaunchHomePreparation.prepareWithHistory (WSL)', () => {
       expect.objectContaining({ runtime: 'wsl', wslDistro: 'Ubuntu' }),
       '/home/alice/.orca/codex/acct-b',
       true
-    )
-  })
-
-  it('rejects strict WSL Codex launches when WSL global home discovery returns null, while allowing non-Codex and default launches', async () => {
-    let requireOverride = true
-    const getSettings = vi.fn(() => ({
-      ...getDefaultSettings('/tmp'),
-      codexRequireGlobalInstructionsOverride: requireOverride
-    }))
-    const selection = new HostAccountSelection(
-      { getSettings, updateSettings: vi.fn() },
-      { getManagedAccountsRoot: vi.fn() },
-      { releaseSelfContainedAccount: vi.fn() }
-    )
-    const history = new HostAccountHistory({ getSettings }, selection, {
-      run: vi.fn(),
-      runAll: vi.fn(),
-      importHistory: vi.fn()
-    })
-    const prep = new LaunchHomePreparation({
-      store: { getSettings },
-      layout: { getRuntimeHomePath: vi.fn() },
-      selection,
-      selectionSync: { sync: vi.fn() },
-      launchHomes: { resolveLaunchHomeAsync: vi.fn() },
-      managedHomes: { prepare: vi.fn() },
-      mirrorUpkeep: {
-        copyLoginIntoEmptySystemHome: vi.fn(),
-        reconcileForRetainedPanes: vi.fn()
-      },
-      history,
-      historyPasses: {
-        isPreparedForLaunch: vi.fn(),
-        reportMoves: vi.fn()
-      },
-      sessionMigration: { recordLaunch: vi.fn() },
-      wslHomes: {
-        getSelectedHomePath: vi.fn(
-          () =>
-            String.raw`\\wsl.localhost\Ubuntu\home\alice\.local\share\orca\codex-accounts\a\home`
-        )
-      },
-      wslHistory: { prepare: vi.fn(async () => {}) },
-      legacyWslDrains: { start: vi.fn(async () => {}) }
-    })
-
-    const wslTarget: CodexAccountSelectionTarget = { runtime: 'wsl', wslDistro: 'Ubuntu' }
-    await expect(
-      prep.prepareWithHistory(wslTarget, undefined, { launchesCodex: true })
-    ).rejects.toSatisfy(
-      (error: unknown) =>
-        isCodexGlobalInstructionsOverrideError(error) && error.reason === 'missing-global-override'
-    )
-
-    await expect(
-      prep.prepareWithHistory(wslTarget, undefined, { launchesCodex: false })
-    ).resolves.toBe(
-      String.raw`\\wsl.localhost\Ubuntu\home\alice\.local\share\orca\codex-accounts\a\home`
-    )
-
-    requireOverride = false
-    await expect(
-      prep.prepareWithHistory(wslTarget, undefined, { launchesCodex: true })
-    ).resolves.toBe(
-      String.raw`\\wsl.localhost\Ubuntu\home\alice\.local\share\orca\codex-accounts\a\home`
     )
   })
 })

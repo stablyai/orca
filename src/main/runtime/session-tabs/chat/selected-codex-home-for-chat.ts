@@ -100,11 +100,7 @@ export class SelectedCodexHomeForChat {
           continue
         }
         const work = (async (): Promise<{ matched: boolean; home: string | null }> => {
-          const home = await prepare({
-            launchEnv: {},
-            launchesCodex: false,
-            pollWindowsSandboxMarker: false
-          })
+          const home = await prepare({ launchEnv: {}, pollWindowsSandboxMarker: false })
           const current = readSelection()
           if (this.codexSelectionGeneration !== generation || current?.key !== key) {
             return { matched: false, home: null }

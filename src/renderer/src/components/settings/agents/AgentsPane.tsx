@@ -43,7 +43,6 @@ import { KeepScreenOnSetting } from './behavior/KeepScreenOnSetting'
 import { AgentCacheTimerSection } from './behavior/AgentCacheTimerSection'
 import { AgentRuntimeSetting } from './runtime/AgentRuntimeSetting'
 import { CodexTerminalServerIsolationSetting } from './runtime/CodexTerminalServerIsolationSetting'
-import { CodexGlobalInstructionsOverrideSetting } from './behavior/CodexGlobalInstructionsOverrideSetting'
 import { CodexHistorySharingSetting } from './behavior/CodexHistorySharingSetting'
 import { DeleteAgentHistoryWithWorkspaceSetting } from './behavior/DeleteAgentHistoryWithWorkspaceSetting'
 import {
@@ -217,14 +216,11 @@ export function AgentsPane({
           hostScope={hostScope}
         />
         {!isPairedWebClientWindow() ? (
-          <>
-            <CodexGlobalInstructionsOverrideSetting settings={settings} hostScope={hostScope} />
-            <CodexTerminalServerIsolationSetting
-              settings={settings}
-              updateSettings={updateSettings}
-              hostScope={hostScope}
-            />
-          </>
+          <CodexTerminalServerIsolationSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+          />
         ) : null}
         {showDeleteAgentHistory && !isPairedWebClientWindow() ? (
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />

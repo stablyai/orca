@@ -10,7 +10,7 @@ import { isCodexGlobalInstructionsEntry } from './codex-home-path-resolution'
 export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown; isLink?: boolean }
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
-export function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
+function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
   return join(managedHomePath, '.orca-resource-copies', `${entryName}.json`)
 }
 
@@ -31,12 +31,8 @@ export function markCopiedResource(
   writeFileAtomically(markerPath, `${JSON.stringify(marker, null, 2)}\n`, { mode: 0o600 })
 }
 
-export function hashCopiedResourceContents(contents: Buffer): string {
-  return createHash('sha256').update(contents).digest('hex')
-}
-
 function hashContents(contents: Buffer): string {
-  return hashCopiedResourceContents(contents)
+  return createHash('sha256').update(contents).digest('hex')
 }
 
 /** Markers from before hashes were recorded cannot rule an edit out. */
@@ -44,7 +40,7 @@ export function mayHoldUserEdits(marker: CopiedResourceMarker, contents: Buffer)
   return marker.contentHash !== hashContents(contents)
 }
 
-export function parseCopiedResourceMarker(text: string): CopiedResourceMarker | null {
+function parseCopiedResourceMarker(text: string): CopiedResourceMarker | null {
   try {
     const parsed: unknown = JSON.parse(text)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {

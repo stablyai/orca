@@ -29,10 +29,6 @@ import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import { validAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
-import {
-  isCodexGlobalInstructionsOverrideRequired,
-  verifyCodexGlobalInstructionsOverrideForLaunch
-} from '../../../codex/configuration/homes/codex-global-instructions-override'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   codexAuthIdentityCurrent,
@@ -178,15 +174,6 @@ export async function prepareNamedCodexLaunchHome(
     return contents && hasStoredCodexSubscription(contents) ? readCodexAuthIdentity(contents) : null
   }
   const initialSystemLogin = account ? null : await systemLogin()
-  let overrideVerified = false
-  const verifyGlobalOverride = async () => {
-    if (
-      options.launchesCodex !== false &&
-      isCodexGlobalInstructionsOverrideRequired(deps.store.getSettings())
-    ) {
-      await verifyCodexGlobalInstructionsOverrideForLaunch({ managedHomePath: result })
-    }
-  }
   const recheck = async (path: string | null = result) => {
     requireLaunch(path === result)
     check()
@@ -217,9 +204,6 @@ export async function prepareNamedCodexLaunchHome(
           login?.email === initialSystemLogin?.email
       )
     }
-    if (overrideVerified) {
-      await verifyGlobalOverride()
-    }
     check()
   }
   const verify = async () => {
@@ -230,8 +214,6 @@ export async function prepareNamedCodexLaunchHome(
   await verify()
   if (options.reusePreparedLaunch) {
     requireLaunch(options.assertHome)
-    await verifyGlobalOverride()
-    overrideVerified = true
   } else if (guard) {
     requireLaunch(options.deferConfigSync)
     check()
@@ -239,13 +221,8 @@ export async function prepareNamedCodexLaunchHome(
     await verify()
     check()
     await mirrorCodexResourcesOffMain(guard)
-    await verifyGlobalOverride()
-    overrideVerified = true
     await recheck()
     options.deferConfigSync({ runtimeHomePath: home, systemHomePath: system })
-  } else {
-    await verifyGlobalOverride()
-    overrideVerified = true
   }
   options.onVerified?.(recheck, guard)
   return result

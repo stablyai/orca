@@ -906,14 +906,7 @@
       },
       "runtimeWhere": "选择 Orca 在哪里查找并启动智能体",
       "readyCount": "已就绪",
-      "otherBuiltInClis": "未检测到的其他内置 CLI",
-      "codexGlobalInstructionsOverride": {
-        "title": "要求使用最新的全局 Codex AGENTS.override.md",
-        "description": "在启动前将受管 Codex 主目录与全局 AGENTS.override.md 进行校验。Orca 会自动创建和刷新其镜像副本；若全局文件缺失或不可读，或账户自有文件发生冲突或无法刷新，则会停止启动 Codex 且不覆盖账户文件。",
-        "searchAgentsOverride": "AGENTS.override.md",
-        "searchGlobalInstructions": "全局指令",
-        "searchStale": "过期"
-      }
+      "otherBuiltInClis": "未检测到的其他内置 CLI"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",

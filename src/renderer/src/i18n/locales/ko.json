@@ -884,14 +884,7 @@
       },
       "runtimeWhere": "Orca가 에이전트를 찾아 시작하는 위치를 선택하세요.",
       "otherBuiltInClis": "감지되지 않은 기타 기본 제공 CLI",
-      "readyCount": "준비됨",
-      "codexGlobalInstructionsOverride": {
-        "title": "최신 전역 Codex AGENTS.override.md 필수 확인",
-        "description": "실행 전에 관리되는 Codex 홈을 전역 AGENTS.override.md와 대조 검증합니다. Orca는 미러링된 복사본을 자동으로 생성 및 갱신하며, 전역 파일이 없거나 읽을 수 없거나 계정 파일이 충돌하거나 갱신할 수 없으면 계정 파일을 덮어쓰지 않고 Codex 실행을 중지합니다.",
-        "searchAgentsOverride": "AGENTS.override.md",
-        "searchGlobalInstructions": "전역 지침",
-        "searchStale": "오래됨"
-      }
+      "readyCount": "준비됨"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "심볼릭 링크",

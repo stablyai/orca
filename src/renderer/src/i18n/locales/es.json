@@ -914,14 +914,7 @@
       },
       "runtimeWhere": "Elige dónde busca Orca a los agentes y dónde los inicia.",
       "readyCount": "listos",
-      "otherBuiltInClis": "Otras CLI integradas no detectadas",
-      "codexGlobalInstructionsOverride": {
-        "title": "Exigir AGENTS.override.md global actual de Codex",
-        "description": "Comprueba antes de iniciar los directorios gestionados de Codex frente a tu AGENTS.override.md global. Orca crea y actualiza automáticamente sus copias reflejadas, y detiene Codex si el archivo global falta o no se puede leer, o si un archivo de cuenta entra en conflicto o no se puede actualizar, sin sobrescribir archivos de cuenta.",
-        "searchAgentsOverride": "AGENTS.override.md",
-        "searchGlobalInstructions": "instrucciones globales",
-        "searchStale": "desactualizado"
-      }
+      "otherBuiltInClis": "Otras CLI integradas no detectadas"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "enlace simbólico",
