@@ -62,8 +62,9 @@ class WheelWindow {
     this.inFlight.delete(wheel)
     const replyMs = performance.now() - sentAt
     const late = replyMs > this.bestReplyMs + 3 * FRAME_MS
-    // With at most one wheel ahead, a late reply means the link changed, not that wheels piled up.
-    this.bestReplyMs = late && ahead < 2 ? replyMs : Math.min(this.bestReplyMs, replyMs)
+    // Alone, or late behind just one other, a wheel times the link rather than a pile-up.
+    const timesLink = ahead === 0 || (ahead === 1 && late)
+    this.bestReplyMs = timesLink ? replyMs : Math.min(this.bestReplyMs, replyMs)
     const wanted = Math.min(MAX_WHEELS_IN_FLIGHT, Math.floor(this.bestReplyMs / FRAME_MS) + 1)
     this.limit = Math.max(2, Math.min(wanted, this.limit + (late ? -1 : 1 / this.limit)))
   }
