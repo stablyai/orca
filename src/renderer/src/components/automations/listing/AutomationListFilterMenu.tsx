@@ -193,7 +193,7 @@ export function AutomationListFilterMenu({
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => !open && setAgentQuery('')}>
       <DropdownMenuTrigger asChild>
         <RailPageFilterButton activeCount={activeCount} />
       </DropdownMenuTrigger>
