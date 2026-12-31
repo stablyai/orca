@@ -1,3 +1,5 @@
+import { SERVER_CALL } from '#shared/backend/backend-server-calls'
+import { invokeServerCall } from './backend-server-calls'
 import {
   PLUGIN_DESKTOP_METHOD,
   type PluginDesktopRequest
@@ -54,6 +56,7 @@ import type { BackendTelemetryHost } from './backend-telemetry-host'
 
 export function createBackendRuntimeControl(args: {
   incarnation: string
+  userDataPath: string
   plugins: BackendExposedCoreServices['plugins']
   control: BackendPortRpc
   store: Store
@@ -113,6 +116,9 @@ export function createBackendRuntimeControl(args: {
         }
         return null
       }
+      if (method === SERVER_CALL) {
+        return invokeServerCall(args.userDataPath, control, params, signal, args.incarnation)
+      }
       if (method === BACKEND_PROFILE_OWNER) {
         backendTelemetry?.onProfileOwnerChanged(params)
         return null
@@ -133,7 +139,9 @@ export function createBackendRuntimeControl(args: {
           const owner = binding && documentLifecycle.deviceSender(binding)
           if (
             !owner ||
-            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            ((invoke.channel === 'speech:startDictation' ||
+              invoke.channel === 'speech:replaceAudio') &&
+              ports?.length !== 1) ||
             invoke.channel === 'speech:feedAudio'
           ) {
             throw new Error('The document has ended.')
@@ -218,6 +226,7 @@ export function createBackendRuntimeControl(args: {
 function isDictationChannel(channel: string): boolean {
   return (
     channel === 'speech:startDictation' ||
+    channel === 'speech:replaceAudio' ||
     channel === 'speech:stopDictation' ||
     channel === 'speech:cancelDictation' ||
     channel === 'speech:feedAudio'

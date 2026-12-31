@@ -12,6 +12,9 @@ type WorktreeRemoveHooks = {
   allowFailedArchiveHook?: true
 }
 
+/** Without `force` a current host refuses, before the archive script runs, a checkout with changes the sheet did not show. */
+type WorktreeRemoveOptions = WorktreeRemoveHooks & { force: boolean }
+
 type WorktreeRemoveRequest =
   | {
       kind: 'folder'
@@ -20,7 +23,12 @@ type WorktreeRemoveRequest =
     }
   | {
       kind: 'worktree'
-      params: WorktreeRemoveHooks & { worktree: string; force: true; destroyHost?: true }
+      params: WorktreeRemoveHooks & {
+        worktree: string
+        force: true
+        keepUncommittedChanges?: true
+        destroyHost?: true
+      }
       timeoutMs: number
     }
 
@@ -28,7 +36,7 @@ type WorktreeRemoveRequest =
  *  the desktop tagged with its recipe environment also asks for that environment's destroy, which the delete sheet named. */
 function buildWorktreeRemoveRequest(
   item: Pick<Worktree, 'worktreeId' | 'recipeEnvironment'>,
-  hooks: WorktreeRemoveHooks
+  { force, ...hooks }: WorktreeRemoveOptions
 ): WorktreeRemoveRequest {
   const scope = parseWorkspaceKey(item.worktreeId)
   if (scope?.type === 'folder') {
@@ -44,7 +52,9 @@ function buildWorktreeRemoveRequest(
     kind: 'worktree',
     params: {
       worktree: `id:${item.worktreeId}`,
+      // The host checks for unshown changes itself; an older one strips that field and deletes as before.
       force: true,
+      ...(force ? {} : { keepUncommittedChanges: true }),
       ...hooks,
       ...(destroysEnvironment ? { destroyHost: true } : {})
     },
@@ -70,10 +80,10 @@ type WorktreeRemoveOutcome =
 export async function requestWorktreeRemove(
   client: RpcClient,
   item: Pick<Worktree, 'worktreeId' | 'recipeEnvironment'>,
-  hooks: WorktreeRemoveHooks,
+  removal: WorktreeRemoveOptions,
   beforeSend: () => void
 ): Promise<WorktreeRemoveOutcome> {
-  const request = buildWorktreeRemoveRequest(item, hooks)
+  const request = buildWorktreeRemoveRequest(item, removal)
   // A delete left waiting for a connection would run on a reconnect the user no longer expects.
   const options = { timeoutMs: request.timeoutMs, failWhenDisconnected: true, beforeSend }
   if (request.kind === 'folder') {
