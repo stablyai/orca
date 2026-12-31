@@ -4642,7 +4642,8 @@
       "sourceControl": "原始碼控制",
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
-      "items": "項目"
+      "items": "項目",
+      "tabsAndFiles": "分頁與檔案"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
