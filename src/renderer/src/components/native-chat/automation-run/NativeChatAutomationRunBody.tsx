@@ -40,7 +40,7 @@ const NOTE = ROW_NOTE
 /** Copies its text and says so briefly, like the row's copy button. */
 function CopyTextButton({ text, label }: { text: string; label: string }): React.JSX.Element {
   const t = useTranslate()
-  const { copyText, status } = useClipboardTextCopyFeedback(text)
+  const { copyText, status, feedbackId } = useClipboardTextCopyFeedback(text)
   const copied = status === 'copied'
   return (
     <>
@@ -49,7 +49,9 @@ function CopyTextButton({ text, label }: { text: string; label: string }): React
         {copied && <Check className="size-3 text-status-success" aria-hidden />}
       </button>
       <span role="status" className="sr-only">
-        {copied && t('components.native-chat.copyMessage.copied', 'Copied')}
+        {copied && (
+          <span key={feedbackId}>{t('components.native-chat.copyMessage.copied', 'Copied')}</span>
+        )}
       </span>
     </>
   )
