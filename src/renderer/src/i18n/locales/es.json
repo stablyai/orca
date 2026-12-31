@@ -25057,6 +25057,17 @@
         "text": "Este proyecto se movió al host {{distro}}, así que los chats nuevos empiezan allí.",
         "open": "Nuevo chat allí"
       },
+      "move": {
+        "continuesOn": "Continúa en {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Reintentar",
+        "keepHere": "Mantener aquí",
+        "notThere": "El chat no está en {{computer}}.",
+        "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
+        "movingTo": "Moviendo a {{computer}}…",
+        "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
+        "deleted": "Este chat se eliminó en {{computer}}."
+      },
       "terminalInstall": {
         "installing": "Instalando {{agent}}",
         "terminal": "Se instala en un terminal.",
