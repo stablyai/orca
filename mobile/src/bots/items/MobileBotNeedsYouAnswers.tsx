@@ -346,7 +346,7 @@ export function ChatAskAnswers({
         <NeedsYouDecisionButtons
           choices={
             choices.length > 0
-              ? questionDecisions(choices)
+              ? questionDecisions(choices, t)
               : [
                   {
                     key: 'open',
@@ -368,7 +368,7 @@ export function ChatAskAnswers({
 }
 
 /** A question's options as buttons: the recommended one filled, else the first. */
-function questionDecisions(choices: readonly Choice[]): Decision[] {
+function questionDecisions(choices: readonly Choice[], t: Translate): Decision[] {
   const options = choices.map((choice) => ({
     choice,
     ...nativeChatQuestionOptionLabel(choice.label)
@@ -377,9 +377,13 @@ function questionDecisions(choices: readonly Choice[]): Decision[] {
     0,
     options.findIndex(({ recommended }) => recommended)
   )
-  return options.map(({ choice, shown }, at) => ({
+  return options.map(({ choice, shown, recommended }, at) => ({
     ...choice,
     label: shown,
+    // The first is filled too when none is, so the fill alone doesn't say it.
+    detail: [recommended && t('chat.ask.recommended', 'Recommended'), choice.detail]
+      .filter(Boolean)
+      .join(' · '),
     ...(at === lead ? { role: 'primary' as const } : {})
   }))
 }
