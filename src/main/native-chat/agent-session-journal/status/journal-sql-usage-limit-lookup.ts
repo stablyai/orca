@@ -13,7 +13,7 @@ import {
   JOURNAL_TURN_WORK_KIND_SQL,
   JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL
 } from '../database/journal-submission-window-indexes'
-import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
+import { hasJournalLookupIndex, hasJournalTableIndex } from '../database/journal-sql-index-presence'
 
 export * from '../continuation/journal-sql-continuation-boundary'
 
@@ -307,7 +307,7 @@ export function readJournalSqlRunningRootChats(
   }
   if (
     !hasJournalLookupIndex(db, 'journal_items_unsettled') ||
-    !hasJournalLookupIndex(db, 'journal_submission_sending')
+    !hasJournalTableIndex(db, 'journal_submission_attempts', 'journal_submission_sending')
   ) {
     return null
   }

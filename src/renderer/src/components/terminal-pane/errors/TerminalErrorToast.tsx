@@ -6,6 +6,7 @@ import {
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
   isPaneOwnerUnaskedDaemonError,
+  isSilentDaemonError,
   isFolderWorkspacePathOnlyError,
   isHostIdleStoppedText,
   humanizeTerminalError
@@ -28,6 +29,7 @@ import { wslBridgeOfflineRefusal } from '../../../../../shared/remote-runtime/ws
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { PaneOwnerRetryOutcome } from '../pty-transport/pty-transport-types'
+import { notifyDaemonSessionInventoryInvalidated } from '../../shared/daemon-session-inventory-invalidation'
 import { withReleasedPaneOwnerCode } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 
 export function TerminalErrorToast({
@@ -74,9 +76,11 @@ export function TerminalErrorToast({
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
+  const silentService = isSilentDaemonError(error)
   const showDaemonRestart =
     !hostState &&
     onRestartDaemon &&
+    !silentService &&
     (shouldOfferDaemonRestart(error) || (paneOnClient && isUnansweringDaemonError(error)))
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
@@ -101,6 +105,12 @@ export function TerminalErrorToast({
   const displayError = showIssueLink
     ? withoutTerminalSpawnIssueRequest(humanizedError)
     : humanizedError
+  // The sidebar's restart notice polls once a minute; this pane already knows.
+  useEffect(() => {
+    if (silentService) {
+      notifyDaemonSessionInventoryInvalidated()
+    }
+  }, [silentService])
   const [retrying, setRetrying] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [environmentFooter, setEnvironmentFooter] = useState<{
@@ -243,7 +253,7 @@ export function TerminalErrorToast({
                   'auto.components.terminal.pane.TerminalErrorToast.retryRunningElsewhere',
                   'This agent session is already running in another tab.'
                 )
-              : retryResult === 'held' && isPaneOwnerUnaskedDaemonError(error)
+              : retryResult === 'held' && isPaneOwnerUnaskedDaemonError(error) && !silentService
                 ? t(
                     'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
                     'Still held. Quit and reopen Orca.'
@@ -280,8 +290,18 @@ export function TerminalErrorToast({
                 {t('auto.components.terminal.pane.TerminalErrorToast.e4aa243f8c', 'Restart daemon')}
               </Button>
             ) : null}
+            {silentService && onRestartDaemon ? (
+              <Button size="sm" onClick={onRestartDaemon}>
+                {t('terminal.unkeptTerminalsBanner.restart', 'Restart service')}
+              </Button>
+            ) : null}
             {onRetry ? (
-              <Button size="sm" onClick={() => void handleRetry()} disabled={retrying}>
+              <Button
+                variant={silentService ? 'secondary' : 'default'}
+                size="sm"
+                onClick={() => void handleRetry()}
+                disabled={retrying}
+              >
                 {retrying
                   ? t('auto.components.terminal.pane.TerminalErrorToast.retrying', 'Retrying…')
                   : t('auto.components.terminal.pane.TerminalErrorToast.retry', 'Retry')}

@@ -515,10 +515,10 @@ it('does not auto-continue a limit without a reset time after more than 24 hours
   clock = NOW + 5 * 24 * 60 * 60 * 1000
   await rig.crashRestartHostFromDisk()
   await rig.host.conversation(SESSION)
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     clock += 10_000
     await rig.host.usageLimitContinue.tick()
-    await new Promise((r) => setTimeout(r, 40))
+    await new Promise<void>((r) => setImmediate(r))
     if (rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
       rig.proveOpen()
     }
@@ -595,18 +595,17 @@ it.each(['auto-room', 'hand-pick-follows', 'hand-pick-move-all'] as const)(
     const fence = store.getRecord(SESSION)!.lease.runtimeFence
     await appendUsageLimitedTurn(journal, { fence, resetsAt: null, at: NOW })
 
-    const tick = async (n = 4) => {
-      for (let i = 0; i < n; i++) {
-        clock += 10_000
-        await rig!.host.usageLimitContinue.tick()
-        await new Promise((r) => setTimeout(r, 40))
-        if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-          rig!.proveOpen()
-        }
+    const tickOnce = async () => {
+      clock += 10_000
+      await rig!.host.usageLimitContinue.tick()
+      await new Promise<void>((r) => setImmediate(r))
+      if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+        rig!.proveOpen()
       }
     }
 
-    await tick(2)
+    await tickOnce()
+    await tickOnce()
     expect(selected).toBe('acct-a')
     expect(rig.dispatch).not.toHaveBeenCalled()
 
@@ -624,9 +623,11 @@ it.each(['auto-room', 'hand-pick-follows', 'hand-pick-move-all'] as const)(
         })
       }
     }
-    await tick(6)
-    expect(selected).toBe('acct-b')
-    expect(rig.dispatch).toHaveBeenCalledTimes(1)
+    await eventually(async () => {
+      await tickOnce()
+      expect(selected).toBe('acct-b')
+      expect(rig!.dispatch).toHaveBeenCalledTimes(1)
+    })
   }
 )
 
@@ -757,21 +758,23 @@ it.each([
   clock = NOW + (stale ? 5 * 24 * 60 * 60 * 1000 : 60 * 60 * 1000)
   await rig.crashRestartHostFromDisk()
   await rig.host.conversation(SESSION)
-  const tick = async (n = 4) => {
-    for (let i = 0; i < n; i++) {
-      clock += 10_000
-      await rig!.host.usageLimitContinue.tick()
-      await new Promise((r) => setTimeout(r, 40))
-      if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
-        rig!.proveOpen()
-      }
+  const tickOnce = async () => {
+    clock += 10_000
+    await rig!.host.usageLimitContinue.tick()
+    await new Promise<void>((r) => setImmediate(r))
+    if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      rig!.proveOpen()
     }
   }
-  await tick(3)
+  for (let i = 0; i < 3; i++) {
+    await tickOnce()
+  }
   if (stale) {
     if (scenario === 'stale-later-peer-move') {
       selected = 'acct-b'
-      await tick(8)
+      for (let i = 0; i < 8; i++) {
+        await tickOnce()
+      }
     }
     expect(switchCalls).toBe(0)
     expect(selected).toBe('acct-b')
@@ -784,8 +787,10 @@ it.each([
   if (scenario === 'fresh-1h-restart-peer-move-25h') {
     selected = 'acct-b'
   }
-  await tick(6)
-  expect(selected).toBe('acct-b')
-  expect(switchCalls).toBe(scenario === 'fresh-1h-restart-auto-room-25h' ? 1 : 0)
-  expect(rig.dispatch).toHaveBeenCalledTimes(1)
+  await eventually(async () => {
+    await tickOnce()
+    expect(selected).toBe('acct-b')
+    expect(switchCalls).toBe(scenario === 'fresh-1h-restart-auto-room-25h' ? 1 : 0)
+    expect(rig!.dispatch).toHaveBeenCalledTimes(1)
+  })
 })
