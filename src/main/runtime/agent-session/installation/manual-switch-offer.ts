@@ -21,7 +21,7 @@ type Answer =
   | { action: 'admitted' }
   | ReturnType<typeof progress>
 type Offer = {
-  sleeping: ReturnType<typeof sleepingPanes>
+  sleeping: Awaited<ReturnType<typeof sleepingPanes>>
   id: string
   keys: Map<string, string>
   running?: Batch['running']
@@ -193,7 +193,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
         liveCount += Number(row.live)
       }
     }
-    const sleeping = sleepingPanes(pick, previous?.sleeping)
+    const sleeping = await sleepingPanes(pick, previous?.sleeping)
     if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }
