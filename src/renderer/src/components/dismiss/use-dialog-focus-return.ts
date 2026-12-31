@@ -19,11 +19,14 @@ function dialogOpener(): Opener {
   return { element, label: labelOf(element) }
 }
 
-/** The key that closed the dialog can still be held: only a new press may answer its opener. */
-function ignoreRepeatsUntilPress(opener: HTMLElement): void {
+/** The Enter or Space that closed the dialog can still be held: only a new press may answer its opener. */
+function ignoreHeldKeyUntilPressed(opener: HTMLElement): void {
   const done = new AbortController()
   const options = { capture: true, signal: done.signal }
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== 'Enter' && event.key !== ' ') {
+      return
+    }
     if (!event.repeat) {
       return done.abort()
     }
@@ -50,7 +53,7 @@ export function useDialogFocusReturn(open: boolean): () => void {
     if (labelOf(element) === seen.opener?.label) {
       returnFocusFromBody(element)
       if (element && element === document.activeElement) {
-        ignoreRepeatsUntilPress(element)
+        ignoreHeldKeyUntilPressed(element)
       }
     }
   }
