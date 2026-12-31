@@ -37,7 +37,7 @@ import { resolveNonMainMobileWorkspaces } from './main-listed-mobile-workspaces'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { pruneTabGroupLayout } from '@/runtime/web-session-tabs-sync/placement/tab-group-layout-tree'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,
