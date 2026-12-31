@@ -90,7 +90,12 @@ export class PaneWaitOnReconnect {
                 requestRemainingMs
               )
         lastRequestError = null
-        const nextHandle = this.lookup.readyHandle(listed, hostTabId)
+        const nextHandle = this.lookup.readyHandle(
+          listed,
+          hostTabId,
+          // Why: the pane may show another terminal by now; a late answer must not give that one a wrong incarnation.
+          (handle) => [null, previousHandle, handle].includes(this.bound.handle)
+        )
         if (nextHandle) {
           lastReadyHandle = nextHandle
         }

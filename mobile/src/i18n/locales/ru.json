@@ -252,6 +252,7 @@
       "keyRow": "Ряд клавиш",
       "leaveAppFooter": "Когда терминалы возвращаются к размеру компьютера. «Никогда» оставляет размер телефона.",
       "leaveAppSaveFailed": "Ваш выбор для {{name}} не сохранён. Повторите попытку.",
+      "leaveAppNeedsNewerOrca": "Чтобы изменить этот параметр, нужна более новая версия.",
       "noComputers": "Сопряжённых компьютеров пока нет.",
       "pinchFooter": "Сведите пальцы в терминале, чтобы изменить размер.",
       "reorderKeys": "Изменить порядок клавиш",
@@ -2052,13 +2053,15 @@
       "denied": "Компьютер не дал Orca разрешения на это.",
       "exists": "Объект с таким именем уже существует.",
       "missing": "Этого больше нет на компьютере.",
-      "diskFull": "На диске компьютера нет места."
+      "diskFull": "На диске компьютера нет места.",
+      "needsUpdate": "Обновите Orca на компьютере, чтобы пользоваться этим."
     },
     "offline": {
       "waitingFor": "Ожидание {{host}}",
       "waiting": "Ожидание компьютера",
       "reconnect": "Подключиться заново",
-      "nothingChanged": "Нет связи с компьютером. Ничего не изменено."
+      "nothingChanged": "Нет связи с компьютером. Ничего не изменено.",
+      "mayHaveGoneThrough": "Соединение прервалось. Действие могло выполниться, поэтому проверьте это, прежде чем повторять."
     },
     "noMatch": {
       "title": "Ничего не найдено",
@@ -3932,6 +3935,7 @@
     "sent": {
       "ready": "Готово",
       "unconfirmed": "Не удалось подтвердить рабочее пространство",
+      "unconfirmedStart": "Не удалось подтвердить запуск",
       "title": "Новые рабочие пространства",
       "someReady": "Готово рабочих пространств: {{ready}} из {{total}}",
       "creatingSeveral_one": "Создание {{count}} рабочего пространства…",
@@ -6528,23 +6532,15 @@
       "teams_many": "{{count}} команд",
       "teams_one": "{{count}} команда",
       "teams_other": "{{count}} команды",
-      "statesFailed": "Не удалось загрузить состояния. Откройте снова, чтобы повторить."
+      "statesFailed": "Не удалось загрузить состояния."
     },
     "githubProjectList": {
       "browseProjects": "Просмотреть проекты",
       "chooseProject": "Выберите проект GitHub",
       "currentIteration": "Текущее",
-      "emptyField": "Пусто",
-      "issueSubtitle": "Задача · {{repository}}{{number}}",
-      "itemSubtitle": "Элемент проекта · {{repository}}{{number}}",
       "items": "Элементы",
-      "moreFields_few": "+{{count}} поля",
-      "moreFields_many": "+{{count}} полей",
-      "moreFields_one": "+{{count}} поле",
-      "moreFields_other": "+{{count}} поля",
       "noField": "Без {{field}}",
       "noItems": "В проекте нет элементов",
-      "pullRequestSubtitle": "Пул-реквест · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "Ещё {{count}}",
       "loading": "Загрузка проекта…",
       "noMatches": "Подходящих элементов проекта нет."
@@ -6688,44 +6684,17 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "projectComments": {
-      "comments_few": "{{count}} комментария",
-      "comments_many": "{{count}} комментариев",
-      "comments_one": "{{count}} комментарий",
-      "comments_other": "{{count}} комментария",
-      "discussion": "Обсуждение",
-      "noComments": "Комментариев нет.",
-      "resolvedCommentBy": "Закрытый комментарий от {{author}}",
-      "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
-      "show": "Показать"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "Репозиторий {{repository}} не добавлен в Orca. Добавьте его в настольном приложении, затем обновите раздел «Задачи» в мобильном приложении.",
-      "closeItem": "Закрыть элемент",
-      "copyGitHubLink": "Скопировать ссылку на GitHub",
       "copyRepository": "Скопировать имя репозитория",
-      "createWorkspace": "Создать рабочее пространство",
       "draftIssue": "Черновик задачи",
       "issue": "Задача",
-      "mergePullRequest": "Слить пул-реквест",
-      "mergeRepositoryRequirement": "Для слияния добавьте этот репозиторий в Orca.",
       "openInGitHub": "Открыть на GitHub",
-      "projectItem": "Элемент проекта",
-      "projectSubtitle": "Проект GitHub · {{repository}}{{itemNumber}}",
       "pullRequest": "Пул-реквест",
-      "reopenItem": "Открыть элемент заново",
       "repositoryNotInOrca": "Репозиторий не добавлен в Orca",
-      "status": "Статус",
-      "type": "Тип",
-      "workspaceCreationRequirement": "Рабочие пространства можно создавать только на основе задач и пул-реквестов GitHub.",
       "notInOrca": "Нет в Orca",
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
-    },
-    "projectMetadataEditors": {
-      "description": "Описание",
-      "noDescription": "Описания нет.",
-      "title": "Заголовок"
     },
     "providerPickers": {
       "allRepositories": "Все репозитории",
@@ -6872,6 +6841,7 @@
       "orderBy": "Упорядочить по",
       "title": "Фильтр и отображение",
       "done": "Готово",
+      "reset": "Сбросить",
       "repositories": "Репозитории",
       "sort": "Сортировка",
       "project": "Проект",
@@ -7008,13 +6978,9 @@
       "addProjectFailed": "Не удалось добавить проект.",
       "addRepoBeforeCreateWorkspace": "Добавьте репозиторий элемента проекта в Orca перед созданием рабочего пространства.",
       "expectedProjectUrlOrOwnerNumber": "Ожидался URL проекта или формат owner/number.",
-      "itemNotEditableOnMobile": "Этот элемент проекта нельзя изменить с мобильного устройства.",
       "loadProjectViewFailed": "Не удалось загрузить представление проекта",
-      "mergePullRequestFailed": "Не удалось выполнить слияние пул-реквеста",
       "noSupportedViews": "В этом проекте нет поддерживаемых представлений.",
       "selectProjectFailed": "Не удалось выбрать проект",
-      "updateGitHubItemFailed": "Не удалось обновить элемент GitHub",
-      "updateItemFailed": "Не удалось обновить элемент",
       "updateStatusFailed": "Не удалось обновить статус"
     },
     "workspaceCreationErrors": {
@@ -9585,7 +9551,7 @@
         "supabase": "Запросы к базам данных и управление проектами",
         "neon": "Выполнение SQL и управление ветками Postgres",
         "netlify": "Развёртывание сайтов и проверка их сборок",
-        "gitlab": "Чтение и обновление задач и merge request",
+        "gitlab": "Чтение и обновление задач и запросов на слияние",
         "context7": "Актуальная документация и примеры для библиотек кода",
         "atlassian": "Задачи Jira и страницы Confluence",
         "notion": "Поиск, чтение и правка страниц",
@@ -10626,7 +10592,6 @@
       "backToBots": "К ботам",
       "newChat": "Новый чат",
       "yourChats": "Ваши чаты",
-      "backLabel": "Боты",
       "reconnecting": "Переподключение к компьютеру {{owner}}…"
     },
     "newAgentChatUnavailable": "Недоступно",

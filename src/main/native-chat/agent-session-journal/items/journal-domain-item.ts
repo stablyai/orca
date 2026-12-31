@@ -35,6 +35,7 @@ import type { JournalItemRow } from '../durable-rows/journal-row-schema'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { writeJournalDomainTextSnapshot } from '../text-tail/journal-domain-text-snapshot'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
+import { readJournalDomainSubmissionAttempt } from '../submissions/journal-domain-submission-records'
 import { readJournalSqlAcceptedInputs } from '../submissions/journal-sql-accepted-inputs'
 import { readJournalStoredItem, readJournalStoredRow } from './journal-stored-output-rows'
 
@@ -197,7 +198,15 @@ export function applyJournalDomainItem(
     ...agentJournalLinkageFields(input.options)
   }
   const rendered = journalRenderItem(itemId, revision, row.body, row, scope)
-  const next = previous ? journalItemRevisionValue(previous, rendered) : rendered
+  const handover =
+    input.options.atHandoverOf === undefined
+      ? null
+      : readJournalDomainSubmissionAttempt(db, target, input.options.atHandoverOf, false)?.handover
+  const next = previous
+    ? journalItemRevisionValue(previous, rendered)
+    : handover
+      ? { ...rendered, sequence: handover.sequence, sequenceIndex: 1 }
+      : rendered
   const executionOwner =
     row.executionOwner ?? (stored?.execution_owner == null ? null : Number(stored.execution_owner))
   const final = input.kind === 'text-snapshot' && input.final === true

@@ -87,6 +87,7 @@ export function AutomationRunsDashboard({
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
   const inputRef = useRef<HTMLInputElement>(null)
+  const tableScrollLeftRef = useRef(0)
   const { query, status, hostKeys } = filter
   const deferredQuery = useDeferredValue(query)
   const hostOptions = useMemo(() => {
@@ -274,7 +275,10 @@ export function AutomationRunsDashboard({
         ) : null}
 
         <AutomationRunsTable
+          // Why: a changed filter is a new result set, so its table starts at the newest run.
+          key={JSON.stringify([deferredQuery.trim(), status, hostKeys])}
           entries={visibleEntries}
+          scrollLeftRef={tableScrollLeftRef}
           hasLoadedRuns={entries.length > 0}
           loading={loading}
           hasMore={hasMore}

@@ -238,6 +238,7 @@
       "keyRow": "Tuş satırı",
       "leaveAppFooter": "Terminallerin bilgisayarınızın boyutuna ne zaman döneceği. “Hiçbir zaman” telefon boyutunu korur.",
       "leaveAppSaveFailed": "{{name}} için seçiminiz kaydedilmedi. Yeniden deneyin.",
+      "leaveAppNeedsNewerOrca": "Bunu değiştirmek daha yeni bir sürüm gerektirir.",
       "noComputers": "Henüz eşleştirilmiş bilgisayar yok.",
       "pinchFooter": "Boyutu değiştirmek için terminalde iki parmağınızla kıstırın.",
       "reorderKeys": "Tuşları yeniden sırala",
@@ -1940,13 +1941,15 @@
       "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
       "exists": "Bu adda bir öğe zaten var.",
       "missing": "Bu artık bilgisayarınızda değil.",
-      "diskFull": "Bilgisayarınızın diski dolu."
+      "diskFull": "Bilgisayarınızın diski dolu.",
+      "needsUpdate": "Bunu kullanmak için bilgisayarınızdaki Orca’yı güncelleyin."
     },
     "offline": {
       "waitingFor": "{{host}} bekleniyor",
       "waiting": "Bilgisayarınız bekleniyor",
       "reconnect": "Yeniden bağlan",
-      "nothingChanged": "Bilgisayarınıza ulaşılamıyor. Hiçbir şey değiştirilmedi."
+      "nothingChanged": "Bilgisayarınıza ulaşılamıyor. Hiçbir şey değiştirilmedi.",
+      "mayHaveGoneThrough": "Bağlantı koptu. İşlem yine de tamamlanmış olabilir; yeniden denemeden önce kontrol edin."
     },
     "noMatch": {
       "title": "Eşleşme yok",
@@ -3756,6 +3759,7 @@
     "sent": {
       "ready": "Hazır",
       "unconfirmed": "Çalışma alanı doğrulanamadı",
+      "unconfirmedStart": "Başladığı doğrulanamadı",
       "title": "Yeni çalışma alanları",
       "creatingSeveral_one": "{{count}} çalışma alanı oluşturuluyor…",
       "creatingSeveral_other": "{{count}} çalışma alanı oluşturuluyor…",
@@ -3781,8 +3785,8 @@
     "groupSetupSkipped": "Bu grubun kurulumu o bilgisayarda henüz onaylanmadığı için kurulum çalışmadı.",
     "groupCreateUnconfirmed": "Bilgisayar hangi çalışma alanını oluşturduğunu bildirmedi. Başka bir tane oluşturmadan önce çalışma alanlarınızı kontrol edin.",
     "errors": {
-      "connectBeforeCreate": "Çalışma alanı oluşturmadan önce {{repo}} deposuna bağlanın.",
-      "sshConnectFailed": "SSH deposuna bağlanılamadı.",
+      "connectBeforeCreate": "Çalışma alanı oluşturmadan önce {{repo}} reposuna bağlanın.",
+      "sshConnectFailed": "SSH repository'sine bağlanılamadı.",
       "sshStateReadFailed": "SSH bağlantı durumu okunamadı.",
       "chooseSetupScript": "Kurulum betiğinin çalıştırılıp çalıştırılmayacağını seçin.",
       "projectUnavailableOnHost": "Bu öğenin projesi bu ana makinede kullanılamıyor.",
@@ -6171,7 +6175,7 @@
       "unableToLoadPrDetails": "Pull request ayrıntıları yüklenemedi.",
       "connectionChanged": "Orca sunucu bağlantısı değişti. Yeniden deneyin.",
       "targetCheckTimedOut": "Yürütücü Orca sunucusu doğrulanırken zaman aşımına uğradı.",
-      "desktopUpdateRequired": "Bu öğeyi düzenlemek veya depo seçeneklerini yüklemek için Orca masaüstünü güncelleyin."
+      "desktopUpdateRequired": "Bu öğeyi düzenlemek veya repository seçeneklerini yüklemek için Orca masaüstünü güncelleyin."
     },
     "createReviewFailure": {
       "baseAndTitleRequired": "Temel branch ve başlık gereklidir.",
@@ -6212,21 +6216,15 @@
       "switchWorkspaceFailed": "Çalışma alanı değiştirilemedi",
       "teams_one": "{{count}} takım",
       "teams_other": "{{count}} takım",
-      "statesFailed": "Durumlar yüklenemedi. Yeniden denemek için kapatıp açın."
+      "statesFailed": "Durumlar yüklenemedi."
     },
     "githubProjectList": {
       "browseProjects": "Projelere göz at",
       "chooseProject": "Bir GitHub projesi seçin",
       "currentIteration": "Güncel",
-      "emptyField": "Boş",
-      "issueSubtitle": "Sorun · {{repository}}{{number}}",
-      "itemSubtitle": "Proje öğesi · {{repository}}{{number}}",
       "items": "Öğeler",
-      "moreFields_one": "+{{count}} alan",
-      "moreFields_other": "+{{count}} alan",
       "noField": "{{field}} yok",
       "noItems": "Proje öğesi yok",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} tane daha",
       "loading": "Proje yükleniyor…",
       "noMatches": "Eşleşen proje öğesi yok."
@@ -6366,42 +6364,17 @@
       "viewNumber": "Görünüm #{{number}}",
       "viewOrder": "Görünüm sırası"
     },
-    "projectComments": {
-      "comments_one": "{{count}} yorum",
-      "comments_other": "{{count}} yorum",
-      "discussion": "Tartışma",
-      "noComments": "Yorum yok.",
-      "resolvedCommentBy": "Çözülmüş yorum · {{author}}",
-      "resolvedThreadBy": "Çözülmüş yorum dizisi · {{author}}",
-      "show": "Göster"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} Orca'ya eklenmemiş. Bu repository'yi masaüstü uygulamasından ekleyin, ardından mobilde Görevler bölümünü yenileyin.",
-      "closeItem": "Öğeyi kapat",
-      "copyGitHubLink": "GitHub bağlantısını kopyala",
       "copyRepository": "Repository'yi kopyala",
-      "createWorkspace": "Çalışma Alanı Oluştur",
       "draftIssue": "Taslak sorun",
       "issue": "Sorun",
-      "mergePullRequest": "Pull request'i merge et",
-      "mergeRepositoryRequirement": "Merge için bu repository'nin Orca'da olması gerekir.",
       "openInGitHub": "GitHub'da aç",
-      "projectItem": "Proje öğesi",
-      "projectSubtitle": "GitHub Projesi · {{repository}}{{itemNumber}}",
       "pullRequest": "Pull request",
-      "reopenItem": "Öğeyi yeniden aç",
       "repositoryNotInOrca": "Repository Orca'da değil",
-      "status": "Durum",
-      "type": "Tür",
-      "workspaceCreationRequirement": "Çalışma alanları yalnızca GitHub sorunlarından ve pull request'lerinden oluşturulabilir.",
       "notInOrca": "Orca'da değil",
       "cloneTo": "{{host}} üzerine klonla",
       "chooseItsFolder": "Klasörünü seç…"
-    },
-    "projectMetadataEditors": {
-      "description": "Açıklama",
-      "noDescription": "Açıklama yok.",
-      "title": "Başlık"
     },
     "providerPickers": {
       "allRepositories": "Tüm repository'ler",
@@ -6544,6 +6517,7 @@
       "orderBy": "Sıralama ölçütü",
       "title": "Filtrele ve göster",
       "done": "Tamam",
+      "reset": "Sıfırla",
       "repositories": "Repository'ler",
       "sort": "Sırala",
       "project": "Proje",
@@ -6646,7 +6620,7 @@
     },
     "github": {
       "needsNewerOrca": "GitHub öğelerini düzenlemek için daha yeni bir sürüm gerekiyor.",
-      "repositoryServer": "bu depoyu çalıştıran sunucu"
+      "repositoryServer": "bu repository'yi çalıştıran sunucu"
     },
     "trackerAccount": {
       "destinationChanged": "Bu hesabı kaydeden bilgisayar değişti. Yeni hedefi onaylamak için kurulumu yeniden açın.",
@@ -6678,15 +6652,11 @@
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
-      "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin deposunu Orca’ya ekleyin.",
+      "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin repository'sini Orca’ya ekleyin.",
       "expectedProjectUrlOrOwnerNumber": "Bir proje URL’si veya sahip/numara bekleniyordu.",
-      "itemNotEditableOnMobile": "Bu proje öğesi mobilden düzenlenemez.",
       "loadProjectViewFailed": "Proje görünümü yüklenemedi",
-      "mergePullRequestFailed": "Pull request birleştirilemedi",
       "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
       "selectProjectFailed": "Proje seçilemedi",
-      "updateGitHubItemFailed": "GitHub öğesi güncellenemedi",
-      "updateItemFailed": "Öğe güncellenemedi",
       "updateStatusFailed": "Durum güncellenemedi"
     },
     "workspaceCreationErrors": {
@@ -6701,12 +6671,12 @@
       "reopenConfirm": "{{item}} yeniden açılsın mı?"
     },
     "repositories": {
-      "count_one": "{{count}} depo",
-      "count_other": "{{count}} depo",
-      "partialLoadFailed_one": "{{count}} depodan {{failed}} tanesi yüklenemedi.",
-      "partialLoadFailed_other": "{{count}} depodan {{failed}} tanesi yüklenemedi.",
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repository",
+      "partialLoadFailed_one": "{{count}} repository'den {{failed}} tanesi yüklenemedi.",
+      "partialLoadFailed_other": "{{count}} repository'den {{failed}} tanesi yüklenemedi.",
       "localHooks": "yerel kancalar",
-      "repositoryHooks": "depo kancaları"
+      "repositoryHooks": "repository kancaları"
     },
     "itemMapping": {
       "gitlabTodoAction": {
@@ -8419,7 +8389,7 @@
       "firstChat": "İlk yaptığı şey",
       "needsSetup": "Kurulum gerekli",
       "comesWith": "Birlikte gelenler",
-      "comesWithNote": "Zamanlamalar kapalı başlar. Otomasyonlar ve bağlayıcılar, depo veya kanalı seçtiğinizde ilk sohbetinde kurulur.",
+      "comesWithNote": "Zamanlamalar kapalı başlar. Otomasyonlar ve bağlayıcılar, repo veya kanalı seçtiğinizde ilk sohbetinde kurulur.",
       "stateOff": "Kapalı",
       "stateFirstChat": "İlk sohbet",
       "stateNotConnected": "Bağlı değil",
@@ -10218,7 +10188,6 @@
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
-      "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
     "newAgentChatUnavailable": "Kullanılamıyor",
@@ -10563,18 +10532,18 @@
   "projectAdmission": {
     "openFolder": "Klasör aç",
     "cloneFromUrl": "URL'den klonla",
-    "newRepository": "Yeni depo",
+    "newRepository": "Yeni repository",
     "addRepo": "“{{name}}” ekle",
     "addAsFolder": "“{{name}}” klasör olarak ekle",
     "addProject": "Proje ekle",
     "computer": "Bilgisayar",
     "cloningName": "{{name}} klonlanıyor",
-    "cloneRepository": "Depoyu klonla",
+    "cloneRepository": "Repository'yi klonla",
     "clone": "Klonla",
     "cancelClone": "Klonlamayı iptal et",
     "cancelCloneUnconfirmed": "İptal doğrulanamadı. Klonlama hâlâ devam ediyor olabilir.",
     "cloningElapsed": "Klonlanıyor… {{elapsed}}",
-    "repositoryUrl": "Depo URL'si",
+    "repositoryUrl": "Repository URL'si",
     "name": "Ad",
     "into": "Konum",
     "cloneTargetTaken": "{{path}} zaten var. Adı değiştirin.",
@@ -10585,7 +10554,7 @@
     "cloneLost": "{{host}} ile bağlantı kesildi",
     "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
     "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
-    "cloneAccessFailed": "Bu depo bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
+    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
     "cloneFailedLine": "{{name}} klonlanamadı."
   },
   "queueBatch": {

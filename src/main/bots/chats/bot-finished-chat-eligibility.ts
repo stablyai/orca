@@ -34,11 +34,11 @@ import {
 } from '../automations/bot-background-run-records'
 import type { BotLookState } from '../look-around/bot-look-around-state'
 
-export type BotBackgroundRunLookup = BotBackgroundRuns & {
+type BotBackgroundRunLookup = BotBackgroundRuns & {
   get?: (botId: string) => BotLookState
 }
 
-export type BotChatCloseGuards = {
+type BotChatCloseGuards = {
   lastActivityAt: (
     record: Pick<AgentSessionRecord, 'createdAt' | 'lastTurn' | 'reopenedAt'>
   ) => number

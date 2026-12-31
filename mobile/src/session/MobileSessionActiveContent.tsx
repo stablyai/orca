@@ -124,7 +124,7 @@ export function MobileSessionActiveContent(props: {
   const { retryPendingTerminalRecovery } = controller.tabReconciliation
   const { showLoadingState, showEmptyState } = controller.presentation
   const { keyboard, keyboardLift, activeTerminalKeyboardLift } =
-    useMobileSessionContentKeyboardLift(controller)
+    useMobileSessionContentKeyboardLift(controller, terminalFrame.height)
   const openUrlInOrca = useOpenUrlInOrca(controller, true)
   const terminalLinks = useMobileTerminalLinkOpen(controller, openUrlInOrca)
   const hostProfile = useHostProfile(hostId)
