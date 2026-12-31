@@ -1,7 +1,7 @@
 import {
   ACCOUNT_SIGN_IN_HOST_COPY as COPY,
   CODEX_PINNED_PROVIDER_MESSAGE
-} from '../../../../src/shared/host-copy/account-sign-in-host-copy'
+} from '#shared/host-copy/account-sign-in-host-copy'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 /** A failed Claude or Codex sign-in's code in the phone's language; null for any other code or a

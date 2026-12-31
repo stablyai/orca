@@ -4,12 +4,12 @@ import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-tran
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
-} from '../../../src/shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
 import { Copy, Ellipsis, SquareTerminal } from 'lucide-react-native'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { getAutomationRunContent } from '../../../src/shared/automations/history/automation-run-content'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getAutomationRunContent } from '#shared/automations/history/automation-run-content'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -40,6 +40,7 @@ import {
   useNativeChatTextSettingsFollowingShell
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function AutomationRunDetails(props: {
   run: MobileAutomationRun
@@ -305,7 +306,8 @@ function AutomationRunMenu(props: { runId: string; showToast: (message: string) 
               onPress: () =>
                 void clipboard.writeText(props.runId).then(
                   () => props.showToast(t('common.copied', 'Copied')),
-                  () => props.showToast(t('automations.mobile.copyFailed', 'Couldn’t copy'))
+                  () =>
+                    failToast(props.showToast, t('automations.mobile.copyFailed', 'Couldn’t copy'))
                 )
             }
           ]

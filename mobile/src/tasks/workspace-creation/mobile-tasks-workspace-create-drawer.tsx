@@ -1,4 +1,4 @@
-import { branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
+import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'
@@ -80,7 +80,11 @@ export function renderMobileTasksWorkspaceCreateDrawer(
             <SheetHeader
               title={t('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')}
               subtitle={target.item.title}
-              leading={{ label: t('common.cancel', 'Cancel'), onPress: closeDrawer }}
+              leading={{
+                label: t('common.cancel', 'Cancel'),
+                symbol: 'close',
+                onPress: closeDrawer
+              }}
             />
           </View>
 

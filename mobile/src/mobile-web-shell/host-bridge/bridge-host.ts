@@ -319,7 +319,8 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       }
     },
     publishSafeAreaInsets: (next) => routes.publishSafeAreaInsets(next, deliverable()),
-    publishKeyboardInset: (next) => routes.publishKeyboardInset(next, deliverable()),
+    publishKeyboardInset: (next, motionMs, move) =>
+      routes.publishKeyboardInset(next, { motionMs, move }, deliverable()),
     publishStorage: () => sendInit(true),
     initFor: (nextSessionId, route) => (deliverable() ? initJson(nextSessionId, route) : null),
     publishAppFacts: () => {

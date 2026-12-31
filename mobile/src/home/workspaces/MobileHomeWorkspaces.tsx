@@ -16,11 +16,13 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
+import { useOrderHold, useStillWhileHeld } from '../tabs/use-list-order-hold'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
 import { withRowEdits, type useHomeWorkspaceSheets } from './use-home-workspace-sheets'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 const COMPUTER_GROUP = 'computer'
 
@@ -60,7 +62,11 @@ export function MobileHomeWorkspaces(props: {
       ),
     [data.keptWorkspaces, edits]
   )
-  const worktreeInfo = useWhileActive(editedInfo, props.active)
+  const orderHold = useOrderHold(props.active, props.tabTitle.scrollProps.onScroll)
+  const worktreeInfo = useStillWhileHeld(
+    useWhileActive(editedInfo, props.active),
+    orderHold.holding
+  )
   const { value, settings } = props.workspaceView
   const [optionsOpen, setOptionsOpen] = useState(false)
   const listed = useHomeWorkspaceSections({
@@ -246,6 +252,7 @@ export function MobileHomeWorkspaces(props: {
         byComputer={value.groupByComputer}
         computerOf={computerOfRow}
         tabTitle={props.tabTitle}
+        holdProps={orderHold.scrollProps}
         onOpen={open}
         onOpenMenu={openMenu}
         onDelete={askDelete}
@@ -259,6 +266,7 @@ export function MobileHomeWorkspaces(props: {
         computerTitle={computerTitle}
         isAway={isAway}
       />
+      <SearchScroll query={search} list={props.tabTitle.list} />
       {props.active ? (
         <BottomSearchBar
           value={props.query}
@@ -267,6 +275,7 @@ export function MobileHomeWorkspaces(props: {
           // The tab bar under it already keeps clear of the home indicator.
           bottomInset={0}
           grouped
+          inColumn
           leading={{
             icon: ListFilter,
             accessibilityLabel:

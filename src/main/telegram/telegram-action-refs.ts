@@ -11,7 +11,12 @@ import {
   type LocalActionContext,
   type LocalChatActionRuntime
 } from '../local-connectors/chat-actions'
-import { parseTelegramConversationExternalId } from './telegram-addressing'
+import type { SentPost } from '../external-conversations/external-conversation-types'
+import {
+  parseTelegramConversationExternalId,
+  telegramConversationExternalId
+} from './telegram-addressing'
+import { noteTelegramPost } from './telegram-own-posts'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -243,27 +248,37 @@ export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, i
 
 type TelegramPostState = Pick<
   TelegramHostService['stateStore'],
-  'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread'
+  'findThreadByTopic' | 'findThreadByReply' | 'addMessageToThread' | 'rememberPost'
 >
 
-/** Keeps a sent message in the reply chain it answers, and names it for the bot. */
+/** Keeps a sent message in the reply chain it answers, notes its words in that chat, and names it
+ *  for the bot. */
 export async function telegramActionPosted(
   stateStore: TelegramPostState,
   { label }: { label: string },
   dest: PostableTelegramRef,
-  sent: TelegramMessage
+  sent: TelegramMessage,
+  words: Omit<SentPost, 'id'>
 ): Promise<ConnectorActionResponse> {
-  if (dest.kind === 'message') {
-    const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
-    if (chain) {
-      await stateStore
-        .addMessageToThread(dest.telegramBotId, chain.conversationId, sent.message_id)
-        .catch(() => undefined)
-    }
+  const { telegramBotId, chatId } = dest
+  const chain =
+    dest.kind === 'message'
+      ? stateStore.findThreadByReply(telegramBotId, chatId, dest.messageId)
+      : null
+  if (chain) {
+    await stateStore
+      .addMessageToThread(telegramBotId, chain.conversationId, sent.message_id)
+      .catch(() => undefined)
   }
   const destThread = dest.kind === 'message' ? dest.threadId : undefined
   const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
-  const ref = formatTelegramMessageRef(dest.telegramBotId, dest.chatId, sent.message_id, threadId)
+  const ref = formatTelegramMessageRef(telegramBotId, chatId, sent.message_id, threadId)
+  const kind = threadId === undefined ? 'dm' : 'topic'
+  // A group's post belongs to its reply chain or topic, never to the whole group.
+  const externalId =
+    chain?.conversationId ??
+    telegramConversationExternalId({ telegramBotId, chatId, kind, threadId })
+  await noteTelegramPost(stateStore, externalId, sent.message_id, { ...words, id: ref })
   return { ok: true, result: { target: { ref, label } } }
 }
 
@@ -317,7 +332,12 @@ export async function sendTelegramActionPost(
       explicitReply: dest.kind === 'message',
       disableWebPagePreview: true
     })
-    return await telegramActionPosted(stateStore, entry, dest, sent)
+    return await telegramActionPosted(stateStore, entry, dest, sent, {
+      botId: context.bot.id,
+      text: plainFallback,
+      at: Date.now(),
+      from: context.sessionId
+    })
   } catch (error) {
     return mapTelegramActionError(error, entry.label)
   }

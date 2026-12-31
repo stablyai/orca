@@ -339,7 +339,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   })
   const excerpt = buildAgentSessionHandoffContext(
     excerptMessages,
-    stateHeader ? stateHeader.length + 2 : 0
+    stateHeader ? stateHeader.length + 2 : 0,
+    context.truncated
   ).trim()
   if (!excerpt && !stateHeader) {
     return null

@@ -1,4 +1,4 @@
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { dropPendingTab } from '../../../session/tabs/pending-new-tab'
 import { unlistedCreatedTab } from '../../../session/tabs/unlisted-created-tab'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
@@ -16,7 +16,8 @@ const PENDING_TAB_LIMIT_MS = 8000
 export function showPendingTerminal(
   scope: Scope,
   key: string,
-  agent: string | undefined
+  agent: string | undefined,
+  agentLabel?: string
 ): () => void {
   const { pendingSelectionRef } = scope.selection
   const { setPendingTab } = scope.creation
@@ -24,7 +25,10 @@ export function showPendingTerminal(
   setPendingTab({
     key,
     type: 'terminal',
-    title: (agent && tuiAgentDisplayName(agent)) || terminalCreateCopy.terminalTitle(),
+    title:
+      agentLabel?.trim() ||
+      (agent && tuiAgentDisplayName(agent)) ||
+      terminalCreateCopy.terminalTitle(),
     agentId: agent ?? null,
     fromTabId: scope.tabState.activeSessionTabId,
     openTabIds: new Set(scope.tabState.sessionTabsRef.current.map((tab) => tab.id))

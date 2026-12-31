@@ -63,6 +63,7 @@ import type { MobileSessionRouteParams } from '../../session/mobile-session-rout
 import { useBotAccessDecisionPage } from '../access/MobileBotAccessDecision'
 import { useBotPanelAutomations } from '../automations/use-bot-panel-automations'
 import { useMobileBotChatDelete } from '../chat-tree/MobileBotChatDelete'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // Files keeps its own place, and reads its folders again as it opens.
 const PANEL_TABS: readonly PanelTab[] = ['items', 'chats', 'files']
@@ -242,7 +243,7 @@ export function MobileBotPanel(props: {
       open: props.onOpenSession,
       room: props.onOpenRoom,
       current: visit(),
-      showToast
+      showToast: (message) => failToast(showToast, message)
     })
 
   const openChat: BotChatTreeActions['openChat'] = (chat) =>
@@ -319,6 +320,7 @@ export function MobileBotPanel(props: {
         online={props.online}
         hostName={props.hostName}
         scrollProps={dividers.chats.scrollProps}
+        list={dividers.chats.list}
       />
     ),
     files: () => (
@@ -330,6 +332,7 @@ export function MobileBotPanel(props: {
           embedded
           headerless
           scrollProps={dividers.files.scrollProps}
+          list={dividers.files.list}
         />
       </View>
     )

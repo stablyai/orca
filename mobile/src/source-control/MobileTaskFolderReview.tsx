@@ -1,13 +1,9 @@
-import {
-  composeWorktreeId,
-  getRepoIdFromWorktreeId,
-  worktreeIdsEqual
-} from '../../../src/shared/worktree/id'
+import { composeWorktreeId, getRepoIdFromWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { noteUserOpen, takeUserOpen, useUserOpenRead, userOpenKey } from '../query/user-open-intent'
-import { normalizeRuntimePathForComparison } from '../../../src/shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { useState } from 'react'
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { GitBranch, FileText } from 'lucide-react-native'
@@ -25,6 +21,7 @@ import {
 } from './MobileSourceControlPanel'
 import { MobileSourceControlHeader } from './panel/MobileSourceControlHeader'
 import { taskFolderPatchLines } from './task-folder-patch-lines'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 const snapshot = z.object({
   repositories: z.array(
@@ -282,7 +279,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
         {active && (
           <View style={{ paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }}>
             {diff.isPending ? (
-              <ActivityIndicator />
+              <WaitSpinner />
             ) : diff.error ? (
               <Text style={{ color: colors.statusRed }}>{diff.error.message}</Text>
             ) : diff.data ? (
@@ -326,7 +323,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
             onPress={refresh}
           />
         ) : query.isPending ? (
-          <ActivityIndicator />
+          <WaitSpinner />
         ) : null}
         {rows && (
           <Text style={{ ...type.sectionHeader, color: colors.textSecondary }}>

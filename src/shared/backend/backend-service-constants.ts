@@ -169,12 +169,17 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
   ...BACKEND_RUNTIME_RPC_LIMITS,
-  neverWait: [...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []), DEFAULT_CHANNEL_BUCKET],
+  neverWait: [
+    ...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []),
+    DEFAULT_CHANNEL_BUCKET,
+    'runtimeEnvironments'
+  ],
   // A burst of input must leave room to open a replacement preview.
   resolveChannel: (method) =>
     method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
   channels: {
     ...BACKEND_RUNTIME_RPC_LIMITS.channels,
+    runtimeEnvironments: 256,
     pty: 64,
     terminalPreview: 32,
     'terminalPreview:input': 32

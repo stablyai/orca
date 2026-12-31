@@ -12,13 +12,14 @@ import { withStagingMoves } from './changes/staging-moves'
 import { useStagingQueue } from './changes/use-staging-queue'
 import { useMobileSourceControlLoaders } from './changes/use-mobile-source-control-loaders'
 import { useStoppedSyncUpstream } from './changes/use-stopped-sync-upstream'
+import { useReviewDiffReadAhead } from './review/diff-loading/use-review-diff-read-ahead'
 import { useMobileSourceControlOpeners } from './panel/use-mobile-source-control-openers'
 import type { MobileSourceControlPrimaryActionArgs } from './workflows/mobile-source-control-primary-action'
 import { useMobileSourceControlSections } from './changes/mobile-source-control-sections'
 import { useMobileSourceControlRunners } from './workflows/use-mobile-source-control-runners'
 import { useMobileSourceControlCreatePrAction } from './review/creation/use-mobile-source-control-create-pr-action'
 import { useKeyboardOcclusion as useMobileSourceControlKeyboardLift } from '../platform/keyboard/keyboard-occlusion'
-import type { RuntimeGitLocalBranches } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   buildMobileBranchCompareSection,
   canOpenMobileBranchCompareDiff
@@ -111,6 +112,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   })
 
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
+  const readDiffAhead = useReviewDiffReadAhead(hostId, client, connState, worktreeId)
 
   const readStatus = screenState.kind === 'ready' ? screenState.status : null
   const status = useMemo(
@@ -313,6 +315,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     baseReview: loaders.baseReview,
     refreshing: loaders.refreshing,
     openDiffForFile,
+    readDiffAhead,
     ...runners
   }
 }

@@ -2,7 +2,7 @@
 // bot's Share bot in the same sheet.
 import { useState } from 'react'
 import { View } from 'react-native'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
@@ -76,7 +76,11 @@ function SharedLinksDrawer(props: SheetProps) {
               <SheetHeader
                 title={t('settings.sharedLinks.title', 'Shared links')}
                 subtitle={state.hostName}
-                trailing={{ label: t('common.done', 'Done'), onPress: props.onClose }}
+                trailing={{
+                  label: t('common.done', 'Done'),
+                  symbol: 'check',
+                  onPress: props.onClose
+                }}
               />
             }
           />

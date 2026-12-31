@@ -18,7 +18,10 @@ import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { useSheetPageFooter } from '../../components/nav-bar/sheet-page-scroll'
+import {
+  SheetPageSearchScroll,
+  useSheetPageFooter
+} from '../../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
@@ -232,7 +235,11 @@ export function MobileBotAddConnector(props: {
       <>
         <SheetHeader
           title={t('bots.apps.filter', 'Filter')}
-          trailing={{ label: t('common.done', 'Done'), onPress: () => setFiltering(false) }}
+          trailing={{
+            label: t('common.done', 'Done'),
+            symbol: 'check',
+            onPress: () => setFiltering(false)
+          }}
         />
         <SettingsSection first radioGroup>
           {choice(null, t('bots.apps.all', 'All apps'))}
@@ -368,6 +375,7 @@ export function MobileBotAddConnector(props: {
           onPress={props.apps.onAddByUrl}
         />
       </SettingsSection>
+      <SheetPageSearchScroll query={query} />
       <View style={{ height: barHeight }} />
     </>
   )

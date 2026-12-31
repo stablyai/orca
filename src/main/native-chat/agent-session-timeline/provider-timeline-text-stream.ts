@@ -47,7 +47,7 @@ export type ProviderTimelineStream = {
 }
 
 /** Whether a stream's text is live (unsaved) in `epoch`, given whether it has buffered text. */
-export function providerTimelineTextIsLive(
+function providerTimelineTextIsLive(
   stream: ProviderTimelineStream,
   epoch: string,
   buffered: boolean
@@ -110,7 +110,7 @@ const lastLiveRow = new WeakMap<
   { placement: object; length: number; item: AgentJournalRenderItem }
 >()
 
-export function providerTimelineTextBody(
+function providerTimelineTextBody(
   stream: ProviderTimelineStream,
   text: string
 ): AgentJournalMessageItem {

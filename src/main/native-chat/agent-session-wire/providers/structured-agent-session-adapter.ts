@@ -108,6 +108,7 @@ export type StructuredAgentSessionOptionsReportedEvent =
     /** A live command changed the selection, conditional on the prior input still being current. */
     commandSelection?: {
       clientMessageId: string
+      /** Without an `effort` key, only the model must still match. */
       previous: { model: string; effort?: string }
       next: { model?: string; effort?: string }
     }

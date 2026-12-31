@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useState, type RefObject } from 'react'
 import { Keyboard, View, Text, Pressable, type HostInstance } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
@@ -55,10 +55,12 @@ export type MobileSessionContentRowController = Pick<
 // Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   controller,
+  columnRef,
   motion,
   connectionIssue
 }: {
   controller: MobileSessionContentRowController
+  columnRef: RefObject<HostInstance | null>
   motion: SessionPageMotion
   connectionIssue: boolean
 }) {
@@ -90,13 +92,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
       controller.bulkClose.activeMarkdownTab != null ||
       controller.selection.activeSessionTab?.type === 'terminal'
   )
-  const columnRef = useRef<HostInstance>(null)
   const setColumn = useCallback(
     (node: HostInstance | null) => {
       columnRef.current = node
       swipeOpensSidebar(node)
     },
-    [swipeOpensSidebar]
+    [columnRef, swipeOpensSidebar]
   )
   return (
     <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
@@ -167,7 +168,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         </MobileSessionColumnContext.Provider>
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
-      {canDockPanel && activePanel !== null && (
+      {canDockPanel && (
         <SessionDockColumn
           activePanel={activePanel}
           hostId={hostId}

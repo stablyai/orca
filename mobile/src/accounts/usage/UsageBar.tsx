@@ -1,4 +1,4 @@
-import { View, Text, ActivityIndicator, type StyleProp, type ViewStyle } from 'react-native'
+import { View, Text, type StyleProp, type ViewStyle } from 'react-native'
 import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -10,10 +10,11 @@ import {
   getDisplayedUsagePercentage,
   getUsageHealthTone,
   type UsagePercentageDisplay
-} from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { useUsagePercentageDisplay } from './usage-percentage-display-preference'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 const FILL_MS = 300
 
@@ -108,11 +109,7 @@ export function UsageBar({
             />
           </View>
           {loading ? (
-            <ActivityIndicator
-              size="small"
-              color={colors.textSecondary}
-              style={styles.usageSpinner}
-            />
+            <WaitSpinner style={styles.usageSpinner} />
           ) : (
             <Text style={styles.usageValue}>
               {formatUsageBarValue(unavailable ? null : shown, display, t)}
