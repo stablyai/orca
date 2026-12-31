@@ -1936,6 +1936,29 @@
       "wordsOnly": "텍스트로만 답변할 수 있습니다. 채팅에 파일을 보내려면 이 표시줄을 닫으세요.",
       "noLongerOpen": "더 이상 답변할 필요가 없습니다. 이 표시줄을 닫고 채팅으로 돌아가세요.",
       "openInItems": "항목에서 열기"
+    },
+    "install": {
+      "title": "채팅을 시작하려면 {{agent}}을(를) 설치하세요",
+      "continueTitle": "계속하려면 {{agent}}을(를) 설치하세요",
+      "install": "{{agent}} 설치",
+      "installShort": "설치",
+      "tryAgain": "다시 시도",
+      "failedTitle": "{{agent}}을(를) 설치하지 못했습니다",
+      "installing": "{{agent}} 설치 중",
+      "checkCommand": "설정 › 에이전트에서 명령을 확인하세요",
+      "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
+      "website": "{{agent}} 웹사이트를 엽니다.",
+      "pairedTerminal": "이 채팅을 실행하는 컴퓨터의 터미널에서 설치됩니다.",
+      "terminalShort": "터미널에서 설치됩니다",
+      "downloading": "{{agent}} 다운로드 중",
+      "unpacking": "{{agent}} 압축 해제 중",
+      "checking": "다운로드 확인 중",
+      "progressOf": "{{total}}MB 중 {{done}}MB",
+      "failed": "설치하지 못했습니다. 다시 시도하세요.",
+      "unavailable": "{{agent}}은(는) 이 호스트에서 사용할 수 없습니다.",
+      "download": "한 번만 {{size}}MB를 다운로드합니다. 이 채팅을 실행하는 컴퓨터의 {{agent}} 채팅이 함께 사용합니다.",
+      "downloadNoSize": "한 번만 다운로드합니다. 이 채팅을 실행하는 컴퓨터의 {{agent}} 채팅이 함께 사용합니다.",
+      "downloadShort": "{{size}}MB 다운로드"
     }
   },
   "common": {
@@ -7828,6 +7851,7 @@
         "workspaceLimit": "이 봇은 이미 최대 한도인 Slack 워크스페이스 {{count}}개에 추가되어 있습니다. 그중 한 곳에서 제거한 다음 다시 시도하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+        "appLimit": "이 Slack 워크스페이스는 앱 한도에 도달했습니다. Slack에서 앱을 제거해 자리를 만들거나 Slack 요금제를 업그레이드한 다음 다시 시도하세요.",
         "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
       "setup": {

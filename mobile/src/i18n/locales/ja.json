@@ -1936,6 +1936,29 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "install": {
+      "title": "チャットを始めるには {{agent}} をインストールしてください",
+      "continueTitle": "続けるには {{agent}} をインストールしてください",
+      "install": "{{agent}} をインストール",
+      "installShort": "インストール",
+      "tryAgain": "再試行",
+      "failedTitle": "{{agent}} をインストールできませんでした",
+      "installing": "{{agent}} をインストール中",
+      "checkCommand": "設定 › Agent の「コマンド」を確認してください",
+      "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+      "website": "{{agent}} のウェブサイトを開きます。",
+      "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+      "terminalShort": "ターミナルでインストールします",
+      "downloading": "{{agent}} をダウンロード中",
+      "unpacking": "{{agent}} を展開中",
+      "checking": "ダウンロードを確認中",
+      "progressOf": "{{total}} MB 中 {{done}} MB",
+      "failed": "インストールに失敗しました。もう一度お試しください。",
+      "unavailable": "{{agent}} はこのホストでは利用できません。",
+      "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadShort": "{{size}} MB をダウンロード"
     }
   },
   "common": {
@@ -9871,6 +9894,7 @@
         "workspaceLimit": "このボットは、すでに上限である {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除して、もう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "appLimit": "この Slack ワークスペースはアプリ数の上限に達しています。Slack でアプリを削除して空きを作るか、Slack のプランをアップグレードしてから、もう一度お試しください。",
         "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "setup": {
