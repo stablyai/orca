@@ -6,6 +6,10 @@ import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-
 import type { WorkerThreadChildErrorPayload } from './worker-thread-child-process-protocol'
 import { toErrorPayload } from './worker-thread-provider-owner-server'
 
+const REPLY_WINDOW_CHARS = 8 * 2 ** 20
+// A reply piece is 32 Mi characters of JSON text and escaping at most doubles it.
+const MAX_LINE_CHARS = 2 * 32 * 2 ** 20 + 64 * 1024
+
 export type RuntimeIpcLaunch = {
   program: string
   args: string[]
@@ -17,12 +21,12 @@ export type RuntimeIpcLaunch = {
 export type RuntimeIpcRequest =
   | { type: 'send'; message: object }
   | { type: 'kill' }
-  | { type: 'stderr-read' }
+  | { type: 'read'; stream: 'stdout' | 'stderr' }
 export type RuntimeIpcEvent =
   | { type: 'idle' }
   | { type: 'stderr'; chunk: Uint8Array }
   | { type: 'spawn'; pid: number; creationMs: number }
-  | { type: 'message'; message: unknown }
+  | { type: 'message'; message: unknown; full?: boolean }
   | { type: 'error'; error: WorkerThreadChildErrorPayload; jobRefused?: boolean }
   | { type: 'exit'; code: number | null; signal: NodeJS.Signals | null; creationMs?: number }
 
@@ -125,17 +129,30 @@ function launchChild(
   const receive = (message: unknown): void => post({ type: 'message', message })
   const transport =
     pipes && child.stdout && child.stdin
-      ? createRuntimePipeTransport(child.stdout, child.stdin, awaitExit)
+      ? createRuntimePipeTransport(child.stdout, child.stdin, awaitExit, MAX_LINE_CHARS)
       : undefined
   child.on('error', pipes ? fail : reportError)
+  let exited = false
   if (transport) {
     transport.on('disconnect', (error?: Error) => (error ? fail(error) : awaitExit()))
-    transport.on('message', receive)
+    let posted = 0
+    transport.on('message', (message, lineChars) => {
+      posted += lineChars
+      if (!exited && posted >= REPLY_WINDOW_CHARS) {
+        posted = 0
+        child.stdout?.pause()
+        post({ type: 'message', message, full: true })
+      } else {
+        receive(message)
+      }
+    })
   } else {
     child.on('message', receive)
   }
   // A descendant can keep stderr open after the supervised PID is gone.
   child.once('exit', (code, signal) => {
+    exited = true
+    child.stdout?.resume()
     stopped = true
     clearTimeout(exitTimer)
     const reportExit = (): void => post({ type: 'exit', code, signal })
@@ -156,8 +173,8 @@ function launchChild(
     idle()
   })
   return (request: RuntimeIpcRequest) => {
-    if (request.type === 'stderr-read') {
-      child.stderr?.resume()
+    if (request.type === 'read') {
+      child[request.stream]?.resume()
     } else if (request.type === 'kill') {
       stop()
     } else if (transport && !stopped) {

@@ -99,7 +99,7 @@ class RuntimeIpcChild extends EventEmitter {
         case 'stderr':
           this.stderr.write(event.chunk, () => {
             if (worker.listenerCount('message', receive)) {
-              worker.postMessage({ type: 'stderr-read' } satisfies RuntimeIpcRequest)
+              worker.postMessage({ type: 'read', stream: 'stderr' } satisfies RuntimeIpcRequest)
             }
           })
           break
@@ -114,6 +114,9 @@ class RuntimeIpcChild extends EventEmitter {
           break
         case 'message':
           this.emit('message', event.message)
+          if (event.full) {
+            worker.postMessage({ type: 'read', stream: 'stdout' } satisfies RuntimeIpcRequest)
+          }
           break
         case 'error':
           if (event.jobRefused) {

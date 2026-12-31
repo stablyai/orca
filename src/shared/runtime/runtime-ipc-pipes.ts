@@ -6,7 +6,8 @@ export const RUNTIME_IPC_PIPES = '--runtime-ipc-pipes'
 export function createRuntimePipeTransport(
   input: Readable,
   output: Writable,
-  onWriteError?: (error: Error) => void
+  onWriteError?: (error: Error) => void,
+  maxLineChars = Infinity
 ) {
   const queue: object[] = []
   let connected = true
@@ -67,7 +68,7 @@ export function createRuntimePipeTransport(
     on(
       ...[event, listener]:
         | ['disconnect', (error?: Error) => void]
-        | ['message', (message: unknown) => void]
+        | ['message', (message: unknown, lineChars: number) => void]
     ) {
       if (event === 'disconnect') {
         disconnects.push(listener)
@@ -75,11 +76,18 @@ export function createRuntimePipeTransport(
       }
       const decoder = new StringDecoder('utf8')
       const parts: string[] = []
+      let lineChars = 0
       input.on('data', (chunk: Buffer) => {
         const text = decoder.write(chunk)
         let start = 0
         while (connected && start < text.length) {
           const end = text.indexOf('\n', start)
+          lineChars += (end === -1 ? text.length : end) - start
+          if (lineChars > maxLineChars) {
+            parts.length = 0
+            close(new Error('Runtime IPC frame too long'))
+            return
+          }
           if (end === -1) {
             parts.push(text.slice(start))
             return
@@ -87,6 +95,7 @@ export function createRuntimePipeTransport(
           parts.push(text.slice(start, end))
           const line = parts.join('')
           parts.length = 0
+          lineChars = 0
           start = end + 1
           if (/^\s*$/.test(line)) {
             continue
@@ -98,7 +107,7 @@ export function createRuntimePipeTransport(
             close(new Error('Invalid runtime IPC frame'))
             return
           }
-          listener(message)
+          listener(message, line.length)
         }
       })
     }
