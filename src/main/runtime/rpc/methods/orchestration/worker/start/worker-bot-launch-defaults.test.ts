@@ -20,6 +20,13 @@ import { OrchestrationError } from '../../../../../orchestration/orchestration-e
 import { createWorkerReleaseFixture } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
 
+// The account lookup reads saved logins; a named account stands in for one here.
+vi.mock('./launch/worker-account-launch', async (actual) => ({
+  ...(await actual<object>()),
+  resolveWorkerAccountLaunchEnv: async (_runtime: unknown, params: { account?: string }) =>
+    params.account ? { CLAUDE_CONFIG_DIR: `/accounts/${params.account}` } : undefined
+}))
+
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
 const HOME = 'home-folder'
@@ -37,6 +44,7 @@ type Start = {
     repo?: string
     name?: string
     on?: string
+    account?: string
   }
   callerWorkspace?: string
   chatSupported?: boolean
@@ -305,6 +313,17 @@ it("leaves the chat's model and effort off a workspace on another host", async (
   })
   expect(named.terminal).toMatchObject({ launchPreferences: { model: 'opus' } })
   expect(named.terminal?.launchPreferences?.effort).toBeUndefined()
+})
+
+it("keeps the worker's account on a terminal that drops the chat's choices off its host", async () => {
+  const { terminal } = await startFromChat({
+    chat: OPUS_HIGH,
+    flags: { account: 'work' },
+    chatSupported: false,
+    onNativeHost: false
+  })
+  expect(terminal).not.toHaveProperty('launchPreferences')
+  expect(terminal).toMatchObject({ accountEnv: { CLAUDE_CONFIG_DIR: '/accounts/work' } })
 })
 
 it("keeps the chat's model and effort on a chat, wherever a terminal there would run", async () => {
