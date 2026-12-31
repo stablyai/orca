@@ -157,7 +157,7 @@ export function NativeChatMessageList({
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
   const { liveTurnKey } = turnRows
   const shown = useNativeChatShownRows(turnRows)
-  const { messages: rows, turnKeys, structureMessages } = shown
+  const { turnKeys } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)
   const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
@@ -206,22 +206,23 @@ export function NativeChatMessageList({
   const { measureContent, typography } = useNativeChatRowTypography(contentRef, isVisible)
   const transcript = useNativeChatTranscriptSlots({
     ...turnRows,
+    ...shown,
     hasOlder: hasMore,
-    agentName: session.agent,
+    session,
     transcriptKey,
-    readCurrent: session.readCurrent,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,
     timedRows,
     typography,
-    messages: rows,
-    structureMessages,
-    turnKeys,
+    isVisible,
+    botHome,
+    loadedMessageIds,
     receipts,
     turnStatuses: tail.turnBars,
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
     expandedTurnKeys: expandedTurnIds,
+    onToggleExpandedTurn,
     isWorking: displayWorking,
     turnEnded: holdingWork && !working,
     queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
@@ -250,7 +251,7 @@ export function NativeChatMessageList({
   const newRows = useNativeChatNewRowsMarker(
     slots,
     waitingSlots,
-    expandedTurnIds,
+    transcript.expandedTurnKeys,
     isVisible && session.readCurrent === true,
     transcriptKey
   )
@@ -396,11 +397,11 @@ export function NativeChatMessageList({
     expandSignal,
     revealedDiff: navigationRequest.revealedDiff,
     taskListPredecessors,
-    expandedTurnIds,
+    expandedTurnIds: transcript.expandedTurnKeys,
     latestTurnKey,
     deliveryNotices,
     runtimeContext,
-    onToggleExpandedTurn,
+    onToggleExpandedTurn: transcript.onToggleExpandedTurn,
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff

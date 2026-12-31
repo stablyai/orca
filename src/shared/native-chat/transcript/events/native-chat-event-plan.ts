@@ -18,6 +18,8 @@ type NativeChatEventPlanInput = {
   /** A turn that draws its diff or opened pull requests after its last row. */
   turnEndsDrawing?: (turnKey: string) => boolean
   separatesEvents?: (message: NativeChatMessage) => boolean
+  /** Optional zone per mergeable event; runs never merge across different zones. */
+  eventZone?: (message: NativeChatMessage) => number | undefined
 }
 
 /** What a row is about: its Dispatch or automation run, or null when it never merges. */
@@ -69,7 +71,14 @@ export function mergedRunFailures(message: NativeChatMessage): MergedRunFailure[
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
   messages: T,
-  { turnKeys, workers, quiet, turnEndsDrawing, separatesEvents }: NativeChatEventPlanInput
+  {
+    turnKeys,
+    workers,
+    quiet,
+    turnEndsDrawing,
+    separatesEvents,
+    eventZone
+  }: NativeChatEventPlanInput
 ): T | NativeChatMessage[] {
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const lastRowByTurn = new Map<string, number>()
@@ -81,12 +90,14 @@ export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
   const runs: number[][] = []
   let run: number[] = []
   let subject: string | null = null
+  let runZone: number | undefined
   const settle = (): void => {
     if (run.length > 1) {
       runs.push(run)
     }
     run = []
     subject = null
+    runZone = undefined
   }
   messages.forEach((message, index) => {
     const turnKey = turnKeys[index]
@@ -99,12 +110,21 @@ export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
       settle()
     } else if (!quiet?.rows.has(index) && !rowDrawsNothing(message)) {
       const about = eventSubject(message, workers)
-      if (about === null || about !== subject) {
+      if (about === null) {
         settle()
-      }
-      if (about !== null) {
+      } else {
+        const zone = eventZone?.(message)
+        if (
+          about !== subject ||
+          (zone !== undefined && runZone !== undefined && zone !== runZone)
+        ) {
+          settle()
+        }
         run.push(index)
         subject = about
+        if (zone !== undefined) {
+          runZone = zone
+        }
         // A run that went is never drawn inside a later row, which only lists tries that couldn't start.
         if (message.automationRun && !message.automationRunNotStarted) {
           settle()
