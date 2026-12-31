@@ -138,4 +138,6 @@ it('decodes character references once, outside code, and keeps later styles in p
       { start: 45, end: 48, italic: true }
     ]
   })
+  // Docs would read a leading tab as a list level.
+  expect((await markdownToDocText('- &#9;x\n- &#x9;y')).text).toBe(' x\n y')
 })

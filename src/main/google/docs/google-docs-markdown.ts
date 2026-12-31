@@ -114,8 +114,8 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       continue
     }
     if (whole.startsWith('&')) {
-      // Docs drops these two controls, which would shift every later style.
-      text += decodeMarkdownEntity(whole).replace(/[\f\r]/, ' ')
+      // Docs drops form feeds and returns, shifting later styles, and reads leading tabs as list levels.
+      text += decodeMarkdownEntity(whole).replace(/[\t\f\r]/, ' ')
       continue
     }
     const start = offset + text.length
