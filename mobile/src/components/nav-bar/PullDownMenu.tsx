@@ -376,7 +376,7 @@ function PullDownMenuRow({
           <View style={styles.labelBlock}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
-              numberOfLines={wrapLabels ? undefined : stacked || largerText ? 2 : 1}
+              numberOfLines={wrapLabels ? undefined : 2}
             >
               {action.label}
             </Text>
