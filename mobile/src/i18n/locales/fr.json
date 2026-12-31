@@ -2677,6 +2677,7 @@
         "reasonEmpty": "Il n’y avait rien à publier.",
         "reasonTooLong": "Le message est trop long pour Slack.",
         "reasonFile": "Un fichier est trop volumineux pour Slack.",
+        "changeFailed": "Impossible de modifier le réglage de publication dans Slack. Réessayez.",
         "switch": "Publier ce chat dans Slack",
         "delete": "Supprimer de Slack",
         "channel": "Publie aussi dans le fil de {{channel}}",
@@ -3345,6 +3346,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "Modifié sur l'ordinateur depuis vos modifications ({{time}})",
+      "closedSince": "N'est plus ouvert sur votre ordinateur. Vos modifications ({{time}}) ne sont qu'ici.",
       "copyMyEdits": "Copier mes modifications",
       "discard": "Abandonner",
       "restore": "Restaurer",
@@ -4959,9 +4961,9 @@
       "cli": "CLI",
       "cliOnly": "CLI uniquement",
       "chatOnly": "Chat uniquement",
-      "saveChangesTo": "Enregistrer les modifications de {{name}} ?",
-      "saveChangesToNotes": "Enregistrer les modifications de {{count}} notes ?",
-      "editsOnPhone": "Vos modifications ne sont que sur ce téléphone.",
+      "saveChanges": "Enregistrer ?",
+      "editsToNoteOnPhone": "Vos modifications de {{name}} ne sont que sur ce téléphone.",
+      "editsToNotesOnPhone": "Vos modifications de {{count}} notes ne sont que sur ce téléphone.",
       "saveAll": "Tout enregistrer",
       "dontSave": "Ne pas enregistrer",
       "copyNotes": "Copier les notes",
@@ -5231,6 +5233,7 @@
       "pendingWork": "Attendez la fin du travail et des messages en attente avant d'utiliser cette commande.",
       "promptPending": "L'agent attend une réponse à une question ou à une demande d'approbation.",
       "questionChanged": "Cette question a déjà reçu une réponse ou a changé.",
+      "botPaused": "Ce bot est en pause.",
       "queueTooLarge": "Trop de texte est en attente dans la file.",
       "quitTerminalAgent": "Quittez cet agent pour continuer le chat ici.",
       "reattachFile": "Retirez-la et joignez-la à nouveau.",
@@ -5437,6 +5440,7 @@
       "failed": "Impossible de continuer dans le chat. {{detail}}",
       "failedAfterClose": "Impossible de continuer dans le chat. {{detail}} La conversation se trouve dans l'historique des agents.",
       "otherJob": "{{process}} est en cours d'exécution dans ce terminal. Quittez-le, puis continuez dans le chat.",
+      "unsent": "Vous avez ici un message non envoyé. Envoyez-le ou effacez-le, puis continuez dans le chat.",
       "terminalChanged": "Ce terminal a changé pendant qu'Orca le vérifiait. Réessayez.",
       "tryAgain": "Réessayez.",
       "unavailable": "Les chats {{agent}} ne sont pas disponibles sur cet ordinateur.",
@@ -5916,7 +5920,7 @@
       "openChangedFile": "Ouvrir le fichier modifié {{path}}",
       "openCommittedChange": "Ouvrir la modification committée de {{path}}",
       "discard": "Abandonner",
-      "renamedFrom": "anciennement {{path}}",
+      "renamedFrom": "depuis {{path}}",
       "stageFile": "Indexer {{path}}",
       "discardFile": "Abandonner {{path}}",
       "unresolvedConflict": "Conflit non résolu",
@@ -6387,9 +6391,9 @@
       "confirmGitHubMerge": "Fusionner la PR nº {{number}} ?",
       "confirmGitHubSquash": "Compresser les commits et fusionner la PR nº {{number}} ?",
       "confirmGitHubRebase": "Rebaser et fusionner la PR nº {{number}} ?",
-      "confirmGitLabMerge": "Fusionner la demande de fusion nº {{number}} ?",
-      "confirmGitLabSquash": "Compresser les commits et fusionner la demande de fusion nº {{number}} ?",
-      "confirmGitLabRebase": "Rebaser et fusionner la demande de fusion nº {{number}} ?"
+      "confirmGitLabMerge": "Fusionner la merge request nº {{number}} ?",
+      "confirmGitLabSquash": "Compresser les commits et fusionner la merge request nº {{number}} ?",
+      "confirmGitLabRebase": "Rebaser et fusionner la merge request nº {{number}} ?"
     },
     "pagination": {
       "pageUnreachable": "La page {{page}} dépasse la limite des résultats de recherche GitHub.",
@@ -7017,7 +7021,7 @@
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
       "newHint": "Créer une nouvelle branche locale",
       "newName": "Nom de la nouvelle branche",
-      "title": "Branche pour cet arbre de travail"
+      "title": "Branche pour ce worktree"
     },
     "activity": {
       "permission": "Autorisation requise"

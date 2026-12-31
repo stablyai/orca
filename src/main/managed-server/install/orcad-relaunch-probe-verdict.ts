@@ -1,7 +1,7 @@
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 /** Seconds a lock with no endpoint metadata must have stood: a live orcad starting up publishes well within it. */
-export const ORCAD_UNPUBLISHED_LOCK_MIN_AGE_SECONDS = 30
+const ORCAD_UNPUBLISHED_LOCK_MIN_AGE_SECONDS = 30
 
 /** The data-root probe's known answers; the guard maps anything else to OTHER before it reaches stdout. */
 export const ORCAD_PROBE_ANSWERS = 'CLEAN | REFUSED | MISSING_SOCK | BAD_META | BUSY | UNKNOWN'

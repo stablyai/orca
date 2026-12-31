@@ -3,7 +3,6 @@ import { useCallback, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -42,6 +41,7 @@ import {
   threadMatchesActivityScope,
   type ActivityScopeFilter
 } from '../../../activity/thread-list/activity-scope-filter'
+import { useSidebarProjectOrder } from '../../worktree-list/drag/sidebar-project-order'
 import { useEmptyProjectPlaceholderRepos } from '../../worktree-list/listing/use-empty-project-placeholders'
 import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
@@ -257,9 +257,7 @@ export function useListedThreads(
   )
   const openable = useOpenableWorkspaces()
   const isKept = useKeptWorkspace()
-  const repos = useAppStoreKey('repos')
-  const repoMap = getIndexedRepoMap(repos)
-  const projectGroups = useAppStoreKey('projectGroups')
+  const { repos, repoMap, projectGroups, preview } = useSidebarProjectOrder()
   // The same project on two computers can be hidden on one of them.
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const hostIds = useAppStoreKey('visibleWorkspaceHostIds')
@@ -511,6 +509,7 @@ export function useListedThreads(
     repos,
     projectGroups,
     repoMap,
+    previewProjectOrder: preview,
     repoOf
   }
 }

@@ -13,6 +13,19 @@ describe('rich-markdown block round-trip boundaries', () => {
     expect(currentMarkdown(surface(table).scope)).toBe(table)
   })
 
+  // A typed `Order #` was saved as `## Order #`, which every Markdown reader shows as `Order`.
+  it('leaves closing hashes out of a heading title and keeps a title that ends in one', () => {
+    for (const [source, title] of [
+      ['## Setup ##', 'Setup'],
+      ['## Order &#35;', 'Order #'],
+      ['## C#', 'C#']
+    ]) {
+      const { scope, editor } = surface(source!)
+      expect(editor.querySelector('h2')?.textContent).toBe(title)
+      expect(currentMarkdown(scope)).toBe(source)
+    }
+  })
+
   it('opens a numbered checklist right under text with checkboxes while keeping plain numbered lines in the paragraph', () => {
     const checklist = surface('Next steps\n2. [ ] Package\n3. [x] Ship')
     const inputs = Array.from(

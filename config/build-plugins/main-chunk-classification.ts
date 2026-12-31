@@ -302,8 +302,11 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    if (sets.mainPluginCatalogStaticIds.has(id)) {
+      return 'packed-backend-lazy-plugin-catalog'
     }
     // Shared by both isolated chunks: in either one, loading the other would load it too.
     if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {

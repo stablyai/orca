@@ -273,3 +273,30 @@ it('keeps a saved reply when a gateway answers every message with the same id', 
   const shown = texts.filter((text) => text.startsWith('assistant:'))
   expect(new Set(shown).size).toBe(shown.length)
 })
+
+it('adds one outside reply that reuses a saved message id, once, and keeps the saved reply', async () => {
+  const session = await chat()
+  const first = turn(0, 'root')
+  await session.append(first.lines)
+  await session.reopen('root')
+  await session.append(turn(1, first.leaf, 17 * MiB).lines)
+  const held = turn(2, 'd-1', 0, 'msg_gw')
+  await session.append(held.lines)
+  await session.reopen(first.leaf)
+  await session.append(turn(3, held.leaf, 0, 'msg_gw').lines)
+
+  // The new turn alone, the same stretch again, then the newest window with both replies.
+  for (const leaf of [held.leaf, held.leaf, first.leaf]) {
+    expect((await session.reopen(leaf)).covered).toBe(true)
+    expect(await session.texts()).toEqual([
+      'user:ask 0',
+      'assistant:answer 0',
+      '(continued-outside)',
+      'user:ask 2',
+      'assistant:answer 2',
+      '(continued-outside)',
+      'user:ask 3',
+      'assistant:answer 3'
+    ])
+  }
+})

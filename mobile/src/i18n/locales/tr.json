@@ -2192,7 +2192,7 @@
       "notePlaceholder": "Bir not yazın",
       "startFrom": "Başlangıç noktası",
       "loadingProjects": "Projeler yükleniyor…",
-      "branchChoiceNeedsNewerOrca": "Dal seçmek daha yeni bir sürüm gerektirir.",
+      "branchChoiceNeedsNewerOrca": "Branch seçmek daha yeni bir sürüm gerektirir.",
       "noProjectsYet": "Henüz proje yok",
       "connectTargetFirst": "Önce hedefe bağlanın"
     },
@@ -2512,6 +2512,7 @@
         "reasonEmpty": "Gönderilecek içerik yoktu.",
         "reasonTooLong": "Mesaj Slack için çok uzun.",
         "reasonFile": "Bir dosya Slack için çok büyük.",
+        "changeFailed": "Slack’e gönderme ayarı değiştirilemedi. Yeniden deneyin.",
         "switch": "Bu sohbeti Slack’te paylaş",
         "delete": "Slack’ten sil",
         "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",
@@ -3193,6 +3194,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "Düzenlemelerinizden ({{time}}) sonra masaüstünde değişti",
+      "closedSince": "Artık bilgisayarınızda açık değil. Düzenlemeleriniz ({{time}}) yalnızca burada.",
       "copyMyEdits": "Düzenlemelerimi kopyala",
       "discard": "At",
       "restore": "Geri yükle",
@@ -3654,7 +3656,7 @@
     },
     "workspaceRenameSheet": {
       "title": "Çalışma alanını yeniden adlandır",
-      "emptyUsesBranch": "Dal adını kullanmak için boş bırakın.",
+      "emptyUsesBranch": "Branch adını kullanmak için boş bırakın.",
       "emptyUsesFolder": "Klasör adını kullanmak için boş bırakın.",
       "failed": "Çalışma alanı yeniden adlandırılamadı. {{reason}}"
     },
@@ -3761,7 +3763,7 @@
       "searchFailed": "Arama başarısız oldu",
       "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin.",
       "jiraLinkFailed": "Bu Jira bağlantısı yüklenemedi. Alanı temizleyip bağlantıyı yeniden yapıştırın.",
-      "noBase": "Başlangıç dalı bulunamadı. Başka bir dal seçip yeniden deneyin.",
+      "noBase": "Başlangıç branch'i bulunamadı. Başka bir branch seçip yeniden deneyin.",
       "noGitAccess": "Bilgisayarınız bu projenin Git sunucusunda oturum açamadı."
     },
     "projectTargets": {
@@ -4480,7 +4482,7 @@
       "providerExitedRow": "Bu yanıt hazırlanırken {{agent}} durdu. Bu konuşmada devam edebilirsiniz.",
       "providerRateLimited": "{{agent}} istek hızı sınırına ulaştı ve yeniden deniyor.",
       "providerUnavailable": "Hizmet meşgul olduğu için {{agent}} yanıt veremedi. Başka bir model seçin veya biraz bekleyip yeniden gönderin.",
-      "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi gözden geçirip yeniden gönderin.",
+      "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi inceleyip yeniden gönderin.",
       "providerSafetyStoppedInChat": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa sıfırdan başlamak için /clear gönderin.",
       "providerSafetyStoppedInGroup": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa yeni bir ileti dizisi başlatın.",
       "providerResponseFailed": "{{agent}} bu yanıtı tamamlayamadı. Daha fazla bilgi için ayrıntıları açın.",
@@ -4782,9 +4784,9 @@
       "cli": "CLI",
       "cliOnly": "Yalnızca CLI",
       "chatOnly": "Yalnızca sohbet",
-      "saveChangesTo": "{{name}} üzerindeki değişiklikler kaydedilsin mi?",
-      "saveChangesToNotes": "{{count}} nottaki değişiklikler kaydedilsin mi?",
-      "editsOnPhone": "Düzenlemeleriniz yalnızca bu telefonda.",
+      "saveChanges": "Değişiklikler kaydedilsin mi?",
+      "editsToNoteOnPhone": "{{name}} üzerindeki düzenlemeleriniz yalnızca bu telefonda.",
+      "editsToNotesOnPhone": "{{count}} nottaki düzenlemeleriniz yalnızca bu telefonda.",
       "saveAll": "Tümünü kaydet",
       "dontSave": "Kaydetme"
     },
@@ -5032,6 +5034,7 @@
       "pendingWork": "Bu komutu kullanmadan önce bekleyen işlerin tamamlanmasını ve mesajların iletilmesini bekleyin.",
       "promptPending": "Ajan, bir soruya yanıt veya onay bekliyor.",
       "questionChanged": "Bu soru zaten yanıtlandı veya değişti.",
+      "botPaused": "Bu bot duraklatıldı.",
       "queueTooLarge": "Kuyrukta çok fazla metin bekliyor.",
       "quitTerminalAgent": "Sohbete burada devam etmek için o ajandan çıkın.",
       "reattachFile": "Kaldırıp yeniden ekleyin.",
@@ -5235,6 +5238,7 @@
       "failed": "Sohbette devam edilemedi. {{detail}}",
       "failedAfterClose": "Sohbette devam edilemedi. {{detail}} Konuşma Ajan Geçmişi'nde.",
       "otherJob": "Bu terminalde {{process}} çalışıyor. Kapatın, ardından sohbette devam edin.",
+      "unsent": "Burada göndermediğiniz bir mesaj var. Gönderin veya silin, ardından sohbette devam edin.",
       "terminalChanged": "Orca kontrol ederken bu terminal değişti. Tekrar deneyin.",
       "tryAgain": "Tekrar deneyin.",
       "unavailable": "{{agent}} sohbetleri bu bilgisayarda kullanılamıyor.",
@@ -5288,7 +5292,7 @@
       "openFailedWithGuidance": "{{agentName}} yeni bir CLI oturumunda açılamadı. {{guidance}}",
       "reconnectCheckTabs": "Yeniden denemeden önce yeniden bağlanın ve ana makinedeki açık sekmeleri kontrol edin.",
       "runtimeIncompatible": "Sohbeti kendi ana makinesindeki yerel bir çalışma alanında açıp yeniden deneyin.",
-      "runtimeRepairRequired": "Ana makinedeki Proje Çalışma Zamanı ayarlarını gözden geçirin ve bu sohbet için yerel Windows yürütmesini geri yükleyip yeniden deneyin.",
+      "runtimeRepairRequired": "Ana makinedeki Proje Çalışma Zamanı ayarlarını inceleyin ve bu sohbet için yerel Windows yürütmesini geri yükleyip yeniden deneyin.",
       "sourceUnavailable": "Sohbetin kayıtlı bir görüşmesi olduğundan emin olun; ana makinedeki ajan komutunu ve ayarlarını kontrol edip yeniden deneyin."
     },
     "terminal": {
@@ -5699,7 +5703,7 @@
       "loadingCommitted": "Commit'lenen değişiklikler yükleniyor…",
       "openChangedFile": "Değiştirilen {{path}} dosyasını aç",
       "openCommittedChange": "{{path}} için commit'lenen değişikliği aç",
-      "renamedFrom": "önceki yol: {{path}}",
+      "renamedFrom": "kaynak: {{path}}",
       "stageFile": "{{path}} dosyasını stage et",
       "unresolvedConflict": "Çözülmemiş çakışma",
       "unstageFile": "{{path}} dosyasını stage'den çıkar",
@@ -5773,7 +5777,7 @@
       "generateMessageFailed": "Commit mesajı oluşturulamadı. Kaynak Kontrolü bölümünde bir mesaj ekleyip tekrar deneyin.",
       "resolveConflicts": "Pull request oluşturmadan önce conflict'leri çözün.",
       "resolveOrStageChanges": "Pull request oluşturmadan önce conflict'leri çözün veya değişiklikleri stage edin.",
-      "reviewCommitMessage": "Commit mesajını gözden geçirin, ardından PR Oluştur işlemini tekrar deneyin."
+      "reviewCommitMessage": "Commit mesajını inceleyin, ardından PR Oluştur işlemini tekrar deneyin."
     },
     "hostedReviewGitPreparation": {
       "commitFailed": "Commit'lenemedi",
@@ -5934,7 +5938,7 @@
       "kimiCredentialVariableMissing": "Kimi için yapılandırılmış bir kimlik bilgisi ortam değişkeni eksik. Yeniden denemeden önce çalıştırma sunucusunda ayarlayın.",
       "kimiCredentialsRequired": "Kimi için sağlayıcı kimlik bilgileri gerekiyor. Çalıştırma sunucusunda Kimi'yi açın, bir sağlayıcı yapılandırın veya oturum açın, ardından yeniden deneyin.",
       "kimiModelMissing": "Kimi için kullanılabilir bir model yapılandırılmamış. Çalıştırma sunucusunda Kimi'yi açıp bir model yapılandırın veya seçin, ardından yeniden deneyin.",
-      "kimiPromptHookBlocked": "Bir Kimi istem hook'u isteği engelledi veya tur başlatılamadı. Yeniden denemeden önce Kimi hook'larını ve yapılandırmasını gözden geçirin.",
+      "kimiPromptHookBlocked": "Bir Kimi istem hook'u isteği engelledi veya tur başlatılamadı. Yeniden denemeden önce Kimi hook'larını ve yapılandırmasını inceleyin.",
       "kimiCancelled": "Kimi metin oluşturmayı tamamlamadan isteği iptal etti. Yeniden deneyin.",
       "kimiEmptyPrompt": "Kimi boş bir istem aldı. Metin oluşturma tarifindeki veya CLI argümanlarındaki bu girdiyi düzeltip yeniden deneyin.",
       "kimiEmptyModel": "Kimi boş bir model değeri aldı. Metin oluşturma tarifindeki veya CLI argümanlarındaki bu girdiyi düzeltip yeniden deneyin.",
@@ -5945,7 +5949,7 @@
       "kimiConflictingOptions": "Kimi çakışan seçenekler aldı: {{option}} ile {{otherOption}}. Yeniden denemeden önce metin oluşturma tarifini veya CLI argümanlarını düzeltin.",
       "kimiContinueSessionConflict": "Kimi çakışan seçenekler aldı: --continue, --session. Yeniden denemeden önce metin oluşturma tarifini veya CLI argümanlarını düzeltin.",
       "kimiAgentChangeOnResume": "Kimi bir oturumu sürdürürken ajanı değiştiremez. Ajanı değiştiren ayarı kaldırın veya metin oluşturma tarifinde ya da CLI argümanlarında yeni bir oturum başlatın.",
-      "kimiResponseBlocked": "Kimi'nin yanıtı engellendiği için döndürülemedi. Yeniden denemeden önce istemi veya model yapılandırmasını gözden geçirin.",
+      "kimiResponseBlocked": "Kimi'nin yanıtı engellendiği için döndürülemedi. Yeniden denemeden önce istemi veya model yapılandırmasını düzenleyin.",
       "kimiAuthFailed": "Kimi'de kimlik doğrulanamadı. Çalıştırma sunucusunda oturum açın veya sağlayıcı kimlik bilgilerini düzeltin, ardından yeniden deneyin.",
       "kimiConnectionFailed": "Kimi'nin sağlayıcısına bağlanılamadı. Çalıştırma sunucusundaki ağı kontrol edip yeniden deneyin.",
       "kimiProviderLimited": "Kimi sağlayıcı sınırına ulaştı veya sağlayıcı meşgul. Yeniden denemeden önce bekleyin veya istek sıklığını azaltın.",
@@ -6061,7 +6065,7 @@
       "authorWithCoAuthors": "{{author}} ve ortak yazarlar: {{coAuthors}}"
     },
     "commits": {
-      "branchedFrom": "{{baseRef}} üzerinden dallandırıldı",
+      "branchedFrom": "{{baseRef}} branch'inden oluşturuldu",
       "baseUpToDate": "Güncel",
       "baseNewer_one": "1 daha yeni commit",
       "baseNewer_other": "{{count}} daha yeni commit",
@@ -6776,11 +6780,11 @@
   "workspace": {
     "branchChoice": {
       "automaticName": "Otomatik ad",
-      "existing": "Mevcut dal",
-      "existingHint": "Yeni commitler bu dala eklenir.",
-      "newHint": "Yeni bir yerel dal oluştur",
-      "newName": "Yeni dal adı",
-      "title": "Bu çalışma ağacı için dal"
+      "existing": "Mevcut branch",
+      "existingHint": "Yeni commitler bu branch'e eklenir.",
+      "newHint": "Yeni bir yerel branch oluştur",
+      "newName": "Yeni branch adı",
+      "title": "Bu çalışma ağacı için branch"
     },
     "activity": {
       "permission": "İzin gerekiyor"
@@ -8027,7 +8031,7 @@
       "checking": "Google denetleniyor…",
       "hostChoice": {
         "continue": "Devam et",
-        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınıza nasıl giriş yapacağını seçin.",
+        "description": "{{bot}} botunun Gmail, Takvim ve Drive hesaplarınızda nasıl oturum açacağını seçin.",
         "self": "Kendi sunucunuzda",
         "selfNote": "Kendi Google uygulamanız.",
         "orca": "Orca’da barındırılıyor",
@@ -9692,7 +9696,7 @@
       "mcpServerNameTaken": "Bu ana makinede zaten {{name}} adlı bir MCP sunucusu var.",
       "mcpServerStale": "Düzenleyici açıldıktan sonra bu MCP sunucusu değişti. Kaydetmeden önce yeniden açın.",
       "groupMessageIdReused": "Mesaj kimliği zaten kullanıldı.",
-      "groupChangedBeforeSend": "Grup değişti. Göndermeden önce mevcut üyeleri gözden geçirin.",
+      "groupChangedBeforeSend": "Grup değişti. Göndermeden önce mevcut üyeleri inceleyin.",
       "groupEmptyBeforeSend": "Tüm botlar bu gruptan ayrıldı. Göndermeden önce bir bot ekleyin.",
       "groupRequestUnverifiable": "Kuyruktaki asıl grup isteği doğrulanamıyor.",
       "groupTurnInactive": "Bu grup isteği veya üye artık etkin değil.",
@@ -9770,7 +9774,7 @@
         "posthog": "Ürün analizlerini ve özellik bayraklarını sorgulayın",
         "cloudflare": "Workers, DNS ve hesabın geri kalanını yönetin",
         "supabase": "Veritabanlarını sorgulayın ve projeleri yönetin",
-        "neon": "SQL çalıştırın ve Postgres dallarını yönetin",
+        "neon": "SQL çalıştırın ve Postgres branch'lerini yönetin",
         "netlify": "Siteleri dağıtın ve derlemelerini kontrol edin",
         "gitlab": "Sorunları ve birleştirme isteklerini okuyun ve güncelleyin",
         "context7": "Kod kitaplıkları için güncel belgeler ve örnekler",
@@ -10521,7 +10525,7 @@
     "cloneLost": "{{host}} ile bağlantı kesildi",
     "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
     "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
-    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
+    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabında oturum açıp yeniden deneyin.",
     "cloneFailedLine": "{{name}} klonlanamadı."
   },
   "queueBatch": {

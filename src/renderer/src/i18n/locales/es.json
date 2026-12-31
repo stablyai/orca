@@ -2649,19 +2649,6 @@
           "disk": "disco"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Mantener el acceso a la red local en los terminales",
-        "description": "Evita que los terminales de este Mac pierdan tu red local tras una actualización o un fallo de Orca.",
-        "copy": "Sin esta opción, los terminales de este Mac pueden perder tu red local («No route to host») cuando Orca se actualiza o falla su servicio de terminales. Activarla o desactivarla se aplica al reiniciar el servicio de terminales. Eso finaliza las sesiones en curso; salir de Orca no basta.",
-        "restartBanner": "Reinicia el servicio de terminales para aplicar el cambio. Esto finaliza las sesiones en curso.",
-        "restart": "Reiniciar terminales",
-        "kw": {
-          "localNetwork": "red local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Los hilos y los espacios de trabajo comparten una sola lista en la barra lateral, y Nuevo abre una página de inicio en lugar del cuadro de diálogo de creación. Reemplaza la sección Hilos. El historial de hilos permanece en este equipo.",
@@ -22725,6 +22712,7 @@
         "waitForBackgroundTasks": "Espera a que terminen las tareas en segundo plano.",
         "messagesUnsettled": "Un mensaje que enviaste antes todavía no está confirmado.",
         "settleEarlierMessage": "Espera a que se entregue tu mensaje anterior o vuelve a enviarlo.",
+        "botPaused": "Este bot está en pausa.",
         "queueTooLarge": "Hay demasiado texto esperando en la cola.",
         "shrinkQueue": "Elimina un mensaje de la cola o espera a que se entregue uno y vuelve a intentarlo.",
         "messageTooLarge": "Supera el límite de 256 KB por mensaje.",
@@ -24528,7 +24516,8 @@
         "rewindStays": "Los mensajes que ya están en Slack se quedan allí.",
         "switch": "Publicar este chat en Slack",
         "tooltipOff": "Tus mensajes se quedan en Orca",
-        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack"
+        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack",
+        "changeFailed": "No se pudo cambiar la opción de publicar en Slack. Inténtalo de nuevo."
       },
       "typedBy": {
         "anotherComputer": "otro equipo",
@@ -30155,6 +30144,7 @@
       "taskUnavailable": "Orca no pudo comprobar todos los repositorios. Restaura los checkouts que faltan en sus rutas originales e inténtalo de nuevo."
     },
     "archiveTrust": {
+      "changedKept": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script.",
       "deletedApproveTitle": "¿Aprobar el script de archivado de {{repo}}?",
       "deletedApproveBody": "El espacio de trabajo se eliminó sin ejecutar el script. Apruébalo para que pueda ejecutarse al eliminar espacios de trabajo en el futuro. Apruébalo solo si confías en <repo/>.",
       "inspectionFailed": "No se pudo cargar orca.yaml para la aprobación.",
@@ -38440,6 +38430,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Vuelve al chat en el equipo original o quita las menciones de bots para enviar.",
     "searchingFor": "Buscando «{{query}}»…",
     "chatWith": "Chatear con {{name}}",
     "messageContact": "Enviar mensaje a {{name}}",
@@ -38581,10 +38572,20 @@
     "description": "Elige un espacio de trabajo del mismo host."
   },
   "pullRequestSidebar": {
+    "changes": "Cambios",
     "checksPassed": "Aprobados: {{count}}",
+    "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "loadingChangedFiles": "Cargando archivos modificados",
     "loadingChecks": "Cargando checks",
+    "noChangedFiles": "No hay archivos modificados",
     "noChecksYet": "Aún no hay checks",
-    "openOnProvider": "Abrir en {{provider}}"
+    "openOnProvider": "Abrir en {{provider}}",
+    "retry": "Reintentar",
+    "statusChangeFailed": "No se pudo cambiar el estado",
+    "statusRefreshFailed": "No se pudo actualizar el estado",
+    "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
+    "writeUnreachable": "No se puede conectar con {{host}}.",
+    "writeFailureDetails": "Detalles"
   }
 }

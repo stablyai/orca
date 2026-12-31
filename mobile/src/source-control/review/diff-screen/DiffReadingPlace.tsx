@@ -7,10 +7,10 @@ import {
   type RowFrames,
   type ScrollableList
 } from '../../../components/list/list-place'
-import { mobileDiffLineMoves } from '../diff-state/mobile-diff-line-moves'
+import { DIFF_LINE_ID_PREFIX } from '../diff-state/mobile-diff-format'
+import type { mobileDiffLineMoves } from '../diff-state/mobile-diff-line-changes'
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileDiffReviewRow } from '../diff-state/mobile-diff-review-rows'
-import { DIFF_LINE_ID_PREFIX } from './MobileDiffReviewLine'
 
 type Rows = readonly MobileDiffReviewRow[]
 type Props = {
@@ -18,6 +18,8 @@ type Props = {
   lines: readonly MobileDiffLine[]
   rows: Rows
   lineHeight: number
+  /** Handed in, so this can share a chunk with routes that never compare lines. */
+  movesOf: typeof mobileDiffLineMoves
 }
 
 /** A line's number now, how far under the list's top it was drawn, and where the list has to be for it. */
@@ -67,13 +69,13 @@ export class DiffReadingPlace extends Component<Props> {
 
   // Only a snapshot sees where the lines were drawn before the change.
   override getSnapshotBeforeUpdate(previous: Props): HeldLine | null {
-    const { lines, rows, lineHeight } = this.props
+    const { lines, rows, lineHeight, movesOf } = this.props
     const list = this.props.list.current
     const view = previous.lines === lines ? null : this.view()
     if (!list || !view) {
       return null
     }
-    const moves = mobileDiffLineMoves(previous.lines, lines)
+    const moves = movesOf(previous.lines, lines)
     for (const element of view.querySelectorAll(LINE_ROWS)) {
       const top = topOf(element, view)
       if (top < 0) {
