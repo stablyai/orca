@@ -1510,6 +1510,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'terminalDaemon.severedStatus': CALLERS_0,
   'threads.change': CALLERS_1,
   'threads.list': CALLERS_1,
+  'threads.sync': CALLERS_0,
   'ui.get': CALLERS_3,
   'ui.getJiraQuickFilters': CALLERS_1,
   'ui.getJiraSavedFilters': CALLERS_1,

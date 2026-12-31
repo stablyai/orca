@@ -2,8 +2,8 @@ import { Gzip, strToU8 } from 'fflate'
 import {
   trimRetainedItems,
   mergeSubmissions
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-item-retention'
-import { agentSessionHasOlderTranscript } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+} from '#shared/agent-session/view/structured-agent-session-item-retention'
+import { agentSessionHasOlderTranscript } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../../../device-store/device-store-value-codec'
 import { encodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
 import {

@@ -12,7 +12,7 @@ import { useMobileSessionKeyboardState } from '../terminal/session/input-control
 import { useMobileSessionStartup } from './use-mobile-session-startup'
 import { useMobileSessionPreferenceFocus } from './use-mobile-session-preference-focus'
 import { useMobileSessionTabNavigation } from './tabs/use-mobile-session-tab-navigation'
-import { useMobileSessionStoredChatTab } from './use-mobile-session-stored-chat-tab'
+import { useMobileSessionStoredTab } from './use-mobile-session-stored-tab'
 
 /** The session's terminal streams, tab strip and documents, over the screen state. */
 export function useMobileSessionTabGroups(
@@ -182,7 +182,16 @@ export function useMobileSessionTabGroups(
     terminalList,
     tabReconciliation
   })
-  useMobileSessionStoredChatTab({ route, connection, tabState, selection, nativeChat })
+  useMobileSessionStoredTab({
+    route,
+    connection,
+    tabState,
+    terminalState,
+    streams,
+    selection,
+    nativeChat,
+    tabReconciliation
+  })
   const preferenceFocus = useMobileSessionPreferenceFocus({ terminalPreferences })
   const { tabSwitching, nativeSessions } = useMobileSessionTabNavigation({
     route,
@@ -190,6 +199,7 @@ export function useMobileSessionTabGroups(
     tabState,
     terminalState,
     documents,
+    creation,
     panes,
     streams,
     selection,

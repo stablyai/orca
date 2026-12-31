@@ -15,7 +15,7 @@ function stringList(value: unknown): string[] {
     : []
 }
 
-export function isOriginPattern(value: string): boolean {
+function isOriginPattern(value: string): boolean {
   return value === '<all_urls>' || value.includes('://')
 }
 
@@ -115,7 +115,7 @@ export function hasBrowserExtensionHostPermission(patterns: string[], url: strin
 
 const NOT_IN_MANIFEST = 'Only permissions specified in the manifest may be requested.'
 
-export type BrowserExtensionPermissionRequestPlan =
+type BrowserExtensionPermissionRequestPlan =
   | { kind: 'invalid'; error: string }
   | { kind: 'already-granted' }
   | { kind: 'prompt'; add: BrowserExtensionPermissionSet }
@@ -149,7 +149,7 @@ export function planBrowserExtensionPermissionRequest(
     : { kind: 'prompt', add }
 }
 
-export type BrowserExtensionPermissionRemovalPlan =
+type BrowserExtensionPermissionRemovalPlan =
   | { kind: 'invalid'; error: string }
   | { kind: 'remove'; removed: BrowserExtensionPermissionSet }
 

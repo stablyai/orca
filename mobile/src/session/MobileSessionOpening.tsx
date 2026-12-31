@@ -13,22 +13,12 @@ import { useRouteHandoff } from '../navigation/route-handoff'
 import { firstParam } from '../navigation/route-param-reader'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useThemedStyles } from '../theme/themed-styles'
-import { useHostClient } from '../transport/connection/host-client-hooks'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { stylesSheet } from './mobile-session-styles'
 import { MobileNativeChatComposerPlaceholder } from './native-chat/composer/MobileNativeChatComposerPlaceholder'
-import {
-  peekStoredChatTranscript,
-  storedTabChatTranscriptIdentity
-} from './native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { buildMobileSessionTabSummary, isForkedChatTab } from './tabs/mobile-session-tab-rows'
-import { opensBotItems } from './tabs/notification-pane-tab'
 import { useLeaveSession } from './use-leave-session'
-import {
-  SessionOpeningPaneContext,
-  useSessionOpensOnChat,
-  useStoredOpeningTab
-} from './use-session-opens-on-chat'
+import { useSessionOpensOnChat, useStoredOpeningTab } from './use-session-opens-on-chat'
 
 /** The session before it can draw itself: its name and Back, as its own bar has them, over an empty body. */
 export function MobileSessionOpening({
@@ -47,7 +37,7 @@ export function MobileSessionOpening({
   const hostId = firstParam(params.hostId)
   const leaveSession = useLeaveSession({ hostId, router })
   const name = firstParam(params.name)
-  const chat = useStoredOpeningChat(hostId, firstParam(params.worktreeId))
+  const tab = useStoredOpeningSummary(firstParam(params.worktreeId))
   return (
     <View style={styles.container}>
       <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
@@ -82,12 +72,12 @@ export function MobileSessionOpening({
             }
             center={
               <MobileSessionTitleBlock
-                title={chat?.title ?? name}
-                forked={chat !== null && isForkedChatTab(chat.tab)}
-                leading={chat ? sessionTitleTabMark(chat) : undefined}
-                subtitle={chat ? name : ''}
+                title={tab?.title ?? name}
+                forked={tab !== null && isForkedChatTab(tab.tab)}
+                leading={tab ? sessionTitleTabMark(tab) : undefined}
+                subtitle={tab ? name : ''}
                 status={null}
-                accessibilityLabel={chat?.title ?? name}
+                accessibilityLabel={tab?.title ?? name}
                 showConnectionRetry={false}
                 onRetry={() => {}}
               />
@@ -107,19 +97,11 @@ export function MobileSessionOpening({
   )
 }
 
-/** The chat drawn next, whose title the bar can have already. A bot's Home has another. */
-function useStoredOpeningChat(hostId: string, worktreeId: string) {
+/** The tab drawn next, whose title the bar can have already. A bot's Home has another. */
+function useStoredOpeningSummary(worktreeId: string) {
   const t = useMobileTranslation()
   const tab = useStoredOpeningTab()
-  const pane = useContext(SessionOpeningPaneContext)
-  const { state } = useHostClient(hostId, { passive: true })
-  if (tab?.type !== 'agent-session' || worktreeId.startsWith('folder:')) {
-    return null
-  }
-  const identity = storedTabChatTranscriptIdentity(hostId, worktreeId, tab)
-  // As useMobileSessionStoredChatTab: while connected, a named chat needs no copy on the phone.
-  const opens = pane && !opensBotItems(pane) && state === 'connected'
-  return identity && (opens || peekStoredChatTranscript(identity))
+  return tab && !worktreeId.startsWith('folder:')
     ? buildMobileSessionTabSummary(tab, new Map(), 0, t)
     : null
 }
@@ -127,9 +109,11 @@ function useStoredOpeningChat(hostId: string, worktreeId: string) {
 /** The empty body while tabs are on their way: a chat's canvas and composer where a chat will open. */
 export function MobileSessionOpeningBody({
   title,
+  onRetry,
   connecting = false
 }: {
   title: string
+  onRetry?: () => void
   /** The computer is still being reached, which the title says for a chat too. */
   connecting?: boolean
 }) {
@@ -139,6 +123,7 @@ export function MobileSessionOpeningBody({
     <>
       <MobileStateView
         loading
+        onRetry={onRetry}
         title={
           opensOnChat && !connecting
             ? t('session.nativeChatView.loading', 'Loading conversation…')

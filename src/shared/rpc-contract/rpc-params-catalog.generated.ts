@@ -1271,7 +1271,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from './terminal/terminal-viewport-schemas-params'
-import { ThreadsChangeParams, ThreadsListParams } from './threads/threads-params'
+import { ThreadsChangeParams, ThreadsListParams, ThreadsSyncParams } from './threads/threads-params'
 import { UpdaterCheckParams, UpdaterInstallParams } from './updater/updater-params'
 import {
   WebhookCallShow,
@@ -2738,6 +2738,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.severedStatus': null,
   'threads.change': ThreadsChangeParams,
   'threads.list': ThreadsListParams,
+  'threads.sync': ThreadsSyncParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

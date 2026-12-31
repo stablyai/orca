@@ -89,7 +89,7 @@ export function hasOrphanBrowserTab(session: WorkspaceSessionState, key: string)
   return browserTabs.some((tab) => !placed.has(tab.id))
 }
 
-export type PartitionSessionDiff = {
+type PartitionSessionDiff = {
   written: Set<string>
   viewOnlyKeys: string[]
 }

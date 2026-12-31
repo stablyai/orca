@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
-import type { ScrollViewInstance } from 'react-native'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
@@ -36,6 +35,7 @@ import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../../components/feedback/TransientToast'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { Presence } from '../../components/motion/AutoHeight'
 import { TaskErrorBanner } from '../screen/task-error-banner'
 import { useRefreshHint } from '../../query/refresh-hint'
@@ -45,11 +45,12 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
+import { classifyCheckOutcome } from '#shared/source-control/checks/provider-check-summary'
 import { rowDetail, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskItemResultKey } from './github-task-identity'
 import { useTaskDetail } from './use-open-task-item'
 import { useTaskAge } from './use-task-age'
+import { useCommentBoxOverKeyboard } from './use-comment-box-over-keyboard'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -132,7 +133,7 @@ export function MobileTasksItemDetailPage({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const detail = useTaskDetail(model.hostId, item)
+  const { detail, readAt } = useTaskDetail(model.hostId, item)
   const pager = useOptionPager<MobileTasksDetailSubpage>()
   // A page that comes back with a sub-issue still open, as after a reconnect.
   const [returning] = useState(hasSubIssueOpen)
@@ -142,18 +143,8 @@ export function MobileTasksItemDetailPage({
       show('subIssues')
     }
   }, [returning, show])
-  const keyboard = useKeyboardOcclusion()
-  const scroll = useRef<ScrollViewInstance | null>(null)
-  // The comment box is the page's only field and sits last, so a rising keyboard scrolls to it.
-  const isCovered = useRef(hasSubIssueOpen)
-  useLayoutEffect(() => {
-    isCovered.current = hasSubIssueOpen
-  }, [hasSubIssueOpen])
-  useEffect(() => {
-    if (keyboard > 0 && !isCovered.current) {
-      scroll.current?.scrollToEnd({ animated: true })
-    }
-  }, [keyboard])
+  const barHeight = startWorkspaceBarHeight(model.insets.bottom)
+  const { column, lift, scroll } = useCommentBoxOverKeyboard(barHeight, model.insets.bottom)
   const copyKey = mobileTaskCopyKey(item)
   // Back closes an open checks or sub-issues list before it leaves the item.
   useBackClaim(() => {
@@ -164,39 +155,44 @@ export function MobileTasksItemDetailPage({
     }
     return true
   })
+  // The list's own line is under this page.
+  const offlineLine = <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
   const main = (
     <SafeAreaView edges={['top']} style={styles.fill}>
       <DetailNavBar model={model} item={item} detail={detail} copyKey={copyKey} onBack={onBack} />
+      {offlineLine}
       <PageError model={model} item={item} detail={detail} />
-      <ScrollView
-        ref={scroll}
-        style={[styles.fill, keyboard > 0 && { marginBottom: keyboard }]}
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
-      >
-        <DetailHeading item={item} merging={model.mergingItemKey === taskItemResultKey(item)} />
-        <GitHubReferenceLinks url={item.source.url}>
-          <MobileTasksItemDetailContent
-            model={model}
-            item={item}
-            detail={detail}
-            openSubpage={pager.open}
-          />
-        </GitHubReferenceLinks>
-        {detail ? <TaskCommentBox model={model} item={item} /> : null}
-      </ScrollView>
-      {keyboard > 0 ? null : (
-        <StartWorkspaceBar
-          model={model}
-          workspaceCreation={workspaceCreation}
-          item={item}
-          sendToBot={sendToBot}
-        />
-      )}
+      <View style={styles.clip}>
+        <View ref={column.ref} style={[styles.fill, column.ride]}>
+          <ScrollView
+            {...scroll}
+            style={styles.fill}
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <DetailHeading item={item} merging={model.mergingItemKey === taskItemResultKey(item)} />
+            <GitHubReferenceLinks url={item.source.url}>
+              <MobileTasksItemDetailContent
+                model={model}
+                item={item}
+                detail={detail}
+                openSubpage={pager.open}
+              />
+            </GitHubReferenceLinks>
+            {detail ? <TaskCommentBox model={model} item={item} /> : null}
+          </ScrollView>
+        </View>
+      </View>
+      <StartWorkspaceBar
+        model={model}
+        workspaceCreation={workspaceCreation}
+        item={item}
+        sendToBot={sendToBot}
+      />
       <TransientToast
         message={model.copiedLinkKey === copyKey ? t('common.copied', 'Copied') : null}
-        bottomInset={keyboard > 0 ? keyboard : startWorkspaceBarHeight(model.insets.bottom)}
+        bottomInset={barHeight}
+        lift={lift}
       />
     </SafeAreaView>
   )
@@ -218,6 +214,7 @@ export function MobileTasksItemDetailPage({
           }
           subtitle={navTitle(item)}
         />
+        {offlineLine}
         <PageError model={model} item={item} detail={detail} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
           {pager.page === 'checks' ? (
@@ -307,7 +304,7 @@ function DetailNavBar({
             {
               label: t('common.refresh', 'Refresh'),
               icon: RefreshCw,
-              disabled: model.detailLoading,
+              disabled: model.detailLoading || !model.taskUiReady,
               onPress: model.requestDetailRefresh
             }
           ],
@@ -403,7 +400,9 @@ function StartWorkspaceBar({
         }
         icon={GitBranch}
         busy={creatingKey === item.key}
-        disabled={!workspace && !(model.workspacesRead && taskStatusLabel(item, t))}
+        disabled={
+          !workspace && !(model.workspacesRead && model.taskUiReady && taskStatusLabel(item, t))
+        }
         testID="mobile-tasks-start-workspace"
         attachedEnd={sendToBot.offered}
         onPress={() => (workspace ? model.openTaskWorkspace(workspace) : startWorkspaceFor(item))}
@@ -505,6 +504,7 @@ function SubIssueList({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   fill: { flex: 1, backgroundColor: colors.bgBase },
+  clip: { flex: 1, overflow: 'hidden' },
   scroll: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   // The scroll already insets 16, so the title sits at x=16 like the PR and commit titles.
   heading: { paddingTop: spacing.md, gap: spacing.xsm },

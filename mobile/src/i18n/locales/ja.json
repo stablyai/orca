@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Agent 自体のログイン情報を使用",
-      "connecting": "ホストに接続中…",
       "connectingTo": "「{{name}}」に接続中…",
       "default": "システムのデフォルト",
       "fableWindow": "Fable",
@@ -165,7 +164,6 @@
       "skipped_other": "{{count}} 件のトランスクリプトをスキップしました",
       "title": "Agent 履歴",
       "unknownHostPlatform": "ホストのプラットフォームを判別できません。",
-      "waitingForHost": "ホストの接続待ち…",
       "workspace": "ワークスペース"
     },
     "resumeTarget": {
@@ -187,8 +185,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "ホストに接続できません",
-      "loadFailed": "Agent スレッドを読み込めません",
-      "waitingForHost": "ホストの接続待ち…"
+      "loadFailed": "Agent スレッドを読み込めません"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Agent 履歴",
@@ -255,9 +252,7 @@
       "pairThisComputer": "このコンピュータとペアリングしますか？",
       "onlyYourOwn": "信頼できるコンピュータとのみペアリングしてください。",
       "pairNamedServer": "{{server}} とペアリングしますか？",
-      "connecting": "接続中…",
       "pairButton": "ペアリング",
-      "pairingFailed": "ペアリングに失敗しました：{{error}}",
       "addressLabel": "アドレス",
       "keyFingerprintLabel": "キーフィンガープリント"
     },
@@ -266,7 +261,6 @@
       "invalidPairingCode": "ペアリングコードが無効です。コンピュータからコピーして、もう一度貼り付けてください。",
       "invalidQrCode": "Orca の有効な QR コードではありません",
       "openSettings": "設定を開く",
-      "pairingFailed": "ペアリングに失敗しました：{{error}}",
       "pasteCodeMessage": "コンピュータの QR コードの下に表示されているコードをコピーしてください。",
       "pasteCodePlaceholder": "orca://pair?code=... またはコードを貼り付け",
       "pasteCodeTitle": "ペアリングコードを貼り付け",
@@ -279,7 +273,8 @@
       "allowCamera": "カメラを許可",
       "pointAtCode": "コンピュータの Orca に表示されたコードにカメラを向けてください",
       "scanCode": "コードをスキャン",
-      "downloadCodeScanned": "これはダウンロード用のコードです。コンピュータの「設定」→「モバイル」にあるペアリングコードをスキャンしてください。"
+      "downloadCodeScanned": "これはダウンロード用のコードです。コンピュータの「設定」→「モバイル」にあるペアリングコードをスキャンしてください。",
+      "nothingToPaste": "貼り付ける内容がありません。先にコードをコピーしてください。"
     },
     "terminalSettings": {
       "leaveAppHeading": "アプリを離れたとき",
@@ -334,8 +329,10 @@
       "predictiveEchoStyle": "予測テキストのスタイル"
     },
     "pairing": {
-      "connectTimedOut": "{{seconds}} 秒以内にコンピュータから応答がありませんでした。",
-      "codeExpired": "このコードは期限切れか、すでに使用されています。コンピュータで新たにコードを表示してください。"
+      "codeExpired": "このコードは期限切れか、すでに使用されています。コンピュータで新たにコードを表示してください。",
+      "noAnswer": "コンピュータから応答がありませんでした。スリープしておらず、Orca が開いていることを確認して、もう一度お試しください。",
+      "looking": "コンピュータを探しています…",
+      "stillTrying": "まだ接続を試みています。コンピュータで Orca を開いたままにしてください。"
     }
   },
   "appMove": {
@@ -1945,12 +1942,17 @@
     "loadError": {
       "title": "読み込めません",
       "generic": "問題が発生しました。再試行してください。",
-      "unreachable": "デスクトップに接続できませんでした。もう一度お試しください。"
+      "unreachable": "コンピュータに接続できませんでした。もう一度お試しください。",
+      "denied": "コンピュータが Orca にこの操作を許可していません。",
+      "exists": "同じ名前の項目がすでにあります。",
+      "missing": "これはコンピュータにもうありません。",
+      "diskFull": "コンピュータのディスクがいっぱいです。"
     },
     "offline": {
       "waitingFor": "{{host}} の接続待ち",
       "waiting": "コンピュータの接続待ち",
-      "reconnect": "再接続"
+      "reconnect": "再接続",
+      "nothingChanged": "コンピュータに接続できません。何も変更されていません。"
     },
     "noMatch": {
       "title": "一致なし",
@@ -1975,12 +1977,13 @@
     "save": "保存",
     "settings": "設定",
     "unknown": "不明",
-    "waitingForHost": "ホストの接続待ち…",
-    "connectingToHost": "ホストに接続中…",
+    "waitingForHost": "コンピュータの接続待ち…",
+    "connectingToHost": "コンピュータに接続中…",
     "loading": "読み込み中…",
     "listSeparator": "、",
     "listAnd": "{{head}}と{{last}}",
-    "listOr": "{{head}}または{{last}}"
+    "listOr": "{{head}}または{{last}}",
+    "slowWait": "通常より時間がかかっています"
   },
   "components": {
     "accountsSnapshot": {
@@ -2436,6 +2439,10 @@
       "tryAgain": "再試行",
       "home": "ホーム"
     },
+    "rowBoundary": {
+      "item": "この項目を表示できません",
+      "message": "このメッセージを表示できません"
+    },
     "pullDownMenu": {
       "close": "メニューを閉じる"
     },
@@ -2790,8 +2797,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "レポートをコピー",
-      "noEvents": "接続イベントはまだありません。アプリがこのホストへの接続を試みると、イベントが表示されます。",
-      "noHosts": "ペアリング済みのホストがありません。",
+      "noEvents": "接続イベントはまだありません。アプリがこのコンピュータへの接続を試みると表示されます。",
+      "noHosts": "ペアリングされたコンピュータはまだありません。",
       "status": {
         "connecting": "接続中",
         "handshaking": "接続を保護中",
@@ -2805,9 +2812,11 @@
       "connectionLog": "接続ログ",
       "pickComputer": "{{name}} の接続ログ、コンピュータを選択",
       "more": "その他の操作",
-      "retrySending": "送信を再試行",
+      "sendFailed": "レポートを送信できませんでした",
+      "copied": "レポートをコピーしました",
+      "copyFailed": "レポートをコピーできませんでした",
       "sending": "送信中…",
-      "sent": "診断情報を送信しました",
+      "sent": "レポートを Orca に送信しました",
       "stateWithAttempt": "{{state}} · 試行 {{attempts}} 回目"
     },
     "mobileWebBundleProbeRow": {
@@ -2820,15 +2829,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ミリ秒",
       "fetchBundle": "モバイル Web バンドルを取得",
       "fetching": "バンドルを取得中…",
-      "host": "ホスト",
-      "unknownHost": "不明なホスト"
+      "host": "コンピュータ",
+      "unknownHost": "不明なコンピュータ"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "ワークスペースの更新"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "システム設定で Orca の通知が許可され、集中モードやおやすみモードがオフになっていることを確認してください。",
-      "checkTailnet": "デスクトップがスリープ状態になっておらず、tailnet 内で接続済みと表示されていることを確認してください。",
+      "checkTailnet": "コンピュータがスリープ状態になっておらず、tailnet 内で接続済みと表示されていることを確認してください。",
       "disableVpn": "その VPN を無効にするか、スプリットトンネリングまたは「LAN を許可」を有効にしてください。",
       "notificationsIssue": "通知が届かない",
       "wifiIssue": "同じ Wi-Fi に接続していない",
@@ -2838,19 +2847,20 @@
       "vpnIssue": "別の VPN がオンになっている",
       "firewallIssue": "ポート {{port}} がブロックされている",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "100.x.x.x や *.ts.net のようなホストアドレスには Tailscale 経由で接続します。Tailscale をオンにしておいてください。",
+      "keepTailscaleOn": "100.x.x.x や *.ts.net のようなアドレスには Tailscale 経由で接続します。Tailscale をオンにしておいてください。",
       "macosFirewall": "macOS: 「システム設定」→「ネットワーク」→「ファイアウォール」で Orca を許可してください。",
       "notificationNetwork": "モバイルデータ通信か別の Wi-Fi ネットワークを試してください。切り替え後に通知が届く場合は、元のネットワークで配信が遅れている可能性があります。",
-      "openDesktop": "接続を受け付けるには、デスクトップで Orca を起動しておく必要があります。",
+      "openDesktop": "接続を受け付けるには、コンピュータで Orca を起動しておく必要があります。",
       "pairAfterUpdate": "更新後は、QR コードで再度ペアリングする必要がある場合があります。",
       "reconnectWifi": "両方のデバイスで Wi-Fi を接続し直してください。",
+      "getRelay": "Relay を使うには、コンピュータで Orca にサインインしてから、もう一度ペアリングしてください。",
       "restartBothApps": "タイムアウトが続く場合は、両方のアプリを再起動してください。",
       "restartDesktop": "Orca を再起動してみてください。アプリの起動時にモバイル連携用サーバーも起動します。",
       "restartTailscale": "iOS/Android では、気づかないうちにトンネル接続が停止することがあります。Tailscale アプリで Tailscale を一度オフにしてから、再びオンにしてください。",
-      "restrictedNetwork": "企業や学校のネットワークでは P2P 通信がブロックされる場合があります。スマートフォンのテザリングを試してください。",
-      "retryHost": "ホスト一覧に戻り、ホストをタップして再試行してください。",
-      "sameNetwork": "Tailscale 経由で接続する場合を除き、両方のデバイスを同じ LAN に接続する必要があります。",
-      "sameSubnet": "Ethernet と Wi-Fi が同じサブネットに属している必要があります。",
+      "restrictedNetwork": "企業や学校のネットワークでは直接接続がブロックされる場合があります。スマートフォンのテザリングを試してください。",
+      "retryHost": "コンピュータの一覧に戻り、1 台をタップして再試行してください。",
+      "relayAnywhere": "Orca Relay ならどこからでも接続できるため、同じ Wi-Fi は不要です。",
+      "sameNetwork": "Relay を使わない場合は、スマートフォンとコンピュータが同じネットワークにあるか、両方が Tailscale に接続している必要があります。",
       "updateTailscale": "Tailscale アプリを更新してください。最近のバージョンでは再接続の不具合が修正されています。",
       "vpnRouting": "Tailscale 以外の VPN では、ローカル通信がリモートサーバーを経由する場合があります。",
       "wifiSignal": "スマートフォンの Wi-Fi の電波強度を確認してください。",
@@ -2868,16 +2878,15 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "接続済み",
-      "hostDataFailed": "ホストデータを読み取れませんでした。",
+      "hostDataFailed": "コンピュータのデータを読み取れませんでした。",
       "hostTestFailed": "テストできませんでした。",
       "hosts": "コンピュータ",
       "internet": "インターネット",
       "noConnection": "接続なし",
       "noPairedHosts": "なし（QR をスキャンしてペアリング）",
       "pairedCount": "{{count}} 台ペアリング済み",
-      "pairedHosts": "ペアリング済みのホスト",
+      "pairedHosts": "ペアリング済みのコンピュータ",
       "platform": "プラットフォーム",
-      "reachable": "{{endpoint}} に到達可能",
       "unexpectedResponse": "予期しない応答"
     },
     "webShellUpdateFailureCopy": {
@@ -3276,7 +3285,8 @@
     },
     "emptyState": {
       "connectComputer": "コンピュータを接続",
-      "openSettingsMobile": "コンピュータで Orca を開き、「設定」→「モバイル」に進んでください。"
+      "openSettingsMobile": "コンピュータで Orca を開き、「設定」→「モバイル」に進んでください。",
+      "getOrca": "コンピュータにまだ Orca がありませんか？orca.dev で入手できます"
     },
     "automationsTab": {
       "connectDesktop": "自動化を表示・実行するには、{{desktop}} に接続してください。",
@@ -3325,6 +3335,12 @@
       "more": "その他",
       "activity": "アクティビティ",
       "sessions": "スレッド"
+    },
+    "tabBar": {
+      "workspaces": "スペース",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成果物"
     },
     "usage": {
       "active": "使用中",
@@ -3475,7 +3491,8 @@
       "save": "保存",
       "removeComputer": "コンピュータを削除",
       "updateStepsDesktop": "コンピュータで Orca を開き、アップデートを確認してください。",
-      "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
+      "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。",
+      "discardMessage": "このコンピュータの名前またはアドレスの変更は保存されていません。"
     },
     "updates": {
       "cliFailedTitle": "{{product}} の更新に失敗しました",
@@ -3797,7 +3814,9 @@
       "projectUnavailableOnHost": "この項目のプロジェクトはこのホストで利用できません。",
       "searchFailed": "検索に失敗しました",
       "selectedAgentDisabled": "選択した Agent は無効です。作成する前に、有効な Agent を選択してください。",
-      "jiraLinkFailed": "この Jira リンクを読み込めませんでした。入力欄を空にしてから、リンクをもう一度貼り付けてください。"
+      "jiraLinkFailed": "この Jira リンクを読み込めませんでした。入力欄を空にしてから、リンクをもう一度貼り付けてください。",
+      "noBase": "開始元のブランチが見つかりません。別のブランチを選んでもう一度お試しください。",
+      "noGitAccess": "コンピュータがこのプロジェクトの Git サーバーにサインインできませんでした。"
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} 台のホストを設定済み"
@@ -3807,7 +3826,7 @@
       "taskUnconfirmed": "タスクの送信を確認できませんでした。再送する前にワークスペースを確認してください。",
       "draftSaveFailed": "下書きの変更を保存できませんでした。再送信する前にワークスペースを確認してください。",
       "draftKept": "「新規ワークスペース」をもう一度開くと下書きが表示されます。",
-      "promptNeedsUpdate": "起動時にタスクを送信するには、そのコンピュータの Orca を更新してください。",
+      "promptNeedsNewerOrca": "タスク付きで開始するには新しいバージョンが必要です。",
       "taskNotSent": "タスクは送信されませんでした。「新規ワークスペース」をもう一度開くと下書きが表示されます。",
       "newWorkspace": "新規ワークスペース",
       "messageBot": "{{name}} にメッセージ",
@@ -3854,8 +3873,7 @@
       "noProject": "プロジェクトなし",
       "noProjectNeedsNewerOrca": "プロジェクトなしで開始するには新しいバージョンが必要です。",
       "noProjectNeedsUpdate": "Orca を更新",
-      "startWithoutProject": "プロジェクトなしで開始",
-      "updateForNoProject": "プロジェクトなしで開始するには、そのコンピューターの Orca を更新してください。"
+      "startWithoutProject": "プロジェクトなしで開始"
     }
   },
   "notifications": {
@@ -4757,7 +4775,6 @@
     "quickCommandRow": {
       "copyCommand": "「{{label}}」をコピー",
       "copyFailed": "コピーできませんでした",
-      "deleteCommand": "「{{label}}」を削除",
       "editCommand": "「{{label}}」を編集",
       "nothingToCopy": "コピーする内容がありません",
       "runCommand": "「{{label}}」を実行"
@@ -4850,8 +4867,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "ターミナルをクリア",
       "rename": "名前を変更する",
-      "switchToDesktop": "デスクトップ表示に切り替え",
-      "switchToPhone": "スマートフォン表示に切り替え"
+      "useDesktopWidth": "デスクトップ幅を使う",
+      "fitToPhone": "スマートフォンに合わせる"
     },
     "terminalLiveInputStatus": {
       "listening": "聞き取り中",
@@ -4980,9 +4997,6 @@
     },
     "usePrCommentActions": {
       "actionFailed": "コメントの操作に失敗しました。"
-    },
-    "usePrTitleAction": {
-      "disconnected": "デスクトップに接続されていません。"
     },
     "useQuickCommands": {
       "loadFailed": "クイックコマンドの読み込みに失敗しました。",
@@ -5178,7 +5192,6 @@
     "contentState": {
       "connectingTo": "{{host}} に接続中…",
       "connecting": "接続中…",
-      "tabsStalled": "タブの読み込みに想定より時間がかかっています",
       "tabsAsOf": "{{time}} 時点のタブ"
     },
     "presentation": {
@@ -5230,9 +5243,9 @@
       "stopWorking": "{{title}} はまだ作業中です。タブを閉じると停止します。",
       "stopConfirm": "停止して閉じる",
       "olderCount": "以前の {{count}} 件",
-      "closeFinished_other": "完了した {{count}} 個のタブを閉じる",
+      "closeFinished": "完了したタブを閉じる",
+      "tabs": "タブ",
       "closeFinishedTitle_other": "完了した {{count}} 個のタブを閉じますか？",
-      "closeFinished_one": "完了した {{count}} 個のタブを閉じる",
       "closeFinishedTitle_one": "完了した {{count}} 個のタブを閉じますか？"
     },
     "tabMenu": {
@@ -5694,7 +5707,6 @@
       "commitMessageDisabled": "コミットメッセージは入力できません。ステージ済みのファイルがありません。",
       "commitMessagePlaceholder": "コミットメッセージ",
       "generateMessage": "AIでコミットメッセージを生成",
-      "reconnectingToComputer": "再接続中…",
       "noChanges": "変更はありません",
       "regenerateHint": "再生成するには、メッセージをクリアしてください。",
       "stageAllNeedsNewerOrca": "すべての変更をステージするには新しいバージョンが必要です。何もステージされていません。"
@@ -6047,7 +6059,7 @@
       "agentCannotGenerateBranchName": "Agent「{{agent}}」はソース管理 AI のブランチ名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "agentCannotGenerateChatName": "Agent「{{agent}}」はチャット名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
       "noModelForAgent": "{{label}} で利用できるモデルがありません。",
-      "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git → AI コミットメッセージで追加してください。",
+      "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git とレビュー → ソース管理 AI のデフォルトで追加してください。",
       "planAgentUnsupported": "Agent「{{agent}}」は AI コミットメッセージに対応していません。",
       "planModelUnavailable": "モデル「{{model}}」は {{label}} で利用できません。",
       "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",
@@ -6148,7 +6160,25 @@
       "commits_other": "{{count}} 件のコミット",
       "conflictsMayRemain": "一部のファイルが表示されていないため、競合が残っている可能性があります。コンピュータで確認してください。",
       "pausedToResolve": "{{operation}} · 要解決 {{count}} 件",
-      "continueOnComputerShort": "完了するには、コンピュータで続行してください。"
+      "continueOnComputerShort": "完了するには、コンピュータで続行してください。",
+      "fetching": "フェッチ中…",
+      "pulling": "プル中…",
+      "pushing": "プッシュ中…",
+      "syncing": "同期中…",
+      "switchingTo": "{{branch}} に切り替え中"
+    },
+    "staging": {
+      "branchChanged": "コンピュータでブランチが変わりました。",
+      "stageFailed": "{{name}} をステージできませんでした。",
+      "stageSomeFailed": "一部のファイルをステージできませんでした。",
+      "unstageFailed": "{{name}} のステージを解除できませんでした。",
+      "unstageSomeFailed": "一部のファイルのステージを解除できませんでした。"
+    },
+    "gitErrors": {
+      "busy": "コンピュータで Git が処理中です。少し待ってからもう一度お試しください。",
+      "changesInTheWay": "一部の変更が妨げになっています。先にコミットするか破棄してください。",
+      "pullFirst": "リモートに新しいコミットがあります。先にプルしてください。",
+      "remoteUnreachable": "コンピュータが Git リモートに接続できませんでした。もう一度お試しください。"
     },
     "fileList": {
       "stageAll": "すべてステージ",
@@ -6456,7 +6486,6 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
@@ -6489,13 +6518,11 @@
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "説明",
       "noDescription": "説明はありません。",
       "title": "タイトル"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
       "upstreamSource": "upstream · {{slug}}",
@@ -7057,7 +7084,6 @@
       "notSet": "未設定",
       "catchUpHours": "{{count}} 時間以内",
       "catchUpMinutes": "{{count}} 分以内",
-      "offlineSaved": "オフラインです。保存済みの自動化を表示しています。",
       "noAutomations": "自動化はまだありません",
       "noAutomationsHint": "このコンピュータで行う Agent の作業をスケジュールしてください。",
       "runNoLongerRetained": "この実行はもうホストの履歴にありません。",
@@ -7076,7 +7102,8 @@
       "once": "1 回のみ",
       "catchUpHours_one": "{{count}} 時間以内",
       "catchUpMinutes_one": "{{count}} 分以内",
-      "automationGone": "このオートメーションはもう存在しません"
+      "automationGone": "このオートメーションはもう存在しません",
+      "runsWhenBack": "{{host}} に再接続すると実行履歴が表示されます"
     },
     "orphanIssues": {
       "hostReselection": "実行する前に、このオートメーションを編集してホストを選択し直してください。",
@@ -7826,7 +7853,6 @@
       "replyToValue": "{{value0}} に返信",
       "create": "作成",
       "removingDefault": "{{name}} をグループから外すと、返信は「メンションされたときのみ」に変わります。",
-      "loadEarlierMessages": "以前のメッセージを読み込む",
       "memberRemoved": "メンバーを削除しました",
       "composerPlaceholder": "グループにメッセージを送信、@ でボットをメンション",
       "repliesValue": "返信: {{value0}}",
@@ -10738,7 +10764,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "このコンピュータでアーティファクトの共有を確認できませんでした。もう一度お試しください。",
     "openError": "リンクを開けませんでした",
     "back": "アーティファクトに戻る",
     "phone": "スマートフォン用レイアウトを使用",
