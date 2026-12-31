@@ -29854,7 +29854,7 @@
       "regenerating": "正在重新生成…",
       "regenerate": "重新生成名称",
       "title": "无法为此聊天命名",
-      "description": "聊天命名智能体因错误而停止，因此聊天将保留其第一条消息作为名称",
+      "description": "聊天命名智能体因错误而停止，因此聊天将保留当前名称。",
       "viewError": "查看错误",
       "settings": "设置",
       "dialogTitle": "聊天自动命名失败",

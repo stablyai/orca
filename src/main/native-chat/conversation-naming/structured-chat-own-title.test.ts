@@ -209,20 +209,28 @@ it('regenerates a user-named chat and clears user provenance, unless the user re
   expect(record.conversationName).toBe('Login redirect loop')
   expect(record.conversationNameSource).toBeUndefined()
 
-  // A concurrent user rename made while regeneration is in flight wins over the generated title.
+  // A concurrent A -> B -> A user rename while regeneration is in flight still preserves user provenance.
   record = makeRecord({ conversationName: 'Manual v1', conversationNameSource: 'user' })
   resolveGenerate = null
   expect(naming.regenerate('chat-regen')).toBe(true)
   await vi.waitFor(() => expect(resolveGenerate).not.toBeNull())
   await naming.setUserName('chat-regen', 'Manual v2', 'rename')
+  await naming.setUserName('chat-regen', 'Manual v1', 'rename')
   resolveGenerate!({ name: 'Stale generated title' })
   await vi.waitFor(() => expect(naming.activeSessionIds()).toEqual([]))
-  expect(record.conversationName).toBe('Manual v2')
+  expect(record.conversationName).toBe('Manual v1')
   expect(record.conversationNameSource).toBe('user')
 
-  // Bot Home and unsupported naming configs are refused synchronously.
+  // Bot Home, named empty chats, and unsupported naming configs are refused synchronously.
   record = makeRecord({ sessionId: 'home' })
   expect(naming.regenerate('home')).toBe(false)
+  record = makeRecord({
+    sessionId: 'chat-regen',
+    conversationName: 'Renamed before first message',
+    conversationNameSource: 'user',
+    providerHandleChain: []
+  })
+  expect(naming.regenerate('chat-regen')).toBe(false)
   record = makeRecord({ sessionId: 'chat-regen', provider: 'cursor' })
   expect(naming.regenerate('chat-regen')).toBe(false)
 })

@@ -29848,7 +29848,7 @@
       "regenerating": "다시 생성 중…",
       "regenerate": "이름 다시 생성",
       "title": "이 채팅의 이름을 지정하지 못했습니다",
-      "description": "채팅 이름 에이전트가 오류로 중지되어, 채팅은 첫 메시지를 이름으로 유지합니다.",
+      "description": "채팅 이름 에이전트가 오류로 중지되어 채팅이 현재 이름을 유지합니다.",
       "viewError": "오류 보기",
       "dialogTitle": "채팅 자동 이름 지정 실패",
       "dialogDescriptionStart": "Orca가",

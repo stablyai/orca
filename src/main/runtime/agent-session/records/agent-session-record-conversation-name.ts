@@ -146,5 +146,5 @@ export type CompareAndSetConversationName = (
   name: string | null,
   expected?: string | null,
   contextId?: string | null,
-  options?: { allowUserSource?: boolean }
+  options?: { allowUserSource?: boolean; expectedUserNameVersion?: number }
 ) => Promise<AgentSessionRecord | null>

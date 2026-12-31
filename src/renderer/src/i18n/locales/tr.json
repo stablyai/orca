@@ -29855,7 +29855,7 @@
       "regenerating": "Yeniden oluşturuluyor…",
       "regenerate": "Adı yeniden oluştur",
       "title": "Bu sohbete ad verilemedi",
-      "description": "Sohbeti adlandıran ajan bir hata nedeniyle durduğu için sohbetin adı ilk mesajı olarak kaldı.",
+      "description": "Sohbet adı aracısı bir hatayla durdu, bu nedenle sohbet mevcut adını koruyor.",
       "viewError": "Hatayı görüntüle",
       "settings": "Ayarlar",
       "dialogTitle": "Sohbete otomatik ad verilemedi",

@@ -73,6 +73,9 @@ it('calls a saved chat unused only while its record shows no use', () => {
   expect([...names.values()].filter((note) => note.unused).map((note) => note.sessionId)).toEqual([
     'unused'
   ])
+  expect([...names.values()].filter((note) => note.noPrompt).map((note) => note.sessionId)).toEqual(
+    ['unused', 'named']
+  )
   expect(names.size).toBe(5)
 })
 

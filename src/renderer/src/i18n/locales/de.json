@@ -29855,7 +29855,7 @@
       "regenerating": "Wird neu generiert…",
       "regenerate": "Namen neu generieren",
       "title": "Dieser Chat konnte nicht benannt werden",
-      "description": "Der Agent zur Chat-Benennung wurde wegen eines Fehlers gestoppt. Daher behält der Chat seine erste Nachricht als Namen.",
+      "description": "Der Chatnamen-Agent wurde mit einem Fehler beendet, daher behält der Chat seinen aktuellen Namen.",
       "viewError": "Fehler anzeigen",
       "settings": "Einstellungen",
       "dialogTitle": "Automatische Chat-Benennung fehlgeschlagen",

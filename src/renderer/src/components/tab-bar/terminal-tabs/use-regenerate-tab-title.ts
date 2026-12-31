@@ -53,13 +53,23 @@ export function useRegenerateTabTitle(args: {
     () => (sessionId ? feed?.getNamingActive(sessionId) === true : false),
     () => false
   )
-  const unused = useSyncExternalStore(
+  const empty = useSyncExternalStore(
     subscribe,
-    () => (sessionId ? feed?.getNamingSnapshot().get(sessionId)?.unused === true : false),
+    () => {
+      if (!sessionId || !feed) {
+        return false
+      }
+      const summary = feed.getSnapshot().get(sessionId)
+      if (summary?.status === null) {
+        return true
+      }
+      const note = feed.getNamingSnapshot().get(sessionId)
+      return note?.unused === true || (note?.noPrompt === true && summary === undefined)
+    },
     () => false
   )
   const onSelect = useCallback(() => {
-    if (!target || !sessionId || support !== 'supported' || regenerating || unused) {
+    if (!target || !sessionId || support !== 'supported' || regenerating || empty) {
       return
     }
     const failedMessage = t(
@@ -81,14 +91,14 @@ export function useRegenerateTabTitle(args: {
         )
       }
     })
-  }, [customTitle, regenerating, sessionId, support, t, tabId, target, unused, worktreeId])
+  }, [customTitle, empty, regenerating, sessionId, support, t, tabId, target, worktreeId])
 
   if (!active || !target || support !== 'supported') {
     return null
   }
   return {
     regenerating,
-    disabled: regenerating || unused,
+    disabled: regenerating || empty,
     onSelect
   }
 }

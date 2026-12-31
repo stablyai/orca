@@ -223,6 +223,8 @@ export class AgentSessionRecordStore {
   setUserConversationName: SetAgentSessionStoreUserName = (sessionId, name, write, expectation) =>
     this.updateRecord(sessionId, { kind: 'user-name', name, write, now: Date.now(), expectation })
 
+  userNameVersion = (sessionId: string): number => this.transactions.userNameVersion(sessionId)
+
   // A teammate's Home keeps the title reads give it: never renamed.
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
     this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
@@ -240,6 +242,7 @@ export class AgentSessionRecordStore {
       expected,
       contextId,
       allowUserSource: options?.allowUserSource,
+      expectedUserNameVersion: options?.expectedUserNameVersion,
       now: Date.now()
     })
 

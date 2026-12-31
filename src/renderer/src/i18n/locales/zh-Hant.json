@@ -29854,7 +29854,7 @@
       "regenerating": "正在重新產生…",
       "regenerate": "重新產生名稱",
       "title": "無法為此對話命名",
-      "description": "對話命名代理程式因錯誤而停止，因此仍以第一則訊息作為對話名稱。",
+      "description": "對話命名代理程式因錯誤而停止，因此仍保留目前對話名稱。",
       "viewError": "查看錯誤",
       "settings": "設定",
       "dialogTitle": "對話自動命名失敗",

@@ -88,6 +88,7 @@ export type AgentSessionRecordCommand =
       expected?: string | null
       contextId: string | null
       allowUserSource?: boolean
+      expectedUserNameVersion?: number
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }

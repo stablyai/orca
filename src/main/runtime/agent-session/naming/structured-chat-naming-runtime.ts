@@ -8,6 +8,10 @@ import {
 import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import {
+  isCustomAgentId,
+  resolveCommitMessageAgentChoice
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { normalizeSourceControlActionRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import {
@@ -47,13 +51,41 @@ type StructuredChatNamingRuntime = {
   retitleOpenTab: RetitleOpenTab
 }
 
+type StructuredChatNamingSettings = Parameters<typeof resolveTextGenerationParams>[0] &
+  AgentLaunchProfileSettings &
+  ReturnType<StructuredChatNamingDeps['getSettings']> &
+  Pick<GlobalSettings, 'antigravityChatNaming'>
+
+function canRegenerateConversationName(
+  record: Parameters<NonNullable<StructuredChatNamingDeps['canGenerate']>>[0],
+  current: StructuredChatNamingSettings
+): boolean {
+  if (record.location.wslDistro !== null) {
+    return false
+  }
+  const recipe = resolveSourceControlActionRecipe({
+    settings: current,
+    actionId: 'conversationName'
+  })
+  if (usesChatAgentForNaming(recipe)) {
+    return !(
+      acpLaunchSpecFor(record.provider)?.custom === true ||
+      !canChatAgentGenerateName(record.provider, current)
+    )
+  }
+  const source = normalizeSourceControlAiSettings(current.sourceControlAi, current.commitMessageAi)
+  const agentChoice = resolveCommitMessageAgentChoice(
+    recipe.agentId ?? source.agentId,
+    current.defaultTuiAgent,
+    current.disabledTuiAgents
+  )
+  return !(isCustomAgentId(agentChoice) && !source.customAgentCommand.trim())
+}
+
 export function structuredChatNamingDeps(
   getStore: () => {
     getBots: () => readonly Bot[]
-    getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
-      AgentLaunchProfileSettings &
-      ReturnType<StructuredChatNamingDeps['getSettings']> &
-      Pick<GlobalSettings, 'antigravityChatNaming'>
+    getSettings: () => StructuredChatNamingSettings
   },
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
@@ -68,21 +100,6 @@ export function structuredChatNamingDeps(
         error
       })
     }
-  }
-  const canGenerate: NonNullable<StructuredChatNamingDeps['canGenerate']> = (record) => {
-    if (record.location.wslDistro !== null) {
-      return false
-    }
-    const current = getStore().getSettings()
-    const recipe = resolveSourceControlActionRecipe({
-      settings: current,
-      actionId: 'conversationName'
-    })
-    return !(
-      usesChatAgentForNaming(recipe) &&
-      (acpLaunchSpecFor(record.provider)?.custom === true ||
-        !canChatAgentGenerateName(record.provider, current))
-    )
   }
   return {
     getStore: () => getStructuredAgentSessionHost()?.deps.store ?? null,
@@ -117,10 +134,10 @@ export function structuredChatNamingDeps(
           ))
       )
     },
-    canGenerate,
+    canGenerate: (record) => canRegenerateConversationName(record, getStore().getSettings()),
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
-      if (!canGenerate(record)) {
+      if (record.location.wslDistro !== null) {
         return null
       }
       const workspace = await runtime.resolveWorkspace(record.location.workspaceId)
@@ -138,6 +155,14 @@ export function structuredChatNamingDeps(
       })
       const useChatAgent = usesChatAgentForNaming(recipe)
       const log = { scope: 'conversation-name', sessionId: record.sessionId }
+      // Check against the post-await recipe so mid-resolution settings flips cannot run skipped providers.
+      if (
+        useChatAgent &&
+        (acpLaunchSpecFor(record.provider)?.custom === true ||
+          !canChatAgentGenerateName(record.provider, current))
+      ) {
+        return null
+      }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
