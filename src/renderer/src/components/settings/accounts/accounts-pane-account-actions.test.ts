@@ -20,7 +20,10 @@ import {
   createCodexAccountActionRunner,
   createRetryTarget
 } from './accounts-pane-account-actions'
-import { useRequestedRead } from './claude/accounts-pane-claude-section'
+import {
+  shouldShowClaudeSystemDefaultRow,
+  useRequestedRead
+} from './claude/accounts-pane-claude-section'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import {
@@ -608,3 +611,40 @@ it.each(['ends without an answer', 'fails'])(
     await act(async () => root.unmount())
   }
 )
+
+describe('shouldShowClaudeSystemDefaultRow', () => {
+  it('keeps System default visible when a chosen config folder has no login while a managed account is active', () => {
+    expect(
+      shouldShowClaudeSystemDefaultRow({
+        systemActive: false,
+        noLogin: true,
+        rowWaits: false,
+        chosenConfigDir: false
+      })
+    ).toBe(false)
+    expect(
+      shouldShowClaudeSystemDefaultRow({
+        systemActive: false,
+        noLogin: true,
+        rowWaits: false,
+        chosenConfigDir: true
+      })
+    ).toBe(true)
+    expect(
+      shouldShowClaudeSystemDefaultRow({
+        systemActive: false,
+        noLogin: false,
+        rowWaits: true,
+        chosenConfigDir: true
+      })
+    ).toBe(true)
+    expect(
+      shouldShowClaudeSystemDefaultRow({
+        systemActive: true,
+        noLogin: true,
+        rowWaits: false,
+        chosenConfigDir: false
+      })
+    ).toBe(true)
+  })
+})

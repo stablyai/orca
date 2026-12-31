@@ -57,6 +57,16 @@ async function readUnusedClaudeLogins(): Promise<void> {
   await appStoreActions.fetchRateLimits()
 }
 
+/** Keeps the System default card reachable whenever it is active, has a login, or has a chosen config folder. */
+export function shouldShowClaudeSystemDefaultRow(args: {
+  systemActive: boolean
+  noLogin: boolean
+  rowWaits: boolean
+  chosenConfigDir: boolean
+}): boolean {
+  return args.systemActive || args.chosenConfigDir || !(args.noLogin || args.rowWaits)
+}
+
 /** Asks once while `needed`, and is true until that read is over, whether or not it answered. */
 export function useRequestedRead(needed: boolean, read: () => Promise<void>): boolean {
   const [over, setOver] = useState(false)
@@ -223,9 +233,19 @@ function ClaudeAccounts({
       <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
     ))
   const accountInUse = visibleClaudeAccounts.find(({ id }) => id === summary.accountId)
-  // Without a login there is nothing to switch back to.
+  const hasHostConfigFolder = Boolean(
+    claudeAccounts.systemDefaultConfigDir &&
+    !isRemoteAccountScope &&
+    !isWebClientLocation() &&
+    accountRuntime.runtime === 'host'
+  )
   const showSystem =
-    (summary.systemActive || !(noLogin || rowWaits)) && match(systemLabel, systemDefaultEmail)
+    shouldShowClaudeSystemDefaultRow({
+      systemActive: summary.systemActive,
+      noLogin,
+      rowWaits,
+      chosenConfigDir: hasHostConfigFolder && claudeAccounts.systemDefaultConfigDirChosen === true
+    }) && match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
       id="accounts-claude"
@@ -312,10 +332,7 @@ function ClaudeAccounts({
                       : undefined
                 }
                 folder={
-                  claudeAccounts.systemDefaultConfigDir &&
-                  !isRemoteAccountScope &&
-                  !isWebClientLocation() &&
-                  accountRuntime.runtime === 'host' ? (
+                  hasHostConfigFolder && claudeAccounts.systemDefaultConfigDir ? (
                     <ClaudeConfigFolderLine
                       dir={claudeAccounts.systemDefaultConfigDir}
                       chosen={claudeAccounts.systemDefaultConfigDirChosen === true}
@@ -343,7 +360,7 @@ function ClaudeAccounts({
                 }
                 onSelect={
                   // Choosing this login again cannot sign it in.
-                  systemProblem || (summary.systemActive && !systemInUse)
+                  noLogin || systemProblem || (summary.systemActive && !systemInUse)
                     ? undefined
                     : () =>
                         void runClaudeAccountAction('select:system', () =>

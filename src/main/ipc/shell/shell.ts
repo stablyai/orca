@@ -1,10 +1,10 @@
 import { translateMain } from '../../i18n/main-i18n'
-import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { BrowserWindow, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
-import { basename, extname, posix, win32 } from 'node:path'
+import { homedir } from 'node:os'
+import { basename, extname, join, posix, win32 } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
@@ -240,6 +240,16 @@ export function registerShellHandlers(
       approvePickedUncPaths(paths, core)
     )
 
+  const expandPickerDefaultPath = (defaultPath: string): string => {
+    if (defaultPath === '~') {
+      return homedir()
+    }
+    if (defaultPath.startsWith('~/') || defaultPath.startsWith('~\\')) {
+      return join(homedir(), defaultPath.slice(2))
+    }
+    return defaultPath
+  }
+
   ipc.handle(
     'shell:pickDirectory',
     async (
@@ -248,7 +258,7 @@ export function registerShellHandlers(
     ): Promise<string | null> => {
       const result = await showOpenDialog(
         {
-          defaultPath: args.defaultPath && expandHomePrefix(args.defaultPath),
+          defaultPath: args.defaultPath ? expandPickerDefaultPath(args.defaultPath) : undefined,
           // macOS creation-enabled pickers can create typed prefixes; this picker grants existing folders only.
           properties: [
             'openDirectory',
