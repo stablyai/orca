@@ -1,4 +1,4 @@
-import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
 import type { SettingsNavSection } from './settings-navigation-types'
 import {
   foldSettingsSearchText,
@@ -74,6 +74,8 @@ export type SettingsSearchResult = {
   isPane: boolean
   /** Scroll target inside the pane; the pane id itself means "show from the top". */
   targetId: string
+  /** Also carries the terms of other entries with the same title on its page. */
+  hasMergedTerms?: true
 }
 
 export function buildSettingsSearchResults(
@@ -81,28 +83,54 @@ export function buildSettingsSearchResults(
   resolveAnchorId: (section: SettingsNavSection, entry: SettingsSearchEntry) => string | undefined
 ): SettingsSearchResult[] {
   const results: SettingsSearchResult[] = []
+  // Kept after every row so that merged terms lose a score tie against any row's own terms.
+  const mergedResults: SettingsSearchResult[] = []
   for (const section of sections) {
-    const seenTitles = new Set<string>()
+    const resultByTitle = new Map<string, SettingsSearchResult>()
+    const mergedByTitle = new Map<string, SettingsSearchResult>()
     getSettingsSectionSearchEntries(section).forEach((entry, index) => {
-      if (seenTitles.has(entry.title)) {
+      const ownTargetId = entry.settingsSearchTargetId ?? entry.targetSectionId
+      const shown = resultByTitle.get(entry.title)
+      if (shown) {
+        // Same title, own destination (terminal vs app "Dark theme"): ranking keeps the better one.
+        // Without its description, which would outscore the first row on "dark mode".
+        if (!shown.isPane && ownTargetId && ownTargetId !== shown.targetId) {
+          results.push({
+            ...shown,
+            entry: { ...entry, description: undefined },
+            targetId: ownTargetId
+          })
+        }
+        const base = (mergedByTitle.get(entry.title) ?? shown).entry
+        const { description, keywords = [] } = entry
+        mergedByTitle.set(entry.title, {
+          ...shown,
+          hasMergedTerms: true,
+          entry: {
+            ...base,
+            keywords: [...(base.keywords ?? []), ...(description ? [description] : []), ...keywords]
+          }
+        })
         return
       }
-      seenTitles.add(entry.title)
       const isPane = index === 0
-      results.push({
+      const result: SettingsSearchResult = {
         key: `${section.id}\u0000${entry.title}`,
         section,
         entry,
         isPane,
         targetId: isPane
           ? section.id
-          : (entry.targetSectionId ??
+          : (ownTargetId ??
             resolveAnchorId(section, entry) ??
             getSettingsTitleTargetId(entry.title))
-      })
+      }
+      resultByTitle.set(entry.title, result)
+      results.push(result)
     })
+    mergedResults.push(...mergedByTitle.values())
   }
-  return results
+  return [...results, ...mergedResults]
 }
 
 export function rankSettingsSearchResults(
@@ -112,12 +140,28 @@ export function rankSettingsSearchResults(
   if (normalizeSettingsSearchQuery(query) === '') {
     return []
   }
-  return rankSettingsSearchItems(
+  const ranked = rankSettingsSearchItems(
     query,
     results,
     (result) => result.entry,
     (result) => ({ firstEntryIsPane: result.isPane })
   ).map(({ item }) => item)
+  const ownMatchSectionIds = new Set(
+    ranked.filter((item) => !item.hasMergedTerms).map((item) => item.section.id)
+  )
+  // Merged terms must not put a page's row before a row of that page that matched by its own terms.
+  const isOutranked = (item: SettingsSearchResult): boolean =>
+    item.hasMergedTerms === true && ownMatchSectionIds.has(item.section.id)
+  const rankedByKey = new Map<string, SettingsSearchResult>()
+  for (const item of [
+    ...ranked.filter((item) => !isOutranked(item)),
+    ...ranked.filter(isOutranked)
+  ]) {
+    if (!rankedByKey.has(item.key)) {
+      rankedByKey.set(item.key, item)
+    }
+  }
+  return [...rankedByKey.values()]
 }
 
 function collectFoldedTokenRanges(folded: string, needle: string): MatchRange[] {

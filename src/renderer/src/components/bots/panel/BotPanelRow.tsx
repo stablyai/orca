@@ -25,7 +25,7 @@ import { upcomingAt, upcomingShort } from '../automations/bot-upcoming-copy'
 import {
   BOT_ITEM_ROW_FOCUS_RING,
   BOT_ITEM_ROW_HOVER_ACTIONS
-} from '../items/bot-item-row-hover-actions'
+} from '../items/list/bot-item-row-hover-actions'
 import { useBotRowCardPlacement } from '../sidebar/rows/use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
@@ -52,10 +52,10 @@ function BotRowPreview({ card, children }: BotRowHoverCardProps): React.JSX.Elem
 }
 
 /** A card's fact: a muted lead word ("Next"), then its value. */
-export type BotRowFact = { label?: string; text: string }
+type BotRowFact = { label?: string; text: string }
 
 /** What a row's hover card says: its state, then its facts. A note is a state line without a glyph. */
-export type BotRowCard = {
+type BotRowCard = {
   state: BotRowState | { kind: 'note'; label: string } | null
   facts: readonly BotRowFact[]
 }

@@ -6,9 +6,9 @@ import {
 import {
   assertAutomationEventTriggers,
   automationWebhookTrigger
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import { WEBHOOK_FILTER_LIMITS } from '../../shared/connector-webhook-contract'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import { WEBHOOK_FILTER_LIMITS } from '#shared/connector-webhook-contract'
 
 const kilobytes = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`
 
@@ -21,13 +21,13 @@ export function settleAutomationTriggers(automation: Automation): void {
 }
 
 /** Every event rule, the webhook's against the matcher too; throws in words a bot can act on. */
-export function assertAutomationTriggers(automation: Automation): void {
+function assertAutomationTriggers(automation: Automation): void {
   assertAutomationEventTriggers(automation)
   assertAutomationWebhookRule(automation)
 }
 
 /** Throws, in words a bot can act on, when the automation's webhook rule can't be saved. */
-export function assertAutomationWebhookRule(automation: Automation): void {
+function assertAutomationWebhookRule(automation: Automation): void {
   const rule = automationWebhookTrigger(automation)
   if (!rule) {
     return

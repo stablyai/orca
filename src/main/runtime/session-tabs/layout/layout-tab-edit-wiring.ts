@@ -1,5 +1,5 @@
 import { AgentGeneratedTabTitles } from '../../terminal/layout/agent-generated-tab-titles'
-import { botHomeSessionId } from '../chat/bot-home-snapshot'
+import { tabListHomeSessionId } from '../chat/bot-home-snapshot'
 import { createRuntimeChatTabLayoutQueue } from '../chat/startup-chat-tab-batch'
 import type {
   SessionTabLists,
@@ -49,15 +49,14 @@ export function createLayoutTabEdits(
     touchPtyTabs: (ptyId) => tabs.touchMobileSessionSnapshotsForPty(ptyId),
     applyLayoutCommand,
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
-    homeSessionId: (worktreeId) => botHomeSessionId(host.store, worktreeId),
+    homeSessionId: (worktreeId) => tabListHomeSessionId(host.store, worktreeId),
     ensureChatHost: () => chatHost().ensureStructuredAgentSessionHost()
   })
 
   const savedHeadlessTabs = new SavedHeadlessTabs({
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     setWorkspaceSessionForWorktree: (worktreeId, session) =>
-      sessions.setWorkspaceSessionForWorktree(worktreeId, session),
-    canSave: () => Boolean(host.store?.parts?.sessionSnapshots?.setWorkspaceSession)
+      sessions.setWorkspaceSessionForWorktree(worktreeId, session)
   })
 
   const queueChatTabChanges = createRuntimeChatTabLayoutQueue({

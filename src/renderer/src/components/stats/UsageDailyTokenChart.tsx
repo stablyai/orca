@@ -62,9 +62,9 @@ export function UsageDailyTokenChart<T extends { day: string }>({
         <h4 className="text-sm font-semibold text-foreground">{title}</h4>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
-      <div className="grid h-56 grid-cols-10 items-end gap-3">
+      <div className="flex h-56 items-end gap-3">
         {shownDays.map((entry) => (
-          <div key={entry.day} className="flex h-full min-w-0 flex-col justify-end gap-2">
+          <div key={entry.day} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-2">
             <span className="text-center text-[11px] text-muted-foreground">
               {formatTokens(getDayTotal(entry), intlLocale)}
             </span>

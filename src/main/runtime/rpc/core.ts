@@ -36,7 +36,7 @@ import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orc
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
-import type { DeclaresCallers } from './callers/rpc-method-callers'
+import type { RpcMethodCallers } from './callers/rpc-method-callers'
 import type { RpcMethodShare } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
@@ -129,6 +129,8 @@ export type RpcRequest = {
   orchestrationPeerRun?: unknown
   compatibilityInvocationId?: string
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
+  /** Only for `memberTurnRefuses`: nothing else treats the call as that chat's. */
+  memberCheckChat?: string
   // Untrusted wire evidence; runtime-source-admission validates it.
   expectedRuntimeSource?: unknown
   // Phone-supplied runtime target; validate at its point of use.
@@ -166,6 +168,8 @@ export type RpcContext = {
   pairedDeviceId?: string
   // The paired device's own socket, signed in with a credential no other client holds.
   pairedDeviceHeldByOneClient?: boolean
+  // When that device was first paired, in epoch ms.
+  pairedDeviceSince?: () => number
   // Delegated phones use their parent desktop's workspaces.
   pairedDeviceParentId?: string
   // Host-assigned transport identity; absent means the caller could not be established.
@@ -282,6 +286,8 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
   readonly permission: RpcMethodPermission
   // And whether a shared agent's teammate may call it, and under which check.
   readonly share: RpcMethodShare
+  // And whether a phone or a workspace teammate may.
+  readonly callers: RpcMethodCallers
   readonly params: TSchema
   // Startup phases this method needs; the dispatcher waits for them, bounded (orcad only).
   readonly requires?: OrcadFeatureRequirement<RpcParsedParams<TSchema>>
@@ -293,7 +299,7 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
 export { notShared, sharedByBot } from './callers/rpc-method-share-decisions'
 
 export function defineMethod<TName extends string, TSchema extends ZodType | null, TResult>(
-  spec: RpcTypedMethod<TName, TSchema, TResult> & DeclaresCallers<TName>
+  spec: RpcTypedMethod<TName, TSchema, TResult>
 ): RpcTypedMethod<TName, TSchema, TResult> {
   return spec
 }
@@ -303,6 +309,7 @@ export type RpcTypedStreamingMethod<TName extends string, TSchema extends ZodTyp
   readonly name: TName
   readonly permission: RpcMethodPermission
   readonly share: RpcMethodShare
+  readonly callers: RpcMethodCallers
   readonly params: TSchema
   readonly requires?: OrcadFeatureRequirement<RpcParsedParams<TSchema>>
   readonly stream: true
@@ -314,7 +321,7 @@ export type RpcTypedStreamingMethod<TName extends string, TSchema extends ZodTyp
 }
 
 export function defineStreamingMethod<TName extends string, TSchema extends ZodType | null>(
-  spec: Omit<RpcTypedStreamingMethod<TName, TSchema>, 'stream'> & DeclaresCallers<TName>
+  spec: Omit<RpcTypedStreamingMethod<TName, TSchema>, 'stream'>
 ): RpcTypedStreamingMethod<TName, TSchema> {
   return { ...spec, stream: true }
 }
@@ -323,6 +330,7 @@ type RpcMethodBase<P> = {
   readonly name: string
   readonly permission: RpcMethodPermission
   readonly share: RpcMethodShare
+  readonly callers: RpcMethodCallers
   readonly params: ZodType | null
   readonly requires?: OrcadFeatureRequirement<P>
   // Set only by defineOrchestrationMethod, whose checked handler the registry requires.

@@ -1,6 +1,6 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** The chat a saved tab shows, when it is this host's. */
@@ -47,7 +47,7 @@ export function collectLocalSavedStructuredAgentSessionIds(
 ): readonly string[] {
   return Object.freeze(
     collectSavedStructuredAgentSessionIds(
-      store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID) ?? null
+      store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID) ?? null
     )
   )
 }

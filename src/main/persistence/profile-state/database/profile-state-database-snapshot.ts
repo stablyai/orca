@@ -4,7 +4,7 @@ import { basename, dirname, resolve } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import { durableWriteTempPath, renameDurable } from '../../../filesystem/durable-file-write'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 /** Caller owns the destination and keeps the source connection open until completion. */
 export async function writeProfileStateDatabaseSnapshotAsync(

@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { observe } from '../profile-writing/profile-write-listeners'
 
 export type SettingsAppliedListener = (previous: GlobalSettings, next: GlobalSettings) => void

@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-export const REGIONAL_REHOME_TRUST_PROBE_ATTEMPT_ID = '00000000-0000-4000-8000-000000000001'
-export const REGIONAL_REHOME_TRUST_PROBE_USER_ID = 'regional-rehome-trust-probe'
-export const REGIONAL_REHOME_TRUST_PROBE_HOST_ID = 'trustprobe000001'
+const REGIONAL_REHOME_TRUST_PROBE_ATTEMPT_ID = '00000000-0000-4000-8000-000000000001'
+const REGIONAL_REHOME_TRUST_PROBE_USER_ID = 'regional-rehome-trust-probe'
+const REGIONAL_REHOME_TRUST_PROBE_HOST_ID = 'trustprobe000001'
 
 const SOURCE_PROBE_TIMEOUT_MS = 10_000
 
@@ -16,7 +16,7 @@ const SourceProbeResponseSchema = z
 
 type SourceProbeOutcome = z.infer<typeof SourceProbeResponseSchema>['outcome']
 
-export type RegionalRehomeTrustProbeResult = {
+type RegionalRehomeTrustProbeResult = {
   v: 1
   dedicatedIdentity: {
     accepted: boolean

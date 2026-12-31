@@ -1,13 +1,13 @@
 // Bounded per-session file-stamp cache and deterministic-failure cooldown for Antigravity reconcile.
 
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AntigravityTranscriptSource } from './antigravity-transcript-source-discovery'
 
 const FAILURE_COOLDOWN_MS = 30_000
 const MAX_CACHED_STAMPS = 512
 
-export type ReconcileCacheEntry = {
+type ReconcileCacheEntry = {
   source?: AntigravityTranscriptSource
   cacheKey: string
   stamp: string

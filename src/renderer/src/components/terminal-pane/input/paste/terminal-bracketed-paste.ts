@@ -19,6 +19,7 @@ type PasteTerminal = BracketedPasteTerminal & {
 }
 
 type PasteTerminalTextOptions = {
+  agentInForeground?: boolean
   forceBracketedPaste?: boolean
   windowsInputRecordNewline?: WindowsInputRecordNewline
 }
@@ -141,7 +142,8 @@ export function pasteTerminalText(
     terminal.paste(text)
     return
   }
-  if (LINE_BREAK_RE.test(text)) {
+  // An agent that survives Ctrl+C never re-sends its paste mode and can truncate long unframed text.
+  if (options?.agentInForeground || LINE_BREAK_RE.test(text)) {
     terminal.paste(text)
     return
   }

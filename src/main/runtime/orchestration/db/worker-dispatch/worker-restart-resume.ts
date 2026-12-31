@@ -1,13 +1,14 @@
 // A terminal worker whose terminal a daemon loss or reboot took, resumed once in its own conversation.
 
-import { isResumableTuiAgent } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   readWorkerResumeSession,
   type WorkerResumeSession
 } from '../dispatch-context/worker-follow-up-lineage'
 import { readWorkerPresence, type WorkerPresence } from '../worker-presence/worker-presence-store'
 import type { OrchestrationDb } from '../orchestration-db'
+import { noteQuestionEdge } from '../messages/question-edges'
 import { workerTerminalProcessBootId } from '../../terminal-authority/release/worker-terminal-boot-exit-proof'
 
 /** Marks a Dispatch whose worker was resumed after a restart; a second loss is not resumed again. */
@@ -57,7 +58,7 @@ export function claimWorkerRestartResume(
   }
 }
 
-/** The claim a lost worker's restart takes, logged; a failed read leaves today's outcome. */
+/** The claim a lost worker's restart takes, logged; null when there is none or the read failed. */
 export function claimLostWorkerRestart(
   db: OrchestrationDb | null,
   dispatchId: string,
@@ -85,7 +86,7 @@ export function readReplacedWorkerRestartClaim(
   dispatchId: string
 ): WorkerRestartResumeClaim | null {
   try {
-    return db ? readClaimable(db, dispatchId, { allowResumedStage: true }) : null
+    return db ? readClaimable(db, dispatchId, { replacedInPlace: true }) : null
   } catch (error) {
     console.warn('[orchestration] reading a worker replacement claim failed', dispatchId, error)
     return null
@@ -95,7 +96,7 @@ export function readReplacedWorkerRestartClaim(
 function readClaimable(
   db: OrchestrationDb,
   dispatchId: string,
-  options: { allowResumedStage?: boolean } = {}
+  options: { replacedInPlace?: boolean } = {}
 ): WorkerRestartResumeClaim | null {
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
@@ -106,9 +107,11 @@ function readClaimable(
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'ready' ||
-    (!options.allowResumedStage && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
+    (!options.replacedInPlace && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
     !resource?.worktree_id ||
-    resource.ownership_state !== 'owned' ||
+    // A pane replaced in place comes back whoever opened it, `worker-start --terminal` included.
+    (resource.ownership_state !== 'owned' &&
+      !(options.replacedInPlace && resource.ownership_state === 'external')) ||
     (resource.release_state !== 'not_requested' && resource.release_state !== 'retained') ||
     !session ||
     !isResumableTuiAgent(session.agent) ||
@@ -193,7 +196,7 @@ export function isWorkerRestartResumeOpen(db: OrchestrationDb, dispatchId: strin
   return (
     (dispatch?.status === 'pending' || dispatch?.status === 'dispatched') &&
     db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready' &&
-    resource?.ownership_state === 'owned' &&
+    (resource?.ownership_state === 'owned' || resource?.ownership_state === 'external') &&
     (resource.release_state === 'not_requested' || resource.release_state === 'retained')
   )
 }
@@ -209,6 +212,7 @@ export function rebindRestartedWorkerTerminal(
     hostScope?: string | null
   }
 ): boolean {
+  let from: string | null
   db.db.exec('BEGIN IMMEDIATE')
   try {
     const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
@@ -221,6 +225,7 @@ export function rebindRestartedWorkerTerminal(
       db.db.exec('COMMIT')
       return false
     }
+    from = dispatch.assignee_handle
     db.db
       .prepare(
         `UPDATE dispatch_contexts
@@ -250,7 +255,7 @@ export function rebindRestartedWorkerTerminal(
             SET terminal_handle = ?, pane_key = ?, process_incarnation = ?, process_boot_id = ?,
                 endpoint_incarnation = ?, host_scope = COALESCE(?, host_scope),
                 updated_at = datetime('now')
-          WHERE owner_dispatch_id = ? AND ownership_state = 'owned'
+          WHERE owner_dispatch_id = ? AND ownership_state IN ('owned', 'external')
             AND release_state IN ('not_requested', 'retained')`
       )
       .run(
@@ -273,6 +278,9 @@ export function rebindRestartedWorkerTerminal(
   } catch (error) {
     db.db.exec('ROLLBACK')
     throw error
+  }
+  if (from) {
+    noteQuestionEdge({ kind: 'rebound', from, to: params.handle })
   }
   // Committed: open islands that count this worker from another chat look at its new pane. Outside
   // the transaction's error path, and a listener's error never undoes the committed rebind.

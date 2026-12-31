@@ -1,4 +1,8 @@
-import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
+import {
+  rethrowFileWriteError,
+  tagFileWriteStep,
+  type FileWriteStep
+} from '../../../filesystem/file-write-error'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import {
@@ -15,7 +19,7 @@ import {
 } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   assertGuardedFileCurrent,
   ConcurrentFileEditError
@@ -23,7 +27,7 @@ import {
 import { observeFilePublication } from '../../../filesystem/file-content-observation'
 import { fileIdentityKey } from '../../../filesystem/file-identity-key'
 import { isReplaceableReadOnlyBackup } from '../../../filesystem/rolling-file-backup'
-import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
+import { isBlankFileContent } from '#shared/file-content/blank-file-content'
 
 const WINDOWS_RENAME_ATTEMPTS = 6
 const pathWriteQueues = new Map<string, Promise<void>>()
@@ -113,7 +117,7 @@ async function publishNewFileAtomically(
     if (isErrorCode(error, 'EEXIST')) {
       throw new ConcurrentFileEditError(configPath)
     }
-    throw error
+    throw tagFileWriteStep(error, 'replace')
   }
 }
 
@@ -138,7 +142,7 @@ async function publishExistingFileAtomically(
         attempt < WINDOWS_RENAME_ATTEMPTS &&
         isErrorCode(error, 'EPERM', 'EACCES', 'EBUSY')
       if (!retryable) {
-        throw error
+        throw tagFileWriteStep(error, 'replace')
       }
       await delay(attempt * 50)
     }
@@ -193,7 +197,11 @@ async function writeHooksJsonAtomically(
   if (options?.expectedRaw !== undefined && original !== options.expectedRaw) {
     throw new ConcurrentFileEditError(configPath)
   }
-  await mkdir(dirname(writePath), { recursive: true })
+  try {
+    await mkdir(dirname(writePath), { recursive: true })
+  } catch (error) {
+    throw tagFileWriteStep(error, 'folder')
+  }
   let mode = 0o600
   if (originalBuffer !== null) {
     try {
@@ -210,13 +218,16 @@ async function writeHooksJsonAtomically(
   const tmp = `${writePath}.${randomUUID()}.tmp`
   const backup = `${writePath}.bak`
   const backupTmp = `${backup}.${randomUUID()}.tmp`
+  let step: FileWriteStep | undefined
   try {
     // Windows read-only mode could prevent deleting a failed temporary write.
     const tmpMode = process.platform === 'win32' ? undefined : mode
+    step = 'temp'
     await writeFile(tmp, serialized, { encoding: 'utf8', mode: tmpMode, flag: 'wx' })
     if (process.platform !== 'win32') {
       await chmod(tmp, mode)
     }
+    step = 'backup'
     const backupLink =
       backupSource !== null
         ? await lstat(backup).catch((error: unknown) => {
@@ -240,6 +251,7 @@ async function writeHooksJsonAtomically(
         await chmod(backupTmp, mode)
       }
     }
+    step = undefined
     let published: boolean
     if (options?.expectedRaw === null) {
       await assertCurrent()
@@ -268,7 +280,7 @@ async function writeHooksJsonAtomically(
       }
     }
   } catch (error) {
-    rethrowFileWriteError(error, writePath)
+    rethrowFileWriteError(step ? tagFileWriteStep(error, step) : error, writePath)
   } finally {
     await Promise.all([
       rm(tmp, { force: true }).catch(() => undefined),

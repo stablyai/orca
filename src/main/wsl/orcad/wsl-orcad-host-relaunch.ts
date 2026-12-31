@@ -11,8 +11,8 @@ import {
   ORCAD_DISTRO_ID_UNPROVEN_DEFERRAL_CODE,
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
   type WslHostDeferredUpdate
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
@@ -25,10 +25,10 @@ import type { ServeReadiness } from '../../server/serve-readiness'
 import {
   describeOrcadLiveWork,
   type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 /** What the connect serves after checking how its server was started. */
-export type WslOrcadHostRelaunch =
+type WslOrcadHostRelaunch =
   | {
       ready: true
       /** Set when the server restarted and was probed again. */

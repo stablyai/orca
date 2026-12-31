@@ -5,11 +5,12 @@ import {
   slackTeamState,
   type ConnectorBotSlackState,
   type ConnectorBotSlackStateResponse
-} from '../../../shared/connector-bot-slack-contract'
-import { botSlackApps } from '../../../shared/bot-types'
-import { slackOrcaWorkspace } from '../../../shared/bots/slack-orca-setup'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+} from '#shared/connector-bot-slack-contract'
+import { botSlackApps } from '#shared/bot-types'
+import { slackOrcaWorkspace } from '#shared/bots/slack-orca-setup'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-account'
+import { onBotsChanged } from './bots-changed-window-event'
 import { followProviderReturn } from './browser-return-watch'
 import {
   connectionReadStamp,
@@ -58,7 +59,13 @@ const setupOf = (view: BotSlackView, bot: BotRef): ConnectionSetup => {
   }
   return teams.every(({ state }) => state === 'not_created') && !slackOrcaWorkspace(view.slack)
     ? 'none'
-    : teams.every((team) => team.state === 'installed' && !team.updateNeeded && !team.postAsPending)
+    : teams.every(
+          (team) =>
+            team.state === 'installed' &&
+            !team.updateNeeded &&
+            !team.postAsPending &&
+            !team.needsOwner
+        )
       ? 'done'
       : 'unfinished'
 }
@@ -257,6 +264,14 @@ function useShownBotSlack(ref: BotRef | null): BotSlackView {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [ref, account])
+  // The owner may link their account elsewhere, or a paired computer switch its own.
+  useEffect(
+    () =>
+      ref
+        ? onBotsChanged(() => void readBotSlackOnDemand(ref), ref.hostId, { kinds: ['settings'] })
+        : undefined,
+    [ref]
+  )
   return view
 }
 

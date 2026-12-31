@@ -8,14 +8,14 @@ import {
   ProfileStateRevisionConflictError
 } from '../documents/profile-state-document-validation'
 import { readProfileStateRevision } from '../database/profile-state-revision'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type ProfileStateJsonAcceptanceVersion = {
   jsonHash: string
   acceptedRevision: number
 }
 
-export type ProfileStateJsonAcceptance = ProfileStateJsonAcceptanceVersion & {
+type ProfileStateJsonAcceptance = ProfileStateJsonAcceptanceVersion & {
   pending?: ProfileStateJsonAcceptanceVersion
 }
 

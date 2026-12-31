@@ -2,7 +2,10 @@ import { basename } from 'node:path'
 
 export const ORCA_INTERNAL_CHILD_FLAG = '--orca-internal-child'
 
-export const ORCA_INTERNAL_CHILD_NAMES = [
+/** First argument that makes any AOT program watch over one agent; every entry that can start one handles it. */
+export const PROVIDER_SUPERVISOR_ENTRY = 'provider-supervisor'
+
+const ORCA_INTERNAL_CHILD_NAMES = [
   'cli',
   'daemon-entry',
   'daemon-relay-entry',
@@ -16,6 +19,7 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'stdio-bridge',
   'read-readiness-pid',
   'owner-admission',
+  'adopted-directory-probe',
   'cross-ns-socket-probe'
 ] as const
 

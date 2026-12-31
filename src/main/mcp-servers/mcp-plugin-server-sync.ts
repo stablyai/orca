@@ -3,7 +3,7 @@
 // one stay across plugin updates, and a sync that changes nothing writes nothing.
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
+import { freeBotToolName, type BotToolServer } from '#shared/bot-tools'
 import type { BotToolNewCredential } from '../bots/tools/bot-tools-file'
 import { botToolsPath } from '../bots/tools/bot-tools-path'
 import { sortAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'

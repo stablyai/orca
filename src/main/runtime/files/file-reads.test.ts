@@ -9,13 +9,13 @@ import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-root
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../shared/file-access/local-file-access'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+} from '#shared/execution-host/execution-host'
+import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { RuntimeFileAccess } from './file-access'
 import { RuntimeFileMutations } from './file-mutations'
 import { RuntimeFileReads } from './file-reads'
-import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '../../../shared/document-preview/doc-preview-file-access'
+import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '#shared/document-preview/doc-preview-file-access'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
 import { RuntimeFileWatches } from './watch/file-watches'
 
@@ -74,6 +74,9 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   if (process.platform !== 'win32') {
     await symlink(join(base, 'does-not-exist'), join(botHome, 'broken-link'))
     await symlink('loop-link', join(botHome, 'loop-link'))
+    await mkdir(join(botHome, 'docs'))
+    await symlink('./docs/', join(botHome, 'local-link'))
+    await symlink('local-link', join(botHome, 'indirect-link'))
   }
 
   const store = partialRuntimeStore({
@@ -141,6 +144,15 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
     isDirectory: true,
     isSymlink: true
   })
+
+  if (process.platform !== 'win32') {
+    expect(followed.find((entry) => entry.name === 'local-link')).toMatchObject({
+      symlinkTargetName: 'docs'
+    })
+    expect(followed.find((entry) => entry.name === 'indirect-link')).not.toHaveProperty(
+      'symlinkTargetName'
+    )
+  }
 
   // Stat, directory listing, nested listing, text read, image preview, and chunk read all follow the link.
   expect(

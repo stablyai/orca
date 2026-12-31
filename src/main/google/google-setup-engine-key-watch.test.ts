@@ -2,8 +2,8 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { watchGoogleSetupEngineDownloads } from './google-setup-engine-key-watch'
 
 const BOT_A = { id: 'bot-a', folderWorkspaceId: 'folder-a' }

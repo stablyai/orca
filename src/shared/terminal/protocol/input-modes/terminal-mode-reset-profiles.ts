@@ -18,9 +18,10 @@ export const RESET_GRAPHIC_RENDITION = '\x1b[0m'
 const ENABLE_AUTOWRAP = '\x1b[?7h'
 // Last so restoring the cursor cannot reapply stale attributes or wrapping.
 const SAVE_GROUNDED_CURSOR = '\x1b7'
+// Before a snapshot replay: it restates only active tracking, and older hosts omit the encoding, so keep that.
+export const RESET_MOUSE_TRACKING = '\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l'
 // Every mouse mode the daemon can re-arm from a snapshot: protocols 9/1000/1002/1003 + SGR encodings 1006/1016.
-export const RESET_MOUSE_REPORTING =
-  '\x1b[?9l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1016l'
+export const RESET_MOUSE_REPORTING = `${RESET_MOUSE_TRACKING}\x1b[?1006l\x1b[?1016l`
 
 // Why: serialized panes can end with a live pen, but the following shell assumes default attributes.
 export const POST_REPLAY_MODE_RESET = `${RESET_GRAPHIC_RENDITION}${RESET_TERMINAL_CURSOR_STYLE}${RESET_KITTY_KEYBOARD_PROTOCOL}${RESET_MODIFY_OTHER_KEYS}\x1b[?25h${RESET_MOUSE_REPORTING}\x1b[?1004l\x1b[?2004l${ENABLE_AUTOWRAP}${SAVE_GROUNDED_CURSOR}`
@@ -74,10 +75,23 @@ export const RESET_AFTER_BYTE_GAP = `${ABORT_TRUNCATED_CONTROL_STRING}${RELEASE_
 
 // Start from default pen/G0; ground modes only when the serializer can reassert them.
 // Keep G1–G3: snapshots never reassert them, and screen/tmux designate G1 once then use SO/SI for box drawing.
-const REPLAY_BASELINE_TERMINAL_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?6l\x1b[?7h\x1b[?45l\x1b[4l`
+const REPLAY_BASELINE_IN_PLACE_RESET = `${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x0f\x1b(B\x1b[?7h\x1b[?45l\x1b[4l`
+// ?6l homes the cursor.
+const REPLAY_BASELINE_TERMINAL_RESET = `${REPLAY_BASELINE_IN_PLACE_RESET}${RESET_MOUSE_TRACKING}\x1b[?6l`
 
 // Margins belong to the buffer; ?1049 carries none and clears them only on a real swap.
 const REPLAY_BASELINE_BUFFER_RESET = '\x1b[r'
+
+// ?1049h banks the cursor the shell resumes at: skip ?6l and undo DECSTBM’s homing.
+function enterAlternateScreenKeepingNormalCursor(normalBuffer?: string): string {
+  const save = hasSavedNormalCursor(normalBuffer) ? '' : SAVE_GROUNDED_CURSOR
+  return `${REPLAY_BASELINE_IN_PLACE_RESET}${save}${REPLAY_BASELINE_BUFFER_RESET}\x1b8\x1b[?1049h`
+}
+
+// New split snapshots explicitly save the shell pen. Older ones may end in the TUI's live style.
+export function hasSavedNormalCursor(normalBuffer?: string): boolean {
+  return normalBuffer?.endsWith(SAVE_GROUNDED_CURSOR) === true
+}
 
 /** Share the production snapshot baseline with parity/fuzz harnesses (#12101). Switch only when needed: even a no-swap ?1049 restores cursors/swaps Kitty slots.
  * Ground before switching so saveCursor banks defaults, and after so restoreCursor cannot reapply stale state.
@@ -86,6 +100,7 @@ export function buildSnapshotReplayPrologue(args: {
   targetAlternateScreen: boolean
   paneOnAlternateScreen: boolean
   keepScrollback?: boolean
+  normalBuffer?: string
 }): string {
   // ?1049h does not clear alt; explicitly clear it. Only normal payloads carry history, making 3J safe there.
   const clear =
@@ -94,8 +109,10 @@ export function buildSnapshotReplayPrologue(args: {
   if (args.paneOnAlternateScreen === args.targetAlternateScreen) {
     return `${ground}${clear}${SAVE_GROUNDED_CURSOR}`
   }
-  const bufferSwitch = args.targetAlternateScreen ? '\x1b[?1049h' : '\x1b[?1049l'
-  return `${ground}${bufferSwitch}${ground}${clear}${SAVE_GROUNDED_CURSOR}`
+  const bufferSwitch = args.targetAlternateScreen
+    ? enterAlternateScreenKeepingNormalCursor(args.normalBuffer)
+    : `${ground}\x1b[?1049l`
+  return `${bufferSwitch}${ground}${clear}${SAVE_GROUNDED_CURSOR}`
 }
 
 // Why: DECTCEM applies in emission order, so the payload's last ?25l/?25h is the cursor state the TUI left.

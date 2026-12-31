@@ -1,11 +1,11 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { ActivityEvent, ActivityLiveAgentSnapshot } from '../threads/activity-thread-types'
 import type { ActivityEventBuildCache } from './activity-event-build-cache'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
 import { capActivityEventsWithHistory } from './activity-event-cap'
 import type { CachedActivityEventsResult } from './activity-live-pane-slot-cache'
 
-export type ActivityEventCollector = {
+type ActivityEventCollector = {
   events: ActivityEvent[]
   paneEntryByPaneKey: Record<string, AgentStatusEntry>
   hasDuplicatePaneKey: boolean

@@ -1,7 +1,9 @@
+import type { SlackNotice } from './external-conversation-reply-recovery'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
 // went and never what it said; an Orca-typed turn of a chat posting to Slack posts its reply too.
-import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '#shared/bot-types'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailure } from './external-conversation-failure'
@@ -22,15 +24,16 @@ import type { TurnLeave } from './external-conversation-thread-leaves'
 export type { SlackMirrorTurn } from './slack-mirror'
 
 export type ChatTurnEnd = {
+  slackNotice?: SlackNotice
   ended: Omit<Extract<ConversationEvent, { kind: 'turn-ended' }>, 'origin'>
   news: Extract<ChatNews, { kind: 'turn-ended' }>
-  agent: NativeChatAgent
+  agent: BotAgent
   emit: (event: ConversationEvent) => void
   /** Whom the turn acts for, once its journal is read. */
   turnFor: (turn: EndedChatTurn) => Pick<ChatTurnEnd['ended'], 'turnFor'>
   /** The turn's workers are read, so its end never reads done while they run. */
   workersChecked: () => Promise<unknown>
-  /** Still the same signed-in account: false after a reset, so the end reaches no one. */
+  /** False once the seam is gone, so the end reaches no one. */
   current: () => boolean
   /** A leave of its thread made in this turn, confirmed once as the turn ends. */
   leave: TurnLeave
@@ -128,6 +131,7 @@ function turnTimesOf(ended: ChatTurnEnd['ended']): { tookMs?: number; turnStarte
 }
 
 export type ChatTurnReplies = {
+  slackNotice?: SlackNotice
   /** Fills the reply outbox rows an ended turn answered. */
   replyFill?: () => ConversationReplyFill | null
 }
@@ -143,6 +147,49 @@ export function readOnce<T>(read: () => Promise<T>): () => Promise<T> {
  *  answer too, `unsafe` when one may (its fill threw, or the turn's row is unknown), so recovery
  *  posts it. */
 export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
+
+export function replyEndState(
+  failure: EndedTurnReplies['failure'],
+  paused: boolean,
+  notice: Awaited<ReturnType<SlackNotice>>
+) {
+  if (typeof notice === 'string') {
+    return { stopReason: null }
+  }
+  if (failure && paused && typeof notice === 'number') {
+    return {
+      paused: true as const,
+      resumes: true as const,
+      failure: {
+        ...failure,
+        category: 'usage_limit' as const,
+        usageLimit: { ...failure.usageLimit, resetsAt: notice }
+      }
+    }
+  }
+  return { ...(paused ? { paused: true as const } : {}), ...(failure ? { failure } : {}) }
+}
+
+async function replyNotice(
+  end: ChatTurnEnd,
+  limitTurnId: string | undefined,
+  link: ExternalConversationLink,
+  { failure }: ReturnType<typeof turnFailure>,
+  filled: FilledTurn,
+  reportUsageLimit = false
+) {
+  const limit = getStructuredAgentSessionHost()?.usageLimitContinue
+  const notice = await (
+    link.source === 'slack' && limitTurnId && limit && end.slackNotice
+      ? end.slackNotice(end.news.sessionId, limitTurnId)
+      : filled.resumesAt?.()
+  )?.catch(() => undefined)
+  // A worker report has no outbox row to deliver a terminal failure.
+  if (reportUsageLimit && notice === 'unavailable') {
+    return { failure }
+  }
+  return replyEndState(failure, filled.paused, notice)
+}
 
 /**
  * A turn that answered requests admitted through the reply outbox: their rows are filled, and a
@@ -162,12 +209,16 @@ export async function endRepliedTurn(
     return 'told'
   }
   const failure = turnFailure(end, turn)
+  const limitFailure =
+    failure.failure?.category === 'usage_limit' ||
+    (failure.failure &&
+      turn.opener?.body.kind === 'message' &&
+      turn.opener.body.connectorClaim?.cutKind === 'usage_limit')
   const reportUsageLimit =
     !turn.stamps?.length &&
     Boolean(reportCurrentLink) &&
     answersThroughOutbox(link.source) &&
-    end.news.outcome === 'failure' &&
-    failure.failure?.category === 'usage_limit'
+    limitFailure
   if (!fill || (!turn.stamps?.length && !reportUsageLimit)) {
     return 'not-covered'
   }
@@ -178,7 +229,7 @@ export async function endRepliedTurn(
   const stamps = turn.stamps ?? []
   const rawProse = (link.bot ? turn.turnBotProse : turn.turnProse) ?? ''
   const prose = turn.promptShown && link.bot && !rawProse.trim() ? BOT_QUIET_MARKER : rawProse
-  const { covered, paused, resumesAt } = await fill({
+  const filled = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
     stamps,
@@ -209,6 +260,7 @@ export async function endRepliedTurn(
   // A turn whose stamps name this conversation answers it through the outbox only, even when its
   // rows were already sent and gone or the fill failed (recovery drains what is left): never also as
   // a full end.
+  const { covered } = filled
   const outboxed =
     reportUsageLimit ||
     covered.has(link.externalId) ||
@@ -219,6 +271,8 @@ export async function endRepliedTurn(
   if (!outboxed) {
     return threw ? 'unsafe' : 'not-covered'
   }
+  const limitTurnId = limitFailure ? turn.turnItemId : undefined
+  const state = await replyNotice(end, limitTurnId, link, failure, filled, reportUsageLimit)
   await end.workersChecked()
   const liveLink = reportCurrentLink?.()
   if (
@@ -235,17 +289,7 @@ export async function endRepliedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       stateOnly: true,
-      ...(paused ? { paused } : {}),
-      ...failure,
-      ...(resumesAt !== undefined && failure.failure
-        ? {
-            resumes: true as const,
-            failure: {
-              ...failure.failure,
-              usageLimit: { ...failure.failure.usageLimit, resetsAt: resumesAt }
-            }
-          }
-        : {})
+      ...state
     })
     end.leave.settle('end')
     return 'told'

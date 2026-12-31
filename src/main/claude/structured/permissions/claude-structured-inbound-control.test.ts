@@ -7,6 +7,7 @@ import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../../bots/bot-
 import { ensureAgentSessionAttachmentClaimTables } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { writeAgentSessionContextSnapshot } from '../../../native-chat/conversation-context/agent-session-context-snapshots'
 import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-attachment-claim-reads'
 import Database from '../../../sqlite/sync-database'
 import { grantClaudeAttachmentFolders } from './claude-attachment-folder-grant'
@@ -95,30 +96,119 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
       claim(own, 's1')
       claim(other, 's2')
       claim('.', 's1')
-      const given: unknown[] = []
+      const given: { folders?: string[]; readable?: string[] }[] = []
       const session: Parameters<typeof grantClaudeAttachmentFolders>[0] = {
         flagSettingsControl: 'supported',
         connection: {
           closed: false,
           applyFlagSettings: async (settings) => {
-            given.push(settings.permissions?.additionalDirectories)
+            given.push({
+              folders: settings.permissions?.additionalDirectories,
+              readable: settings.permissions?.allow
+            })
           }
         }
       }
       const send = () => grantClaudeAttachmentFolders(session, { sessionId: 's1' })
 
       await send()
-      expect(given).toEqual([[join(root, own)]])
+      expect(given).toEqual([
+        {
+          folders: [join(root, own)],
+          readable: [expect.stringMatching(`^Read\\(//.*/${own}/\\*\\*\\)$`)]
+        }
+      ])
 
       claim(later, 's1')
       await send()
-      expect(given.at(-1)).toEqual([join(root, own), join(root, later)])
+      expect(given.at(-1)?.folders).toEqual([join(root, later), join(root, own)])
 
       await send()
       expect(given).toHaveLength(2)
+
+      // Hundreds of working folders stop every sandboxed command, so older uploads are only readable.
+      const many = Array.from(
+        { length: 40 },
+        (_, index) => `44444444-4444-4444-8444-4444444444${index + 10}`
+      )
+      many.forEach((uploadId) => claim(uploadId, 's1'))
+      await send()
+      expect(given.at(-1)?.folders).toEqual(
+        many
+          .slice(-32)
+          .toReversed()
+          .map((uploadId) => join(root, uploadId))
+      )
+      expect(given.at(-1)?.readable).toHaveLength(42)
+      expect(given.at(-1)?.readable?.at(-1)).toContain(own)
+      expect(given.at(-1)?.readable?.join()).not.toContain(other)
     } finally {
       setAgentSessionAttachmentStore(null)
       db.close()
+    }
+  })
+
+  it('allows only the saved conversation of this chat', async () => {
+    const state = await mkdtemp(join(tmpdir(), 'orca-claude-snapshot-'))
+    const store = new AgentSessionAttachmentStore(join(state, 'agent-session-attachments'), {
+      hasSession: () => true
+    })
+    // A temp folder reached through a link, as on macOS.
+    const linkedTemp = join(state, 'linked')
+    await symlink(await mkdtemp(join(state, 'temp-')), linkedTemp, 'junction')
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) {
+      vi.stubEnv(name, linkedTemp)
+    }
+    const own = await writeAgentSessionContextSnapshot(state, 's1', 'own')
+    const folder = dirname(own)
+    try {
+      const other = await writeAgentSessionContextSnapshot(state, 's2', 'other')
+      const reason = { decisionReasonType: 'workingDir' }
+      const asked = async (
+        toolName: string,
+        input: Record<string, unknown>,
+        why: object = reason
+      ) => {
+        const abort = new AbortController()
+        const { canUseTool } = claudeLaunchPermissions(
+          {
+            sessionId: 's1',
+            prompts: new ClaudePromptRegistry(),
+            emit: (event) => event.type === 'prompt' && abort.abort(),
+            attachmentStore: () => store
+          },
+          { options: {}, providerSessionId: 'p1' }
+        ).handlers
+        const options = { signal: abort.signal, requestId: 'r1', toolUseID: 't1', ...why }
+        return (await canUseTool?.(toolName, input, options)) ?? 'asked'
+      }
+
+      const real = await realpath(own)
+      expect(real).not.toBe(own)
+      for (const spelling of [own, real]) {
+        expect(await asked('Read', { file_path: spelling, limit: 5 })).toEqual({
+          behavior: 'allow',
+          updatedInput: { file_path: real, limit: 5 },
+          toolUseID: 't1'
+        })
+      }
+      expect(await asked('Read', { file_path: join(state, basename(own)) })).toBe('asked')
+      expect(await asked('Read', { file_path: other })).toBe('asked')
+      expect(await asked('Read', { file_path: folder })).toBe('asked')
+      expect(await asked('Read', { file_path: `${folder}/x/../${basename(own)}` })).toBe('asked')
+      expect(await asked('Bash', { command: `cat ${own}`, file_path: own })).toBe('asked')
+      expect(await asked('Edit', { file_path: own })).toBe('asked')
+      expect(await asked('Read', { file_path: own }, { decisionReasonType: 'hook' })).toBe('asked')
+
+      // File links need a right that Windows runners lack.
+      if (process.platform !== 'win32') {
+        await rm(own)
+        await symlink(other, own, 'file')
+        expect(await asked('Read', { file_path: own })).toBe('asked')
+      }
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(state, { recursive: true, force: true })
     }
   })
 

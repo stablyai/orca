@@ -1,7 +1,7 @@
 // Place side-only rows consistently in main groups for both row-writer reorder and projection merge.
 
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 type Group = RuntimeMobileSessionTabGroup
 
@@ -11,7 +11,7 @@ export function orderIdOf(row: RuntimeMobileSessionSnapshotTab): string {
 }
 
 /** Each side-only id placed after the id it follows in the side's group, else at the start. */
-export function withWindowOnlyIds(
+function withWindowOnlyIds(
   tabOrder: readonly string[],
   windowOrder: readonly string[],
   windowOnly: ReadonlySet<string>

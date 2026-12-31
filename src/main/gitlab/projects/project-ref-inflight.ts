@@ -3,6 +3,10 @@ import type { ProjectRefResolution } from './project-ref-parser'
 
 const projectRefInFlight: CoalescedProbes<ProjectRefResolution> = new Map()
 
+export function clearProjectRefProbes(): void {
+  projectRefInFlight.clear()
+}
+
 export async function runProjectRefProbeOnce(
   cacheKey: string,
   createProbe: (ownsKey: () => boolean) => Promise<ProjectRefResolution>

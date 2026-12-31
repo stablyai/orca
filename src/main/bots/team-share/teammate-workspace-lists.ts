@@ -86,8 +86,15 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
     limited: 'worktrees'
   },
   'worktree.detectedList': {
-    after: (result, { has }) =>
-      keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread)
+    after: (result, { has }) => {
+      const kept = keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread)
+      if (!isRow(kept) || !Array.isArray(kept.keptWorktreeIds)) {
+        return kept
+      }
+      const { keptWorktreeIds: _all, ...rest } = kept
+      const theirs = kept.keptWorktreeIds.filter((id) => has(text(id)))
+      return theirs.length > 0 ? { ...rest, keptWorktreeIds: theirs } : rest
+    }
   },
   'worktree.lineageList': {
     after: (result, { has }) =>
@@ -113,6 +120,7 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
 export const TEAMMATE_HANDLER_FILTERED: ReadonlySet<string> = new Set([
   'repo.list',
   'worktree.ps',
+  'agentActivity.orchestration',
   'runtime.clientEvents.subscribe',
   'session.tabs.subscribeAll',
   'layout.subscribe',
@@ -127,7 +135,11 @@ export const TEAMMATE_HANDLER_FILTERED: ReadonlySet<string> = new Set([
   'bots.github.state',
   'bots.linear.state',
   'bots.discord.state',
-  'google.status'
+  'bots.telegram.state',
+  'bots.lark.state',
+  'bots.plugin.state',
+  'google.status',
+  'automation.list'
 ])
 
 export const TEAMMATE_LISTED_METHODS: ReadonlySet<string> = new Set(Object.keys(TEAMMATE_LISTS))

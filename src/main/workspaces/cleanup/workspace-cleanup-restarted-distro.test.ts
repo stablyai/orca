@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
@@ -27,9 +27,15 @@ it('sees a distro that was started outside Orca just before the run', async () =
   const duringRun = new Array<string>()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pass over no project asks the runtime only for its worktrees.
   const runtime = {
-    getWorktreePs: async () => {
-      duringRun.push(await state())
-      return { truncated: false, worktrees: [] }
+    parts: {
+      events: { clientEvents: { on: () => () => {} } },
+      host: { readStoreInstallationId: async () => undefined },
+      overview: {
+        getWorktreePs: async () => {
+          duringRun.push(await state())
+          return { truncated: false, worktrees: [] }
+        }
+      }
     }
   } as unknown as OrcaRuntimeService
   await evaluateWorkspaceCleanupPass({

@@ -1,15 +1,15 @@
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { getWorkspaceSessionTabActivityIds } from '../../../../shared/workspace-session/workspace-session-tab-activity'
+} from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getWorkspaceSessionTabActivityIds } from '#shared/workspace-session/workspace-session-tab-activity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type {
   RuntimeLeafRecord,
@@ -30,7 +30,7 @@ import {
   mergeWorktreeSummaryStatus,
   type TitleDisplayClear
 } from './runtime-worktree-status-projection'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
@@ -225,7 +225,7 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
     const repo = args.repoById.get(summary.repoId)
     // Same-id repos on two hosts share one repoById entry; the row's own host names its session.
     const hostId = summary.hostId ?? (repo ? getRepoExecutionHostId(repo) : 'local')
-    const session = args.store?.getWorkspaceSession?.(hostId)
+    const session = args.store?.getWorkspaceSession(hostId)
     if (session) {
       sessionsByHostId.set(hostId, session)
     }
@@ -257,7 +257,7 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
   }
   markActiveWorktreePsSummaries(
     sessionsByHostId,
-    (hostId) => args.store?.getWorkspaceSession?.(hostId),
+    (hostId) => args.store?.getWorkspaceSession(hostId),
     args.getSummary
   )
   for (const [tabId, tab] of args.tabs) {

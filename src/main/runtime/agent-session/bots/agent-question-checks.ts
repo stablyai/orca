@@ -1,3 +1,4 @@
+import { watchBotHandoffLimits } from './bot-handoff-limits'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailTakerKey, sessionMailTaker } from '../../orchestration/db/messages/mail-taker'
 import {
@@ -11,6 +12,7 @@ import {
   type QuestionReconcilerInstall
 } from '../../orchestration/mailbox/questions/question-reconciler-install'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 
 /** Decides when an agent question's asker is told its taker stopped without answering. */
@@ -46,7 +48,11 @@ export class AgentQuestionChecks {
       subscribePanes: (listener) => agents.agentTransitions.subscribe(listener)
     })
     this.reconciler = installed.reconciler
-    this.stop = installed.stop
+    const stopLimits = watchBotHandoffLimits(this.deps.host.service, db)
+    this.stop = () => {
+      stopLimits()
+      installed.stop()
+    }
   }
 
   private partyReads(): Omit<QuestionPartyReads, 'chatRunning'> {
@@ -58,22 +64,29 @@ export class AgentQuestionChecks {
       chatHandingOver: (mailbox) => chatMail.handingOver(mailbox),
       terminal: (handle) => {
         const terminal = mail().mailboxTerminals.forHandle(handle)
-        return terminal
-          ? {
-              ptyId: terminal.ptyId,
-              paneKeys: terminal.paneKeys,
-              asking: input.terminalInputHolds.isAwaitingUserInput(terminal.ptyId),
-              takesInput: isMailboxTerminalTakingInput(terminal),
-              working: terminal.paneKeys.some(
-                (paneKey) => agents.agentTransitions.phaseOf(paneKey) === 'working'
-              )
-            }
-          : null
+        if (!terminal) {
+          return null
+        }
+        const { ptyId, paneKeys } = terminal
+        const phases = paneKeys.map((paneKey) => agents.agentTransitions.phaseOf(paneKey))
+        const asking = input.terminalInputHolds.isAwaitingUserInput(ptyId)
+        return {
+          ptyId,
+          paneKeys,
+          asking,
+          awaitsPerson: asking || phases.includes('needs-you'),
+          takesInput: isMailboxTerminalTakingInput(terminal),
+          working: phases.includes('working'),
+          succeeded: paneKeys.every((paneKey) => {
+            const row = agents.agentTransitions.latestRow(paneKey)
+            return row !== null && agentMainAgentVerdict(row) === 'success'
+          })
+        }
       },
       terminalHandingOver: (ptyId) => mail().orchestrationMailboxPointerDelivery.handingOver(ptyId),
       botDeleted: (botId) => {
         // Not the bot list: it is also empty while no store is loaded.
-        const bots = host.store?.getBots?.()
+        const bots = host.store?.getBots()
         return bots !== undefined && !bots.some((bot) => bot.id === botId)
       }
     }

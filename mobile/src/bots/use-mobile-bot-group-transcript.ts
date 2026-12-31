@@ -1,31 +1,22 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useReducer,
-  useRef,
-  useState
-} from 'react'
-import { isBotAgent } from '../../../src/shared/bot-types'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { isBotAgent } from '#shared/bot-types'
 import { AppState } from 'react-native'
-import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
-import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
-import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
-import {
-  earlierBotGroupPage,
-  readBotGroupTranscript,
-  reduceBotGroupTranscript,
-  type BotGroupTranscript,
-  type BotGroupTranscriptAction,
-  type ReadRoom
-} from '../../../src/shared/bots/groups/bot-group-transcript'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { groupedBy } from '#shared/collections/grouped-by'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
+import { withCurrentBotGroupLooks } from '#shared/bots/groups/bot-group-roster'
+import type { BotGroupTurn } from '#shared/bots/groups/bot-group-schema'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { readBotGroupTranscript, type ReadRoom } from '#shared/bots/groups/bot-group-transcript'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
 import { groupRead } from './bot-group-operations'
+import { useBotGroupRoomRead } from './bot-group-room-read'
+import { useEarlierBotGroupPosts } from './use-earlier-bot-group-posts'
+import { botErrorText } from './core/bot-failure-message'
 import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import { relayedGroupRoster } from './relayed-group-roster'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { PhoneBot } from './core/host-bots-operations'
 import { startHostBotRefresh } from './core/host-bot-refresh'
@@ -35,7 +26,7 @@ import {
   botGroupRoomConcerned,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../src/shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 const ROOM_KINDS: readonly BotChangeKind[] = ['groups', 'bot']
 const ITEM_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 // A chat starting or ending a wait on the owner: what a member's asks are read from.
@@ -75,30 +66,8 @@ function bumpEach(
   return next
 }
 
-function memberLeft(previous: BotGroupTranscript, page: BotGroupTranscript): boolean {
-  const remaining = new Set(page.group.members.map((member) => member.botId))
-  return previous.group.members.some((member) => !remaining.has(member.botId))
-}
+const NO_BOTS: PhoneBot[] = []
 
-type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
-
-// A page lands on the room it was read for; another room's page replaces it. A send, older page or
-// Replies change that answers after the owner left its room has nothing to land on.
-function reduceRoomTranscript(
-  current: RoomTranscript,
-  { threadId, action }: { threadId: string | undefined; action: BotGroupTranscriptAction }
-): RoomTranscript {
-  if (current.threadId !== threadId && action.kind !== 'recent') {
-    return current
-  }
-  return {
-    threadId,
-    data: reduceBotGroupTranscript(current.threadId === threadId ? current.data : null, action)
-  }
-}
-
-/** One room's transcript, the original room's or a thread's; `group` is the last group read in
- *  any room, so the room's name and threads stay while another room loads. */
 /** A member session the room reads its turns from. */
 export type MobileBotGroupReaderTurn = Pick<BotGroupTurn, 'sessionId' | 'agent'> & {
   operationIds: readonly string[]
@@ -111,20 +80,31 @@ export function useMobileBotGroupTranscript(
   place: BotGroupRoomPlace,
   threadId: string | undefined,
   visible: boolean,
-  setError: (message: string | null) => void
+  setTranscriptReadError: (message: string | null) => void
 ) {
   const { groupId } = place
   const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
   const relayed =
     place.executionHost !== undefined && place.executionHost !== LOCAL_EXECUTION_HOST_ID
-  const [room, dispatch] = useReducer(reduceRoomTranscript, { threadId, data: null })
-  const data = room.threadId === threadId && room.data?.group.id === groupId ? room.data : null
+  const { data, apply } = useBotGroupRoomRead(place, threadId)
   const roomData = useEffectEvent(() => data)
-  const apply = useCallback(
-    (action: BotGroupTranscriptAction) => dispatch({ threadId, action }),
-    [threadId]
+  // Name and threads while another room loads.
+  const [lastGroup, setLastGroup] = useState<BotGroup>()
+  useEffect(() => {
+    if (data) {
+      setLastGroup(data.group)
+    }
+  }, [data])
+  const [failure, setFailure] = useState<{ threadId: string | undefined; error: unknown } | null>(
+    null
   )
-  const [bots, setBots] = useState<PhoneBot[]>([])
+  // The room this look has read; a kept copy or a failed read is not one.
+  const [loaded, setLoaded] = useState<{ threadId: string | undefined } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const { earlierPhase, loadEarlier, startEarlier } = useEarlierBotGroupPosts(data)
+  // Undefined until the computer has answered: no bots is an answer too.
+  const [listedBots, setBots] = useState<PhoneBot[]>()
+  const bots = listedBots ?? NO_BOTS
   const [itemReads, setItemReads] = useState<BotGroupItemReads>({
     rooms: 0,
     all: 0,
@@ -134,7 +114,6 @@ export function useMobileBotGroupTranscript(
   // The members the Items drawer reads, which it sets from the group list: a thread room's own read
   // lists only the thread's members.
   const itemMemberIds = useRef<readonly string[]>([])
-  const earlier = useRef<ReturnType<typeof earlierBotGroupPage>>(null)
   const refreshRef = useRef<() => void>(() => {})
   useEffect(() => {
     if (!visible) {
@@ -143,17 +122,17 @@ export function useMobileBotGroupTranscript(
     let closed = false
     const readRoom: ReadRoom = async (query) =>
       groupRead.interpret(await groupRead.request(client, { groupId, threadId, ...query }))
-    earlier.current = earlierBotGroupPage(
-      readRoom,
-      apply,
-      (error) => setError(String(error)),
-      () => !closed
-    )
+    const relay = relayed ? relayedGroupRoster(client, hostKey, roomData(), setBots) : undefined
+    const stopEarlier = startEarlier(readRoom, (action) => {
+      if (action.kind === 'earlier') {
+        relay?.earlier(roomData(), action.page)
+      }
+      apply(action)
+    })
     let reading = false
     let pendingRoster = false
     let pendingRead = false
     let rosterLoaded = false
-    let loadedBotIds: ReadonlySet<string> = new Set()
     let lastPageJson = ''
     const runRead = (includeRoster: boolean): void => {
       if (reading) {
@@ -164,8 +143,11 @@ export function useMobileBotGroupTranscript(
       reading = true
       const fetchRoster = includeRoster || !rosterLoaded
       if (fetchRoster) {
-        // Until this read lands, so one that fails is tried again by the next refresh.
+        relay?.cancel()
+        // A failed required read still retries on the next refresh.
         rosterLoaded = false
+      } else {
+        relay?.check()
       }
       const previous = roomData()
       void Promise.all([
@@ -176,28 +158,31 @@ export function useMobileBotGroupTranscript(
           if (closed) {
             return
           }
+          setTranscriptReadError(null)
           const pageJson = relayed ? JSON.stringify(page) : ''
           const changed = !relayed || pageJson !== lastPageJson
           if (!relayed || fetchRoster || changed) {
             apply({ kind: 'recent', page })
           }
+          setFailure(null)
+          setLoaded({ threadId })
           lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
-            loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
             setBots(botsRead.bots)
-          } else if (
-            relayed &&
-            !fetchRoster &&
-            (page.group.members.some((member) => !loadedBotIds.has(member.botId)) ||
-              (changed && previous && memberLeft(previous, page)))
-          ) {
-            // A departing member may have been deleted on the server, leaving old replies with a stale folder.
+          }
+          if (relay?.needsRefresh(page, changed, previous, botsRead, roomData())) {
             pendingRead = true
             pendingRoster = true
           }
         })
-        .catch((error: unknown) => !closed && setError(String(error)))
+        .catch((error: unknown) => {
+          if (!closed && roomData()) {
+            setTranscriptReadError(botErrorText(error))
+          } else if (!closed) {
+            setFailure({ threadId, error })
+          }
+        })
         .finally(() => {
           reading = false
           if (pendingRead && !closed) {
@@ -261,16 +246,37 @@ export function useMobileBotGroupTranscript(
     })
     return () => {
       closed = true
-      earlier.current = null
+      setLoaded(null)
+      relay?.cancel()
+      stopEarlier()
       refreshRef.current = () => {}
       stop()
     }
-  }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError])
+  }, [
+    apply,
+    client,
+    groupId,
+    threadId,
+    hostKey,
+    relayed,
+    visible,
+    setTranscriptReadError,
+    startEarlier,
+    attempt
+  ])
   const refresh = useCallback(() => refreshRef.current(), [])
-  const loadEarlier = useCallback(() => earlier.current?.(data), [data])
+  // Starts over, so a read that never answers is not waited for.
+  const retry = useCallback(() => {
+    setFailure(null)
+    setAttempt((count) => count + 1)
+  }, [])
+  const saved = useMemo(
+    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies, data?.hasEarlier),
+    [data?.messages, data?.replies, data?.hasEarlier]
+  )
   const timeline = useMemo(
-    () => botGroupRoomTimeline(data?.messages ?? [], data?.replies),
-    [data?.messages, data?.replies]
+    () => withCurrentBotGroupLooks(saved, data?.group.hostId, bots),
+    [saved, data?.group.hostId, bots]
   )
   // The members' sessions the room reads its turns from.
   const turns = useMemo(
@@ -310,14 +316,20 @@ export function useMobileBotGroupTranscript(
   )
   return {
     data,
-    group: room.data?.group,
+    loaded: loaded !== null && loaded.threadId === threadId,
+    /** Why this room has nothing to show; null while it is read. */
+    failure: !data && failure?.threadId === threadId ? failure : null,
+    group: data?.group ?? lastGroup,
     apply,
     bots,
+    botsRead: listedBots !== undefined,
     itemReads,
     itemMemberIds,
     loadEarlier,
+    earlierPhase,
     timeline,
     refresh,
+    retry,
     readers
   }
 }

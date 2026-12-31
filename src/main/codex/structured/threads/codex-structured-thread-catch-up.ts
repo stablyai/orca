@@ -6,8 +6,8 @@ import {
   type CodexThreadItem
 } from '../items/codex-thread-item-identity'
 import { CodexTurnOrdinals } from '../journal/codex-turn-ordinals'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
@@ -217,6 +217,7 @@ export async function catchUpCodexThread(input: {
         signal,
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
+        unfinishedImport: view.unfinishedImport,
         subagentExecutions: input.subagentExecutions,
         outsideNotice:
           view.hasRows && !input.helper && (!view.endedOutside || missing.rewound)
