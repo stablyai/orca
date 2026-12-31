@@ -256,10 +256,15 @@ function InheritedToolsRow(props: {
               ) : (
                 <BotToolLogo name={tool.name} size="sm" />
               )}
-              <span className="min-w-0 flex-1 wrap-anywhere">{botToolTitle(tool.name)}</span>
-              {tool.plugin ? (
-                <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
-              ) : null}
+              {/* The badge drops below a name it would squeeze under 88px, about "Superpowers" wide. */}
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+                <span className="min-w-0 grow basis-22 wrap-anywhere">
+                  {botToolTitle(tool.name)}
+                </span>
+                {tool.plugin ? (
+                  <Badge variant="compactMuted">{t('settings.bots.tools.plugin', 'Plugin')}</Badge>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>
