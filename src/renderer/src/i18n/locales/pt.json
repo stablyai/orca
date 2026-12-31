@@ -21430,6 +21430,14 @@
           "pairedDescription": "Ele não poderá se conectar até que você o pareie novamente.",
           "removed": "Celular removido",
           "notRemoved": "Não foi possível remover o celular"
+        },
+        "relayUnavailableReason": {
+          "network": "O Orca não conseguiu se conectar ao serviço do Relay. Verifique sua conexão de rede ou o DNS, ou use a LAN.",
+          "timeout": "O serviço do Relay não respondeu a tempo. Verifique sua conexão de rede ou use a LAN.",
+          "proxy": "O Orca não conseguiu aplicar suas configurações de proxy, por isso não se conectou ao Relay. Verifique as configurações de proxy ou use a LAN.",
+          "serverError": "O serviço do Relay retornou um erro (HTTP {{status}}). Tente novamente mais tarde ou use a LAN.",
+          "connectionClosed": "A conexão do Orca com o serviço do Relay foi encerrada. Tente novamente mais tarde ou use a LAN.",
+          "unknown": "O Orca Relay não está conectado no momento. Tente novamente mais tarde ou use a LAN."
         }
       },
       "PullRequestConfirmation": {

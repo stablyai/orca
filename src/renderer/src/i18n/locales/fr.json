@@ -19305,6 +19305,14 @@
           "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
           "removed": "Téléphone retiré",
           "notRemoved": "Impossible de retirer le téléphone"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca n’a pas pu se connecter au service Relay. Vérifiez votre connexion réseau ou le DNS, ou utilisez le LAN.",
+          "timeout": "Le service Relay n’a pas répondu à temps. Vérifiez votre connexion réseau ou utilisez le LAN.",
+          "proxy": "Orca n’a pas pu appliquer vos paramètres de proxy et ne s’est donc pas connecté à Relay. Vérifiez vos paramètres de proxy ou utilisez le LAN.",
+          "serverError": "Le service Relay a renvoyé une erreur (HTTP {{status}}). Réessayez plus tard ou utilisez le LAN.",
+          "connectionClosed": "La connexion d’Orca au service Relay s’est fermée. Réessayez plus tard ou utilisez le LAN.",
+          "unknown": "Orca Relay n’est pas connecté pour le moment. Réessayez plus tard ou utilisez le LAN."
         }
       },
       "gitlab": {

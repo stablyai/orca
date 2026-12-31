@@ -19558,6 +19558,14 @@
           "pairedDescription": "Yeniden eşleştirene kadar bağlanamaz.",
           "removed": "Telefon kaldırıldı",
           "notRemoved": "Telefon kaldırılamadı"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca, Relay hizmetine bağlanamadı. Ağ bağlantınızı veya DNS'i kontrol edin ya da LAN kullanın.",
+          "timeout": "Relay hizmeti zamanında yanıt vermedi. Ağ bağlantınızı kontrol edin veya LAN kullanın.",
+          "proxy": "Orca proxy ayarlarınızı uygulayamadığı için Relay'e bağlanmadı. Proxy ayarlarınızı kontrol edin veya LAN kullanın.",
+          "serverError": "Relay hizmeti bir hata döndürdü (HTTP {{status}}). Daha sonra yeniden deneyin veya LAN kullanın.",
+          "connectionClosed": "Orca'nın Relay hizmetiyle bağlantısı kapandı. Daha sonra yeniden deneyin veya LAN kullanın.",
+          "unknown": "Orca Relay şu anda bağlı değil. Daha sonra yeniden deneyin veya LAN kullanın."
         }
       },
       "gitlab": {
