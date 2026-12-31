@@ -138,10 +138,13 @@ export function unreachedAnswer(error: unknown): ConnectorFailure {
 }
 
 function readRetryAfterMs(response: Response): number | null {
-  const seconds = Number(response.headers.get('retry-after'))
-  return Number.isFinite(seconds) && seconds > 0
-    ? Math.min(seconds * 1000, CONNECTOR_MAX_RETRY_AFTER_MS)
-    : null
+  const value = response.headers.get('retry-after')?.trim()
+  if (!value) {
+    return null
+  }
+  // Retry-After is delay-seconds or an HTTP-date (RFC 9110 §10.2.3).
+  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
+  return Number.isFinite(ms) && ms > 0 ? Math.min(ms, CONNECTOR_MAX_RETRY_AFTER_MS) : null
 }
 
 async function readJson(response: Response): Promise<unknown> {

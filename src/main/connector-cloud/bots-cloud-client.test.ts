@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { botsCloudClient } from './bots-cloud-client'
 import { requestConnector } from './connector-cloud-request'
 
@@ -50,4 +51,33 @@ it('says someone may be missing when Slack’s answer is full', async () => {
     clientAnswering(200, { members: people(count), complete: true }).slackMembers('agent-1', '')
   expect(await completeWith(50)).toMatchObject({ ok: true, value: { complete: false } })
   expect(await completeWith(49)).toMatchObject({ ok: true, value: { complete: true } })
+})
+
+// Wire break: an HTTP-date Retry-After read as no wait retries before the cloud allows.
+it('honours an HTTP-date Retry-After, clamped to the cap', async () => {
+  const answering = (retryAfter: string) =>
+    requestConnector(
+      {
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ error: 'busy' }), {
+            status: 503,
+            headers: { 'content-type': 'application/json', 'retry-after': retryAfter }
+          }),
+        url: 'https://cloud.test/x'
+      },
+      z.object({})
+    )
+  const soon = new Date(Date.now() + 90_000).toUTCString()
+  await expect(answering(soon)).resolves.toMatchObject({ ok: false, status: 503 })
+  const dated = await answering(soon)
+  expect(dated.ok).toBe(false)
+  if (!dated.ok) {
+    expect(dated.retryAfterMs).toBeGreaterThan(80_000)
+    expect(dated.retryAfterMs).toBeLessThanOrEqual(90_000)
+  }
+  const far = await answering(new Date(Date.now() + 3_600_000).toUTCString())
+  expect(far.ok).toBe(false)
+  if (!far.ok) {
+    expect(far.retryAfterMs).toBe(600_000)
+  }
 })
