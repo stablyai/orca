@@ -2,6 +2,7 @@ import * as desktopPairing from './backend-desktop-pairing'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
+import { createBackendAppearance, startBackendThemeSync } from './backend-appearance'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { createBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
@@ -176,6 +177,10 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
+  const appearance = createBackendAppearance(
+    coreIpcHost.registrar,
+    config.systemPrefersDark ?? true
+  )
   const terminalIpcHost = createBackendTerminalIpcHost(
     createBackendNoticeSurface(notifyHost, (signal) =>
       control.call(
@@ -242,7 +247,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         await callHost({ op: 'openExternal', url, consoleOrigin })
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
-      desktopTerminal: terminalIpcHost.desktopTerminal,
+      desktopTerminal: { ...terminalIpcHost.desktopTerminal, systemAppearance: appearance },
       options: { noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
@@ -343,6 +348,13 @@ export async function startDesktopBackendRuntimeHost(args: {
   const updateBrowserRows = attachBackendBrowserRows(runtime, liveBrowserPages)
   registerCleanup(() => setBrowserHostClientProfileResolver(null))
   const store = activatedStore
+  startBackendThemeSync(
+    appearance,
+    coreIpcHost.registrar,
+    store,
+    config.paths.userData,
+    abortSignal
+  )
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   registerCleanup(installBackendJiraBridge(control, abortSignal))
