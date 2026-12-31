@@ -39,7 +39,7 @@ export function seedLauncherChatDraft(
         return false
       }
       // Check the device row after the slot: a just-finished import takes precedence there.
-      const row = hostDraftBackend(hostId, durableDraftRowKey('chat', worktreeId, ''))
+      const row = hostDraftBackend(durableDraftRowKey(hostId, 'chat', worktreeId, ''))
       const stored = await row.read()
       if (!stored.ok || parseSavedDrafts(stored.value).has(tabId)) {
         return false
