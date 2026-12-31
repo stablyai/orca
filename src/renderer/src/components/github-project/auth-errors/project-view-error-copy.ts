@@ -86,10 +86,7 @@ function reasonCopy(error: GitHubProjectViewError, t: Translate = translate): st
         { detail }
       )
     case 'assignees_not_changed':
-      return t(
-        'projectViews.error.assigneesNotChanged',
-        "GitHub didn't apply this assignee change. You may not have permission, or this person can't be assigned here."
-      )
+      return t('auto.components.TaskPage.ca63694b4c', 'Failed to update assignees.')
     case undefined:
       return undefined
   }

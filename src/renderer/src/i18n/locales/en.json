@@ -29672,7 +29672,6 @@
       "requestFailedDetail": "GitHub request failed: {{detail}}",
       "requestFailed": "GitHub request failed.",
       "unexpectedRestResponse": "Unexpected REST response: {{detail}}",
-      "assigneesNotChanged": "GitHub didn't apply this assignee change. You may not have permission, or this person can't be assigned here.",
       "authRequired": "Sign in to GitHub to load project tasks. Run `{{command}}`.",
       "scopeMissing": "GitHub project access needs additional scopes. Run `{{command}}`.",
       "rateLimitNearlyExhausted": "GitHub rate limit nearly exhausted ({{remaining}}/{{limit}} left). Resets in ~{{minutes}}m.",

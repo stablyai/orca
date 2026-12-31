@@ -249,8 +249,7 @@ const ASSIGNEES_NOT_CHANGED: GitHubProjectMutationResult = {
   ok: false,
   error: {
     type: 'unknown',
-    message:
-      "GitHub didn't apply this assignee change. You may not have permission, or this person can't be assigned here.",
+    message: 'Failed to update assignees.',
     reason: 'assignees_not_changed'
   }
 }
