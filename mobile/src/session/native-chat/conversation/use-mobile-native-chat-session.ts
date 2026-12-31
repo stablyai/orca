@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { EMPTY_NATIVE_CHAT_TRANSCRIPT } from '#shared/native-chat/transcript/messages/native-chat-transcript-retention'
 import {
@@ -40,6 +41,7 @@ import type { MobileNativeChatStatus } from '../status/mobile-native-chat-sessio
 
 export type MobileNativeChatSession = MobileSessionItemPresentation & {
   messages: NativeChatMessage[]
+  askers?: AgentSessionHistoryPage['askers']
   status: MobileNativeChatStatus
   // Unsettled reads or passive resets may still hold another tab’s history; wait before interpreting empty messages as a seed/retirement boundary.
   transcriptLoading: boolean
@@ -47,6 +49,8 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** The read failed for good (damage, or a newer Orca's chat): the error says why, once, and
    *  there is nothing to send into. */
   readFailedFinally?: boolean
+  /** While a chat fails to load: reads it again now, ahead of its own next try. */
+  retryRead?: () => void
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean

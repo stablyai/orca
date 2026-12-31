@@ -36,7 +36,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
   const count = workspaceSparseDraftParsed?.directories.length ?? 0
   return (
     <BottomDrawer
-      visible={taskUiReady && form.target != null && sparseDraft != null}
+      visible={form.target != null && sparseDraft != null}
       onClose={() => {
         if (!form.sparseSaving) {
           updateForm({ sparseDraft: null })
@@ -54,13 +54,15 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
             }
             leading={{
               label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
               onPress: () => updateForm({ sparseDraft: null }),
               disabled: form.sparseSaving
             }}
             trailing={{
               label: t('common.save', 'Save'),
+              symbol: 'check',
               onPress: () => void saveWorkspaceSparsePreset(),
-              disabled: !canSaveWorkspaceSparseDraft,
+              disabled: !taskUiReady || !canSaveWorkspaceSparseDraft,
               busy: form.sparseSaving
             }}
           />
@@ -124,20 +126,19 @@ export function renderMobileTasksSetupTrustDrawer(model: WorkspaceCreationSheets
     >
       {setupPrompt ? (
         <View>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
-              {t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
-            </Text>
-            <Text style={styles.sheetSubtitle}>
-              {t(
-                'tasks.workspaceTrustDrawers.setupSubtitle',
-                '{{name}} requires a setup choice before creating this workspace.',
-                {
-                  name: setupPrompt.repoName
-                }
-              )}
-            </Text>
-          </View>
+          <SheetHeader
+            title={t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
+            onClose={() => setSetupPrompt(null)}
+          />
+          <Text style={styles.sheetNote}>
+            {t(
+              'tasks.workspaceTrustDrawers.setupSubtitle',
+              '{{name}} requires a setup choice before creating this workspace.',
+              {
+                name: setupPrompt.repoName
+              }
+            )}
+          </Text>
 
           <View style={styles.setupPromptBox}>
             <View style={styles.detailSectionHeader}>

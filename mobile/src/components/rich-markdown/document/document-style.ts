@@ -39,7 +39,7 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       height: 100%;
       overflow: auto;
       overscroll-behavior: contain;
-      padding: 18px 16px 112px;
+      padding: 18px 16px 0;
       outline: none;
       font-size: ${TEXT_INPUT_FONT_SIZE}px;
       line-height: ${px(type.chatBody.lineHeight)};
@@ -67,6 +67,8 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
     h1 { ${heading(type.chatHeading1)} }
     h2 { ${heading(type.detailTitle)} }
     p, ul, ol, blockquote { margin: 0 0 12px; }
+    /* Room under the last line; as padding it holds the box taller than what a keyboard leaves of a phone on its side. */
+    #editor > :last-child { margin-bottom: 124px; }
     ul, ol { padding-left: 1.5em; }
     ul { list-style: disc; }
     ol { list-style: decimal; }

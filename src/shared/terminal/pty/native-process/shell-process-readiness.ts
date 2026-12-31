@@ -20,7 +20,7 @@ type ShellProcessReadiness = {
   ttyPath: string | null
 }
 
-function parseDarwinExecutablePath(stdout: string): string | null {
+export function parseDarwinExecutablePath(stdout: string): string | null {
   const lines = stdout.split(/\r?\n/)
   const textIndex = lines.indexOf('ftxt')
   const pathLine = textIndex === -1 ? undefined : lines[textIndex + 1]

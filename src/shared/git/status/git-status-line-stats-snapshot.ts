@@ -5,6 +5,7 @@ export type GitStatusLineStatsEntry = {
   status?: unknown
   area?: unknown
   oldPath?: unknown
+  indexOid?: unknown
   conflictKind?: unknown
   conflictStatus?: unknown
   conflictStatusSource?: unknown
@@ -39,6 +40,8 @@ export function createInputIdentity(
       entry.status,
       entry.area,
       entry.oldPath ?? null,
+      // Restaging can change the counts while the path and status stay the same.
+      entry.indexOid ?? null,
       entry.conflictKind ?? null,
       entry.conflictStatus ?? null,
       entry.conflictStatusSource ?? null,

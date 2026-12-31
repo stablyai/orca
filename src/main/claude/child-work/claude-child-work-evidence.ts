@@ -133,7 +133,7 @@ export function claudeTaskProgressFacts(message: Record<string, unknown>): Claud
 }
 
 /** Ownership follows the spawn call; the session agent has no child owner. */
-export function withClaudeChildWorkOwners(
+function withClaudeChildWorkOwners(
   evidence: AgentChildWorkEvidence[],
   ownerOf: ((toolUseId: string) => string | null) | undefined
 ): AgentChildWorkEvidence[] {
@@ -169,7 +169,7 @@ export function claudeSpawnResultModel(
 }
 
 /** The caller's spawn result is not the child's own tool operation. */
-export function claudeChildOperation(
+function claudeChildOperation(
   message: Record<string, unknown>,
   activityOf:
     | ((parentToolUseId: string) => { agentId: string; openTool: ClaudeToolUse | null })

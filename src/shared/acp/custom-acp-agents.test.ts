@@ -78,10 +78,30 @@ describe('custom-acp-agents', () => {
     ])
   })
 
+  it('drops "Copy as path" quotes from a Windows command path and keeps other quotes', () => {
+    const typed = [
+      '"C:\\Program Files\\Agent\\agent.exe"',
+      '"\\\\server\\share\\agent.exe"',
+      '"agent"',
+      '"/usr/local/bin/agent"'
+    ]
+    const agents = normalizeCustomAcpAgents(
+      typed.map((command, index) => ({ id: `agent-${index}`, name: `Agent ${index}`, command }))
+    )
+
+    expect(agents.map((agent) => agent.command)).toEqual([
+      'C:\\Program Files\\Agent\\agent.exe',
+      '\\\\server\\share\\agent.exe',
+      '"agent"',
+      '"/usr/local/bin/agent"'
+    ])
+  })
+
   it('derives clean non-colliding slugs from display names without custom- prefix', () => {
     expect(customAcpAgentIdFromName('Junie')).toBe('junie')
     expect(customAcpAgentIdFromName('fast-agent')).toBe('fast-agent')
     expect(customAcpAgentIdFromName('Gemini CLI')).toBe('gemini-cli')
+    expect(customAcpAgentIdFromName('Éditeur Größe')).toBe('editeur-grosse')
     // Reserved built-in TuiAgent ids suffix `-acp` instead of shadowing the built-in.
     expect(customAcpAgentIdFromName('Mistral Vibe')).toBe('mistral-vibe-acp')
     expect(customAcpAgentIdFromName('Mistral Vibe', ['mistral-vibe-acp'])).toBe(

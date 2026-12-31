@@ -20,6 +20,7 @@ import { KEYBOARD_COMMIT_BAR_CLEARANCE } from '../changes/mobile-source-control-
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
 import { AgentLaunchNotice } from '../../agents/presentation/AgentLaunchNotice'
+import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import {
   SheetPrimaryButton,
@@ -99,6 +100,10 @@ export function MobileSourceControlNextStepBar({
   const frameStyles = useThemedStyles(nextStepBarFrameStylesSheet)
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  // Each step comes up where the last one was: Push after Commit, Merge when ready after Ready for review.
+  const once = usePressOnce(
+    view.kind === 'button' ? view.id : view.kind === 'composer' ? primaryAction.kind : view.kind
+  )
   // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
   const bodyRef = useRef<HostInstance>(null)
   const ownKeyboard = useWindowBottomKeyboardHeight(bottomInset, bodyRef)
@@ -157,16 +162,20 @@ export function MobileSourceControlNextStepBar({
               </Text>
             ) : null}
             {view.kind === 'composer' ? (
-              <CommitComposer composer={composer} primaryAction={primaryAction} />
+              <CommitComposer
+                composer={composer}
+                primaryAction={{ ...primaryAction, onPress: once(primaryAction.onPress) }}
+              />
             ) : view.kind === 'button' ? (
               <BarButton
+                key={view.id}
                 label={view.label}
                 Icon={ICONS[view.icon]}
                 tone={view.tone}
                 disabled={view.disabled}
                 loading={view.loading}
                 accessibilityHint={view.accessibilityHint ?? reason?.text}
-                onPress={view.onPress}
+                onPress={once(view.onPress)}
               />
             ) : view.kind === 'auto_merge_on' ? (
               <View style={styles.row}>
@@ -185,7 +194,7 @@ export function MobileSourceControlNextStepBar({
                     'sourceControl.nextStep.cancelAutoMergeLabel',
                     'Cancel auto-merge'
                   )}
-                  onPress={view.onCancel}
+                  onPress={once(view.onCancel)}
                 />
               </View>
             ) : view.kind === 'merged' ? (
@@ -359,7 +368,7 @@ function CommitComposer({
           {primaryAction.loading ? (
             <ActivityIndicator
               size="small"
-              color={primaryAction.disabled ? colors.textPrimary : colors.bgBase}
+              color={primaryAction.disabled ? colors.textPrimary : colors.onAccent}
             />
           ) : (
             <Text
@@ -391,15 +400,15 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   // "Will merge when ready": a status in the button's frame, not a control.
   status: {
     minHeight: 48,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised,
+    borderRadius: radii.button,
+    backgroundColor: colors.translucentFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg
   },
-  buttonSecondary: { backgroundColor: colors.bgRaised },
+  buttonSecondary: { backgroundColor: colors.translucentFill },
   labelSecondary: { ...type.button, color: colors.textPrimary },
   merged: {
     minHeight: 48,
