@@ -79,3 +79,17 @@ it('links bare and angle-bracket destinations padded with spaces inside parenthe
     ]
   })
 })
+
+it('writes file and heading links as their label, mail links with the address, and keeps other addresses', async () => {
+  expect(
+    await markdownToDocText(
+      '[Ann](mailto:ann@example.test), [bo@example.test](mailto:bo@example.test), [a](./a.md), [b](docs/b.md), [Use](#use) **now**'
+    )
+  ).toMatchObject({
+    text: 'Ann (ann@example.test), bo@example.test, a, b, Use now',
+    spans: [{ start: 51, end: 54, bold: true }]
+  })
+  const kept =
+    '[Orca](orca.test) [local](localhost:3000) [cdn](//cdn.test/a) [r](README.md) [call](tel:+15550100) [run](javascript:go) run[name](./event)'
+  expect(await markdownToDocText(kept)).toMatchObject({ text: kept, spans: [] })
+})
