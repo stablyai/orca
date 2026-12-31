@@ -1,3 +1,4 @@
+import { claudeCustomHeadersCarryCredential } from '../../../agent-accounts/claude/claude-custom-headers'
 import {
   buildCustomCliLaunchConfig,
   CUSTOM_CLI_AGENT_ID_ENV,
@@ -35,7 +36,10 @@ const OWN_CLAUDE_LOGIN_ENV = ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'ANTHROP
 const OTHER_CLAUDE_PROVIDER_ENV = [
   'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX',
-  'CLAUDE_CODE_USE_FOUNDRY'
+  'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_MANTLE',
+  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD'
 ]
 
 const CLAUDE_EXECUTABLE_RE = /(?:^|[\\/])claude(?:\.(?:exe|cmd|bat|ps1))?$/i
@@ -61,6 +65,9 @@ export function customAgentKeepsOwnClaudeLogin(
   // A saved record keeps only the id, so Settings has the rest.
   const env = launchConfig?.agentCommand ? launchConfig.agentEnv : config?.env
   return (
+    // Even an empty value selects another credential store.
+    env?.CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined ||
+    claudeCustomHeadersCarryCredential(env?.ANTHROPIC_CUSTOM_HEADERS) ||
     OWN_CLAUDE_LOGIN_ENV.some((name) => env?.[name]?.trim()) ||
     OTHER_CLAUDE_PROVIDER_ENV.some((name) => /^(?:1|true|yes|on)$/i.test(env?.[name]?.trim() ?? ''))
   )

@@ -401,7 +401,12 @@ it('moves a custom agent on the selected account and its latest conversation, ne
     agent('claude-opus', {}),
     agent('claude-outlived', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
     agent('claude-settings', {}, 'claude', ['--settings', '/home/user/glm.json']),
-    agent('claude-wrapper', {}, 'claude-glm')
+    agent('claude-wrapper', {}, 'claude-glm'),
+    agent('claude-mantle', { CLAUDE_CODE_USE_MANTLE: '1' }),
+    agent('claude-aws', { CLAUDE_CODE_USE_ANTHROPIC_AWS: '1' }),
+    agent('claude-gcp', { CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1' }),
+    agent('claude-headers', { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer token' }),
+    agent('claude-keychain', { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/home/user/.claude-keychain' })
   ]
   syncCustomCliProcessConfigs(agents)
   try {
@@ -412,7 +417,12 @@ it('moves a custom agent on the selected account and its latest conversation, ne
       ['claude-opus', '03', 'conv-1'],
       ['claude-outlived', '04', 'outlived-job'],
       ['claude-settings', '05', 'settings-job'],
-      ['claude-wrapper', '06', 'wrapper-job']
+      ['claude-wrapper', '06', 'wrapper-job'],
+      ['claude-mantle', '07', 'mantle-job'],
+      ['claude-aws', '08', 'aws-job'],
+      ['claude-gcp', '09', 'gcp-job'],
+      ['claude-headers', '10', 'headers-job'],
+      ['claude-keychain', '11', 'keychain-job']
     ])
     for (const [index, config] of agents.entries()) {
       const { pty, row } = panes.entries[index]!
