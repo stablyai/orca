@@ -1,4 +1,4 @@
-import { structuredAgentSessionHandingOver } from './structured-agent-session-handing-over'
+import { structuredAgentSessionHandoverPrepared } from './structured-agent-session-handing-over'
 import { queuedSendAnswer } from './structured-agent-session-queued-send-answer'
 import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type {
@@ -14,8 +14,8 @@ import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/vie
 /** Scope active turns to the live generation so ended commands cannot hold delivery waits. */
 export type SendSettlementJournal = Pick<AgentSessionJournal['reads'], 'submission' | 'cursor'> & {
   attemptEnded?: (clientMessageId: string) => boolean | Promise<boolean>
-  /** An agent's owner is preparing this queued send now. */
-  handingOver?: (clientMessageId: string) => boolean
+  /** This queued send's owner read what it carries and is taking it to the agent. */
+  handoverPrepared?: (clientMessageId: string) => boolean
   activeTurnId: () => string | null | Promise<string | null>
   queuedSend?: (
     clientMessageId: string
@@ -89,7 +89,8 @@ async function settledSend(
         : isQueuedAgentJournalSubmission(submission) &&
           !(
             until === 'handed-over-or-behind-command' &&
-            (journal.handingOver?.(submission.clientMessageId) || (await runningCommand(journal)))
+            (journal.handoverPrepared?.(submission.clientMessageId) ||
+              (await runningCommand(journal)))
           )
   return waiting
     ? 'pending'
@@ -261,7 +262,7 @@ export function sendSettlementReading(
 ): SendSettlementJournal {
   return {
     submission: (id) => journal.reads.submission(id),
-    handingOver: (id) => structuredAgentSessionHandingOver(journal).has(id),
+    handoverPrepared: (id) => structuredAgentSessionHandoverPrepared(journal, id),
     attemptEnded: async (id) =>
       (await readWork({ kind: 'attempt-ended', clientMessageId: id })).ended,
     cursor: () => journal.reads.cursor(),
