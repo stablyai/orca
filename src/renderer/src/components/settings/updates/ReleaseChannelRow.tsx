@@ -6,7 +6,7 @@ import {
   RELEASE_CHANNELS,
   isChannelSupportedOnPlatform,
   type ReleaseChannel
-} from '../../../../../shared/updater/release-channel'
+} from '#shared/updater/release-channel'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
 export function ReleaseChannelRow({

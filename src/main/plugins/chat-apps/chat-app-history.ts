@@ -1,4 +1,5 @@
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import { overheardText } from './chat-app-forwards'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 
 /** As for Lark: an answer never waits longer for what was said before. */
@@ -18,7 +19,10 @@ export async function readChatAppHistory<Heard extends Pick<ChatIncoming, 'id' |
     return undefined
   }
   const from = { chat: chat.id, ...(thread ? { thread } : {}), before }
-  const result = await live.history(from, MOST_MESSAGES, AbortSignal.timeout(HISTORY_MS))
+  const result = await live.history(
+    { ...from, limit: MOST_MESSAGES },
+    AbortSignal.timeout(HISTORY_MS)
+  )
   if (result.kind !== 'done' || !result.messages) {
     return null
   }
@@ -27,8 +31,11 @@ export async function readChatAppHistory<Heard extends Pick<ChatIncoming, 'id' |
   const told = result.messages
     .slice(0, end === -1 ? undefined : end)
     .filter((said) => said.chat.id === chat.id && said.thread === thread)
-    .filter((said) => said.text.trim() && (said.sentAt ?? 0) <= sentAt)
-  const unknown = told.slice(since ? told.findLastIndex(({ sender }) => sender.id === me) + 1 : 0)
+    .filter((said) => (said.sentAt ?? 0) <= sentAt)
+  // The last post may be a file without words.
+  const unknown = told
+    .slice(since ? told.findLastIndex(({ sender }) => sender.id === me) + 1 : 0)
+    .filter(overheardText)
   const all = [...new Map([...unknown, ...heard].map((said) => [said.id, said])).values()]
   const inOrder = all.every((said) => said.sentAt !== undefined)
     ? all.toSorted((a, b) => a.sentAt! - b.sentAt!)

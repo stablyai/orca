@@ -6,7 +6,7 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getImportedWorktreesKeepHiddenError,
   keepImportedWorktreesHiddenCard,
@@ -17,7 +17,7 @@ import {
   buildImportedWorktreesCardCandidates,
   getExternalWorktreeNoticeFilterRepoIds
 } from './imported-worktrees-card-candidates'
-import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+import { getHiddenExternalWorktrees as getHiddenImportedWorktrees } from '#shared/worktree/visibility/external-worktree-inbox'
 import {
   suppressNewExternalWorktreeInbox,
   type NewExternalWorktreesInboxActionState

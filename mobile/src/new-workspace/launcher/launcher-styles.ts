@@ -101,6 +101,7 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center'
   },
   tagText: { ...type.chatMeta, flexShrink: 1, color: colors.textPrimary },
+  tagMoreText: { color: colors.textSecondary },
   addButton: {
     flexShrink: 0,
     width: COMPOSER_CONTROL_SIZE,

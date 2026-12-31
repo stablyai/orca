@@ -1,4 +1,4 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ProjectPeekPopover } from './project-peek/ProjectPeekPopover'
 import { RepoMark } from './RepoMark'

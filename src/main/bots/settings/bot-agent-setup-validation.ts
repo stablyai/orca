@@ -1,4 +1,4 @@
-import type { Bot, BotAgent } from '../../../shared/bot-types'
+import type { Bot, BotAgent } from '#shared/bot-types'
 import { botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import * as bo from '../../telemetry/bot-outcomes'
@@ -6,20 +6,20 @@ import {
   mergeBotAgentSetup,
   sameBotAgentSetup,
   type BotAgentSetup
-} from '../../../shared/bots/settings/bot-agent-setup'
+} from '#shared/bots/settings/bot-agent-setup'
 import {
   BotLaunchSchema,
   botLaunchFromChoices,
   type BotLaunch
-} from '../../../shared/bots/chats/bot-launch'
-import type { BotUpdateParams } from '../../../shared/rpc-contract/bots-params'
-import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
-import { optionCatalogAgent } from '../../../shared/agent-session/options/option-catalog-agent'
-import { finishedListingIds } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
-import { keptSetupCatalog } from '../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
-import { getAgentSessionOptionLaunchCatalog } from '../../../shared/agent-session/options/agent-session-option-catalog'
-import { piModelOptionIdRefusal } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
-import { readAgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+} from '#shared/bots/chats/bot-launch'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import { finishedListingIds } from '#shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { keptSetupCatalog } from '#shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { piModelOptionIdRefusal } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { readAgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import {
   hostBotAgentChoices,

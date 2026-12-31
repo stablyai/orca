@@ -15,6 +15,9 @@ import {
 } from './telegram-media'
 import { forwardedLabel } from './telegram-quoted-message'
 
+/** Kept beside the others, so a bot that posts a lot pushes out no one else's there. */
+const MAX_OVERHEARD_MESSAGES = 10
+
 export type TelegramRecentMessage = {
   messageId: number
   /** The two messages kept before it, which may have been pushed out since. */
@@ -24,10 +27,19 @@ export type TelegramRecentMessage = {
   senderId: string
   senderName: string
   fromBot?: boolean
+  /** Another bot's message that wasn't a request to this one. */
+  overheard?: boolean
   text: string
   attachments?: readonly TelegramAttachmentEntry[]
   migrated?: true
   timestampSec: number
+}
+
+function newestMessages(list: TelegramRecentMessage[], max: number): TelegramRecentMessage[] {
+  const cut = list.filter((m) => !m.overheard).at(-max - 1)
+  const recent = cut ? list.slice(list.indexOf(cut) + 1) : list
+  const oldest = recent.filter((m) => m.overheard).at(-MAX_OVERHEARD_MESSAGES - 1)
+  return recent.filter((m) => m !== oldest)
 }
 
 function ringKey(chatId: number, topicId?: number): string {
@@ -43,7 +55,7 @@ export class TelegramRecentContext {
     telegramBotId: string,
     topicId: number | undefined,
     msg: TelegramMessage,
-    sender: { id: string; name: string; fromBot?: boolean },
+    sender: { id: string; name: string; fromBot?: boolean; overheard?: boolean },
     chainRootId?: number
   ): void {
     const text = telegramTextWithLinks(msg)
@@ -54,6 +66,7 @@ export class TelegramRecentContext {
       senderId: sender.id,
       senderName: sender.name,
       fromBot: sender.fromBot,
+      overheard: sender.overheard,
       text: label + text,
       attachments: listTelegramAttachments(msg),
       timestampSec: msg.date
@@ -73,17 +86,13 @@ export class TelegramRecentContext {
     }
     let rings = this.perBot.get(telegramBotId)
     if (!rings) {
-      rings = new RecentMessages(this.options.maxMessages, this.options.maxRings)
+      rings = new RecentMessages(this.options.maxMessages, this.options.maxRings, newestMessages)
       this.perBot.set(telegramBotId, rings)
     }
     const key = ringKey(chatId, topicId)
     const kept = (rings.places.get(key) ?? []).filter((m) => m.messageId !== entry.messageId)
-    rings.push(key, kept, {
-      ...entry,
-      previousIds: kept.slice(-2).map((m) => m.messageId),
-      attachments,
-      text
-    })
+    const previousIds = kept.slice(-2).map((m) => m.messageId)
+    rings.push(key, kept, { ...entry, previousIds, attachments, text }, entry.overheard)
   }
 
   readExcluding(
@@ -159,20 +168,23 @@ export class TelegramRecentContext {
       return localConnectorContextItem(
         {
           userId: m.senderId,
-          name: m.senderName,
+          // The agent's prompt shows this ending; a bot's own name can't remove it.
+          name: m.fromBot ? `${m.senderName} (bot)` : m.senderName,
           text: [m.text, files].filter(Boolean).join('\n\n')
         },
         mayAsk ? 'member' : null
       )
     })
-    if (!list.some((m) => m.messageId === afterMessageId)) {
-      const gone = list[0]?.previousIds ?? []
-      const unread = afterMessageId ? gone.slice(gone.indexOf(afterMessageId) + 1) : gone
-      if (following && unread.some((id) => id !== quotedId)) {
+    const kept = new Set(list.map((m) => m.messageId))
+    if (following) {
+      const before = newer.flatMap(({ previousIds: ids = [] }) =>
+        afterMessageId ? ids.slice(ids.indexOf(afterMessageId) + 1) : ids
+      )
+      if (before.some((id) => id !== quotedId && !kept.has(id))) {
         items.unshift({ kind: 'more' })
-      } else if (!following && afterMessageId !== undefined) {
-        items.unshift({ kind: 'unreadable' })
       }
+    } else if (afterMessageId !== undefined && !kept.has(afterMessageId)) {
+      items.unshift({ kind: 'unreadable' })
     }
     return items
   }

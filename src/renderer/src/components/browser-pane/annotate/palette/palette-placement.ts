@@ -17,7 +17,7 @@ export type PaletteLayout = {
   bottomClearance?: number
 }
 
-export function samePaletteLayout(a: PaletteLayout, b: PaletteLayout): boolean {
+function samePaletteLayout(a: PaletteLayout, b: PaletteLayout): boolean {
   return (
     a.boundsWidth === b.boundsWidth &&
     a.boundsHeight === b.boundsHeight &&

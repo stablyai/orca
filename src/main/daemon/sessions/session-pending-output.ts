@@ -3,6 +3,7 @@ import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/d
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import {
   clearsNormalScreen,
+  switchesScreen,
   unfinishedSequence
 } from '../providers/checkpointing/daemon-drained-output-screen'
 
@@ -71,9 +72,10 @@ export class SessionPendingOutputBuffer {
   }): void {
     this.clear()
     this.newest.records = state.pendingOutputRecords.slice()
-    if (this.newest.records.length > 0) {
+    if (switchesScreen(this.newest.records)) {
       this.newest.startsInAlternate = undefined
-    } else {
+    }
+    if (!this.newest.records.some(({ kind }) => kind === 'output')) {
       // A clear can be split over the handover.
       this.newest.lead = unfinishedSequence(state.checkpoint.partialEscapeTailAnsi)
     }
@@ -87,6 +89,7 @@ export class SessionPendingOutputBuffer {
     // The sender knew the screen: a clear it did not count ran in a full-screen program.
     if (
       this.newest.records.length > 0 &&
+      this.newest.startsInAlternate === undefined &&
       state.pendingOutputClearSeq !== undefined &&
       this.clearSeq <= this.seq
     ) {
