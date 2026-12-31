@@ -124,6 +124,7 @@ describe('Telegram reply drain', () => {
       progress?: TelegramAnswerProgress
       finishSlot?: (id: string, ids: readonly string[]) => Promise<TelegramFinishedSlot | undefined>
       onRetryAfter?: (delayMs: number) => void
+      getBot?: () => Bot
     } = {}
   ) =>
     drainTelegramOutboxForBot({
@@ -131,12 +132,32 @@ describe('Telegram reply drain', () => {
       telegramBotId: BOT_ID,
       client: h.client,
       stateStore: h.stateStore,
-      getBot: () => bot,
+      getBot: extra.getBot ?? (() => bot),
       finishSlot: extra.finishSlot ?? (async () => undefined),
       progress: extra.progress ?? new TelegramAnswerProgress(),
       onRetryAfter: extra.onRetryAfter ?? (() => {}),
       now: () => NOW
     })
+
+  it('never remembers a post for the bot its account moved to while it was on its way', async () => {
+    const h = await harness()
+    const { journal, rows, sentIds } = memoryJournal([row('post:1', 'post:1', 'For Scout only.')])
+    let owner = bot
+    const send = h.client.sendMessage.bind(h.client)
+    vi.spyOn(h.client, 'sendMessage').mockImplementationOnce(async (...args) => {
+      owner = { ...bot, id: 'bot-pip' }
+      return send(...args)
+    })
+    await drain(h, journal, { getBot: () => owner })
+    owner = bot
+    rows.push(row('post:2', 'post:2', 'Does Friday work?'))
+    await drain(h, journal, { getBot: () => owner })
+
+    expect(sentIds).toEqual(['post:1', 'post:2'])
+    expect(h.stateStore.postsBefore(BOT_ID, 500001, 10_000)).toMatchObject([
+      { botId: 'bot-scout', text: 'Does Friday work?' }
+    ])
+  })
 
   it('frees a waiting question card only once the reply is off the outbox, a quiet one too', async () => {
     const h = await harness()
@@ -263,6 +284,17 @@ describe('Telegram reply drain', () => {
     // Where the group did not move, a reply to the post goes on with its conversation.
     await sendFile()
     expect(noted()).toHaveLength(2)
+  })
+
+  it('writes a line of Orca’s own in italics, and the bot’s words as they are', async () => {
+    const h = await harness()
+    const note = row('d-1', 'a-1', 'Context cleared')
+    const said = row('d-2', 'a-2', 'Context cleared')
+    await drain(
+      h,
+      memoryJournal([{ ...note, fill: { ...note.fill!, turnStartedAt: 0 } }, said]).journal
+    )
+    expect(h.posts().map((p) => p.text)).toEqual(['<i>Context cleared</i>', 'Context cleared'])
   })
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {

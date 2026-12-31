@@ -64,11 +64,6 @@ export function projectRowType(row: GitHubProjectRow): 'issue' | 'pr' | null {
   return null
 }
 
-export function canCreateWorkspaceFromProjectRow(row: GitHubProjectRow): boolean {
-  // Match desktop: Project Start work requires a backed issue/PR with enough identity to link the work item.
-  return projectRowType(row) !== null && row.content.number != null && Boolean(row.content.url)
-}
-
 export function splitRepositorySlug(slug: string | null): { owner: string; repo: string } | null {
   const [owner, repo] = slug?.split('/') ?? []
   return owner && repo ? { owner, repo } : null
