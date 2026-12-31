@@ -173,23 +173,17 @@ export function NativeChatMessageList({
     workingStartedAt,
     settledTurns
   })
-  const {
-    expandedTurnIds,
-    expandTurn,
-    onToggleExpandedTurn,
-    turnToggleRevision,
-    holdingWork,
-    turnChange
-  } = useNativeChatTurnFoldMotion({
-    scrollRef,
-    transcriptKey,
-    isVisible,
-    isWorking: turnWorking,
-    liveTurnKey,
-    turnKeys,
-    turnStatuses,
-    reading: historyRetention.reading
-  })
+  const { turnDisclosure, expandTurn, turnToggleRevision, holdingWork, turnChange } =
+    useNativeChatTurnFoldMotion({
+      scrollRef,
+      transcriptKey,
+      isVisible,
+      isWorking: turnWorking,
+      liveTurnKey,
+      turnKeys,
+      turnStatuses,
+      reading: historyRetention.reading
+    })
   const displayWorking = working || holdingWork
   // The host's status can clear just before the turn's end arrives; the Stop its rows record holds.
   const stopping = stopRequested || (working && hostWork?.stopTaken === true)
@@ -221,8 +215,7 @@ export function NativeChatMessageList({
     turnStatuses: tail.turnBars,
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
-    expandedTurnKeys: expandedTurnIds,
-    onToggleExpandedTurn,
+    ...turnDisclosure,
     isWorking: displayWorking,
     turnEnded: holdingWork && !working,
     queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),

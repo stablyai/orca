@@ -16,6 +16,7 @@ import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagen
 import type { NativeChatMcpAppRef } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 import type { NativeChatMarkdownImageSources } from '#shared/native-chat/transcript/images/native-chat-generated-image-answers'
+import type { NativeChatExpandedKeyAlias } from '../../messages/disclosure/native-chat-expanded-keys'
 
 export type NativeChatTranscriptSlotsInput = {
   imageSources?: NativeChatMarkdownImageSources
@@ -108,12 +109,10 @@ export function nativeChatResolvePaintedCut(
 export function nativeChatReanchoredExpanded(
   expanded: ReadonlySet<string>,
   cut?: NativeChatPaintedCut
-): { from: string; to: string } | undefined {
+): NativeChatExpandedKeyAlias | undefined {
   const from = cut?.paintedPartialTurnKey
   const to = cut?.resolvedPartialTurnKey
-  return from && to && to !== from && expanded.has(from) && !expanded.has(to)
-    ? { from, to }
-    : undefined
+  return from && to && to !== from && expanded.has(from) ? { from, to } : undefined
 }
 
 export function nativeChatCutZone(
@@ -154,6 +153,7 @@ export function createPaintedSuffixCut() {
         firstScreen?: unknown
         readPhase: string
         hasDrawnSlots: boolean
+        hasJournal?: boolean
         readCurrent?: boolean
         structureRows: readonly NativeChatMessage[]
         turnKeys: readonly (string | undefined)[]
@@ -163,6 +163,9 @@ export function createPaintedSuffixCut() {
     ): void {
       if (anchor && anchor.visitKey !== visitKey) {
         anchor = null
+      }
+      if (args.readCurrent === undefined || args.hasJournal === false) {
+        return
       }
       const isLoaded = (row: NativeChatMessage) => !loadedIds || loadedIds.has(row.id)
       const visiblePartialKey =
@@ -205,15 +208,30 @@ export function createPaintedSuffixCut() {
       ) {
         return
       }
-      const first = args.structureRows.find((r) => r.journalPosition !== undefined && isLoaded(r))
-      if (!first?.journalPosition) {
+      let first: NativeChatMessage | undefined
+      let firstPos: NativeChatMessage['journalPosition']
+      for (const row of args.structureRows) {
+        const pos = row.journalPosition
+        if (pos !== undefined && isLoaded(row)) {
+          first = row
+          firstPos = pos
+          break
+        }
+      }
+      if (!first || !firstPos) {
         return
       }
-      const tail =
-        args.readCurrent === false
-          ? args.structureRows.findLast((r) => r.journalPosition !== undefined && isLoaded(r))
-              ?.journalPosition
-          : undefined
+      let tail: NativeChatMessage['journalPosition']
+      if (args.readCurrent === false) {
+        for (let index = args.structureRows.length - 1; index >= 0; index -= 1) {
+          const row = args.structureRows[index]!
+          const pos = row.journalPosition
+          if (pos !== undefined && isLoaded(row)) {
+            tail = pos
+            break
+          }
+        }
+      }
       const paintedPartialMemberId =
         visiblePartialKey === undefined
           ? undefined
@@ -224,7 +242,7 @@ export function createPaintedSuffixCut() {
         visitKey,
         firstMemberId: first.id,
         cut: {
-          frozenFoldBoundarySeq: first.journalPosition.sequence,
+          frozenFoldBoundarySeq: firstPos.sequence,
           ...(tail ? { openingTailSeq: tail.sequence, openingTailIndex: tail.index } : {}),
           ...(paintedPartialMemberId
             ? { paintedPartialMemberId, paintedPartialTurnKey: visiblePartialKey }

@@ -15,6 +15,11 @@ import {
   nativeChatResolvePaintedCut,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
+import {
+  reconcileNativeChatExpandedKey,
+  toggleNativeChatExpandedKey
+} from '../../messages/disclosure/native-chat-expanded-keys'
+import { nativeChatCutTurnMayFold } from './use-native-chat-folded-cut-turn'
 import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-lists'
 
 const mk = <T>(n: number, fn: (i: number) => T) => Array.from({ length: n }, (_, i) => fn(i))
@@ -235,7 +240,7 @@ describe('bot chat fold stability across painted cuts', () => {
     }
   })
 
-  it('adds zero extra journalPosition visits on ordinary chats across 300, 3,000, and 30,000 rows', () => {
+  it('adds zero extra journalPosition visits on ordinary chats and terminal commits across 300, 3,000, and 30,000 rows', () => {
     for (const count of [300, 3_000, 30_000]) {
       let visits = 0
       const rows = mk(count, (i) =>
@@ -246,7 +251,105 @@ describe('bot chat fold stability across painted cuts', () => {
       )
       build(rows, { botChat: false, botAnswers: false, paintedCut: { frozenFoldBoundarySeq: 1 } })
       expect(visits).toBe(0)
+
+      const turnKeys = mk(count, () => undefined)
+      const terminalRows = rows.map((m) =>
+        Object.defineProperty(
+          { ...plain(m.id, 1), journalPosition: undefined },
+          'journalPosition',
+          {
+            enumerable: true,
+            get: () => ((visits += 1), undefined)
+          }
+        )
+      )
+      const loaded = new Set(rows.map((r) => r.id))
+      const terminalCut = createPaintedSuffixCut()
+      const terminalCounts: number[] = []
+      for (let k = 0; k < 2; k += 1) {
+        visits = 0
+        terminalCut.commit('term', loaded, {
+          isVisible: true,
+          readPhase: 'ready',
+          hasDrawnSlots: true,
+          readCurrent: undefined,
+          structureRows: terminalRows.slice(),
+          turnKeys
+        })
+        terminalCounts.push(visits)
+      }
+      expect(terminalCounts).toEqual([0, 0])
+
+      const positionedCut = createPaintedSuffixCut()
+      const positionedCounts: number[] = []
+      for (let k = 0; k < 2; k += 1) {
+        visits = 0
+        positionedCut.commit('pos', loaded, {
+          isVisible: true,
+          readPhase: 'ready',
+          hasDrawnSlots: true,
+          hasJournal: true,
+          readCurrent: true,
+          structureRows: rows.slice(),
+          turnKeys
+        })
+        positionedCounts.push(visits)
+      }
+      expect(positionedCounts).toEqual([1, 0])
     }
+  })
+
+  it('reconciles tA -> A disclosure aliases in one click and keeps another cut turn B folded', () => {
+    const messages = [plain('b-row', 1), autoOpener(2, 'r'), toolRow('tool-1', 3)]
+    const turnKeys = ['B', 'A', 'A']
+    const cut = nativeChatResolvePaintedCut(messages, turnKeys, {
+      frozenFoldBoundarySeq: 3,
+      paintedPartialMemberId: 'tool-1',
+      paintedPartialTurnKey: 'tA'
+    })
+    const effective = (stored: ReadonlySet<string>) => {
+      const alias = nativeChatReanchoredExpanded(stored, cut)
+      return alias ? reconcileNativeChatExpandedKey(stored, alias.from, alias.to) : stored
+    }
+    const clickA = (stored: ReadonlySet<string>) =>
+      toggleNativeChatExpandedKey(stored, 'A', nativeChatReanchoredExpanded(stored, cut))
+    const drawsTool = (stored: ReadonlySet<string>) =>
+      drawsId(
+        build(messages, {
+          turnKeys,
+          turnStatuses: statuses('A', 2),
+          paintedCut: cut,
+          expandedTurnKeys: effective(stored)
+        }).slots,
+        'tool-1'
+      )
+
+    // Both A and tA stored open: one click closes both and preserves unrelated expanded keys.
+    const both = new Set(['A', 'tA'])
+    expect([...effective(both)]).toEqual(['A'])
+    expect(drawsTool(both)).toBe(true)
+    const afterOneClick = clickA(both)
+    expect([...afterOneClick]).toEqual([])
+    expect(drawsTool(afterOneClick)).toBe(false)
+
+    const withOther = new Set(['other', 'A', 'tA'])
+    expect([...clickA(withOther)]).toEqual(['other'])
+
+    // Empty stays closed; tA alone closes on first click and reopens on A.
+    const empty = new Set<string>()
+    expect(drawsTool(empty)).toBe(false)
+    expect([...clickA(empty)]).toEqual(['A'])
+    const onlyTA = new Set(['tA'])
+    expect(drawsTool(onlyTA)).toBe(true)
+    const closedTA = clickA(onlyTA)
+    expect([...closedTA]).toEqual([])
+    expect(drawsTool(closedTA)).toBe(false)
+    expect([...clickA(closedTA)]).toEqual(['A'])
+
+    // Stale tA reconciled to A does not look unloaded, so an older cut turn B stays folded.
+    expect(nativeChatCutTurnMayFold('B', turnKeys, effective(onlyTA))).toBe(true)
+    expect(nativeChatCutTurnMayFold('B', turnKeys, effective(both))).toBe(true)
+    expect(nativeChatCutTurnMayFold('B', turnKeys, effective(new Set(['C', 'tA'])))).toBe(false)
   })
 
   it('resolves an expanded painted partial turn at most once per structural update (<= 1x N)', () => {
@@ -288,11 +391,10 @@ describe('bot chat fold stability across painted cuts', () => {
       const expanded = new Set(['tA'])
       const cut = nativeChatResolvePaintedCut(messages, turnKeys, rawCut)
       const re = nativeChatReanchoredExpanded(expanded, cut)
-      const got = run(cut, re ? new Set([...expanded, re.to]) : expanded)
+      const got = run(cut, re ? reconcileNativeChatExpandedKey(expanded, re.from, re.to) : expanded)
       expect(got).toEqual([false, count, undefined, true])
       hits = 0
-      const toggled = new Set(expanded)
-      toggled.delete(re?.to === 'A' ? re.from : 'A')
+      const toggled = toggleNativeChatExpandedKey(expanded, 'A', re)
       expect(run(cut, toggled).slice(1)).toEqual([0, 'A', false])
       hits = 0
       expect(run(rawCut, expanded).slice(1)).toEqual([count, undefined, true])

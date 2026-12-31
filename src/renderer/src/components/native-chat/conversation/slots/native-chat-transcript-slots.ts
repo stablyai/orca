@@ -53,6 +53,7 @@ import {
   nativeChatResolvePaintedCut,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
+import { reconcileNativeChatExpandedKey } from '../../messages/disclosure/native-chat-expanded-keys'
 import {
   nativeChatSlotOffersFork,
   type NativeChatSideChatForkPoint
@@ -202,7 +203,7 @@ export function buildNativeChatTranscript(
   )
   const reanchored = nativeChatReanchoredExpanded(input.expandedTurnKeys, paintedCut)
   const expandedTurnKeys = reanchored
-    ? new Set([...input.expandedTurnKeys, reanchored.to])
+    ? reconcileNativeChatExpandedKey(input.expandedTurnKeys, reanchored.from, reanchored.to)
     : input.expandedTurnKeys
   unsettleNativeChatLeavingTurns(settledTurnKeys, leaving)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)

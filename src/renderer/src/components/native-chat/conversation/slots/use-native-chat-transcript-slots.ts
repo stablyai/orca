@@ -21,6 +21,7 @@ import {
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import type { NativeChatExpandedKeyAlias } from '../../messages/disclosure/native-chat-expanded-keys'
 import {
   useNativeChatCommitPaintedSuffix,
   useNativeChatPaintedSuffixCut
@@ -78,7 +79,8 @@ type UseNativeChatTranscriptSlotsInput = Omit<
   isVisible?: boolean
   botHome?: { firstScreen: unknown }
   loadedMessageIds?: ReadonlySet<string>
-  onToggleExpandedTurn?: (turnKey: string) => void
+  onToggleExpandedTurn?: (turnKey: string, alias?: NativeChatExpandedKeyAlias) => void
+  onReconcileExpandedTurn?: (from: string, to: string) => void
   /** The live turn is over, and only drawn as working until it folds. */
   turnEnded: boolean
   line: {
@@ -195,10 +197,6 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     forkOffer,
     timedRows
   } = input
-  const { foldedCutTurnKey, showCutTurn } = useNativeChatFoldedCutTurn(
-    input,
-    input.journalItems?.[0]?.sequence
-  )
   const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
@@ -210,8 +208,13 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     structureRows,
     turnKeys,
     expandedTurnKeys,
-    onToggleExpandedTurn: input.onToggleExpandedTurn
+    onToggleExpandedTurn: input.onToggleExpandedTurn,
+    onReconcileExpandedTurn: input.onReconcileExpandedTurn
   })
+  const { foldedCutTurnKey, showCutTurn } = useNativeChatFoldedCutTurn(
+    { ...input, expandedTurnKeys: painted.expandedTurnKeys },
+    input.journalItems?.[0]?.sequence
+  )
   const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
   const resolvedAskMessageIds = useResolvedAskMessageIds(botChat, chatBot, structureRows)
   const liveTail = useMemo(() => {
@@ -383,6 +386,7 @@ export function useNativeChatTranscriptSlots(input: UseNativeChatTranscriptSlots
     firstScreen: botHome?.firstScreen,
     readPhase: session.readPhase,
     hasDrawnSlots: slots.length > 0,
+    hasJournal: !inSubagentSheet && (input.journalItems?.length ?? 0) > 0,
     readCurrent: session.readCurrent,
     structureRows,
     turnKeys,

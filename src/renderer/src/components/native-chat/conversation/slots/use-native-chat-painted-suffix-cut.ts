@@ -1,6 +1,10 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
+  reconcileNativeChatExpandedKey,
+  type NativeChatExpandedKeyAlias
+} from '../../messages/disclosure/native-chat-expanded-keys'
+import {
   createPaintedSuffixCut,
   nativeChatReanchoredExpanded,
   nativeChatResolvePaintedCut
@@ -15,7 +19,8 @@ export function useNativeChatPaintedSuffixCut({
   structureRows,
   turnKeys,
   expandedTurnKeys,
-  onToggleExpandedTurn
+  onToggleExpandedTurn,
+  onReconcileExpandedTurn
 }: {
   transcriptKey: string
   session: { transcriptIdentity?: string; olderHistoryGeneration: number }
@@ -23,7 +28,8 @@ export function useNativeChatPaintedSuffixCut({
   structureRows: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
   expandedTurnKeys: ReadonlySet<string>
-  onToggleExpandedTurn?: (turnKey: string) => void
+  onToggleExpandedTurn?: (turnKey: string, alias?: NativeChatExpandedKeyAlias) => void
+  onReconcileExpandedTurn?: (from: string, to: string) => void
 }) {
   const visitKey = `${transcriptKey}:${session.transcriptIdentity ?? ''}:${session.olderHistoryGeneration}`
   const [paintedSuffix] = useState(createPaintedSuffixCut)
@@ -35,12 +41,20 @@ export function useNativeChatPaintedSuffixCut({
     () => nativeChatReanchoredExpanded(expandedTurnKeys, paintedCut),
     [expandedTurnKeys, paintedCut]
   )
+  useLayoutEffect(() => {
+    if (reanchored) {
+      onReconcileExpandedTurn?.(reanchored.from, reanchored.to)
+    }
+  }, [reanchored, onReconcileExpandedTurn])
   const effectiveExpandedTurnKeys = useMemo(
-    () => (reanchored ? new Set([...expandedTurnKeys, reanchored.to]) : expandedTurnKeys),
+    () =>
+      reanchored
+        ? reconcileNativeChatExpandedKey(expandedTurnKeys, reanchored.from, reanchored.to)
+        : expandedTurnKeys,
     [expandedTurnKeys, reanchored]
   )
   const toggleExpandedTurn = useCallback(
-    (key: string) => onToggleExpandedTurn?.(reanchored?.to === key ? reanchored.from : key),
+    (key: string) => onToggleExpandedTurn?.(key, reanchored),
     [reanchored, onToggleExpandedTurn]
   )
   return {
@@ -63,6 +77,7 @@ export function useNativeChatCommitPaintedSuffix(
     firstScreen,
     readPhase,
     hasDrawnSlots,
+    hasJournal,
     readCurrent,
     structureRows,
     turnKeys,
@@ -75,6 +90,7 @@ export function useNativeChatCommitPaintedSuffix(
       firstScreen,
       readPhase,
       hasDrawnSlots,
+      hasJournal,
       readCurrent,
       structureRows,
       turnKeys,
@@ -89,6 +105,7 @@ export function useNativeChatCommitPaintedSuffix(
     firstScreen,
     readPhase,
     hasDrawnSlots,
+    hasJournal,
     readCurrent,
     structureRows,
     turnKeys,
