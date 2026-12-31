@@ -133,11 +133,11 @@ export async function keptPaneChat(runtime: OrcaRuntimeService, paneKey: string)
 }
 
 /** Runs the pane's ordinary start pinned to what `start` names, once for everyone who asks for it. */
-export function startNamedPane<T>(
+export function startNamedPane(
   paneKey: string,
   start: NamedPaneStart,
-  run: () => Promise<T>
-): Promise<T> {
+  run: () => Promise<unknown>
+): Promise<unknown> {
   // Named before the start begins, so no step of it can miss the pin.
   const done = Promise.resolve()
     .then(run)
@@ -158,15 +158,4 @@ export function joinNamedPane(
     running.start.accountId === accountId &&
     running.done
   )
-}
-
-/** Runs a move of a pane to the account a person just picked, which Keep would undo at its restart. */
-export function movePickedPane<T>(
-  paneKey: string,
-  start: Omit<NamedPaneStart, 'selected'>,
-  run: () => Promise<T>
-): Promise<T> {
-  const keeps =
-    manualAccountMovesEnabled('claude') && getClaudeProfileRouter()?.hostSelection().hostPick?.keep
-  return keeps ? startNamedPane(paneKey, { ...start, selected: true }, run) : run()
 }

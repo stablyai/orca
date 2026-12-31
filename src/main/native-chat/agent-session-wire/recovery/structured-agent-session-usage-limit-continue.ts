@@ -72,11 +72,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       deps.accountSwitch?.limits ?? new limitTelemetry.AutomaticSwitchLimitReachedDeduper()
     this.startedAt = deps.now()
     this.reset = new NativeChatResetContinueTracker(deps.now, deps.host)
-    this.holds = new UsageLimitAccountHolds(
-      deps.agentHasOpenWork,
-      deps.accountSwitch?.isMoved,
-      (id) => this.selected.waits(id)
-    )
+    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
     const switchReset = (id: string, cut: HostUsageLimitCut) =>
       this.holds.withSwitchReset(id, timedQuota(deps, id, cut))
     this.cold = new UsageLimitColdCuts({

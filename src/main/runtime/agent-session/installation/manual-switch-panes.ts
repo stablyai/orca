@@ -84,7 +84,8 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       return JSON.stringify([...origin, source, dispatchId, generation])
     }
     if (limited(paneKey)) {
-      if (pick.auto && !starting) {
+      const auto = provider !== 'claude' && pick.auto
+      if (auto && !starting) {
         return
       }
       const { stoppedTerminals } = await import('./manual-switch-limited-agents')
@@ -96,7 +97,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
         return
       }
       const key = identity(cut.source, cut.dispatchId)
-      if (pick.auto) {
+      if (auto) {
         const run = async () => {
           runtime.parts.usageLimits.reconcileHydratedTerminalLimit(paneKey)
           const pending =

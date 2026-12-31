@@ -31,7 +31,6 @@ type Selection = {
 export class SelectedAccountChats {
   private readonly pending = new Map<string, Selection>()
   constructor(private readonly context: Context) {}
-  waits = (id: string): boolean => this.pending.has(id)
 
   private open(provider: string) {
     const { store } = this.context.deps.host

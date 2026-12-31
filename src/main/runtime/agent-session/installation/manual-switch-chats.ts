@@ -112,7 +112,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     const [cut] = await preview.list(provider, switchedAt, current, assignment, {
       ids: [id],
       reserved,
-      auto: pick.auto
+      auto: provider !== 'claude' && pick.auto
     })
     if (reserved.size) {
       const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))

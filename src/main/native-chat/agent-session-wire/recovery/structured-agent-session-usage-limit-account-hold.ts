@@ -70,9 +70,7 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean,
-    /** Whether the chat waits to go on with the account a person just picked, which Keep doesn't stop. */
-    private readonly picked?: (id: string) => boolean
+    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -123,10 +121,9 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        const selection = preview || this.picked?.(id)
-        const kept = !selection && claudeChatAccount(record)
+        const kept = !preview && claudeChatAccount(record)
         const target = JSON.stringify([binding.witness, record.provider, kept && [kept.accountId]])
-        const purpose = selection ? 'selection' : undefined
+        const purpose = preview ? 'selection' : undefined
         const launch = this.launchHomes.get(target) ?? host.launchAccountHome?.(record, purpose)
         this.launchHomes.set(target, launch ?? Promise.resolve(null))
         let home = (await launch) ?? record.accountHome

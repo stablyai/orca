@@ -1,3 +1,4 @@
+import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 import { paneFailure, type Reason } from './manual-switch-progress'
 import { discoverSessions } from './manual-switch-panes'
 import type { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
@@ -20,7 +21,6 @@ import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-time
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
-import { movePickedPane } from '../../terminal/launch/claude-kept-pane'
 
 type Selection = { provider: limited.SwitchProvider; accountId: string | null }
 type Choice = { switchedAt: number; cutIds?: string[] }
@@ -115,21 +115,17 @@ export function stoppedTerminals(
                 )
               : undefined
           const deps = { isSwitchingEnabled: selected, phaseOf, readHookRow }
-          const start = () =>
-            paneMover.movePane(provider, terminal, pane, {
-              target,
-              deadline,
-              worker,
-              selected: true,
-              discardUnsentText: moveAll === 'confirmed',
-              canContinue: selected,
-              isCurrent: () =>
-                terminal.paneAccount(pane) === source &&
-                limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
-            })
-          const move = await (provider === 'claude' && session
-            ? movePickedPane(paneKey, { sessionId: session.id, accountId: target }, start)
-            : start())
+          const move = await paneMover.movePane(provider, terminal, pane, {
+            target,
+            deadline,
+            worker,
+            selected: true,
+            discardUnsentText: moveAll === 'confirmed',
+            canContinue: selected,
+            isCurrent: () =>
+              terminal.paneAccount(pane) === source &&
+              limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
+          })
           const rebound = dispatch && worker.stopStarted && (await worker.workerBound)
           let failure: Reason = move.moved ? 'stopped' : paneFailure(move.reason)
           if (move.moved && move.followupAccepted) {
@@ -299,7 +295,7 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]
-    if (!settings.automaticAccountSwitching || !switchedAt) {
+    if (!settings.automaticAccountSwitching || !switchedAt || manualAccountMovesEnabled(provider)) {
       return undefined
     }
     return usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>

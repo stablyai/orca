@@ -219,8 +219,7 @@ it('keeps the limit on its own account while previewing a move to the selected a
     expect(system?.env.CLAUDE_CONFIG_DIR).toBeUndefined()
     const b = recordFor('second', 'b')
     const raw = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED + 7200000 }
-    const picked = new Set<string>()
-    const holds = new UsageLimitAccountHolds(undefined, undefined, (id) => picked.has(id))
+    const holds = new UsageLimitAccountHolds()
     let witness = 'same-selection'
     let saved: typeof raw | 'unreadable' = raw
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session lookup, account routing and current quota reading are used.
@@ -268,6 +267,7 @@ it('keeps the limit on its own account while previewing a move to the selected a
     vi.spyOn(cuts, 'isUsageLimitChatOpen').mockReturnValue(true)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the unavailable quota service ends discovery before a move can run.
     const pick = {
+      auto: true,
       provider: 'claude',
       current: () => true,
       running: () => true,
@@ -288,14 +288,7 @@ it('keeps the limit on its own account while previewing a move to the selected a
     for (const inspect of batch.rows.values()) {
       await inspect()
     }
-    expect(room).toHaveBeenCalledTimes(1)
-    expect(usage).toHaveBeenCalledTimes(1)
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(false)
-    // Picked by hand while Orca switches by itself: it goes on there, though Keep is on.
-    picked.add(a.sessionId)
-    await holds.attribute(a.sessionId, host, raw, SWITCHED)
-    expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(true)
-    picked.clear()
     await holds.attribute(a.sessionId, host, raw, SWITCHED, true)
     expect(holds.movedAndDue(a.sessionId, raw, SWITCHED + 20000)).toBe(true)
     expect(
