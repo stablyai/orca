@@ -1,4 +1,4 @@
-import type { OrcaHookTrustRepoRef } from '../../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaHookTrustRepoRef } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import {
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,

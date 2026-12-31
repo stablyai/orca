@@ -228,14 +228,12 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
     const hashV1 = await hashOrcaHookScript(scriptV1)
     const hashV2 = await hashOrcaHookScript(scriptV2)
     let trust: AppState['trustedOrcaHooks'] = {}
-    const openedModals: Record<string, unknown>[] = []
+    const questions: Record<string, unknown>[] = []
 
     const makeState = (): AppState => {
       const state = stateWith('git', trust, { setupTrustPolicy: 'per-version' })
-      state.openModal = (_modal, data) => {
-        if (data) {
-          openedModals.push(data)
-        }
+      state.askHookQuestion = (data) => {
+        questions.push(data)
         if (typeof data?.onResolve === 'function') {
           const contentHash = typeof data.contentHash === 'string' ? data.contentHash : ''
           trust = withOrcaHookScriptConfirmed(trust, 'r1', 'setup', contentHash, 10)
@@ -246,8 +244,8 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
     }
 
     const first = await confirmScriptContent(makeState(), 'r1', 'setup', scriptV1)
-    expect(openedModals).toHaveLength(1)
-    expect(openedModals[0]).toMatchObject({
+    expect(questions).toHaveLength(1)
+    expect(questions[0]).toMatchObject({
       trustVersion: true,
       versionOnly: true,
       repoWideTrust: false,
@@ -261,7 +259,7 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
 
     // Matching setup script runs without prompting.
     const second = await confirmScriptContent(makeState(), 'r1', 'setup', scriptV1)
-    expect(openedModals).toHaveLength(1)
+    expect(questions).toHaveLength(1)
     expect(second).toEqual({
       decision: 'run',
       approvedContentHash: hashV1,
@@ -271,8 +269,8 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
 
     // Changed setup script re-prompts and marks previouslyApproved so the dialog notes the change.
     const third = await confirmScriptContent(makeState(), 'r1', 'setup', scriptV2)
-    expect(openedModals).toHaveLength(2)
-    expect(openedModals[1]).toMatchObject({
+    expect(questions).toHaveLength(2)
+    expect(questions[1]).toMatchObject({
       trustVersion: true,
       versionOnly: true,
       repoWideTrust: false,
@@ -293,19 +291,17 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
     expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'setup')).toBe(false)
     expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'archive')).toBe(true)
 
-    const openedModals: Record<string, unknown>[] = []
-    state.openModal = (_modal, data) => {
-      if (data) {
-        openedModals.push(data)
-      }
+    const questions: Record<string, unknown>[] = []
+    state.askHookQuestion = (data) => {
+      questions.push(data)
       if (typeof data?.onResolve === 'function') {
         data.onResolve('run')
       }
     }
 
     const res = await confirmScriptContent(state, 'r1', 'setup', script)
-    expect(openedModals).toHaveLength(1)
-    expect(openedModals[0]).toMatchObject({
+    expect(questions).toHaveLength(1)
+    expect(questions[0]).toMatchObject({
       trustVersion: true,
       repoWideTrust: false
     })
@@ -325,19 +321,17 @@ describe('opt-in per-version setup trust on single-host repos (#80825)', () => {
     expect(isDesktopHookRepoTrusted(switchedBack, 'r1', 'workspace', 'issueCommand')).toBe(false)
     expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'archive')).toBe(false)
 
-    const openedModals: Record<string, unknown>[] = []
-    state.openModal = (_modal, data) => {
-      if (data) {
-        openedModals.push(data)
-      }
+    const questions: Record<string, unknown>[] = []
+    state.askHookQuestion = (data) => {
+      questions.push(data)
       if (typeof data?.onResolve === 'function') {
         data.onResolve('skip')
       }
     }
 
     const res = await confirmScriptContent(state, 'r1', 'issueCommand', 'claude "/fix {{issue}}"')
-    expect(openedModals).toHaveLength(1)
-    expect(openedModals[0]).toMatchObject({ scriptKind: 'issueCommand' })
+    expect(questions).toHaveLength(1)
+    expect(questions[0]).toMatchObject({ scriptKind: 'issueCommand' })
     expect(res.decision).toBe('skip')
   })
 })

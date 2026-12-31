@@ -1,7 +1,7 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
-import type { OrcaHookTrustRepoRef } from '../../../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaHookTrustRepoRef } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { SetupDecision } from '../../../../../src/shared/worktree/create-types'
 import type { OrcaHookTrustPrompt } from '../../../components/hook-trust/OrcaHookTrustDrawer'

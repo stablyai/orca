@@ -4,7 +4,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
-import type { OrcaHookTrustRepoRef } from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaHookTrustRepoRef } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { PersistedTrustedOrcaHooks } from '../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type {
   OrcaHookTrustDrawer,
