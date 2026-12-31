@@ -16,7 +16,7 @@ type EventRoutingParts = {
   focusTracker: Pick<DaemonPtyFocusTracker, 'invalidate'>
   pendingSpawns: Pick<DaemonPtyPendingSpawns, 'noteExit'>
   exits: Pick<DaemonPtySessionExits, 'finishObservedExit' | 'finishWslBridgeExit'>
-  input: Pick<DaemonPtySessionInput, 'reportClosedInput'>
+  input: Pick<DaemonPtySessionInput, 'reportClosedInput' | 'acknowledge'>
   markSessionDirty: (sessionId: string) => void
 }
 
@@ -78,6 +78,8 @@ export class DaemonPtyEventRouting {
         kind: 'transientFact',
         fact: event.payload
       })
+    } else if (event.event === 'inputAck') {
+      this.parts.input.acknowledge(event.sessionId, event.payload)
     } else if (event.event === 'inputClosed') {
       // Kept per incarnation: the report can land before its own spawn reply.
       this.parts.sessions.inputClosed.record(event.sessionId, event.payload.incarnationId)

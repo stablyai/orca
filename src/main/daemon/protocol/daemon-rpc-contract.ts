@@ -1,3 +1,4 @@
+import type { NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
@@ -99,6 +100,7 @@ export type WriteRequest = {
     data: string
     /** Empty write: wait for focus recovery before the caller validates and sends its input. */
     claimFocus?: boolean
+    numbered?: NumberedInput
   }
 }
 
