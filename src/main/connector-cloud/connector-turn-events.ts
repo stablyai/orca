@@ -71,10 +71,14 @@ const isLive = (event: ConnectorEvent): boolean =>
   event.kind !== 'turn-ended' && event.kind !== 'snapshot' && event.kind !== 'reply'
 
 /** As many leading events as fit in one request, and at least one. */
-function eventsHeadSize(events: readonly ConnectorEvent[]): number {
+function eventsHeadSize(
+  events: readonly ConnectorEvent[],
+  cloudFeatures: ReadonlySet<string>
+): number {
   let bytes = 0
   for (const [index, event] of events.entries()) {
-    bytes += jsonBytes(event) + 1
+    // A Slack list can be larger than the journal prose used to build it. Size the actual wire event.
+    bytes += jsonBytes(answerFor(event, cloudFeatures)) + 1
     if (bytes > EVENTS_BUDGET_BYTES) {
       return Math.max(1, index)
     }
@@ -150,7 +154,7 @@ export class ConnectorTurnEvents {
       settled: (externalId) => replyDeps.onRepliesSettled?.(externalId)
     })
     this.outbox = new ConnectorOutbox<ConnectorEvent>({
-      headSize: eventsHeadSize,
+      headSize: (events) => eventsHeadSize(events, this.cloudFeatures),
       initial: this.stored.read(),
       bound: (queued, sent) => {
         // A superseded activity is no loss, so it owes no snapshot.

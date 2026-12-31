@@ -19,6 +19,7 @@ import { SLACK_MIRROR_FEATURE } from '#shared/connectors/connector-slack-mirror-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { capAnswer, jsonBytes, unsupported, wirePrompt } from './connector-snapshot'
 import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
+import { slackTableLists } from './slack-markdown-tables'
 import { isSlackConversation } from './connector-slack-text'
 
 /** Within the per-event cap. */
@@ -166,7 +167,7 @@ export function answerFor(
   if (event.kind === 'turn-ended' && event.lastAssistantMessage !== undefined) {
     // Again here: a turn end saved to disk before it was scrubbed is sent from there.
     const said = isSlackConversation(event.conversation)
-      ? redactLocalPaths(event.lastAssistantMessage)
+      ? slackTableLists(redactLocalPaths(event.lastAssistantMessage))
       : event.lastAssistantMessage
     const lastAssistantMessage = answerTextFor(said, cloudFeatures)
     return lastAssistantMessage === event.lastAssistantMessage
@@ -183,7 +184,7 @@ export function answerFor(
   }
   if (event.kind === 'reply' && event.prose !== undefined) {
     const said = isSlackConversation(event.conversation)
-      ? redactLocalPaths(event.prose)
+      ? slackTableLists(redactLocalPaths(event.prose))
       : event.prose
     const prose = answerTextFor(said, cloudFeatures)
     return prose === event.prose ? event : { ...event, prose }

@@ -2,7 +2,7 @@
 // Files, ids and every other field stay as they are; other sources get the text untouched.
 import { botItemQuestionLine, botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
 import { botItemCommentImages } from '#shared/bots/items/bot-items'
-import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import type { ConnectorActionArgs, ConnectorActionVerb } from '#shared/connector-action-contract'
 import {
   CONNECTOR_ITEM_ASK_LIMITS,
   type ConnectorItemAskContent,
@@ -18,6 +18,7 @@ import type { ConnectorReview } from '#shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '#shared/connector-place-names'
 import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
 import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { slackTableLists } from './slack-markdown-tables'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
   conversation?.source === 'slack'
@@ -135,10 +136,15 @@ function slackCard(card: SlackCard): SlackCard {
 }
 
 /** A Slack action's words: its text, title, list items, choices and card display strings. */
-export function slackActionArgs(args: ConnectorActionArgs): ConnectorActionArgs {
+export function slackActionArgs(
+  args: ConnectorActionArgs,
+  verb?: ConnectorActionVerb
+): ConnectorActionArgs {
+  const message = verb === 'post' || verb === 'reply' || verb === 'edit' || verb === 'scheduled'
+  const text = args.text === undefined ? undefined : redactLocalPaths(args.text)
   return {
     ...args,
-    ...(args.text === undefined ? {} : { text: redactLocalPaths(args.text) }),
+    ...(text === undefined ? {} : { text: message ? slackTableLists(text) : text }),
     ...(args.title === undefined ? {} : { title: redactLocalPaths(args.title) }),
     ...(args.items === undefined
       ? {}
@@ -159,7 +165,7 @@ export function slackReplyBody<
   }
   return {
     ...body,
-    text: redactLocalPaths(body.text),
+    text: slackTableLists(redactLocalPaths(body.text)),
     ...(body.review ? { review: slackReview(body.review) } : {})
   }
 }
@@ -170,7 +176,7 @@ export function slackBotPostBody<T extends { text: string; channelId?: string; r
 ): T {
   const slack =
     body.channelId !== undefined || (body.ref !== undefined && isRefOf('slack', body.ref))
-  return slack ? { ...body, text: redactLocalPaths(body.text) } : body
+  return slack ? { ...body, text: slackTableLists(redactLocalPaths(body.text)) } : body
 }
 
 // Verbs the cloud takes for Slack only; any other verb is Slack's only when its place is a Slack place by its form.
