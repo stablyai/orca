@@ -11,7 +11,7 @@ import {
 } from './work-item-details-cache'
 
 export type FailedDetailsReread = {
-  /** The shown details are older than a read that failed. */
+  /** No read has worked since one failed. */
   failed: boolean
   failedAgain: boolean
   retrying: boolean
@@ -30,16 +30,12 @@ function readEntry(key: string | null): WorkItemDetailsCacheEntry | undefined {
   return key ? workItemDetailsCache.get(key) : undefined
 }
 
-function failedRereadCount(entry: WorkItemDetailsCacheEntry | undefined): number {
-  return entry?.details ? (entry.failedReads ?? 0) : 0
-}
-
 export function useFailedDetailsReread(detailsCacheKey: string | null): FailedDetailsReread {
   const entry = useSyncExternalStore(
     subscribeWorkItemDetailsCache,
     useCallback(() => readEntry(detailsCacheKey), [detailsCacheKey])
   )
-  const count = failedRereadCount(entry)
+  const count = entry?.failedReads ?? 0
   const rereading = Boolean(entry?.pending || entry?.rereadOwed)
   return useMemo(
     () => ({

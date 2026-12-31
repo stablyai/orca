@@ -56,4 +56,9 @@ it('remembers a failed re-read until a read is accepted', async () => {
 
   await read(async () => details)
   expect(failedReads()).toBeUndefined()
+
+  workItemDetailsCache.clear()
+  await read(async () => null)
+  invalidateWorkItemDetailsCacheForKey(KEY)
+  expect(failedReads()).toBe(1)
 })

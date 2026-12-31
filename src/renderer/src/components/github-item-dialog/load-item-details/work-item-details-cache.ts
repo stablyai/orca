@@ -99,13 +99,13 @@ export function invalidateWorkItemDetailsCacheForKey(key: string): void {
 }
 
 // Dropping `pending` is the fence: a settle applies only while the entry still holds its own request.
-// Retire the pending read and owe one replacement read, keeping loaded details; an entry without details goes cold.
+// Retire the pending read and owe one replacement read, keeping loaded details and failed reads; an entry with neither goes cold.
 function markWorkItemDetailsRereadOwed(key: string): boolean {
   const prev = workItemDetailsCache.get(key)
   if (!prev) {
     return false
   }
-  if (prev.details) {
+  if (prev.details || prev.failedReads) {
     workItemDetailsCache.set(key, {
       details: prev.details,
       fetchedAt: prev.fetchedAt,
@@ -317,8 +317,8 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
   touchWorkItemDetailsCache(key, {
     ...previous,
     fetchedAt: 0,
-    error: details ? undefined : previous?.error,
-    errorCode: details ? undefined : previous?.errorCode,
+    error: undefined,
+    errorCode: undefined,
     details: details
       ? {
           ...details,
