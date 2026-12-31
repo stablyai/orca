@@ -4093,6 +4093,10 @@
       "reopenMr": "重新開啟合併請求"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "產生一個提交",
+      "rebaseDetailNoBase": "重新套用每個提交",
+      "subtitleNoBase": "併入 PR 的目標分支",
+      "subtitleMrNoBase": "併入合併請求的目標分支",
       "squashDetail": "在 {{base}} 上產生一個提交",
       "mergeDetail": "保留每個提交",
       "rebaseDetail": "將每個提交重新套用到 {{base}} 上",

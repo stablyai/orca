@@ -4093,6 +4093,10 @@
       "reopenMr": "重新打开合并请求"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "合为一个提交",
+      "rebaseDetailNoBase": "依次重放每个提交",
+      "subtitleNoBase": "合并到 PR 的目标分支",
+      "subtitleMrNoBase": "合并到合并请求的目标分支",
       "squashDetail": "在 {{base}} 上合为一个提交",
       "mergeDetail": "保留所有提交",
       "rebaseDetail": "将每个提交依次重放到 {{base}} 上",

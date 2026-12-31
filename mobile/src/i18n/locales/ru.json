@@ -4344,6 +4344,10 @@
       "reopenMr": "Открыть запрос на слияние заново"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Один коммит",
+      "rebaseDetailNoBase": "Применяет каждый коммит заново",
+      "subtitleNoBase": "В целевую ветку пул-реквеста",
+      "subtitleMrNoBase": "В целевую ветку запроса на слияние",
       "squashDetail": "Один коммит в {{base}}",
       "mergeDetail": "Сохраняет все коммиты",
       "rebaseDetail": "Применяет каждый коммит поверх {{base}}",

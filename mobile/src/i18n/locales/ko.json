@@ -4203,6 +4203,10 @@
       "reopenMr": "MR 다시 열기"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "커밋 하나로 합침",
+      "rebaseDetailNoBase": "각 커밋을 다시 적용",
+      "subtitleNoBase": "PR의 대상 브랜치로",
+      "subtitleMrNoBase": "MR의 대상 브랜치로",
       "squashDetail": "{{base}}에 커밋 하나로 합침",
       "mergeDetail": "모든 커밋 유지",
       "rebaseDetail": "각 커밋을 {{base}} 위에 다시 적용",
