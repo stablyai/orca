@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   agentSessionRefusedModelHiddenRows,
-  agentSessionRefusedModels
+  createAgentSessionRefusedModelsReader
 } from '#shared/agent-session/failures/agent-session-refused-models'
 import {
   modelCliUpdateState,
@@ -70,9 +70,10 @@ export function useNativeChatRefusedModels({
   )
   const goesOn = target.kind === 'local' || remoteGoesOn
   const rows = rowsBesideStreamedText(journalItems)
+  const [readRefused] = useState(createAgentSessionRefusedModelsReader)
   const refused = useMemo(
-    () => (goesOn ? agentSessionRefusedModels(rows, submissions) : null),
-    [goesOn, rows, submissions]
+    () => (goesOn ? readRefused(rows, submissions) : null),
+    [goesOn, readRefused, rows, submissions]
   )
   const waiting = refused?.waiting?.tooOld.agent === 'claude' ? refused.waiting : null
   const rowId = waiting?.rowId ?? null
