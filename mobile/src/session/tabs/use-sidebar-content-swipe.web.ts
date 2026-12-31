@@ -30,7 +30,7 @@ function isOwnedOrTextEntry(target: Element, root: HTMLElement): boolean {
 }
 
 // Deferred until claim so taps and vertical scrolls trigger zero synchronous layout reads.
-function hasHorizontalScrollableAncestor(target: Element, root: HTMLElement): boolean {
+export function hasHorizontalScrollableAncestor(target: Element, root: HTMLElement): boolean {
   if (!target.isConnected) {
     return false
   }

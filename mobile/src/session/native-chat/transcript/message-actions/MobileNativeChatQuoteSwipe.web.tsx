@@ -5,7 +5,7 @@ import { PULL_THRESHOLD } from '../../../../components/list/page-pull-motion'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { EDGE_STRIP_PX } from '../../../../navigation/use-host-stack-back-swipe.web'
 import { triggerEdgeBump } from '../../../../platform/haptics/haptics'
-import { isLeftwardSwipe } from '../../../../terminal/document/surface-input/sidebar-swipe-handoff'
+import { hasHorizontalScrollableAncestor } from '../../../tabs/use-sidebar-content-swipe.web'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
@@ -40,7 +40,10 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       // A drag whose end never arrived is still listening.
       letGo()
       const start = touches[0]
-      if (touches.length !== 1 || !start || start.clientX <= EDGE_STRIP_PX || !target) {
+      if (touches.length !== 1 || !start || start.clientX <= EDGE_STRIP_PX) {
+        return
+      }
+      if (!(target instanceof Element)) {
         return
       }
       // Below zero until the drag turns out to be rightward.
@@ -54,16 +57,22 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
         }
         const dx = touch.clientX - start.clientX
         if (pulled < 0) {
-          // The tab list's own test, mirrored.
-          const rightward = isLeftwardSwipe(-dx, touch.clientY - start.clientY)
-          if (!rightward || !quoteDraftRef?.current) {
-            if (rightward !== null) {
-              letGo()
-            }
+          const dy = touch.clientY - start.clientY
+          // Decided at 8 px, where Android starts to scroll. Sideways means 1.5 times, as for the tab list.
+          if (Math.hypot(dx, dy) < 8) {
+            return
+          }
+          if (
+            dx < Math.abs(dy) * 1.5 ||
+            !quoteDraftRef?.current ||
+            hasHorizontalScrollableAncestor(target, row)
+          ) {
+            letGo()
             return
           }
           mark.style.top = `${touch.clientY - row.getBoundingClientRect().top}px`
         }
+        event.preventDefault()
         if (dx >= PULL_THRESHOLD && pulled < PULL_THRESHOLD) {
           triggerEdgeBump()
         }
@@ -80,14 +89,12 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       held = new AbortController()
       const { signal } = held
       // On the touched element: a redraw can remove it, and its events then no longer reach the row.
-      target.addEventListener('touchmove', move, { signal, passive: true })
+      target.addEventListener('touchmove', move, { signal })
       target.addEventListener('touchend', end, { signal })
       target.addEventListener('touchcancel', letGo, { signal })
-      // The browser took the drag to scroll a wide table or code block.
+      // The browser took the drag to scroll.
       target.addEventListener('pointercancel', letGo, { signal })
     }
-    // Sideways drags stay with the page; without this the browser takes them as a scroll.
-    row.style.touchAction = 'pan-y'
     row.addEventListener('touchstart', down, { passive: true })
     return () => {
       letGo()
