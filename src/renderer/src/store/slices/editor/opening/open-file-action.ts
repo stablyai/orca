@@ -7,6 +7,7 @@ import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
 import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
 import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import { notifyEditorFileChosen } from './editor-file-chosen'
 import { isTabShownElsewhere } from './open-in-window-showing-file'
 import { applyOpenFileToState } from './open-file-apply'
@@ -26,11 +27,39 @@ import { resolveEditorOpenTargetGroupId } from '../tabs/editor-open-target-group
 import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
+/** Finds the pane the user types in while a tab waits to be drawn in `openingGroupId`. */
+function watchTypingInPanes(
+  get: AppStoreGet,
+  worktreeId: string,
+  openingGroupId: string | undefined
+) {
+  let typedGroupId: string | undefined
+  const { field, stop } = watchTyping(() => {
+    // Focusing a pane makes its group the active one; the late tab may change that.
+    typedGroupId = get().activeGroupIdByWorktree[worktreeId]
+  })
+  const typesInPane = (): boolean =>
+    get().activeWorktreeId === worktreeId &&
+    !!field()?.closest('[data-terminal-workbench-container]')
+  return {
+    field,
+    stop,
+    groupId: () => (typesInPane() ? typedGroupId : undefined),
+    /** The tab would cover the field; the start page lies over every group. */
+    wouldBeCovered: (): boolean =>
+      typesInPane() &&
+      (!openingGroupId ||
+        !typedGroupId ||
+        typedGroupId === openingGroupId ||
+        isGroupUnderStartPage(get(), worktreeId))
+  }
+}
+
 /** The open made its file the active one; Save must mean the file in front again. */
 function returnToFrontGroup(
   get: AppStoreGet,
   worktreeId: string,
-  frontGroupId: string | undefined,
+  frontGroupId: string,
   openedGroupId: string | undefined
 ): void {
   const { activeWorktreeId, activeGroupIdByWorktree, groupsByWorktree } = get()
@@ -121,12 +150,9 @@ export function createOpenFileAction(
       onShown?.(null)
       return { fileId: scratch.editorItemFileId, result: null }
     }
-    let typing: ReturnType<typeof watchTyping> | undefined
+    let typing: ReturnType<typeof watchTypingInPanes> | undefined
     // A tab drawn late must not cover the pane, chat or terminal the user types in by then.
-    const typesInPane = (): boolean =>
-      get().activeWorktreeId === editorItemWorktreeId &&
-      !!typing?.field()?.closest('[data-terminal-workbench-container]')
-    const comesToFront = (): boolean => isCurrentRequest?.() !== false && !typesInPane()
+    const comesToFront = (): boolean => isCurrentRequest?.() !== false && !typing?.wouldBeCovered()
     const editorItemViewStateId =
       intent.finish(() =>
         openWorkspaceEditorItem(
@@ -149,6 +175,8 @@ export function createOpenFileAction(
         get().closeEmptyGroup(editorItemWorktreeId, splitGroupId)
       )
     }
+    const proposedGroupId =
+      pendingTabGroupId(editorItemViewStateId) ?? scratch.editorItemTargetGroupId
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
     // A file the user just created is where they mean to type next.
     if (
@@ -157,13 +185,14 @@ export function createOpenFileAction(
       typeof document !== 'undefined' &&
       isPendingTab(editorItemViewStateId)
     ) {
-      typing = watchTyping()
+      typing = watchTypingInPanes(get, editorItemWorktreeId, proposedGroupId)
     }
     // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
       typing?.stop()
-      const staysBehind = typesInPane()
+      const staysBehind = typing?.wouldBeCovered()
+      const typedGroupId = typing?.groupId()
       const typedField = typing?.field()
       if (shownId === null) {
         onShown?.(null)
@@ -181,7 +210,7 @@ export function createOpenFileAction(
               worktreeId: file.worktreeId,
               viewStateId: shownId
             }),
-            // A field outside the panes, like the file search, keeps the keyboard.
+            // The file search or another split keeps the keyboard.
             ...(typedField ? { focusedAtOpen: null } : {})
           }
         })
@@ -197,15 +226,12 @@ export function createOpenFileAction(
         !view &&
         shownId !== editorItemViewStateId &&
         isTabShownElsewhere(get(), editorItemWorktreeId, shownId)
-      const frontGroupId = get().activeGroupIdByWorktree?.[editorItemWorktreeId]
       onShown?.(settled.result, isElsewhere ? scratch.editorItemFileId : undefined)
-      if (staysBehind) {
-        returnToFrontGroup(get, editorItemWorktreeId, frontGroupId, view?.groupId)
+      if (typedGroupId) {
+        returnToFrontGroup(get, editorItemWorktreeId, typedGroupId, view?.groupId)
       }
     })
     // A tab main has yet to draw: the view the window proposed, shown once its frame is in.
-    const proposedGroupId =
-      pendingTabGroupId(editorItemViewStateId) ?? scratch.editorItemTargetGroupId
     const proposed = proposedGroupId
       ? {
           fileId: scratch.editorItemFileId,

@@ -38,7 +38,10 @@ function isPlainEditingKey(event: KeyboardEvent): boolean {
 }
 
 /** Finds the field the user went on typing in while a slow server still has to draw the opened tab. */
-export function watchTyping(): { field: () => HTMLElement | null; stop: () => void } {
+export function watchTyping(onTyped: () => void): {
+  field: () => HTMLElement | null
+  stop: () => void
+} {
   let typedIn: EventTarget | null = null
   const isMac = navigator.userAgent.includes('Mac')
   const note = (event: Event): void => {
@@ -48,6 +51,7 @@ export function watchTyping(): { field: () => HTMLElement | null; stop: () => vo
       isPlainEditingKey(event)
     ) {
       typedIn = event.target
+      onTyped()
     }
   }
   // Terminals and Monaco may fire no input event; a paste or dictation presses no text key.
