@@ -16,9 +16,9 @@ import { FoldListButton } from '../components/nav-bar/FoldListButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteShown } from '../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { BesideOwnListContext, ListFoldContext, TakeRoomContext } from './list-fold'
+import { ListFoldContext, TakeRoomContext } from './list-fold'
 import { OutsideNavRail, OutsideNavRailContext } from './nav-rail-scope'
-import { PaneHingeContext, PaneWidthContext } from './pane-size'
+import { BesideOwnListContext, PaneHingeContext, PaneWidthContext } from './pane-size'
 
 const LIST_WIDTH = 320
 
