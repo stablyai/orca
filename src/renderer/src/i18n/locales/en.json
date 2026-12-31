@@ -31642,7 +31642,9 @@
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
       "sessionInChat": "Continues the chat",
-      "agentSameAsBot": "Same as {{name}}"
+      "agentSameAsBot": "Same as {{name}}",
+      "editConflict": "Another edit changed these bot settings. Reopen the automation to review the changes before saving.",
+      "unavailable": "This automation is no longer available. Refresh and try again."
     },
     "results": {
       "ownerDm": "Your DM",
