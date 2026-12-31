@@ -142,6 +142,11 @@ function canonicalizeCustomAcpAgent(config: CustomAcpAgentConfig): CustomAcpAgen
   }
 }
 
+export const customAcpAgentNestedShapes = () => ({
+  permissionModes: customAcpAgentPermissionModesSchema.shape,
+  registry: customAcpAgentRegistrySchema.shape
+})
+
 /** Keeps valid, unique custom ACP agents up to the limit; invalid rows drop individually. */
 export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgentConfig[] {
   if (!Array.isArray(value)) {
@@ -149,17 +154,27 @@ export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgentConfig[]
   }
   const seen = new Set<string>()
   const result: CustomAcpAgentConfig[] = []
+  const nested = customAcpAgentNestedShapes()
   for (const item of value) {
     if (result.length >= CUSTOM_ACP_AGENT_LIMIT) {
       break
     }
-    const split = splitKnownKeys(item, customAcpAgentConfigSchema.shape)
+    const split = splitKnownKeys(item, customAcpAgentConfigSchema.shape, nested)
     const parsed = split ? customAcpAgentConfigSchema.safeParse(split.known) : null
     if (!parsed?.success || seen.has(parsed.data.id)) {
       continue
     }
     seen.add(parsed.data.id)
-    result.push({ ...split!.extras, ...canonicalizeCustomAcpAgent(parsed.data) })
+    const c = canonicalizeCustomAcpAgent(parsed.data)
+    const ne = split!.nestedExtras
+    result.push({
+      ...split!.extras,
+      ...c,
+      ...(c.permissionModes
+        ? { permissionModes: { ...ne.permissionModes, ...c.permissionModes } }
+        : {}),
+      ...(c.registry ? { registry: { ...ne.registry, ...c.registry } } : {})
+    })
   }
   return result
 }

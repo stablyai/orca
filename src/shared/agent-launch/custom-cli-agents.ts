@@ -102,7 +102,7 @@ const SAFE_UNQUOTED_CMD_RE: Record<AgentStartupShell, RegExp> = {
 }
 
 export const customCliAgentConfigSchema = lazyZodSchema(() =>
-  z.object({
+  z.strictObject({
     id: z
       .string()
       .trim()

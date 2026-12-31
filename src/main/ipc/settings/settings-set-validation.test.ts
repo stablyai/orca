@@ -8,6 +8,8 @@ import {
   validateDesktopSettingsUpdate
 } from '#shared/desktop-settings/desktop-settings-update-schema'
 import { resetNativeChatAppearanceSettings } from '#shared/native-chat/settings/native-chat-appearance-settings'
+import { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
+import { resolveHostOwnedSetting } from '#shared/settings/host-owned-settings'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   closeTestStores,
@@ -65,36 +67,43 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     const applySideEffects = vi.fn()
     const effects = { onThemeChanged, applySideEffects }
 
+    const invalidSingleFields: Record<string, unknown> = {
+      theme: 'corrupt-theme',
+      diffDefaultView: 'invalid-view',
+      branchPrefix: 'bogus',
+      terminalFontWeight: 'not-a-weight',
+      terminalInactivePaneOpacity: 'not-a-number',
+      editorAutoSaveDelayMs: Number.NaN,
+      terminalMinimumContrastRatio: 0,
+      nativeChatIdleStopMinutes: -5,
+      nestWorkspaces: 'yes',
+      agentStatusHooksEnabled: 'nope',
+      localAccountRuntime: 'mars',
+      terminalGpuAcceleration: 'warp-drive',
+      sourceControlViewMode: 'matrix',
+      prAutoRefresh: 'every-microsecond',
+      defaultTuiAgent: 'bogus-agent',
+      disabledTuiAgents: 'corrupt',
+      prBotAuthorOverrides: 12345,
+      newTabMenuLayout: 'corrupt',
+      agentDefaultArgs: { bogus: '--flag' },
+      codexManagedAccounts: [{ bogus: 'not-an-account' }],
+      notifications: { customSoundVolume: 999 },
+      terminalQuickCommandsUnavailable: [{ prototype: 'bad' }],
+      keybindings: { foo: Object.assign([], { length: 1 }) },
+      nativeChatSessionOptions: { codex: { interactive: { model: 42 } } },
+      __unknownInjectedKey__: 'SECRET_VALUE_MUST_NOT_LEAK'
+    }
     const invalidPayloads: unknown[] = [
       null,
       undefined,
       ['theme'],
       new Date(0),
       new Map([['theme', 'dark']]),
-      { theme: 'corrupt-theme' },
+      ...Object.entries(invalidSingleFields).map(([k, v]) => ({ [k]: v })),
       { theme: 'dark', terminalFontSize: -999 },
-      { diffDefaultView: 'invalid-view' },
-      { branchPrefix: 'bogus' },
-      { terminalFontWeight: 'not-a-weight' },
-      { terminalInactivePaneOpacity: 'not-a-number' },
-      { editorAutoSaveDelayMs: Number.NaN },
-      { terminalMinimumContrastRatio: 0 },
-      { nativeChatIdleStopMinutes: -5 },
-      { nestWorkspaces: 'yes' },
-      { agentStatusHooksEnabled: 'nope' },
-      { localAccountRuntime: 'mars' },
-      { terminalGpuAcceleration: 'warp-drive' },
-      { sourceControlViewMode: 'matrix' },
-      { prAutoRefresh: 'every-microsecond' },
-      { defaultTuiAgent: 'bogus-agent' },
-      { disabledTuiAgents: 'corrupt' },
-      { prBotAuthorOverrides: 12345 },
-      { newTabMenuLayout: 'corrupt' },
-      { agentDefaultArgs: { bogus: '--flag' } },
       { agentCmdOverrides: 'corrupt-string', agentYoloDefaultsMigrated: false },
       { voice: { ...baseline.voice, enabled: 'yes', sttModel: 12345 } },
-      { codexManagedAccounts: [{ bogus: 'not-an-account' }] },
-      { notifications: { customSoundVolume: 999 } },
       {
         sourceControlAi: {
           ...baseline.sourceControlAi,
@@ -109,7 +118,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
           }
         }
       },
-      { __unknownInjectedKey__: 'SECRET_VALUE_MUST_NOT_LEAK' },
       JSON.parse('{"__proto__":{"polluted":true},"constructor":{"bad":true}}'),
       {
         githubProjects: {
@@ -119,8 +127,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
           lastViewByProject: { constructor: { viewId: 'x' } }
         }
       },
-      { terminalQuickCommandsUnavailable: [{ prototype: 'bad' }] },
-      { keybindings: { foo: Object.assign([], { length: 1 }) } },
       { theme: 'dark', nativeChatAppearance: { fontSize: -5 } },
       { nativeChatAppearance: { codeFontSize: 99 } },
       { nativeChatAppearance: { lineHeight: 0.5 } },
@@ -211,6 +217,12 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       ]
     })
     await sendRawSettingsSet(store, {
+      nativeChatSessionOptions: { codex: { interactive: { model: 'a' } } }
+    })
+    await sendRawSettingsSet(store, {
+      nativeChatSessionOptions: { codex: { valuesByModel: { m: { a: true } } } }
+    })
+    await sendRawSettingsSet(store, {
       notifications: { enabled: false },
       worktreeVisibilityDefaults: { external: 'show' },
       providerAccountOrder: { claude: ['acc-1'] },
@@ -244,53 +256,89 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     await closeTestStores()
 
     const reopened = createStore().getSettings()
+    expect(reopened).toMatchObject({
+      notifications: { enabled: false },
+      worktreeVisibilityDefaults: { external: 'show' },
+      providerAccountOrder: { claude: ['acc-1'] },
+      agentCmdOverrides: { claude: '/usr/local/bin/claude' },
+      activeRuntimeEnvironmentId: null
+    })
     expect(reopened.nativeChatAppearance).toBeUndefined()
-    expect(reopened.notifications.enabled).toBe(false)
-    expect(reopened.worktreeVisibilityDefaults?.external).toBe('show')
-    expect(reopened.providerAccountOrder?.claude).toEqual(['acc-1'])
-    expect(reopened.agentCmdOverrides).toEqual({ claude: '/usr/local/bin/claude' })
     expect(reopened.editorFontSize).toBeUndefined()
     expect(reopened.terminalMinimumContrastRatio).toBeUndefined()
-    expect(reopened.activeRuntimeEnvironmentId).toBeNull()
     expect(reopened.telemetry?.installId).not.toBe('spoofed')
   })
 
   it('allows unchanged stored opaque echoes while rejecting new or altered unknown keys', async () => {
-    const seedStore = createStore()
-    await seedStore.flushPendingOrThrowAsync()
+    await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
 
-    const dataFile = join(testState.dir, 'orca-state.json')
     const settled = JSON.parse(readPersistedStateJson())
-    settled.settings.voice = { ...settled.settings.voice, enabled: false, future: true }
-    settled.settings.nativeChatAppearance = { fontSize: 16, future: true }
-    writePersistedStateJson(dataFile, JSON.stringify(settled))
+    const acp1 = {
+      id: 'myagent',
+      name: 'My Agent',
+      command: 'test',
+      args: [],
+      future: true,
+      permissionModes: { ask: 'ask', futurePerm: true }
+    }
+    const acp2 = { id: 'other', name: 'Other', command: 'other', args: [] }
+    const cli1 = { id: 'mycli', name: 'My CLI', command: 'mycli', args: [], future: true }
+    const cli2 = { id: 'cli2', name: 'CLI 2', command: 'cli2', args: [] }
+    Object.assign(settled.settings, {
+      voice: { ...settled.settings.voice, enabled: false, future: true },
+      nativeChatAppearance: { fontSize: 16, future: true },
+      customAcpAgents: [acp1, acp2],
+      customCliAgents: [cli1, cli2]
+    })
+    writePersistedStateJson(join(testState.dir, 'orca-state.json'), JSON.stringify(settled))
 
     const store = createStore()
     const voice = store.getSettings().voice!
+    const readAcp = resolveHostOwnedSetting(store.getSettings(), 'customAcpAgents')
+    const readCli = resolveHostOwnedSetting(store.getSettings(), 'customCliAgents')
+    expect(readAcp).toEqual([acp1, acp2])
+    expect(readCli).toEqual([cli1, cli2])
     await handleSettingsSet(store, undefined, event, {
       voice: { ...voice, enabled: true },
       nativeChatAppearance: resetNativeChatAppearanceSettings(
         store.getSettings().nativeChatAppearance
-      )
+      ),
+      customAcpAgents: [{ ...acp2, name: 'Other Edited' }, readAcp[0]],
+      customCliAgents: [{ ...cli2, name: 'CLI 2 Edited' }, readCli[0]]
     })
-    await expect(sendRawSettingsSet(store, { voice: { ...voice, bogus: 1 } })).rejects.toThrow(
-      /Invalid settings update: voice/
-    )
-    await expect(sendRawSettingsSet(store, { voice: { ...voice, future: false } })).rejects.toThrow(
-      /Invalid settings update: voice/
-    )
-    await expect(sendRawSettingsSet(store, { nativeChatAppearance: { bogus: 1 } })).rejects.toThrow(
-      /Invalid settings update: nativeChatAppearance/
-    )
+    for (const [key, payload] of [
+      ['voice', { voice: { ...voice, bogus: 1 } }],
+      ['voice', { voice: { ...voice, future: false } }],
+      ['nativeChatAppearance', { nativeChatAppearance: { bogus: 1 } }],
+      ['customAcpAgents', { customAcpAgents: [{ ...acp1, future: false }] }],
+      ['customAcpAgents', { customAcpAgents: [{ ...acp2, future: 'new' }] }],
+      [
+        'customAcpAgents',
+        { customAcpAgents: [{ ...acp2, permissionModes: { ask: 'ask', future: true } }] }
+      ],
+      ['customCliAgents', { customCliAgents: [{ ...cli1, future: false }] }],
+      ['customCliAgents', { customCliAgents: [{ ...cli2, future: 'new' }] }]
+    ] as const) {
+      await expect(sendRawSettingsSet(store, payload)).rejects.toThrow(
+        new RegExp(`Invalid settings update: ${key}`)
+      )
+    }
+    expect(
+      SettingsUpdate.safeParse({ customCliAgents: [{ ...cli2, future: 'new' }] }).success
+    ).toBe(false)
+    expect(
+      SettingsUpdate.safeParse({ customAcpAgents: [{ ...acp2, future: 'new' }] }).success
+    ).toBe(false)
 
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
-
-    const reopened = createStore().getSettings()
-    expect(reopened.voice?.enabled).toBe(true)
-    expect(Reflect.get(reopened.voice ?? {}, 'future')).toBe(true)
-    expect(reopened.nativeChatAppearance).toEqual({ future: true })
+    expect(createStore().getSettings()).toMatchObject({
+      voice: { enabled: true, future: true },
+      nativeChatAppearance: { future: true },
+      customAcpAgents: [{ ...acp2, name: 'Other Edited' }, acp1],
+      customCliAgents: [{ ...cli2, name: 'CLI 2 Edited' }, cli1]
+    })
   })
 
   it('reads current theme after an overlapping flush and visits agentDefaultEnv entries once', async () => {
@@ -307,10 +355,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
 
     const store = createStore()
     const themes: GlobalSettings['theme'][] = []
-    let releaseFirst!: () => void
-    const firstGate = new Promise<void>((resolve) => {
-      releaseFirst = resolve
-    })
+    const { promise: firstGate, resolve: releaseFirst } = Promise.withResolvers<void>()
     const realFlush = store.updateSettingsAndFlush.bind(store)
     let calls = 0
     vi.spyOn(store, 'updateSettingsAndFlush').mockImplementation(async (updates, opts) => {
@@ -322,18 +367,16 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       }
       return realFlush(updates, opts)
     })
-
+    const fx = { onThemeChanged: (next: GlobalSettings['theme']) => themes.push(next) }
     const first = handleSettingsSet(
       store,
       undefined,
       event,
       { theme: 'dark', alwaysForceDeleteWorktrees: false },
       undefined,
-      { onThemeChanged: (next) => themes.push(next) }
+      fx
     )
-    await handleSettingsSet(store, undefined, event, { theme: 'light' }, undefined, {
-      onThemeChanged: (next) => themes.push(next)
-    })
+    await handleSettingsSet(store, undefined, event, { theme: 'light' }, undefined, fx)
     releaseFirst()
     await first
 

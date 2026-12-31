@@ -13,10 +13,7 @@ import { AntigravityChatAuthConfigSchema } from '../agent-accounts/antigravity/a
 import { AI_VAULT_SEARCH_HISTORY_DAYS_MAX as VAULT_MAX } from '../ai-vault/search/ai-vault-search-history-days'
 import { APP_ICON_OPTIONS, CUSTOM_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { AVATAR_IMAGE_AGENTS } from '../avatar-generation/avatar-generation-contract'
-import {
-  MAX_BROWSER_MEMORY_SAVER_HOURS as BM_MAX,
-  MIN_BROWSER_MEMORY_SAVER_HOURS as BM_MIN
-} from '../browser/guest-lifecycle/browser-memory-saver'
+import * as BM from '../browser/guest-lifecycle/browser-memory-saver'
 import { HEX_COLOR_RE } from '../color/color-validation'
 import { isAndroidGpuMode } from '../emulator/emulator-boot-settings'
 import { parseExecutionHostId } from '../execution-host/execution-host'
@@ -42,17 +39,16 @@ type SplitW<S extends string, A extends string = never> = S extends `${infer H} 
   ? SplitW<T, A | H>
   : A | S
 type TableKey<S extends string, A extends string = never> = S extends `${infer H};${infer T}`
-  ? TableKey<T, A | (H extends `${infer K}>${string}` ? K : never)>
-  : A | (S extends `${infer K}>${string}` ? K : never)
+  ? TableKey<T, A | (H extends `${infer K}>${string}` ? SplitW<K> : never)>
+  : A | (S extends `${infer K}>${string}` ? SplitW<K> : never)
 type Spec = Readonly<Record<string, Check>>
 
-export const isBool = (v: unknown): boolean => typeof v === 'boolean'
-export const isStr = (v: unknown): boolean => typeof v === 'string'
-export const isNullOrStr = (v: unknown): boolean => v === null || typeof v === 'string'
-export const isStrArray: Check = (v) => G.denseEvery(v, isStr)
+const isBool = (v: unknown): boolean => typeof v === 'boolean'
+const isStr = (v: unknown): boolean => typeof v === 'string'
+const isNullOrStr = (v: unknown): boolean => v === null || typeof v === 'string'
+const isStrArray: Check = (v) => G.denseEvery(v, isStr)
 const anyKey = () => true
 const words = (s: string) => s.split(' ')
-const w = (s: string): Check => V.isOneOf(words(s))
 function lit(x: unknown): Check {
   return (v) => v === x
 }
@@ -74,25 +70,15 @@ function arr(c: Check): Check {
       c(it, s, Array.isArray(st) && Object.hasOwn(st, i) ? st[i] : undefined)
     )
 }
-const isSafeObj: Check = (v) => V.isActualPlainObject(v) && G.noReservedDeep(v)
-const entriesOk = (
-  v: unknown,
-  s: boolean,
-  stored: unknown,
-  get: (k: string) => Check | undefined
-) => {
-  const st = V.isActualPlainObject(stored) ? stored : undefined
+function entriesOk(v: unknown, s: boolean, st0: unknown, get: (k: string) => Check | undefined) {
+  const st = V.isActualPlainObject(st0) ? st0 : undefined
   return (
     V.isActualPlainObject(v) &&
     Object.entries(v).every(([k, val]) => {
       const c = V.isReservedPrototypeKey(k) ? null : get(k)
       return (
         c !== null &&
-        (c
-          ? c(val, s, st && Object.hasOwn(st, k) ? st[k] : undefined)
-          : s
-            ? G.isOpaqueEcho(val, st, k)
-            : G.noReservedDeep(val))
+        (c ? c(val, s, G.ownValue(st, k)) : s ? G.isOpaqueEcho(val, st, k) : G.noReservedDeep(val))
       )
     })
   )
@@ -114,17 +100,13 @@ function rec(keyCheck: (k: string) => boolean, valCheck: Check): Check {
 }
 function obj(s: Spec): Check {
   return (v, strict, st) =>
-    entriesOk(v, strict, st, (k) => (Object.hasOwn(s, k) ? s[k] : undefined)) &&
+    entriesOk(v, strict, st, (k) => G.ownValue(s, k)) &&
     V.isActualPlainObject(v) &&
     Object.entries(s).every(([k, c]) => Object.hasOwn(v, k) || c(undefined, strict))
 }
-const plainStrMap = rec(anyKey, isStr)
 const isPluginId = (v: unknown): boolean =>
   typeof v === 'string' &&
   /^plugin:[a-z0-9][a-z0-9-]{0,63}\.[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{0,63}$/.test(v)
-const isHostId = (v: unknown): boolean => typeof v === 'string' && parseExecutionHostId(v) !== null
-const isSrcId = (v: unknown): boolean =>
-  typeof v === 'string' && v.length > 0 && v.length <= 128 && /^[A-Za-z0-9_-]+$/.test(v)
 const isOrderedProvider = V.isOneOf(ORDERED_ACCOUNT_PROVIDERS)
 
 const ATOMS: Record<string, Check> = {
@@ -136,12 +118,12 @@ const ATOMS: Record<string, Check> = {
   m: (v) => isFiniteNumber(v) && v >= 0,
   ns: isNullOrStr,
   sa: isStrArray,
-  sm: plainStrMap,
+  sm: rec(anyKey, isStr),
   nm: rec(anyKey, isFiniteNumber),
   tc: rec(V.isOneOf(TERMINAL_COLOR_KEYS), opt(isStr)),
-  hi: isHostId,
+  hi: (v) => typeof v === 'string' && parseExecutionHostId(v) !== null,
   pi: isPluginId,
-  so: isSafeObj,
+  so: (v) => V.isActualPlainObject(v) && G.noReservedDeep(v),
   t: isTuiAgent,
   t1: lit(true),
   p: V.isOneOf(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
@@ -153,8 +135,9 @@ const ATOMS: Record<string, Check> = {
   ag: isAndroidGpuMode,
   ev: V.isOneOf(EXTERNAL_WORKTREE_VISIBILITIES),
   bs: V.isOneOf(BUILT_IN_WORKTREE_VISIBILITY_SOURCES.map((s) => s.id)),
-  sr: isSrcId,
+  sr: (v) => typeof v === 'string' && v.length > 0 && v.length <= 128 && /^[A-Za-z0-9_-]+$/.test(v),
   ne: (v) => typeof v === 'string' && v.length > 0,
+  m160: (v) => typeof v === 'string' && v.length >= 1 && v.length <= 160,
   at: nil((v) => v === 'match-terminal' || isPluginId(v)),
   et: nil((v) => v === 'light' || v === 'dark' || isPluginId(v)),
   dfe: V.isOneOf(GIT_DIFF_ENCODINGS),
@@ -162,64 +145,75 @@ const ATOMS: Record<string, Check> = {
   ava: V.isOneOf(AVATAR_IMAGE_AGENTS),
   phb: V.isOneOf(HIDEABLE_PANE_HEADER_BUTTONS),
   cxa: V.isCodexManagedAccount,
-  cla: V.isClaudeManagedAccount
+  cla: V.isClaudeManagedAccount,
+  bm: rng(BM.MIN_BROWSER_MEMORY_SAVER_HOURS, BM.MAX_BROWSER_MEMORY_SAVER_HOURS),
+  vd: nil(rng(1, VAULT_MAX, true)),
+  wcd: rng(WC.WORKSPACE_CLEANUP_POLICY_MIN_DAYS, WC.WORKSPACE_CLEANUP_POLICY_MAX_DAYS, true),
+  wca: V.isOneOf(WC.WORKSPACE_CLEANUP_INACTIVE_ACTIONS),
+  wck: V.isOneOf(WC.WORKSPACE_CLEANUP_KEEP_WHEN_VALUES)
 }
-const parseAtom = (tok: string): Check =>
-  tok.endsWith('?')
-    ? opt(parseAtom(tok.slice(0, -1)))
-    : tok.includes('=>')
-      ? ((p) => rec((key) => ATOMS[p[0]](key, false), parseAtom(p[1])))(tok.split('=>'))
-      : tok.startsWith('~')
-        ? nil(parseAtom(tok.slice(1)))
-        : tok.endsWith('[]')
-          ? arr(parseAtom(tok.slice(0, -2)))
-          : tok.startsWith('=')
-            ? lit(tok.slice(1))
-            : tok.includes('|')
-              ? V.isOneOf(tok.split('|'))
-              : ATOMS[tok]
+const atom = (k: string): Check => {
+  if (!Object.hasOwn(ATOMS, k)) {
+    throw new Error(`Unknown setting check: ${k}`)
+  }
+  return ATOMS[k]
+}
+function parseAtom(tok: string): Check {
+  if (tok.endsWith('?')) {
+    return opt(parseAtom(tok.slice(0, -1)))
+  }
+  const a = tok.indexOf('=>')
+  if (a !== -1) {
+    const kc = atom(tok.slice(0, a))
+    return rec((k) => kc(k, false), parseAtom(tok.slice(a + 2)))
+  }
+  if (tok.includes('..')) {
+    const [lo, hi] = tok.replace(/i$/, '').split('..')
+    return rng(Number(lo), Number(hi), tok.endsWith('i'))
+  }
+  return tok[0] === '~'
+    ? nil(parseAtom(tok.slice(1)))
+    : tok.endsWith('[]')
+      ? arr(parseAtom(tok.slice(0, -2)))
+      : tok[0] === '='
+        ? lit(tok.slice(1))
+        : tok.includes('|')
+          ? V.isOneOf(tok.split('|'))
+          : atom(tok)
+}
 const spec = (desc: string, extra?: Spec): Check =>
   obj({
     ...extra,
     ...Object.fromEntries(
-      (desc ? words(desc) : []).map((p) => [p.split(':')[0], parseAtom(p.split(':')[1])])
+      desc ? words(desc).map((p) => [p.split(':')[0], parseAtom(p.split(':')[1])]) : []
     )
   })
-export function keyMap<const S extends string>(
-  s: SplitW<S> extends keyof GlobalSettings ? S : never,
-  c: Check
-): Record<SplitW<S>, Check> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SplitW<S> matches s.split(' ') and is constrained to keyof GlobalSettings.
-  return Object.fromEntries(words(s).map((k) => [k, c])) as Record<SplitW<S>, Check>
-}
 export const keySet = <const S extends string>(
   s: SplitW<S> extends keyof GlobalSettings ? S : never
 ): ReadonlySet<string> => new Set(words(s))
 const checkTable = <const S extends string>(
   s: TableKey<S> extends keyof GlobalSettings ? S : never
 ): Record<TableKey<S>, Check> =>
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each entry parses `key>rule` constrained to keyof GlobalSettings.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each entry parses `keys>rule` constrained to keyof GlobalSettings.
   Object.fromEntries(
-    s.split(';').map((p) => {
+    s.split(';').flatMap((p) => {
       const i = p.indexOf('>')
       const d = p.slice(i + 1)
-      return [
-        p.slice(0, i),
-        d.startsWith('[') ? arr(spec(d.slice(1, -1))) : d.includes(':') ? spec(d) : parseAtom(d)
-      ]
+      const c = d[0] === '[' ? arr(spec(d.slice(1, -1))) : d.includes(':') ? spec(d) : parseAtom(d)
+      return words(p.slice(0, i)).map((k) => [k, c])
     })
   ) as Record<TableKey<S>, Check>
 
 const mapShape = (names: readonly string[], slot: V.OpaqueShape | true): V.OpaqueShape =>
   Object.fromEntries(names.map((k) => [k, slot]))
 const sw = (s: string) => mapShape(words(s), true)
-const AGENT_STR = mapShape(ALL_TUI_AGENTS, true)
-const MODEL_SEL: V.OpaqueShape = {
-  selectedModelByAgent: AGENT_STR,
-  selectedModelByAgentByHost: { '*': AGENT_STR },
+const A_STR = mapShape(ALL_TUI_AGENTS, true)
+const M_SEL: V.OpaqueShape = {
+  selectedModelByAgent: A_STR,
+  selectedModelByAgentByHost: { '*': A_STR },
   selectedThinkingByModel: { '*': true }
 }
-const AGENT_MODELS = mapShape(ALL_TUI_AGENTS, {
+const A_MOD = mapShape(ALL_TUI_AGENTS, {
   '[]': {
     ...sw('id label defaultThinkingLevel isDefault'),
     thinkingLevels: { '[]': sw('id label') }
@@ -227,17 +221,18 @@ const AGENT_MODELS = mapShape(ALL_TUI_AGENTS, {
 })
 const AI_COMMON: V.OpaqueShape = {
   ...sw('enabled agentId customAgentCommand'),
-  ...MODEL_SEL,
-  discoveredModelsByAgent: AGENT_MODELS,
-  discoveredModelsByAgentByHost: { '*': AGENT_MODELS }
+  ...M_SEL,
+  discoveredModelsByAgent: A_MOD,
+  discoveredModelsByAgentByHost: { '*': A_MOD }
 }
+const COMMIT_AI: V.OpaqueShape = { ...AI_COMMON, customPrompt: true }
 const SOURCE_AI: V.OpaqueShape = {
   ...AI_COMMON,
   actions: V.ACTION_MAP_SHAPE,
   launchActionDefaults: V.ACTION_MAP_SHAPE,
-  discoveredAtByAgentByHost: { '*': AGENT_STR },
+  discoveredAtByAgentByHost: { '*': A_STR },
   instructionsByOperation: mapShape(AI_TEXT_ACTION_IDS, true),
-  modelOverridesByOperation: mapShape(AI_TEXT_ACTION_IDS, MODEL_SEL),
+  modelOverridesByOperation: mapShape(AI_TEXT_ACTION_IDS, M_SEL),
   prCreationDefaults: sw('draft useTemplate generateDetailsOnOpen openAfterCreate')
 }
 function hasOnlyKnownKeys(v: unknown, sh: V.OpaqueShape): boolean {
@@ -250,7 +245,7 @@ function hasOnlyKnownKeys(v: unknown, sh: V.OpaqueShape): boolean {
   return (
     !V.isActualPlainObject(v) ||
     Object.entries(v).every(([k, e]) => {
-      const s = V.isReservedPrototypeKey(k) ? undefined : Object.hasOwn(sh, k) ? sh[k] : sh['*']
+      const s = V.isReservedPrototypeKey(k) ? undefined : (G.ownValue(sh, k) ?? sh['*'])
       return s === true || (s !== undefined && hasOnlyKnownKeys(e, s))
     })
   )
@@ -271,48 +266,59 @@ const isStrictAi = <T>(v: unknown, salvage: V.Salvager<T>, shape: V.OpaqueShape,
   ).every((k) => Object.hasOwn(v, k) && v[k] !== undefined) &&
   salvage(stripUndef(v))?.repaired === false
 
-const isLoadedAgents =
-  (
-    schema: {
-      shape: Record<string, unknown>
-      safeParse: (v: unknown) => { success: boolean; data?: { id: string } }
-    },
-    limit: number
-  ): Check =>
-  (v) => {
+function checkAgents(
+  schema: {
+    shape: Record<string, unknown>
+    safeParse: (v: unknown) => { success: boolean; data?: { id: string } }
+  },
+  limit: number,
+  nested?: () => Readonly<Record<string, Readonly<Record<string, unknown>>>>
+): Check {
+  return (v, strict, st) => {
     const seen = new Set<string>()
+    const byId = new Map(
+      strict && Array.isArray(st)
+        ? st.flatMap((r) =>
+            G.isActualPlainObject(r) && typeof r.id === 'string' ? [[r.id, r] as const] : []
+          )
+        : []
+    )
+    const sub = nested?.()
     return (
       Array.isArray(v) &&
       v.length <= limit &&
       G.denseEvery(v, (item) => {
-        const p = G.noReservedDeep(item)
-          ? schema.safeParse(G.splitKnownKeys(item, schema.shape)?.known)
-          : null
-        return Boolean(p?.success && p.data && !seen.has(p.data.id) && seen.add(p.data.id))
+        const sp = G.noReservedDeep(item) ? G.splitKnownKeys(item, schema.shape, sub) : null
+        const p = sp ? schema.safeParse(sp.known) : null
+        const id = p?.success ? p.data?.id : undefined
+        return Boolean(
+          id &&
+          !seen.has(id) &&
+          seen.add(id) &&
+          (!strict || G.splitMatchesStored(sp!, byId.get(id)))
+        )
       })
     )
   }
+}
 
-const isDays = rng(WC.WORKSPACE_CLEANUP_POLICY_MIN_DAYS, WC.WORKSPACE_CLEANUP_POLICY_MAX_DAYS, true)
+const sb = rec(anyKey, rec(anyKey, or(isStr, isBool)))
+const so2 = obj({ model: opt(isStr), valuesByModel: opt(sb) })
+const ncso = obj({
+  model: opt(isStr),
+  valuesByModel: opt(sb),
+  interactive: opt(so2),
+  interactiveByAccount: opt(rec(anyKey, so2))
+})
 Object.assign(ATOMS, {
-  en: spec('enabled:b'),
+  ...Object.fromEntries(
+    'en>enabled:b;wcu>enabled:b afterDays:wcd;wci>enabled:b afterDays:wcd action:wca;glp>host:s path:s;glr>host:s path:s lastOpenedAt:s;ghr>owner:s ownerType:organization|user number:i host:s?;ghrc>owner:s ownerType:organization|user number:i host:s? lastOpenedAt:s;ghv>viewId:s;wcs>id:sr rootPath:ne;wsp>builtIn:bs=>ev? custom:sr=>ev?;hso>displayLabel:s? terminalRemotePredictiveEcho:auto|always|off?;alc>model:s? options:sm?;wah>distro:s previousWslDistro:ns'
+      .split(';')
+      .map((p) => [p.slice(0, p.indexOf('>')), spec(p.slice(p.indexOf('>') + 1))])
+  ),
   pr: nil(spec('name:s address:s')),
   rs: spec('host:ns wsl:*=>ns', { hostPick: opt(spec('id:ns by:person|automatic keep:t1?')) }),
-  sb: rec(anyKey, rec(anyKey, or(isStr, isBool))),
-  so2: spec('model:s? valuesByModel:sb?'),
-  glp: spec('host:s path:s'),
-  glr: spec('host:s path:s lastOpenedAt:s'),
-  ghr: spec('owner:s ownerType:organization|user number:i host:s?'),
-  ghrc: spec('owner:s ownerType:organization|user number:i host:s? lastOpenedAt:s'),
-  ghv: spec('viewId:s'),
-  wcs: spec('id:sr rootPath:ne'),
-  wsp: spec('builtIn:bs=>ev? custom:sr=>ev?'),
-  hso: spec('displayLabel:s? terminalRemotePredictiveEcho:auto|always|off?'),
-  ncso: spec('model:s? valuesByModel:sb? interactive:so2? interactiveByAccount:*=>so2?'),
-  alc: spec('model:s? options:sm?'),
-  wah: spec('distro:s previousWslDistro:ns'),
-  p100: rng(0, 100),
-  vd: nil(rng(1, VAULT_MAX, true))
+  ncso
 })
 const cmdSpec = (x: string, e?: Spec) =>
   spec(`id:s label:s ${x}`, {
@@ -321,45 +327,38 @@ const cmdSpec = (x: string, e?: Spec) =>
   })
 const isAgentCmd = cmdSpec('action:=agent-prompt prompt:s', { agent: isTuiAgent })
 const isShellCmd = cmdSpec('action:=terminal-command? command:s appendEnter:b')
-const SIDEBAR_DESC =
-  'workspaces:b? showProjectsSection:b? plainTerminals:b? closedThreads:b? reviews:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b? newChatsStartIn:last|new?'
+const SIDEBAR_BASE =
+  'workspaces:b? showProjectsSection:b? plainTerminals:b? closedThreads:b? reviews:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b? newChatsStartIn:last|new? threadGroupBy:none|repo|pr-status|agent-status'
+const sbStrict = spec(`${SIDEBAR_BASE}?`)
+const sbLoose = spec(`${SIDEBAR_BASE}|workspace-status?`)
+const optRng = (min: number, max: number) => opt(rng(min, max))
 
 export const SHARED_RPC_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
   ...checkTable(
-    'newTabMenuLayout>order:sa hidden:sa;floatingTerminalNewTabMenuLayout>order:sa hidden:sa;disabledTuiAgents>t[];agentDefaultArgs>t=>s;agentDefaultEnv>t=>sm;prBotAuthorOverrides>sa;automaticAccountSwitchingByProvider>p=>b;worktreeVisibilityDefaults>external:ev? customSources:wcs[]? sourcePreferences:wsp?;githubProjects>pinned:ghr[] recent:ghrc[] lastViewByProject:*=>ghv activeProject:~ghr'
-  ),
-  workspaceCleanupPolicy: spec(
-    'botWorkspaces:en? merged:en automationRuns:en orchestrationWorkers:en',
-    {
-      unchanged: spec('enabled:b', { afterDays: isDays }),
-      inactive: spec('enabled:b', {
-        afterDays: isDays,
-        action: V.isOneOf(WC.WORKSPACE_CLEANUP_INACTIVE_ACTIONS)
-      }),
-      keepWhen: V.isOneOf(WC.WORKSPACE_CLEANUP_KEEP_WHEN_VALUES)
-    }
+    'newTabMenuLayout>order:sa hidden:sa;floatingTerminalNewTabMenuLayout>order:sa hidden:sa;disabledTuiAgents>t[];agentDefaultArgs>t=>s;agentDefaultEnv>t=>sm;prBotAuthorOverrides>sa;automaticAccountSwitchingByProvider>p=>b;worktreeVisibilityDefaults>external:ev? customSources:wcs[]? sourcePreferences:wsp?;githubProjects>pinned:ghr[] recent:ghrc[] lastViewByProject:*=>ghv activeProject:~ghr;workspaceCleanupPolicy>botWorkspaces:en? merged:en automationRuns:en orchestrationWorkers:en unchanged:wcu inactive:wci keepWhen:wck'
   ),
   nativeChatPromptSuggestionPredictor: or(
     spec('mode:=auto'),
-    spec('mode:=agent', {
-      agentId: isTuiAgent,
-      model: opt((v) => typeof v === 'string' && v.length >= 1 && v.length <= 160)
-    })
-  )
+    spec('mode:=agent agentId:t model:m160?')
+  ),
+  customAcpAgents: checkAgents(
+    Acp.customAcpAgentConfigSchema,
+    Acp.CUSTOM_ACP_AGENT_LIMIT,
+    Acp.customAcpAgentNestedShapes
+  ),
+  customCliAgents: checkAgents(Cli.customCliAgentConfigSchema, Cli.MAX_CUSTOM_CLI_AGENTS)
 }
 export const READ_ONLY_SHARED_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
-  providerAccountOrder: rec(isOrderedProvider, isStrArray),
-  customAcpAgents: isLoadedAgents(Acp.customAcpAgentConfigSchema, Acp.CUSTOM_ACP_AGENT_LIMIT),
-  customCliAgents: isLoadedAgents(Cli.customCliAgentConfigSchema, Cli.MAX_CUSTOM_CLI_AGENTS)
+  providerAccountOrder: rec(isOrderedProvider, isStrArray)
 }
 
-/** Non-primitive main-owned protected keys ignored on desktop settings:set, validated on load. */
-export const PROTECTED_CUSTOM_LOAD_CHECKS = {
+/** Main-owned protected keys ignored on desktop settings:set, validated on load. */
+export const PROT_CHECKS = {
   ...checkTable(
-    'pluginConsents>sm;pluginExternalHostGrants>*=>sa;telemetry>so;activeRuntimeEnvironmentId>ns;settingsFileState>governed:sa pending:*=>so paused:t1?;accountCooldowns>p=>nm;accountFallbackCooldowns>p=>nm;automaticAccountSwitchHandledCuts>p=>sa;automaticAccountSwitchFloors>p=>n;automaticAccountSwitchHistory>p=>so'
+    'floatingWorkspaceInSettings floatingTerminalDefaultedForAllUsers worktreeCardStyleInSettings workspaceBoardAvailable skillsPageAvailable orcaChatHistoryNoticeEligible agentCliAutoUpdatePromptSeen>b;disabledPlugins floatingTerminalTrustedCwds allowedUncHosts>sa;pluginConsents>sm;pluginExternalHostGrants>*=>sa;telemetry>so;activeRuntimeEnvironmentId>ns;settingsFileState>governed:sa pending:*=>so paused:t1?;accountCooldowns accountFallbackCooldowns>p=>nm;automaticAccountSwitchHandledCuts>p=>sa;automaticAccountSwitchFloors>p=>n;automaticAccountSwitchHistory>p=>so'
   ),
   antigravityChatAuth: (v) =>
-    isSafeObj(v, false) && AntigravityChatAuthConfigSchema.safeParse(v).success,
+    ATOMS.so(v, false) && AntigravityChatAuthConfigSchema.safeParse(v).success,
   agentHookAdmission: or(
     (v) => parseAgentHookAdmission(v) !== undefined,
     spec('state:candidate|new', { version: lit(1) }),
@@ -368,50 +367,35 @@ export const PROTECTED_CUSTOM_LOAD_CHECKS = {
   agentCliAutoUpdateDefault: or(lit('on'), spec('installedVersion:s startsAt:n'))
 } as const satisfies Partial<Record<keyof GlobalSettings, Check>>
 
-export const DESKTOP_CUSTOM_CHECKS = {
+export const DESK_CHECKS = {
   ...checkTable(
-    'experimentalSharedCodexServersUserSet>t1;leftSidebarAppearanceMode>default|match-terminal|tinted;terminalFontWeightWindowsRegular>notice-pending|done;terminalGpuAcceleration>auto|on|off;claudeCodeThemeSyncOffer>pending|settled;localAccountRuntime>auto|host|wsl;localAgentRuntime>host|wsl;terminalWindowsPowerShellImplementation>auto|powershell.exe|pwsh.exe;claudeAgentTeamsMode>off|in-process|native-panes-shim;browserProfileScope>shared|repo|worktree;floatingTerminalTriggerLocation>floating-button|status-bar;terminalMacOptionAsAlt>auto|true|false|left|right;mobilePairingConnectionMode>automatic|local-only;experimentalAgentDashboardMode>in-window|popout;terminalRemotePredictiveEcho>auto|always|off;terminalRemotePredictiveEchoStyle>underline|dim|none;agentCliUpdateMode>off|remind|auto;mobileEmulatorOpeningMode>last-used|ask|specific;nativeChatSendShortcut>enter|mod-enter|shift-enter;nativeChatEscapeToStop>stop|confirm|ignore;claudeAccountSwitchRunningSessions>ask|restart|keep;antigravityAccountSwitchRunningSessions>ask|restart|keep;openLinksInAppPlacement>split|tab;pluginUpdatePolicy>auto|manual;windowMaterial>off|translucent|blur;editorKeybindings>default|vim;tabSwitchKeybindingSeed>pending|done|legacy;searchKeybindingSeed>pending|done|legacy;nonMacSearchKeybindingSeed>pending|done|legacy;agentHookPrompt>never|all;unifiedSidebarIntro>preview|dismissed;computerAwakeMode>on|off|auto;mobileAutoRestoreFitMs>~m;agentHibernationIdleMs>m;generatedAvatarDescriptions>sm;themeBeforePlugin>~system|dark|light;defaultWorktreeHostId>~hi;pluginAppTheme>~pi;pluginIconTheme>~pi;pluginAppThemeLight>at;pluginAppThemeDark>at;editorThemeLight>et;editorThemeDark>et;terminalColorOverrides>tc;terminalColorOverridesLight>tc;mobilePairingInterface>pr;runtimePairingInterface>pr;activeCodexManagedAccountIdsByRuntime>rs;activeClaudeManagedAccountIdsByRuntime>rs;terminalQuickCommandsUnavailable>so[];nativeChatProviders>sid=>b;browserDefaultProfileIdByHostId>hi=>s;agentCmdOverrides>t=>s;keybindings>*=>sa;hostSettingOverrides>hi=>hso;nativeChatSessionOptions>*=>ncso;agentLaunchChoices>t=>alc;gitlabProjects>pinned:glp[] recent:glr[];aiVaultSearch>enabled:b historyDays:vd;wslDriveRuntimeAsk>notNowUntil:n? answeredProjectIds:sa? globalDefaultDeclined:b? accountHold:wah?;notifications>enabled:b? agentTaskComplete:b? agentNeedsInput:b? terminalBell:b? suppressWhenFocused:b? notifyHiddenWorkspaces:b? dockUnreadBadge:b? customSoundId:system|none|two-tone|bong|thump|blip|sonar|blop|ding|clack|beep|custom? customSoundPath:ns? customSoundVolume:p100? mutedNotificationSourceIds:hi[]?;diffFileEncoding>dfe;automaticUpdateMode>aum;projectGroupingMode>pg;projectGroupingOverrides>*=>pg;mobileEmulatorAndroidGpu>ag;agentPermissionDefault>ap;agentPermissionOverrides>t=>ap;avatarGenerationAgent>ava;agentHookConsent>ht=>granted|declined;codexManagedAccounts>cxa[];claudeManagedAccounts>cla[];paneHeaderHiddenButtons>phb[];mobileEmulatorRecentDevices>[id:s name:s lastUsedAt:s backend:ios|android kind:avd|device];terminalPluginPalettes>[id:pi colors:tc];workspaceDirHistory>[path:s nestWorkspaces:b];terminalCustomThemes>[id:s name:s importedAt:s source:warp|ghostty|manual mode:dark|light|unknown terminal:tc sourceLabel:s? unsupportedFeatures:sa?];openInApplications>[id:s label:s command:s];codexSessionSourceHome>host:s? wsl:sm?;threadRowDisplay>projectBadge:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b?;bunAotRolloutEnrolledChannels>next:b? stable:b?'
+    'autoRenameBranchFromWorkDefaultedOn editorRemoteJsonSchemas primarySelectionMiddleClickPaste primarySelectionMiddleClickPasteDefaultedForLinux primarySelectionMiddleClickPasteDefaultedForTerminalDefaults claudeCodeThemeSync terminalTuiScrollSensitivityDefaultedToOne terminalCursorStyleDefaultedToBlock terminalEqualizeSplitsNoticePending terminalRightClickToPaste terminalRightClickToPasteDefaultedForPlatform terminalAllowOsc52Clipboard terminalAllowOsc52ClipboardDefaultedOnForAllUsers terminalBoldBrightColors terminalColorOverridesSplit terminalLinkActionPopoverEnabled terminalMacOptionAsAltMigrated terminalJISYenToBackslash terminalHiddenViewParking terminalSshViewParking terminalHiddenDeliveryGate terminalHiddenWorktreeRetentionBudget terminalMainSideEffectAuthority terminalModelQueryAuthority terminalHiddenOutputTailReplay localAccountRuntimeDefaultedToAutoForAllUsers electronHttp1CompatibilityMode localhostWorktreeLabelsEnabled openLinksInAppPreferencePrompted rightSidebarOpenByDefault artifactsEnabled showMobileButton floatingTerminalEnabled floatingTerminalCwdMigratedToAppWorkspace browserClientHostedRemoteEnabled browserSshWorkspaceRoutingEnabled browserExtensionsEnabled browserPasswordsOfferToSave browserSuggestSignInImport browserPasswordsFillRequiresReauth browserGuestWorktreeRetentionBudget agentBrowserUseEnabled diffGuessFileEncoding promptCacheTimerEnabled claudeCopiedSystemDefaultNoticeDismissed newWorkspaceSetupOnly claudeAgentTeamsDefaultDisabledMigrated skipCodexRateLimitResetConfirm visibleTaskProvidersDefaultedForJira claudeOAuthUsageEnabled agentYoloDefaultsMigrated agentStateRulesLiveUpdates codexSharedServerWarning experimentalMobile mobileEmulatorEnabled experimentalPet experimentalSidekick experimentalAgentDashboardPopout experimentalAgentDashboardEverEnabled experimentalOrchestrationPanel experimentalAppRail appRailAutoHide experimentalActivityCenter experimentalAgentDashboardShowIdle experimentalAgentHibernation experimentalPluginIsolatedFrames experimentalEphemeralVms experimentalWslHosts experimentalWslHostsDefaultedOn wslHostOfferDismissed experimentalCompactWorktreeCards voiceDictationModeDefaultedToAuto minimizeToTrayOnClose showMenuBarIcon linuxTilingWindowMode geminiCliOAuthEnabled automaticUpdates checkAgentCliUpdates mobileEmulatorAndroidClipboardSync mobileEmulatorIosClipboardSync sshRemoteCliControlExistingHostsMigrated agentDefaultSurfaceChosen nativeChatMarkNewMessages nativeChatComposerMarkdown nativeChatComposerDetails nativeChatContinueInTerminalButton experimentalSharedCodexServers nativeChatAutoContinueAfterUsageLimitDefaultedOn alwaysForceDeleteWorktrees alwaysForceDeletePreservedBranches worktreeCardProjectBadge worktreeCardProjectName pluginFileTypeSuggestions pluginSystemEnabled pluginSystemDefaultedOn showPluginsButton windowBackgroundBlur skipNewHomeChatConfirm skipBotAgentSwitchConfirm skipRemoveAccessConfirm nestedWorkerMaxDepthDefaultedToFour agentWorkspaceTrustEnabled agentWorkspaceTrustExistingReposMigrated languagePackSuggestionShown uiLanguagePortugueseMigrationApplied mobilePairingRelayLocalPath experimentalBunAotRuntime experimentalBunAotRuntimeOptOut experimentalMacTerminalHostIdentity experimentalUnifiedSidebar experimentalNewAgentLoader showProjectsSection showBotsSection showThreadsSection keepComputerAwakeWhileAgentsRun keepScreenOn skipRemovePhoneConfirm>b;terminalWindowsShell terminalDefaultShell httpProxyUrl httpProxyBypassRules nodeDistMirrorUrl floatingTerminalCwd opencodeSessionCookie opencodeWorkspaceId legacyOpencodeGoApiKeySupersededHash>s;terminalWindowsWslDistro localAccountWslDistro localAgentWslDistro activeCodexManagedAccountId activeClaudeManagedAccountId agentStateRulesPath mobileEmulatorDefaultDeviceUdid androidSdkPath mobilePairingCustomAddress>ns;terminalDefaultShellArgs browserSshWorkspaceRoutingDisabledTargetIds browserSshWorkspaceRoutingProbeSkippedTargetIds dismissedSkillFreshnessNudges mobilePairingCustomAddresses desktopBrowserBridgeNoticedTargetIds nativeChatHiddenMcpAppServers pluginDismissedFileTypes devPluginPaths pluginReplacementsOff perfNoticesOff wslBridgeRemovalNoticesDismissed wslDriveLegacyGitRepoIds wslRuntimeRetiredNoticeRepoIds wslMoveKeptEditsAnswered>sa;experimentalSharedCodexServersUserSet>t1;leftSidebarAppearanceMode>default|match-terminal|tinted;terminalFontWeightWindowsRegular>notice-pending|done;terminalGpuAcceleration>auto|on|off;claudeCodeThemeSyncOffer>pending|settled;localAccountRuntime>auto|host|wsl;localAgentRuntime>host|wsl;terminalWindowsPowerShellImplementation>auto|powershell.exe|pwsh.exe;claudeAgentTeamsMode>off|in-process|native-panes-shim;browserProfileScope>shared|repo|worktree;floatingTerminalTriggerLocation>floating-button|status-bar;terminalMacOptionAsAlt>auto|true|false|left|right;mobilePairingConnectionMode>automatic|local-only;experimentalAgentDashboardMode>in-window|popout;terminalRemotePredictiveEcho>auto|always|off;terminalRemotePredictiveEchoStyle>underline|dim|none;agentCliUpdateMode>off|remind|auto;mobileEmulatorOpeningMode>last-used|ask|specific;nativeChatSendShortcut>enter|mod-enter|shift-enter;nativeChatEscapeToStop>stop|confirm|ignore;claudeAccountSwitchRunningSessions antigravityAccountSwitchRunningSessions>ask|restart|keep;openLinksInAppPlacement>split|tab;pluginUpdatePolicy>auto|manual;windowMaterial>off|translucent|blur;editorKeybindings>default|vim;tabSwitchKeybindingSeed searchKeybindingSeed nonMacSearchKeybindingSeed>pending|done|legacy;agentHookPrompt>never|all;unifiedSidebarIntro>preview|dismissed;computerAwakeMode>on|off|auto;mobileAutoRestoreFitMs>~m;agentHibernationIdleMs>m;generatedAvatarDescriptions>sm;themeBeforePlugin>~system|dark|light;defaultWorktreeHostId>~hi;pluginAppTheme pluginIconTheme>~pi;pluginAppThemeLight pluginAppThemeDark>at;editorThemeLight editorThemeDark>et;terminalColorOverrides terminalColorOverridesLight>tc;mobilePairingInterface runtimePairingInterface>pr;activeCodexManagedAccountIdsByRuntime activeClaudeManagedAccountIdsByRuntime>rs;terminalQuickCommandsUnavailable>so[];nativeChatProviders>sid=>b;browserDefaultProfileIdByHostId>hi=>s;agentCmdOverrides>t=>s;keybindings>*=>sa;hostSettingOverrides>hi=>hso;nativeChatSessionOptions>*=>ncso;agentLaunchChoices>t=>alc;gitlabProjects>pinned:glp[] recent:glr[];aiVaultSearch>enabled:b historyDays:vd;wslDriveRuntimeAsk>notNowUntil:n? answeredProjectIds:sa? globalDefaultDeclined:b? accountHold:wah?;notifications>enabled:b? agentTaskComplete:b? agentNeedsInput:b? terminalBell:b? suppressWhenFocused:b? notifyHiddenWorkspaces:b? dockUnreadBadge:b? customSoundId:system|none|two-tone|bong|thump|blip|sonar|blop|ding|clack|beep|custom? customSoundPath:ns? customSoundVolume:0..100? mutedNotificationSourceIds:hi[]?;diffFileEncoding>dfe;automaticUpdateMode>aum;projectGroupingMode>pg;projectGroupingOverrides>*=>pg;mobileEmulatorAndroidGpu>ag;agentPermissionDefault>ap;agentPermissionOverrides>t=>ap;avatarGenerationAgent>ava;agentHookConsent>ht=>granted|declined;codexManagedAccounts>cxa[];claudeManagedAccounts>cla[];paneHeaderHiddenButtons>phb[];mobileEmulatorRecentDevices>[id:s name:s lastUsedAt:s backend:ios|android kind:avd|device];terminalPluginPalettes>[id:pi colors:tc];workspaceDirHistory>[path:s nestWorkspaces:b];terminalCustomThemes>[id:s name:s importedAt:s source:warp|ghostty|manual mode:dark|light|unknown terminal:tc sourceLabel:s? unsupportedFeatures:sa?];openInApplications>[id:s label:s command:s];codexSessionSourceHome>host:s? wsl:sm?;threadRowDisplay>projectBadge:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b?;bunAotRolloutEnrolledChannels>next:b? stable:b?;leftSidebarTintOpacity>0..1;updateDelayDays>0..90i;browserMemorySaverHours>bm'
   ),
   leftSidebarTintColor: (v) => typeof v === 'string' && HEX_COLOR_RE.test(v.trim()),
-  leftSidebarTintOpacity: rng(0, 1),
   appIcon: V.isOneOf([...APP_ICON_OPTIONS.map((o) => o.id), CUSTOM_APP_ICON_ID]),
   localWindowsRuntimeDefault: or(spec('kind:=windows-host'), spec('kind:=wsl distro:ns')),
   promptCacheTtlMs: or(lit(300_000), lit(3_600_000)),
-  updateDelayDays: rng(0, 90, true),
-  browserMemorySaverHours: rng(BM_MIN, BM_MAX),
-  unifiedSidebarView: (v, s, st) =>
-    spec(
-      `${SIDEBAR_DESC} threadGroupBy:none|repo|pr-status|agent-status${!s ? '|workspace-status' : ''}?`
-    )(v, s, st),
+  unifiedSidebarView: (v, s, st) => (s ? sbStrict : sbLoose)(v, s, st),
   sidebarSectionsIntro: or(
-    w('new ready dismissed preview restore restore-without-bots'),
+    V.isOneOf(words('new ready dismissed preview restore restore-without-bots')),
     spec('version:s'),
     obj({ undo: spec('showProjectsSection:b? showBotsSection:b? showThreadsSection:b?') })
   ),
   uiLanguageBeforePlugin: nil((v) => typeof v === 'string' && normalizeUiLanguage(v) === v),
-  managedAccountDisplayNames: rec(isOrderedProvider, opt(plainStrMap)),
+  managedAccountDisplayNames: rec(isOrderedProvider, opt(ATOMS.sm)),
   terminalQuickCommands: arr(
     (v, s, st) =>
       V.isActualPlainObject(v) && (v.action === 'agent-prompt' ? isAgentCmd : isShellCmd)(v, s, st)
   ),
   nativeChatAppearance: spec(
-    'fontFamily:s? width:comfortable|wide|full? matchTerminalInterface:b?',
+    'fontFamily:s? width:comfortable|wide|full? matchTerminalInterface:b? contrast:50..150?',
     {
-      fontSize: opt(rng(NCA.MIN_NATIVE_CHAT_FONT_SIZE, NCA.MAX_NATIVE_CHAT_FONT_SIZE)),
-      codeFontSize: opt(
-        rng(NCA.MIN_NATIVE_CHAT_CODE_FONT_SIZE, NCA.MAX_NATIVE_CHAT_CODE_FONT_SIZE)
-      ),
-      lineHeight: opt(rng(NCA.MIN_NATIVE_CHAT_LINE_HEIGHT, NCA.MAX_NATIVE_CHAT_LINE_HEIGHT)),
-      contrast: opt(rng(50, 150))
+      fontSize: optRng(NCA.MIN_NATIVE_CHAT_FONT_SIZE, NCA.MAX_NATIVE_CHAT_FONT_SIZE),
+      codeFontSize: optRng(NCA.MIN_NATIVE_CHAT_CODE_FONT_SIZE, NCA.MAX_NATIVE_CHAT_CODE_FONT_SIZE),
+      lineHeight: optRng(NCA.MIN_NATIVE_CHAT_LINE_HEIGHT, NCA.MAX_NATIVE_CHAT_LINE_HEIGHT)
     }
   ),
-  commitMessageAi: (v) =>
-    isStrictAi(
-      v,
-      V.salvageCommitMessageAiFields,
-      { ...AI_COMMON, customPrompt: true },
-      'customPrompt'
-    ),
+  commitMessageAi: (v) => isStrictAi(v, V.salvageCommitMessageAiFields, COMMIT_AI, 'customPrompt'),
   sourceControlAi: (v) =>
     isStrictAi(v, V.salvageSourceControlAiFields, SOURCE_AI, 'instructionsByOperation'),
   voice: obj({ ...V.VOICE_FIELD_CHECKS, dictationTerms: opt(arr(obj(V.DICTATION_TERM_SPEC))) })

@@ -558,10 +558,18 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     expect(loaded.settings.sourceControlAi?.actions?.fixChecks?.launchPreferences).toBeUndefined()
   })
 
+  const loadAuthority = (json = readPersistedStateJson()) => {
+    const rt = new StoreRuntimeState({ dataFile: dataFile() })
+    const loaded = new LoadedStateParsingOperations(
+      rt,
+      new LoadedCohortMigrationOperations(rt)
+    ).loadFromAuthority(json)
+    return { rt, loaded }
+  }
+
   it('repairs damaged scalar and pre-normalized fields while preserving valid siblings and future top-level/nested keys without spurious saves', async () => {
     seedDamagedSqliteProfile({})
-    const seedStore = createStore()
-    await seedStore.flushPendingOrThrowAsync()
+    await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
 
     const settled = JSON.parse(readPersistedStateJson())
@@ -595,72 +603,54 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
 
-    const probeRuntime = new StoreRuntimeState({ dataFile: dataFile() })
-    const probed = new LoadedStateParsingOperations(
-      probeRuntime,
-      new LoadedCohortMigrationOperations(probeRuntime)
-    ).loadFromAuthority(readPersistedStateJson())
+    const expectedPreserved = {
+      theme: 'system',
+      editorMinimapEnabled: true,
+      terminalFontFamily: 'JetBrains Mono',
+      futureTopLevelPref: { v: 2 },
+      automaticAccountSwitchingByProvider: { codex: false, future: false },
+      customAcpAgents: [
+        { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
+      ]
+    }
+    const { rt: probeRuntime, loaded: probed } = loadAuthority()
     expect(probeRuntime.load.needsSave).toBe(true)
-    expect(probed.settings.theme).toBe('system')
-    expect(probed.settings.diffDefaultView).toBe('inline')
-    expect(probed.settings.branchPrefix).toBe('git-username')
+    expect(probed.settings).toMatchObject({
+      ...expectedPreserved,
+      diffDefaultView: 'inline',
+      branchPrefix: 'git-username',
+      nestWorkspaces: true,
+      localAccountRuntime: 'auto',
+      terminalGpuAcceleration: 'auto',
+      sourceControlViewMode: 'list',
+      prAutoRefresh: 'default',
+      defaultTuiAgent: null,
+      appIcon: 'classic'
+    })
     expect(probed.settings.terminalFontSize).toBeGreaterThan(0)
     expect(typeof probed.settings.terminalFontWeight).toBe('number')
     expect(typeof probed.settings.terminalInactivePaneOpacity).toBe('number')
     expect(typeof probed.settings.editorAutoSaveDelayMs).toBe('number')
-    expect(probed.settings.nestWorkspaces).toBe(true)
     expect(typeof probed.settings.agentStatusHooksEnabled).toBe('boolean')
-    expect(probed.settings.localAccountRuntime).toBe('auto')
-    expect(probed.settings.terminalGpuAcceleration).toBe('auto')
-    expect(probed.settings.sourceControlViewMode).toBe('list')
-    expect(probed.settings.prAutoRefresh).toBe('default')
-    expect(probed.settings.defaultTuiAgent).toBeNull()
-    expect(probed.settings.appIcon).toBe('classic')
-    expect(probed.settings.editorMinimapEnabled).toBe(true)
-    expect(probed.settings.terminalFontFamily).toBe('JetBrains Mono')
-    expect(Reflect.get(probed.settings, 'futureTopLevelPref')).toEqual({ v: 2 })
     expect(Reflect.get(probed.settings.notifications, 'futureNotifFlag')).toBe(true)
     expect(Reflect.get(probed.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
     expect(Reflect.get(probed.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
-    expect(probed.settings.automaticAccountSwitchingByProvider).toEqual({
-      codex: false,
-      future: false
-    })
-    expect(probed.settings.customAcpAgents).toEqual([
-      { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
-    ])
 
-    const repairedStore = createStore()
-    await repairedStore.flushPendingOrThrowAsync()
+    await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
 
     // Reopening the repaired profile with preserved future top-level/nested keys must not schedule another repair save.
-    const cleanRuntime = new StoreRuntimeState({ dataFile: dataFile() })
-    const cleanLoaded = new LoadedStateParsingOperations(
-      cleanRuntime,
-      new LoadedCohortMigrationOperations(cleanRuntime)
-    ).loadFromAuthority(readPersistedStateJson())
+    const { rt: cleanRuntime, loaded: cleanLoaded } = loadAuthority()
     expect(cleanRuntime.load.needsSave).toBe(false)
-    expect(cleanLoaded.settings.theme).toBe('system')
-    expect(cleanLoaded.settings.editorMinimapEnabled).toBe(true)
-    expect(cleanLoaded.settings.terminalFontFamily).toBe('JetBrains Mono')
-    expect(Reflect.get(cleanLoaded.settings, 'futureTopLevelPref')).toEqual({ v: 2 })
+    expect(cleanLoaded.settings).toMatchObject(expectedPreserved)
     expect(Reflect.get(cleanLoaded.settings.notifications, 'futureNotifFlag')).toBe(true)
     expect(Reflect.get(cleanLoaded.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
     expect(Reflect.get(cleanLoaded.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
-    expect(cleanLoaded.settings.automaticAccountSwitchingByProvider).toEqual({
-      codex: false,
-      future: false
-    })
-    expect(cleanLoaded.settings.customAcpAgents).toEqual([
-      { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
-    ])
   })
 
   it('salvages valid map siblings when one entry is damaged and reloads cleanly', async () => {
     seedDamagedSqliteProfile({})
-    const seedStore = createStore()
-    await seedStore.flushPendingOrThrowAsync()
+    await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
 
     const settled = JSON.parse(readPersistedStateJson())
@@ -671,28 +661,52 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
 
-    const probeRuntime = new StoreRuntimeState({ dataFile: dataFile() })
-    const probed = new LoadedStateParsingOperations(
-      probeRuntime,
-      new LoadedCohortMigrationOperations(probeRuntime)
-    ).loadFromAuthority(readPersistedStateJson())
+    const expected = {
+      nativeChatSessionOptions: { claude: { model: 'a' } },
+      keybindings: { good: ['ctrl+z'] },
+      providerAccountOrder: { claude: ['a'] }
+    }
+    const { rt: probeRuntime, loaded: probed } = loadAuthority()
     expect(probeRuntime.load.needsSave).toBe(true)
-    expect(probed.settings.nativeChatSessionOptions).toEqual({ claude: { model: 'a' } })
-    expect(probed.settings.keybindings).toEqual({ good: ['ctrl+z'] })
-    expect(probed.settings.providerAccountOrder).toEqual({ claude: ['a'] })
+    expect(probed.settings).toMatchObject(expected)
 
-    const repairedStore = createStore()
-    await repairedStore.flushPendingOrThrowAsync()
+    await createStore().flushPendingOrThrowAsync()
     await closeTestStores()
 
-    const cleanRuntime = new StoreRuntimeState({ dataFile: dataFile() })
-    const cleanLoaded = new LoadedStateParsingOperations(
-      cleanRuntime,
-      new LoadedCohortMigrationOperations(cleanRuntime)
-    ).loadFromAuthority(readPersistedStateJson())
+    const { rt: cleanRuntime, loaded: cleanLoaded } = loadAuthority()
     expect(cleanRuntime.load.needsSave).toBe(false)
-    expect(cleanLoaded.settings.nativeChatSessionOptions).toEqual({ claude: { model: 'a' } })
-    expect(cleanLoaded.settings.keybindings).toEqual({ good: ['ctrl+z'] })
-    expect(cleanLoaded.settings.providerAccountOrder).toEqual({ claude: ['a'] })
+    expect(cleanLoaded.settings).toMatchObject(expected)
+  })
+
+  it('loads nested nativeChatSessionOptions and nested future ACP agent fields cleanly without repair', async () => {
+    seedDamagedSqliteProfile({})
+    await createStore().flushPendingOrThrowAsync()
+    await closeTestStores()
+    const base = JSON.parse(readPersistedStateJson())
+    const acp = [
+      {
+        id: 'myagent',
+        name: 'My Agent',
+        command: 'test',
+        args: [],
+        permissionModes: { ask: 'ask', future: true },
+        registry: { id: 'reg', version: '1.0', distribution: 'npx', futureReg: 'v2' }
+      }
+    ]
+    for (const opts of [
+      { codex: { interactive: { model: 'a' } } },
+      { codex: { valuesByModel: { m: { a: true } } } }
+    ]) {
+      const json = JSON.stringify({
+        ...base,
+        settings: { ...base.settings, nativeChatSessionOptions: opts, customAcpAgents: acp }
+      })
+      for (let pass = 0; pass < 2; pass += 1) {
+        const { rt, loaded } = loadAuthority(json)
+        expect(rt.load.needsSave).toBe(false)
+        expect(loaded.settings.nativeChatSessionOptions).toEqual(opts)
+        expect(loaded.settings.customAcpAgents).toEqual(acp)
+      }
+    }
   })
 })

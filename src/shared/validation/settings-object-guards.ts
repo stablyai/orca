@@ -5,6 +5,8 @@ export const isActualPlainObject = (v: unknown): v is Record<string, unknown> =>
   v !== null &&
   !Array.isArray(v) &&
   (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
+export const ownValue = <T>(o: Readonly<Record<string, T>> | undefined, k: string): T | undefined =>
+  o && Object.hasOwn(o, k) ? o[k] : undefined
 
 export function denseEvery(v: unknown, pred: (item: unknown, i: number) => boolean): boolean {
   if (!Array.isArray(v)) {
@@ -26,18 +28,31 @@ export const noReservedDeep = (v: unknown): boolean =>
       : isActualPlainObject(v) &&
         Object.entries(v).every(([k, e]) => !RESERVED.has(k) && noReservedDeep(e))
 
-export function splitKnownKeys(raw: unknown, shape: Readonly<Record<string, unknown>>) {
+export function splitKnownKeys(
+  raw: unknown,
+  shape: Readonly<Record<string, unknown>>,
+  nested?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+) {
   if (!isActualPlainObject(raw)) {
     return null
   }
   const known: Record<string, unknown> = {}
   const extras: Record<string, unknown> = {}
+  const nestedExtras: Record<string, Record<string, unknown>> = {}
   for (const [k, e] of Object.entries(raw)) {
-    if (!RESERVED.has(k) && (Object.hasOwn(shape, k) || noReservedDeep(e))) {
-      ;(Object.hasOwn(shape, k) ? known : extras)[k] = e
+    if (!RESERVED.has(k)) {
+      if (Object.hasOwn(shape, k)) {
+        const sub = nested && Object.hasOwn(nested, k) ? splitKnownKeys(e, nested[k]) : null
+        known[k] = sub ? sub.known : e
+        if (sub) {
+          nestedExtras[k] = sub.extras
+        }
+      } else if (noReservedDeep(e)) {
+        extras[k] = e
+      }
     }
   }
-  return { known, extras }
+  return { known, extras, nestedExtras }
 }
 
 const sameJson = (a: unknown, b: unknown): boolean =>
@@ -55,3 +70,14 @@ export const isOpaqueEcho = (v: unknown, st: Record<string, unknown> | undefined
   Object.hasOwn(st, k) &&
   noReservedDeep(v) &&
   sameJson(v, st[k])
+const allEcho = (ex: Record<string, unknown>, prev: Record<string, unknown> | undefined) =>
+  Object.entries(ex).every(([k, e]) => isOpaqueEcho(e, prev, k))
+export const splitMatchesStored = (
+  sp: { extras: Record<string, unknown>; nestedExtras: Record<string, Record<string, unknown>> },
+  prev: Record<string, unknown> | undefined
+): boolean =>
+  allEcho(sp.extras, prev) &&
+  Object.entries(sp.nestedExtras).every(([nk, ne]) => {
+    const pv = ownValue(prev, nk)
+    return allEcho(ne, isActualPlainObject(pv) ? pv : undefined)
+  })
