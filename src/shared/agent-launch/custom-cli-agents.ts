@@ -3,6 +3,7 @@ import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTuiAgent } from './catalog/tui-agent-config'
 import { configKeepsOwnClaudeLogin, CUSTOM_CLAUDE_OWN_LOGIN_ENV } from './custom-claude-own-login'
+import type { RuntimeTerminalCreate } from '../terminal/runtime/runtime-terminal-create-contract'
 import {
   isPosixStartupShell,
   quoteStartupArg,
@@ -204,6 +205,55 @@ export function normalizeCustomCliAgents(raw: unknown, keep = true): CustomCliAg
     })
   }
   return normalized
+}
+
+export type CustomCliLaunchPublicTerminal = Pick<
+  RuntimeTerminalCreate,
+  'handle' | 'tabId' | 'worktreeId' | 'ptyId' | 'paneKey' | 'title' | 'surface' | 'warning'
+>
+
+/** Allowlist public launch facts only; never expose launchConfig.agentEnv or host-only fields over RPC. */
+export function toPublicCustomCliTerminal(
+  terminal: RuntimeTerminalCreate
+): CustomCliLaunchPublicTerminal {
+  return {
+    handle: terminal.handle,
+    worktreeId: terminal.worktreeId,
+    title: terminal.title,
+    ...(terminal.tabId !== undefined ? { tabId: terminal.tabId } : {}),
+    ...(terminal.ptyId !== undefined ? { ptyId: terminal.ptyId } : {}),
+    ...(terminal.paneKey !== undefined ? { paneKey: terminal.paneKey } : {}),
+    ...(terminal.surface !== undefined ? { surface: terminal.surface } : {}),
+    ...(terminal.warning !== undefined ? { warning: terminal.warning } : {})
+  }
+}
+
+export function resolveCustomCliAgentSelector(
+  entries: readonly CustomCliAgentConfig[],
+  selector: string
+): { ok: true; entry: CustomCliAgentConfig } | { ok: false; error: string } {
+  const trimmed = selector.trim()
+  const exact = entries.filter((entry) => entry.id === trimmed)
+  const matches =
+    exact.length > 0
+      ? exact
+      : entries.filter((entry) => entry.name.trim().toLowerCase() === trimmed.toLowerCase())
+  const [first] = matches
+  if (!first) {
+    return {
+      ok: false,
+      error: `Unknown custom CLI agent "${trimmed}" on this host (and not a built-in agent id). Pass a built-in agent id or configure a custom CLI agent in Settings → Agents.`
+    }
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      error: `Custom CLI agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
+        .map((entry) => entry.id)
+        .join(', ')}.`
+    }
+  }
+  return { ok: true, entry: first }
 }
 
 export function customCliDetectCommand(config: CustomCliAgentConfig): string {

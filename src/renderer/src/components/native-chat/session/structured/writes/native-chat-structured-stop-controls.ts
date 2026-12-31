@@ -1,4 +1,5 @@
 import { agentStopDisplayStatus } from '#shared/agent-status/lifecycle/agent-stop-display-status'
+import { dropNativeChatPromptWordsOnCancel } from '../../../prompts/native-chat-question-answer-draft'
 import type { useStructuredAgentSession } from '../use-structured-agent-session'
 import type { NativeChatAfterStopSend } from '../../../composer/submit/native-chat-composer-target'
 
@@ -52,12 +53,17 @@ type Session = ReturnType<typeof useStructuredAgentSession>
 /** Cancel the shown prompt at its revision; the host routes a card with no running turn. */
 export function cancelStructuredPrompt(
   controller: Pick<Session, 'cancel' | 'turnId' | 'awaitingPromptAuthority'>,
+  sessionId: string,
   prompt: Session['prompts'][number] | null
 ): void {
   if (prompt && !controller.awaitingPromptAuthority) {
-    void controller.cancel(controller.turnId ?? undefined, {
-      itemId: prompt.itemId,
-      expectedRevision: prompt.revision
+    const { itemId, revision } = prompt
+    void dropNativeChatPromptWordsOnCancel(sessionId, `${itemId}:${revision}`, async () => {
+      const result = await controller.cancel(controller.turnId ?? undefined, {
+        itemId,
+        expectedRevision: revision
+      })
+      return result?.cancelled === true
     })
   }
 }

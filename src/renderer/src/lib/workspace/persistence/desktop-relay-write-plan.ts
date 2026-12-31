@@ -67,7 +67,7 @@ export type SnapshotSetApi = {
   ) => Promise<WorkspaceSessionSetResult | void>
 }
 
-/** Write full snapshots to each partition; false when main did not store this computer's. */
+/** Write full snapshots to each partition; returns the hosts whose snapshot main stored. */
 export async function setSnapshots(
   api: SnapshotSetApi,
   snapshots: readonly {
@@ -75,12 +75,13 @@ export async function setSnapshots(
     hostId?: ExecutionHostId
     view?: WorkspaceSessionSetOptions['view']
   }[]
-): Promise<boolean> {
+): Promise<ReadonlySet<ExecutionHostId>> {
   const sets = snapshots.map((s) => api.set(s.state, s.hostId, s.view ? { view: s.view } : {}))
   await settleSessionWrites(sets)
   const results = await Promise.all(sets)
-  return !snapshots.some(
-    ({ hostId = LOCAL_EXECUTION_HOST_ID }, index) =>
-      hostId === LOCAL_EXECUTION_HOST_ID && results[index]?.status === 'skipped'
+  return new Set(
+    snapshots.flatMap(({ hostId = LOCAL_EXECUTION_HOST_ID }, index) =>
+      results[index]?.status === 'skipped' ? [] : [hostId]
+    )
   )
 }

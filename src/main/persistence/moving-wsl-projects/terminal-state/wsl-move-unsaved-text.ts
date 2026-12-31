@@ -62,27 +62,30 @@ export function holdsUnsavedText(
 }
 
 /**
- * The texts, from any window, a reload would not bring back. The session has one place per file, so
- * two texts of one file never both survive. Without `session`, only what the windows say.
+ * The texts, from any window, a reload would not bring back. A save has one place per file, so two
+ * texts of one file never both survive. Without `session`, only what the windows say.
  */
 export function unsavedFilesReloadLoses(
   files: readonly WslMoveUnsavedFile[],
   session?: Pick<WorkspaceSessionState, 'openFilesByWorktree'>
 ): WslMoveUnsavedFile[] {
-  const freeDrafts = new Map<string, Set<string>>()
+  const freeDrafts = new Map<string, Map<string, string>>()
   const claimed = new Set<string>()
-  return files.filter(({ worktreeId, fileKey, inSession }) => {
+  return files.filter(({ worktreeId, fileKey, inSession, onHost, text }) => {
     let drafts = freeDrafts.get(worktreeId)
-    if (session && !drafts) {
-      drafts = new Set(
-        (session.openFilesByWorktree?.[worktreeId] ?? [])
-          .filter((row) => row.dirtyDraftContent !== undefined)
-          .map(editorFileKey)
+    if (session && !onHost && !drafts) {
+      drafts = new Map(
+        (session.openFilesByWorktree?.[worktreeId] ?? []).flatMap((row) =>
+          row.dirtyDraftContent === undefined ? [] : [[editorFileKey(row), row.dirtyDraftContent]]
+        )
       )
       freeDrafts.set(worktreeId, drafts)
     }
     const claim = JSON.stringify([worktreeId, fileKey])
-    const free = !claimed.has(claim) && (!drafts || drafts.has(fileKey))
+    const draft = drafts?.get(fileKey)
+    const kept =
+      onHost || !drafts || (draft !== undefined && (text === undefined || draft === text))
+    const free = !claimed.has(claim) && kept
     claimed.add(claim)
     return !inSession || !free
   })
