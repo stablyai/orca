@@ -224,7 +224,7 @@ function closingMarkupTagNames(value: string): Set<string> {
 }
 
 /** A line that is only a Markdown mark; its cell needs a no-break space to stay text. */
-const LONE_MARK = /^\s*(?:#{1,6}|\+|[-=*_]+|\d{1,9}[.)])$/
+const LONE_MARK = /^(?:#{1,6}|\+|[-=*_]+|\d{1,9}[.)])$/
 /** Row text that could open a Markdown block. A hair space keeps it text; indentation could read as code. */
 const ROW_MARK = /^\s*(?:\d+[.)]|[^\s\p{L}\d])/u
 
@@ -258,8 +258,10 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
     output += added
     lastChar = added.at(-1) ?? lastChar
     const lineStart = added.lastIndexOf('\n') + 1
-    // A lone mark is short, so the start of the line is enough.
-    line = ((lineStart ? '' : line) + added.slice(lineStart, lineStart + 16)).slice(0, 16)
+    // A lone mark is short, so the start of the line is enough. &nbsp; later becomes a space.
+    line = ((lineStart ? '' : line) + added.slice(lineStart))
+      .replace(/^(?:\s|&nbsp;)+/i, '')
+      .slice(0, 16)
   }
   let cursor = 0
   const closingTagNames = closingMarkupTagNames(value)
