@@ -19,6 +19,7 @@ import { GROK_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-o
 import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-muse'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
 import { PI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-pi'
+import { ZCODE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-zcode'
 import type {
   AgentSessionOptionCatalog,
   AgentSessionOptionCatalogMap,
@@ -98,8 +99,11 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
-  if (agent === 'minimax-code' || agent === 'zcode') {
+  if (agent === 'minimax-code') {
     return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
+  if (agent === 'zcode') {
+    return ZCODE_SESSION_OPTION_CATALOG
   }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG

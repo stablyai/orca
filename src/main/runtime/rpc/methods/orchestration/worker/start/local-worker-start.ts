@@ -79,6 +79,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     params,
     createsWorktree,
     existingWorktree,
+    chatLineage: args.chatLineage,
     reopensTerminal: followUp?.reopensTerminal,
     targetLabel,
     runtime,

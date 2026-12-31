@@ -16,6 +16,7 @@ import {
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
 import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
+import { readZcodeListedEfforts } from '../../../../../../agent-session/model-catalog/zcode-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -41,6 +42,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   params: WorkerStartInput
   createsWorktree: boolean
   existingWorktree: string
+  chatLineage?: boolean
   reopensTerminal?: true
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
@@ -89,7 +91,11 @@ export async function resolveLocalWorkerStartLaunch(args: {
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported,
-    listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
+    listedEfforts: await (launchParams.agent === 'zcode'
+      ? readZcodeListedEfforts(runtime, launchParams, resolveTarget, {
+          chatLineage: args.chatLineage
+        })
+      : readAntigravityListedEfforts(runtime, launchParams, resolveTarget))
   })
   // A resume runs the worker's recorded command, not the one in Settings.
   if (launchParams.inheritedLaunchPreferences && !args.reopensTerminal && prepared.agent) {
