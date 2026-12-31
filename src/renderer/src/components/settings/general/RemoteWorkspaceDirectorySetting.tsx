@@ -65,6 +65,11 @@ export function RemoteWorkspaceDirectorySetting({
   const editedRef = useRef(false)
 
   useEffect(() => {
+    // A slow save must not overwrite text typed while its response is in flight.
+    const hasLocalEdit = editedRef.current
+    if (hasLocalEdit) {
+      return
+    }
     setDraftValue(confirmedValue)
     draftValueRef.current = confirmedValue
     editedRef.current = false
