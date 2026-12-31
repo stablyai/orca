@@ -11,7 +11,7 @@ import {
   type LedgerCallState,
   type LedgerIntent
 } from './webhook-host-ledger-schemas'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type { LedgerCall, LedgerCallState, LedgerHook }
 

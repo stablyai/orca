@@ -15,7 +15,7 @@ import {
   type SshRemotePtyLeaseRecord
 } from './expired-ssh-lease-index'
 
-export type ExpiredSshPaneLeasesHost = {
+type ExpiredSshPaneLeasesHost = {
   getStore(): RuntimeStore | null
   getLeaves(): Iterable<Pick<RuntimeSyncedLeaf, 'tabId' | 'leafId'>>
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>

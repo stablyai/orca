@@ -2,21 +2,21 @@
 // thread or message as text, paged by offset across its bodies. Mail is someone else's
 // words; the CLI shows it fenced as content.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import type {
   GmailAttachment,
   GmailMessageView,
   GmailReadView,
   GmailSearchView
-} from '../../shared/google/google-read-types'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/google/google-read-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   formatMegabytes,
   TOOL_DOWNLOAD_MAX_BYTES,
   TOOL_LIST_PAGE_SIZE,
   TOOL_TEXT_PAGE_CHARS
-} from '../../shared/tool-output-limits'
+} from '#shared/tool-output-limits'
 import {
   GoogleToolError,
   parseGoogleJson,

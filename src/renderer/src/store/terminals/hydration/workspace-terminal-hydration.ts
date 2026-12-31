@@ -5,23 +5,23 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   type WorkspaceKey,
   folderWorkspaceKey,
   isWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
-import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
+} from '#shared/workspace/identity/person-workspace-key'
+import { buildByIdIndex } from '#shared/collections/first-row-by-id-index'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
-} from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
+} from '#shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { TerminalSlice } from '../terminal-state'
 import {
   buildRuntimeSessionPlaceholders,

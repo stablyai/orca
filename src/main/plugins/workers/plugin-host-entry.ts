@@ -10,12 +10,9 @@ import {
   PLUGIN_HOST_STRUCTURED_IPC_ENV,
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   pluginWorkerFatal
-} from '../../../shared/plugins/workers/plugin-host-protocol'
-import { pluginError, type PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
-import {
-  decodeStructuredValue,
-  encodeStructuredValue
-} from '../../../shared/runtime/structured-json-codec'
+} from '#shared/plugins/workers/plugin-host-protocol'
+import { pluginError, type PluginEnvelope } from '#shared/plugins/frames/plugin-protocol'
+import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
 
 const PARENT_GONE_ERROR = pluginError('unavailable', 'Orca is no longer running')
 const useStructuredJson = process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV] === '1'

@@ -56,7 +56,7 @@ export async function readClaudeThemeOwnership(): Promise<OwnershipByConfigDir |
 }
 
 /** One config dir's record, read and written under Orca's managed-hook lock. */
-export type ClaudeThemeOwnershipSlot = {
+type ClaudeThemeOwnershipSlot = {
   entry: ClaudeThemeOwnership | undefined
   /** Saves `next` (undefined removes it) before the caller goes on. */
   save: (next: ClaudeThemeOwnership | undefined) => Promise<void>

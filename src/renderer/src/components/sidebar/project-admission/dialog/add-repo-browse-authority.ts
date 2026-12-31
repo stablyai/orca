@@ -1,6 +1,6 @@
 import type { ParsedExecutionHost } from '#shared/execution-host/execution-host'
 
-export type AddRepoBrowseAuthorityActions = {
+type AddRepoBrowseAuthorityActions = {
   browseLocal: () => void
   browseRuntime: () => void
   /** Set when the runtime host is a WSL host: Windows' own folder picker reaches its distro. */

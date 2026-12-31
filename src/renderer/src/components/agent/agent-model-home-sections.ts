@@ -20,7 +20,7 @@ import {
 } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 
 /** A choice of model, or of the agent's own default without one. */
-export type AgentModelPick = (entry: AgentPickerEntry, model?: string) => void
+type AgentModelPick = (entry: AgentPickerEntry, model?: string) => void
 export type AgentModelIdentity = { agent: TuiAgent; model?: string }
 
 const BOTS = 'bots'

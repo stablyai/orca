@@ -1,6 +1,6 @@
 // `--on 'webhook.call where="<path> <op> [values]" contains=… pick=<path>,… subject-from=<path> subject=…'`.
-import type { AutomationWebhookTrigger } from '../../shared/automation-event-triggers'
-import { WEBHOOK_WHERE_OPS, type WebhookWhere } from '../../shared/connector-webhook-contract'
+import type { AutomationWebhookTrigger } from '#shared/automation-event-triggers'
+import { WEBHOOK_WHERE_OPS, type WebhookWhere } from '#shared/connector-webhook-contract'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 const KEYS = ['where', 'contains', 'pick', 'subject-from', 'subject'] as const

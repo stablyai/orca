@@ -1,19 +1,13 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
-import {
-  ChevronDown,
-  ChevronUp,
-  FileText,
-  Image as ImageIcon,
-  StickyNote,
-  X
-} from 'lucide-react-native'
+import { ChevronDown, FileText, Image as ImageIcon, StickyNote, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { SelectionIcon } from '../source-selection/presentation/SmartWorkspaceSourceField'
 import type { LauncherTag } from './LauncherBox'
 import { launcherStylesSheet, TAG_ICON_SIZE } from './launcher-styles'
+import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 
 const SHOWN_FILES = 3
 
@@ -115,7 +109,6 @@ export function LauncherTags({
   // Only files fold: a source or a note is never sent unseen, and an upload shows it is running.
   const files = tags.filter(isFile)
   const folded = files.length - SHOWN_FILES
-  const Chevron = open ? ChevronUp : ChevronDown
   const row = (tag: LauncherTag) => (
     <Tag key={tag.key} tag={tag} locked={locked} leaving={leaving} />
   )
@@ -137,7 +130,9 @@ export function LauncherTags({
                 ? t('homeWorkspaces.simple.showFewer', 'Show fewer')
                 : t('homeWorkspaces.simple.more', '{{count}} more', { count: folded })}
             </Text>
-            <Chevron size={13} color={colors.textSecondary} strokeWidth={2.2} />
+            <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={180}>
+              <ChevronDown size={13} color={colors.textSecondary} strokeWidth={2.2} />
+            </DisclosureChevron>
           </Pressable>
         </View>
       ) : null}

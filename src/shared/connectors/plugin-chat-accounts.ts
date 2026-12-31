@@ -21,7 +21,7 @@ export const pluginAccountsOf = ({ pluginKey, app }: { pluginKey: string; app: s
 
 /** `direct`: a chat of two, and its threads. In a group a `thread` of the app, or a chain of
  *  `reply`, named by the message that began it. */
-export type PluginConversationKind = 'direct' | 'thread' | 'reply'
+type PluginConversationKind = 'direct' | 'thread' | 'reply'
 
 export function pluginConversationId(conversation: {
   account: string

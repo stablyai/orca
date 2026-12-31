@@ -2,7 +2,7 @@ import { assertJournalDomainItemAuthority } from '../items/journal-domain-item'
 import { applyJournalDomainLifecycleDispatches } from './journal-domain-lifecycle-dispatch'
 import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleBatchInput } from '../journal-store-contracts'
 import type { JournalWriterPublication } from '../writing/journal-writer-changes'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
@@ -13,7 +13,7 @@ import {
   removeJournalDomainItem,
   journalDomainEventItem
 } from '../items/journal-domain-item-removal'
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { journalLifecycleMutationItemId } from '../writing/journal-lifecycle-mutation'
 import {
   partitionJournalLifecycleMutations,

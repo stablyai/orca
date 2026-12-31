@@ -7,7 +7,7 @@ import {
   refused,
   type TerminalInputEnqueueOptions
 } from '../input-delivery/mobile-terminal-input-owner'
-import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '../../../../src/shared/terminal/input/terminal-ordered-input'
+import { TERMINAL_ORDERED_INPUT_CAPABILITY } from '#shared/terminal/input/terminal-ordered-input'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 
 export function useMobileSessionTerminalInputSenders(

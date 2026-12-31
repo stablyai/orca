@@ -2,21 +2,21 @@ import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type {
   AgentChildWorkKind,
   AgentChildWorkOutcome
-} from '../../../shared/agent-status/child-work/agent-status-child-work'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { isBoundedString } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+} from '#shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { isBoundedString } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
 import {
   AGENT_SUBAGENT_ID_MAX_LENGTH,
   normalizeAgentSubagentsField,
   type AgentSubagentSnapshot
-} from '../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
+} from '#shared/agent-status/contracts/agent-status-subagent-snapshot'
 import {
   PI_CHILD_WORK_COMMAND_ID_PREFIX,
   PI_CHILD_WORK_ROSTER_MAX_BYTES,
   PI_CHILD_WORK_ROSTER_MAX_ENTRIES,
   PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY
 } from '../managed-extensions/agent-status/agent-status-subagent-roster-source'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const OUTCOMES = new Map<unknown, AgentChildWorkOutcome>([
   ['completed', 'succeeded'],
@@ -24,7 +24,7 @@ const OUTCOMES = new Map<unknown, AgentChildWorkOutcome>([
   ['aborted', 'cancelled']
 ])
 
-export type PiRpcChildWorkChannel = {
+type PiRpcChildWorkChannel = {
   statusKey: string
   field: string
   kind: AgentChildWorkKind

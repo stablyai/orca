@@ -38,7 +38,7 @@ import {
 import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
-} from '../../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import {
   awaitUndoAfterFileOperation,
   useFileOperationConfirmation

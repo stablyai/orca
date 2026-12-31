@@ -190,7 +190,7 @@ export function workspaceSurvivingHosts(
 }
 
 /** Per attributed host, its twin ids with the hosts that still publish them. */
-export type HostTwinPurgeScopes = Map<ExecutionHostId, Map<string, ExecutionHostId[]>>
+type HostTwinPurgeScopes = Map<ExecutionHostId, Map<string, ExecutionHostId[]>>
 
 /** Host targets whose id a host outside the purge still publishes. A raw id for the same id wins. */
 export function collectHostTwinPurgeScopes(

@@ -7,10 +7,10 @@ import type { NativeChatStructuredAttachmentSession } from '@/store/native-chat/
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY
-} from '../../../../../../shared/bot-runtime-capabilities'
-import { botItemAttachmentTarget } from '../../../../../../shared/agent-session/agent-session-attachments'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
+} from '#shared/bot-runtime-capabilities'
+import { botItemAttachmentTarget } from '#shared/agent-session/agent-session-attachments'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { useBotHostLabel } from '../../hosts/use-bot-host-label'
 import type { NativeChatComposerNotice } from '../../../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatHostOutage } from '../../../native-chat/host-access/use-native-chat-host-outage'
@@ -23,7 +23,7 @@ export type BotItemCommentAttachTarget = {
   runtimeEnvironmentId: string | null
 }
 
-export type BotItemCommentAttachments = {
+type BotItemCommentAttachments = {
   /** The chat uploads go to; null when nothing can be attached. */
   session: NativeChatStructuredAttachmentSession | null
   /** Why a paste or drop can't attach, said in place of attaching. */

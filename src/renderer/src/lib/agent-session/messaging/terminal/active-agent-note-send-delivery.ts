@@ -1,13 +1,12 @@
-import type { RuntimeTerminalSummary } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import {
   sanitizeBracketedPasteText as sanitizeTerminalPasteText,
   BRACKETED_PASTE_START as BRACKETED_PASTE_BEGIN,
   BRACKETED_PASTE_END
-} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import '../paste/agent-paste-draft'
 import {
   resolvePasteIngestHostPlatform,
   waitForAgentPasteEnterDelay

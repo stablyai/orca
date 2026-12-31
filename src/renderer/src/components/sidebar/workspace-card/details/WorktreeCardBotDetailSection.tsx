@@ -10,7 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { CliWorkspaceProvenance } from '../../../../../../shared/worktree/types'
 import { WorktreeCardCliDetailSection } from './WorktreeCardCliDetailSection'
 
-export function WorktreeCardBotDetailSection({
+function WorktreeCardBotDetailSection({
   bot
 }: {
   bot: Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>

@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { activateAndRevealWorkspace } from '../../workspace/activation/worktree-activation'
 import {
   findAmbiguousWorktreeIds,
@@ -7,14 +7,14 @@ import {
   isUnifiedTabOwnedByWorktree
 } from '../../workspace/ownership/unified-tab-host-ownership'
 
-export type SimulatorTabPaletteActivationFailure = 'missing-tab' | 'missing-worktree'
+type SimulatorTabPaletteActivationFailure = 'missing-tab' | 'missing-worktree'
 
-export type SimulatorTabPaletteActivationResult =
+type SimulatorTabPaletteActivationResult =
   | { status: 'activated'; tabId: string }
   | { status: 'blocked' }
   | { status: 'failed'; reason: SimulatorTabPaletteActivationFailure }
 
-export type SimulatorTabPaletteActivationTarget = {
+type SimulatorTabPaletteActivationTarget = {
   executionHostId?: ExecutionHostId
   tabId: string
   worktreeId: string

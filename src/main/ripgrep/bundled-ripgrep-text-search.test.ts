@@ -76,6 +76,17 @@ it('finds a whole word that is written with the symbol beside it', async () => {
   ])
 })
 
+it('matches \\A only at the start of LF and CRLF files', async () => {
+  // Why: without --multiline rg searches line by line, so \A matched the start of every line.
+  expect(await matchesByFile('\\Ab = 2;')).toEqual([])
+  // PCRE2 skips a comment, so this one must not make the search run across lines.
+  expect(await matchesByFile('(?# \\A)1;\\s+b')).toEqual([])
+  expect(await matchesByFile('\\Aa = 1;')).toEqual([
+    ['unix.txt', [[1, 1, 6]]],
+    ['win.txt', [[1, 1, 6]]]
+  ])
+})
+
 it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', async () => {
   expect(await matchesByFile('1;$')).toEqual([
     ['unix.txt', [[1, 5, 2]]],

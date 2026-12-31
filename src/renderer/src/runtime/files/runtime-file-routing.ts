@@ -2,12 +2,12 @@ import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot,
   normalizeRelativePath
-} from '../../../../shared/file-access/cross-platform-path'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/file-access/cross-platform-path'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 import type { RuntimeFileOperationArgs } from './runtime-file-client-types'
 import { chatScratchFileAddress } from './addressing/runtime-chat-scratch-file-address'
-import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 
 // Why local only: an SSH read is the remote host's to check, and its relay never sees this field.
 export function localAccess(

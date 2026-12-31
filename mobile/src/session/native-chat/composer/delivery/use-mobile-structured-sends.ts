@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AgentJournalCursor } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
@@ -25,7 +25,11 @@ import {
   useMobileNativeChatSavedInFlightVersion
 } from './mobile-native-chat-in-flight-sends'
 import { useMobileUnresolvedSends } from './use-mobile-unresolved-sends'
-import { settleMobileNativeChatOfflineSend } from './mobile-native-chat-offline-sends'
+import {
+  dropRecordedMobileNativeChatOfflineSends,
+  settleMobileNativeChatOfflineSend
+} from './mobile-native-chat-offline-sends'
+import { prepareMobileStructuredSendBody } from './mobile-structured-send-body'
 // Ordinary in-memory input outlives its request; exact host IDs retire it, and a lost reply hands it back at the deadline.
 
 type MobileStructuredSend = StructuredAgentSessionOptimisticMessage
@@ -168,16 +172,19 @@ export function useMobileStructuredSends(args: {
     [forget, replied]
   )
   // The journal records a send under its id: once it does, the saved copy goes.
+  const onRecord = useMemo(() => {
+    const { cards, recorded } = structuredAgentSessionSettledSends(
+      submissions,
+      (queuedMessages ?? []).map((message) => message.messageId)
+    )
+    return { has: (id: string) => cards.has(id) || recorded.has(id) }
+  }, [queuedMessages, submissions])
   const recorded = useCallback(
-    (ids: readonly string[]): Set<string> => {
-      const { cards, recorded } = structuredAgentSessionSettledSends(
-        submissions,
-        (queuedMessages ?? []).map((message) => message.messageId)
-      )
-      return new Set(ids.filter((id) => cards.has(id) || recorded.has(id)))
-    },
-    [queuedMessages, submissions]
+    (ids: readonly string[]): Set<string> => new Set(ids.filter(onRecord.has)),
+    [onRecord]
   )
+  // A layout effect: the queue sends what it still holds from an ordinary one, in this same commit.
+  useLayoutEffect(() => dropRecordedMobileNativeChatOfflineSends(onRecord), [onRecord])
 
   // Before a send returns to the box, ask its chat's host: the record can sit past the pages loaded here.
   const handBackUnlessRecorded = useCallback(
@@ -248,7 +255,19 @@ export function useMobileStructuredSends(args: {
     [confirmRecorded, forget, handBackUnlessRecorded, hold, isHeld]
   )
 
-  // Sends saved before the page last closed wait like live ones once their chat opens.
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      const held = [...holds.keys(), ...asking]
+      holds.clear()
+      asking.clear()
+      // A send still unconfirmed stays saved; the chat's next open waits on it again.
+      releaseMobileNativeChatInFlightSends(mobileNativeChatInFlightSendIds(new Set(held)))
+    }
+  }, [asking, holds])
+
+  // Sends saved before the page last closed show and wait like live ones once their chat opens.
   useEffect(() => {
     if (sessionId === null) {
       return
@@ -261,12 +280,27 @@ export function useMobileStructuredSends(args: {
         settleRecordedSend(send.id)
         continue
       }
+      const saved =
+        send.command && !send.drawn
+          ? null
+          : prepareMobileStructuredSendBody(
+              send.text,
+              [
+                ...send.images.map(({ path }) => ({ path, previewUri: '' })),
+                ...send.files.map(({ path }) => ({ kind: 'file' as const, path }))
+              ],
+              send.skills
+            )
+      if (saved?.ok) {
+        keep({ clientMessageId, body: saved.body, queuedAt: null })
+      }
       hold(clientMessageId, () =>
         handBackUnlessRecorded(
           confirmRecorded,
           clientMessageId,
           () => [send.id],
           () => {
+            forget(new Set([clientMessageId]))
             if (readMobileNativeChatInFlightSend(send.id)) {
               const inBox = returnMobileNativeChatInFlightSend(send.id)
               onSendError(
@@ -279,8 +313,10 @@ export function useMobileStructuredSends(args: {
     }
   }, [
     confirmRecorded,
+    forget,
     handBackUnlessRecorded,
     hold,
+    keep,
     onSendError,
     recorded,
     savedInFlightVersion,
@@ -311,20 +347,15 @@ export function useMobileStructuredSends(args: {
     forget(settled)
   }, [asking, cursor, forget, holds, noteEchoes, recorded, sends, settle])
 
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      const held = [...holds.keys(), ...asking]
-      holds.clear()
-      asking.clear()
-      // A send still unconfirmed stays saved; the chat's next open waits on it again.
-      releaseMobileNativeChatInFlightSends(mobileNativeChatInFlightSendIds(new Set(held)))
-    }
-  }, [asking, holds])
+  // A saved send, which has no date, shows with its chat: alone it would hide that the chat is loading or failed to.
+  const loaded = cursor != null
+  const optimistic = useMemo(
+    () => (loaded ? sends : sends.filter((send) => send.queuedAt !== null)),
+    [loaded, sends]
+  )
 
   return {
-    optimistic: sends,
+    optimistic,
     imagePreviewsByMessageId: imagePreviewsBySession[sessionKey] ?? NO_IMAGE_PREVIEWS,
     accept,
     acknowledge,

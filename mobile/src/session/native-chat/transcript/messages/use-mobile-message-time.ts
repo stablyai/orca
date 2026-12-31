@@ -1,7 +1,7 @@
 import {
   getNativeChatMessageDay,
   getNativeChatMessageTimeFormatter
-} from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-time'
+} from '#shared/native-chat/transcript/messages/native-chat-message-time'
 import { useSharedNowSnapshot } from '../../../../hooks/use-now'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'

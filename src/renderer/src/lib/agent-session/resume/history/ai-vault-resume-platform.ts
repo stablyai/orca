@@ -7,9 +7,9 @@ import {
 } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import { isWslShellName } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 
 export type AiVaultResumePlatformState = Parameters<typeof resolveWorktreeExecutionHostPlatform>[0]
 

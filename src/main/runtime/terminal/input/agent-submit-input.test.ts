@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   createRuntime,
@@ -14,6 +14,7 @@ import {
 const CTRL_ENTER = '\x1b[13;5u'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -101,4 +102,34 @@ it.each([
     { inputKind: 'driving' }
   )
   expect(writes()).toEqual(['npm test', '\r'])
+})
+
+it('pastes a long block of commands into an idle macOS shell, which drops typed lines past 1 KiB', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  const { runtime, write } = await createRuntime(null, {
+    launchAgent: null,
+    foregroundObservation: { foregroundKind: 'shell', processName: 'zsh' },
+    getAgentStatusSnapshotForPane: () => []
+  })
+  const block = Array.from({ length: 30 }, (_, i) => `export SHOP_${i}=${'v'.repeat(30)}`)
+  const send = async (lines: string[]) => {
+    write.mockClear()
+    await runtime.parts.input.sendTerminal(
+      TERMINAL_HANDLE,
+      { text: lines.join('\n'), enter: true },
+      { inputKind: 'driving' }
+    )
+    return write.mock.calls.map((call: unknown[]) => call[1])
+  }
+
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;zsh\x07% \x1b[?2004h', 2)
+  expect(await send(block)).toEqual([`\x1b[200~${block.join('\r')}\x1b[201~`, '\r'])
+  expect(await send(block.slice(0, 5))).toEqual([block.slice(0, 5).join('\n'), '\r'])
+  const framed = `\x1b[200~${block.join('\n')}\x1b[201~`
+  expect(await send([framed])).toEqual([framed, '\r'])
+  const withKey = ['\x15', ...block]
+  expect(await send(withKey)).toEqual([withKey.join('\n'), '\r'])
+
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b[?2004l', 3)
+  expect(await send(block)).toEqual([block.join('\n'), '\r'])
 })

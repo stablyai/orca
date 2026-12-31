@@ -1,11 +1,11 @@
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
 import {
   formatCreditCount,
   roundCreditCount
-} from '../../../../../shared/agent-usage/display/credit-count-format'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
-import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/credit-count-format'
+import { formatPrepaidBalanceSummary } from '#shared/agent-usage/display/prepaid-balance-format'
+import { isSpendWithoutLimit } from '#shared/agent-usage/display/usage-provider-windows'
 import { getIntlLocale } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

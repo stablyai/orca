@@ -1,4 +1,4 @@
-import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
+import { provenSpawnResponse } from '#shared/terminal/pty/lifecycle/terminal-spawn-response'
 import {
   isNativeWindowsLocalPtySpawn,
   recordPtyEffectiveShell

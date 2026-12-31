@@ -7,9 +7,9 @@ import {
 // Single event loop makes booking cap/budget admission and accounting atomic without locks.
 
 // A connection unit held for a booked host until its hello consumes it or the TTL ends.
-export type BookingUnit = { release(): void }
+type BookingUnit = { release(): void }
 
-export type BookingCapacity = {
+type BookingCapacity = {
   // Null when one more unit would cross the cell's placement ceiling.
   tryReserve(): BookingUnit | null
   canReserve(): boolean
@@ -17,14 +17,14 @@ export type BookingCapacity = {
 
 export type CellAdmitMode = 'db' | 'reserve'
 
-export type ReserveContext = {
+type ReserveContext = {
   mode: CellAdmitMode
   draining: boolean
   // The epoch this host is seated at here, if it is.
   seatedEpoch: (userId: string, relayHostId: string) => number | undefined
 }
 
-export type CellBooking = {
+type CellBooking = {
   userId: string
   relayHostId: string
   epoch: number
@@ -39,7 +39,7 @@ function hostKey(userId: string, relayHostId: string): string {
   return `${userId}\u0000${relayHostId}`
 }
 
-export class IntakeBucket {
+class IntakeBucket {
   private tokens: number
   private refilledAt: number
 

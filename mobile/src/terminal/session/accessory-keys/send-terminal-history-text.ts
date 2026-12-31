@@ -15,7 +15,7 @@ export type TerminalHistorySendController = {
 }
 
 /** CR or LF turns into Enter on an unbracketed PTY, even when handlePaste sends enter: false. */
-export function hasTerminalHistoryLineBreaks(text: string): boolean {
+function hasTerminalHistoryLineBreaks(text: string): boolean {
   return /[\r\n]/.test(text)
 }
 

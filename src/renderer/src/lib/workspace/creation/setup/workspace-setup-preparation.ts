@@ -1,17 +1,14 @@
-import type { HookCheckResult } from '../../../../../../shared/rpc-contract/repo-rpc-results'
+import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  OrcaHooks,
-  RepoHookSettings
-} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
-import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OrcaHooks, RepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { SetupDecision } from '#shared/worktree/create-types'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   getSetupConfig,
   getDefaultSetupDecision,
   type SetupConfig
-} from '../../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
+} from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { settleComposerSubmit } from '../composer-submit-cancellation'
 
 type SetupRepo = { hookSettings?: RepoHookSettings }

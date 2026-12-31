@@ -38,12 +38,12 @@ export function parseBackgroundCommand(input: unknown): string | undefined {
   return commandInputSchema.safeParse(input).data?.command
 }
 
-export function parseBackgroundExitCode(rawOutput: unknown): number | undefined {
+function parseBackgroundExitCode(rawOutput: unknown): number | undefined {
   return rawExitCodeSchema.safeParse(rawOutput).data?.exitCode
 }
 
 /** The output's end, which usually holds the result or error, led by an ellipsis when earlier output was cut. */
-export function backgroundOutputTail(output: string | undefined): string | undefined {
+function backgroundOutputTail(output: string | undefined): string | undefined {
   if (output === undefined || output.length <= BACKGROUND_REPORT_MAX_CHARS) {
     return output
   }

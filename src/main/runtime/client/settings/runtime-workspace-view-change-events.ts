@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { normalizeBotFolderMirror } from '../../../../shared/bots/folders/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../shared/bots/sidebar/bot-sidebar-view'
-import { ALL_WORKSPACE_VIEW_UI_FIELDS } from '../../../../shared/workspace-view/workspace-view-ui-fields'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import { ALL_WORKSPACE_VIEW_UI_FIELDS } from '#shared/workspace-view/workspace-view-ui-fields'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 /** The settings a phone's workspace list mirrors: Card layout, card style and pinned placement. */

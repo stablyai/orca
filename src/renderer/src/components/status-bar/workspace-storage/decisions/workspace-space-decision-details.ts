@@ -1,19 +1,19 @@
 import { WORKSPACE_ATTACHMENT_NUMBER_SLOTS } from '#shared/workspace-attachments/workspace-attachment-legacy'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import type { HostedReviewCache } from '@/store/slices/hosted-review/hosted-review-cache-state'
 import { isCachedMergedBranchPRCurrentForWorktree } from '@/lib/workspace/references/worktree-card-pr-display'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { branchDisplayName } from '../../../sidebar/workspace-card/identity/worktree-branch-display'
 import { findRepoOfWorktree } from '../../../../store/repos/repo-host-identity'
 import { getHostedReviewCacheKey } from '../../../../store/slices/hosted-review/hosted-review-cache-identity'
@@ -24,7 +24,7 @@ import { getWorkspaceSpaceBranchLabel } from '../workspace-space-format'
 import { formatHostedReviewLabel } from '../../resources/hosted-review-label'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getWorktreeGitHubIssueRepository } from '../../../../../../shared/worktree/github-issue-repository'
+import { getWorktreeGitHubIssueRepository } from '#shared/worktree/github-issue-repository'
 
 export type WorkspaceSpaceGitStatus = Pick<
   GitStatusResult,

@@ -65,7 +65,7 @@ const MOST_TAGS = 100
 const MOST_FORWARDED = 100
 export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
-export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
+const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const HISTORY_TEXT_MAX_LENGTH = 2_000
 const MOST_EARLIER = 100
 const MOST_FOUND = 50

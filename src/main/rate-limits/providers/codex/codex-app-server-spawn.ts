@@ -20,7 +20,10 @@ import {
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import {
   buildConfiguredProxyEnv,
-  type NetworkProxySettings
+  firstNonEmptyEnv,
+  getProxyBypassRulesFromEnvironment,
+  getProxyUrlFromEnvironment,
+  PROXY_ENV_KEYS
 } from '../../../../shared/network/network-proxy'
 import {
   CODEX_FILE_AUTH_STORE_ARGS,
@@ -32,28 +35,63 @@ import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolutio
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
-import { isManagedHostCodexHome } from './codex-rpc-proxy-env'
+import { isManagedHostCodexHome, resolveCodexAgentProxyEnv } from './codex-rpc-proxy-env'
 import type { CodexRpcRateLimitChild } from './codex-rpc-rate-limit-probe'
 import { isCodexAuthFreshForAppServer, type CodexBackendRequest } from './codex-backend-auth'
 import {
   fetchCodexRateLimitsViaBackend,
   supplementCodexUsageWindows
 } from './codex-backend-usage-client'
-import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import type {
+  CodexRateLimitFetchOptions,
+  CodexUsageProxySettings
+} from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { codexUnavailable } from './codex-rate-limit-unavailable'
 import { supplementCodexRateLimitResetCredits } from './codex-reset-credit-client'
 import { sendGuardedCodexGet } from './codex-usage-retry-guard'
 
-export function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
+export async function requestCodexBackend(
+  url: string,
+  init: RequestInit,
+  options: Pick<CodexRateLimitFetchOptions, 'codexHomePath' | 'networkProxySettings'> | undefined
+): Promise<Response> {
+  const client = getRateLimitHttpClient()
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getRateLimitHttpClient().fetch(url, { ...init, credentials: 'omit' })
+  const request: RequestInit = { ...init, credentials: 'omit' }
+  // A WSL agent's proxy address may only resolve inside the guest.
+  const isWslHome = Boolean(options?.codexHomePath && parseWslUncPath(options.codexHomePath))
+  const agentProxyEnv = isWslHome
+    ? null
+    : resolveCodexAgentProxyEnv(process.env, options?.networkProxySettings)
+  if (!agentProxyEnv) {
+    return client.fetch(url, request)
+  }
+  // Chromium has no socks5h scheme; its socks5 already resolves names at the proxy.
+  const proxy = getProxyUrlFromEnvironment({
+    HTTPS_PROXY: firstNonEmptyEnv(agentProxyEnv, PROXY_ENV_KEYS)?.replace(
+      /^socks5h:\/\//i,
+      'socks5://'
+    )
+  })
+  // Fail closed: the login must never leave on the app-wide route when Codex has its own proxy.
+  if (!client.fetchThroughProxy || !proxy.value) {
+    throw new Error('Proxy settings are invalid')
+  }
+  return client.fetchThroughProxy(
+    {
+      httpProxyUrl: proxy.value,
+      httpProxyBypassRules: getProxyBypassRulesFromEnvironment(agentProxyEnv)
+    },
+    url,
+    request
+  )
 }
 
 /** Automatic GETs stop resending a bearer the endpoint keeps refusing; the user's reset POST is never held. */
 function guardedCodexBackendRequest(options?: CodexRateLimitFetchOptions): CodexBackendRequest {
   return (url, init) =>
-    sendGuardedCodexGet(url, init, options, () => requestCodexBackend(url, init))
+    sendGuardedCodexGet(url, init, options, () => requestCodexBackend(url, init, options))
 }
 
 export async function supplementBackendMetadata(
@@ -131,7 +169,7 @@ const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 export async function runCodexAppServerProbe<T>(
   options: {
     codexHomePath?: string | null
-    networkProxySettings?: NetworkProxySettings
+    networkProxySettings?: CodexUsageProxySettings
     envOverride?: NodeJS.ProcessEnv
     signal?: AbortSignal
     rpcTimeoutMs: number
@@ -160,9 +198,13 @@ export async function runCodexAppServerProbe<T>(
   const baseEnv = withCliRuntimeOnPath(
     codexCommand,
     options.envOverride ?? {
-      ...(wslCodex ? processEnvWithoutCodexHome() : process.env),
       // WSL probes keep the guest's own proxy env; a Windows proxy address may not resolve there.
-      ...(wslCodex ? {} : buildConfiguredProxyEnv(options.networkProxySettings)),
+      ...(wslCodex
+        ? processEnvWithoutCodexHome()
+        : (resolveCodexAgentProxyEnv(process.env, options.networkProxySettings) ?? {
+            ...process.env,
+            ...buildConfiguredProxyEnv(options.networkProxySettings)
+          })),
       ...(codexHomePath && !wslCodex ? { CODEX_HOME: codexHomePath } : {})
     }
   )

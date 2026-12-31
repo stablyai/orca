@@ -10,6 +10,7 @@ import {
 } from '#shared/file-write/windows-transient-lock-removal'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { approvalFailure } from '../runtime-auth/keychain-approval-reads'
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
@@ -116,6 +117,12 @@ export const writeGuestSecretFile = (distro: string, linuxPath: string, contents
     contents
   )
 
+const tagKeychainApproval = (error: unknown, message?: string): never => {
+  const outcome = approvalFailure(error)
+  const failure = message ? new Error(message) : error
+  throw outcome ? withSignInReason(failure, `keychain_${outcome}`) : failure
+}
+
 async function transferDarwinCredentials(
   stagingDir: string,
   realDir: string,
@@ -124,15 +131,20 @@ async function transferDarwinCredentials(
   prevCreds: Buffer | null,
   preserveExisting: boolean
 ): Promise<(() => Promise<void>) | null> {
-  const stagingKc = await readClaudeKeychainCredentialsAllSpellings(stagingDir)
+  const stagingKc = await readClaudeKeychainCredentialsAllSpellings(stagingDir).catch(
+    (error: unknown) => tagKeychainApproval(error)
+  )
   if (!stagingKc && !stagingFileRaw) {
     return null
   }
   const { entries: previous, active: prevKc } = await snapshotClaudeKeychainCredentials(
     realDir
-  ).catch(() => {
-    throw new Error('Could not read the existing macOS Keychain login before updating it.')
-  })
+  ).catch((error: unknown) =>
+    tagKeychainApproval(
+      error,
+      'Could not read the existing macOS Keychain login before updating it.'
+    )
+  )
   const aliases = [...previous]
     .filter(([dir]) => dir !== realDir)
     .map(([, value]) => value)
@@ -155,13 +167,17 @@ async function transferDarwinCredentials(
     }
     for (const r of await Promise.allSettled(ops)) {
       if (r.status === 'rejected') {
-        console.warn('[claude-accounts] Could not restore previous credentials:', r.reason)
+        console.warn('[claude-accounts] Could not restore previous credentials.')
       }
     }
   }
   try {
     if (stagingKc) {
       const mergedKc = mergeCredentials([prevFileRaw, prevKc], stagingKc, preserveExisting, aliases)
+      // A failed write is unclear: restore an item that was there, but never delete a new one.
+      if (previous.has(realDir)) {
+        touched.add(realDir)
+      }
       await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () =>
         touched.add(realDir)
       ).catch((error) => {

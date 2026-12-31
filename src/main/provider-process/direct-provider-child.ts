@@ -1,6 +1,6 @@
 import { EventEmitter, once } from 'node:events'
 import { Duplex, PassThrough, Readable, Writable } from 'node:stream'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { ProviderChild, ProviderInputAtExit, ProviderOwnerProcess } from './provider-child'
 import { ignoreProviderTransportError, notifyProviderChild } from './provider-child'
 import type { ProviderSpawnSpec } from './provider-process-supervisor'

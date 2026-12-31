@@ -1,6 +1,6 @@
-import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { applyTaskPageGitHubListOps } from './task-page-github-work-item-mutation-patches'
 import {
   familiesFromPendingOp,
@@ -98,7 +98,7 @@ export function confirmTaskPageGitHubWorkItemMutation(
           ? (opts.item.assignees ?? [])
           : (opts.item.reviewRequests ?? [])
       )
-    // Confirm list ops into snapshots immediately; lastConfirmedClientValue stores scalar authority only.
+    // Confirm list ops into snapshots immediately; setLastConfirmedClientValue is only for single values.
     const applied = applyTaskPageGitHubListOps(snapshot, [listOp])
     setConfirmedListSnapshot(key.sourceScope, key.repoId, key.itemId, listOp.family, applied)
   } else {

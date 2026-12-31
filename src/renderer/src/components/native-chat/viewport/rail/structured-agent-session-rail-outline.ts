@@ -12,7 +12,7 @@ export type StructuredRailOutlineWindow = {
   contextFloor: number
 }
 
-export type StructuredRailOutlineView =
+type StructuredRailOutlineView =
   /** Everything is loaded, or nothing is: the loaded rail is already the whole thread. */
   | { kind: 'complete' }
   /** An older host's outline may list agent-written inputs, so the rail keeps to loaded messages. */

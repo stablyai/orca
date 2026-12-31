@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getRepoIdFromWorktreeId } from '../../../../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { readAcrossReconnect } from '../../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -9,7 +9,7 @@ import {
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import { resumeFolderWorkspaceListRead } from '../../../../agent-history/mobile-agent-history-operations'
 import { isMobileFolderNativeChatReadable } from '../../conversation/mobile-native-chat-eligibility'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 
 type ReadabilityState = {
   client: RpcClient | null
@@ -17,10 +17,11 @@ type ReadabilityState = {
   readable: boolean
 }
 
+/** Whether the computer can read this workspace's transcripts itself; null until it has said, or when its answer was lost. */
 export function useMobileNativeChatReadability(
   client: RpcClient | null,
   worktreeId: string
-): boolean {
+): boolean | null {
   const isFloatingWorkspace = isFloatingWorkspaceWorktreeId(worktreeId)
   const [state, setState] = useState<ReadabilityState>({
     client: null,
@@ -28,11 +29,7 @@ export function useMobileNativeChatReadability(
     readable: false
   })
   useEffect(() => {
-    if (isFloatingWorkspace) {
-      return
-    }
-    if (!client) {
-      setState({ client, worktreeId, readable: false })
+    if (isFloatingWorkspace || !client) {
       return
     }
     const reading = new AbortController()
@@ -50,11 +47,7 @@ export function useMobileNativeChatReadability(
             readable: result.accepted && isMobileFolderNativeChatReadable(result.value, worktreeId)
           })
         })
-        .catch(() => {
-          if (!signal.aborted) {
-            setState({ client, worktreeId, readable: false })
-          }
-        })
+        .catch(() => {})
       return () => reading.abort()
     }
     void readAcrossReconnect(
@@ -76,16 +69,12 @@ export function useMobileNativeChatReadability(
           readable: repo ? isNativeChatTranscriptLocalReadable(repo.connectionId ?? null) : false
         })
       })
-      .catch(() => {
-        if (!signal.aborted) {
-          setState({ client, worktreeId, readable: false })
-        }
-      })
+      .catch(() => {})
     return () => reading.abort()
   }, [client, isFloatingWorkspace, worktreeId])
   if (isFloatingWorkspace) {
     return true
   }
   // Route reuse precedes effect completion; never expose the prior repo’s verdict under a new scope.
-  return state.client === client && state.worktreeId === worktreeId ? state.readable : false
+  return state.client === client && state.worktreeId === worktreeId ? state.readable : null
 }

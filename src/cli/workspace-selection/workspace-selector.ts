@@ -31,7 +31,7 @@ import {
   type HostScopedWorktreeSelection
 } from './caller-host-worktree-selection'
 
-export function buildCurrentWorktreeSelector(cwd: string): string {
+function buildCurrentWorktreeSelector(cwd: string): string {
   return `path:${resolvePath(cwd)}`
 }
 

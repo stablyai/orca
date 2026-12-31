@@ -2,7 +2,7 @@
 // ended. The automation itself is deleted once it ends, so these are all the item can show later.
 import type { Automation } from './automation-definition'
 import type { AutomationRun } from './history/automation-run'
-import { onceRunEnding } from '../automation-once'
+import { onceRunEnding, waitRuns } from '../automation-once'
 import { isRecord } from '../validation/record'
 
 /** One trigger as the label and Activity word it: where it listens, never its filters. */
@@ -62,6 +62,7 @@ export function itemWaitEndedByRun(
   runs: readonly Pick<
     AutomationRun,
     | 'id'
+    | 'createdAt'
     | 'trigger'
     | 'status'
     | 'scheduledFor'
@@ -73,7 +74,7 @@ export function itemWaitEndedByRun(
     | 'notStarted'
   >[]
 ): ItemWaitEnded | null {
-  const run = runs.find(
+  const run = waitRuns(automation, runs).find(
     (entry) =>
       entry.trigger !== 'manual' && !entry.status.startsWith('skipped_') && runLaunched(entry)
   )

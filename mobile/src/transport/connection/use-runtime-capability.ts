@@ -2,23 +2,26 @@ import { useEffect, useState } from 'react'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { startRuntimeCapabilityProbe } from './runtime-capability-probe'
 
-/** Whether the connected host advertises `capability`; false until it says so. */
+/** Whether the host advertises `capability`: false until it says so, then its last answer while it is out of reach. */
 export function useRuntimeCapability(
   client: RpcClient | null,
   connected: boolean,
   capability: string
 ): boolean {
-  const [supported, setSupported] = useState(false)
+  const [answer, setAnswer] = useState<{
+    client: RpcClient
+    capability: string
+    supported: boolean
+  } | null>(null)
 
   useEffect(() => {
-    setSupported(false)
     if (!client || !connected) {
       return
     }
     return startRuntimeCapabilityProbe(client, (capabilities) => {
-      setSupported(capabilities.includes(capability))
+      setAnswer({ client, capability, supported: capabilities.includes(capability) })
     })
   }, [client, connected, capability])
 
-  return supported
+  return answer?.client === client && answer.capability === capability && answer.supported
 }

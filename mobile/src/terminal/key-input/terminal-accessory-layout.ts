@@ -3,7 +3,10 @@ import { persistMirrored } from '../../storage/mirrored-storage-keys'
 
 import type { TerminalAccessoryKey } from './terminal-accessory-keys'
 import { TERMINAL_ACCESSORY_KEY_DEFINITIONS as TERMINAL_ACCESSORY_KEYS } from './terminal-key-definitions'
-import { normalizeTerminalToolbarItemIds } from './terminal-toolbar-items'
+import {
+  DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS,
+  normalizeTerminalToolbarItemIds
+} from './terminal-toolbar-items'
 
 export const TERMINAL_ACCESSORY_LAYOUT_STORAGE_KEY = 'orca:terminal-accessory-layout'
 
@@ -118,6 +121,21 @@ export function getDefaultTerminalAccessoryLayout(
   const { orderedBuiltInIds, visibleBuiltInIds, directionPadEnabled, smartRail } =
     defaultPreference(builtInIds(), directionPadAvailable)
   return { orderedBuiltInIds, visibleBuiltInIds, directionPadEnabled, smartRail }
+}
+
+/** Whether Reset would change nothing; the agent keys are not part of it. */
+export function isDefaultTerminalAccessoryLayout(
+  layout: TerminalAccessoryLayout,
+  directionPadAvailable = false
+): boolean {
+  const comparable = (value: TerminalAccessoryLayout) =>
+    JSON.stringify([
+      value.orderedBuiltInIds,
+      [...value.visibleBuiltInIds].sort(),
+      !directionPadAvailable || value.directionPadEnabled !== false,
+      value.toolbarItemIds ?? DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS
+    ])
+  return comparable(layout) === comparable(getDefaultTerminalAccessoryLayout(directionPadAvailable))
 }
 
 export function normalizeTerminalAccessoryLayoutPreference(

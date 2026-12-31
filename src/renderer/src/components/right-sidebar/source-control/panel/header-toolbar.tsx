@@ -1,12 +1,12 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
 import { Collapse } from '@/components/ui/collapse'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
+import type { GitBranchLineTotal } from '#shared/git/status/git-status-types'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import {
   HostedReviewToolbarLink,
   CreatePrHeaderButton,

@@ -48,7 +48,7 @@ function parseBatchHeader(
   return { kind: 'object', objectType: parts[1], size }
 }
 
-export type BatchParseStep =
+type BatchParseStep =
   | { kind: 'need-more' }
   | { kind: 'resolved'; outcome: BatchBlobOutcome }
   | { kind: 'too-large-abort'; outcome: BatchBlobOutcome }

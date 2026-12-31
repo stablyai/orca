@@ -28,7 +28,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import type {
   ProjectWindowMarkerRow,
   ProjectWindowMarkerWorktreeRef
-} from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/sidebar-list/row-types'
 import { selectWorktreeActivityStatus } from '../../workspace-card/activity/use-worktree-activity-status'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {

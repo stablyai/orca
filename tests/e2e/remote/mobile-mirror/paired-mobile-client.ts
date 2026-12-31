@@ -1,25 +1,25 @@
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../mobile/src/transport/connection/mobile-runtime-client-capabilities'
-import { pairedRuntimeConnectionFromOffer } from '../../../../src/shared/remote-runtime/pairing/paired-runtime-connection'
-import { decodePairingOffer } from '../../../../src/shared/remote-runtime/pairing/pairing'
-import type { PairingOffer } from '../../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../src/shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../../src/shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
-} from '../../../../src/shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import type { RuntimeRpcResponse } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { openRemoteRuntimePassthroughSocket } from '../../../../src/shared/remote-runtime/remote-runtime-passthrough-socket'
-import type { RuntimeCapability } from '../../../../src/shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { openRemoteRuntimePassthroughSocket } from '#shared/remote-runtime/remote-runtime-passthrough-socket'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   decodeBrowserScreencastFrame,
   type BrowserScreencastFrame
-} from '../../../../src/shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamText,
   TerminalStreamOpcode
-} from '../../../../src/shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import type { RuntimeDesktopPairingOffer } from '../paired-runtime/client-hosts/paired-electron-client'
 
 const DEFAULT_TIMEOUT_MS = 15_000

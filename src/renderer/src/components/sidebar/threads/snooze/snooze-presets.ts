@@ -1,10 +1,13 @@
+import {
+  snoozeDateAt,
+  threadSnoozeChoices,
+  type ThreadSnoozeChoiceId
+} from '#shared/threads/thread-snooze-choices'
 import type { Translate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
 const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
 const DAY_MINUTES = 24 * 60
-const MORNING_HOUR = 9
 
 // Formatter caches key on option identity.
 const TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
@@ -15,45 +18,24 @@ const DATE_TIME: Intl.DateTimeFormatOptions = {
   ...TIME
 }
 
-// One constructor call: stepping a Date that sits in a DST gap can carry the skipped hour along.
-const dateAt = (base: Date, daysAhead: number, hour: number, minute = 0): Date =>
-  new Date(base.getFullYear(), base.getMonth(), base.getDate() + daysAhead, hour, minute)
-
-const daysToMonday = (now: Date): number => (8 - now.getDay()) % 7 || 7
-
 /** Soonest first. `until` takes the time of the pick, so an hour counts from there. */
 export function snoozeChoices(
   opened: Date,
   t: Translate
 ): { label: string; until: (now: Date) => number }[] {
-  const after = (count: number) => ({
-    label: t('threads.snooze.forHours', '{{count}} hours', {
+  const hours = (count: number) =>
+    t('threads.snooze.forHours', '{{count}} hours', {
       count,
       defaultValue_one: '{{count}} hour'
-    }),
-    until: (now: Date) => now.getTime() + count * HOUR_MS
-  })
-  return [
-    {
-      label: t('threads.snooze.quarterHour', '15 minutes'),
-      until: (now) => now.getTime() + 15 * MINUTE_MS
-    },
-    after(1),
-    after(3),
-    {
-      label: t('threads.snooze.tomorrow', 'Tomorrow'),
-      until: (now) => dateAt(now, 1, MORNING_HOUR).getTime()
-    },
-    // On a Sunday, Monday is tomorrow.
-    ...(daysToMonday(opened) > 1
-      ? [
-          {
-            label: t('threads.snooze.nextWeek', 'Next week'),
-            until: (now: Date) => dateAt(now, daysToMonday(now), MORNING_HOUR).getTime()
-          }
-        ]
-      : [])
-  ]
+    })
+  const labels: Record<ThreadSnoozeChoiceId, () => string> = {
+    'quarter-hour': () => t('threads.snooze.quarterHour', '15 minutes'),
+    hour: () => hours(1),
+    'three-hours': () => hours(3),
+    tomorrow: () => t('threads.snooze.tomorrow', 'Tomorrow'),
+    'next-week': () => t('threads.snooze.nextWeek', 'Next week')
+  }
+  return threadSnoozeChoices(opened).map(({ id, until }) => ({ label: labels[id](), until }))
 }
 
 /** By date, so tomorrow at 9:00 is one day away also before 9:00 today. */
@@ -81,32 +63,7 @@ export function snoozeWakeLabel(until: number, now: number, t: Translate): strin
       })
 }
 
-export const localTime = (date: Date): string =>
-  `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-
-export const nextFullHour = (now: Date): Date => dateAt(now, 0, now.getHours() + 1)
-
-/** The picked day at `time` ("09:00"); null unless that is a time ahead. */
-export function customSnoozeUntil(day: Date, time: string, now: number): number | null {
-  const [, hour, minute] = /^(\d{2}):(\d{2})$/.exec(time) ?? []
-  if (!hour || !minute) {
-    return null
-  }
-  const wake = dateAt(day, 0, Number(hour), Number(minute))
-  // Date picks the first occurrence of a repeated time. The second may still be ahead.
-  if (wake.getTime() <= now) {
-    const repeated = dateAt(day, 1, 0).getTimezoneOffset() - wake.getTimezoneOffset()
-    if (repeated > 0) {
-      wake.setTime(wake.getTime() + repeated * MINUTE_MS)
-    }
-  }
-  // A time skipped by a DST change does not exist.
-  return wake.getTime() > now &&
-    wake.toDateString() === day.toDateString() &&
-    localTime(wake) === time
-    ? wake.getTime()
-    : null
-}
+export const nextFullHour = (now: Date): Date => snoozeDateAt(now, 0, now.getHours() + 1)
 
 /** "6:00 PM" today, else "Tue, Dec 29, 9:00 AM". */
 export function customSnoozeLabel(until: number, now: number): string {

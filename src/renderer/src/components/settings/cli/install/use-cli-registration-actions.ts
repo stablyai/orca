@@ -18,7 +18,7 @@ type CliRegistrationActionsOptions = {
   onSettled: () => void
 }
 
-export type CliRegistrationActions = {
+type CliRegistrationActions = {
   busyAction: 'install' | 'remove' | null
   statusRegion: React.JSX.Element
   installFailure: CliInstallFailure | null

@@ -233,6 +233,27 @@ async function updateIssueLabels(
   return { ok: true }
 }
 
+type AssigneesReply = { assignees?: unknown } | null
+
+/** GitHub ignores an assignee edit the user may not make, yet reports success; an unreadable reply proves nothing. */
+function assigneesNotChanged(reply: AssigneesReply, logins: string[], assigned: boolean): boolean {
+  const users = reply?.assignees
+  if (!Array.isArray(users) || users.some((user) => typeof user?.login !== 'string')) {
+    return false
+  }
+  const current = new Set(users.map((user) => user.login.toLowerCase()))
+  return logins.some((login) => current.has(login.toLowerCase()) !== assigned)
+}
+
+const ASSIGNEES_NOT_CHANGED: GitHubProjectMutationResult = {
+  ok: false,
+  error: {
+    type: 'unknown',
+    message: 'Failed to update assignees.',
+    reason: 'assignees_not_changed'
+  }
+}
+
 async function updateIssueAssignees(
   args: UpdateIssueBySlugArgs,
   base: string
@@ -244,9 +265,12 @@ async function updateIssueAssignees(
     for (const login of addAssignees) {
       postArgs.push('--raw-field', `assignees[]=${login}`)
     }
-    const result = await runRest<unknown>(postArgs, undefined, 'core', options)
+    const result = await runRest<AssigneesReply>(postArgs, undefined, 'core', options)
     if (!result.ok) {
       return { ok: false, error: result.error }
+    }
+    if (assigneesNotChanged(result.data, addAssignees, true)) {
+      return ASSIGNEES_NOT_CHANGED
     }
   }
   if (removeAssignees.length > 0) {
@@ -254,9 +278,12 @@ async function updateIssueAssignees(
     for (const login of removeAssignees) {
       deleteArgs.push('--raw-field', `assignees[]=${login}`)
     }
-    const result = await runRest<unknown>(deleteArgs, undefined, 'core', options)
+    const result = await runRest<AssigneesReply>(deleteArgs, undefined, 'core', options)
     if (!result.ok) {
       return { ok: false, error: result.error }
+    }
+    if (assigneesNotChanged(result.data, removeAssignees, false)) {
+      return ASSIGNEES_NOT_CHANGED
     }
   }
   return { ok: true }

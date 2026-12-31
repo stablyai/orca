@@ -22,7 +22,7 @@ const IDENTITY_SSH_G_KEYS = ['identityfile', 'certificatefile']
 // Why bounded: a hop's own ProxyJump is followed, and ssh_config can loop.
 const MAX_JUMP_HOPS = 8
 
-export type LoopbackRouteAdmission =
+type LoopbackRouteAdmission =
   | { admitted: true; sshdPort: number; hostKeyAlias: string }
   | { admitted: false; reason: string }
 
@@ -71,7 +71,7 @@ function refuse(reason: string): LoopbackRouteAdmission {
 }
 
 /** The forward must reach the same sshd OpenSSH resolves for direct login. */
-export function readDialledEndpoint(
+function readDialledEndpoint(
   direct: Map<string, string[]>
 ): { sshdPort: number; hostKeyAlias: string } | null {
   const hostname = direct.get('hostname')?.[0]
@@ -155,7 +155,7 @@ async function checkJumpHops(
   return null
 }
 
-export function listJumpHosts(config: Map<string, string[]>): string[] {
+function listJumpHosts(config: Map<string, string[]>): string[] {
   const configured = config.get('proxyjump')?.[0]
   if (!configured || configured.toLowerCase() === 'none') {
     return []
@@ -167,7 +167,7 @@ export function listJumpHosts(config: Map<string, string[]>): string[] {
 }
 
 /** `[user@]host[:port]` or `ssh://[user@]host[:port]` as `ssh -G` destination args. */
-export function buildJumpHostSshGArgs(jump: string, options: SystemSshBuildArgsOptions): string[] {
+function buildJumpHostSshGArgs(jump: string, options: SystemSshBuildArgsOptions): string[] {
   const spec = jump.replace(/^ssh:\/\//i, '')
   const at = spec.lastIndexOf('@')
   const user = at === -1 ? '' : spec.slice(0, at)
@@ -202,10 +202,7 @@ function parseSshGLines(stdout: string): Map<string, string[]> {
 }
 
 /** Unexpanded % tokens count as drift even if ssh -G outputs match: routed login expands %h to 127.0.0.1. */
-export function findConfigDrift(
-  direct: Map<string, string[]>,
-  routed: Map<string, string[]>
-): string[] {
+function findConfigDrift(direct: Map<string, string[]>, routed: Map<string, string[]>): string[] {
   const keys = new Set([...direct.keys(), ...routed.keys()])
   return [...keys]
     .filter((key) => !ROUTE_REWRITTEN_SSH_G_KEYS.has(key))
@@ -223,7 +220,7 @@ function hasUnexpandedToken(value: string): boolean {
 }
 
 /** An unreachable default agent can sign nothing; a configured IdentityAgent may resolve differently in ssh-add, so fail closed. */
-export function agentListingMayHoldSecurityKey(
+function agentListingMayHoldSecurityKey(
   result: { code: number | null; stdout: string; timedOut: boolean },
   agentConfigured: boolean
 ): boolean {

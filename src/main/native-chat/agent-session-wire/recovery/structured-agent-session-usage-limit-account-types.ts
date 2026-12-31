@@ -46,6 +46,7 @@ export type UsageLimitAccountVerdict = {
   /** A room reading, rather than a reset time, made this cut eligible. */
   releasedByRoom: boolean
   early?: 'named' | 'unnamed'
+  staleRefusalAt?: number
   /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
   limitedAccount?: string
   limitedAccountMethod?: UsageLimitAccountLabel['method']
