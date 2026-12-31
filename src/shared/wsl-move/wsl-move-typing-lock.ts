@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+
 /** Main asks a window to take no more input and save, right before a move replaces its page. */
 export const WSL_MOVE_TYPING_LOCK_CHANNEL = 'ui:wslMoveTypingLock'
 export const WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL = 'ui:wslMoveTypingLockResponse'
@@ -19,12 +21,12 @@ export type WslMoveUnsavedFile = {
   /** `editorFileKey` of the file. */
   fileKey: string
   path: string
-  /** False for text no save carries, such as an edited diff, or one that was not stored. */
+  /** False for text no session save carries, such as an edited diff. */
   inSession: boolean
-  /** Its text is saved for another host, not in this computer's session. */
-  onHost?: true
-  /** Set when the window's saves no longer reach this computer's session: what it must still hold. */
+  /** Its text now, which main must hold before a reload; absent in a `check` for what a lock saves. */
   text?: string
+  /** With `text`: the host whose session main keeps it in; absent for this computer's. */
+  hostId?: ExecutionHostId
   /** With an edited combined diff, whose tab may be closed. */
   workspaceName?: string
 }

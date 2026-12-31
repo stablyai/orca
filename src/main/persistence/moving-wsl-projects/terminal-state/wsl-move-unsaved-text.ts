@@ -6,6 +6,7 @@ import {
 import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { holdsUnsavedText as fileHoldsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
 import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import type {
   PersistedOpenFile,
@@ -51,42 +52,51 @@ export function openFilesWithUnsavedText(
   )
 }
 
-/** Whether the stored session holds this file's unsaved text. */
-export function holdsUnsavedText(
-  session: Pick<WorkspaceSessionState, 'openFilesByWorktree'>,
-  { worktreeId, fileKey }: Pick<WslMoveUnsavedFile, 'worktreeId' | 'fileKey'>
-): boolean {
-  return (session.openFilesByWorktree?.[worktreeId] ?? []).some(
-    (file) => file.dirtyDraftContent !== undefined && editorFileKey(file) === fileKey
+type ReloadSession = Pick<WorkspaceSessionState, 'openFilesByWorktree'>
+
+let readReloadSession: (hostId?: ExecutionHostId) => ReloadSession | undefined = () => undefined
+
+/** What a window's next page reads: a host's session, or without one this computer's. */
+export function setWslMoveReloadSessions(read: typeof readReloadSession): void {
+  readReloadSession = read
+}
+
+const textKey = (worktreeId: string, fileKey: string): string => `${worktreeId}\0${fileKey}`
+
+/** The files whose text no save carries, or of which main does not hold this very text. */
+export function unsavedFilesNotKept(files: readonly WslMoveUnsavedFile[]): WslMoveUnsavedFile[] {
+  const textsByHost = new Map<ExecutionHostId | undefined, Map<string, string | undefined>>()
+  const heldText = ({ hostId, worktreeId, fileKey }: WslMoveUnsavedFile): string | undefined => {
+    let texts = textsByHost.get(hostId)
+    if (!texts) {
+      const byWorktree = Object.entries(readReloadSession(hostId)?.openFilesByWorktree ?? {})
+      texts = new Map(
+        byWorktree.flatMap(([id, rows]) =>
+          rows.map((row) => [textKey(id, editorFileKey(row)), row.dirtyDraftContent])
+        )
+      )
+      textsByHost.set(hostId, texts)
+    }
+    return texts.get(textKey(worktreeId, fileKey))
+  }
+  return files.filter(
+    (file) => !file.inSession || (file.text !== undefined && heldText(file) !== file.text)
   )
 }
 
 /**
- * The texts, from any window, a reload would not bring back. A save has one place per file, so two
- * texts of one file never both survive. Without `session`, only what the windows say.
+ * The texts, from any window, a reload would not bring back. A session has one place per file, so
+ * two texts of one file never both survive.
  */
 export function unsavedFilesReloadLoses(
-  files: readonly WslMoveUnsavedFile[],
-  session?: Pick<WorkspaceSessionState, 'openFilesByWorktree'>
+  files: readonly WslMoveUnsavedFile[]
 ): WslMoveUnsavedFile[] {
-  const freeDrafts = new Map<string, Map<string, string>>()
+  const lost = new Set(unsavedFilesNotKept(files))
   const claimed = new Set<string>()
-  return files.filter(({ worktreeId, fileKey, inSession, onHost, text }) => {
-    let drafts = freeDrafts.get(worktreeId)
-    if (session && !onHost && !drafts) {
-      drafts = new Map(
-        (session.openFilesByWorktree?.[worktreeId] ?? []).flatMap((row) =>
-          row.dirtyDraftContent === undefined ? [] : [[editorFileKey(row), row.dirtyDraftContent]]
-        )
-      )
-      freeDrafts.set(worktreeId, drafts)
-    }
-    const claim = JSON.stringify([worktreeId, fileKey])
-    const draft = drafts?.get(fileKey)
-    const kept =
-      onHost || !drafts || (draft !== undefined && (text === undefined || draft === text))
-    const free = !claimed.has(claim) && kept
+  return files.filter((file) => {
+    const claim = textKey(file.worktreeId, file.fileKey)
+    const isRepeated = claimed.has(claim)
     claimed.add(claim)
-    return !inSession || !free
+    return isRepeated || lost.has(file)
   })
 }

@@ -263,7 +263,7 @@ it('takes the last text of a page from before the commit, ahead of a late rewrit
   registerWslMoveDesktopRewriteStore({
     id: 'host-session-seed',
     side: 'main',
-    windowState: () => store.getWorkspaceSession(),
+    windowState: true,
     run: () => {
       seeded = draftsOf(MOVING)
     },
@@ -295,7 +295,7 @@ it('carries text typed after the commit request to the host in place of what the
   registerWslMoveDesktopRewriteStore({
     id: 'host-session-seed',
     side: 'main',
-    windowState: () => store.getWorkspaceSession(),
+    windowState: true,
     run: () => {
       staged = onDisk()
     },
