@@ -3,13 +3,10 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '@/store/types'
 
-const computers = new Map<string, string>()
-const installations = new Set<string>()
+const [computers, installations] = [new Map<string, string>(), new Set<string>()]
 const listeners = new Set<(moved: readonly string[]) => void>()
-const read = () => ({
-  installations: [...installations],
-  computerOf: (id: string) => computers.get(id)
-})
+const computerOf = (id: string) => computers.get(id)
+const read = () => ({ installations: [...installations], computerOf })
 let snapshot = read()
 export function publishMovedChats(_host: ExecutionHostId, names: readonly Name[]): void {
   const moved: string[] = []
@@ -31,10 +28,8 @@ export const subscribeMovedChats = (listener: (moved: readonly string[]) => void
   return () => listeners.delete(listener)
 }
 export function resetMovedChatsForTests(): void {
-  computers.clear()
-  installations.clear()
+  ;[computers, installations, listeners].forEach((c) => c.clear())
   snapshot = read()
-  listeners.clear()
 }
 export const COMPUTER_FIELDS = [
   'ownLineageInstallationId',

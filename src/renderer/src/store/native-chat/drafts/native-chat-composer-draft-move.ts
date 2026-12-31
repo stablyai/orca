@@ -299,11 +299,8 @@ export function moveNativeChatComposerDraft(
   if (nonempty) {
     if (together) {
       removeSource(nextSavedAt())
-      notePendingChatDraftMove(
-        sourceScope,
-        destinationScope,
-        chatMoveReconciler(destinationScope, source.text)
-      )
+      const reconciler = chatMoveReconciler(destinationScope, source.text)
+      notePendingChatDraftMove(sourceScope, destinationScope, reconciler)
     }
     const durable = appendToNativeChatComposerDraft(
       destinationScope,
@@ -334,28 +331,50 @@ export function moveNativeChatComposerDraft(
 }
 
 type Saved = StoredNativeChatComposerDraft | null
-function stripAddedText(text: string, prev: string, prov: string, added: string): string {
-  const k = prev.trimEnd()
-  const chunk = k && prov.startsWith(k) ? prov.slice(k.length) : prov
-  const i = text.lastIndexOf(chunk)
-  const [pos, len] = i !== -1 ? [i, chunk.length] : [text.lastIndexOf(added), added.length]
-  const sep = text[pos - 1] === ' ' || text[pos + len] === ' ' ? ' ' : '\n\n'
-  const parts = [text.slice(0, pos).trimEnd(), text.slice(pos + len).trimStart()]
-  if (!prov || prov === prev || !added || pos === -1) {
-    return text
+type Span = readonly [number, number]
+function shiftSpan(cur: string, next: string, [a, b]: Span): Span {
+  const [cl, nl, m] = [cur.length, next.length, Math.min(cur.length, next.length)]
+  let [p, s] = [0, 0]
+  for (let i = 0; i < m && (p === i || s === i); i++) {
+    p += Number(p === i && cur[i] === next[i])
+    s += Number(s === i && cur[cl - 1 - i] === next[nl - 1 - i])
   }
-  return text === prov ? prev : parts.filter(Boolean).join(sep)
+  const [d, ov, lo] = [nl - cl, p + s > m, m - s]
+  const [del, ins] = [ov ? Math.max(0, -d) : cl - s - p, ov ? Math.max(0, d) : nl - p - s]
+  const [ok, w] = [(k: number) => k + del <= a || k >= b, (c?: string) => /\w/.test(c ?? '')]
+  const at = ov && ok(lo) && (!ok(p) || (ins > 0 && w(next[p]) && !w(next[lo + ins - 1]))) ? lo : p
+  const [na, nb] = at <= a ? [at + ins, b + d] : [a, at + del >= b ? at : ins ? a : b + d]
+  return at >= b ? [a, b] : at + del <= a ? [a + d, b + d] : na < nb ? [na, nb] : [0, 0]
 }
 function chatMoveReconciler(to: string, added: string) {
-  const [before, hadLocal] = [records.get(to), hasLocalChange(to)]
+  const [before, hadLocal, byAt] = [records.get(to), hasLocalChange(to), new Map<number, Span>()]
+  const prev = before?.text ?? ''
   let [shown, base, wrote, synced]: [Saved, Saved, boolean, boolean] = [null, null, false, false]
+  let [cur, at, span, init]: [string, number, Span, Span] = ['', -1, [0, 0], [0, 0]]
+  const observe = (d: Saved) => {
+    if (!d) {
+      ;[cur, span] = shown ? ['', [0, 0]] : [cur, span]
+    } else if (!shown || d.savedAt > at || (!byAt.has(d.savedAt) && d.savedAt === at)) {
+      const n = added && d.text !== prev && d.text.endsWith(added) ? added.length : 0
+      span = shown ? shiftSpan(cur, d.text, span) : (init = [d.text.length - n, d.text.length])
+      ;[shown, cur, at] = [shown ?? d, d.text, d.savedAt]
+      byAt.set(at, span)
+    }
+  }
+  const strip = (d: StoredNativeChatComposerDraft) => {
+    observe(d)
+    const [a, b] = byAt.get(d.savedAt) ?? shiftSpan(shown?.text ?? '', d.text, init)
+    const [l, r, c] = [d.text.slice(0, a), d.text.slice(b), d.text[a - 1]]
+    const sp = c !== '\n' && !/^\s*\n/.test(r) && (c === ' ' || r[0] === ' ') ? ' ' : '\n\n'
+    const out = [l.trimEnd(), r.trimStart()].filter(Boolean).join(sp)
+    return a >= b ? d.text : d.text === shown?.text ? prev : out
+  }
   const apply = (stored: Saved, draft: Saved): Saved | undefined => {
     if (!hadLocal && shown && draft?.savedAt === shown.savedAt) {
       return undefined
     }
     const saw = Boolean(stored && before && stillHolds(stored, before))
-    const prev = before?.text ?? ''
-    const text = draft ? stripAddedText(draft.text, prev, shown?.text ?? '', added) : ''
+    const text = draft ? strip(draft) : ''
     const images = (draft?.images ?? []).filter(
       (x) => !shown?.images.some((p) => p.id === x.id) || before?.images.some((b) => b.id === x.id)
     )
@@ -382,10 +401,9 @@ function chatMoveReconciler(to: string, added: string) {
   }
   return {
     won: false,
-    set: (d: Saved) => (shown ??= d),
+    set: observe,
     write: (s: Saved, d: Saved) => {
-      base = wrote ? base : s
-      const next = apply(base, d)
+      const next = apply((base = wrote ? base : s), d)
       wrote ||= next !== undefined
       return next
     },
@@ -394,7 +412,7 @@ function chatMoveReconciler(to: string, added: string) {
         return undefined
       }
       synced = true
-      const next = matched !== undefined ? matched : apply(base, d)
+      const next = matched === undefined ? apply(base, d) : matched
       return next === undefined ? base : next
     }
   }

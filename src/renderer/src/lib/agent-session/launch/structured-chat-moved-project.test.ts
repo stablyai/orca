@@ -605,25 +605,32 @@ it('does not append a spared source draft into destination from an already-open 
   })
   expect(draftOf('new')).toBe('first\n\nlocal edit')
 
-  // Pending move edited before settlement drops competing addition and reconciles disk + memory.
-  disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 20 })
-  await reload([OLD_DRAFT])
+  // Pending move edited before settlement drops provisional span even when user text repeats it.
   const { update } = disk
-  const queue: (() => Promise<void>)[] = []
-  disk.update = (...a) => new Promise((r) => queue.push(async () => r(await update(...a))))
-  const pending = moveChatDraft(destination, 'old-chat')
-  await vi.waitFor(() => expect(queue).toHaveLength(1))
-  updateNativeChatComposerDraft(newScope, { text: `${draftOf('new')} + genuine` }, 'immediate')
-  for (const commit of queue) {
-    await commit()
+  for (const [srcText, suffix, kept] of [
+    ['competing', ' + genuine', '+ genuine'],
+    ['yes', ' check yesterday', 'check yesterday']
+  ] as const) {
+    disk.update = update
+    disk.drafts.set(OLD_DRAFT, { text: srcText, images: [], savedAt: 19 })
+    disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 20 })
+    await reload([OLD_DRAFT])
+    const queue: (() => Promise<void>)[] = []
+    disk.update = (...a) => new Promise((r) => queue.push(async () => r(await update(...a))))
+    const pending = moveChatDraft(destination, 'old-chat')
+    await vi.waitFor(() => expect(queue).toHaveLength(1))
+    updateNativeChatComposerDraft(newScope, { text: `${draftOf('new')}${suffix}` }, 'immediate')
+    for (const commit of queue) {
+      await commit()
+    }
+    await pending
+    await nativeChatComposerDraftWritesSettled()
+    expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
+      srcText,
+      `first\n\n${kept}`
+    ])
+    expect([draftOf('old-chat'), draftOf('new')]).toEqual([srcText, `first\n\n${kept}`])
   }
-  await pending
-  await nativeChatComposerDraftWritesSettled()
-  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
-    'competing',
-    'first\n\n+ genuine'
-  ])
-  expect([draftOf('old-chat'), draftOf('new')]).toEqual(['competing', 'first\n\n+ genuine'])
 
   // Failed settlement read during broadcast does not wipe an in-memory destination draft.
   disk.update = async () => {
