@@ -57,11 +57,7 @@ export function createClaudeTurnActivityPublisher(
       }
       if (activity) {
         activeTurnId = turnId
-        sink.setActivity?.({
-          turnId,
-          text: activity.text,
-          ...(activity.retry ? { retry: activity.retry } : {})
-        })
+        sink.setActivity?.({ ...activity, turnId })
       } else if (activity === null && activeTurnId === turnId) {
         activeTurnId = null
         sink.setActivity?.(null)

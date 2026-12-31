@@ -1,5 +1,6 @@
-import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import { normalizeOptionalField } from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
 import {
   NATIVE_CHAT_COMPACTING_ACTIVITY,
   formatNativeChatDuration
@@ -19,7 +20,7 @@ const MAX_PROVIDER_ACTIVITY_LENGTH = 160
 type ActivityText = string | null | undefined
 
 export type ProviderFrameActivityUpdate =
-  | { text: string; retry?: AgentSessionTurnRetryActivity }
+  | Omit<AgentSessionTurnActivity, 'turnId'>
   | null
   | undefined
 
@@ -169,13 +170,42 @@ function isClaudeRetryClearingFrameKind(kind: string): boolean {
   )
 }
 
-/** Claude status tokens add no useful narration; task prose belongs to spawned work. Compaction and provider retries explain a wait. */
+function claudeReplacesThinking(kind: string, payload: unknown): boolean {
+  if (kind === 'message:assistant' || kind === 'message:stream_event:message_start') {
+    return true
+  }
+  if (
+    kind !== 'message:stream_event:content_block_start' &&
+    kind !== 'message:stream_event:content_block_delta'
+  ) {
+    return false
+  }
+  const event = asPlainRecord(asPlainRecord(payload)?.event)
+  const block = asPlainRecord(event?.content_block ?? event?.delta)
+  // Hidden thinking can keep streaming empty deltas and signatures alongside the tally.
+  return (
+    block?.type === 'tool_use' ||
+    block?.type === 'server_tool_use' ||
+    Boolean(stringField(block, 'text') || stringField(block, 'thinking'))
+  )
+}
+
 function claudeProviderFrameActivity(
   kind: string,
   payload: unknown,
   observedAt?: number
 ): ProviderFrameActivityUpdate {
   const source = asPlainRecord(payload)
+  if (kind === 'message:system:thinking_tokens') {
+    const count = source?.estimated_tokens
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count <= 0) {
+      return undefined
+    }
+    return {
+      text: `Thinking… (~${formatContextTokenCount(count)} ${count === 1 ? 'token' : 'tokens'})`,
+      estimatedThinkingTokens: count
+    }
+  }
   if (kind === 'message:system:api_retry') {
     return mapProviderRetryTurnActivity({
       status: source?.error_status,
@@ -205,31 +235,37 @@ function claudeProviderFrameActivity(
   return undefined
 }
 
-/** Clear retry activity only on root stream, assistant, or tool activity without disturbing compaction. */
+/** Only clear the activity that the incoming frame supersedes. */
 export function createClaudeProviderActivityReader(): (
   kind: string,
   payload: unknown,
   observedAt?: number
 ) => ProviderFrameActivityUpdate {
   let retrying = false
+  let thinkingTokens: number | undefined
   return (kind, payload, observedAt) => {
     const update = claudeProviderFrameActivity(kind, payload, observedAt)
-    if (retrying) {
-      if (update) {
-        retrying = Boolean(update.retry)
-        return update
+    if (retrying && !update) {
+      if (!isClaudeRetryClearingFrameKind(kind)) {
+        return undefined
       }
-      if (isClaudeRetryClearingFrameKind(kind)) {
-        retrying = false
+      retrying = false
+      return null
+    }
+    if (thinkingTokens !== undefined) {
+      if (update?.estimatedThinkingTokens === thinkingTokens) {
+        return undefined
+      }
+      if (update === undefined && claudeReplacesThinking(kind, payload)) {
+        thinkingTokens = undefined
         return null
       }
-      return undefined
     }
     if (update !== undefined) {
+      thinkingTokens = update?.estimatedThinkingTokens
       retrying = Boolean(update?.retry)
-      return update
     }
-    return undefined
+    return update
   }
 }
 

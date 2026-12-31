@@ -3015,6 +3015,8 @@
         "queueAfterStop": "Queue a message to run after the stop",
         "responding": "Agent is responding",
         "sendAfterStop": "Send a message to run after the stop",
+        "thinkingTokens_one": "Thinking… (~{{tokens}} token)",
+        "thinkingTokens_other": "Thinking… (~{{tokens}} tokens)",
         "toggleDetails": "Toggle turn details",
         "workedFor": "Worked for {{value0}}",
         "workingFor": "Working for {{value0}}"

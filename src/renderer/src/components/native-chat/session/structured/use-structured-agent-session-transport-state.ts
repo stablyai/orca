@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
 import {
   runningStructuredAgentSessionTurnId,
   structuredAgentSessionHostSaysWorking,
@@ -60,11 +62,23 @@ export function useStructuredAgentSessionTransportState(
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
   const activity = enabled ? state.activity : null
+  const t = useTranslate()
   const turnActivity = useMemo(() => {
+    if (activity?.estimatedThinkingTokens !== undefined && activity.turnId === turnId) {
+      const count = activity.estimatedThinkingTokens
+      return {
+        kind: 'description' as const,
+        text: t('components.native-chat.status.thinkingTokens', 'Thinking… (~{{tokens}} tokens)', {
+          count,
+          tokens: formatContextTokenCount(count),
+          defaultValue_one: 'Thinking… (~{{tokens}} token)'
+        })
+      }
+    }
     const thinking = () => isStructuredAgentSessionThinking({ items: rows, latestTurn })
     const stands = agent !== 'codex' || !activity || codexActivityStands(activity, thinking)
     return selectStructuredAgentTurnActivity(rows, turnId, stands ? activity : null, retryHostClock)
-  }, [activity, agent, latestTurn, retryHostClock, rows, turnId])
+  }, [activity, agent, latestTurn, retryHostClock, rows, t, turnId])
   const turnTiming = useStructuredAgentTurnTiming(
     {
       items: journalItems,

@@ -24293,6 +24293,8 @@
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
+        "thinkingTokens_one": "Thinking… (~{{tokens}} token)",
+        "thinkingTokens_other": "Thinking… (~{{tokens}} tokens)",
         "thinkingFor": "Thinking for {{duration}}",
         "workingFor": "Working for {{value0}}",
         "workedFor": "Worked for {{value0}}",
