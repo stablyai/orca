@@ -9,6 +9,7 @@ import {
   type StructuredAgentSessionStatusFeedOwner
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import type { SavedThread, SidebarThread } from './thread-record'
 import type { ThreadRecords } from './unified/thread-sort'
 
@@ -88,7 +89,7 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
   return { used: useUsedOrcaOpenedChats(marked), unused: useShallow(sameIds)(unused) }
 }
 
-/** An untouched default chat stays in the list while its Git workspace is in front. */
+/** An untouched default chat stays in the list while its workspace is in front. */
 export function useListedOpenThreads(
   threads: readonly SidebarThread[],
   records: ThreadRecords,
@@ -97,8 +98,9 @@ export function useListedOpenThreads(
 ): readonly SidebarThread[] {
   const placeholders = useMemo(() => {
     const rows = new Map<string, SavedThread>()
-    for (const { paneKey, repo, untitledChat } of threads) {
-      if (!untitledChat || !repo || repo.kind === 'folder') {
+    for (const { paneKey, worktree, untitledChat } of threads) {
+      // A thread home has no heading, so without its chat's row nothing would lead back to it.
+      if (!untitledChat || isThreadHomeWorktree(worktree)) {
         continue
       }
       const row = records.get(paneKey)
