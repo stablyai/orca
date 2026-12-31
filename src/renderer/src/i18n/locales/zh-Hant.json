@@ -26109,7 +26109,8 @@
       "keptAccount": {
         "removed": "帳戶已移除",
         "sendWith": "使用 {{account}} 傳送",
-        "signInOnHost": "請在 {{host}} 上登入 {{account}}。"
+        "signInOnHost": "請在 {{host}} 上登入 {{account}}。",
+        "signedOutOnHost": "{{account}} 已在 {{host}} 上登出。"
       }
     },
     "tab": {

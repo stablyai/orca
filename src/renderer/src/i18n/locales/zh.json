@@ -24671,7 +24671,8 @@
       "keptAccount": {
         "removed": "账户已移除",
         "sendWith": "使用 {{account}} 发送",
-        "signInOnHost": "请在 {{host}} 上登录 {{account}}。"
+        "signInOnHost": "请在 {{host}} 上登录 {{account}}。",
+        "signedOutOnHost": "{{account}} 已在 {{host}} 上退出登录。"
       }
     },
     "tab": {

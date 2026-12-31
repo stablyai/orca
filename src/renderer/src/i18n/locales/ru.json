@@ -27030,7 +27030,8 @@
       "keptAccount": {
         "removed": "Аккаунт удалён",
         "sendWith": "Отправить через {{account}}",
-        "signInOnHost": "Войдите в {{account}} на {{host}}."
+        "signInOnHost": "Войдите в {{account}} на {{host}}.",
+        "signedOutOnHost": "На {{host}} выполнен выход из {{account}}."
       }
     },
     "tab": {

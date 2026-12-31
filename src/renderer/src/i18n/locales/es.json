@@ -25069,7 +25069,8 @@
       "keptAccount": {
         "removed": "Cuenta eliminada",
         "sendWith": "Enviar con {{account}}",
-        "signInOnHost": "Inicia sesión en {{account}} en {{host}}."
+        "signInOnHost": "Inicia sesión en {{account}} en {{host}}.",
+        "signedOutOnHost": "{{account}} tiene la sesión cerrada en {{host}}."
       }
     },
     "tab": {

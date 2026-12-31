@@ -26124,7 +26124,8 @@
       "keptAccount": {
         "removed": "Account removed",
         "sendWith": "Send with {{account}}",
-        "signInOnHost": "Sign in to {{account}} on {{host}}."
+        "signInOnHost": "Sign in to {{account}} on {{host}}.",
+        "signedOutOnHost": "{{account}} is signed out on {{host}}."
       }
     },
     "tab": {

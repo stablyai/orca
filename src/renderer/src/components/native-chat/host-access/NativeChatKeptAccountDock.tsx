@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -23,7 +24,11 @@ const HOST = '{host}'
 function NamedText({ text, names }: { text: string; names: Record<string, string> }) {
   return text.split(/(\{account\}|\{host\})/).map((part) =>
     part in names ? (
-      <bdi key={part} className="min-w-[8ch] shrink-[999] truncate" title={names[part]}>
+      <bdi
+        key={part}
+        className={cn('shrink-[999] truncate', names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]')}
+        title={names[part]}
+      >
         {names[part]}
       </bdi>
     ) : (
@@ -110,10 +115,20 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
     ? t('components.native-chat.signInNotice.notSignedInOnAccount', '{{account}} is signed out.', {
         account: ACCOUNT
       })
-    : t('components.native-chat.keptAccount.signInOnHost', 'Sign in to {{account}} on {{host}}.', {
-        account: ACCOUNT,
-        host: HOST
-      })
+    : remote?.prompt
+      ? t(
+          'components.native-chat.keptAccount.signInOnHost',
+          'Sign in to {{account}} on {{host}}.',
+          {
+            account: ACCOUNT,
+            host: HOST
+          }
+        )
+      : t(
+          'components.native-chat.keptAccount.signedOutOnHost',
+          '{{account}} is signed out on {{host}}.',
+          { account: ACCOUNT, host: HOST }
+        )
   return (
     <>
       <p className="flex min-w-0 flex-1 overflow-hidden select-text py-px leading-5 text-foreground">

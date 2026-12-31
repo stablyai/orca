@@ -24788,7 +24788,8 @@
       "keptAccount": {
         "removed": "アカウントが削除されました",
         "sendWith": "{{account}} で送信",
-        "signInOnHost": "{{host}} で {{account}} にサインインしてください。"
+        "signInOnHost": "{{host}} で {{account}} にサインインしてください。",
+        "signedOutOnHost": "{{host}} で {{account}} はサインアウトしています。"
       }
     },
     "tab": {

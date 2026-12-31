@@ -26110,7 +26110,8 @@
       "keptAccount": {
         "removed": "Konto entfernt",
         "sendWith": "Mit {{account}} senden",
-        "signInOnHost": "Melde dich auf {{host}} bei {{account}} an."
+        "signInOnHost": "Melde dich auf {{host}} bei {{account}} an.",
+        "signedOutOnHost": "{{account}} ist auf {{host}} abgemeldet."
       }
     },
     "tab": {
