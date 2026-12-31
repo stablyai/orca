@@ -1542,7 +1542,6 @@
 1 src/main/startup/native-setting-subscriptions.ts # HTTP/1 marker shared by both startup paths, once and on change
 3 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
-1 src/main/startup/plugin-startup/lazy-main-process-plugins.ts # moved unchanged from desktop-core-composition.ts (one-shot lazy plugin startup)
 2 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/backend-profile-recovery.ts # read index and move intents at core exit before a replacement writer can start
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
