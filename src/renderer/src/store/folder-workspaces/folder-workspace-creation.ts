@@ -96,7 +96,7 @@ export function createFolderWorkspaceCreateAction(
           )
         )
       }
-      throw new Error(`${title}. ${description}`)
+      throw new Error(description ? `${title}. ${description}` : title)
     }
   }
 }
