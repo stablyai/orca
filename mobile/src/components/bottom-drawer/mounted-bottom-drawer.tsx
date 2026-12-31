@@ -304,6 +304,7 @@ export function MountedBottomDrawer({
   const scrolledFoot = contentScrollable && !footer ? foot : 0
   const contentInset = !edgeToEdge && styles.contentInset
   const scrolledInset = [contentInset, { paddingBottom: scrolledFoot }]
+  // Page: without enableContextMenu the detectors cancel contextmenu, and Android shows no Copy menu for selected text.
   const content = !contentScrollable ? (
     <View
       style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}
@@ -312,9 +313,9 @@ export function MountedBottomDrawer({
       {children}
     </View>
   ) : dragContentToDismiss ? (
-    <GestureDetector gesture={contentPanGesture}>
+    <GestureDetector gesture={contentPanGesture} enableContextMenu>
       <Animated.View collapsable={false} style={styles.scrollFrame} pointerEvents={contentTouches}>
-        <GestureDetector gesture={scrollGesture}>
+        <GestureDetector gesture={scrollGesture} enableContextMenu>
           <Animated.ScrollView
             ref={scrollRef}
             style={overflows && styles.overflows}
