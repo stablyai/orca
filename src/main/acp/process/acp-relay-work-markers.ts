@@ -8,11 +8,10 @@ import {
 import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
 
 /**
- * Whether each chat's agent gets its own daemon relay. Not when chats share its server, which no
- * one chat's relay can own; when a private temp folder must go at the launch's exit; when a sign-in link is
- * read from stderr as it arrives, which a relay only sends at exit; when the agent must be seen to
- * exit before an account switch writes its login; or when steering overlaps prompts, which a relay
- * that expects one prompt at a time does not follow.
+ * These launch as today: a private temp folder is the launch's own and goes at its exit; a sign-in
+ * link is read from stderr as it arrives, which a relay only sends at exit; an agent whose launches
+ * record an account must be seen to exit before an account switch writes its login; concurrent
+ * prompt steering overlaps wire prompts, which single-prompt relay floors do not adopt.
  */
 export function acpSpecRelays(
   spec: Pick<
