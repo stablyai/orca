@@ -10,7 +10,6 @@ import type {
   WorkspaceLinkedItem,
   WorkspaceStatus
 } from '../../../../../shared/worktree/types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type {
   CreateSparseCheckoutRequest,
@@ -106,7 +105,7 @@ export type WorktreeCreationRequest = {
   linkedIssue?: number
   linkedPR?: number
   pushTarget?: GitPushTarget
-  agent: TuiAgent | null
+  agent: string | null
   /** The staging row can disappear before launch, so it cannot own chat input. */
   showChatWhilePreparing?: boolean
   /** Renderer-owned route decision captured at submit time and reused on retry. */
@@ -125,7 +124,7 @@ export type WorktreeCreationRequest = {
       prompt?: string,
       delivery?: 'draft' | 'auto-submit',
       overrides?: {
-        agent?: TuiAgent | null
+        agent?: string | null
         launchInputs?: WorktreeCreationRequest['launchInputs']
       }
     ) => {
@@ -192,7 +191,7 @@ export type PendingQueuedChatMessage = {
 }
 
 type PendingCreationChatLaunchPick = {
-  agent: TuiAgent
+  agent: string
   options?: Readonly<Record<string, string>>
 }
 
@@ -270,7 +269,7 @@ export function withPendingChatInput(
 /** Effective agent for a pending native chat creation, following any pre-launch harness pick. */
 export function pendingCreationChatAgent(
   entry: Pick<PendingWorktreeCreation, 'chatLaunchPick' | 'request'> | undefined
-): TuiAgent | null {
+): string | null {
   return entry?.chatLaunchPick?.agent ?? entry?.request.agent ?? null
 }
 

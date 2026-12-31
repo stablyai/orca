@@ -37,7 +37,7 @@ If you go back to an Orca version without the settings file, it starts from your
 
 - **Command line** — register the bundled command-line tool for shells and agents.
 - **Update behavior** — under **General → Updates**, choose **Off**, **Check**, or **Install**. Install is the default when no preference is saved; existing preferences are kept. Install downloads eligible updates in the background and can install on quit on macOS and AppImage; on Windows, use **Restart to Update**. Off stops background checks but still allows a manual check, subject to team policy. See [Install → Updates](/docs/install#updates).
-- **Updates** — check for and install updates. **Update delay** waits None (the default), 1, 3, 7, 14, or 30 days after a release is published before offering it. A held update shows when it becomes available; choose **Skip delay** to check without waiting. With a 14- or 30-day delay, a release may leave the feed before it becomes eligible. Modifier clicks on **Check for Updates**:
+- **Updates** — check for and install updates. **Update delay** waits **No delay** (the default), 1, 3, 7, 14, or 30 days after a release is published before offering it. A held update shows when it becomes available; choose **Skip delay** to check without waiting. With a 14- or 30-day delay, a release may leave the feed before it becomes eligible. Modifier clicks on **Check for Updates**:
 
 | Modifier                                               | Effect                                                                                                                                         |
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,7 +56,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **Insert final newline** — add a missing line break when saving a non-empty file from the code editor; off by default.
 - **Line endings** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
 - **Preview tabs** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
-- **Collapse unchanged lines** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all changes** keeps its own collapsed layout.
+- **Collapse unchanged lines** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all** keeps its own collapsed layout.
 
 ## Appearance
 
@@ -94,7 +94,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - Font, theme, cursor style, padding.
 - **Bold text in bright colors** — under **Rendering**, turn this off to draw bold text in normal ANSI colors. It is on by default.
 - Ghostty import.
-- Warp theme import — bring in your Warp YAML themes with **Import themes from Warp** (auto-discovers Warp's themes folder per OS) or **Import from YAML** for any folder of Warp-format theme files.
+- Warp theme import — bring in your Warp YAML themes with **Import from Warp** (auto-discovers Warp's themes folder per OS) or **Import from YAML** for any folder of Warp-format theme files.
 - JIS Yen (¥) to Backslash (\\) for macOS Japanese keyboards.
 - **Terminal shell / Default shell** — choose the default shell for new local terminal tabs (blank = system default; Windows also offers PowerShell, Command Prompt, and WSL when available). For a custom Unix shell, open **Advanced → Shell arguments / Custom args** to keep **-l (default)** or enter replacement arguments one per line (empty = no arguments). See [startup files and argument limits](/docs/terminal#macos-and-linux-shell).
 - **Predict typing in remote terminals** — opt in to show predicted typing on remote terminals before the host echoes it. Choose Auto or Always, optionally override the mode per host, and set the predicted text style. See [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
@@ -120,7 +120,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Separate server per Codex terminal** — **on by default**. Keeps Orca's status and tab-closing correct for Codex tabs; turn it off to use Codex's shared server and its agents overview. Applies to new terminals. A companion **Warn about shared Codex servers** notice appears when a Codex you started yourself shares a server. See [Codex in Orca](/docs/agents/codex).
 - Startup hooks per agent.
 - **Agent status hooks** — show working / waiting / done states in Orca. Toggle takes effect without restarting the app (including the Windows WSL hook relay). CLI: `orca agent hooks on|off|status`.
-- **Keep computer awake** — **On** (stay awake continuously), **Agent** (stay awake while an agent is working), or **Off**. The same control lives on the desktop status bar as **Caffeinate** (coffee icon). Hidden on paired web clients.
+- **Keep computer awake** — **On** (stay awake continuously), **Agent** (stay awake while an agent is working), or **Off**. The same control lives on the desktop status bar as **Keep computer awake** (coffee icon). Hidden on paired web clients.
 - **Keep the screen on** — off by default, so the screen can turn off and lock while the computer stays awake. Turn it on if a locked screen gets in an agent's way, such as a password manager that locks its SSH agent, or if a MacBook on battery with the lid closed goes to sleep when its external display does. Windows PCs with Modern Standby and Linux systems with systemd older than 257 can sleep once the screen turns off, so Orca always keeps their screen on while it keeps them awake. Also in the coffee menu.
 - **Skill freshness** — the Agents pane and skill cards still show full status. Sidebar navigation only badges skills that need action (**Update available**, **Needs attention** / review); healthy, loading, and optional not-installed rows stay quiet. Use **Update** in the dialog to refresh global skills in the background (no terminal). Progress appears on the status bar; closing the dialog does not cancel the run. See [Orca skills](/docs/cli/skills#keep-skills-up-to-date).
 
@@ -138,12 +138,10 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 ## Browser
 
-- Profiles (see [Browser-use profiles](/docs/browser/profiles)).
+- **Session & cookies** — browser profiles and cookie import (see [Browser-use profiles](/docs/browser/profiles)).
 - **Passwords** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
 - **Extensions** — enable Chrome Web Store extensions in local browser profiles. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - **Default zoom** — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
-- Design Mode defaults.
-- Devtools opt-in.
 - **Remote server workspaces** — choose **This device** to render new paired-runtime browser pages on this desktop, or **Server (streamed)** to render them on the server. Traffic always goes through the remote server, and the choice applies to new pages only. See [Per-worktree browser → Remote workspaces](/docs/browser/overview#remote-workspaces).
 - **SSH workspaces** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
 - **Link routing** — open http(s) links from the terminal, markdown, and editor in Orca's browser or the system browser. The nested **Hold Shift to open in your web browser** switch (or **Hold Shift to open in Orca** when links open in the system browser) inverts that default for one click (`⇧⌘-click` / `Shift+Ctrl+click`). See [Per-worktree browser](/docs/browser/overview#link-routing).
@@ -169,8 +167,8 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Notifications
 
 - Choose a paired server in the Settings host picker to view and change the notifications it sends for its agents and terminals, including phone pushes. Older servers must be updated to edit these switches. Local sound and per-machine controls apply to this computer. See [Notifications & Inbox](/docs/notifications#per-machine).
-- **Agent task complete** — choose system, sound, or chip.
-- Custom desktop notification sound per category.
+- **Agent task complete**, **Agent needs input**, and **Terminal bell** — turn each notification type on or off.
+- **Notification sound** — pick one sound for desktop notifications.
 - **Machines** — choose which machines can show notifications on this computer (this computer, SSH targets, paired Orca Servers). A paired server's switch also covers work reached through it; a newly added machine still notifies. See [Notifications & Inbox](/docs/notifications#per-machine).
 - PR check failures.
 - Update available.
@@ -254,7 +252,6 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Unified sidebar** — show threads and workspaces in one list, with a choice of Threads or Workspaces view. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is on by default for new users. See [Threads view](/docs/agents/session-history#threads-view).
 - **New agent loader** — show moving dots while an agent works. Turn it off to use the spinning ring instead.
 - [Activity Center](/docs/activity) — Slack-style worktree feed for agent events.
-- Compact worktree cards — hide redundant second lines in the sidebar while the layout is still experimental.
 - [Put idle agents to sleep](/docs/agents/hibernation) — pause idle background agents and auto-resume them on reopen.
 - **Agent Dashboard** — no longer offered to new users; the switch appears here only if you already turned it on. Kanban of Needs You / Working / Done agents (optional Idle), with search and project/workspace/PR filters; open in-window or as a pop-out. **Show idle agents** lives on the dashboard board settings control, not here. See [Agents & sessions](/docs/model/agents-sessions#agent-dashboard).
 - **Cloud VM** — show setup controls and workspace **Run on** targets for repo-owned, on-demand environments (cloud sandboxes, VMs, or local Docker). Setup guide and recipe install live under this experimental toggle. See [Ways to run Orca](/docs/ways-to-run#4-cloud-vms-per-workspace-environments).

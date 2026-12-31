@@ -15,7 +15,7 @@ import {
   type NativeChatComposerDraftJournalSnapshot
 } from './native-chat-composer-draft-journal'
 import {
-  launchDraftAudio,
+  mergedDraftAudio,
   restoreDraftAttachments,
   withDraftAudio
 } from './native-chat-audio-references'
@@ -76,7 +76,7 @@ function merge(
   })
   return {
     ...merged,
-    stagedAudio: launchDraftAudio(from, source, target.destinationScope, destination),
+    stagedAudio: mergedDraftAudio(from, source, target.destinationScope, destination),
     savedAt: memory.nextSavedAt(merged.savedAt),
     targetSelection: destination?.targetSelection ?? source.targetSelection,
     owner: destination?.owner ?? target.owner

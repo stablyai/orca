@@ -197,8 +197,8 @@ export function withDraftAudio<T extends AudioDraft>(scope: string, record: T) {
   return paths.length ? { ...rest, stagedAudio: { scope, paths } } : rest
 }
 
-// Check the two documents separately before the launch joins their file references.
-export function launchDraftAudio(
+// Check each document before joining their file references.
+export function mergedDraftAudio(
   from: string,
   source: AudioDraft,
   to: string,

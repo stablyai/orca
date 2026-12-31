@@ -13,6 +13,7 @@ import { keyboardMotion } from '../../platform/keyboard/keyboard-occlusion'
 import { KEYBOARD_CURVE } from './keyboard-follow'
 import type { KeyboardRideRest } from './keyboard-ride'
 import { KEYBOARD_RIDE_FIT, KEYBOARD_RIDE_LAID } from './keyboard-ride-laid'
+import { roomAround } from './room-around'
 import { cubicBezierCss } from './sheet-motion-values'
 
 const EASING = cubicBezierCss(KEYBOARD_CURVE)
@@ -75,6 +76,8 @@ function createKeyboardRide(
   let aimed = 0
   let way = 0
   let watching: number | null = null
+  /** How far the list is drawn past its own edge, for what comes up from under it. */
+  let past = 0
 
   const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
   const writePadding = () => {
@@ -93,6 +96,12 @@ function createKeyboardRide(
     }
     announce()
   }
+  const drawPast = (px: number) => {
+    if (px !== past) {
+      past = px
+      scroller.style.marginBottom = px > 0 ? `${-px}px` : ''
+    }
+  }
   const stop = () => {
     motions.forEach((motion) => motion.cancel())
     motions = []
@@ -103,6 +112,7 @@ function createKeyboardRide(
       watching = null
     }
     body.style.overflow = scroller.style.top = ''
+    drawPast(0)
   }
   const settle = () => {
     stop()
@@ -140,19 +150,20 @@ function createKeyboardRide(
     motions.push(motion)
     return motion
   }
-  /** Where the transcript is drawn, in the column's own points: the tabs sidebar scales the page as it opens. */
-  const transcriptTop = () => {
-    const scale = column.getBoundingClientRect().height / column.offsetHeight
-    return (first?.getBoundingClientRect().top ?? 0) / scale
-  }
+  /** The column's own points in what is drawn: the tabs sidebar scales the page as it opens. */
+  const scale = () => column.getBoundingClientRect().height / column.offsetHeight
+  const transcriptTop = () => (first?.getBoundingClientRect().top ?? 0) / scale()
+  /** Where it is laid out, wherever the ride has it now. */
+  const laidTop = () => (first ? roomAround(first, scroller).above / scale() : 0)
   /** How far it still goes once laid out over the keyboard: empty room under it gives way first. */
   const wayLeft = (): number => {
     if (!following || laid === target.pad) {
       return 0
     }
-    const now = transcriptTop()
+    const now = laidTop()
     const { scrollTop } = scroller
     const { paddingBottom: padding } = column.style
+    const wasPast = past
     const tryOut = (bottom: string, scrollTo: number) => {
       column.style.paddingBottom = bottom
       if (!isFollowing) {
@@ -160,9 +171,14 @@ function createKeyboardRide(
       }
       scroller.dispatchEvent(new Event(KEYBOARD_RIDE_FIT, { bubbles: true }))
     }
+    drawPast(0)
     tryOut(paddingBottom(target.pad, target.floor, target.below), scrollTop + target.pad - laid)
-    const end = transcriptTop()
+    const end = laidTop()
     tryOut(padding, scrollTop)
+    drawPast(wasPast)
+    if (scroller.scrollTop !== scrollTop) {
+      scroller.scrollTop = scrollTop
+    }
     return end - now
   }
   /** The box can grow on the way, as it does when tapped, and use up room the ride had counted on. */
@@ -225,7 +241,11 @@ function createKeyboardRide(
     const scrollerFrom = drawn - transcriptTop() - from
     const scrollerTo = way - lift
     if (Math.abs(scrollerFrom) >= 0.5 || Math.abs(scrollerTo) >= 0.5) {
-      body.style.overflow = scroller === body ? '' : 'hidden'
+      // A chat under glass runs on past its box, where this clip would cut it at the composer.
+      const inside = scroller !== body && scroller.offsetHeight <= body.offsetHeight
+      body.style.overflow = inside ? 'hidden' : ''
+      // Only a list goes further than the keys, for a field that opened out of sight.
+      drawPast(Math.max(0, Math.floor(-scrollerTo)))
       slide(scroller, scrollerFrom, scrollerTo, timing)
     }
     slide(column, from, lift, timing)
@@ -235,6 +255,12 @@ function createKeyboardRide(
       resizes.observe(scroller)
       watching = requestAnimationFrame(watch)
     }
+  }
+  // A chat hidden with the keyboard up comes back with the padding it had then.
+  const found = column.style.paddingBottom
+  writePadding()
+  if (column.style.paddingBottom !== found) {
+    announce()
   }
   return { to, settle, dragSettled: writePadding }
 }

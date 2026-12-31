@@ -5,6 +5,14 @@ import { AGENT_KIND_VALUES, type AgentKind } from './telemetry-property-schemas'
 
 export const DAILY_USAGE_MAX_COUNT = 1_000_000
 
+export const DAILY_USAGE_SUMMARY_COUNTERS = [
+  'native_chat_messages',
+  'workspaces_created',
+  'mobile_sessions_opened'
+] as const
+
+export type DailyUsageSummaryCounter = (typeof DAILY_USAGE_SUMMARY_COUNTERS)[number]
+
 type Underscore<S extends string> = S extends `${infer Head}-${infer Tail}`
   ? `${Head}_${Underscore<Tail>}`
   : S

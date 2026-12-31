@@ -8,6 +8,9 @@ import { ignoreHeldKey } from './held-key-guard'
 const outlineButtonClasses =
   'border border-border bg-background text-foreground shadow-xs hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
 
+const outlineMutedClasses =
+  'border border-border bg-background text-muted-foreground shadow-xs hover:border-muted-foreground/35 hover:text-foreground dark:border-input dark:bg-input/30'
+
 const mutedGhostButtonClasses =
   'text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50'
 
@@ -42,6 +45,10 @@ const buttonVariants = cva(
         warning:
           'bg-status-warning text-black hover:bg-status-warning/90 focus-visible:border-status-warning focus-visible:ring-status-warning/40',
         outline: outlineButtonClasses,
+        // A quiet outlined action on an empty surface (e.g. "More templates"): muted until hovered.
+        'outline-muted': `${outlineMutedClasses} hover:bg-accent dark:hover:bg-input/50`,
+        // `outline-muted` that fills over its hover (see rich-markdown-editor.css), then turns grey with no transition, which would blink.
+        'page-starter': `${outlineMutedClasses} relative isolate data-preview:border-muted-foreground/35 data-preview:text-foreground data-preview:transition-none data-[preview=shown]:bg-accent dark:data-[preview=shown]:bg-input/50`,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,
@@ -203,6 +210,7 @@ const buttonVariants = cva(
         choice: 'h-7 gap-1.5 px-2 text-[13px] font-normal',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
+        'toolbar-pill': 'h-7 gap-1.5 rounded-full px-2.5 text-xs',
         // `toolbar` that collapses to a 28px square icon button below 480px.
         'toolbar-responsive':
           'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2 max-[480px]:size-7 max-[480px]:px-0 max-[480px]:has-[>svg]:px-0',
@@ -262,7 +270,15 @@ const Button = React.forwardRef<
       asChild?: boolean
     }
 >(function Button(
-  { className, variant = 'default', size = 'default', asChild = false, onKeyDown, ...props },
+  {
+    className,
+    variant = 'default',
+    size = 'default',
+    asChild = false,
+    autoFocus,
+    onKeyDown,
+    ...props
+  },
   ref
 ) {
   const Comp = asChild ? Slot.Root : 'button'
@@ -274,7 +290,9 @@ const Button = React.forwardRef<
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
-      onKeyDown={variant === 'destructive' ? ignoreHeldKey(onKeyDown) : onKeyDown}
+      autoFocus={autoFocus}
+      // A button that takes focus by itself can appear under a key that is still held.
+      onKeyDown={variant === 'destructive' || autoFocus ? ignoreHeldKey(onKeyDown) : onKeyDown}
       {...props}
     />
   )

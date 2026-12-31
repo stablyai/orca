@@ -142,6 +142,32 @@ it('recovers a source checkpoint only when its exact host and chat return', asyn
   expect(disk.drafts.get(to)).toMatchObject({ ...launch, text: 'Note 1: move the arrow', owner })
 })
 
+it('keeps a second window’s audio pick when the first window already moved the chat', async () => {
+  const disk = memory()
+  const old = 'agent-session:old'
+  disk.drafts.set(old, { text: 'Later edit', images: [], savedAt: 1 })
+  await start(disk)
+  // The first window moved an earlier revision with the same path typed as text.
+  await disk.write(
+    to,
+    { text: token, images: [], savedAt: 2, owner },
+    persistence.chatMoveDraftReceipt(old, to)
+  )
+  stageNativeChatDraftFile(to, path)
+  edit(to, clip, 'deferred')
+  moveNativeChatComposerDraft(old, to, owner)
+  await settled()
+
+  detachNativeChatStagedFiles(to)
+  clearRestoredNativeChatPaths(to)
+  await start(disk)
+  const draft = read(to)
+  expect(read(old).text).toBe('Later edit')
+  expect(draft.text).toBe('@/client/clip.wav\n\n@/client/clip.wav')
+  expect(pickedAudioFiles(draft.document, draft.text).picked.map((p) => p.start)).toEqual([19])
+  expect(isNativeChatStagedFileInScope(to, path)).toBe(true)
+})
+
 it('keeps the destination audio pick when a launch appends the same path as text', async () => {
   const disk = memory()
   disk.drafts.set(from, { ...source, text: token })

@@ -33,6 +33,7 @@ afterEach(async () => rig?.dispose())
  *  then offers Continue and "Don't auto-continue" together while the sweep is due too. */
 async function dueChat(resetsAt: number | null = RESET) {
   rig = await createQueuedMessageTestRig({
+    restartable: true,
     now: () => RESET + 20_000,
     usageLimitAutoContinue: {
       isEnabled: () => true,
@@ -195,6 +196,7 @@ it.each([
   ['restartFailed', 'newer message']
 ] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
   const { host, journal, cut, fence, whileAdmitting } = await dueChat()
+  let sent = ''
   const report = () =>
     journal.appendLifecycleBatch({
       settlementId: 'report',
@@ -238,47 +240,59 @@ it.each([
       expectedRuntimeFence: fence
     })
     const clientMessageId = envelope.clientOperationId
-    await journal.write({
-      kind: 'submission',
-      input: {
-        clientMessageId,
-        body,
-        fence,
-        origin: 'host',
-        handoverRecorded: true,
-        payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
-      }
-    })
-    expect(await journal.reads.usageLimitSweepCut()).toBeNull()
-    if (replaced) {
+    // Hold the chat lane while seeding a historical submission and its settlement so the live
+    // delivery loop cannot wake on the transient pending row and race the test setup.
+    const settled = await host.serialize(SESSION, async () => {
+      // Watched while the lane is held: the host's own sweep can send the retry before the tick below.
+      whileAdmitting('host', (id) => {
+        sent = id
+      })
       await journal.write({
-        kind: 'handover',
-        input: { clientMessageId, body, fence, turnScope: { kind: 'thread' } }
+        kind: 'submission',
+        input: {
+          clientMessageId,
+          body,
+          fence,
+          origin: 'host',
+          handoverRecorded: true,
+          payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
+        }
       })
-    }
-    if (retry && scenario === 'limited') {
-      await rig!.settleAccepted(clientMessageId, 'retry')
-      await appendUsageLimitedTurn(journal, {
-        fence,
-        name: 'retry',
-        resetsAt: RESET + 60000,
-        userItemId: agentJournalSubmissionKey(clientMessageId)
+      expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+      if (replaced) {
+        await journal.write({
+          kind: 'handover',
+          input: { clientMessageId, body, fence, turnScope: { kind: 'thread' } }
+        })
+      }
+      if (retry && scenario === 'limited') {
+        await rig!.settleAccepted(clientMessageId, 'retry')
+        await appendUsageLimitedTurn(journal, {
+          fence,
+          name: 'retry',
+          resetsAt: RESET + 60000,
+          userItemId: agentJournalSubmissionKey(clientMessageId)
+        })
+        expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ chain: 1 })
+        return true
+      }
+      await journal.write({
+        kind: 'dispatch',
+        input: {
+          clientMessageId,
+          fence,
+          state: 'rejected',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact(kind, replaced ? { neverReachedAgent: true } : {}),
+            { surface: 'rejection' }
+          )
+        }
       })
-      expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ chain: 1 })
+      return false
+    })
+    if (settled) {
       return
     }
-    await journal.write({
-      kind: 'dispatch',
-      input: {
-        clientMessageId,
-        fence,
-        state: 'rejected',
-        ...agentSessionFailureWords(
-          agentSessionFailureFact(kind, replaced ? { neverReachedAgent: true } : {}),
-          { surface: 'rejection' }
-        )
-      }
-    })
     if (scenario === 'report first' || scenario === 'report last') {
       if (scenario === 'report last') {
         await report()
@@ -287,6 +301,7 @@ it.each([
       await host.usageLimitContinue.tick()
       await eventually(() => expect(rig!.dispatch.mock.calls).toHaveLength(1))
       const [{ clientMessageId: delivered }] = rig!.dispatch.mock.calls[0]!
+      expect(delivered).not.toBe(clientMessageId)
       expect((await rig!.submission(delivered))?.handedOverAt).toBeDefined()
       await host.usageLimitContinue.tick()
       expect(rig!.dispatch.mock.calls).toHaveLength(1)
@@ -296,14 +311,10 @@ it.each([
     if (scenario === 'long' || scenario === 'short') {
       const reopened = await journal.reads.usageLimitSweepCut()
       expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
-      // Taken at admission: this chat's provider start fails, so the message may no longer be pending.
-      let sent = ''
-      whileAdmitting('host', (id) => {
-        sent = id
-      })
       await host.usageLimitContinue.tick()
-      expect((await journal.reads.item(agentJournalSubmissionKey(sent)))?.body).toMatchObject({
-        blocks: body.blocks
+      await eventually(async () => {
+        const retry = await journal.reads.item(agentJournalSubmissionKey(sent))
+        expect(retry?.body).toMatchObject({ blocks: body.blocks })
       })
       return
     }
