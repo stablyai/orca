@@ -299,6 +299,7 @@ export function navigateEditorHistory(
     const [openDiff] = openDiffs
     if (openDiff) {
       clearPendingNavigationRestore()
+      state.setActiveFile(openDiff.id, target.worktreeId)
       if (sameFile && openDiffs.length === 1) {
         const diff = editorModelRegistry
           .get()
@@ -314,7 +315,6 @@ export function navigateEditorHistory(
           )
         }
       }
-      state.setActiveFile(openDiff.id, target.worktreeId)
       return true
     }
   }
