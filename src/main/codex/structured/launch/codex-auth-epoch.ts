@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 const epochs = new Map<string, number>()
 const replacements = new Map<string, number>()

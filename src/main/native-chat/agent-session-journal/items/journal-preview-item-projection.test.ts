@@ -3,14 +3,14 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import {
   agentJournalItemSubagentId,
   isRootAgentJournalItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { agentJournalItemPosition } from '../../../../shared/agent-session/journal/agent-session-journal-position'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-producer'
+import { agentJournalItemPosition } from '#shared/agent-session/journal/agent-session-journal-position'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   JOURNAL_PREVIEW_ITEM_MAX_BYTES,
   projectJournalPreviewRow

@@ -8,14 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
+import { classifyTransitionRequirements } from '#shared/jira/jira-transition-fields'
 import { JiraTransitionFieldsForm } from './jira-transition-fields-form'
 import type {
   JiraIssue,
   JiraIssueUpdate,
   JiraMutationResult,
   JiraTransition
-} from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type Props = {
@@ -25,6 +25,7 @@ type Props = {
   error: string | null
   pending: boolean
   onRetry: () => void
+  issueScope: string | null
   onTransition: (
     updates: JiraIssueUpdate,
     transition: JiraTransition
@@ -38,6 +39,7 @@ export function JiraIssueTransitionControl({
   error,
   pending,
   onRetry,
+  issueScope,
   onTransition
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -52,7 +54,7 @@ export function JiraIssueTransitionControl({
     setSubmitError(null)
   }
 
-  async function apply(transition: JiraTransition, updates: JiraIssueUpdate): Promise<void> {
+  async function apply(transition: JiraTransition, updates: JiraIssueUpdate): Promise<boolean> {
     setSubmitError(null)
     try {
       const result = await onTransition(updates, transition)
@@ -62,11 +64,13 @@ export function JiraIssueTransitionControl({
       } else {
         setSubmitError(taskProviderErrorMessage(result))
       }
+      return result.ok
     } catch (error) {
       setSubmitError(
         taskProviderErrorText(readIpcErrorDetail(error)) ||
           t('auto.components.JiraIssueWorkspace.ea21952aa3', 'Failed to update Jira issue.')
       )
+      return false
     }
   }
 
@@ -131,6 +135,7 @@ export function JiraIssueTransitionControl({
           {requirement?.kind === 'form' && selected ? (
             <JiraTransitionFieldsForm
               transition={selected}
+              issueScope={issueScope}
               pending={busy || Boolean(error)}
               onBack={reset}
               onSubmit={(updates) => apply(selected, updates)}

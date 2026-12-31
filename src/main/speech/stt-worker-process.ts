@@ -10,6 +10,7 @@ export const STT_WORKER_EXITED_ERROR = 'The speech engine stopped unexpectedly. 
 export const STT_WORKER_HUNG_ERROR = 'The speech engine stopped responding. Try again.'
 
 export type SttWorkerRequest =
+  | { type: 'probe-backends'; speechModulesDir: string }
   | ({ type: 'init' } & SttRecognizerInit)
   | { type: 'open'; streamId: string; vocabulary: string[] }
   | { type: 'feed'; streamId: string; samples: Float32Array; sampleRate: number }
@@ -32,6 +33,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     private readonly child: {
       send(message: SttWorkerRequest): void
       kill(): void
+      waitForExit?(): Promise<number>
       sendPort?(message: SttWorkerRequest, port: MessagePortMain): void
     }
   ) {
@@ -57,7 +59,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     if (!this.exited) {
       this.child.kill()
     }
-    return this.exit.promise
+    return this.child.waitForExit?.() ?? this.exit.promise
   }
 
   receiveMessage(message: unknown): void {

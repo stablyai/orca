@@ -1,20 +1,17 @@
 // Persist pane grids once per resize burst so main restarts terminals at their last size; a start's grid fills in until one resizes.
 
-import type { TerminalGrid } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { TerminalGrid } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { WindowLayoutCommand } from './runtime-layout-apply'
 
-export const PANE_GRID_RECORD_DELAY_MS = 1_000
+const PANE_GRID_RECORD_DELAY_MS = 1_000
 /** A quit's grid writes never hold the stop longer than this; a grid missed restarts at the default size. */
-export const PANE_GRID_FLUSH_BUDGET_MS = 1_000
+const PANE_GRID_FLUSH_BUDGET_MS = 1_000
 
 type ShownPane = { workspace: string; tabId: string; leafId: string }
 
 /** The pane `session` binds to the terminal, or null. */
-export function paneShowingTerminal(
-  session: WorkspaceSessionState,
-  ptyId: string
-): ShownPane | null {
+function paneShowingTerminal(session: WorkspaceSessionState, ptyId: string): ShownPane | null {
   for (const [workspace, rows] of Object.entries(session.tabsByWorktree ?? {})) {
     for (const row of rows) {
       const bindings = session.terminalLayoutsByTabId?.[row.id]?.ptyIdsByLeafId ?? {}
@@ -39,7 +36,7 @@ export function startGridToRecord(
   return unmeasured ? null : { grid: committed, keepSaved: false }
 }
 
-export type PaneGridRecordingPorts = {
+type PaneGridRecordingPorts = {
   sessions: () => Iterable<WorkspaceSessionState>
   apply: (command: WindowLayoutCommand) => Promise<unknown>
 }

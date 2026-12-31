@@ -1,9 +1,9 @@
 // Electron-free read-only daily outcome projections for the orchestration reader worker thread.
 import type { OrchestrationDbConnection } from '../orchestration-db'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
-import { ORCHESTRATION_OUTCOMES_COUNT_KEYS } from '../../../../../shared/telemetry/orchestration-outcome-fields'
-import type * as S from '../../../../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
+import { ORCHESTRATION_OUTCOMES_COUNT_KEYS } from '#shared/telemetry/orchestration-outcome-fields'
+import type * as S from '#shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 import {
   nonEmpty,
   requireCompleteDay,

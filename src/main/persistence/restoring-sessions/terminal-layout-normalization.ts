@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../shared/workspace-layout/terminal-tab-types'
-import { isTerminalLeafId } from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import {
   collectLayoutLeafIdsInOrder,
   firstLayoutLeafId
-} from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export type LayoutLeafNormalization = {
   snapshot: TerminalLayoutSnapshot

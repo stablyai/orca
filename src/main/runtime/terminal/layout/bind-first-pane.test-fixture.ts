@@ -1,8 +1,8 @@
 // Emulate the PTY host's binding commit before registration.
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { reusedTerminalIdUnbinding } from '../../../persistence/loading-store/terminal-bindings/reused-terminal-id-unbind'
-import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
@@ -149,7 +149,7 @@ export function registerBoundPty(
     ptyId,
     ...(typeof incarnationId === 'string' ? { incarnationId } : {})
   })
-  runtime.registerPty(ptyId, worktreeId, connectionId, binding, isWsl)
+  runtime.parts.registry.registerPty(ptyId, worktreeId, connectionId, binding, isWsl)
 }
 
 export function committingSpawn<

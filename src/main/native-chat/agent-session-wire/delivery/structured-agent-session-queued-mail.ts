@@ -10,7 +10,7 @@ type OwedDeps = Pick<StructuredAgentSessionHostDeps, 'queuedAgentMessageOwed'>
 
 /** A mail or Task card asks whether it is still owed when it is handed over; anything else always is,
  *  and never waits on orchestration's records to be read. */
-export function queuedMessageOwed(
+function queuedMessageOwed(
   deps: OwedDeps,
   sessionId: string,
   body: AgentJournalMessageItem
@@ -47,4 +47,14 @@ export function settleRefusedQueuedCard(
   return error instanceof BotFailureError && error.data.botFailure.code === 'groupTurnInactive'
     ? queuedMessages.returnStopped([messageId])
     : queuedMessages.hold({ messageIds: [messageId], reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })
+}
+
+/** Whether a card may have to wait for a stopped distro, which only Windows has. */
+export async function hasQueuedAgentMail(
+  queuedMessages: Pick<SqlJournalQueuedMessages, 'list'>
+): Promise<boolean> {
+  return (
+    process.platform === 'win32' &&
+    (await queuedMessages.list()).some(({ body }) => isOrchestrationMessage(body.from))
+  )
 }

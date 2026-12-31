@@ -1,12 +1,12 @@
 import { dirname, join } from 'node:path'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   KeyedJsonRowCache,
   type KeyedJsonRow
 } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import type { KeyedJsonRowCacheOptions } from '../../../sqlite/row-cache/keyed-json-row-plan'
 import { getGithubCacheFile } from '../user-data-path'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type GitHubCache = PersistedState['githubCache']
 type GitHubCacheKind = keyof GitHubCache
@@ -20,7 +20,7 @@ export const GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS = 500
 const GITHUB_CACHE_SCHEMA_VERSION = 2
 const KINDS: readonly GitHubCacheKind[] = ['pr', 'issue']
 
-export function getGithubCacheDatabaseFile(dataFile: string): string {
+function getGithubCacheDatabaseFile(dataFile: string): string {
   return join(dirname(dataFile), 'orca-github-cache.db')
 }
 
@@ -42,7 +42,7 @@ export function openGitHubCacheRows(
   })
 }
 
-export type StoredGitHubCache = {
+type StoredGitHubCache = {
   /** What to hydrate, or null when nothing can be hydrated now. */
   cache: GitHubCache | null
   /** `cache` came from an older build's sidecar, so it must be saved as rows. */

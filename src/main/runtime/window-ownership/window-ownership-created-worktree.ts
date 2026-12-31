@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { claimItemIdentity } from '../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { claimItemIdentity } from '#shared/window-ownership/window-claims'
 import {
   reconcileNewProjectWorkspacesSync,
   runMembershipReconcile
@@ -7,7 +7,7 @@ import {
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
-export type MembershipReconcileRunner = {
+type MembershipReconcileRunner = {
   readonly getPorts: () => WindowOwnershipPorts
   readonly getQuiesceTimeoutMs: () => number
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>

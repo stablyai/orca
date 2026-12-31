@@ -57,16 +57,43 @@ export function agentStateWords(state: string): string {
   return AGENT_STATE_WORDS[state] ?? state
 }
 
+/** Hosts up to v1.4.72 send rows without `agents`, which does not mean that none is open. */
+export function reportsAgents(row: RuntimeWorktreePsSummary): boolean {
+  return Array.isArray(row.agents)
+}
+
+export function isBusyStatus(status: RuntimeWorktreePsSummary['status']): boolean {
+  return status === 'working' || status === 'permission'
+}
+
+function worktreePsAgents(
+  row: RuntimeWorktreePsSummary | undefined
+): readonly RuntimeWorktreeAgentRow[] {
+  return row?.agents ?? []
+}
+
 /** The agent a hand-off or message goes to: the open one most recently active. */
 export function worktreePsOpenAgent(row: RuntimeWorktreePsSummary | undefined) {
-  return [...(row?.agents ?? [])]
+  return [...worktreePsAgents(row)]
     .filter((agent) => agent.address)
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
 }
 
-/** When anything last happened there: the workspace's own clock or an agent's latest update. */
+/** Hosts through v1.4.134 report only terminal output. Newer hosts track workspace activity separately. */
 export function worktreePsLastActive(row: RuntimeWorktreePsSummary): number {
-  return Math.max(row.lastActivityAt ?? 0, ...row.agents.map((agent) => agent.updatedAt ?? 0))
+  return Math.max(
+    row.lastActivityAt ?? 0,
+    row.lastOutputAt ?? 0,
+    ...worktreePsAgents(row).map((agent) => agent.updatedAt ?? 0)
+  )
+}
+
+function noAgentLine(row: RuntimeWorktreePsSummary): string {
+  if (!reportsAgents(row)) {
+    return `agents not reported by this host (status: ${row.status})`
+  }
+  // A terminal's title alone can say this: the agent runs, but its row is missing.
+  return isBusyStatus(row.status) ? `agent not listed (status: ${row.status})` : 'no agent open'
 }
 
 // The branch and PR name the work it was made for; a finished PR says so, as its agents may have moved on.
@@ -145,16 +172,16 @@ function formatRow(row: PsRow, now: number, names: ReadonlyMap<string, string>):
     ...(owner ? [owner] : [])
   ].join(' · ')
   const links = linkLine(row)
-  const agents: readonly RuntimeWorktreeAgentRow[] = row.agents
+  const agents = worktreePsAgents(row)
   const annotation = workspaceAnnotationOf(row)
   return [
     header,
     `--worktree ${quoteCliCommandArgument(`id:${row.worktreeId}`)}${row.workspaceKind === 'folder-workspace' ? `  ${row.path}` : ''}${annotation ? `${formatParentLine(annotation)}${formatAddressLines(annotation)}` : ''}`,
     ...lineageLines(row, names),
     // What its agents are doing now leads; a branch's PR can be long merged while they moved on.
-    ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : ['no agent open']),
+    ...(agents.length ? agents.flatMap((agent) => agentLines(agent, now)) : [noAgentLine(row)]),
     ...(links ? [links] : []),
-    `${formatWorktreePsTerminalFields(row)}  unread:${row.unread ? 'yes' : 'no'}${formatWorktreePsProgramStatus(row.agents)}`,
+    `${formatWorktreePsTerminalFields(row)}  unread:${row.unread ? 'yes' : 'no'}${formatWorktreePsProgramStatus(agents)}`,
     // An agent's own words say more than its terminal's last line (often a spinner or an error).
     ...(row.preview && !agents.some((agent) => agent.lastAssistantMessage)
       ? [`preview: ${row.preview}`]

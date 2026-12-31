@@ -1,4 +1,4 @@
-import { buildGitHubRepoUrl, parseGitHubIssueOrPRLink } from '../github/repositories/links'
+import { buildGitHubRepoUrl, parseSavedGitHubItemLink } from '../github/repositories/links'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../github/repositories/repository-identity'
 import type { Worktree } from './types'
 
@@ -9,7 +9,7 @@ export function getGitHubItemUrlRepository(
   type: GitHubLinkedItemType,
   itemNumber: number | null | undefined
 ): GitHubOwnerRepo | undefined {
-  const link = url ? parseGitHubIssueOrPRLink(url) : null
+  const link = url ? parseSavedGitHubItemLink(url) : null
   return link?.type === type && link.number === itemNumber ? link.slug : undefined
 }
 

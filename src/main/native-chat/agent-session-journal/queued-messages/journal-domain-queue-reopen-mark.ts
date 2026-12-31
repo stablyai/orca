@@ -1,4 +1,4 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type Database from '../../../sqlite/sync-database'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import type { JournalQueueReopenCause, JournalReopenFloor } from './queued-message-pause-marks'

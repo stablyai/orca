@@ -2,20 +2,27 @@
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import * as launches from './native-chat-launch-draft-checkpoint'
+import {
+  sameNativeChatComposerDraftContent,
+  sameNativeChatComposerTargetSelection
+} from './native-chat-composer-draft-comparison'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
   deferredRemovals,
+  movedRevisions,
   isNativeChatSetupDraft,
   hasLocalChange,
   load,
   nextSavedAt,
+  notifyNativeChatComposerDraftInventory,
   notifyScope,
   records,
   installNativeChatDraftRecord,
   refusedScopes,
   unconfirmed,
   reconcileRestoredImageChecks,
+  type DraftRecord,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
@@ -61,6 +68,10 @@ function confirm(
     if (refusedScopes.delete(scopeKey)) {
       notifyScope(scopeKey)
     }
+    if (!change.draft && movedRevisions.delete(scopeKey)) {
+      // Another window may have written here since; show what it left.
+      adoptForeignChange({ scopeKey })
+    }
   }
   const ids = change.transfer ? [...(replayIds ?? []), change.transfer.id] : replayIds
   pruneNativeChatComposerDraftJournal(scopeKey, change.at, ids)
@@ -89,12 +100,25 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
   markScopeRefused(scopeKey, error)
 }
 
+/** Each window has its own clock, so two edits can carry the same time. */
+export function stillHolds(stored: unknown, moved?: DraftRecord): boolean {
+  const [held, was] = [parseStoredNativeChatComposerDraft(stored), moved && savedForm(moved)]
+  return (
+    !!held &&
+    !!was &&
+    held.savedAt === was.savedAt &&
+    sameNativeChatComposerDraftContent(held, was) &&
+    sameNativeChatComposerTargetSelection(held.targetSelection, was.targetSelection)
+  )
+}
+
 function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
   const replay = paneEdits.replayedPaneEdits.get(scopeKey)
-  const at = draft?.savedAt ?? (replay?.cleared ? replay.at : nextSavedAt())
+  const moved = draft ? undefined : movedRevisions.get(scopeKey)
+  const at = draft?.savedAt ?? (replay?.cleared ? replay.at : (moved?.savedAt ?? nextSavedAt()))
   const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
   const previous = retire && unconfirmed.get(scopeKey)
   const change = {
@@ -108,13 +132,27 @@ function persist(scopeKey: string): void {
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
   const receipt = draft?.launchReceipt ?? launches.pendingLaunchReceipts.get(scopeKey)
+  const movedIn = new Map<string, DraftRecord | undefined>()
+  for (const [from, move] of deferredRemovals) {
+    if (move.together && move.destinationScope === scopeKey && at >= move.savedAt) {
+      movedIn.set(from, movedRevisions.get(from))
+    }
+  }
+  const removeMoved = (stored: unknown, sources: Map<string, unknown>) => {
+    for (const [from, revision] of movedIn) {
+      if (!stillHolds(sources.get(from), revision)) {
+        sources.delete(from)
+      }
+    }
+    return moved && !stillHolds(stored, moved) ? undefined : draft
+  }
   const write =
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)
-      : draft
-        ? storage.write(scopeKey, draft, receipt ?? paneEdits.firstPaneDraftWrite(record))
-        : receipt
-          ? storage.update(scopeKey, () => null, [], [receipt])
+      : movedIn.size || moved !== undefined || (!draft && receipt)
+        ? storage.update(scopeKey, removeMoved, movedIn.keys(), receipt ? [receipt] : [])
+        : draft
+          ? storage.write(scopeKey, draft, receipt ?? paneEdits.firstPaneDraftWrite(record))
           : storage.remove([scopeKey])
   const written = write.then(
     () => {
@@ -160,7 +198,7 @@ export function flushNativeChatComposerDrafts(): void {
 }
 
 /** Storage settles asynchronously; journal unconfirmed and refused writes synchronously before the window leaves. */
-function journalUnconfirmed(): void {
+export function journalUnconfirmed(): void {
   flushNativeChatComposerDrafts()
   const changes = new Map(unconfirmed)
   for (const scope of dirtyScopes) {
@@ -189,13 +227,17 @@ function installFlushOnHide(): void {
 /** Before hydration, append atomically to storage’s current record and replay over the eventual loaded draft. */
 function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   load.appendSequence += 1
-  const entry: AppendBeforeLoad = { sequence: load.appendSequence, append, committed: false }
-  load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
   const { owner, savedAt: appendedAt = 0, launchReceipt } = records.get(scopeKey) ?? {}
+  const entry: AppendBeforeLoad = {
+    sequence: load.appendSequence,
+    append: (draft) => append(owner && !draft.owner ? { ...draft, owner } : draft),
+    committed: false
+  }
+  load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
   const merge = (stored: unknown) => {
     const base = parseStoredNativeChatComposerDraft(stored)
     return savedForm({
-      ...append({ text: '', images: [], savedAt: 0, owner, ...base }),
+      ...entry.append(base ?? { text: '', images: [], savedAt: 0 }),
       savedAt: nextSavedAt()
     })
   }
@@ -229,6 +271,9 @@ export function persistNativeChatComposerDraft(
   installFlushOnHide()
   if (records.has(scopeKey)) {
     deferredRemovals.delete(scopeKey)
+    if (movedRevisions.size) {
+      movedRevisions.delete(scopeKey)
+    }
   }
   if (!load.hydrated && append && !load.editedBeforeLoad.has(scopeKey)) {
     appendBeforeLoad(scopeKey, append)
@@ -274,6 +319,7 @@ function adoptForeignChange(message: unknown): void {
       reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
       installNativeChatDraftRecord(scopeKey, draft ?? undefined)
       notifyScope(scopeKey)
+      notifyNativeChatComposerDraftInventory()
     })
     .catch(() => {})
 }

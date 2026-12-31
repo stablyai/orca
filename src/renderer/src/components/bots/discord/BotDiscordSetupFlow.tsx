@@ -19,11 +19,11 @@ import {
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { cancelConnectorConnect } from '@/lib/connector-connect-state'
 import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
-import { botDiscordServers, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
+import { botDiscordServers, type Bot, type BotDiscordServer } from '#shared/bot-types'
 import type {
   ConnectorDiscordGuild,
   ConnectorDiscordGuildListEntry
-} from '../../../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import {
   ConnectWaiting,
   ConnectorSetupHeader,

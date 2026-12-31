@@ -21,6 +21,9 @@ type Props = {
   error: string | null
   onSessionChoice: (view: MobileSessionView) => void
   onNotificationChoice: (choice: NotificationOnboardingChoice) => void
+  /** The phone itself keeps Orca's notifications off, and will not ask. */
+  notificationsBlocked: boolean
+  onOpenSettings: () => void
 }
 
 export function MobileOnboardingPage({
@@ -30,7 +33,9 @@ export function MobileOnboardingPage({
   busyChoice,
   error,
   onSessionChoice,
-  onNotificationChoice
+  onNotificationChoice,
+  notificationsBlocked,
+  onOpenSettings
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileOnboardingStylesSheet)
@@ -56,7 +61,7 @@ export function MobileOnboardingPage({
         )}
         <Text style={styles.title}>
           {isSessionView
-            ? t('onboarding.onboardingPage.sessionViewTitle', 'How should sessions open?')
+            ? t('onboarding.onboardingPage.sessionViewTitle', 'How should threads open?')
             : t(
                 'onboarding.onboardingPage.notificationsTitle',
                 'Don’t miss when an agent needs you'
@@ -80,6 +85,13 @@ export function MobileOnboardingPage({
           <Text style={styles.error} accessibilityRole="alert">
             {error}
           </Text>
+        ) : !isSessionView && notificationsBlocked ? (
+          <Text style={styles.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            {t(
+              'settings.notificationSettingsScreen.notificationsBlocked',
+              'Notifications are disabled in system settings.'
+            )}
+          </Text>
         ) : null}
         {isSessionView ? (
           <SessionViewChoices busyChoice={busyChoice} disabled={busy} onChoice={onSessionChoice} />
@@ -88,6 +100,7 @@ export function MobileOnboardingPage({
             busyChoice={busyChoice}
             disabled={busy}
             onChoice={onNotificationChoice}
+            onOpenSettings={notificationsBlocked ? onOpenSettings : null}
           />
         )}
       </View>
@@ -117,7 +130,7 @@ function SessionViewChoices({
         label={t('onboarding.onboardingPage.keepTerminal', 'Keep terminal')}
         accessibilityLabel={t(
           'onboarding.onboardingPage.openInTerminal',
-          'Open sessions in the terminal'
+          'Open threads in the terminal'
         )}
         busy={busyChoice === 'terminal'}
         disabled={disabled}
@@ -130,20 +143,27 @@ function SessionViewChoices({
 function NotificationChoices({
   busyChoice,
   disabled,
-  onChoice
+  onChoice,
+  onOpenSettings
 }: {
   busyChoice: MobileOnboardingBusyChoice
   disabled: boolean
   onChoice: (choice: NotificationOnboardingChoice) => void
+  /** In place of Enable notifications, which could do nothing. */
+  onOpenSettings: (() => void) | null
 }) {
   const t = useMobileTranslation()
   return (
     <>
       <SheetPrimaryButton
-        label={t('onboarding.onboardingPage.enableNotifications', 'Enable notifications')}
+        label={
+          onOpenSettings
+            ? t('app.pairScan.openSettings', 'Open Settings')
+            : t('onboarding.onboardingPage.enableNotifications', 'Enable notifications')
+        }
         busy={busyChoice === 'enable'}
         disabled={disabled}
-        onPress={() => onChoice('enable')}
+        onPress={onOpenSettings ?? (() => onChoice('enable'))}
       />
       <SheetSecondaryButton
         label={t('onboarding.onboardingPage.notNow', 'Not now')}

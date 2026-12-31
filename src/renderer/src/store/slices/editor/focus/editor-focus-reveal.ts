@@ -1,10 +1,25 @@
-import type { PendingEditorReveal } from '../types/pending-editor-reveal'
+import {
+  EDITOR_FOCUS_REQUEST_TTL_MS,
+  type PendingEditorFocusRequest,
+  type PendingEditorReveal
+} from '../types/pending-editor-reveal'
 import type { AppState } from '../../../types'
 
 export let nextEditorFocusRequestToken = 0
 
-export function takeNextEditorFocusRequestToken(): number {
-  return ++nextEditorFocusRequestToken
+/** Asks an editor view to take the keyboard once it is on screen, unless the user types elsewhere by then. */
+export function createEditorFocusRequest(
+  view: Pick<PendingEditorFocusRequest, 'fileId' | 'worktreeId' | 'viewStateId'>
+): PendingEditorFocusRequest {
+  return {
+    ...view,
+    focusedAtOpen:
+      typeof document === 'undefined' || !document.activeElement
+        ? null
+        : new WeakRef(document.activeElement),
+    expiresAt: Date.now() + EDITOR_FOCUS_REQUEST_TTL_MS,
+    token: ++nextEditorFocusRequestToken
+  }
 }
 
 const pendingEditorLineRevealFrameIds = new Set<number>()
@@ -37,6 +52,14 @@ function requestTrackedEditorLineRevealFrame(callback: FrameRequestCallback): vo
   }
 }
 
+/** Publishes a jump two frames from now, in place of any earlier one. */
+export function scheduleEditorReveal(get: () => AppState, publish: () => void): void {
+  // Why: openFile may remount Monaco async; the reveal must land after remount or the old editor clears it.
+  cancelPendingEditorLineRevealFrames()
+  get().setPendingEditorReveal(null)
+  requestTrackedEditorLineRevealFrame(() => requestTrackedEditorLineRevealFrame(publish))
+}
+
 export function scheduleEditorLineReveal(
   get: () => AppState,
   filePath: string,
@@ -47,24 +70,19 @@ export function scheduleEditorLineReveal(
     beforePublish?: () => void
   }
 ): void {
-  // Why: openFile may remount Monaco async; the reveal must land after remount or the old editor clears it.
-  cancelPendingEditorLineRevealFrames()
-  get().setPendingEditorReveal(null)
-  requestTrackedEditorLineRevealFrame(() => {
-    requestTrackedEditorLineRevealFrame(() => {
-      if (options?.canApply?.() === false) {
-        return
-      }
-      const { beforePublish, ...revealOptions } = options ?? {}
-      beforePublish?.()
-      get().setPendingEditorReveal({
-        filePath,
-        fileId,
-        line,
-        column: column ?? 1,
-        matchLength: 0,
-        ...revealOptions
-      })
+  scheduleEditorReveal(get, () => {
+    if (options?.canApply?.() === false) {
+      return
+    }
+    const { beforePublish, ...revealOptions } = options ?? {}
+    beforePublish?.()
+    get().setPendingEditorReveal({
+      filePath,
+      fileId,
+      line,
+      column: column ?? 1,
+      matchLength: 0,
+      ...revealOptions
     })
   })
 }

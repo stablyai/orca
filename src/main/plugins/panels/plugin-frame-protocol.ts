@@ -3,22 +3,22 @@ import {
   PLUGIN_FRAME_ASSET_MAX_BYTES,
   PLUGIN_FRAME_CHECKED_MAX_BYTES,
   PLUGIN_SOURCE_MODULE_MAX_BYTES
-} from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+} from '#shared/plugins/frames/plugin-frame-entry-limits'
 import {
   parsePluginFrameUrl,
   type PluginFrameUrlTarget,
   PLUGIN_DECLARATIVE_HOST_FILE,
   PLUGIN_DECLARATIVE_RUNTIME_FILE
-} from '../../../shared/plugins/frames/plugin-frame-guest'
-import { buildPluginDeclarativeHostBody } from '../../../shared/plugins/frames/plugin-declarative-host-document'
+} from '#shared/plugins/frames/plugin-frame-guest'
+import { buildPluginDeclarativeHostBody } from '#shared/plugins/frames/plugin-declarative-host-document'
 import {
   buildPluginGuestShellHtml,
   type PluginFrameSurface
-} from '../../../shared/plugins/frames/plugin-panel-shell'
-import type { PluginFrameTheme } from '../../../shared/plugins/frames/plugin-frame-bridge'
-import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
-import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/frames/plugin-panel-shell'
+import type { PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
+import { isPluginSourceModulePath } from '#shared/plugins/frames/plugin-frame-source-modules'
+import { normalizePluginManifestEntryPath } from '#shared/plugins/installation/plugin-path-safety'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import {
   readBoundedFileBytes,
@@ -55,9 +55,9 @@ import {
   pluginSourceModuleDocumentBody,
   PLUGIN_SOURCE_MODULE_QUERY
 } from './frame-serving/plugin-frame-source-serving'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
-export type PluginFrameProtocolDependencies = {
+type PluginFrameProtocolDependencies = {
   /** Installed, enabled and consented plugins only. */
   findApprovedPluginByFrameKey: (frameKey: string) => ValidDiscoveredPlugin | null
   /** Defaults to hashing the tree with per-file digests (plugin-frame-integrity.ts). */

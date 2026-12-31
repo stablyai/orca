@@ -343,7 +343,7 @@ export async function assertKeyboardInputWorks(page, ptyId, repoPath, runId, log
   )
   logPhase('typing.ready')
   await focusActiveTerminal(page)
-  for (const [index, char] of [...typingSamples].entries()) {
+  for (const [index, char] of typingSamples.split('').entries()) {
     logPhase('typing.char', `index=${index + 1}`)
     await runWithTimeout(
       `keyboard type ${index + 1}`,

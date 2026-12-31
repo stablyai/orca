@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { connectorAvatarUrlOf } from '../../shared/connector-avatar-scheme'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { connectorAvatarUrlOf } from '#shared/connector-avatar-scheme'
 import { fetchWithElectronManualRedirects } from '../host/electron-manual-redirect-fetch'
 import { ConnectorAvatarCache } from './connector-avatar-cache'
 

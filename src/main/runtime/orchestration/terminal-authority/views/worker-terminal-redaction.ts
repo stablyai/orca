@@ -1,7 +1,7 @@
 import type {
   RuntimeTerminalRead,
   RuntimeTerminalRowMetadata
-} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 const DISPATCH_CAPABILITY_PATTERN = /\bdcap_[A-Za-z0-9_-]{20,}\b/g
 const WRAP_LINE_BREAK_SOURCE = String.raw`(?:[ \t]*\\?(?:\r\n|\r|\n)|(?:\\r\\n|\\r|\\n))[ \t]*`
@@ -76,7 +76,7 @@ export function stringifyRedactedPayload(payload: Record<string, unknown>): stri
   )
 }
 
-export type LogicalTerminalLine = { startRow: number; endRow: number; text: string }
+type LogicalTerminalLine = { startRow: number; endRow: number; text: string }
 
 /** Joins emulator soft-wrapped rows into logical lines while recording each line's physical row span. */
 export function buildSoftWrappedLogicalLines(

@@ -83,7 +83,7 @@ function searchFrom(text: string, pattern: RegExp, fromIndex: number): number {
   return pattern.exec(text)?.index ?? -1
 }
 
-export function isGrokBootstrapContextText(text: string): boolean {
+function isGrokBootstrapContextText(text: string): boolean {
   const normalized = text.trim().toLowerCase()
   if (!normalized.startsWith('<user_info>')) {
     return false

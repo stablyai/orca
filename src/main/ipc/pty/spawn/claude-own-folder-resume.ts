@@ -5,15 +5,15 @@ import {
   claudeConfigFolderKey,
   claudeTranscriptConfigDir,
   resolveClaudePaneFolder
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import { unwrapAgentCommandSlice } from '../../../../shared/agent-launch/startup/agent-command-setup-prefix'
+} from '#shared/agent-accounts/claude/claude-pane-account-folder'
+import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import {
   claudeResumeFolderPrefix,
   isClaudeLaunchWord
-} from '../../../../shared/agent-launch/startup/claude-resume-folder'
-import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+} from '#shared/agent-launch/startup/claude-resume-folder'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   readUserClaudeConfigDir,
   resolveClaudeDefaultHome

@@ -45,7 +45,7 @@ export function withoutAnsweredItems(
 }
 
 /**
- * Puts each album at its last item's place, under that item's update ID. Albums still arriving, and
+ * Puts each album at its first item's place, under its last item's update ID. Albums still arriving, and
  * later messages in their chat, are left out. `open` lists the update IDs of each album or left-out
  * message: the saved offset must not pass them until that update is handled.
  */
@@ -67,7 +67,7 @@ export function foldTelegramAlbums(
   for (const update of updates) {
     const key = albumKey(update.message)
     const album = key ? items.get(key)! : [update]
-    if (album.at(-1) !== update) {
+    if (album[0] !== update) {
       continue
     }
     const chatId = update.message?.chat.id
@@ -78,7 +78,7 @@ export function foldTelegramAlbums(
     const held = chatId !== undefined && waitingChats.has(chatId)
     if (key || held) {
       open.set(
-        update.update_id,
+        album.at(-1)!.update_id,
         album.map((u) => u.update_id)
       )
     }

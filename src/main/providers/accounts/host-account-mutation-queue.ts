@@ -39,6 +39,18 @@ export function markManagedAccountSignedOut<
   )
 }
 
+export function automaticHostPick(
+  provider: OrderedAccountProvider,
+  settings: HostSelectionSettings
+) {
+  const selection =
+    provider === 'claude'
+      ? settings.activeClaudeManagedAccountIdsByRuntime
+      : settings.activeCodexManagedAccountIdsByRuntime
+  const pick = selection?.hostPick
+  return pick?.by === 'automatic' && pick.id === selection?.host ? pick.id : undefined
+}
+
 export function hostSelectionId(
   provider: OrderedAccountProvider,
   settings: HostSelectionSettings

@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { isDeepStrictEqual } from 'node:util'
 import { savedCodexUser } from '../../../codex-accounts/credentials/saved-codex-user'
 import { codexUsesHostCredentials } from '../../../codex/structured/launch/codex-configured-launch-defaults'
@@ -19,7 +20,7 @@ export function capturePick(
   accountId: string | null,
   repeat: boolean
 ) {
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const settings = store.getSettings()
   const host = getStructuredAgentSessionHost()
   const adapter = runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters.get(provider)
@@ -87,7 +88,7 @@ export function capturePick(
     accountId,
     repeat,
     get auto() {
-      return store.getSettings().automaticAccountSwitching === true
+      return isAutomaticSwitchingOn(store.getSettings(), provider)
     },
     running: () => !isHostStoppingOrShuttingDown() && !host?.moveSignal().aborted,
     host,

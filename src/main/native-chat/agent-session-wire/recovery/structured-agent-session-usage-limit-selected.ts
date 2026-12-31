@@ -1,5 +1,6 @@
 import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { agyRecordQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
 import {
   usageLimitAttributionBindingHolds,
@@ -12,7 +13,7 @@ import * as chain from './structured-agent-session-usage-limit-chain'
 type Send = Parameters<typeof send.sendUsageLimitContinue>[0]
 type Context = Pick<Send, 'deps' | 'holds' | 'attempts' | 'cold'> & {
   activeCut: (id: string, cut: chain.HostUsageLimitCut | null) => chain.HostUsageLimitCut | null
-  available: (id: string) => boolean
+  available: (id: string, cut: chain.HostUsageLimitCut, provider: string) => boolean
   tick: () => Promise<void>
 }
 type Selection = {
@@ -21,7 +22,7 @@ type Selection = {
   switchedAt: number
   current: () => boolean
   cutIds?: ReadonlySet<string>
-  usable: (source: string | null, model?: string) => boolean
+  usable: (source: string | null, model?: string, group?: string) => boolean
 }
 
 export class SelectedAccountChats {
@@ -72,7 +73,7 @@ export class SelectedAccountChats {
       !read.turnEndedAt ||
       read.turnEndedAt > switchedAt ||
       (attempt && attempt.count >= 5 && attempt.identity === chain.attemptIdentity(read)) ||
-      !available(id)
+      !available(id, read, provider)
     ) {
       return
     }
@@ -92,7 +93,7 @@ export class SelectedAccountChats {
       workspaceId: record.location.workspaceId,
       title: record.conversationName,
       model: record.options?.model,
-      group: undefined,
+      group: record.options?.model ? undefined : agyRecordQuotaGroup(record) || undefined,
       cutId: `${id}:${chain.attemptIdentity(read)}${owners?.length ? JSON.stringify(owners) : ''}`,
       eligible
     }
@@ -141,6 +142,19 @@ export class SelectedAccountChats {
     return chats
   }
 
+  /** A restart drops a pick's request, and a chat closed at the pick never had one. */
+  followsPick(id: string, cut: chain.HostUsageLimitCut): boolean {
+    const { deps, holds } = this.context
+    const { store, usageLimitAutoContinue: auto } = deps.host
+    const provider = store.getRecord(id)?.provider
+    return (
+      provider !== undefined &&
+      auto?.followsPickedAccount?.(provider) === true &&
+      this.row(id, cut, provider, auto.manualSwitchAt?.(provider) ?? 0)?.eligible === true &&
+      holds.readsRoom(id, deps.now())
+    )
+  }
+
   take(id: string, cut: chain.HostUsageLimitCut | null, onResetGate?: Send['onResetGate']) {
     const selection = this.pending.get(id)
     if (!selection) {
@@ -158,7 +172,7 @@ export class SelectedAccountChats {
         finish()
         return false
       }
-      return !!row && row.eligible && usable(row.source, row.model)
+      return !!row && row.eligible && usable(row.source, row.model, row.group)
     }
     if (!cut || !eligible(id, cut)) {
       if (!cut || !current() || (this.context.attempts.get(id)?.count ?? 0) >= 5) {

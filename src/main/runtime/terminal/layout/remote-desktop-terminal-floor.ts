@@ -1,5 +1,5 @@
-import { isTerminalPreviewClient } from '../../../../shared/terminal/replay/terminal-preview'
-import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
+import { isTerminalPreviewClient } from '#shared/terminal/replay/terminal-preview'
+import { clampTerminalViewport } from '#shared/terminal/viewport/terminal-viewport'
 
 type Viewport = { cols: number; rows: number }
 type Viewer = Viewport & { clientId: string; activity: number }
@@ -7,7 +7,7 @@ type LayoutTarget =
   | ({ kind: 'desktop' } & Viewport)
   | ({ kind: 'remote-desktop'; ownerSubscriptionKey: string } & Viewport)
 
-export type RemoteDesktopTerminalFloorDependencies = {
+type RemoteDesktopTerminalFloorDependencies = {
   isMobileDriven: (ptyId: string) => boolean
   /** A phone-fit grid kept after the phone left; only a desktop claim or Restore gives it back. */
   isPhoneFitHeld: (ptyId: string) => boolean

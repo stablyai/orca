@@ -1,3 +1,4 @@
+import type { PluginCliApprovalOutcome } from '#shared/plugins/installation/plugin-cli-replies'
 import {
   buildPluginApprovalRequest,
   pluginApprovalFingerprint,
@@ -5,8 +6,8 @@ import {
   pluginNeedsCliApproval,
   PluginNotFoundError,
   type PluginApprovalAction
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { PluginAuditEntry } from '../logging/plugin-audit-log'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -19,8 +20,6 @@ export type PluginCliApprovalService = {
   }
   recordApprovalAudit: (entry: PluginAuditEntry) => Promise<void>
 }
-
-export type PluginCliApprovalOutcome = 'content-only' | 'approve-flag' | 'already-approved'
 
 function contentIdentity(plugin: ValidDiscoveredPlugin): string {
   return plugin.contentHash ?? plugin.consentContentHash ?? `dev:${plugin.rootDir}`

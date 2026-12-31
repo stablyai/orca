@@ -7,8 +7,8 @@ import {
   botMentionSpec,
   botMentionText,
   promptDocument
-} from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
-import { createPromptTextMapping } from '../../../../../../shared/native-chat/input/composer/dom/prompt-text'
+} from '#shared/native-chat/input/composer/dom/bot-mention'
+import { createPromptTextMapping } from '#shared/native-chat/input/composer/dom/prompt-text'
 import { nativeChatPromptPillKey } from './native-chat-prompt-pill-keys'
 import { BOT_MENTION_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
