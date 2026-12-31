@@ -4,7 +4,8 @@ import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
   buildNativeChatVisualDocument,
-  nativeChatVisualIsolatedCsp
+  nativeChatVisualIsolatedCsp,
+  readNativeChatVisualFrameMessage
 } from './native-chat-visual-shell'
 
 const THEME = { colorScheme: 'dark' as const, tokens: {} }
@@ -39,6 +40,19 @@ function assertIsolatedDocument(documentHtml: string): string {
 }
 
 describe('native chat visual CSP isolation (STA-23203)', () => {
+  it('opens only embedded images, so a visual cannot make the host request a URL', () => {
+    const open = (src: string) =>
+      readNativeChatVisualFrameMessage(
+        { channel: 'chan', type: 'orca-visual-open-image', src, title: 'Shot' },
+        'chan'
+      )
+    const embedded = `data:image/png;base64,${TINY_PNG_BASE64}`
+    expect(open(embedded)).toEqual({ kind: 'open-image', src: embedded, title: 'Shot' })
+    expect(open('https://example.com/leak.png?secret')).toBeNull()
+    expect(open('file:///Users/alice/secret.png')).toBeNull()
+    expect(open('data:text/html;base64,AA==')).toBeNull()
+  })
+
   it('fails closed with a fresh per-document script nonce when allowExternalOrigins is omitted or false', () => {
     const visualHtml =
       '<meta http-equiv="Content-Security-Policy" content="default-src *"><script>alert(1)</script><img src="data:image/png;base64,AA==">'

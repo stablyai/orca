@@ -4,8 +4,10 @@ import { StyleSheet } from 'react-native'
 import {
   buildNativeChatVisualDocument,
   nativeChatVisualThemeMessage,
-  newNativeChatVisualChannel
+  newNativeChatVisualChannel,
+  readNativeChatVisualFrameMessage
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+import { MobileImageViewer } from '../../../files/media/presentation/MobileImageViewer'
 import { MotionView } from '../../../components/motion/css-transition'
 import { MOTION_ROLES } from '../../../components/motion/motion-roles'
 import { useMotionState } from '../../../components/motion/page-motion'
@@ -19,6 +21,7 @@ import {
   MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH,
   mobileNativeChatVisualDocumentMessage
 } from './mobile-native-chat-visual-frame-contract'
+import { MobileImageViewerActions } from './MobileImageViewerActions'
 import { useMobileNativeChatVisualFrameGrant } from './use-mobile-native-chat-visual-frame-grant'
 import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
 
@@ -74,6 +77,7 @@ function ScriptedVisualFrame({
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
+  const [image, setImage] = useState<{ src: string; title: string } | null>(null)
   // One channel per visual; the document is built at handoff so it paints in the current theme.
   const channel = useMemo(
     () => recomputeOn([html, allowExternalOrigins], () => newNativeChatVisualChannel()),
@@ -89,31 +93,58 @@ function ScriptedVisualFrame({
     }
   }, [channel, colorScheme])
 
+  useEffect(() => {
+    const onMessage = (event: MessageEvent): void => {
+      // The visual is the shell frame's only child; it posts here past that frame.
+      const visual = frameRef.current?.contentWindow?.[0]
+      if (!visual || event.source !== visual || navigator.userActivation?.isActive === false) {
+        return
+      }
+      const message = readNativeChatVisualFrameMessage(event.data, channel)
+      if (message?.kind === 'open-image') {
+        setImage({ src: message.src, title: message.title })
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [channel])
+
   return (
-    <iframe
-      key={channel}
-      ref={frameRef}
-      title={title}
-      src={MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH}
-      // Never allow-same-origin: the opaque origin keeps the visual away from the page's.
-      sandbox="allow-scripts"
-      referrerPolicy="no-referrer"
-      style={IFRAME_STYLE}
-      onLoad={() => {
-        loadedRef.current = true
-        const document = buildNativeChatVisualDocument({
-          html,
-          channel,
-          theme: mobileNativeChatVisualTheme(colorScheme),
-          allowExternalOrigins
-        })
-        frameRef.current?.contentWindow?.postMessage(
-          mobileNativeChatVisualDocumentMessage(document, title),
-          '*'
-        )
-        onLoad()
-      }}
-    />
+    <>
+      <iframe
+        key={channel}
+        ref={frameRef}
+        title={title}
+        src={MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH}
+        // Never allow-same-origin: the opaque origin keeps the visual away from the page's.
+        sandbox="allow-scripts"
+        referrerPolicy="no-referrer"
+        style={IFRAME_STYLE}
+        onLoad={() => {
+          loadedRef.current = true
+          const document = buildNativeChatVisualDocument({
+            html,
+            channel,
+            theme: mobileNativeChatVisualTheme(colorScheme),
+            allowExternalOrigins,
+            nested: true
+          })
+          frameRef.current?.contentWindow?.postMessage(
+            mobileNativeChatVisualDocumentMessage(document, title),
+            '*'
+          )
+          onLoad()
+        }}
+      />
+      {image ? (
+        <MobileImageViewer
+          uri={image.src}
+          label={image.title || title}
+          actions={MobileImageViewerActions}
+          onClose={() => setImage(null)}
+        />
+      ) : null}
+    </>
   )
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { PanZoomImageDialog } from '@/components/editor/document-images/PanZoomImageDialog'
 import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX,
@@ -67,6 +68,8 @@ export function NativeChatVisualFrame({
   const [height, setHeight] = useState(
     () => keptVisualHeights.get(visual.revision) ?? NATIVE_CHAT_VISUAL_RESERVED_HEIGHT
   )
+  const [image, setImage] = useState<{ src: string; title: string } | null>(null)
+  const [imageOpen, setImageOpen] = useState(false)
   const loadsRef = useRef(0)
   // The latest later load still awaiting an answer, and the timer that retires the frame.
   const unansweredRef = useRef<{ id: number; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -150,6 +153,16 @@ export function NativeChatVisualFrame({
               ? { kind: 'content-press' }
               : { kind: 'touch-drag' }
         )
+        return
+      }
+      if (message.kind === 'open-image') {
+        if (
+          window.document.activeElement === frame &&
+          navigator.userActivation?.isActive === true
+        ) {
+          setImage({ src: message.src, title: message.title })
+          setImageOpen(true)
+        }
         return
       }
       // Require recent input in this focused frame; this blocks load-time opens but cannot prove the gesture named this link.
@@ -238,6 +251,14 @@ export function NativeChatVisualFrame({
           )
         }}
       />
+      {image ? (
+        <PanZoomImageDialog
+          open={imageOpen}
+          onOpenChange={setImageOpen}
+          src={image.src}
+          title={image.title || title}
+        />
+      ) : null}
     </div>
   )
 }

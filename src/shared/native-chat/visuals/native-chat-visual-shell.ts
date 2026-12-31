@@ -2,6 +2,7 @@
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
+import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from './native-chat-visual-image-source'
 import { NATIVE_CHAT_VISUAL_STORAGE_SCRIPT } from './native-chat-visual-storage'
 import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 export type { NativeChatVisualTheme } from './native-chat-visual-theme'
@@ -20,6 +21,7 @@ export const NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX = 'orca-chat-visual:'
 
 const NATIVE_CHAT_VISUAL_SIZE_TYPE = 'orca-visual-size'
 const NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE = 'orca-visual-open-link'
+const NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE = 'orca-visual-open-image'
 const NATIVE_CHAT_VISUAL_THEME_TYPE = 'orca-visual-theme'
 const NATIVE_CHAT_VISUAL_PING_TYPE = 'orca-visual-ping'
 const NATIVE_CHAT_VISUAL_PONG_TYPE = 'orca-visual-pong'
@@ -30,6 +32,10 @@ export const NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS = 5_000
 const NATIVE_CHAT_VISUAL_MIN_HEIGHT = 80
 const NATIVE_CHAT_VISUAL_MAX_HEIGHT = 4000
 const MAX_LINK_LENGTH = 2048
+const MAX_IMAGE_TITLE_LENGTH = 300
+const MAX_IMAGE_SRC_LENGTH = Math.ceil(NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES / 3) * 4 + 100
+// Only embedded bytes: a remote URL would let a visual make Orca itself send a request.
+const EMBEDDED_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,/i
 
 /** Theme variables a visual may style against: the plugin panel set plus the chart series. */
 export const NATIVE_CHAT_VISUAL_THEME_TOKENS = [
@@ -64,15 +70,18 @@ export const nativeChatVisualGuestTheme = (
   colorScheme: theme.colorScheme
 })
 
-function bootstrapScript(channel: string): string {
+function bootstrapScript(channel: string, nested: boolean): string {
   const constants = JSON.stringify({
     channel,
+    nested,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
     link: NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE,
+    image: NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE,
     theme: NATIVE_CHAT_VISUAL_THEME_TYPE,
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
+    maxTitle: MAX_IMAGE_TITLE_LENGTH,
     maxHeight: NATIVE_CHAT_VISUAL_MAX_HEIGHT
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
@@ -118,6 +127,26 @@ document.addEventListener('click', function (event) {
   try { url = new URL(href, document.baseURI) } catch (_) { return }
   if (url.protocol === 'http:' || url.protocol === 'https:') send({ type: C.link, url: url.href })
 }, true)
+// Images open in the host's viewer, unless the page uses the click itself or the image is icon-sized.
+function expandableImage(event) {
+  var img = event.target
+  if (!event.isTrusted || event.defaultPrevented || !img || img.tagName !== 'IMG') return null
+  if (img.closest('a[href],button,summary,label,[role="button"],[onclick]')) return null
+  if (!/^data:image\\/[a-z0-9.+-]+;base64,/i.test(img.currentSrc || img.src)) return null
+  var box = img.getBoundingClientRect()
+  return box.width >= 48 && box.height >= 48 ? img : null
+}
+window.addEventListener('click', function (event) {
+  var img = expandableImage(event)
+  if (!img) return
+  var message = { type: C.image, channel: C.channel, src: img.currentSrc || img.src, title: (img.alt || '').slice(0, C.maxTitle) }
+  // The mobile shell's frame relays nothing upward, so the page above it hears directly.
+  try { (C.nested ? host.parent : host).postMessage(message, '*') } catch (_) {}
+})
+window.addEventListener('mouseover', function (event) {
+  var img = expandableImage(event)
+  if (img && window.getComputedStyle(img).cursor === 'auto') img.style.cursor = 'zoom-in'
+})
 document.addEventListener('submit', function (event) { event.preventDefault() }, true)
 // Only the host window may restyle the visual, or ask whether this document still runs the shell.
 var themeStyle = document.getElementById('orca-visual-theme')
@@ -222,6 +251,8 @@ export function buildNativeChatVisualDocument(args: {
   theme: NativeChatVisualTheme
   /** Only true when no local host images were resolved for this page; defaults false (fail-closed). */
   allowExternalOrigins?: boolean
+  /** The document sits inside the mobile shell's own frame, one below the page that listens. */
+  nested?: boolean
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
   const allowExternal = args.allowExternalOrigins === true
@@ -239,7 +270,7 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${visualBaseCss(true)}</style>
-${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}</script>
+${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel, args.nested === true)}</script>
 </head>
 ${args.html}`
 }
@@ -247,6 +278,7 @@ ${args.html}`
 type NativeChatVisualFrameMessage =
   | { kind: 'size'; height: number }
   | { kind: 'open-link'; url: string }
+  | { kind: 'open-image'; src: string; title: string }
   /** Forwarded input; the host checks whether the transcript actually moved. */
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
@@ -280,6 +312,17 @@ export function readNativeChatVisualFrameMessage(
       Number.isFinite(deltaY) &&
       deltaY !== 0
       ? { kind: 'reader-scroll', input, deltaY }
+      : null
+  }
+  if (data.type === NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE) {
+    const src = 'src' in data ? data.src : undefined
+    const title = 'title' in data ? data.title : undefined
+    return typeof src === 'string' &&
+      src.length <= MAX_IMAGE_SRC_LENGTH &&
+      EMBEDDED_IMAGE.test(src) &&
+      typeof title === 'string' &&
+      title.length <= MAX_IMAGE_TITLE_LENGTH
+      ? { kind: 'open-image', src, title: title.trim() }
       : null
   }
   if (data.type === NATIVE_CHAT_VISUAL_OPEN_LINK_TYPE) {

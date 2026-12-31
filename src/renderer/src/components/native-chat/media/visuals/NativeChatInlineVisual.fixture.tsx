@@ -65,3 +65,60 @@ export const ready = defineFixture({
     </div>
   )
 })
+
+const IMAGE_HTML = `<!doctype html><style>div{display:grid;grid-template-columns:1fr 1fr;gap:12px}img{width:100%}</style>
+<div><img src="before.png" alt="Before"><a href="https://example.com"><img src="after.png" alt="Linked"></a></div>`
+
+function sampleImageBase64(): string {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1200
+  canvas.height = 700
+  const context = canvas.getContext('2d')
+  if (context) {
+    context.fillStyle = '#2563eb'
+    context.fillRect(0, 0, 1200, 700)
+    context.fillStyle = '#ffffff'
+    context.font = '64px sans-serif'
+    context.fillText('Sample screenshot', 80, 380)
+  }
+  return canvas.toDataURL('image/png').split(',')[1] ?? ''
+}
+
+function stubImageVisualRead(): void {
+  const base64 = sampleImageBase64()
+  const runtime: unknown = window.api.runtime
+  Reflect.set(window.api, 'runtime', {
+    ...(typeof runtime === 'object' ? runtime : {}),
+    call: async ({ method }: { method: string }) => ({
+      ok: true,
+      result:
+        method === 'agentSession.readVisual'
+          ? { ok: true, revision: 'images-1', html: IMAGE_HTML, path: '/tmp/fixture/shots.html' }
+          : {
+              ok: true,
+              revision: 'image-1',
+              mimeType: 'image/png',
+              sizeBytes: atob(base64).length,
+              offset: 0,
+              base64
+            }
+    })
+  })
+}
+
+export const images = defineFixture({
+  width: 640,
+  setup: stubImageVisualRead,
+  render: () => (
+    <div
+      className="native-chat-appearance bg-chat-canvas p-4"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <NativeChatInlineVisual
+        owner={{ target: { kind: 'local' }, sessionId: 'fixture-session', worktreeId: 'wt-1' }}
+        file="shots.html"
+        title="Sample screenshots"
+      />
+    </div>
+  )
+})
