@@ -35238,12 +35238,6 @@
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 所需的權限。",
       "itemsReadOnly": "此 Orca 的版本比上次變更你的項目時所用的版本舊。請更新 Orca 以編輯這些項目。"
     },
-    "lookAroundEvery": {
-      "every4h": "上午 8 點到晚上 8 點，每 4 小時",
-      "every2h": "上午 8 點到晚上 8 點，每 2 小時",
-      "twiceDaily": "每天兩次，上午 8 點和下午 1 點",
-      "mornings": "每天早上 8 點"
-    },
     "google": {
       "turnOn": {
         "title": "要為 {{name}} 開啟 Google 嗎？",

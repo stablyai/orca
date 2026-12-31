@@ -36287,12 +36287,6 @@
       "teammateHomeDetail": "Accueil : votre chat principal avec cet agent. Vos demandes et ses réponses arrivent ici.",
       "personHomeDetail": "Accueil de {{name}} : son chat principal avec cet agent."
     },
-    "lookAroundEvery": {
-      "every4h": "Toutes les 4 heures, de 8 h à 20 h",
-      "every2h": "Toutes les 2 heures, de 8 h à 20 h",
-      "twiceDaily": "Deux fois par jour, à 8 h et à 13 h",
-      "mornings": "Chaque matin à 8 h"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "Liste de contrôle des pull requests",

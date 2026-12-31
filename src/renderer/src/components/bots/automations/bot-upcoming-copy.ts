@@ -5,7 +5,8 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import {
   LOOK_AROUND_EVERY,
   lookedDay,
-  type BotLookAround
+  type BotLookAround,
+  type LookAroundEvery
 } from '#shared/bots/look-around/bot-look-around'
 import { bareHourReadsAsTime } from '#shared/i18n/bare-hour'
 import { formatWaitTime } from './bot-wait-copy'
@@ -102,6 +103,12 @@ export function everyText(setting: Pick<BotLookAround, 'every' | 'weekdaysOnly'>
   return setting.weekdaysOnly
     ? translate('bots.upcoming.weekdays', 'weekdays, {{schedule}}', { schedule })
     : schedule
+}
+
+/** everyText() on its own line, for any weekday: "8 AM to 8 PM, every 4 hours", "Each morning at 8 AM". */
+export function everyLabel(every: LookAroundEvery): string {
+  const text = everyText({ every, weekdaysOnly: false })
+  return text.charAt(0).toLocaleUpperCase(getIntlLocale()) + text.slice(1)
 }
 
 /** "Ran 6:00 PM" today, "Ran yesterday", then "Ran Nov 11". */

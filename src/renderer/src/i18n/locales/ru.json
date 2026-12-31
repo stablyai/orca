@@ -36699,12 +36699,6 @@
       "forOnHost": "для {{name}} на {{host}}",
       "for": "для {{name}}"
     },
-    "lookAroundEvery": {
-      "every4h": "Каждые 4 часа, с 8:00 до 20:00",
-      "every2h": "Каждые 2 часа, с 8:00 до 20:00",
-      "twiceDaily": "Дважды в день, в 8:00 и 13:00",
-      "mornings": "Каждое утро в 8:00"
-    },
     "notices": {
       "couldNotFinish": "{{bot}} не смог закончить",
       "turnEnded": "«{{automation}}» завершилась, не закончив работу.",

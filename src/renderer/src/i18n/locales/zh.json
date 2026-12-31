@@ -33511,12 +33511,6 @@
       "moreAsks_one": "+{{count}} 个请求",
       "itemsNeedYou_one": "它为你标记了 {{count}} 个事项"
     },
-    "lookAroundEvery": {
-      "every4h": "每 4 小时一次，上午 8 点至晚上 8 点",
-      "every2h": "每 2 小时一次，上午 8 点至晚上 8 点",
-      "twiceDaily": "每天两次，上午 8 点和下午 1 点",
-      "mornings": "每天上午 8 点"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
       "prReviewChecklist": "PR 评审清单",

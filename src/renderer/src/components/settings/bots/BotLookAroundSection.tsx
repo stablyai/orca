@@ -26,9 +26,9 @@ import {
   type LookAroundEvery,
   type UpNextState
 } from '#shared/bots/look-around/bot-look-around'
-import { lookAroundEveryLabel } from '#shared/bots/look-around/bot-look-around-every-label'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
+import { everyLabel } from '@/components/bots/automations/bot-upcoming-copy'
 import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
 import {
   SettingsRow,
@@ -156,7 +156,7 @@ export function BotLookAroundSection({
                 <SelectContent>
                   {LOOK_AROUND_EVERY_CHOICES.map((choice) => (
                     <SelectItem key={choice} value={choice}>
-                      {lookAroundEveryLabel(choice, t)}
+                      {everyLabel(choice)}
                     </SelectItem>
                   ))}
                 </SelectContent>
