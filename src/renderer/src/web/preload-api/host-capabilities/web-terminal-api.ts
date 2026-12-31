@@ -131,6 +131,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
       // Why: the host daemon's /proc evidence is not reachable from a web client.
       severedDaemon: () => Promise.resolve({ severed: null }),
       unkeptTerminals: () => Promise.resolve({ unkept: false }),
+      confirmSilentRestart: () => Promise.resolve(null),
       restartSeveredDaemon: () =>
         Promise.resolve({ status: 'refused' as const, reason: 'not-severed' as const })
     }
