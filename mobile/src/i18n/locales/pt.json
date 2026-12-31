@@ -10100,6 +10100,7 @@
         "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "appLimit": "Este workspace do Slack atingiu o limite de apps. Libere espaço removendo apps no Slack ou faça upgrade do plano do Slack e tente novamente.",
         "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "setup": {
