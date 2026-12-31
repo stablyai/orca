@@ -1,3 +1,4 @@
+import { registerBackendEphemeralVmHandlers } from './backend-ephemeral-vm-ipc-registration'
 import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
 import { installBackendNotifications } from './backend-notifications'
 import type {
@@ -15,6 +16,7 @@ import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-regis
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendSpeech } from './backend-desktop-groups-ipc-registration'
 import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
@@ -102,6 +104,7 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
+  registerBackendEphemeralVmHandlers(ipcOptions)
   if (services.plugins) {
     registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
   }
@@ -142,6 +145,7 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
+  registerBackendSpeech(ipcOptions)
   registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
   registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)

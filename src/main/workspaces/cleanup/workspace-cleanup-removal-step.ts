@@ -1,6 +1,7 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { getEffectiveHooksAsync } from '../../workspace-hooks/hooks'
+import { getEffectiveHooksFromConfig } from '../../workspace-hooks/effective-hook-config'
+import { readHooksFileAsync } from '../../workspace-hooks/hooks'
 import {
   evaluateWorkspaceCleanup,
   keepFolderWorkspaceSiblings,
@@ -34,6 +35,16 @@ import {
   type BotAutomationIndex
 } from './scan/workspace-cleanup-bot-holds'
 
+async function mayHaveArchiveScript(
+  repo: WorkspaceCleanupWorkspace['repo'],
+  checkoutPath: string
+): Promise<boolean> {
+  const { hooks, unreadable } = await readHooksFileAsync(checkoutPath)
+  // A broken orca.yaml may name one; the project's source policy still decides whether it counts.
+  const config = unreadable ? { scripts: { archive: 'unreadable' } } : hooks
+  return Boolean(getEffectiveHooksFromConfig(repo, config)?.scripts.archive)
+}
+
 /** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
 async function decideWorkspaceCleanup(
   runtime: OrcaRuntimeService,
@@ -55,8 +66,8 @@ async function decideWorkspaceCleanup(
   // An unattended run never runs repo scripts nobody approved, and never skips the teardown they do.
   // The checkout's own orca.yaml can add one the repo root lacks.
   if (
-    (await getEffectiveHooksAsync(workspace.repo))?.scripts.archive ||
-    (await getEffectiveHooksAsync(workspace.repo, workspace.ref.path))?.scripts.archive
+    (await mayHaveArchiveScript(workspace.repo, workspace.repo.path)) ||
+    (await mayHaveArchiveScript(workspace.repo, workspace.ref.path))
   ) {
     return { action: 'keep', cause: 'archive-script', reason }
   }

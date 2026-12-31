@@ -108,7 +108,7 @@ function buildBlockList(rules: readonly BlockRule[]): BlockList {
 // Built on first use so modules that only import a port reservation never construct BlockLists.
 let linkLocalAddresses: BlockList | null = null
 let selfAddresses: BlockList | null = null
-// Same refresh/throw-safety as runtime/rpc/on-link-prefixes.ts, which can't be imported where node:net is mocked.
+// Same refresh/throw-safety as the runtime RPC's on-link-prefixes.ts, which can't be imported where node:net is mocked.
 const OWN_ADDRESS_REFRESH_MS = 5_000
 let ownAddresses: { list: BlockList; readAt: number } | null = null
 
