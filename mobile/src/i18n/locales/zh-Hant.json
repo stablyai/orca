@@ -5691,6 +5691,10 @@
       "abortRebase": "中止重定基底",
       "aborting": "正在中止…"
     },
+    "forcePushConfirm": {
+      "title": "要強制推送到 {{branch}} 嗎？",
+      "message": "這會用你的提交取代遠端上的內容，其他人推送到那裡的提交可能會遺失。"
+    },
     "content": {
       "cancelGeneration": "取消產生提交訊息",
       "commitMessageDisabled": "提交訊息已停用。沒有已暫存的檔案。",

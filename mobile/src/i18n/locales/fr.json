@@ -5904,6 +5904,10 @@
       "abortRebase": "Abandonner le rebase",
       "aborting": "Abandon en cours…"
     },
+    "forcePushConfirm": {
+      "title": "Faire un force push vers {{branch}} ?",
+      "message": "Cela remplace ce qui se trouve sur le remote par vos commits. Les commits que d’autres y ont poussés peuvent être perdus."
+    },
     "content": {
       "cancelGeneration": "Annuler la génération du message de commit",
       "commitMessageDisabled": "Message de commit désactivé. Aucun fichier indexé.",

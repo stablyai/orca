@@ -5695,6 +5695,10 @@
       "confirmMergeTitle": "Merge iptal edilsin mi?",
       "confirmMessage": "Branch önceki durumuna döner ve çözümlenen dosyalar kaybolur."
     },
+    "forcePushConfirm": {
+      "title": "{{branch}} branch'ine force push yapılsın mı?",
+      "message": "Bu işlem remote'takilerin yerine sizin commit'lerinizi koyar. Başkalarının oraya push'ladığı commit'ler kaybolabilir."
+    },
     "content": {
       "cancelGeneration": "Commit mesajı oluşturmayı iptal et",
       "commitMessageDisabled": "Commit mesajı devre dışı. Stage edilmiş dosya yok.",

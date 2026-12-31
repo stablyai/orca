@@ -5760,6 +5760,10 @@
       "abortRebase": "リベースを中止する",
       "aborting": "中止中…"
     },
+    "forcePushConfirm": {
+      "title": "{{branch}} に強制プッシュしますか？",
+      "message": "リモートの内容があなたのコミットで置き換えられます。他の人がプッシュしたコミットは失われる可能性があります。"
+    },
     "content": {
       "cancelGeneration": "コミットメッセージの生成をキャンセル",
       "commitMessageDisabled": "コミットメッセージは入力できません。ステージ済みのファイルがありません。",

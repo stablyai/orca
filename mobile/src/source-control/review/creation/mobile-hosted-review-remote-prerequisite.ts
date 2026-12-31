@@ -4,6 +4,7 @@ import type { GitPushLease } from '#shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { MobileHostedReviewCreateIntentProgress } from './mobile-hosted-review-create-intent'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
+import { localizedForcePushWithLease } from '../../workflows/mobile-source-control-count-copy'
 import {
   fastForwardMobileHostedReviewBranch,
   pushMobileHostedReviewBranch
@@ -15,6 +16,7 @@ type RemotePrerequisiteInput = {
   status: MobileGitStatusResult | null
   /** The remote commit on screen when Create PR was tapped, before any commit here. */
   pushLease?: GitPushLease
+  forcePushConfirmed?: boolean
   onProgress?: (progress: MobileHostedReviewCreateIntentProgress) => void
 }
 
@@ -29,12 +31,24 @@ async function readBranchCommitsAhead(
     : undefined
 }
 
+export function unconfirmedForcePush(status: MobileGitStatusResult | null): {
+  ok: false
+  error: string
+  needsForcePush: true
+} {
+  return {
+    ok: false,
+    error: localizedForcePushWithLease(undefined, status?.upstreamStatus?.upstreamName),
+    needsForcePush: true
+  }
+}
+
 export async function applyMobileHostedReviewRemotePrerequisite(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
   prefill: MobilePrPrefill,
   input: RemotePrerequisiteInput
-): Promise<{ ok: true; ran: boolean } | { ok: false; error: string }> {
+): Promise<{ ok: true; ran: boolean } | { ok: false; error: string; needsForcePush?: true }> {
   const worktree = `id:${worktreeId}`
   const step = resolveCreatePrIntentRemoteStep({
     upstreamStatus: input.status?.upstreamStatus,
@@ -70,6 +84,9 @@ export async function applyMobileHostedReviewRemotePrerequisite(
       )
       break
     case 'force_push':
+      if (!input.forcePushConfirmed) {
+        return unconfirmedForcePush(input.status)
+      }
       input.onProgress?.('force_pushing')
       result = await pushMobileHostedReviewBranch(
         client,

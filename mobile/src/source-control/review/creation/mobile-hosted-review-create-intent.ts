@@ -5,7 +5,11 @@ import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
 import { resolveMobileHostedReviewPrefill as resolveMobilePrPrefill } from './mobile-hosted-review-service'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
-import { isBehindOnlyUpstream, displayedPushLease } from '#shared/git/remotes/git-upstream-status'
+import {
+  isBehindOnlyUpstream,
+  displayedPushLease,
+  shouldForcePushWithLeaseForUpstream
+} from '#shared/git/remotes/git-upstream-status'
 import {
   commitMobileHostedReviewStagedChanges,
   fastForwardMobileHostedReviewBranch,
@@ -14,7 +18,10 @@ import {
   stageAllMobileHostedReviewChanges,
   stageMobileHostedReviewPaths
 } from './mobile-hosted-review-git-preparation'
-import { applyMobileHostedReviewRemotePrerequisite } from './mobile-hosted-review-remote-prerequisite'
+import {
+  applyMobileHostedReviewRemotePrerequisite,
+  unconfirmedForcePush
+} from './mobile-hosted-review-remote-prerequisite'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
@@ -34,6 +41,8 @@ type MobileHostedReviewCreateIntentFailure = {
   committed?: boolean
   status?: MobileGitStatusResult | null
   commitMessage?: string
+  /** Nothing was pushed: ask, then run again with `forcePushConfirmed` and this `status`. */
+  needsForcePush?: true
 }
 
 type MobileHostedReviewCreateIntentOutcome =
@@ -51,6 +60,7 @@ type PrepareInput = {
   /** The base the user picked; eligibility judges the branch against it. */
   base?: string
   status: MobileGitStatusResult | null
+  forcePushConfirmed?: boolean
   commitMessage?: string
   // The live composer text, so a message typed during generation is not overwritten.
   readCommitMessage?: () => string
@@ -262,6 +272,14 @@ export async function prepareMobileHostedReviewCreateIntent(
         : initialStatus.error,
       status: currentStatus
     }
+  }
+
+  // Asked before the commit, so Cancel leaves the changes uncommitted.
+  if (
+    !input.forcePushConfirmed &&
+    shouldForcePushWithLeaseForUpstream(currentStatus?.upstreamStatus)
+  ) {
+    return { ...unconfirmedForcePush(currentStatus), status: currentStatus }
   }
 
   // Like desktop, catch up a behind-only branch first so the new commit does not diverge it.

@@ -5904,6 +5904,10 @@
       "abortRebase": "Abortar rebase",
       "aborting": "Abortando…"
     },
+    "forcePushConfirm": {
+      "title": "¿Hacer force push a {{branch}}?",
+      "message": "Esto reemplaza lo que hay en el remoto por tus commits. Se pueden perder los commits que otros hayan subido allí."
+    },
     "content": {
       "cancelGeneration": "Cancelar la generación del mensaje de commit",
       "commitMessageDisabled": "Mensaje de commit deshabilitado. No hay archivos preparados.",

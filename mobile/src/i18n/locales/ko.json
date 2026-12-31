@@ -5766,6 +5766,10 @@
       "abortRebase": "리베이스 중단",
       "aborting": "중단 중…"
     },
+    "forcePushConfirm": {
+      "title": "{{branch}}에 강제 푸시할까요?",
+      "message": "원격의 내용이 내 커밋으로 대체됩니다. 다른 사람이 푸시한 커밋이 사라질 수 있습니다."
+    },
     "content": {
       "cancelGeneration": "커밋 메시지 생성 취소",
       "commitMessageDisabled": "커밋 메시지 입력이 비활성화되었습니다. 스테이징된 파일이 없습니다.",
