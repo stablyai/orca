@@ -42,10 +42,11 @@ export class PtyLiveness {
 
   /** Lost host contact never proves exit; detached relay PTYs outlive their provider. */
   markUnverifiable(ptyId: string, reason: string): void {
-    if (this.verdict(ptyId)?.status === 'exited') {
-      return
-    }
-    this.remember(ptyId, { status: 'unverifiable', reason })
+    const current = this.verdict(ptyId)
+    this.remember(
+      ptyId,
+      current?.status === 'exited' ? current : { status: 'unverifiable', reason }
+    )
   }
 
   /** Fence positive host observations by sequence so slow inventory cannot overwrite newer lost-contact evidence. */
