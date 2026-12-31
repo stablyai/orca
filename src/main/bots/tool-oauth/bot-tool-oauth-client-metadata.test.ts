@@ -105,6 +105,19 @@ describe('signing in with Orca’s client ID metadata document', () => {
     expect(stored()?.record.client).toEqual({ client_id: CLIENT_METADATA_URL })
   })
 
+  it('keeps the requested scope when the server offers both registration and the document', async () => {
+    app.metadata.client_id_metadata_document_supported = true
+    app.bindScopes = true
+    const first = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    expect(app.hitsTo('/register')).toHaveLength(1)
+    expect(app.hitsTo('/register')[0]!.body).toMatchObject({ scope: 'read offline_access' })
+    await first.complete({ code: app.approve(first.authorizationUrl), iss: app.base })
+
+    const second = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    expect(app.hitsTo('/register')).toHaveLength(1)
+    await second.complete({ code: app.approve(second.authorizationUrl), iss: app.base })
+  })
+
   it('leaves one sign-in alone when another with the same client starts or ends', async () => {
     onlyDocument()
     await signIn()

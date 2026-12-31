@@ -4,6 +4,7 @@ import type {
   AuthorizationServerMetadata,
   OAuthClientInformationMixed
 } from '@modelcontextprotocol/sdk/shared/auth.js'
+import { usesClientMetadataDocument } from './bot-tool-oauth-discovery'
 
 export const scopeTokens = (scope: string): string[] => scope.split(/\s+/).filter(Boolean)
 
@@ -12,9 +13,13 @@ function registeredScope(client: OAuthClientInformationMixed): string | undefine
   return 'scope' in client && typeof client.scope === 'string' ? client.scope : undefined
 }
 
-/** Such a server takes clients that name no scope, and may lock a named one on its consent screen. */
+/**
+ * Such a server signs in with Orca's client ID metadata document and takes clients that name no
+ * scope, and may lock a named one on its consent screen. A server that also offers registration
+ * keeps Orca as a registered client, so its registration still carries the requested scope.
+ */
 export const declaresNoScope = (metadata: AuthorizationServerMetadata): boolean =>
-  metadata.client_id_metadata_document_supported === true
+  usesClientMetadataDocument(metadata)
 
 /** A registration is reusable only if it holds every scope now wanted, or none if `declaresNone`. */
 export function registrationCovers(
