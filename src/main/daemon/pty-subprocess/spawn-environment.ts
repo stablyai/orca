@@ -1,6 +1,5 @@
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../opencode/status-hooks/legacy-shared-config-dir'
-import { stripOpenCodeFolders } from '../../opencode/accounts/opencode-account-folders-config'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
@@ -163,9 +162,6 @@ export function createDaemonPtyEnvironment(
 ): Record<string, string> {
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
-  if (process.env.ORCA_USER_DATA_PATH) {
-    stripOpenCodeFolders(inheritedEnv, process.env.ORCA_USER_DATA_PATH)
-  }
   removeChromiumCrashpadPipeName(inheritedEnv)
   if (vsCodeGitAskpassDead) {
     removeInheritedVsCodeGitAskpass(inheritedEnv)

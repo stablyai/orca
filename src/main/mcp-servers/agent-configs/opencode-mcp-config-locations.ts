@@ -1,8 +1,8 @@
 // OpenCode 1.x and 2.x launch-order MCP config file resolution.
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { userOpenCodeConfigPath } from '../../../shared/agent-launch/environment/opencode-account-folders-environment'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
-import { userOpenCodeConfig } from '../../opencode/accounts/opencode-account-folders-config'
 import { publishedPath } from './agent-config-published-path'
 import type {
   AgentMcpConfigContext,
@@ -16,8 +16,6 @@ const envValue = (context: AgentMcpConfigContext, name: string): string | undefi
   readEnv(context, name)?.trim() || undefined
 const resolveLaunchPath = (value: string, projectPath?: string): string =>
   projectPath ? resolve(projectPath, value) : value
-const explicitConfig = (c: AgentMcpConfigContext, dir?: string) =>
-  userOpenCodeConfig(envValue(c, 'OPENCODE_CONFIG'), dir, c.platform)
 const configPathKey = (path: string, platform: NodeJS.Platform): string =>
   platform === 'win32' ? resolve(path).toLowerCase() : resolve(path)
 const xdgConfigHome = (context: AgentMcpConfigContext): string =>
@@ -126,7 +124,7 @@ export async function openCodeDiscoveryConfigLocations(
   project: AgentMcpConfigLocation[]
 ): Promise<AgentMcpConfigLocation[]> {
   const custom = envValue(context, 'OPENCODE_CONFIG_DIR')
-  const explicit = explicitConfig(context, projectPath)
+  const explicit = userOpenCodeConfigPath(context.env, context.platform)
   const override = (value: string, kind: 'file' | 'directory'): AgentMcpConfigLocation[] => {
     const path = resolveLaunchPath(value, projectPath)
     const scope = projectPath && !isAbsolute(value) ? 'project' : 'user'
@@ -166,7 +164,7 @@ export async function openCodeLaunchConfigLocations(
   projectPath?: string
 ): Promise<AgentMcpConfigLocation[]> {
   const global = join(xdgConfigHome(context), 'opencode')
-  const explicit = explicitConfig(context, projectPath)
+  const explicit = userOpenCodeConfigPath(context.env, context.platform)
   const custom = envValue(context, 'OPENCODE_CONFIG_DIR')
   const resolvedExplicit = explicit ? resolveLaunchPath(explicit, projectPath) : undefined
   const resolvedCustom = custom ? resolveLaunchPath(custom, projectPath) : undefined

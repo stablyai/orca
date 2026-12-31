@@ -1,4 +1,5 @@
 import { isPlainRecord } from '../../validation/plain-record'
+import { removeOpenCodeAccountFolders } from './opencode-account-folders-environment'
 
 type OriginalManagedDataAccountEnv = {
   XDG_DATA_HOME: string | null
@@ -86,7 +87,7 @@ export function restoreManagedDataAccountEnvironment(
   restoreOriginal = true,
   resolveInlineAuth?: (reference: string) => string | undefined
 ): void {
-  delete environment.ORCA_OPENCODE_ACCOUNT_FOLDERS
+  removeOpenCodeAccountFolders(environment)
   const provider = environment.ORCA_DATA_ACCOUNT_PROVIDER
   const dataHome = environment.ORCA_DATA_ACCOUNT_DATA_HOME
   if (!dataHome) {
