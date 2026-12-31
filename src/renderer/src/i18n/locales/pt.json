@@ -27483,7 +27483,10 @@
           "switchToChatView": "Continuar no chat",
           "allowAutoClose": "Permitir fechamento automático",
           "scrollColorsLeft": "Rolar cores para a esquerda",
-          "scrollColorsRight": "Rolar cores para a direita"
+          "scrollColorsRight": "Rolar cores para a direita",
+          "regenerateTitle": "Gerar título novamente",
+          "regeneratingTitle": "Gerando título novamente…",
+          "regenerateTitleFailed": "Não foi possível gerar o título da aba novamente"
         },
         "BrowserTab": {
           "closeOthers": "Fechar Outras",

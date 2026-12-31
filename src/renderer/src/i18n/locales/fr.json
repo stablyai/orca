@@ -25879,7 +25879,10 @@
           "switchToChatView": "Continuer dans le chat",
           "allowAutoClose": "Autoriser la fermeture automatique",
           "scrollColorsLeft": "Faire défiler les couleurs vers la gauche",
-          "scrollColorsRight": "Faire défiler les couleurs vers la droite"
+          "scrollColorsRight": "Faire défiler les couleurs vers la droite",
+          "regenerateTitle": "Régénérer le titre",
+          "regeneratingTitle": "Régénération du titre…",
+          "regenerateTitleFailed": "Impossible de régénérer le titre de l’onglet"
         },
         "BrowserTab": {
           "closeOthers": "Fermer les autres",

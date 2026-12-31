@@ -24697,7 +24697,10 @@
           "switchToChatView": "在聊天中继续",
           "allowAutoClose": "允许自动关闭",
           "scrollColorsLeft": "向左滚动颜色",
-          "scrollColorsRight": "向右滚动颜色"
+          "scrollColorsRight": "向右滚动颜色",
+          "regenerateTitle": "重新生成标题",
+          "regeneratingTitle": "正在重新生成标题…",
+          "regenerateTitleFailed": "无法重新生成标签页标题"
         },
         "BrowserTab": {
           "closeOthers": "关闭其他",

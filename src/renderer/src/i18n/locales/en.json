@@ -26162,7 +26162,10 @@
           "switchToChatView": "Continue in Chat",
           "allowAutoClose": "Allow Auto-Close",
           "scrollColorsLeft": "Scroll colors left",
-          "scrollColorsRight": "Scroll colors right"
+          "scrollColorsRight": "Scroll colors right",
+          "regenerateTitle": "Regenerate Title",
+          "regeneratingTitle": "Regenerating Title…",
+          "regenerateTitleFailed": "Couldn't regenerate tab title"
         },
         "BrowserTab": {
           "moveToSplit": "Move to split",

@@ -26147,7 +26147,10 @@
           "switchToChatView": "在聊天中繼續",
           "allowAutoClose": "允許自動關閉",
           "scrollColorsLeft": "向左捲動顏色",
-          "scrollColorsRight": "向右捲動顏色"
+          "scrollColorsRight": "向右捲動顏色",
+          "regenerateTitle": "重新產生標題",
+          "regeneratingTitle": "正在重新產生標題…",
+          "regenerateTitleFailed": "無法重新產生分頁標題"
         },
         "BrowserTab": {
           "closeOthers": "關閉其他",

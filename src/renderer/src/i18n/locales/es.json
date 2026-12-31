@@ -25095,7 +25095,10 @@
           "switchToChatView": "Continuar en el chat",
           "allowAutoClose": "Permitir cierre automático",
           "scrollColorsLeft": "Desplazar colores a la izquierda",
-          "scrollColorsRight": "Desplazar colores a la derecha"
+          "scrollColorsRight": "Desplazar colores a la derecha",
+          "regenerateTitle": "Regenerar título",
+          "regeneratingTitle": "Regenerando título…",
+          "regenerateTitleFailed": "No se pudo regenerar el título de la pestaña"
         },
         "BrowserTab": {
           "closeOthers": "Cerrar otras",

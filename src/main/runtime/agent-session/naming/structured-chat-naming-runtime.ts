@@ -69,6 +69,21 @@ export function structuredChatNamingDeps(
       })
     }
   }
+  const canGenerate: NonNullable<StructuredChatNamingDeps['canGenerate']> = (record) => {
+    if (record.location.wslDistro !== null) {
+      return false
+    }
+    const current = getStore().getSettings()
+    const recipe = resolveSourceControlActionRecipe({
+      settings: current,
+      actionId: 'conversationName'
+    })
+    return !(
+      usesChatAgentForNaming(recipe) &&
+      (acpLaunchSpecFor(record.provider)?.custom === true ||
+        !canChatAgentGenerateName(record.provider, current))
+    )
+  }
   return {
     getStore: () => getStructuredAgentSessionHost()?.deps.store ?? null,
     getSettings: () => getStore().getSettings(),
@@ -85,7 +100,8 @@ export function structuredChatNamingDeps(
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {
-      const bot = botOfHomeWorkspace(getStore().getBots(), record.location.workspaceId)
+      const bots = getStore().getBots?.()
+      const bot = bots ? botOfHomeWorkspace(bots, record.location.workspaceId) : null
       return bot
         ? botHomeOfSession(bot, record.sessionId, createChatOrcaSessionIdResolver()) !== null
         : false
@@ -101,9 +117,10 @@ export function structuredChatNamingDeps(
           ))
       )
     },
+    canGenerate,
     generate: async (record, firstPrompt, shouldExecute) => {
       // Unsupported execution contexts keep the seed regardless of native naming settings.
-      if (record.location.wslDistro !== null) {
+      if (!canGenerate(record)) {
         return null
       }
       const workspace = await runtime.resolveWorkspace(record.location.workspaceId)
@@ -121,13 +138,6 @@ export function structuredChatNamingDeps(
       })
       const useChatAgent = usesChatAgentForNaming(recipe)
       const log = { scope: 'conversation-name', sessionId: record.sessionId }
-      if (
-        useChatAgent &&
-        (acpLaunchSpecFor(record.provider)?.custom === true ||
-          !canChatAgentGenerateName(record.provider, current))
-      ) {
-        return null
-      }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true

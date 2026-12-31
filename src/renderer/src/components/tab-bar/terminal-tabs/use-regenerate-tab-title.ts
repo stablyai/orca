@@ -1,0 +1,94 @@
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { regenerateStructuredAgentSessionName } from '@/runtime/native-chat/naming/structured-agent-session-name-regeneration'
+import { clearLegacyStructuredChatCustomLabel } from '@/runtime/native-chat/naming/structured-chat-rename'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+
+type RegenerateTabTitleState = {
+  regenerating: boolean
+  disabled: boolean
+  onSelect: () => void
+}
+
+/** Right-click Regenerate Title controls for a closable native chat tab on a capable host. */
+export function useRegenerateTabTitle(args: {
+  open: boolean
+  closable: boolean
+  tabId: string
+  worktreeId: string
+  customTitle: string | null | undefined
+  executionHostId: string | undefined
+  sessionId: string | undefined
+}): RegenerateTabTitleState | null {
+  const { open, closable, tabId, worktreeId, customTitle, executionHostId, sessionId } = args
+  const t = useTranslate()
+  const active = open && closable && sessionId !== undefined
+  const target = useMemo(
+    () => (active ? structuredAgentSessionTargetForHost(executionHostId) : null),
+    [active, executionHostId]
+  )
+  const support = useStructuredAgentSessionHostCapabilityState(
+    target,
+    STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY,
+    true
+  )
+  const feed = useMemo(
+    () => (target ? getStructuredAgentSessionStatusFeed(target) : null),
+    [target]
+  )
+  useEffect(() => feed?.activate(), [feed])
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      feed && sessionId ? feed.subscribeSession(sessionId, listener) : subscribeToNothing(),
+    [feed, sessionId]
+  )
+  const regenerating = useSyncExternalStore(
+    subscribe,
+    () => (sessionId ? feed?.getNamingActive(sessionId) === true : false),
+    () => false
+  )
+  const unused = useSyncExternalStore(
+    subscribe,
+    () => (sessionId ? feed?.getNamingSnapshot().get(sessionId)?.unused === true : false),
+    () => false
+  )
+  const onSelect = useCallback(() => {
+    if (!target || !sessionId || support !== 'supported' || regenerating || unused) {
+      return
+    }
+    const failedMessage = t(
+      'components.tab.bar.SortableTabContextMenu.regenerateTitleFailed',
+      "Couldn't regenerate tab title"
+    )
+    void regenerateStructuredAgentSessionName(target, sessionId).then((accepted) => {
+      if (!accepted) {
+        toast.error(failedMessage)
+        return
+      }
+      if (customTitle) {
+        void clearLegacyStructuredChatCustomLabel(
+          useAppStore.getState,
+          worktreeId,
+          tabId,
+          customTitle,
+          target
+        )
+      }
+    })
+  }, [customTitle, regenerating, sessionId, support, t, tabId, target, unused, worktreeId])
+
+  if (!active || !target || support !== 'supported') {
+    return null
+  }
+  return {
+    regenerating,
+    disabled: regenerating || unused,
+    onSelect
+  }
+}

@@ -257,6 +257,21 @@ export async function uploadLegacyStructuredChatRename(
   )
 }
 
+/** Clears a stale window-local chat alias when the user explicitly regenerates the host title. */
+export function clearLegacyStructuredChatCustomLabel(
+  get: () => AppState,
+  worktreeId: string,
+  tabId: string,
+  alias: string,
+  target: RuntimeClientTarget
+): Promise<boolean> {
+  const tab = get().unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  if (!tab || tab.contentType !== 'agent-session' || tab.customLabel !== alias) {
+    return Promise.resolve(true)
+  }
+  return dropLegacyAlias(get, tab, alias, executionHostIdForStructuredTarget(target))
+}
+
 /** Clears the tab's own name only if it is still the one the host just answered for. */
 async function dropLegacyAlias(
   get: () => AppState,

@@ -26148,7 +26148,10 @@
           "switchToChatView": "Sohbette devam et",
           "allowAutoClose": "Otomatik Kapatmaya İzin Ver",
           "scrollColorsLeft": "Renkleri sola kaydır",
-          "scrollColorsRight": "Renkleri sağa kaydır"
+          "scrollColorsRight": "Renkleri sağa kaydır",
+          "regenerateTitle": "Başlığı Yeniden Oluştur",
+          "regeneratingTitle": "Başlık Yeniden Oluşturuluyor…",
+          "regenerateTitleFailed": "Sekme başlığı yeniden oluşturulamadı"
         },
         "BrowserTab": {
           "closeOthers": "Diğerlerini Kapat",

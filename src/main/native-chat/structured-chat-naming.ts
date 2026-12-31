@@ -53,7 +53,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     const store = deps.getStore()
     return (
       !!store &&
-      generationStillCurrent(store, request.record) &&
+      generationStillCurrent(store, request.record, request.automatic) &&
       (!request.automatic || deps.getSettings().nativeChatAutoName !== false)
     )
   }
@@ -73,7 +73,7 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       )
       const store = deps.getStore()
       if (name && store && applicable(request)) {
-        await setName(store, request.record, name)
+        await setName(store, request.record, name, !request.automatic)
       }
     },
     settled: (record) => {
@@ -145,12 +145,20 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     }
     return null
   }
-  async function setName(store: NamingStore, record: AgentSessionRecord, name: string) {
+  async function setName(
+    store: NamingStore,
+    record: AgentSessionRecord,
+    name: string,
+    allowUserSource = false
+  ) {
     const named = await store.compareAndSetConversationName(
       record.sessionId,
       name,
       record.conversationName ?? null,
-      contextId(record)
+      contextId(record),
+      allowUserSource && record.conversationNameSource === 'user'
+        ? { allowUserSource: true }
+        : undefined
     )
     if (named) {
       forget(record.sessionId)
@@ -158,11 +166,17 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       refresh(named.location.workspaceId, named.sessionId)
     }
   }
-  const generationStillCurrent = (store: NamingStore, record: AgentSessionRecord) => {
+  const generationStillCurrent = (
+    store: NamingStore,
+    record: AgentSessionRecord,
+    automatic: boolean
+  ) => {
     const current = store.getRecord(record.sessionId)
     return (
       current !== null &&
-      current.conversationNameSource !== 'user' &&
+      (automatic
+        ? current.conversationNameSource !== 'user'
+        : current.conversationNameSource === record.conversationNameSource) &&
       current.conversationName === record.conversationName &&
       contextId(current) === contextId(record)
     )
@@ -257,7 +271,11 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     failureOutput,
     regenerate: (sessionId) => {
       const record = deps.getStore()?.getRecord(sessionId)
-      if (!record) {
+      if (
+        !record ||
+        deps.isBotHomeChat?.(record) === true ||
+        deps.canGenerate?.(record) === false
+      ) {
         return false
       }
       work.run(record, false)

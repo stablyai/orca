@@ -24816,7 +24816,10 @@
           "switchToChatView": "채팅에서 계속",
           "allowAutoClose": "자동 닫기 허용",
           "scrollColorsLeft": "색상 왼쪽으로 스크롤",
-          "scrollColorsRight": "색상 오른쪽으로 스크롤"
+          "scrollColorsRight": "색상 오른쪽으로 스크롤",
+          "regenerateTitle": "제목 다시 생성",
+          "regeneratingTitle": "제목 다시 생성 중…",
+          "regenerateTitleFailed": "탭 제목을 다시 생성할 수 없습니다"
         },
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",

@@ -27068,7 +27068,10 @@
           "switchToChatView": "Продолжить в чате",
           "allowAutoClose": "Разрешить автоматическое закрытие",
           "scrollColorsLeft": "Прокрутить список цветов влево",
-          "scrollColorsRight": "Прокрутить список цветов вправо"
+          "scrollColorsRight": "Прокрутить список цветов вправо",
+          "regenerateTitle": "Создать заголовок заново",
+          "regeneratingTitle": "Создание заголовка заново…",
+          "regenerateTitleFailed": "Не удалось создать заголовок вкладки заново"
         },
         "BrowserTab": {
           "closeOthers": "Закрыть остальные",

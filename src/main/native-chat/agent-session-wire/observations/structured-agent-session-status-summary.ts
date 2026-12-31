@@ -202,22 +202,22 @@ export function structuredSummaryConversationNaming(
     ...(record.movedFrom ? { movedFrom: record.movedFrom.sessionId } : {}),
     ...(record.conversationNameSource === 'user' ? { conversationNameSource: 'user' as const } : {})
   }
+  const namingError =
+    failure && failure.forName === (name ?? '')
+      ? {
+          namingError: {
+            message: failure.message,
+            failedAt: failure.failedAt,
+            ...(failure.messageCode ? { messageCode: failure.messageCode } : {})
+          }
+        }
+      : {}
   if (!name) {
     return record.lastTurn || record.providerContextBoundary || record.rewind
-      ? provenance
-      : { ...provenance, unused: true }
+      ? { ...provenance, ...namingError }
+      : { ...provenance, unused: true, ...namingError }
   }
-  return failure?.forName === name
-    ? {
-        conversationName: name,
-        ...provenance,
-        namingError: {
-          message: failure.message,
-          failedAt: failure.failedAt,
-          ...(failure.messageCode ? { messageCode: failure.messageCode } : {})
-        }
-      }
-    : { conversationName: name, ...provenance }
+  return { conversationName: name, ...provenance, ...namingError }
 }
 
 export function renamedStructuredStatusSummary(

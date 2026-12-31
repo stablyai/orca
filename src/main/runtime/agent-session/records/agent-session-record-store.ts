@@ -227,8 +227,21 @@ export class AgentSessionRecordStore {
   compareAndSetConversationName: CompareAndSetConversationName = (id, ...rest) =>
     this.titles.isHome(id) ? Promise.resolve(null) : this.nameIfCurrent(id, ...rest)
 
-  private nameIfCurrent: CompareAndSetConversationName = (id, name, expected, contextId = null) =>
-    this.updateRecord(id, { kind: 'name-if-current', name, expected, contextId, now: Date.now() })
+  private nameIfCurrent: CompareAndSetConversationName = (
+    id,
+    name,
+    expected,
+    contextId = null,
+    options
+  ) =>
+    this.updateRecord(id, {
+      kind: 'name-if-current',
+      name,
+      expected,
+      contextId,
+      allowUserSource: options?.allowUserSource,
+      now: Date.now()
+    })
 
   pinLaunchDirectory = (sessionId: string, launchDirectory: string): Promise<AgentSessionRecord> =>
     this.updateRecord(sessionId, { kind: 'launch-directory', launchDirectory, now: Date.now() })
