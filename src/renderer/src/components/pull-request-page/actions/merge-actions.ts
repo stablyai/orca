@@ -198,14 +198,13 @@ export async function setPullRequestAutoMerge(args: {
   setMergePending: (value: boolean) => void
   onMutated: () => void
 }): Promise<void> {
-  if (
-    !args.canMergeWithRepoContext ||
-    !args.mergePresentation.autoMergeAction ||
-    args.rereadFailed()
-  ) {
+  if (!args.canMergeWithRepoContext || !args.mergePresentation.autoMergeAction) {
     return
   }
   const enabled = args.mergePresentation.autoMergeAction.kind === 'enable'
+  if (enabled && args.rereadFailed()) {
+    return
+  }
   const address = { ...args, target: args.mergeTarget }
   args.setMergePending(true)
   try {

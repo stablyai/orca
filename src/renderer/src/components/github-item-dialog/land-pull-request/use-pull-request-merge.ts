@@ -99,7 +99,7 @@ export function usePullRequestMerge({
   }
 
   const setAutoMerge = async (enabled: boolean, method: GitHubPRMergeMethod): Promise<void> => {
-    if (mergePending || rereadFailed()) {
+    if (mergePending || (enabled && rereadFailed())) {
       return
     }
     const failedMessage = (): string =>

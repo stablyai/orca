@@ -95,6 +95,7 @@ export function usePullRequestStateActions({
   const applyStatePatch = useCallback(
     (state: GitHubWorkItem['state']) => {
       onStateChange(state)
+      reread.keepState(state)
       patchWorkItem(item.id, { state }, item.repoId, {
         sourceContext,
         ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
@@ -111,6 +112,7 @@ export function usePullRequestStateActions({
       patchProjectRowContent,
       patchWorkItem,
       projectOrigin,
+      reread,
       sourceContext
     ]
   )

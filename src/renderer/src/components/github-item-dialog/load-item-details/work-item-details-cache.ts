@@ -33,6 +33,8 @@ export type WorkItemDetailsCacheEntry = {
   rereadOwed?: true
   /** Failed reads since the last accepted one; only an accepted read clears it. */
   failedReads?: number
+  /** The state the user set since the last accepted read; stands in for the details' while reads fail. */
+  ownChange?: Pick<GitHubWorkItem, 'state' | 'updatedAt'>
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
 }
 export const optimisticWorkItemComments = new Map<string, PRComment[]>()
@@ -111,6 +113,7 @@ function markWorkItemDetailsRereadOwed(key: string): boolean {
       fetchedAt: prev.fetchedAt,
       rereadOwed: true,
       failedReads: prev.failedReads,
+      ownChange: prev.ownChange,
       viewed: prev.viewed
     })
   } else {
@@ -228,6 +231,14 @@ export function patchCachedPRChecks(
   })
 }
 
+export function keepOwnPRState(cacheKey: string | null, state: GitHubWorkItem['state']): void {
+  const prev = cacheKey ? workItemDetailsCache.get(cacheKey) : undefined
+  if (cacheKey && prev?.details) {
+    const ownChange = { state, updatedAt: new Date().toISOString() }
+    touchWorkItemDetailsCache(cacheKey, { ...prev, ownChange })
+  }
+}
+
 export function patchCachedPRReviewRequests(
   cacheKey: string,
   reviewRequests: GitHubAssignableUser[]
@@ -317,8 +328,8 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
   touchWorkItemDetailsCache(key, {
     ...previous,
     fetchedAt: 0,
-    error: undefined,
-    errorCode: undefined,
+    error: details ? undefined : previous?.error,
+    errorCode: details ? undefined : previous?.errorCode,
     details: details
       ? {
           ...details,

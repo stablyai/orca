@@ -23,6 +23,7 @@ import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
 import {
   FailedDetailsRereadNotice,
+  newestPRState,
   useFailedDetailsReread
 } from '@/components/github-item-dialog/load-item-details/failed-details-reread'
 import { WorkItemDetailsErrorPane } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
@@ -113,7 +114,8 @@ function PullRequestPageItem({
     onReviewRequestsChange
   })
 
-  const detailsState = details?.item.state
+  const reread = useFailedDetailsReread(detailsCacheKey)
+  const detailsState = details && newestPRState(workItem, details.item, reread)
   // Sync lifted edit state during render so each refresh commits once instead of twice.
   const [syncedFrom, setSyncedFrom] = useState<{
     workItemId: typeof workItemId
@@ -140,13 +142,10 @@ function PullRequestPageItem({
     if (detailsChanged && detailsState) {
       setLocalState(detailsState)
     }
-    // GitHub cannot undo a merge, so Merged from either source is the newer fact.
-    if (workItemState === 'merged' || detailsState === 'merged') {
+    if (detailsState === 'merged') {
       setLocalState('merged')
     }
   }
-
-  const reread = useFailedDetailsReread(detailsCacheKey)
 
   // Why: the opened row can predate the details, or a list refresh can be newer; the row keeps the id.
   const currentItem = useMemo(
@@ -312,14 +311,6 @@ function PullRequestPageItem({
         />
       )}
 
-      {showStatusStrip ? (
-        <FailedDetailsRereadNotice
-          reread={reread}
-          className="px-6 py-1.5"
-          onRetry={retryStartingWsl}
-        />
-      ) : null}
-
       <div className="min-h-0 flex-1">
         {error ? (
           <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
@@ -379,6 +370,14 @@ function PullRequestPageItem({
           />
         )}
       </div>
+
+      {showStatusStrip ? (
+        <FailedDetailsRereadNotice
+          reread={reread}
+          className="border-t px-6 py-1.5"
+          onRetry={retryStartingWsl}
+        />
+      ) : null}
     </div>
   )
 

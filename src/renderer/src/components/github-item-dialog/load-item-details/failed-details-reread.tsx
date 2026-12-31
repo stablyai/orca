@@ -4,7 +4,13 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { subscribeWorkItemDetailsCache, workItemDetailsCache } from './work-item-details-cache'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import {
+  keepOwnPRState,
+  subscribeWorkItemDetailsCache,
+  workItemDetailsCache,
+  type WorkItemDetailsCacheEntry
+} from './work-item-details-cache'
 
 export type FailedDetailsReread = {
   /** The shown details are older than a read that failed. */
@@ -13,42 +19,55 @@ export type FailedDetailsReread = {
   retrying: boolean
   /** The live answer, for a write that waited on a confirmation. */
   failedNow: () => boolean
+  ownChange?: WorkItemDetailsCacheEntry['ownChange']
+  keepState: (state: GitHubWorkItem['state']) => void
 }
 
 export const FailedDetailsRereadContext = createContext<FailedDetailsReread>({
   failed: false,
   failedAgain: false,
   retrying: false,
-  failedNow: () => false
+  failedNow: () => false,
+  keepState: () => {}
 })
 
-function failedRereadCount(key: string | null): number {
-  const entry = key ? workItemDetailsCache.get(key) : undefined
+/** GitHub cannot undo a merge; after a failed read, a newer list row knows more than the details. */
+export function newestPRState(
+  row: Pick<GitHubWorkItem, 'state' | 'updatedAt'>,
+  details: Pick<GitHubWorkItem, 'state' | 'updatedAt'>,
+  { failed, ownChange = details }: FailedDetailsReread
+): GitHubWorkItem['state'] {
+  const known = failed ? ownChange : details
+  const rowIsNewer = failed && Date.parse(row.updatedAt) > Date.parse(known.updatedAt)
+  return row.state === 'merged' || rowIsNewer ? row.state : known.state
+}
+
+function readEntry(key: string | null): WorkItemDetailsCacheEntry | undefined {
+  return key ? workItemDetailsCache.get(key) : undefined
+}
+
+function failedRereadCount(entry: WorkItemDetailsCacheEntry | undefined): number {
   return entry?.details ? (entry.failedReads ?? 0) : 0
 }
 
-function isRereading(key: string | null): boolean {
-  const entry = key ? workItemDetailsCache.get(key) : undefined
-  return Boolean(entry?.pending || entry?.rereadOwed)
-}
-
 export function useFailedDetailsReread(detailsCacheKey: string | null): FailedDetailsReread {
-  const count = useSyncExternalStore(
+  const entry = useSyncExternalStore(
     subscribeWorkItemDetailsCache,
-    useCallback(() => failedRereadCount(detailsCacheKey), [detailsCacheKey])
+    useCallback(() => readEntry(detailsCacheKey), [detailsCacheKey])
   )
-  const rereading = useSyncExternalStore(
-    subscribeWorkItemDetailsCache,
-    useCallback(() => isRereading(detailsCacheKey), [detailsCacheKey])
-  )
+  const count = failedRereadCount(entry)
+  const rereading = Boolean(entry?.pending || entry?.rereadOwed)
+  const ownChange = entry?.ownChange
   return useMemo(
     () => ({
       failed: count > 0,
       failedAgain: count > 1,
       retrying: count > 0 && rereading,
-      failedNow: () => failedRereadCount(detailsCacheKey) > 0
+      failedNow: () => failedRereadCount(readEntry(detailsCacheKey)) > 0,
+      ownChange,
+      keepState: (state) => keepOwnPRState(detailsCacheKey, state)
     }),
-    [count, rereading, detailsCacheKey]
+    [count, rereading, ownChange, detailsCacheKey]
   )
 }
 
@@ -57,6 +76,13 @@ export function failedRereadMessage(t: Translate = translate): string {
     'auto.components.right.sidebar.github.refresh.error.copy.d9dd7c6687',
     "Couldn't refresh from GitHub. Showing the last known status."
   )
+}
+
+/** Retry goes away when it worked; the box it stood in stays and keeps the keyboard's place. */
+const leaveFocusInNotice = (button: HTMLButtonElement) => (): void => {
+  if (document.activeElement === button) {
+    button.parentElement?.focus()
+  }
 }
 
 export function FailedDetailsRereadNotice({
@@ -80,9 +106,10 @@ export function FailedDetailsRereadNotice({
   return (
     // Mounted while empty, so a screen reader hears the first failure too.
     <div
+      tabIndex={-1}
       className={
         reread.failed
-          ? cn('flex shrink-0 items-center gap-2 border-b border-border/60 text-[12px]', className)
+          ? cn('flex shrink-0 items-center gap-2 border-border/60 text-[12px]', className)
           : 'sr-only'
       }
     >
@@ -94,6 +121,7 @@ export function FailedDetailsRereadNotice({
           type="button"
           variant="ghost"
           size="xs"
+          ref={leaveFocusInNotice}
           aria-busy={reread.retrying}
           onClick={() => {
             if (!reread.retrying) {

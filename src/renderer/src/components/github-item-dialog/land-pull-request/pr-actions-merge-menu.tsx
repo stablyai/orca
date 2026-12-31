@@ -47,7 +47,6 @@ export function PRActionsMergeMenu({
             <Button
               type="button"
               size="sm"
-              disabled={mergeUnverified}
               className={cn(
                 'w-full justify-center gap-2 bg-green-600 text-white hover:bg-green-700',
                 'h-auto min-h-8 whitespace-normal',
@@ -81,7 +80,11 @@ export function PRActionsMergeMenu({
       <DropdownMenuContent align="start" className="w-52">
         {mergePresentation.autoMergeAction && (
           <DropdownMenuItem
-            disabled={!canMergeWithRepoContext || mergePending}
+            disabled={
+              !canMergeWithRepoContext ||
+              mergePending ||
+              (mergeUnverified && mergePresentation.autoMergeAction.kind === 'enable')
+            }
             onSelect={() => onAutoMerge()}
           >
             <GitMerge className="size-4" />

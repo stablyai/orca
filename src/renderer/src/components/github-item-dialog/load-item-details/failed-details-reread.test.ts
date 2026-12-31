@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
 import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import {
+  keepOwnPRState,
   invalidateWorkItemDetailsCacheForKey,
   settleWorkItemComment,
   workItemDetailsCache
@@ -17,6 +18,7 @@ const details = {
 const read = (load: () => Promise<GitHubWorkItemDetails | null>) =>
   startWorkItemDetailsFetch(KEY, load).settled
 const failedReads = () => workItemDetailsCache.get(KEY)?.failedReads
+const ownState = () => workItemDetailsCache.get(KEY)?.ownChange?.state
 
 afterEach(() => workItemDetailsCache.clear())
 
@@ -39,4 +41,16 @@ it('remembers a failed re-read until a read is accepted', async () => {
 
   await read(async () => details)
   expect(failedReads()).toBeUndefined()
+})
+
+it("keeps the user's own close through failed re-reads until a read is accepted", async () => {
+  await read(async () => details)
+  keepOwnPRState(KEY, 'closed')
+  invalidateWorkItemDetailsCacheForKey(KEY)
+  await read(async () => null)
+  await read(() => Promise.reject(new Error('Request timed out')))
+  expect(ownState()).toBe('closed')
+
+  await read(async () => details)
+  expect(ownState()).toBeUndefined()
 })

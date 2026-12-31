@@ -20,6 +20,7 @@ import { useGitHubWorkItemDetails } from '../load-item-details/use-github-work-i
 import {
   FailedDetailsRereadContext,
   FailedDetailsRereadNotice,
+  newestPRState,
   useFailedDetailsReread
 } from '../load-item-details/failed-details-reread'
 import { WorkItemDetailsErrorPane } from '../load-item-details/work-item-details-error-pane'
@@ -142,16 +143,17 @@ function GitHubItemDialogItem({
   const { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink } =
     useGitHubItemDialogLinkCopy(workItem)
 
-  // GitHub cannot undo a merge, so a merged row is newer than unmerged details.
+  const reread = useFailedDetailsReread(detailsCacheKey)
   const resolvedWorkItemState =
-    workItemState === 'merged' ? workItemState : (details?.item.state ?? workItemState)
+    workItem && details && !isIssuePage
+      ? newestPRState(workItem, details.item, reread)
+      : (details?.item.state ?? workItemState)
   // Why: the opening list row can be stale; the detail payload has authoritative state, so refresh the local edit UI from it.
   useEffect(() => {
     if (resolvedWorkItemState) {
       setLocalState(resolvedWorkItemState)
     }
   }, [workItemId, resolvedWorkItemState])
-  const reread = useFailedDetailsReread(detailsCacheKey)
   // Chips follow the displayed item (its pending edits included), and only when its labels change.
   const displayedLabels = displayWorkItem?.labels ?? workItemLabels
   const syncLabels = useEffectEvent(() => {
@@ -249,14 +251,6 @@ function GitHubItemDialogItem({
         />
       )}
 
-      {!error && !isIssuePage ? (
-        <FailedDetailsRereadNotice
-          reread={reread}
-          className="px-4 py-1.5"
-          onRetry={retryStartingWsl}
-        />
-      ) : null}
-
       <div className="min-h-0 flex-1">
         {error ? (
           <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
@@ -309,6 +303,14 @@ function GitHubItemDialogItem({
           />
         )}
       </div>
+
+      {!error && !isIssuePage ? (
+        <FailedDetailsRereadNotice
+          reread={reread}
+          className="border-t px-4 py-1.5"
+          onRetry={retryStartingWsl}
+        />
+      ) : null}
     </div>
   ) : null
 

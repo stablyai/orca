@@ -145,10 +145,11 @@ export function PRStatusStrip({
           })
         : presentation.label
     tooltip = presentation.tooltip === label ? null : presentation.tooltip
-    const mergeBlocked = !canMergeWithRepoContext || actions.mergePending || mergeUnverified
-    const mergeDisabled = mergeBlocked || !presentation.directMergeAvailable
+    const writeBlocked = !canMergeWithRepoContext || actions.mergePending
+    const mergeDisabled = writeBlocked || mergeUnverified || !presentation.directMergeAvailable
     const autoMerge = presentation.autoMergeAction
-    const primaryDisabled = mergeBlocked || (!autoMerge && mergeDisabled)
+    const autoMergeDisabled = writeBlocked || (mergeUnverified && autoMerge?.kind === 'enable')
+    const primaryDisabled = autoMerge ? autoMergeDisabled : mergeDisabled
     const primaryLabel =
       autoMerge?.label ?? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
     // Why: with failing checks, Fix checks is the primary and a green merge would read as safe.
@@ -230,7 +231,7 @@ export function PRStatusStrip({
               {autoMerge ? (
                 <>
                   <DropdownMenuItem
-                    disabled={mergeBlocked}
+                    disabled={autoMergeDisabled}
                     onSelect={() => actions.setAutoMerge(presentation)}
                   >
                     <GitMerge className="size-4" />
