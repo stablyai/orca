@@ -1,13 +1,9 @@
 import type { AppState } from '@/store/types'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { DiffSection } from './diff-section-types'
+import type { SubmittedDiffComment } from '../../../diff-comments/diff-comment-view-zone-entry'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-
-type DiffSectionCommentTarget = {
-  lineNumber: number
-  startLine?: number
-}
 
 export async function submitDiffSectionComment({
   owner,
@@ -29,7 +25,7 @@ export async function submitDiffSectionComment({
       body: string
     }
   ) => Promise<boolean>
-  target: DiffSectionCommentTarget
+  target: Omit<SubmittedDiffComment, 'body'>
   section: DiffSection
   worktreeId?: string
 }): Promise<boolean> {
@@ -48,6 +44,7 @@ export async function submitDiffSectionComment({
     worktreeId,
     filePath: section.path,
     source: 'diff',
+    selectedText: target.selectedText,
     startLine: target.startLine,
     lineNumber: target.lineNumber,
     body,
