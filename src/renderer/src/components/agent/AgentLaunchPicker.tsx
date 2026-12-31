@@ -296,7 +296,8 @@ export const AgentLaunchPicker = memo(
         }
       : null
     const defaultChoice =
-      triggerLabel !== undefined && (!chip || Boolean(triggerIcon))
+      (agent !== null && !tuiAgent) ||
+      (triggerLabel !== undefined && (!chip || Boolean(triggerIcon)))
         ? null
         : (tuiAgent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
@@ -316,7 +317,7 @@ export const AgentLaunchPicker = memo(
             label={label}
             detail={detail}
             effortOf={{ agent, model: chatModel, effort }}
-            muted={Boolean(triggerIcon)}
+            muted={agent === null && Boolean(triggerIcon)}
             surface={surfaceAside}
             terminalBadge={terminalPill}
             isDefault={defaultChoice !== null && defaultAgent === defaultChoice}

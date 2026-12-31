@@ -59,6 +59,14 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
   return detected && new Set(detected)
 }
 
+/** A loading menu may still list it, so only a settled one rules it out. */
+function customChatOffered(model: NewTabAgentMenuModel, agent: string): boolean {
+  return (
+    model.state === 'loading' ||
+    model.rows.some((row) => row.kind === 'chat' && row.custom === true && row.agent === agent)
+  )
+}
+
 /** Which agent the create form would start, from the user's pick or the settled default. */
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
@@ -144,7 +152,8 @@ export function useComposerQuickAgent(
     preferredQuickAgent,
     detectedAgentIds,
     offeredAgentIds,
-    keepTuiOverride: pickedForTarget,
+    pickedForTarget,
+    customChatOffered: (agent) => agentRows !== null && customChatOffered(observation.model, agent),
     disabledTuiAgents: hostDisabled,
     choicePending
   })
@@ -184,7 +193,9 @@ export function useComposerQuickAgent(
     }
   }, [quickAgentPick, target, pickIsForTarget, pickIsForHost])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
-  const quickAgentSurface = activePick?.surface
+  // A pick from another host drops its surface, but a custom agent only runs as a chat.
+  const quickAgentSurface =
+    activePick?.surface ?? (quickAgent && !isTuiAgent(quickAgent) ? 'chat' : undefined)
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
   const readPickerInputs = useCallback(
     (): ReturnType<typeof quickWorkspacePickerInputs> => activePick?.launch ?? {},

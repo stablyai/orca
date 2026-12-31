@@ -132,33 +132,31 @@ export function pickerInputsForOtherProject(
   )
 }
 
-/** Composer selection keeps a custom ACP chat id as-is, while built-ins follow TUI detection and preferences. */
+/** Built-in agents follow TUI detection and preferences; a custom chat agent has neither, so its host's menu decides. */
 export function resolveComposerQuickAgentSelection(args: {
   quickAgentOverride: string | null | undefined
   preferredQuickAgent: TuiAgent | null
   detectedAgentIds: Iterable<TuiAgent> | null
   offeredAgentIds: ReadonlySet<TuiAgent> | null
-  keepTuiOverride: boolean
+  /** Picked for this very target, so detection gaps must not swap it. */
+  pickedForTarget: boolean
+  customChatOffered: (agent: string) => boolean
   disabledTuiAgents?: Iterable<unknown> | null
   choicePending: (agent: TuiAgent) => boolean
 }): string | null {
-  const { quickAgentOverride, choicePending } = args
-  if (quickAgentOverride && !isTuiAgent(quickAgentOverride)) {
-    return quickAgentOverride
-  }
-  const tuiOverride =
-    quickAgentOverride === null || quickAgentOverride === undefined
+  const { quickAgentOverride, pickedForTarget, choicePending } = args
+  if (typeof quickAgentOverride === 'string' && !isTuiAgent(quickAgentOverride)) {
+    return pickedForTarget || args.customChatOffered(quickAgentOverride)
       ? quickAgentOverride
-      : isTuiAgent(quickAgentOverride)
-        ? quickAgentOverride
-        : undefined
+      : args.preferredQuickAgent
+  }
   return resolveQuickWorkspaceAgentSelection({
-    quickAgentOverride: tuiOverride,
+    quickAgentOverride,
     preferredQuickAgent: args.preferredQuickAgent,
     detectedAgentIds: args.detectedAgentIds,
     offeredAgentIds: args.offeredAgentIds,
     keepUnavailableOverride:
-      args.keepTuiOverride || Boolean(tuiOverride && choicePending(tuiOverride)),
+      pickedForTarget || Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
     disabledTuiAgents: args.disabledTuiAgents
   }).quickAgent
 }

@@ -197,7 +197,11 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const railPane = useAgentPickerRailPane()
   // A typed-in query opens on an agent's search instead.
   const [terminalPane, setTerminalPane] = useState(
-    () => Boolean(blankTerminal) && agent === null && !props.initialQuery
+    () =>
+      Boolean(blankTerminal) &&
+      agent === null &&
+      !props.initialQuery &&
+      !tabs?.some((choice) => choice.checked)
   )
   // A typed-in query seeds only the first pane; switching agents starts a clean search.
   const [switched, setSwitched] = useState(false)
@@ -223,6 +227,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     picked?: AgentPickerDraft
   ) => {
     const nextId = typeof next === 'string' ? next : next.id
+    setTerminalPane(false)
     setFocusSearch(fromSearch)
     setSearchPick(picked)
     setPaneAgent(nextId)
@@ -275,7 +280,6 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       if (nextEntry && props.agentDisabledReason?.(nextEntry)) {
         return
       }
-      setTerminalPane(false)
       // A rail click keeps focus where it was (the tab's mousedown is prevented).
       showPane(next, Boolean(railPane.searchSlot?.contains(document.activeElement)))
       if (

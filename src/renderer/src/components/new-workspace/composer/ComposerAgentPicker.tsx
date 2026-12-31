@@ -71,7 +71,7 @@ export function ComposerAgentPicker({
   const draftScope = useAgentPickerDraftScope(agentSurfaceRows?.contextKey)
   const customChoices = useComposerCustomChatChoices({
     agentSurfaceRows,
-    quickAgent,
+    quickAgent: contact ? null : quickAgent,
     agentPickerDraft,
     onQuickAgentChange
   })
