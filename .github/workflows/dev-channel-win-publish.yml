@@ -29,7 +29,8 @@ jobs:
     if: github.repository == 'stablyai/orca'
     environment: adhoc-mac-build
     runs-on: ubuntu-latest
-    timeout-minutes: 165
+    # Longest adhoc wait (155) plus both upload attempts.
+    timeout-minutes: 200
     env:
       CHANNEL: ${{ inputs.channel }}
       TAG: ${{ inputs.tag }}
