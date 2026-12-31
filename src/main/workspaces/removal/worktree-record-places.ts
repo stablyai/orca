@@ -16,7 +16,7 @@ const REALPATH_TIMEOUT_MS = 2_000
 /** What a record says when Windows can't tell where its path starts. */
 type PartialPlace = { tail: string[]; fromRoot: boolean }
 
-export type WorktreeRecordPlaces = { mayName: (path: string) => boolean }
+type WorktreeRecordPlaces = { mayName: (path: string) => boolean }
 
 /** The places a repo's worktree records name; null when any record can't be read, so nothing is ruled out. */
 export async function readWorktreeRecordPlaces(
