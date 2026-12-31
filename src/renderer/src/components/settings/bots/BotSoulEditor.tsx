@@ -14,20 +14,22 @@ import { SOUL_FILE, useSoulDraft } from './use-soul-draft'
 /** SOUL.md editorial document card: Read preview by default, Edit saves on blur and close. */
 export function BotSoulEditor({
   file,
+  editKey,
   label,
   onOpenAsFile,
   defaultMode
 }: {
   file: BotHomeFile & { disk: string }
+  editKey: string
   label: string
   onOpenAsFile?: () => void
   defaultMode?: 'read' | 'edit'
 }): React.JSX.Element {
   const t = useTranslate()
-  const soul = useSoulDraft(file)
+  const soul = useSoulDraft(file, editKey)
   const { draft, state, changedOnDisk, saveDraft } = soul
   const [mode, setMode] = useState<'read' | 'edit'>(
-    defaultMode ?? (file.disk.trim() ? 'read' : 'edit')
+    defaultMode ?? (file.disk.trim() && state !== 'unsaved' ? 'read' : 'edit')
   )
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const effectiveMode = changedOnDisk ? 'edit' : mode

@@ -44,6 +44,7 @@ export function HostBottomBar({
       placeholder={t('hostScreen.hostBottomBar.search', 'Search')}
       bottomInset={insets.bottom}
       hidden={hidden}
+      inColumn
       leading={{
         icon: ListFilter,
         accessibilityLabel: workspaceOptionsAccessibilityLabel(t, activeFilterCount),

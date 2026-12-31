@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import { useShownReviewBase } from '../review/pull-request/use-shown-review-base'
 import type { MobileSourceControlSettings } from '../settings/mobile-source-control-settings-operations'
 import { useMobileSourceControlSettings } from '../settings/mobile-source-control-settings'
@@ -18,6 +18,7 @@ import {
   gitStatusOpenKey,
   gitStatusQuery,
   publishGitStatusSummary,
+  rowsReadAt,
   type GitStatusRead
 } from './mobile-git-status-query'
 import { useChangesBranchCompare } from './use-changes-branch-compare'
@@ -52,6 +53,7 @@ export type MobileSourceControlLoaders = {
   // Shown rows are being re-read; feeds the header's refresh line.
   refreshing: boolean
   statusReadAt: number
+  rowsReadAt: number | null
   focused: boolean
   settings: MobileSourceControlSettings
   baseReview: SourceControlReviewBase | null
@@ -223,8 +225,8 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
         kind: 'error',
         message:
           connState === 'connected'
-            ? t('common.connectingToHost', 'Connecting to host…')
-            : t('common.waitingForHost', 'Waiting for host…')
+            ? t('common.connectingToHost', 'Connecting to your computer…')
+            : t('common.waitingForHost', 'Waiting for your computer…')
       }
     }
     if (empty === 'empty-error') {
@@ -246,6 +248,7 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     loadStatus,
     refreshing: statusQuery.isRefetching,
     statusReadAt: statusQuery.dataUpdatedAt,
+    rowsReadAt: rowsReadAt(statusQuery.data, statusQuery.dataUpdatedAt),
     focused,
     settings
   }

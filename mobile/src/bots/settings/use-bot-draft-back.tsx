@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState, type RefObject } from 'react'
-import type { BotMemoryFact } from '../../../../src/shared/bot-memory-lines'
+import type { BotMemoryFact } from '#shared/bot-memory-lines'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteShown } from '../../navigation/route-shown'

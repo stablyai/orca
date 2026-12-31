@@ -29,7 +29,7 @@ export type BrowserGuestRegistration = {
   rendererWebContentsId: number
 }
 
-export type OffscreenBrowserGuestRegistration = {
+type OffscreenBrowserGuestRegistration = {
   browserPageId: string
   worktreeId?: string
   sessionProfileId?: string | null

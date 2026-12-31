@@ -6,10 +6,7 @@ import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getLinearStatusReadGeneration } from '@/store/slices/linear/linear-slice-request-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
-import {
-  linearReadAccountRejections,
-  withoutLinearAccountWorkspaces
-} from '@/store/slices/linear/linear-cache'
+import { linearIssueReadOutdatesStatus } from '@/store/slices/linear/linear-cache'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import {
   getTaskSourceRuntimeSettings,
@@ -74,27 +71,16 @@ export function useLinearSourceConnection(args: {
         if (observation && observation.view.kind !== 'data' && observation.view.kind !== 'error') {
           return
         }
-        const rejectedWorkspaces = observation
-          ? linearReadAccountRejections(
-              observation.view.data,
-              observation.view.kind === 'error' ? observation.view.error : undefined,
-              observation.workspaceId,
-              observation.status,
-              source
-            )
-          : []
-        if (rejectedWorkspaces === null) {
-          return
-        }
-        if (rejectedWorkspaces.length) {
-          setState((previous) =>
-            previous.scope === scope && previous.status
-              ? {
-                  ...previous,
-                  status: withoutLinearAccountWorkspaces(previous.status, rejectedWorkspaces)
-                }
-              : previous
+        if (
+          observation &&
+          !linearIssueReadOutdatesStatus(
+            observation.view.data,
+            observation.view.kind === 'error' ? observation.view.error : undefined,
+            observation.workspaceId,
+            observation.status
           )
+        ) {
+          return
         }
         const token = {}
         request = token

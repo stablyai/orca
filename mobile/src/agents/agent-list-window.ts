@@ -45,6 +45,10 @@ export type AgentListWindowSection = Readonly<{
   paged: number
   /** Where a header tap records its explicit choice; absent for headers with nothing to fold. */
   disclosureKey?: string
+  /** None's rows say why they are there, so nothing heads them. */
+  bare: boolean
+  /** Paged past its first slice, with no header to fold it back by. */
+  extended: boolean
 }>
 
 export type AgentListWindow = Readonly<{
@@ -94,11 +98,11 @@ function firstSlice(
     const latched = openByDefault.has(section.key)
     return { defaultOpen: latched, first: latched ? SECTION_FIRST : AGENT_LIST_PAGE }
   }
-  // Failed, Working, Done, a pull request lane and a last-seen computer start open with SECTION_FIRST rows.
+  // Everything else starts with SECTION_FIRST rows, so Snoozed and Done stay a flick away.
   const first =
     section.kind === 'needs-you'
       ? NEEDS_YOU_FIRST
-      : section.kind === 'recent' || section.kind === 'search' || section.kind === 'idle'
+      : section.kind === 'search' || section.kind === 'idle'
         ? AGENT_LIST_PAGE
         : SECTION_FIRST
   return { defaultOpen: section.kind !== 'idle', first }
@@ -132,8 +136,10 @@ function windowSection(
   grouped: boolean
 ): AgentListWindowSection {
   const { defaultOpen, first } = firstSlice(section, grouped, state.openByDefault)
+  const bare =
+    state.groupBy === 'none' && (section.kind === 'needs-you' || section.kind === 'recent')
   // Search, and an offline computer's empty section, have nothing to fold.
-  const foldable = section.kind !== 'search' && section.rows.length > 0
+  const foldable = !bare && section.kind !== 'search' && section.rows.length > 0
   const disclosureKey = agentSectionDisclosureKey(state.groupBy, section.key)
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
@@ -169,7 +175,9 @@ function windowSection(
     data,
     remaining: open ? total - rows.length : 0,
     paged: (pageEnd ? section.rows.indexOf(pageEnd) + 1 : total) - AGENT_LIST_PAGE,
-    disclosureKey: foldable ? disclosureKey : undefined
+    disclosureKey: foldable ? disclosureKey : undefined,
+    bare,
+    extended: bare && count > first
   }
 }
 

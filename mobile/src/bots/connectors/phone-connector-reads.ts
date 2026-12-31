@@ -1,7 +1,7 @@
 // The connector reads a bot's surfaces share (Connectors, Needs you, Who can ask), by host: one cell
 // each, so a fix on one shows on the others at once, as the desktop's one read per bot does.
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** A read's last answer and whatever its reader keeps beside it to order its reads. */
 export type ConnectorReadCell<T> = { value: T }

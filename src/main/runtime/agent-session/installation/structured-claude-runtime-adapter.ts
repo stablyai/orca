@@ -29,7 +29,7 @@ import {
   learnClaudeMcpServersDeliveryRefusal
 } from '../../../claude/structured/launch/claude-structured-launch-flags'
 
-export type StructuredClaudeRuntimeAdapterDeps = {
+type StructuredClaudeRuntimeAdapterDeps = {
   store: AgentSessionRecordStore
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveAccountHome?: ClaudeAtRestCommandsDeps['resolveAccountHome']
@@ -182,7 +182,7 @@ export function createStructuredClaudeRuntimeAdapter(
 }
 
 /** Watch flag-refusal exits so the next start omits the unsupported flag. */
-export function openClaudeConnectionOf(
+function openClaudeConnectionOf(
   deps: Pick<StructuredClaudeRuntimeAdapterDeps, 'openClaudeConnection' | 'claudeCliFlags'>
 ): Pick<ClaudeStructuredSessionAdapterDeps, 'openConnection'> {
   const support = deps.claudeCliFlags

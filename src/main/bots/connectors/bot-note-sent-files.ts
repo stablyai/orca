@@ -12,7 +12,7 @@ import { copyLocalAttachmentToStore } from '../chats/bot-attachment-images'
 import { writeInChatThrough } from '../chats/bot-chat-status-line'
 
 /** `version` is the file's as its send began; null for a link or anything but a file. */
-export type SendingFile = { path: string; version: string | null }
+type SendingFile = { path: string; version: string | null }
 
 async function versionOf(path: string): Promise<string | null> {
   const info = isAbsolute(path) ? await lstat(path).catch(() => null) : null

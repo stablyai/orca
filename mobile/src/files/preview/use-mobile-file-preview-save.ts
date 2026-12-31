@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { FileWriteDiskConflict } from '../../../../src/shared/file-write/file-write-disk-precondition'
+import type { FileWriteDiskConflict } from '#shared/file-write/file-write-disk-precondition'
 import { translate } from '../../i18n/mobile-i18n'
+import { lostWriteText } from '../../query/offline-refusal'
 import { editorTextOfFileText, fileTextOfEditorText } from './mobile-file-preview-line-endings'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import {
@@ -204,7 +205,10 @@ function saveFailureMessage(err: unknown): string {
     return translate('files.filePreviewScreen.tooLargeToSave', 'Too large to save from your phone')
   }
   // The host's staged-save codes (staged_save_limit) aren't sentences.
-  return err instanceof Error && !err.message.startsWith('staged_save_')
-    ? err.message
-    : translate('files.filePreviewScreen.saveFailed', 'Unable to save file')
+  return (
+    lostWriteText(err) ??
+    (err instanceof Error && !err.message.startsWith('staged_save_')
+      ? err.message
+      : translate('files.filePreviewScreen.saveFailed', 'Unable to save file'))
+  )
 }

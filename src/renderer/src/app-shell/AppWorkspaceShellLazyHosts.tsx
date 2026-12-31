@@ -44,7 +44,7 @@ import {
   RightSidebarPanelLoadingState
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
-import { useGitHubInstallMountWanted } from '@/lib/bot-github-install-presence'
+import { useGitHubInstallMountWanted } from '@/lib/bots/connectors/bot-github-install-presence'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({

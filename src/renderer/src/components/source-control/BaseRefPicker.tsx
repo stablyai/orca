@@ -1,5 +1,4 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { useEffect, useRef } from 'react'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
@@ -10,6 +9,7 @@ import {
   probedDefaultBranchRef
 } from '#shared/git/refs/branch-ref-label'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { useWheelScrollable } from '@/components/new-workspace/type-ahead/use-wheel-scrollable'
 import { useBaseRefSearch } from './use-base-ref-search'
 import { useWatchedBaseRefDefault } from './use-watched-base-ref-default'
 
@@ -43,25 +43,8 @@ export function BaseRefPicker({
   })
   const { defaultBaseRef, remoteCount } = useWatchedBaseRefDefault(ownerHostId, repoId)
   const search = useBaseRefSearch(ownerHostId, repoId)
-  const baseRefResultsListRef = useRef<HTMLDivElement>(null)
 
-  // Radix scroll-lock cancels list wheel events; scroll manually as CommandList does.
-  useEffect(() => {
-    const el = baseRefResultsListRef.current
-    if (!el) {
-      return
-    }
-    const onWheel = (event: WheelEvent): void => {
-      if (el.scrollHeight <= el.clientHeight) {
-        return
-      }
-      event.preventDefault()
-      el.scrollTop += event.deltaY
-    }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
-  }, [search.results.length])
-
+  const { setNode: setResultsList } = useWheelScrollable<HTMLDivElement>()
   const effectiveBaseRef = currentBaseRef ?? probedDefaultBranchRef(defaultBaseRef, search.results)
   const labels = branchRefLabels(search.results)
   const searchPlaceholder = t(
@@ -144,7 +127,7 @@ export function BaseRefPicker({
           </p>
         ) : search.results.length > 0 ? (
           <div
-            ref={baseRefResultsListRef}
+            ref={setResultsList}
             className="max-h-[min(12rem,40vh)] overflow-y-auto overflow-x-hidden rounded-md border border-border/50 scrollbar-sleek"
           >
             <div className="p-1">

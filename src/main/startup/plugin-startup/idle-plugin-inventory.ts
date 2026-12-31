@@ -26,7 +26,7 @@ export function hasActiveTeamPluginPolicy(): boolean {
   )
 }
 
-export async function hasInstalledUserPlugins(userDataPath: string): Promise<boolean> {
+async function hasInstalledUserPlugins(userDataPath: string): Promise<boolean> {
   try {
     const entries = await readdir(join(userDataPath, 'plugins'), { withFileTypes: true })
     return entries.some((entry) => entry.isDirectory() && isQualifiedPluginKey(entry.name))

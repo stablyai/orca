@@ -5,7 +5,7 @@ import {
   CALM_STATUS_REVEAL_DELAY_MS,
   stepCalmStatusReveal,
   type CalmStatusReveal
-} from '../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
+} from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import { stepCalmConnectionState } from '../transport/connection/calm-connection-state'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
@@ -14,7 +14,7 @@ import {
   subscribeAppBackgroundState
 } from '../transport/connection/socket-deadline-clock'
 import type { HomeHostConnections } from './home-host-connection-projection'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type CalmHomeHostStateSnapshot = {
   reveals: Readonly<Record<string, CalmStatusReveal>>

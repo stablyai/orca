@@ -7,6 +7,8 @@ export type SessionPageStageProps = {
   tabId: string | null
   /** An agent's tab shown as its chat or its terminal. */
   view: 'chat' | 'tab'
+  /** A tab still on its way stands in for `tabId`. */
+  opening: boolean
   children: ReactNode
 }
 

@@ -54,7 +54,7 @@ type AutomationsDetailPaneProps = {
   hostLabelById: ReadonlyMap<string, string>
   selectedRunNowAvailability: AutomationTargetAvailability | null
   isRunNowPending: boolean
-  worktreeMap: ReadonlyMap<string, Worktree>
+  worktreeMap: ReadonlyMap<string, Pick<Worktree, 'displayName'>>
   requestExternalAction: (
     manager: ExternalAutomationManager,
     job: ExternalAutomationJob,

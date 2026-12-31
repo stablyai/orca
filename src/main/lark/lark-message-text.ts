@@ -65,7 +65,11 @@ export async function resolveLarkOwnerPlace<
 >(
   appsCache: ReadonlyMap<string, TApp>,
   credentialStore: { getAppsForBot(botId: string): Promise<readonly TApp[]> },
-  stateStore: { listSeenPeople(appId: string): readonly { openId: string; lastSeenAt: number }[] },
+  stateStore: {
+    listSeenPeople(
+      appId: string
+    ): readonly { openId: string; lastSeenAt: number; dmChatId?: string }[]
+  },
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
   const byId = new Map<string, TApp>()
@@ -81,15 +85,15 @@ export async function resolveLarkOwnerPlace<
   }
   let best: OwnerPlaceTarget | null = null
   for (const app of byId.values()) {
-    const lastUsedAt =
-      stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)?.lastSeenAt ??
-      0
+    const owner = stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)
+    const lastUsedAt = owner?.lastSeenAt ?? 0
     if (!best || lastUsedAt > best.lastUsedAt) {
       best = {
         source: 'lark',
         externalId: larkConversationExternalId(
           app.appId,
-          `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId!}`
+          // Their own conversation once they have written in it.
+          owner?.dmChatId ?? `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId!}`
         ),
         label: 'your Feishu / Lark DM',
         lastUsedAt
@@ -113,7 +117,7 @@ export function parseLarkConversationExternalId(
   return { appId: externalId.slice(0, idx), containerId: externalId.slice(idx + 1) }
 }
 
-/** The tracked thread a group message belongs to; none when it would open its own. */
+/** The tracked thread or chain of quotes a group message belongs to; none when it would open its own. */
 export function findLarkGroupThread(
   stateStore: Pick<LarkStateStore, 'findThread' | 'listThreadsForApp'>,
   { appId, threadId, rootId }: Pick<LarkInboundMessageEvent, 'appId' | 'threadId' | 'rootId'>
@@ -122,16 +126,12 @@ export function findLarkGroupThread(
   if (thread || !rootId) {
     return thread
   }
-  // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
-  const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
-  // Over quota none was opened yet, so only a message inside the later topic belongs to it.
-  const follows = (t: LarkThreadRecord): boolean =>
-    t.rootMessageId === rootId &&
+  // A thread belongs to the chain whose question it was opened on; one on any other message is new.
+  const holds = (t: LarkThreadRecord): boolean =>
     !t.threadId.startsWith('omt_') &&
-    (!t.unopened || threadId !== undefined)
-  return byRoot && !follows(byRoot)
-    ? (stateStore.listThreadsForApp(appId).find(follows) ?? null)
-    : byRoot
+    (t.threadId === rootId ||
+      (!threadId && (t.rootMessageId === rootId || Boolean(t.unquotedIds?.includes(rootId)))))
+  return stateStore.listThreadsForApp(appId).find(holds) ?? null
 }
 
 // These message types carry only resource keys and metadata, never readable text.
