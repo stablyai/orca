@@ -1,7 +1,7 @@
 import type {
   ConnectorConversation,
   ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { TurnAutomations } from './connector-turn-automations'
 
@@ -19,6 +19,10 @@ export async function recordedInTurn(
     const inTurn = automations()
     if (!inTurn) {
       return result
+    }
+    // No turn read their instructions: none ran, and the cloud is told so by "taken".
+    if ('answered' in result) {
+      return { ...result, inTurn: true }
     }
     await inTurn.record(seam.linkedChat(key))
   } catch (error) {

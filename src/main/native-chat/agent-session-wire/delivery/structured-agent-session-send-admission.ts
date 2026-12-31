@@ -49,6 +49,7 @@ type JournalSendParams = Pick<
   | 'steerWithRunningTurnOptions'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
+  | 'queueBehindFailure'
 >
 
 export type StructuredSendAdmissionParams = {
@@ -130,13 +131,24 @@ export async function admitStructuredAgentSessionSend(
   if (deviceRefusal) {
     return { ok: false as const, refusal: deviceRefusal }
   }
+  const source = fromPerson
+    ? USER_MESSAGE_SOURCE
+    : params.body.from
+      ? AGENT_MESSAGE_SOURCE
+      : undefined
+  // A senderless host opener means Continue in a room. A room post or Send again starts new work.
+  const inRoom = isBotGroupMemberSession(ctx.sessionId)
+  const roomOpener = !source && inRoom && /^bot-(group|chat):/.test(ctx.resolvedBy)
+  // A room post has no pick of its own: it follows the saved agent, and handover words a refusal.
+  const savedAgent =
+    inRoom && (fromPerson || roomOpener) && !params.body.command && record
+      ? context.deps.resolveDefaultTargetSelection?.(record)?.agent
+      : undefined
   // Refused now, with a reason the composer words, rather than as a card that can never send.
   // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
   // records the typed agentSwitchFailed card and clears the stale staged pick.
-  const switchesAgent = structuredAgentSessionSendSwitchesAgent(
-    targetSelection?.agent,
-    record?.provider
-  )
+  const targetAgent = targetSelection?.agent ?? savedAgent
+  const switchesAgent = structuredAgentSessionSendSwitchesAgent(targetAgent, record?.provider)
   const pickRefusal =
     switchesAgent && !inheritedFromStaged && record && targetSelection
       ? refuseUnsupportedTargetPick(context.deps, record, targetSelection.agent)
@@ -171,16 +183,6 @@ export async function admitStructuredAgentSessionSend(
   if ('refusal' in captured) {
     return { ok: false as const, refusal: captured.refusal }
   }
-  const source = fromPerson
-    ? USER_MESSAGE_SOURCE
-    : params.body.from
-      ? AGENT_MESSAGE_SOURCE
-      : undefined
-  // A senderless host opener means Continue in a room. A room post or Send again starts new work.
-  const roomOpener =
-    !source &&
-    isBotGroupMemberSession(ctx.sessionId) &&
-    (ctx.resolvedBy.startsWith('bot-group:') || ctx.resolvedBy.startsWith('bot-chat:'))
   const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
   // Queue a cross-agent send when persistent owed work would park handover past turn end.
   const switchOwesWork =
@@ -192,7 +194,7 @@ export async function admitStructuredAgentSessionSend(
   // Never steer a message meant for a newly selected harness into the old harness's running turn.
   const requested = structuredAgentSessionSendDelivery({
     requested: params.delivery,
-    targetAgent: targetSelection?.agent,
+    targetAgent,
     currentAgent: record?.provider
   })
   const host = { store: context.deps.store, sessions: context.sessions }
@@ -239,7 +241,9 @@ export async function admitStructuredAgentSessionSend(
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(params.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
+        ...(params.queueBehindFailure ? { queueBehindFailure: true } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
+        ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
           : params.failedTurnContinuationOfTurnItemId !== undefined

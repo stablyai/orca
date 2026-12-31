@@ -1,4 +1,4 @@
-import type { RuntimeSyncedLeaf } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   EMPTY_TAIL_LINE_RING,
   EMPTY_TRANSCRIPT_LINE_RING

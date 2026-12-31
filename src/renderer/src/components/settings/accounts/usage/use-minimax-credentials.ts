@@ -1,7 +1,7 @@
 import { useInlineSuccess } from '@/hooks/use-inline-success'
 import { useEffect, useState } from 'react'
-import type { MiniMaxCredentialsStatus } from '../../../../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { MiniMaxCredentialsStatus } from '#shared/agent-accounts/usage-credentials/minimax-credentials-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callMiniMaxCredentials } from '@/runtime/provider-accounts/usage/runtime-usage-credentials-client'
 import { createMiniMaxCredentialActions } from './accounts-pane-minimax-actions'
 import {

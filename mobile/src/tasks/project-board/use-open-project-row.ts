@@ -1,0 +1,57 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { ProjectRepoNotInOrcaPrompt } from '../mobile-tasks-project-workspace-types'
+import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
+import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-route-and-item-state'
+
+/** The open board row: its details, where its errors show, and the "Not in Orca" prompt it can lead to. */
+export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) {
+  const [projectRowItem, setProjectRowItem] = useState<GitHubProjectRow | null>(null)
+  const [, setProjectRowDetailError] = useState('')
+  const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
+    useState<ProjectRepoNotInOrcaPrompt | null>(null)
+  const openProjectRowId = useRef<string | null>(null)
+  const leftProjectRowError = useRef('')
+  const projectRowId = projectRowItem?.id ?? null
+  useLayoutEffect(() => {
+    openProjectRowId.current = projectRowId
+    const left = leftProjectRowError.current
+    if (projectRowId && left) {
+      leftProjectRowError.current = ''
+      setError((current) => (current === left ? '' : current))
+    }
+  }, [projectRowId, setError])
+  const isProjectRowOpen = useCallback(
+    (row: GitHubProjectRow) => openProjectRowId.current === row.id,
+    []
+  )
+  const reportProjectRowError = useCallback(
+    (row: GitHubProjectRow, message: string) => {
+      if (isProjectRowOpen(row)) {
+        setProjectRowDetailError(message)
+        return
+      }
+      // The row was left, so the list names it; opening a row clears this again.
+      const rowName = row.content.number === null ? row.content.title : `#${row.content.number}`
+      leftProjectRowError.current = `${rowName}: ${message}`
+      setError(leftProjectRowError.current)
+    },
+    [isProjectRowOpen, setError]
+  )
+  const closeProjectRow = useCallback(() => setProjectRowItem(null), [])
+  const clearProjectRowDetail = useCallback(() => {
+    setProjectRepoNotInOrca(null)
+  }, [])
+  return {
+    projectRowItem,
+    setProjectRowItem,
+    closeProjectRow,
+    isProjectRowOpen,
+    reportProjectRowError,
+    setProjectRowDetailError,
+    clearProjectRowDetail,
+    projectRepoNotInOrca,
+    setProjectRepoNotInOrca
+  }
+}
+
+export type OpenProjectRow = ReturnType<typeof useOpenProjectRow>

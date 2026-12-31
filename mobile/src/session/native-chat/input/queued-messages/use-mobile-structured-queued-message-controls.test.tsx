@@ -1,19 +1,19 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import {
   useMobileStructuredSends,
   type MobileStructuredSends
 } from '../../composer/delivery/use-mobile-structured-sends'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
-import type * as QueueBatch from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+import type * as QueueBatch from '#shared/agent-session/view/structured-agent-session-queue-batch'
 
 // Counts offers built, payloads built and cache releases at the shared offer's boundary.
 const counts = vi.hoisted(() => ({ offers: 0, builds: 0, clears: 0 }))
 vi.mock(
-  '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch',
+  '#shared/agent-session/view/structured-agent-session-queue-batch',
   async (importOriginal) => {
     const actual = await importOriginal<typeof QueueBatch>()
     return {
@@ -128,7 +128,7 @@ it('sends the paused online queue using host capability, membership and one retr
     submissions: [],
     appendComposerText: undefined,
     onSendError: () => {},
-    mutate: async (method, fingerprintMethod, fields, _show, operationId) => {
+    mutate: async (method, fingerprintMethod, fields: { batch?: unknown }, _show, operationId) => {
       expect(method).toBe('agentSession.queuedMessagesSendAll')
       expect(fingerprintMethod).toBe(method)
       sent.push({ batch: fields.batch, operationId })
@@ -196,7 +196,7 @@ function liveArgs(sent: unknown[]): Args {
     batchWorking: true,
     agentWorking: true,
     chatAgent: 'claude',
-    mutate: async (_method, _fingerprint, fields) => {
+    mutate: async (_method, _fingerprint, fields: { batch?: unknown }) => {
       sent.push(fields.batch)
       return { status: 'rejected' }
     }

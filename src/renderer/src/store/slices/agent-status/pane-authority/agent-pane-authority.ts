@@ -1,4 +1,4 @@
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type AgentPaneAuthorityAlias = {
   ownerPaneKey: string
@@ -21,7 +21,7 @@ function evictOldestAgentPaneAuthorityAliases(): void {
   }
 }
 
-export type AgentPaneAuthorityTransfer = {
+type AgentPaneAuthorityTransfer = {
   physicalPaneKey: string
   previousOwnerPaneKey: string
   ownerPaneKey: string

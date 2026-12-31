@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { AlertTriangle, ChevronRight, Plus } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -9,6 +9,7 @@ import type {
   LocalCommandSourcePolicyNotice,
   LocalHookField
 } from './repository-hook-settings-draft'
+import type { ScriptSaveStatus } from './use-repository-hook-settings-draft'
 
 function getEnvVars(t: Translate = translate): { name: string; description: string }[] {
   return [
@@ -63,11 +64,8 @@ function EnvironmentVariableReference(): React.JSX.Element {
   )
 }
 
-function SaveIndicator({ status }: { status: 'idle' | 'saving' | 'saved' }) {
+function SaveIndicator({ status }: { status: ScriptSaveStatus }): React.JSX.Element {
   const t = useTranslate()
-  if (status === 'idle') {
-    return null
-  }
   const isSaving = status === 'saving'
   return (
     <span
@@ -89,6 +87,7 @@ export function RepositoryHookScriptSetting({
   value,
   hasShared,
   sharedScript,
+  saveStatus,
   onChange,
   onCommit,
   sectionId
@@ -97,38 +96,13 @@ export function RepositoryHookScriptSetting({
   value: string
   hasShared: boolean
   sharedScript: string | undefined
+  saveStatus?: ScriptSaveStatus
   onChange: (next: string) => void
   onCommit: () => void
   sectionId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [showLocal, setShowLocal] = useState(value.length > 0)
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
-  const lastValueRef = useRef(value)
-  const savedTimerRef = useRef<number | null>(null)
-  useEffect(() => {
-    if (value === lastValueRef.current) {
-      return
-    }
-    lastValueRef.current = value
-    setSaveStatus('saving')
-    if (savedTimerRef.current !== null) {
-      window.clearTimeout(savedTimerRef.current)
-    }
-    savedTimerRef.current = window.setTimeout(() => {
-      setSaveStatus('saved')
-      savedTimerRef.current = window.setTimeout(() => {
-        setSaveStatus('idle')
-        savedTimerRef.current = null
-      }, 1500)
-    }, 250)
-    return () => {
-      if (savedTimerRef.current !== null) {
-        window.clearTimeout(savedTimerRef.current)
-        savedTimerRef.current = null
-      }
-    }
-  }, [value])
 
   const showLocalEditor = showLocal || value.length > 0 || !hasShared
   return (
@@ -192,7 +166,7 @@ export function RepositoryHookScriptSetting({
               ) : (
                 <span />
               )}
-              <SaveIndicator status={saveStatus} />
+              {saveStatus ? <SaveIndicator status={saveStatus} /> : null}
             </div>
             <textarea
               value={value}

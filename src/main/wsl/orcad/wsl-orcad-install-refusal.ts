@@ -3,7 +3,7 @@ import type {
   WslDistroHolder,
   WslDistroHolderEnsureResult
 } from '../discovery/wsl-distro-holder-types'
-import { WslOrcadNotInstalledError } from './wsl-orcad-connection-errors'
+import { WslOrcadNotInstalledError } from './connection/wsl-orcad-connection-errors'
 
 /**
  * Refuses before anything is materialized or installed. A holder this connect spawned is released

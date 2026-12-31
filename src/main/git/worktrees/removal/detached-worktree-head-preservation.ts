@@ -1,9 +1,8 @@
-import { join } from 'node:path'
-import { readGitAdminFile } from '../../../../shared/git/metadata/git-common-directory'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
-import { sanitizeBranchSlug } from '../../../../shared/source-control/ai/naming/branch-name-from-work'
-import { CHECKPOINT_REFS_PREFIX } from '../../../native-chat/checkpoints/git-checkpoint-env'
+import { readGitOperationMarker } from '#shared/git/worktrees/git-worktree-ref-reader'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { sanitizeBranchSlug } from '#shared/source-control/ai/naming/branch-name-from-work'
+import { CHECKPOINT_REFS_PREFIX } from '../../../native-chat/checkpoints/git/git-checkpoint-env'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { resolveUniqueBranchName } from '../checkout/branch-rename'
@@ -51,7 +50,7 @@ async function skipRebaseCopies(
 ): Promise<string> {
   const gitDir = await resolveGitDir(worktreePath, options)
   // Only the merge backend: the apply backend also logs hand-resolved commits as picks.
-  const rebasing = await readGitAdminFile(join(gitDir, 'rebase-merge', 'head-name'), options.signal)
+  const rebasing = await readGitOperationMarker(gitDir, 'rebase-merge/head-name', options.signal)
   if (!rebasing?.startsWith('refs/heads/')) {
     return head
   }
@@ -145,7 +144,8 @@ async function saveDetachedHead(
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
   const branchName = await resolveUniqueBranchName(
-    [(args) => gitExecFileAsync(args, execOptions)],
+    (args) => gitExecFileAsync(args, execOptions),
+    [],
     baseName,
     (leaf) => leaf,
     ''
@@ -168,7 +168,7 @@ async function saveDetachedHead(
 }
 
 // After a removal the checkout is gone, so report the recovery instead of failing the delete.
-function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
+export function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
   console.warn(`[git] Failed to preserve detached HEAD ${head}`, reason)
   return {
     branchDeleted: false,

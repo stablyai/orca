@@ -1,6 +1,6 @@
-import type { PRRefreshOutcome } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRRefreshOutcome } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { ghRepoExecOptions } from '../../repositories/github-repository-identity'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import { mergedPRHeadMembership } from '../../pull-requests/refresh/merged-pr-head-membership'
 import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
 import { resolveGitHubApiRepositoryCandidates } from '../../repositories/github-api-repository'
@@ -273,7 +273,7 @@ export async function resolvePRForBranchOutcome(input: {
       explicitCurrentHeadOid,
       fallbackPRNumber,
       mergedBranchLookupNumber,
-      acceptMergedFallbackPR: options.acceptMergedFallbackPR,
+      options,
       mergedPRHeadRelationship,
       hideMergedImplicitPR
     })

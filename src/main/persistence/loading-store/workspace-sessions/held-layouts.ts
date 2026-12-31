@@ -1,33 +1,30 @@
 // Keep what main's layout holds but never saves (editor tab views, empty split groups) in memory through partition applies and tab moves.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   savedSessionPartitionIds,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   isMarkdownPreviewOwnedBy,
   parseMarkdownPreviewFileId
-} from '../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
+} from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { LayoutEditorView } from '#shared/workspace-layout/editor-tabs/layout-editor-view'
 import type {
   WorkspaceLayout,
   WorkspaceLayoutModel
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   heldEmptyGroupsOf,
   placeHeldEmptyGroups,
   type HeldEmptyGroup
-} from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/tab-groups/held-empty-groups'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 
 /** One workspace's unsaved layout: views by tab id, and its empty groups. */
 export type WorkspaceHeldLayout = {

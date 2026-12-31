@@ -1,9 +1,9 @@
 import {
   agentSessionMcpFailureMessage,
   type AgentSessionMcpResult
-} from '../../../../../../shared/agent-session/options/protocol/agent-session-mcp'
-import { mcpServerWorkspaceKeyOf } from '../../../../../../shared/mcp-servers/mcp-servers'
-import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import { mcpServerWorkspaceKeyOf } from '#shared/mcp-servers/mcp-servers'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { resolveBotMcpWorkspaceKey } from '../../../../../bots/workspaces/bot-project-session-context'
 import { defineMethod } from '../../../core'
 import {
@@ -17,13 +17,15 @@ import {
 } from '../../../../../mcp-servers/session-mcp-at-rest'
 import { chatPassiveReadFolder } from '../../../../agent-session/records/agent-session-passive-read-folder'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
-import { AgentSessionMcpParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-params'
+import { AgentSessionMcpParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-params'
 
 export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
   defineMethod({
     name: 'agentSession.mcp',
     permission: 'workspace',
     share: 'not-shared',
+    // The `/mcp` sheet; phones offer it where the host advertises agent-session.mcp.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpParams,
     // MCP management talks to the running agent directly, outside the conversation's mutation queue.
     handler: async ({ sessionId, operation }, ctx): Promise<AgentSessionMcpResult> => {
@@ -41,7 +43,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
       // While a start flight is still opening its process, don't probe cold (Codex would spawn a
       // second app-server without the chat's Orca servers) — treat it as resting until it attaches.
       const starting = host.reads?.agentStarting(sessionId) === true
-      const running = host.agentRunning(sessionId) && !starting
+      const running = host.reads.agentRunning(sessionId) && !starting
       // An agent at rest is managed on the account its next turn launches on, as /usage reads it.
       const accountHome = await host.deps.launchAccountHome?.(saved).catch(() => null)
       const record = accountHome ? { ...saved, accountHome } : saved
@@ -56,7 +58,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
           : null
       const workspaceKey = isBot
         ? resolveBotMcpWorkspaceKey(
-            botOfHomeWorkspace(ctx.runtime.bots.list(), saved.location.workspaceId),
+            botOfHomeWorkspace(ctx.runtime.parts.bots.records.list(), saved.location.workspaceId),
             ctx.runtime
           )
         : mcpServerWorkspaceKeyOf(saved.location.workspaceId)

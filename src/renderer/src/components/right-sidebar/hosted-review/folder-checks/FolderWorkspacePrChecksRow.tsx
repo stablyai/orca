@@ -5,10 +5,7 @@ import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import {
   CHECK_COLOR,
   CHECK_ICON,
@@ -81,7 +78,9 @@ export function FolderWorkspacePrChecksRow({
               return
             }
             event.preventDefault()
-            onToggle()
+            if (!event.repeat) {
+              onToggle()
+            }
           }}
           aria-expanded={expanded}
           aria-label={toggleDetailsLabel}
@@ -136,10 +135,11 @@ export function FolderWorkspacePrChecksRow({
         ) : null}
       </div>
       {expanded ? (
-        <div className="border-t border-border">
+        <div className="border-t border-border empty:hidden">
           <ChecksList
             checks={row.checks}
             checksLoading={row.isRefreshing}
+            checksRead={row.checksRead}
             checkDetailsContextKey={row.refreshIdentity}
             onLoadCheckDetails={onLoadCheckDetails}
             githubRepository={row.githubRepository ?? null}

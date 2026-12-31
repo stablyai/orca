@@ -2,28 +2,27 @@ import { useState } from 'react'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import type { BotAgentChatDefault, BotAgentSetup } from '../chats/BotAgentLaunchPicker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { savedChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentChatPermissionMode } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { newBotAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
+import { botAgentPermissionSupport } from '../bot-agent-permission-support'
 import type { BotAgentMenu } from './use-bot-agent-choices'
 
 /** The owner's permission for the bot, whichever agent it ends up on: a mode, or the chats' own. */
 export type BotPermissionIntent = AgentChatPermissionMode | 'inherit'
 
-function offersPermissions(agent: BotAgent): boolean {
-  return Boolean(agentChatPermissionModes(agent)?.modes.length)
+function offersPermissions(agent: BotAgent, hostId: ExecutionHostId): boolean {
+  return Boolean(botAgentPermissionSupport(agent, hostId)?.modes.length)
 }
 
 /** The mode a bot with `intent` runs in on `agent`, as its chats resolve a saved override: the mode
  *  itself where the agent offers it, else Ask. None for the chats' own or an agent without modes. */
 function effectiveMode(
   agent: BotAgent,
-  intent: BotPermissionIntent
+  intent: BotPermissionIntent,
+  hostId: ExecutionHostId
 ): AgentChatPermissionMode | undefined {
-  const support = agentChatPermissionModes(agent)
+  const support = botAgentPermissionSupport(agent, hostId)
   return support?.modes.length && intent !== 'inherit'
     ? savedChatPermissionMode(support, intent)
     : undefined
@@ -31,9 +30,13 @@ function effectiveMode(
 
 /** `setup` showing what `intent` runs as on its agent, so the picker never shows the chats' own for a
  *  kept mode the agent lacks. */
-function withIntent(setup: BotAgentSetup, intent: BotPermissionIntent): BotAgentSetup {
+function withIntent(
+  setup: BotAgentSetup,
+  intent: BotPermissionIntent,
+  hostId: ExecutionHostId
+): BotAgentSetup {
   const { permissionMode: _shown, ...rest } = setup
-  const mode = effectiveMode(setup.agent, intent)
+  const mode = effectiveMode(setup.agent, intent, hostId)
   return mode ? { ...rest, permissionMode: mode } : rest
 }
 
@@ -46,16 +49,17 @@ function nextIntent(
   intent: BotPermissionIntent,
   current: BotAgentSetup,
   next: BotAgentSetup,
-  permissionPicked: boolean
+  permissionPicked: boolean,
+  hostId: ExecutionHostId
 ): BotPermissionIntent {
   if (permissionPicked) {
     return next.permissionMode ?? 'inherit'
   }
-  if (!offersPermissions(next.agent)) {
+  if (!offersPermissions(next.agent, hostId)) {
     return intent
   }
   if (next.agent !== current.agent) {
-    return next.permissionMode && next.permissionMode !== effectiveMode(next.agent, intent)
+    return next.permissionMode && next.permissionMode !== effectiveMode(next.agent, intent, hostId)
       ? next.permissionMode
       : intent
   }
@@ -108,7 +112,7 @@ export function useBotAgentSetup(
       : initialHere
         ? ('kept' as const)
         : ('swapped' as const)
-  const setup = intent === undefined ? followed : withIntent(followed, intent)
+  const setup = intent === undefined ? followed : withIntent(followed, intent, hostId)
   return {
     setup,
     initial,
@@ -136,7 +140,7 @@ export function useBotAgentSetup(
     /** `permissionPicked` when the owner chose the permission, even the one already shown. */
     setSetup: (next: BotAgentSetup, permissionPicked = false) => {
       if (intent !== undefined) {
-        setIntent(nextIntent(intent, setup, next, permissionPicked))
+        setIntent(nextIntent(intent, setup, next, permissionPicked, hostId))
       }
       setPicked({ hostId, setup: next })
     },

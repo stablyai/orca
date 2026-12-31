@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const WorkspaceCleanupDismissal = lazyZodSchema(() =>
+const WorkspaceCleanupDismissal = lazyZodSchema(() =>
   z.object({
     worktreeId: z.string(),
     dismissedAt: z.number().finite(),

@@ -1,7 +1,4 @@
-import type {
-  RpcMethodName,
-  RpcParams
-} from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcMethodName, RpcParams } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import type { RpcAnyMethodDeclaration } from '../core'
 import type { RegisteredRpcMethod } from '../methods/rpc-method-registry'
 

@@ -1,7 +1,7 @@
 /** POSIX shell command builders for staged remote orcad installs serialized against install-lock takeover. */
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { WSL_INHERIT_DIRECTORY_COMMAND } from './orcad-wsl-stage-directories'
 import { ORCAD_LOG_FILENAME } from './orcad-remote-host-support'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'

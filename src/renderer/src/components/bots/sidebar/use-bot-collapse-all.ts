@@ -5,9 +5,9 @@ import {
   changedCollapsedGroupKeys,
   recordCollapsedGroupChanges
 } from '@/store/slices/ui/collapsed-group-toggle'
-import { getLineageGroupKey } from '../../../../../shared/sidebar-list/sections/group-keys'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { shouldHideBotSidebarChats } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
+import { shouldHideBotSidebarChats } from '#shared/bots/sidebar/bot-sidebar-view'
+import { getLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { hasBotSidebarChildPresence, useBotSidebarChildren } from './bot-sidebar-child-presence'
 
 export type BotCollapseAll = {

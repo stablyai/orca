@@ -19,7 +19,7 @@ import {
   takeProviderRelayFrontPin,
   takeProviderRelayFrontRefused
 } from '../../../../provider-relay/provider-relay-front-pins'
-import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { acquireCodexStructuredSession } from '../../../../codex/structured/acquisition/codex-structured-session-acquire'
 import {
   CodexAcquisitionRegistry,

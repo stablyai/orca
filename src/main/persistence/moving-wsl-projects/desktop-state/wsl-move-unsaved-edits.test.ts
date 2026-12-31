@@ -3,15 +3,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
@@ -301,6 +301,30 @@ it.each([
     committed.add('move-1')
   }
   expect(read(before)).toEqual(expected)
+})
+
+it.each([
+  ['typed on here', [draft('v2')], [[HOST_FILE, 'v2']]],
+  ['discarded here', [], []],
+  ['unchanged', [draft('v1')], [[HOST_FILE, 'v1']]]
+])("never shows the move's own seeded copy as the host's text: %s", async (_, latest, expected) => {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('v1')])
+  saveBeforeSettle([draft('v1', HOST_FILE)])
+  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  const { dirtyDraftContent: _saved, ...clean } = draft('v1')
+  localFiles = latest.length > 0 ? latest : [clean]
+  committed.add('move-1')
+  expect(read(partitions)).toEqual(expected)
+})
+
+it('leaves no seeded copy on the host when the move under way is undone', async () => {
+  const partitions = await launch(false)
+  keepEdits(partitions, 'move-1', [draft('v1')])
+  saveBeforeSettle([draft('v1', HOST_FILE)])
+  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  putBack.add('move-1')
+  expect(read(partitions)).toEqual([])
 })
 
 it('puts the hand-over on disk at once, so a crash cannot repeat it', async () => {

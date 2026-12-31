@@ -8,6 +8,7 @@ import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/worksp
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import { botStatusNeedsAttention } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
+import { useOpenThroughExit } from '@/hooks/use-open-through-exit'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
@@ -30,7 +31,7 @@ import { BOT_NAME_MAX_LENGTH } from '../../../../../../shared/bot-types'
 export type { BotSidebarRowSelection }
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
-export type BotSidebarRowProps = {
+type BotSidebarRowProps = {
   entryKey: string
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
@@ -156,6 +157,7 @@ export function BotSidebarRow({
   const [renameRequested, setRenameRequested] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [hoverOpen, setHoverOpen] = useState(false)
+  const detailsMounted = useOpenThroughExit(hoverOpen && !renaming)
   const v2ActivePaint = useAppStoreFields(
     ['settings', 'worktreeCardsIntroChoice'],
     selectDrawsWorktreeCardV2
@@ -247,7 +249,6 @@ export function BotSidebarRow({
             open={hoverOpen && !renaming}
             enabled={!renaming}
             onOpenChange={setHoverOpen}
-            closeDelay={120}
             trigger={
               <div
                 className={cn(
@@ -318,10 +319,11 @@ export function BotSidebarRow({
               align="start"
               sideOffset={8}
               variant="workspace-details"
+              motion="row"
               // Portal clicks still bubble to the row through React.
               onClick={(event) => event.stopPropagation()}
             >
-              {hoverOpen ? hoverDetails(keyboardFocus) : null}
+              {detailsMounted ? hoverDetails(keyboardFocus) : null}
             </HoverCardContent>
           </ActivityThreadHoverCardRoot>
         </div>

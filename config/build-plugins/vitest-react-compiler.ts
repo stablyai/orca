@@ -20,6 +20,12 @@ const runtimeFallback = normalizePath(
   resolve(import.meta.dirname, 'vitest-compiler-runtime-fallback.ts')
 )
 
+/** Ratchet baselines move files in and out of compilation without touching their source. */
+export function createReactCompilerCacheKey(): (id: string) => string {
+  const excluded = reactCompilerExcludePattern()
+  return (id) => (excluded.test(normalizePath(id.split('?')[0])) ? 'react-compiler:excluded' : '')
+}
+
 // Why: @vitejs/plugin-react skips the compiler for vitest's server consumer, so call it directly.
 export function vitestReactCompiler(): Plugin[] {
   if (!isReactCompilerEnabled()) {
@@ -31,10 +37,8 @@ export function vitestReactCompiler(): Plugin[] {
       name: 'vitest-react-compiler',
       enforce: 'pre',
       configureVitest({ defineCacheKeyGenerator }) {
-        // Ratchet baselines move files in and out of compilation without touching their source.
-        defineCacheKeyGenerator(({ id }) =>
-          excluded.test(normalizePath(id.split('?')[0])) ? 'react-compiler:excluded' : ''
-        )
+        const cacheKey = createReactCompilerCacheKey()
+        defineCacheKeyGenerator(({ id }) => cacheKey(id))
       },
       transform: {
         filter: {

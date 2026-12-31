@@ -1,12 +1,13 @@
-import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs } from './spawn-types'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import type { RuntimePtySpawnState, RuntimePtySpawnArgs } from '../runtime/spawn-state'
 import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { AgentSessionResumeClaim } from '../../../runtime/session-lifecycle/projection/agent-session-resume-claims'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 
 export type PtySpawnOperationState = Pick<
   RuntimePtySpawnState,
@@ -17,6 +18,7 @@ export type PtySpawnOperationState = Pick<
   | 'result'
   | 'codexHomeLaunchStartedAt'
   | 'codexHomeLaunchStartedSequence'
+  | 'savedCodexAccountId'
   | 'reattachedCodexHomeRoutes'
   | 'preAdoptedStablePane'
   | 'stablePaneOwner'
@@ -25,6 +27,7 @@ export type PtySpawnOperationState = Pick<
   | 'pendingRegistrationClaim'
   | 'rejectedRegistrationCandidate'
   | 'provedSnapshotSeq'
+  | 'earlyOutput'
   | 'preparedProvisionalExecutionContext'
   | 'paneSpawnReservationKey'
   | 'paneSpawnReservation'
@@ -37,6 +40,7 @@ export type PtySpawnOperationState = Pick<
   | 'provisionalPtySize'
   | 'ownsNewIncarnation'
   | 'resumeAdmission'
+  | 'startAdmission'
 > & {
   deps: Pick<
     PtyRuntimeControllerDeps,
@@ -62,6 +66,12 @@ export type PtySpawnOperationState = Pick<
   paneSpawnOperation?: PaneSpawnOperation
   spawnTiming?: PtySpawnTiming
   validateCodexResumeDispatch?: () => void
+  /** Holds the session a moved Claude conversation continues in until this start settles. */
+  movedResumeClaim?: AgentSessionResumeClaim
+  /** Dispatch passed its last check: from here a failed start may have run something. */
+  providerReached?: true
+  /** The provider may have started a process even when this start then fails. */
+  providerSpawnRequested?: true
   /** Shared cold deferred daemon startup promise so beginPtySpawn doesn't serialize before prepare. */
   deferredStartupPromise?: Promise<void>
 }

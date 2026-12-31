@@ -1,7 +1,7 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
 import {
   hydrateOwnerWorktreeVisibilityDefaults,
   type WorktreeVisibilityDefaultsByHost
@@ -47,12 +47,17 @@ export type FetchSettingsOptions = {
   deferOwnerWorktreeVisibilityDefaults?: boolean
 }
 
+export function observeSettingsPublication(): () => boolean {
+  const generation = settingsPublicationGeneration
+  return () => generation === settingsPublicationGeneration
+}
+
 export function createSettingsPublicationFence(invalidateOwnerHydration = false): () => boolean {
-  const generation = ++settingsPublicationGeneration
+  settingsPublicationGeneration += 1
   if (invalidateOwnerHydration) {
     ownerSettingsHydrationGeneration += 1
   }
-  return () => generation === settingsPublicationGeneration
+  return observeSettingsPublication()
 }
 
 export function createOwnerSettingsHydrationFence(): () => boolean {

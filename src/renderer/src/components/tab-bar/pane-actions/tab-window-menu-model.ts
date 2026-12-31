@@ -2,10 +2,11 @@ import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
+  canMoveBetweenWindows,
   currentWindowKey,
   currentWindowKind,
   useWindowOwnershipSnapshot,
@@ -15,7 +16,7 @@ import {
   tabWindowDestinations,
   type TabWindowDestination,
   type TabWindowWorkspace
-} from '../../../../../shared/window-ownership/tab-window-destinations'
+} from '#shared/window-ownership/tab-window-destinations'
 
 type MovableTabOrGroup = {
   readonly workspace: TabWindowWorkspace
@@ -33,7 +34,7 @@ export type TabWindowMenuModel =
   | (TabWindowMenuModelBase & { readonly scope: 'tab'; readonly tabId: string })
   | (TabWindowMenuModelBase & { readonly scope: 'group' })
 
-function findWorktreeOfGroup(
+export function findWorktreeOfGroup(
   groupsByWorktree: ReturnType<typeof useAppStore.getState>['groupsByWorktree'],
   groupId: string
 ): string | null {
@@ -57,7 +58,7 @@ export function useTabWindowMenuModel(args: TabWindowMenuArgs): TabWindowMenuMod
   return buildTabWindowMenuModel(useWindowOwnershipSnapshot(), args)
 }
 
-export function buildTabWindowMenuModel(
+function buildTabWindowMenuModel(
   snapshot: WindowOwnershipSnapshot,
   args: TabWindowMenuArgs
 ): TabWindowMenuModel | null {
@@ -85,9 +86,8 @@ export function findMovableTabOrGroup({
   scope
 }: TabWindowMenuArgs): MovableTabOrGroup | null {
   const state = useAppStore.getState()
-  const hasOwnershipBridge = typeof window !== 'undefined' && Boolean(window.api?.ownership)
   const worktreeId = knownWorktreeId ?? findWorktreeOfGroup(state.groupsByWorktree, groupId)
-  if (!hasOwnershipBridge || !worktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+  if (!canMoveBetweenWindows() || !worktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return null
   }
   // A desktop-only tab in a server-drawn workspace is not in main's layout, so main cannot move it.

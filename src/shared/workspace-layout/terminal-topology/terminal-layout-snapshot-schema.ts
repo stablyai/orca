@@ -50,6 +50,7 @@ export const terminalLayoutSnapshotSchema = lazyZodSchema(() =>
     lastGridsByLeafId: salvagedOptional(
       'lastGridsByLeafId',
       salvagingRecord(z.string(), terminalGridSchema)
-    )
+    ),
+    movedPtyIdsByLeafId: salvagedOptional('movedPtyIdsByLeafId', leafStringsSchema)
   })
 )

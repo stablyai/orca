@@ -1,3 +1,4 @@
+import type { PromptForAgent } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
@@ -8,7 +9,6 @@ import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -39,6 +39,8 @@ export type PendingSidebarWorktreeReveal = {
   highlight?: boolean
   beginRename?: boolean
   keepFolds?: boolean
+  /** The person asked to see the row, so its section opens even when they folded it. */
+  unfoldSection?: boolean
 }
 
 export type PendingSidebarRowReveal = {
@@ -53,6 +55,7 @@ export type AgentSendPopoverTargetMode = {
   worktreeId: string
   source: 'diff-notes' | 'browser-annotations'
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   eligiblePaneKeys: string[]
@@ -71,6 +74,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   worktreeId: string
   source: AgentSendPopoverTargetMode['source']
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   onPromptDelivered?: () => void
@@ -95,45 +99,6 @@ export type TaskPageData = {
   openJiraSourceContext?: TaskSourceContext | null
 }
 
-export type NewWorkspaceDraft = {
-  repoId: string | null
-  // Why: project-first creation uses these when present; old drafts keep using only repoId during the additive migration.
-  projectId?: string | null
-  projectGroupId?: string | null
-  hostId?: ExecutionHostId | null
-  projectHostSetupId?: string | null
-  name: string
-  prompt: string
-  note: string
-  attachments: string[]
-  linkedWorkItem: {
-    provider?: 'github' | 'gitlab' | 'linear' | 'jira'
-    type: 'issue' | 'pr' | 'mr'
-    number: number
-    title: string
-    url: string
-    linearIdentifier?: string
-    linearBranchName?: string
-    jiraIdentifier?: string
-    repoId?: string
-  } | null
-  /** Preserve where provider data came from, separately from the host chosen to run the workspace. */
-  taskSourceContext?: TaskSourceContext | null
-  linkedTaskSourceContext?: TaskSourceContext | null
-  agent: TuiAgent
-  linkedIssue: string
-  linkedPR: number | null
-  /** GitLab parallels — number for an issue, iid for an MR. Optional so pre-GitLab drafts still load without migration. */
-  linkedGitLabIssue?: number | null
-  linkedGitLabMR?: number | null
-  // Why: repo-scoped start ref from the "Start from" picker; absent means "use the repo's effective base ref".
-  baseBranch?: string
-  // False keeps a restored base-ref choice out of the name pill; legacy drafts omit this and restore as a branch pick.
-  baseBranchNamesWorkspace?: boolean
-  // Why: review worktrees start from a head ref/SHA while Source Control compares against the provider target branch.
-  compareBaseRef?: string
-}
-
 export type UiViewHistory =
   | 'terminal'
   | 'settings'
@@ -146,7 +111,7 @@ export type UiViewHistory =
   | 'artifacts'
   | 'mobile'
 
-export type DiffNotesSendMenuOpenRequest = {
+type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
   fileId: string
   tabId: string
@@ -206,7 +171,6 @@ export type UISliceCore = {
   consumedGitHubOpenAct: number
   /** True once per act: the first dialog pass that sees it spends it. */
   consumeGitHubOpenAct: (act: number) => boolean
-  newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
     /** inPage: a row or detail open from inside Tasks, which is no new entry into its list, so the list's own read stays passive. */
@@ -275,8 +239,6 @@ export type UISliceCore = {
   closeMobilePage: () => void
   openPluginsPage: () => void
   closePluginsPage: () => void
-  setNewWorkspaceDraft: (draft: NonNullable<UISliceCore['newWorkspaceDraft']>) => void
-  clearNewWorkspaceDraft: () => void
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null
   revealWorktreeInSidebar: (
@@ -287,6 +249,7 @@ export type UISliceCore = {
       highlight?: boolean
       beginRename?: boolean
       keepFolds?: boolean
+      unfoldSection?: boolean
       executionHostId?: ExecutionHostId
     }
   ) => void

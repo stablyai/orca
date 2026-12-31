@@ -1,26 +1,26 @@
 // Differential oracle helpers comparing narrowed/sliced window-view merges against full-partition loads.
 
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   unkeptViewRecordEntries,
   withWindowViewRecord,
   type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
-import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/persistence/workspace-layout-load'
-import type { WorkspaceLayoutLoadContext } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/persistence/window-view-record'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   patchStoredSession,
   type TouchedSessionRecords
-} from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import { saveWorkspaceLayout } from '../../shared/workspace-layout/persistence/workspace-layout-save'
-import type { WorkspaceLayoutModel } from '../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
-import { isMainLayoutCacheOracleEnabled } from '../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { isMainLayoutCacheOracleEnabled } from './terminal-topology/layout-cache-oracle-gate'
 import {
   shouldCheckSlicedSession,
   verifySlicedWindowViewMerge
 } from './terminal-topology/pane-admission/sliced-command-load-oracle'
-import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 
 export function verifySlicedViewRecordMergeOracle(args: {
   partition: ExecutionHostId

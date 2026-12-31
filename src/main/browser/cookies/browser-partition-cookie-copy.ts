@@ -7,8 +7,8 @@ import { session, type Session } from 'electron'
 import {
   emptyWslMoveBrowserCookieCopyCounts,
   type WslMoveBrowserCookieCopyCounts
-} from '../../../shared/wsl-move/wsl-move-browser-cookie-copy'
-import { isValidCdpCookie, type CdpCookie } from './browser-cdp-cookie'
+} from '#shared/wsl-move/wsl-move-browser-cookie-copy'
+import { hasUnnameablePartition, isValidCdpCookie, type CdpCookie } from './browser-cdp-cookie'
 import {
   cdpCookieScopeKey,
   identityFromCdpCookie,
@@ -63,7 +63,7 @@ export function planBrowserPartitionCookieCopy(
       counts.skippedSourceBound += 1
       continue
     }
-    if (cookie.partitionKeyOpaque === true) {
+    if (hasUnnameablePartition(cookie)) {
       counts.skippedOpaquePartition += 1
       continue
     }
@@ -184,7 +184,7 @@ function cookieKey(cookie: CdpCookie): string | null {
   if (!scope) {
     return null
   }
-  if (cookie.partitionKeyOpaque === true) {
+  if (hasUnnameablePartition(cookie)) {
     return null
   }
   const partition = readJsonCookiePartition(cookie.partitionKey, cookie.partitionKeyOpaque)

@@ -1,10 +1,10 @@
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
-export type PairedRendererTerminalHost = {
+type PairedRendererTerminalHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   paneOfPty: PtyPaneOf
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
