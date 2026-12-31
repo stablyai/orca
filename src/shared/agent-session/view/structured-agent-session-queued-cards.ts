@@ -132,8 +132,8 @@ export function queuedMessageSteersIn(
   )
 }
 
-/** Reads each card's agent switch in queue order. Mail and Orca's own sends may show none, so the
- *  first other card that switches states it again, with the wait of a held one ahead of it. */
+/** Reads each card's agent switch in queue order. Mail, bot items and Orca's own sends offer no stop,
+ *  so the first other card that switches states it again, with the wait of a held one ahead of it. */
 function queuedSwitchReader(
   chatAgent: string | undefined,
   held: AgentSessionQueuedMessage | undefined
@@ -143,17 +143,17 @@ function queuedSwitchReader(
   let agent = chatAgent
   let statedAgent = chatAgent
   let unstatedWaitFrom = held && switches(held.targetAgent) ? held.position : Infinity
-  return (message: AgentSessionQueuedMessage, resumeEligible: boolean, isMail: boolean) => {
+  return (message: AgentSessionQueuedMessage, resumeEligible: boolean, offersStop: boolean) => {
     const target = message.targetAgent
     const switching = switches(target)
-    const states = resumeEligible && !isMail
+    const states = resumeEligible && offersStop
     // Returned and paused cards do not advance the queue's agent.
     const priorAgent = resumeEligible ? agent : chatAgent
     const differs = target !== priorAgent || (states && target !== statedAgent)
     const switchesTo = target && priorAgent !== undefined && differs ? target : undefined
     if (target && resumeEligible) {
       agent = target
-      statedAgent = isMail ? statedAgent : target
+      statedAgent = offersStop ? target : statedAgent
     }
     const statesWait = states && switching && message.position >= unstatedWaitFrom
     if (statesWait) {
@@ -193,7 +193,13 @@ export function projectQueuedMessageCards(
     const resumeEligible = message.state === 'waiting' && !message.paused
     const from = readAgentMessageSource(message.body.from)
     const isMail = resumeEligible && from !== undefined && message.body.command === undefined
-    const { switching, switchesTo, heldSwitch } = readSwitch(message, resumeEligible, isMail)
+    const rawOwner = message.itemOwner ?? message.body.itemOwner
+    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
+    const { switching, switchesTo, heldSwitch } = readSwitch(
+      message,
+      resumeEligible,
+      !isMail && !itemOwner
+    )
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
         ? 'returned'
@@ -203,8 +209,6 @@ export function projectQueuedMessageCards(
             ? 'queue-paused'
             : 'turn'
     const taskWait = hold === 'turn' && heldSwitch
-    const rawOwner = message.itemOwner ?? message.body.itemOwner
-    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
     const orcaText = orcaSendText(message.body)
     const content = queuedMessageCardContent(message.body, session.chatAgent)
