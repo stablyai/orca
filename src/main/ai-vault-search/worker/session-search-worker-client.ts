@@ -50,7 +50,8 @@ export class SessionSearchWorkerClient {
     factory?: WorkerThreadFactory,
     private readonly holdWhenFull = false,
     private readonly idleTeardownMs = 0,
-    reader = false
+    reader = false,
+    private readonly canRetireIdle: () => boolean = () => true
   ) {
     this.host = new LazyWorkerThreadHost({
       factory: factory ?? (() => sessionSearchWorkerFactory({ reader })),
@@ -132,7 +133,7 @@ export class SessionSearchWorkerClient {
     this.clearIdleTimer()
     const timer = setTimeout(() => {
       this.idleTimer = null
-      if (this.pending.size === 0 && this.held.length === 0) {
+      if (this.pending.size === 0 && this.held.length === 0 && this.canRetireIdle()) {
         this.stop(new Error('Session search worker retired after idle'), true)
       }
     }, this.idleTeardownMs)

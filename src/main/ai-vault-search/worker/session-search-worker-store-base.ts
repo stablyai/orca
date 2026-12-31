@@ -15,6 +15,8 @@ import type {
 } from '../storage/session-search-store-types'
 import type { SearchWorkerCommand, SearchWorkerResponse } from './session-search-worker-protocol'
 
+const WRITER_IDLE_TEARDOWN_MS = 30_000
+
 /** Scanner-side cursor facts only; SQLite and durable staging belong to the writer thread. */
 export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
   protected readonly client: SessionSearchWorkerClient
@@ -46,7 +48,14 @@ export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
     this.client = new SessionSearchWorkerClient(
       (response) => this.update(response),
       undefined,
-      true
+      true,
+      WRITER_IDLE_TEARDOWN_MS,
+      false,
+      () =>
+        this.transfers.size === 0 &&
+        this.credits.size === 0 &&
+        this.invalidations.size === 0 &&
+        this.initialization === null
     )
   }
   get acceptingReads(): boolean {
