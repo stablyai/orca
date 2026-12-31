@@ -1,6 +1,6 @@
-// Restore reownership proposes IDs to main (same-workspace reownership is rename); move frames atomically rekey content (F42).
+// Restore reownership proposes IDs to main (same-workspace reownership is rename); move frames atomically rekey content.
 
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
@@ -56,7 +56,7 @@ function moveCommand(
   args: RestoredEditorOwnerMigration,
   source: OpenFile,
   moves: readonly TabMove[],
-  groupId: string,
+  groupId: string | undefined,
   renamedFile: (id: string) => OpenFile | undefined,
   newFileId: string
 ): WindowLayoutCommand {
@@ -91,20 +91,22 @@ function moveCommand(
       newEntityId,
       ...viewOf(newEntityId)
     })),
-    groupId,
+    ...(groupId ? { groupId } : {}),
     ...(record ? { file: record } : {})
   }
 }
 
-/** Send move and promise its result; return null when impossible/tabless/paired-owned for direct caller fallback. today handles twins main routes paired. */
-export function reparentRestoredEditorThroughLayoutOwner(
-  set: AppStoreSet,
-  get: AppStoreGet,
+type EditorPlacement = Pick<
+  Extract<WindowLayoutCommand, { type: 'moveTabToWorkspace' }>,
+  'groupId' | 'afterTabId' | 'splitSide'
+>
+
+/** The command that moves a file's tabs, and what this window draws when it lands; null when main can't make it. */
+export function planRestoredEditorMove(
+  state: AppState,
   args: RestoredEditorOwnerMigration,
-  activatesTarget: boolean,
-  today: () => void
-): RestoredEditorOwnerResult | null {
-  const state = get()
+  placement?: EditorPlacement
+) {
   const destination = resolveRestoredEditorOwnerDestination(state, args)
   const to = args.targetWorktreeId
   if (!destination.ok) {
@@ -129,7 +131,7 @@ export function reparentRestoredEditorThroughLayoutOwner(
   if (moves.length === 0) {
     return null
   }
-  const groupId = restoredEditorTargetGroupId(state, to)
+  const groupId = placement?.groupId ?? restoredEditorTargetGroupId(state, to)
   const transitionOf = (s: AppState) => {
     let ok = false
     const next = buildRestoredEditorOwnerTransition(args, (result) => (ok = result.ok), groupId)(s)
@@ -141,8 +143,35 @@ export function reparentRestoredEditorThroughLayoutOwner(
   }
   const renamedFile = (id: string): OpenFile | undefined =>
     planned.patch.openFiles?.find((file) => file.id === id && file.worktreeId === to)
-  const command = moveCommand(args, source, moves, groupId, renamedFile, newFileId)
-  const rekeys = tabRekeysOf(state, to, groupId, moves)
+  // Main names the group of a workspace this window never loaded.
+  const knownGroupId = placement?.groupId || state.groupsByWorktree[to] ? groupId : undefined
+  const command = moveCommand(args, source, moves, knownGroupId, renamedFile, newFileId)
+  return {
+    from,
+    newFileId,
+    migrations,
+    transitionOf,
+    command: command.type === 'moveTabToWorkspace' ? { ...command, ...placement } : command,
+    rekeys: tabRekeysOf(state, to, groupId, moves)
+  }
+}
+
+/** Send move and promise its result; return null when impossible/tabless/paired-owned for direct caller fallback. today handles twins main routes paired. */
+export function reparentRestoredEditorThroughLayoutOwner(
+  set: AppStoreSet,
+  get: AppStoreGet,
+  args: RestoredEditorOwnerMigration,
+  activatesTarget: boolean,
+  today: () => void,
+  placement?: EditorPlacement
+): RestoredEditorOwnerResult | null {
+  const state = get()
+  const to = args.targetWorktreeId
+  const plan = planRestoredEditorMove(state, args, placement)
+  if (!plan) {
+    return null
+  }
+  const { from, newFileId, migrations, transitionOf, command, rekeys } = plan
   const expected = expectContentRekey(
     {
       shows: (cache) => framesShowTabRekeys(cache, from, to, rekeys),

@@ -10,12 +10,12 @@ export type RuntimeTerminalSend = {
   writeSettlement?: WriteSettlement
 }
 
-export type RuntimeTerminalPromptStage = 'input_accepted' | 'turn_started'
+type RuntimeTerminalPromptStage = 'input_accepted' | 'turn_started'
 
 export type RuntimeTerminalPromptDelivery = {
   requestId: string
   stages: RuntimeTerminalPromptStage[]
-  provider: 'antigravity' | 'claude' | 'codex' | 'dsh' | 'unsupported' | 'old-host'
+  provider: 'antigravity' | 'claude' | 'codex' | 'dsh' | 'kimi' | 'pi' | 'unsupported' | 'old-host'
   observation: 'supported' | 'unsupported' | 'incarnation_replaced' | 'permission'
   processIncarnation: string
   generation: number

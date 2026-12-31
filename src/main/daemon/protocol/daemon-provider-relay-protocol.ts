@@ -1,5 +1,6 @@
 // Frozen relay RPC set and hello: newer apps drive a daemon of this version unchanged, and an app
 // downgraded since drives a newer daemon's kept relays with them (hello at that daemon's version).
+import type { LoginSaveResult } from '../../telemetry/claude-login-save'
 import type { ToolRelayFrontKept } from './daemon-tool-relay-front-protocol'
 export const PROVIDER_RELAY_PROTOCOL_VERSION = 63
 export const TOOL_RELAY_FRONT_PROTOCOL_VERSION = 65
@@ -137,7 +138,11 @@ export type ProviderRelayRequest =
    * at most that many chars; the agent's stdin is a byte stream, so a line may span writes, and a
    * surrogate pair split between two writes is joined before it is encoded.
    */
-  | { id: string; type: 'relayWrite'; payload: { relayId: string; data: string } }
+  | {
+      id: string
+      type: 'relayWrite'
+      payload: { relayId: string; data: string; captureBeforeDelete?: true }
+    }
   /**
    * The client received through `seq`. `keepFrom` (optional) is the first line it still needs after
    * a restart, such as the start of an open streamed item: memory is freed through `seq`, lines from
@@ -156,18 +161,18 @@ export type ProviderRelayRequest =
    * with `cut`.
    */
   | { id: string; type: 'relayAck'; payload: ProviderRelayAckPayload }
-  /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
+  /** Several acks in one request; `results` answers each, `{ error, relayErrorCode? }` if refused. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | {
       id: string
       type: 'relayClose'
-      payload: { relayId: string; grace?: 'brief'; finishedOn?: string }
+      payload: { relayId: string; grace?: 'brief'; finishedOn?: string; waitForLogin?: true }
     }
   /** `relayIds`, else `chatKeys`, lists only those relays; an older daemon lists all. */
   | {
       id: string
       type: 'relayList'
-      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true }
+      payload?: { relayIds?: string[]; chatKeys?: string[]; spawnFenceProof?: true; saves?: true }
     }
   | {
       id: string
@@ -230,6 +235,8 @@ export type ProviderRelaySpawnResult =
   | {
       refused: 'stale-bundle' | 'unavailable' | 'chat-running'
       noSpawn?: 'daemon-pre-spawn-refusal' | 'no-control-socket'
+      /** Why, when an error refused it. */
+      message?: string
     }
 
 /**
@@ -335,6 +342,8 @@ export type ProviderRelayExit = {
   stderrTail?: string
   /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
   ownerLost?: true
+  /** State of the CLI's input pipe when a real exit status arrived, or if watcher loss ended it. */
+  inputAtExit?: 'watcher-lost' | 'open' | 'closed'
   /** Stopped by a close request on this relay (chat close, idle/cap stop, lost output, shutdown). */
   closed?: true
 }
@@ -439,6 +448,7 @@ export function providerRelayRequirementsMet(
 
 /** `daemonInstance`: as in `ProviderRelaySpawnResult`, the instance this listing speaks for. */
 export type ProviderRelayListResult = {
+  loginSaves?: LoginSaveResult[]
   relays: ProviderRelayInfo[]
   daemonInstance?: string
   /** It answers a `chatKeys` list with those chats alone; an older daemon lists every relay. */

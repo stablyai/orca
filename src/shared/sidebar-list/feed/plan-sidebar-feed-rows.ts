@@ -5,11 +5,13 @@ import {
 } from '../../execution-host/execution-host'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
-import type { ProjectSectionModel } from '../sections/project-section-grouping'
-import type { Repo } from '../../repository/repo-types'
+import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
-import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
+import {
+  sweepsSleepingMainWorktrees,
+  type WorkspaceRowFilters
+} from '../../workspace-view/workspace-row-filters'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import { withoutRelayedWslCopies } from '../../remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
@@ -35,13 +37,16 @@ import {
   usesSidebarHostSections
 } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
-import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
-import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
+import type { HostSectionOption } from '../hosts/host-section-rows'
+import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
+import { getHiddenMainCheckouts } from '../selection/hidden-main-checkouts'
+import { isDefaultBranchWorkspace } from '../../worktree/visibility/workspace-kinds'
 import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
+import { orderFolderWorkspaces } from '../folders/folder-workspace-order'
 import {
   selectVisibleSidebarWorktrees,
   withoutBotListedWorktrees
@@ -81,21 +86,6 @@ export type SidebarFeedView = {
   workspaceHostOrder?: readonly ExecutionHostId[]
 }
 
-/** The catalog the feed does not carry: every host's repos (repo.list), groups and projects. */
-export type SidebarFeedCatalog = {
-  repos: readonly Repo[]
-  projectGroups: readonly ProjectGroup[]
-  projectGrouping: ProjectSectionModel
-}
-
-export type SidebarFeedRows = {
-  visibleWorktrees: Worktree[]
-  rows: Row[]
-  sectionRows: HostSectionRow[]
-  /** Row keys of every occurrence of the desktop's open workspace; a pinned duplicate shows twice. */
-  activeRowKeys: ReadonlySet<string>
-}
-
 export type SidebarFeedPlan = {
   visibleWorktrees: Worktree[]
   plan: ReturnType<typeof planSidebarRows>
@@ -104,6 +94,7 @@ export type SidebarFeedPlan = {
   placeholderRepoIds: Set<string>
   visibleProjectGroups: readonly ProjectGroup[]
   visibleFolderWorkspaces: readonly FolderWorkspace[]
+  workspaceHostOrder: readonly ExecutionHostId[]
   orderedHostOptions: HostSectionOption[]
   hostScoped: boolean
   projectWindowScope?: ProjectWindowScope
@@ -160,18 +151,15 @@ export function planSidebarFeedRows(
   const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
     feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
 
-  const projectWorktrees = skipBotHiddenFilter
-    ? scopedWorktrees
-    : withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities)
+  const botListed = skipBotHiddenFilter ? undefined : extras.botListedWorktreeIdentities
+  const projectWorktrees = withoutBotListedWorktrees(scopedWorktrees, botListed)
   const everyVisibleWorktree = selectVisibleSidebarWorktrees({
     rows: ownershipFilter.filterWorktrees(projectWorktrees, resolveWorktreeHostId),
     ancestorByIdentity: ownershipFilter.filterAncestors(
       scopedAncestorByIdentity,
       resolveWorktreeHostId
     ),
-    botListedWorktreeIdentities: skipBotHiddenFilter
-      ? undefined
-      : extras.botListedWorktreeIdentities,
+    botListedWorktreeIdentities: botListed,
     rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
     filters: effectiveFilters,
     facts: {
@@ -238,10 +226,9 @@ export function planSidebarFeedRows(
     pairedDeviceIdsByEnvironment
   })
   const foldersHere = ownershipFilter.filterFolders(folderScope.visibleFolderWorkspaces)
-  const visibleFolderWorkspaces = withoutRelayedWslCopies(
-    foldersHere,
-    getFolderWorkspaceHostIdentity,
-    relayedWslCopies
+  const visibleFolderWorkspaces = orderFolderWorkspaces(
+    withoutRelayedWslCopies(foldersHere, getFolderWorkspaceHostIdentity, relayedWslCopies),
+    rankedIdentities
   )
   const visibleProjectGroups = withoutPoppedOutProjectGroups(
     folderScope.visibleProjectGroups,
@@ -258,12 +245,15 @@ export function planSidebarFeedRows(
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: view.filters.filterRepoIds,
+        sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
         hiddenProjects
       })
+  const hostScoped = !projectWindowScope && usesSidebarHostSections(view)
   const plan = planSidebarRows({
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
+    doneLaneOrder: extras.doneLaneOrder,
     repoMap,
     repos,
     repoOfWorktree: index.repoOf,
@@ -294,8 +284,29 @@ export function planSidebarFeedRows(
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds: effectiveFilters.filterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    activityOnlyWorktrees:
+      groupBy === 'repo' && view.projectOrderBy === 'recent'
+        ? getHiddenMainCheckouts({
+            repos: visibleRepos,
+            worktreesByRepo,
+            visibleWorktrees,
+            repoOf: index.repoOf,
+            defaultHostId,
+            hiddenDevices: effectiveFilters.hideWorkspacesFromOtherDevices
+              ? pairedDeviceIdsByEnvironment
+              : undefined,
+            botListed,
+            // Feed rows drop HEAD and the VM checkout mode, so the host's own fact decides; older hosts omit it.
+            isDefaultBranch: (worktree, repo) =>
+              factsOf(worktree)?.defaultBranch ?? isDefaultBranchWorkspace(worktree, repo)
+          })
+        : undefined,
+    hostScoped
   })
+  const workspaceHostOrder = normalizeExecutionHostOrder(
+    view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder
+  )
   return {
     visibleWorktrees,
     plan,
@@ -304,11 +315,9 @@ export function planSidebarFeedRows(
     placeholderRepoIds,
     visibleProjectGroups,
     visibleFolderWorkspaces,
-    orderedHostOptions: orderHostSectionOptions(
-      hostOptions,
-      normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
-    ),
-    hostScoped: !projectWindowScope && usesSidebarHostSections(view),
+    workspaceHostOrder,
+    orderedHostOptions: orderHostSectionOptions(hostOptions, workspaceHostOrder),
+    hostScoped,
     ...(projectWindowScope ? { projectWindowScope } : {})
   }
 }

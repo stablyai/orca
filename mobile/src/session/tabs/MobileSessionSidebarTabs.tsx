@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import {
   Fragment,
   memo,
@@ -17,7 +18,7 @@ import { AutoHeight, Presence } from '../../components/motion/AutoHeight'
 import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { spacing } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -39,7 +40,6 @@ import {
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
 import { SidebarLabel, sidebarRowStylesSheet } from './MobileSessionSidebarRow'
-import type { MobileSessionController } from '../use-mobile-session-controller'
 
 const GROUP_ORDER: readonly MobileSessionTabGroup[] = ['needs-you', 'working', 'other']
 
@@ -58,8 +58,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   keepsRunningOnClose,
   onCurrentLayout
 }: {
-  activeSessionTabId: MobileSessionController['activeSessionTabId']
-  handleCloseSessionTab: MobileSessionController['handleCloseSessionTab']
+  activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
+  handleCloseSessionTab: MobileSessionGroups['closeActions']['handleCloseSessionTab']
   tabs: readonly MobileSessionTabSummary[]
   now: number
   /** Rows keep their places while the sidebar is open over the session; a docked column stays live. */
@@ -83,6 +83,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   const entries = useMemo(() => groupMobileSessionSplitTabs(rows), [rows])
   // Rows hold their section and fold while the sidebar is shown, so none moves under a finger.
   const [placement] = useState(() => placeMobileSessionTabEntries(entries, now, activeSessionTabId))
+  const finished = finishedMobileSessionTabs(rows, activeSessionTabId)
+  // One group needs no name unless its line carries Close finished; decided on opening, like the rows' places.
+  const [namedOnOpen] = useState(finished.length > 1)
   const [olderOpen, setOlderOpen] = useState(false)
   // Rows on their way out: folding shut, then gone while the computer answers; a refusal brings them back.
   const [leaving, setLeaving] = useState<ReadonlyMap<string, 'folding' | 'gone'>>(new Map())
@@ -98,7 +101,6 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
     entries: placed.filter((item) => item.group === group && !item.older).map((item) => item.entry),
     older: placed.filter((item) => item.group === group && item.older).map((item) => item.entry)
   })).filter((section) => section.entries.length + section.older.length > 0)
-  const finished = finishedMobileSessionTabs(rows, activeSessionTabId)
   const sectionTitles: Record<MobileSessionTabGroup, string> = {
     'needs-you': t('session.tabsSheet.needsYou', 'Needs you'),
     working: t('session.tabsSheet.working', 'Working'),
@@ -239,15 +241,39 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
     </View>
   )
 
+  // On the label, clear of the New tab button. Quiet, not red: it closes only done agents already
+  // read, and it asks first.
+  const closeFinished = (
+    <Pressable
+      accessibilityRole="button"
+      style={styles.closeFinished}
+      onPress={() =>
+        onStopTabs({ tabs: finished.map((row) => row.tab), title: '', kind: 'finished' })
+      }
+    >
+      {({ pressed }) => (
+        <MotionView style={[styles.closeFinishedFill, rowPress(pressed)]}>
+          <Text style={rowStyles.quietActionText}>
+            {t('session.tabsSheet.closeFinished', 'Close finished')}
+          </Text>
+        </MotionView>
+      )}
+    </Pressable>
+  )
+
   return (
     <>
-      {sections.map((section) => (
+      {sections.map((section, index) => (
         <Fragment key={section.group}>
-          {/* One group needs no name: its rows sit a section's gap under the places. */}
-          {sections.length > 1 ? (
+          {sections.length > 1 || (frozen ? namedOnOpen : finished.length > 1) ? (
             <SidebarLabel
-              title={sectionTitles[section.group]}
+              title={
+                sections.length > 1
+                  ? sectionTitles[section.group]
+                  : t('session.tabsSheet.tabs', 'Tabs')
+              }
               count={section.entries.length + section.older.length}
+              action={index === sections.length - 1 && finished.length > 1 ? closeFinished : null}
             />
           ) : (
             <View style={styles.loneGroup} />
@@ -256,29 +282,6 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
           {section.older.length > 0 ? olderFold(section.older) : null}
         </Fragment>
       ))}
-      {finished.length > 1 ? (
-        // Quiet, not red: one tap closes only done agents already read, and it asks first.
-        <Pressable
-          accessibilityRole="button"
-          onPress={() =>
-            onStopTabs({ tabs: finished.map((row) => row.tab), title: '', kind: 'finished' })
-          }
-        >
-          {({ pressed }) => (
-            <MotionView style={[rowStyles.quietAction, styles.finishedRow, rowPress(pressed)]}>
-              <Text style={rowStyles.quietActionText}>
-                {finished.length === 1
-                  ? t('session.tabsSheet.closeFinished_one', 'Close {{count}} finished tab', {
-                      count: finished.length
-                    })
-                  : t('session.tabsSheet.closeFinished_other', 'Close {{count}} finished tabs', {
-                      count: finished.length
-                    })}
-              </Text>
-            </MotionView>
-          )}
-        </Pressable>
-      ) : null}
     </>
   )
 })
@@ -313,5 +316,16 @@ function FoldOutRow({ children }: { children: ReactNode }) {
 
 const stylesSheet = themedStyleSheet(() => ({
   loneGroup: { height: spacing.lg },
-  finishedRow: { marginTop: spacing.xs }
+  // Fills the label's band, so the 13 pt line is a full target; its words end under the rows' ×.
+  closeFinished: {
+    marginLeft: 'auto',
+    marginTop: -(spacing.lg + spacing.xs),
+    marginBottom: -spacing.xs,
+    paddingTop: spacing.lg
+  },
+  closeFinishedFill: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.control
+  }
 }))

@@ -14,6 +14,10 @@ export type HostPushState = {
 export type HostPushSupportCompletion = {
   readonly completed: Promise<boolean | null>
   readonly signal: AbortSignal
+  readonly registration: {
+    pending: Promise<void> | null
+    gatewayUnreachableGeneration: number | null
+  }
 }
 
 export function createHostPushSupportCompletion() {
@@ -22,8 +26,13 @@ export function createHostPushSupportCompletion() {
     complete = resolve
   })
   const controller = new AbortController()
+  const registration: HostPushSupportCompletion['registration'] = {
+    pending: null,
+    gatewayUnreachableGeneration: null
+  }
   return {
     completed,
+    registration,
     signal: controller.signal,
     complete,
     retire() {

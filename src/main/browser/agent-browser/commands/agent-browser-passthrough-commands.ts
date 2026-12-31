@@ -1,9 +1,10 @@
 import { BrowserError } from '../../browser-error'
-import { parseShellArgs, UnclosedShellQuoteError } from '../../../../shared/shell-args'
+import { parseShellArgs, UnclosedShellQuoteError } from '#shared/shell-args'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { isTeamBrowserAgentCookieAccessBlocked } from '../../browser-team-policy'
 import { assertAgentBrowserPassthroughStaysOnPage } from '../protocol/agent-browser-passthrough-arguments'
+import { passthroughElementArgs } from '../protocol/agent-browser-passthrough-elements'
 import {
   resolveCallerPassthroughPaths,
   type AgentBrowserPassthroughCaller
@@ -64,31 +65,4 @@ export class AgentBrowserPassthroughCommands {
       { elements: passthroughElementArgs(args), allowFlagElements: true, blockFileChooser: true }
     )
   }
-}
-
-// Commands whose first operand is an element, where agent-browser reads a bare `e2` as a ref.
-const ELEMENT_FIRST_COMMANDS = new Set([
-  'click',
-  'dblclick',
-  'hover',
-  'focus',
-  'check',
-  'uncheck',
-  'fill',
-  'type',
-  'select',
-  'scrollintoview',
-  'upload',
-  'highlight',
-  'download',
-  'drag'
-])
-
-// Free text such as `keyboard type e2` is not a ref; explicit `@e2`/`ref=e2` are refs anywhere.
-function passthroughElementArgs([command, ...operands]: string[]): string[] {
-  const explicit = operands.filter((arg) => arg.startsWith('@') || arg.startsWith('ref='))
-  const firstPositional = operands.find((arg) => !arg.startsWith('-'))
-  return command && ELEMENT_FIRST_COMMANDS.has(command) && firstPositional
-    ? [firstPositional, ...explicit]
-    : explicit
 }

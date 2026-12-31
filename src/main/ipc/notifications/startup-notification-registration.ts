@@ -6,7 +6,9 @@ import { recordNotificationDeliveryOutcome } from './notification-permission-pro
 import { openNotificationSystemSettings } from './notification-system-settings-link'
 
 /** macOS prompts for notification permission only after a delivery attempt. */
-export function triggerStartupNotificationRegistration(store: Store): void {
+export function triggerStartupNotificationRegistration(
+  store: Pick<Store, 'getUI' | 'updateUI'>
+): void {
   if (process.platform !== 'darwin' || !Notification.isSupported()) {
     return
   }

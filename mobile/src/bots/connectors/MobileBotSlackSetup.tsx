@@ -9,8 +9,8 @@ import {
   slackAppMessagesUrl,
   slackConfigTokenKind,
   slackTeamState
-} from '../../../../src/shared/connector-bot-slack-contract'
-import { slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
+} from '#shared/connector-bot-slack-contract'
+import { inAnySlackWorkspace, slackOrcaLimit } from '#shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
@@ -150,13 +150,14 @@ export function MobileBotSlackSetup(props: {
   const header = (
     <SheetHeader
       title={
-        props.inSlack && props.teamId === undefined
+        props.teamId === undefined && inAnySlackWorkspace(props.slack.view, props.inSlack)
           ? t('bots.slack.setup.connectAnother', 'Connect another Slack workspace')
           : t('bots.slack.setup.connect', 'Connect Slack')
       }
       subtitle={t('bots.setup.for', 'for {{name}}', { name: props.botName })}
       leading={{
         label: asked ? t('common.close', 'Close') : t('bots.slack.setup.cancel', 'Cancel'),
+        symbol: 'close',
         onPress: props.onClose
       }}
       trailing={
@@ -167,6 +168,7 @@ export function MobileBotSlackSetup(props: {
                 : tokenStep.reconnect
                   ? t('bots.slack.setup.reconnectShort', 'Reconnect')
                   : t('bots.slack.setup.createShort', 'Create'),
+              symbol: tokenStep.unsure || tokenStep.reconnect ? undefined : 'check',
               disabled: !canCreate,
               onPress: () => send(trimmed)
             }
@@ -186,6 +188,7 @@ export function MobileBotSlackSetup(props: {
         return (
           <MobileStateView
             loading
+            onRetry={null}
             title={
               step.kind === 'adding'
                 ? t('bots.slack.orca.adding', 'Adding {{name}} to Slack…', { name: props.botName })

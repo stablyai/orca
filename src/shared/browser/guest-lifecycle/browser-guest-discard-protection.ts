@@ -61,6 +61,7 @@ type BrowserPageAttachFailedEvent = {
 
 export type BrowserGuestDiscardApi = {
   reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
+  reportGuestReadFavicon: (report: BrowserGuestReadFavicon) => void
   onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
   refuseGuestIdleDiscard: (request: BrowserGuestIdleDiscardRequest) => void
   preparePageAttach: (args: {
@@ -84,7 +85,11 @@ export type BrowserGuestDiscardApi = {
     policyToken?: BrowserGuestIdleDiscardToken
   }) => Promise<boolean>
   /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
-  wakeClientPage: (args: { browserPageId: string; pageHostGeneration?: number }) => Promise<boolean>
+  wakeClientPage: (args: {
+    browserPageId: string
+    pageHostGeneration?: number
+    freedOnly?: boolean
+  }) => Promise<boolean>
   acknowledgeGuestRemoval: (args: {
     browserPageId: string
     webContentsId: number
@@ -106,11 +111,20 @@ export type BrowserGuestIdleDiscardToken = {
   /** Which request of this visibility episode; a late acknowledgment must not settle a newer one. */
   attempt?: number
 }
+/** A hosted page's loopback icon, which its pane read inside the guest. */
+export type BrowserGuestReadFavicon = {
+  browserPageId: string
+  webContentsId: number
+  documentUrl: string
+  faviconUrl: string | null
+}
+
 export type BrowserGuestVisibilityReport = {
   browserPageId: string
   webContentsId: number
   generation: number
   visible: boolean | null
+  documentToolsActive?: boolean
 }
 export type BrowserGuestIdleDiscardRequest = BrowserGuestVisibilityReport & {
   policyToken: BrowserGuestIdleDiscardToken

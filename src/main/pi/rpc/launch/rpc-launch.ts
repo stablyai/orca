@@ -1,5 +1,5 @@
-import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from '../../../ipc/pty/host-env/spawn-env-keys'
+import { ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from '../../../pty/host-env/spawn-env-keys'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../../runtime/agent-session/environment/structured-session-child-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -9,12 +9,12 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
 import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
-import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type { AgentCliVersionCheck } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import { AgentCliInstallationError } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
-import { PI_BOT_TOOLS_ENV } from '../../../bots/bot-tools-pi'
+import { PI_BOT_TOOLS_ENV } from '../../../bots/tools/bot-tools-pi'
 
 export type PiRpcLaunchOptions = {
   command: string

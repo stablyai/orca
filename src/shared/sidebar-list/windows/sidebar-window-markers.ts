@@ -22,7 +22,7 @@ import {
 } from './project-window-marker-model'
 import { pruneEmptyHostHeaders } from './popped-out-workspace-filter'
 
-export type SidebarWindowMarkerArgs = {
+type SidebarWindowMarkerArgs = {
   readonly rows: HostSectionRow[]
   readonly visibleWorktrees: readonly Worktree[]
   readonly groupBy: WorktreeGroupBy
@@ -165,7 +165,7 @@ function applyRepoModeMarkers(
     }
 
     if (row.type === 'item') {
-      // W21: pinned occurrences remain visible as workspace marker rows even when their project is popped out.
+      // Pinned occurrences remain visible as workspace marker rows even when their project is popped out.
       if (!inPinnedSection && ctx.isOwnedByForeignProject(row)) {
         continue
       }

@@ -9,10 +9,10 @@ import {
 import {
   RelayedClientRefusal,
   type RelayedClientAudience
-} from '../../../shared/remote-runtime/relay/relayed-client-audience'
+} from '#shared/remote-runtime/relay/relayed-client-audience'
 import { focusReachability } from './wsl-host-focus-reachability'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 /** A phone's call may wake a host Orca stopped idle; its status read only rarely (below).
  *  `no-boot`: this computer's CLI, which may reconnect one only while its distro runs. */
@@ -21,7 +21,7 @@ export type PhoneWake = 'never' | 'status' | 'call' | 'no-boot'
 const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 
 // Opened by a client on its own to follow a host, never because a person asked: like no method
-// at all, they never wake an idle-stopped host (E9). A person's next call does. A client reopens
+// at all, they never wake an idle-stopped host. A person's next call does. A client reopens
 // its host-wide feeds the moment their host stops (QA: a status feed relaunched it every time).
 const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
   'runtime.clientEvents.subscribe',
@@ -31,7 +31,7 @@ const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
 ])
 
 /** What a relayed request opening `method` may do to an idle-stopped host. `background`: its
- *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it (E9). */
+ *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it. */
 export function phoneWakeFor(method: string | undefined, background = false): PhoneWake {
   // No method (a grant resync) is nobody asking, so it never wakes.
   if (method === undefined || background || FOLLOWING_STREAMS.has(method)) {
@@ -44,7 +44,7 @@ export function phoneWakeFor(method: string | undefined, background = false): Ph
 export type WslHostPhoneReach = 'hidden' | 'ready' | 'stopped' | 'unavailable'
 
 /** Never probes or starts the distro: the desktop's own last verdict. */
-export function wslHostPhoneReach(host: {
+function wslHostPhoneReach(host: {
   mayRun: boolean
   state: string | undefined
   confirmedStopped: boolean

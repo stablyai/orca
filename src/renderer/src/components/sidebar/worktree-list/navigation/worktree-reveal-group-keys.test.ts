@@ -1,12 +1,23 @@
 import { expect, it } from 'vitest'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import {
-  remoteRepo,
-  remoteWorktree,
-  repo,
-  worktree
-} from '../grouping/worktree-list-groups-test-fixtures'
+import { repo, worktree } from '../grouping/worktree-list-groups-test-fixtures'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
+
+const remoteRepo = {
+  id: 'repo-remote',
+  path: '/home/alice/orca',
+  displayName: 'orca',
+  badgeColor: '#111111',
+  addedAt: 1,
+  connectionId: 'gpu-vm'
+} as const
+const remoteWorktree = {
+  ...worktree,
+  id: 'wt-remote',
+  repoId: remoteRepo.id,
+  path: '/home/alice/orca-feature',
+  displayName: 'remote feature'
+} as const
 
 it('reveals the host section containing a nested cross-host workspace', () => {
   const child = { ...remoteWorktree, hostId: 'ssh:gpu-vm' } as const

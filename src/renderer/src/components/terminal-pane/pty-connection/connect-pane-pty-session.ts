@@ -10,9 +10,9 @@ import type { PanePredictiveEchoController } from './predictive-echo/pane-predic
 import type { HasPty } from './lifecycle/terminal-dead-session-reconcile'
 import type { registerTerminalPaneRecoveryInstance } from '../render-health/recovery/terminal-pane-recovery'
 import type { TerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { createPaneWindowsPtyModel } from './geometry/pane-windows-pty-model'
-import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import type { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { TerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
 import type { PtyPaneStartup } from './startup/pty-pane-startup'
 import type { CommandCodeOutputStatus } from './agent-identity/command-code-output-status'
@@ -28,6 +28,7 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
 import type { ShellCommandInference } from './agent-identity/shell-command-inference'
 import type { MainPaneAttachMiss } from './attach/main-pane-attach-miss'
 import type { MainPaneAttach } from './attach/main-pane-attach'
+import type { VisiblePaneFirst } from './attach/visible-pane-first'
 import type { DeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot-members'
 import type { NativeWindowsPanePolicy } from './emulation/native-windows-pane-policy'
 import type { PaneCapabilityReplies } from './emulation/pane-capability-replies'
@@ -51,7 +52,6 @@ import type { HibernatedPaneWake } from './lifecycle/hibernated-pane-wake'
 import type { PanePtyExit } from './lifecycle/pane-pty-exit'
 import type { PtyInputRecovery } from './lifecycle/pty-input-recovery'
 import type { TransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
-import type { AgentTaskCompleteNotify } from './notifications/agent-task-complete-notify'
 import type { SessionRestoredBannerAdmission } from './notifications/session-restored-banner-admission'
 import type { TerminalBellCompletionArbitration } from './notifications/terminal-bell-completion-arbitration'
 import type { HiddenOutputFloodRepaint } from './output-restore/hidden-output-flood-repaint'
@@ -105,9 +105,13 @@ type PaneSessionCore = {
   deps: PtyConnectionDeps
   transport: PtyTransport
   interruptedLine: InterruptedLineGuard
-  hiddenOutputRestoreUnhideSeq: number | null
   idleCursorReset: TerminalIdleCursorReset
   streamPosition: TerminalStreamPosition
+  reattachDeferral: ReattachLiveDataDeferral
+  gridDriftProbe: ForegroundGridDriftProbe
+  viewportClaim: PaneViewportClaim
+  rendererSequence: RendererOrderedSequence
+  bellCompletionArbitration: TerminalBellCompletionArbitration
   /** A partial query split across consecutive skipped deliveries, and the seq it continues at. */
   skippedQueryCarry: { ptyId: string; endSeq: number | undefined; pending: string } | null
   /** Admit app bytes (a delivered chunk or a suffix of it) at xterm's stream position; null skips them. */
@@ -133,7 +137,6 @@ type PaneSessionCore = {
     agentType: AgentType | undefined
   ) => void
   claimPendingReplacedPtyId: () => string | null
-  allowInitialIdleCacheSeed: boolean
   windowsPtyModel: ReturnType<typeof createPaneWindowsPtyModel>
   kittyKeyboardModes: TerminalKittyKeyboardModeTracker
   shellOverride: NonNullable<TerminalPaneOwnerContext['tab']>['shellOverride']
@@ -154,7 +157,7 @@ type PaneSessionCore = {
   transportStreamGeneration: number
 }
 
-// Extracted installers share the closure’s mutable bindings through this bag without changing call order.
+// Only the code that builds, installs or tears down a session takes this whole bag; others name their fields.
 export type ConnectPanePtySession = PaneSessionCore &
   CommandCodeOutputStatus &
   CommandCodePaneStatus &
@@ -169,14 +172,13 @@ export type ConnectPanePtySession = PaneSessionCore &
   ShellCommandInference &
   MainPaneAttachMiss &
   MainPaneAttach &
+  VisiblePaneFirst &
   DeferredColdRestoreAndSnapshot &
   NativeWindowsPanePolicy &
   PaneCapabilityReplies &
   PaneMode2031State &
   SnapshotKittyKeyboardModes &
-  ForegroundGridDriftProbe &
   PanePtyFitBinding &
-  PaneViewportClaim &
   PtyResizeForward &
   PtyResizeGeometry &
   ReadPaneSize &
@@ -192,9 +194,7 @@ export type ConnectPanePtySession = PaneSessionCore &
   PanePtyExit &
   PtyInputRecovery &
   TransportOutputCallbacks &
-  AgentTaskCompleteNotify &
   SessionRestoredBannerAdmission &
-  TerminalBellCompletionArbitration &
   HiddenOutputFloodRepaint &
   HiddenOutputRestoreAbandon &
   HiddenOutputRestoreChunk &
@@ -212,8 +212,6 @@ export type ConnectPanePtySession = PaneSessionCore &
   LiveTerminalBuffer &
   ModelRestoreNeededSubscription &
   PaneSideEffectFacts &
-  ReattachLiveDataDeferral &
-  RendererOrderedSequence &
   ReplacedProcessInputModes &
   ReplayDataDrain &
   WritePtyOutputToXterm &

@@ -89,7 +89,8 @@ function readNamingNote(value: unknown): AgentSessionConversationName | null {
           forkedFrom,
           ...('conversationNameSource' in value && value.conversationNameSource === 'user'
             ? { conversationNameSource: 'user' as const }
-            : {})
+            : {}),
+          ...('unused' in value && value.unused === true ? { unused: true as const } : {})
         }
       : {})
   }
@@ -106,6 +107,7 @@ function sameNamingNote(
     a.namingError?.failedAt === b.namingError?.failedAt &&
     a.conversationNameSource === b.conversationNameSource &&
     a.agent === b.agent &&
+    a.unused === b.unused &&
     'forkedFrom' in a === 'forkedFrom' in b &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom)
   )
@@ -128,7 +130,7 @@ function forEachChangedNamingNote(
       return
     }
     const previous = getPrevious(read.sessionId)
-    // A chat's agent never changes; an older host's note just omits it.
+    // Keep the last reported agent when an older note omits it.
     const note =
       read.agent === undefined && previous?.agent ? { ...read, agent: previous.agent } : read
     if (!sameNamingNote(previous, note)) {

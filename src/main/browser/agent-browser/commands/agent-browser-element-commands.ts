@@ -9,18 +9,22 @@ import type {
   BrowserFocusResult,
   BrowserClearResult,
   BrowserSelectAllResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import {
   FILL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION,
   FOCUS_ELEMENT_FUNCTION,
+  SCROLL_PANEL_FUNCTION,
   SELECT_ALL_ELEMENT_FUNCTION
 } from '../../cdp/input/browser-element-functions'
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
 import type { AgentBrowserKeyCommands } from './agent-browser-key-commands'
+
+// What agent-browser scrolls when no amount is given.
+const DEFAULT_SCROLL_PIXELS = 300
 
 export class AgentBrowserElementCommands {
   constructor(
@@ -96,11 +100,9 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        return await this.executor.execAgentBrowser<BrowserDragResult>(sessionName, [
-          'drag',
-          from,
-          to
-        ])
+        // agent-browser replies `{ dragged: true, source, target }`.
+        await this.executor.execAgentBrowser(sessionName, ['drag', from, to])
+        return { dragged: { from, to } }
       },
       { elements: [from, to] }
     )
@@ -189,11 +191,8 @@ export class AgentBrowserElementCommands {
           'select an option in',
           SELECT_OPTION_TARGET_FUNCTION
         )
-        return await this.executor.execAgentBrowser<BrowserSelectResult>(sessionName, [
-          'select',
-          element,
-          value
-        ])
+        await this.executor.execAgentBrowser(sessionName, ['select', element, value])
+        return { selected: value }
       },
       { elements: [element] }
     )
@@ -238,24 +237,42 @@ export class AgentBrowserElementCommands {
       browserPageId,
       async (sessionName) => {
         const args = checked ? ['check', element] : ['uncheck', element]
-        return await this.executor.execAgentBrowser<BrowserCheckResult>(sessionName, args)
+        await this.executor.execAgentBrowser(sessionName, args)
+        return { checked }
       },
       { elements: [element] }
     )
   }
 
   async scroll(
-    direction: string,
+    direction: BrowserScrollResult['scrolled'],
     amount?: number,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserScrollResult> {
     return this.executor.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
+      // agent-browser scrolls the window, which app layouts keep still while a panel inside scrolls.
+      const target = await this.elementCalls.captureElement(sessionName, ':root', {
+        pointAtTarget: false
+      })
+      const distance = (direction === 'up' ? -1 : 1) * (amount ?? DEFAULT_SCROLL_PIXELS)
+      const panelScrolled = await this.elementCalls.callElementFunction(
+        sessionName,
+        target,
+        'the page',
+        'scroll',
+        SCROLL_PANEL_FUNCTION,
+        { args: [distance] }
+      )
+      if (panelScrolled === true) {
+        return { scrolled: direction }
+      }
       const args = ['scroll', direction]
       if (amount != null) {
         args.push(String(amount))
       }
-      return await this.executor.execAgentBrowser<BrowserScrollResult>(sessionName, args)
+      await this.executor.execAgentBrowser(sessionName, args)
+      return { scrolled: direction }
     })
   }
 

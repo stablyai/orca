@@ -14,7 +14,7 @@ import {
   AutomationRunLaunchError
 } from '../launch/automation-launch'
 import { keptProviderRelayUnreachableWithin } from '../../provider-relay/provider-relay-kept-rebind'
-import { BotSessionRefusedError } from '../../bots/bot-session-refused-error'
+import { BotSessionRefusedError } from '../../bots/chats/bot-session-refused-error'
 import { wireRefusalIsTransientStartFailure } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 import {
@@ -41,6 +41,7 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
     run: Promise<AutomationRun>
   }
   runPrecheck: (signal: AbortSignal) => Promise<AutomationPrecheckResult | null>
+  finishPrecheck: () => Promise<void>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
   /** The run still waits on this launch; read synchronously. */
@@ -58,7 +59,7 @@ export class AutomationDispatchRefusedError extends Error {
   }
 }
 
-/** A launch the runtime held for a stopped WSL distro is a retryable skip, not a crash (E9). */
+/** A launch the runtime held for a stopped WSL distro is a retryable skip, not a crash. */
 function heldForStoppedWslDistro(error: unknown): AutomationRunFailure | null {
   const hold = parseWslDistroHold(errorMessage(error))
   return hold ? automationRunFailure('wslDistroStopped', { distro: hold.distro }) : null
@@ -82,12 +83,19 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
-    precheckResult = precheck ? await withinStep(ctx.runPrecheck(gate.signal), precheck) : null
+    precheckResult = precheck
+      ? await withinStep(ctx.runPrecheck(gate.signal), precheck)
+          .catch((error: unknown) => {
+            // Stops a timed-out SSH check even while a removal is still saving.
+            gate.withdraw()
+            throw error
+          })
+          .finally(ctx.finishPrecheck)
+      : null
   } catch (error) {
     if (!(error instanceof AwakeDeadlineError) || !precheck) {
       throw error
     }
-    gate.withdraw()
     return timedOut(
       ctx,
       ctx.transition({
@@ -130,6 +138,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
           keptProviderRelayUnreachableWithin(error) ||
           (error instanceof BotSessionRefusedError &&
             wireRefusalIsTransientStartFailure(error.data.refusal)))
+      const launchFailure = error instanceof AutomationRunLaunchError ? error.failure : undefined
       const failed = ctx.transition({
         status: refusal ? 'skipped_unavailable' : 'dispatch_failed',
         workspaceId: automation.workspaceId,
@@ -142,8 +151,10 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         ...(retryableStart
           ? { notStarted: true as const, retryableStartFailure: true as const }
           : {}),
-        ...(automation.surface === 'chat' ? { dispatchedAt, precheckResult } : {}),
-        ...(refusal ?? (expired ? handOff.failure : { error: errorMessage(error) }))
+        ...(automation.surface === 'chat' ? { dispatchedAt } : {}),
+        precheckResult,
+        ...(refusal ??
+          (expired ? handOff.failure : launchFailure) ?? { error: errorMessage(error) })
       })
       return expired ? timedOut(ctx, failed) : failed.run
     }
@@ -155,7 +166,9 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     const linked = ctx.transition({
       status: 'dispatching',
       ...launchRunTarget,
-      launchedAt: dispatchedAt
+      launchedAt: dispatchedAt,
+      // Why: a failed prompt delivery below must not lose the precheck that already passed.
+      precheckResult
     })
     if (!linked.applied) {
       return linked.run

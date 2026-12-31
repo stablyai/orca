@@ -114,6 +114,8 @@ export function buildDefaultSettings(args: {
     terminalInactivePaneOpacity: args.terminalInactivePaneOpacity,
     terminalActivePaneOpacity: 1,
     terminalPaneOpacityTransitionMs: 140,
+    terminalAnimateSplits: false,
+    terminalEqualizeSplits: true,
     terminalDividerThicknessPx: 3,
     // Why: Windows paste-on-right-click matches native convention; macOS/Linux keep right-click for the context menu.
     terminalRightClickToPaste: args.terminalRightClickToPaste,
@@ -234,11 +236,11 @@ export function buildDefaultSettings(args: {
     alwaysForceDeleteWorktrees: false,
     alwaysForceDeletePreservedBranches: false,
     skipCloseTerminalWithRunningProcessConfirm: false,
+    skipDeleteThreadConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
-    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
@@ -282,6 +284,7 @@ export function buildDefaultSettings(args: {
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,
+    mobileEmulatorIosClipboardSync: false,
     // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess.
     mobileAutoRestoreFitMs: null,
     // Why: Anywhere (Relay + local) is the default; local-only is written only on explicit same-network choice.

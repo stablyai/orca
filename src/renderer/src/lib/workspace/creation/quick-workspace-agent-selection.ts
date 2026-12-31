@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 
-export type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
+type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
 
 export function composerFolderTarget(
   isFolderWorkspaceTarget: boolean,
@@ -91,4 +91,22 @@ export function quickWorkspacePickerInputs(
     ),
     legacyLaunchInputs: agentPickerLaunchInputs(legacyDraft, entry)
   }
+}
+
+/** A pick taken along to another project on the same computer. Arguments copied into it were that project's. */
+export function pickerDraftForOtherProject({
+  agent,
+  surface,
+  choices,
+  delegated
+}: AgentPickerDraft): AgentPickerDraft {
+  return { agent, surface, choices, delegated }
+}
+
+export function pickerInputsForOtherProject(
+  inputs: ReturnType<typeof quickWorkspacePickerInputs>
+): ReturnType<typeof quickWorkspacePickerInputs> {
+  return Object.fromEntries(
+    Object.entries(inputs).map(([key, { agentArgs: _otherProject, ...views }]) => [key, views])
+  )
 }

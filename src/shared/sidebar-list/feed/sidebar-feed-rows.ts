@@ -1,31 +1,38 @@
 import { parseExecutionHostId } from '../../execution-host/execution-host'
+import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import { getVisibleSidebarHostIds, mayDrawHostSections } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
-import { addHostSectionRows } from '../hosts/host-section-rows'
+import { addHostSectionRows, type HostSectionRow } from '../hosts/host-section-rows'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterRowsForProjectWindow
 } from '../project-window-scope'
+import type { Row } from '../row-types'
+import type { Worktree } from '../../worktree/types'
 import { collectActiveRowKeys } from '../selection/active-workspace'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
-import { indexSidebarFeed, rankSidebarFeedWorktrees } from './sidebar-feed-index'
+import {
+  indexSidebarFeed,
+  rankSidebarFeedDoneLane,
+  rankSidebarFeedWorktrees
+} from './sidebar-feed-index'
 import type { FeedLineagePolicy } from './sidebar-feed-lineage-parents'
 import {
   planSidebarFeedRows,
-  type SidebarFeedCatalog,
   type SidebarFeedPlan,
-  type SidebarFeedRows,
   type SidebarFeedView
 } from './plan-sidebar-feed-rows'
 
-export {
-  planSidebarFeedRows,
-  type SidebarFeedCatalog,
-  type SidebarFeedPlan,
-  type SidebarFeedRows,
-  type SidebarFeedView
-} from './plan-sidebar-feed-rows'
+export { planSidebarFeedRows, type SidebarFeedView } from './plan-sidebar-feed-rows'
+
+export type SidebarFeedRows = {
+  visibleWorktrees: Worktree[]
+  rows: Row[]
+  sectionRows: HostSectionRow[]
+  /** Row keys of every occurrence of the desktop's open workspace; a pinned duplicate shows twice. */
+  activeRowKeys: ReadonlySet<string>
+}
 
 type SidebarHostSectionView = Pick<
   SidebarFeedView,
@@ -40,7 +47,7 @@ type SidebarHostSectionView = Pick<
 export function renderSidebarFeedRows(
   planned: Pick<
     SidebarFeedPlan,
-    'plan' | 'orderedHostOptions' | 'hostScoped' | 'projectWindowScope'
+    'plan' | 'workspaceHostOrder' | 'orderedHostOptions' | 'hostScoped' | 'projectWindowScope'
   >,
   view: SidebarHostSectionView,
   collapsedGroups: ReadonlySet<string>,
@@ -67,7 +74,7 @@ export function renderSidebarFeedRows(
 }
 
 export function sectionSidebarFeedRows(
-  planned: Pick<SidebarFeedPlan, 'plan' | 'orderedHostOptions' | 'hostScoped'>,
+  planned: Pick<SidebarFeedPlan, 'plan' | 'workspaceHostOrder' | 'orderedHostOptions' | 'hostScoped'>,
   view: SidebarHostSectionView,
   rows: SidebarFeedRows['rows'],
   collapsed: ReadonlySet<string>,
@@ -76,6 +83,7 @@ export function sectionSidebarFeedRows(
   const sectioned = addHostSectionRows({
     rows,
     hostOptions: planned.orderedHostOptions,
+    workspaceHostOrder: planned.workspaceHostOrder,
     workspaceHostScope: view.workspaceHostScope,
     visibleWorkspaceHostIds: view.visibleWorkspaceHostIds,
     defaultHostId: view.defaultHostId,
@@ -83,7 +91,9 @@ export function sectionSidebarFeedRows(
     collapsedHostKeys: collapsed,
     forceCollapseHosts,
     preferProjectGrouping: !view.groupProjectsByHost,
-    getProjectGroupHostIds: planned.plan.getProjectGroupHostIds
+    getProjectGroupHostIds: planned.plan.getProjectGroupHostIds,
+    hostIdOf: planned.plan.occurrencePlan.hostIdOf,
+    getProjectIconRepo: planned.plan.getProjectIconRepo
   })
   return planned.hostScoped
     ? scopeHostSectionCollapse({
@@ -109,7 +119,10 @@ export function buildSidebarFeedRows(
 ): SidebarFeedRows {
   const index = indexSidebarFeed(domains, catalog.repos, extras)
   const ranked = rankSidebarFeedWorktrees(index, view.sortBy)
-  const planned = planSidebarFeedRows(domains, index, catalog, view, ranked, extras)
+  const planned = planSidebarFeedRows(domains, index, catalog, view, ranked, {
+    ...extras,
+    doneLaneOrder: rankSidebarFeedDoneLane(index, view)
+  })
   const { rows, sectionRows } = renderSidebarFeedRows(planned, view, view.collapsedGroups)
   const active = {
     worktreeId: domains.desktop?.desktopActive.worktreeId ?? null,

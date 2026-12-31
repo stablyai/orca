@@ -5,9 +5,11 @@ import {
 import type { RemoteRuntimeTerminalMultiplexerBase } from '../transport/remote-runtime-terminal-multiplexer-base'
 import { RemoteRuntimeTerminalMultiplexer } from '../transport/remote-runtime-terminal-multiplexer'
 import {
-  onRuntimeEnvironmentRevisionsChanged,
+  onRuntimeEnvironmentRevisionsPublished,
   onRuntimeEnvironmentsRetired
 } from '../../../rpc/environment-revisions/runtime-environment-revision'
+
+import { onServerRefused } from '@/runtime/rpc/compatibility/too-old-servers'
 
 const multiplexers = new Map<string, RemoteRuntimeTerminalMultiplexer>()
 
@@ -16,28 +18,35 @@ const multiplexers = new Map<string, RemoteRuntimeTerminalMultiplexer>()
 const hostsCuttingSharedStreams = new Set<string>()
 const soleTerminalMultiplexers = new Set<RemoteRuntimeTerminalMultiplexerBase>()
 
-// Close callbacks may synchronously register another transport for the same machine.
-function affectedMultiplexers(
-  environmentIds: readonly string[]
-): RemoteRuntimeTerminalMultiplexerBase[] {
-  const changed = new Set(environmentIds)
-  return [...multiplexers.values(), ...soleTerminalMultiplexers].filter((multiplexer) =>
-    changed.has(multiplexer.pairingId)
-  )
-}
+// Copied: close callbacks may synchronously register another transport for the same machine.
+const openMultiplexers = (): RemoteRuntimeTerminalMultiplexerBase[] => [
+  ...multiplexers.values(),
+  ...soleTerminalMultiplexers
+]
 
 // Why: a removed or replaced machine's streams end for good, before its new revision is published.
 onRuntimeEnvironmentsRetired((environmentIds) => {
-  for (const multiplexer of affectedMultiplexers(environmentIds)) {
-    multiplexer.closeForEnvironmentRetirement()
+  const retired = new Set(environmentIds)
+  for (const multiplexer of openMultiplexers()) {
+    if (retired.has(multiplexer.pairingId)) {
+      multiplexer.closeForEnvironmentRetirement()
+    }
   }
 })
 
-// Re-pair leaves old streams open but fences their sends. Recoverable close lets panes rebind only after same-machine proof, preventing silent input loss.
-onRuntimeEnvironmentRevisionsChanged((environmentIds) => {
-  for (const multiplexer of affectedMultiplexers(environmentIds)) {
+// A re-pair, or a host listed only after its terminal opened, fences an open stream's sends. Recoverable close lets panes rebind only after same-machine proof, preventing silent input loss.
+onRuntimeEnvironmentRevisionsPublished(() => {
+  for (const multiplexer of openMultiplexers()) {
     if (!multiplexer.matchesCurrentEnvironmentRevision()) {
       multiplexer.closeForEnvironmentReplacement()
+    }
+  }
+})
+
+onServerRefused((environmentId) => {
+  for (const multiplexer of openMultiplexers()) {
+    if (multiplexer.environmentId === environmentId) {
+      multiplexer.closeForRefusedServer()
     }
   }
 })
@@ -56,7 +65,7 @@ export function getRemoteRuntimeTerminalMultiplexer(
   environmentId: string
 ): RemoteRuntimeTerminalMultiplexer {
   exposeE2eRemoteTerminalMultiplexAckGate(multiplexers)
-  if (hostsCuttingSharedStreams.has(environmentId)) {
+  if (window.api.runtimeEnvironments.previewOnly || hostsCuttingSharedStreams.has(environmentId)) {
     const sole = new RemoteRuntimeTerminalMultiplexer(
       environmentId,
       releaseRemoteRuntimeTerminalMultiplexer,
@@ -80,6 +89,27 @@ export function getRemoteRuntimeTerminalMultiplexer(
     multiplexers.set(environmentId, multiplexer)
   }
   return multiplexer
+}
+
+export function prewarmRemoteRuntimeTerminalMultiplexer(environmentId: string) {
+  const warm = getRemoteRuntimeTerminalMultiplexer(environmentId)
+  let claimed = false
+  return {
+    release: warm.prewarm(),
+    take(target: string) {
+      // Only the creating pane may claim its isolated channel, and only while still registered.
+      if (
+        !claimed &&
+        target === environmentId &&
+        soleTerminalMultiplexers.has(warm) &&
+        warm.matchesCurrentEnvironmentRevision()
+      ) {
+        claimed = true
+        return warm
+      }
+      return getRemoteRuntimeTerminalMultiplexer(target)
+    }
+  }
 }
 
 export function resetRemoteRuntimeTerminalMultiplexersForTests(): void {

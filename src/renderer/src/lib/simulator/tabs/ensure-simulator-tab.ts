@@ -1,18 +1,18 @@
 import { useAppStore } from '@/store/index'
 import { findReusableRightSplitGroupId } from './emulator-right-split-target'
 import { cancelPendingSimulatorPaneShutdown } from './simulator-pane-shutdown-scheduler'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   findAmbiguousWorktreeIds,
   getActiveExecutionHostIdForWorktree,
   isUnifiedTabOwnedByWorktree
 } from '../../workspace/ownership/unified-tab-host-ownership'
 import { isExecutionHostAliasForWorktree } from '../../workspace/ownership/worktree-execution-host-alias'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   noteSimulatorTabCreatedHere,
   openingSimulatorTabId,
@@ -28,6 +28,8 @@ import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
 type EnsureSimulatorTabOptions = {
   targetGroupId?: string
   placement?: 'activeGroup' | 'rightSplit'
+  /** Always a new split on this side, shown there without taking focus. */
+  split?: 'right' | 'down'
   surfacePane?: boolean
   executionHostId?: ExecutionHostId
 }
@@ -140,20 +142,26 @@ export function ensureSimulatorTab(
       : null
   // Paired-server frame groups belong to another host; use the group beside which this desktop would split.
   const serverEnvironmentId = frameDrawnServerEnvironmentId(store, worktreeId)
-  const rightSplit =
-    options?.placement === 'rightSplit' &&
-    shouldSurface &&
-    !reusableRightGroupId &&
-    !serverEnvironmentId
+  const splitDirection = serverEnvironmentId
+    ? undefined
+    : (options?.split ??
+      (options?.placement === 'rightSplit' && shouldSurface && !reusableRightGroupId
+        ? 'right'
+        : undefined))
   const groupId = reusableRightGroupId ?? sourceGroupId
   const drawHere = (tabId?: string): string | null => {
     // Create directly in the split group; create-then-move can persist an intermediate state during HMR.
-    const splitTab = rightSplit
+    const splitTab = splitDirection
       ? store.createUnifiedTabInSplit(
           worktreeId,
           'simulator',
-          { sourceGroupId, splitDirection: 'right' },
-          { ...(tabId ? { id: tabId } : {}), label, activate: true, ...hostOf(executionHostId) }
+          { sourceGroupId, splitDirection },
+          {
+            ...(tabId ? { id: tabId } : {}),
+            label,
+            activate: shouldSurface,
+            ...hostOf(executionHostId)
+          }
         )
       : null
     if (splitTab) {
@@ -189,7 +197,7 @@ export function ensureSimulatorTab(
     worktreeId,
     label,
     groupId,
-    rightSplit,
+    ...(splitDirection ? { splitDirection } : {}),
     surface: (tabId) => {
       if (shouldSurface) {
         surfaceCreatedSimulatorTab(worktreeId, tabId)

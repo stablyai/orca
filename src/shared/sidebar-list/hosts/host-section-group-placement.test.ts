@@ -90,6 +90,7 @@ function hostSectionRows(
     {
       plan,
       hostScoped: usesSidebarHostSections(view),
+      workspaceHostOrder: [],
       orderedHostOptions: [
         { id: 'local', kind: 'local', label: 'local', detail: '', health: 'local' },
         { id: 'ssh:box', kind: 'ssh', label: 'box', detail: '', health: 'available' }

@@ -1,7 +1,7 @@
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getPtyIpc } from '../pty-host-bindings'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { inspectPtyProviderProcessForRenderer } from '../../../providers/pty/process-inspection'
-import { clientOnlyUnverifiableInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { clientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   getProviderForPty,
   hasPtyProviderForInspection,
@@ -9,19 +9,19 @@ import {
   resolvePtyExecutionHost,
   tryGetProviderForPty,
   type ResolvedPtyHost
-} from '../provider/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+} from '../../../providers/pty/registry'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   beforeDeadline,
   DEADLINE_PASSED,
   monotonicNow
-} from '../../../../shared/concurrency/deadline-settle-notifier'
+} from '#shared/concurrency/deadline-settle-notifier'
 import { installPtySessionListingIpcHandler } from './session-listing'
 import { ptySizes } from '../delivery/visibility-state'
-import { isValidPaneKey } from '../pane/key-state'
+import { isValidPaneKey } from '../../../pty/pane/key-state'
 import {
   declarePendingPaneSerializer,
   deletePendingPtyIdIfUnowned,
@@ -242,6 +242,16 @@ export function installPtyInspectIpcHandlers(deps: {
       const provider = getProviderForPty(args.id)
       // Cached foreground identity cannot authorize a command-boundary decision.
       return provider.confirmForegroundProcess?.(args.id) ?? null
+    }
+  )
+
+  ipcMain.handle(
+    'pty:confirmMouseTrackingStale',
+    async (_event, args: { id: string }): Promise<boolean> => {
+      if (typeof args?.id !== 'string' || !hasPtyProviderForInspection(args.id)) {
+        return false
+      }
+      return (await getProviderForPty(args.id).confirmMouseTrackingStale?.(args.id)) ?? false
     }
   )
 

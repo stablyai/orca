@@ -5,12 +5,8 @@ import {
 } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   describeRuntimeCompatBlock,
-  evaluateRuntimeCompat
+  evaluateRuntimeStatusCompat
 } from '../../../shared/remote-runtime/protocol/protocol-compat'
-import {
-  MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-  RUNTIME_PROTOCOL_VERSION
-} from '../../../shared/remote-runtime/protocol/protocol-version'
 import type {
   RuntimeRequestSelection,
   RuntimeOrchestrationEnvelope,
@@ -40,7 +36,7 @@ type WebSocketTransport = {
 export class RemoteRuntimeCompatGate {
   private checked = false
   private connectionAfterWake: PairedRuntimeConnection | null = null
-  private relayMachineName: Promise<string> | null = null
+  private serverName: string | null = null
   private relayedHostStatus: RuntimeStatus | null = null
 
   constructor(
@@ -57,12 +53,16 @@ export class RemoteRuntimeCompatGate {
     method: string
     params: unknown
     timeoutMs: number
+    responseTimeoutMs?: number
     signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
     /** `orca status` on a WSL host: a probe that never wakes or reconnects it. */
     statusProbe?: boolean
   }): Promise<RuntimeRpcResponse<TResult>> {
+    if (this.environmentSelector) {
+      this.serverName ??= await this.readServerName(this.environmentSelector)
+    }
     // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
     if (
       this.environmentSelector &&
@@ -126,7 +126,8 @@ export class RemoteRuntimeCompatGate {
         args.params,
         args.timeoutMs,
         args.envelope,
-        args.signal
+        args.signal,
+        args.responseTimeoutMs
       )
     }
     return args.transport.sendWebSocketRequestWithStatusPreflight<TResult>(
@@ -143,7 +144,8 @@ export class RemoteRuntimeCompatGate {
       },
       args.envelope,
       args.requestSelection,
-      args.signal
+      args.signal,
+      args.responseTimeoutMs
     )
   }
 
@@ -175,7 +177,7 @@ export class RemoteRuntimeCompatGate {
     connection: PairedRuntimeConnection,
     route: RelayedWslRoute
   ): Promise<RuntimeRpcResponse<TResult>> {
-    const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
+    const name = this.serverName ?? route.pairedEnvironmentId
     const selection = args.requestSelection
     // The host's status and the call ride different sockets here, so neither vouches for the other.
     if (selection?.separateSocketRefusal) {
@@ -266,7 +268,7 @@ export class RemoteRuntimeCompatGate {
         }
         assertMachineRelays(status, name)
         // The machine relays every call, so it must speak this client's protocol too.
-        assertRuntimeCompatible(status.result)
+        assertRuntimeCompatible(status.result, name)
         machineRuntimeId = status._meta.runtimeId
         this.recordUsage(connection, machineRuntimeId, status.result)
       },
@@ -277,20 +279,20 @@ export class RemoteRuntimeCompatGate {
         ...(call.method === 'status.get' ? {} : { personAsked: true as const })
       },
       call.selection,
-      args.signal
+      args.signal,
+      // Status and wake reads reuse these args; only the call itself may wait longer.
+      call.method === args.method ? args.responseTimeoutMs : undefined
     )
     return relayedRefusalForCli(response, { name, runtimeId: machineRuntimeId })
   }
 
-  private async readMachineName(pairedEnvironmentId: string): Promise<string> {
+  private async readServerName(selector: string): Promise<string> {
     const environments = await listEnvironments(this.userDataPath).catch(() => [])
-    return (
-      environments.find((saved) => saved.id === pairedEnvironmentId)?.name ?? pairedEnvironmentId
-    )
+    return environments.find((saved) => saved.id === selector)?.name ?? selector
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {
-    assertRuntimeCompatible(status)
+    assertRuntimeCompatible(status, this.serverName ?? 'the server')
     this.checked = true
   }
 }
@@ -312,15 +314,12 @@ function relayedProbeRefusal<TResult>(
   return { ...response, error: { ...response.error, message } }
 }
 
-function assertRuntimeCompatible(status: RuntimeStatus): void {
-  const verdict = evaluateRuntimeCompat({
-    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-    serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
-    serverMinCompatibleClientProtocolVersion:
-      status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
-  })
+export function assertRuntimeCompatible(status: Partial<RuntimeStatus>, server: string): void {
+  const verdict = evaluateRuntimeStatusCompat(status)
   if (verdict.kind === 'blocked') {
-    throw new RuntimeClientError('incompatible_runtime', describeRuntimeCompatBlock(verdict))
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      describeRuntimeCompatBlock(verdict, server)
+    )
   }
 }

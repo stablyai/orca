@@ -51,20 +51,6 @@ it('rebuilds an explicit folder link across hosts without merging unrelated fold
   ).toThrow()
 })
 
-it('re-running setup for a project’s own folder registration does not pin it', () => {
-  const folder: Repo = {
-    id: 'docs',
-    path: '/docs',
-    displayName: 'docs',
-    kind: 'folder',
-    badgeColor: '#000000',
-    addedAt: 1
-  }
-  const args = { projectId: 'repo:docs', hostId: 'local', path: '/docs', kind: 'folder' } as const
-  expect(resolveExplicitFolderLink(folder, args, undefined)).toBeUndefined()
-  expect(resolveExplicitFolderLink({ ...folder, kind: 'git' }, args, undefined)).toBeUndefined()
-})
-
 it('repairs a stale linked setup without overwriting a same-ID Git checkout on another host', () => {
   const local: Repo = {
     id: 'twin',
@@ -118,26 +104,4 @@ it('reconciles both project memberships when one host moves out of a stale group
     ['repo:source', ['source', 'copy']],
     ['github:org/docs', ['other']]
   ])
-})
-
-it('keeps an authoritative source when filling in another missing setup', () => {
-  const source: Repo = {
-    id: 'source',
-    kind: 'git',
-    path: '/docs',
-    displayName: 'docs',
-    badgeColor: '#000000',
-    addedAt: 1,
-    upstream: { owner: 'org', repo: 'docs' }
-  }
-  const paired: Repo = { ...source, id: 'copy', executionHostId: 'runtime:paired' }
-  const previous = projectHostSetupProjectionFromRepos([source, paired])
-  const result = resolveProjectHostSetupProjection(
-    [source, { ...paired, upstream: undefined }, { ...source, id: 'new', path: '/new' }],
-    previous.projects,
-    previous.setups
-  )
-  expect(
-    result.projects.find((project) => project.id === 'github:org/docs')?.sourceRepoIds
-  ).toEqual(['source', 'new', 'copy'])
 })

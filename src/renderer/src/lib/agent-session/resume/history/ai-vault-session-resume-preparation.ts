@@ -1,7 +1,9 @@
 import { AiVaultChatForkSourceSchema } from '../../../../../../shared/ai-vault/contracts/ai-vault-chat-fork-contract'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
+import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import {
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareChatForkArgs,
   type AiVaultPrepareSessionResumeRequest,
@@ -22,7 +24,6 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FilesystemPathFlavor } from '../../../../../../shared/file-access/filesystem-path-flavor'
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { readIpcErrorMessage } from '../../../../runtime/errors/ipc-error'
 import type { AiVaultResumeCommandSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { agentForksThroughChat } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { translate } from '@/i18n/i18n'
@@ -36,6 +37,35 @@ export function prepareAiVaultSessionForResume(session: AiVaultSession): Promise
     !(followSelectedAccount || aiVaultSessionNeedsResumePreparation(session))
     ? Promise.resolve(session)
     : prepareAiVaultSessionHome(session, { followSelectedAccount })
+}
+
+export async function prepareAiVaultSessionForCopy(
+  session: AiVaultSession,
+  commandOverride?: string | null
+): Promise<AiVaultSession> {
+  const host = parseRoutableExecutionHostId(session.executionHostId)
+  const clientCommand = host?.kind !== 'runtime' && commandOverride?.trim()
+  if (session.agent !== 'opencode2' || clientCommand) {
+    return prepareAiVaultSessionForResume(session)
+  }
+  if (!host || host.kind === 'ssh') {
+    return session
+  }
+  // Offline and older hosts still have a copyable command from the scanner.
+  const result = await withTimeout(
+    window.api.aiVault
+      .prepareSessionResume({
+        agent: 'opencode2',
+        filePath: session.filePath,
+        executionHostId: session.executionHostId,
+        hostPairingRevision: session.hostPairingRevision,
+        copyCommandOnly: true
+      })
+      .then((response) => aiVaultTerminalResumeResult(session, response)),
+    AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+    { useRealCodexHome: false }
+  )
+  return aiVaultSessionAfterResumePreparation(session, result)
 }
 
 export function prepareAiVaultSessionForTerminalResume(
@@ -53,37 +83,9 @@ export function prepareAiVaultSessionResumeRequest(
 export async function prepareAiVaultTerminalResumeRequest(
   args: AiVaultPrepareSessionResumeArgs
 ): Promise<AiVaultPrepareSessionResumeResult> {
-  try {
-    return aiVaultTerminalResumeResult(
-      args,
-      await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
-    )
-  } catch (error) {
-    if (
-      !args.fork &&
-      parseExecutionHostId(args.executionHostId)?.kind === 'runtime' &&
-      !aiVaultSessionNeedsResumePreparation(args) &&
-      isMissingPairedResumePreparation(error)
-    ) {
-      return { useRealCodexHome: false }
-    }
-    throw error
-  }
-}
-
-function isMissingPairedResumePreparation(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false
-  }
-  const desktopPrepareError =
-    error.message.startsWith("Error invoking remote method 'aiVault:prepareSessionResume':") ||
-    error.message.startsWith("Error occurred in handler for 'aiVault:prepareSessionResume':")
-  return (
-    (desktopPrepareError &&
-      readIpcErrorMessage(error) === 'aiVault.prepareSessionResume: method_not_found') ||
-    ('code' in error &&
-      error.code === 'method_not_found' &&
-      error.message === 'Unknown method: aiVault.prepareSessionResume')
+  return aiVaultTerminalResumeResult(
+    args,
+    await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
   )
 }
 

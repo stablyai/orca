@@ -12,7 +12,7 @@ import {
   collectSnapshotPasswordCandidates
 } from './external-chromium-snapshot-line-mask'
 import { runExternalChromiumWithinBudget } from './external-chromium-command-budget'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const MAX_REF_CHECKS = 128
 const PASSWORD_PROBE_TIMEOUT_MS = 2_000

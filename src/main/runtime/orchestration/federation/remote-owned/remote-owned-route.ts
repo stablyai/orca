@@ -5,16 +5,19 @@ import {
   checkDeclaredOrchestrationAccess,
   type OrchestrationMethodAccessDeclaration
 } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
-import { emptyWorkerListPage } from '../../../rpc/methods/orchestration/worker/worker-list-method'
-import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import {
+  assertListedRunExists,
+  emptyWorkerListPage
+} from '../../../rpc/methods/orchestration/worker/worker-list-method'
+import { ORCHESTRATION_FLEET_PAGE_MAX } from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { isOrchestrationMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
-  recordRemoteAskAnswered
+  recordRemoteAskMail
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
@@ -24,14 +27,18 @@ import {
   type RemoteRunLinkRow
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer } from './remote-owned-calls'
-import { remoteForwardKey, type RemoteForwardKey } from './remote-forward-caller'
+import {
+  holdsLocalMutationReceipt,
+  remoteForwardKey,
+  resolveRequestShowForwardKey,
+  type RemoteForwardKey
+} from './remote-forward-caller'
 import {
   answeredWorktreeId,
   inServerTerms,
   isSessionAddress,
   numberField,
   paramsForServer,
-  serverNeverAnswered,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -46,7 +53,7 @@ import {
   unlinkedOnPairedComputer,
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
+import { abandonRemoteWorker, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -85,7 +92,7 @@ export async function routeRemoteOwnedCall(
     return LOCAL
   }
   const values: Values = params && typeof params === 'object' ? { ...params } : {}
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const subject = STAYS_HERE.has(request.method) ? undefined : remoteSubject(db, access, values)
   if (!subject) {
     const on = access.server && stringField(values, access.server)
@@ -112,27 +119,27 @@ export async function routeRemoteOwnedCall(
       result: await stopRemoteWorker(runtime, subject.link, subject.dispatchId, forward)
     }
   }
-  if (request.method === 'orchestration.workerAbandon' && subject.dispatchId) {
-    try {
-      return {
-        handled: true,
-        result: await forwardToLink(runtime, subject, request.method, access, values, forward)
-      }
-    } catch (error) {
-      if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, subject.link.conversation_id)) {
-        throw error
-      }
-      return {
-        handled: true,
-        result: await settleUnansweredAbandon(runtime, subject.link, subject.dispatchId)
-      }
+  if (request.method === 'orchestration.workerAbandon' && record) {
+    return {
+      handled: true,
+      result: await abandonRemoteWorker(
+        runtime,
+        subject.link,
+        record,
+        forward,
+        (method, sent, sentAs) => forwardToLink(runtime, subject, method, access, sent, sentAs)
+      )
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
   const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
-  if (request.method === 'orchestration.reply' && subject.questionId) {
-    // The answer never runs this Orca's reply, so its question's ending is recorded here.
-    recordRemoteAskAnswered(db, subject.questionId)
+  // Neither a reply nor a send runs this Orca's own method, so what it does to a question is recorded here.
+  const isReply = request.method === 'orchestration.reply'
+  const isMail = request.method === 'orchestration.send' && values.type !== 'question'
+  const about = isReply ? subject.questionId : isMail ? stringField(values, 'threadId') : undefined
+  if (about) {
+    const sent = { dispatchId: subject.dispatchId, from: stringField(values, 'from') }
+    recordRemoteAskMail(db, about, isReply ? undefined : sent)
   }
   const forQuestion =
     request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
@@ -160,27 +167,8 @@ async function routeServerCall(
     return LOCAL
   }
   checkDeclaredOrchestrationAccess(access, values, ctx)
-  const server = await runtime.resolveOrchestrationWorkerServer(on)
-  const db = runtime.getOrchestrationDb()
-  if (request.method === 'orchestration.workerStart') {
-    if (
-      holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
-      !(await serverOwnsPlacedWorkers(runtime, server))
-    ) {
-      // An older server: today's remote attachment, the one legacy branch for new work.
-      return LOCAL
-    }
-    refuseReplayOnly(request)
-    return {
-      handled: true,
-      result: await startRemoteOwnedWorker(
-        runtime,
-        WorkerStartParams.parse(values),
-        ctx,
-        request.orchestrationRequestId
-      )
-    }
-  }
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(on)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (request.method === 'orchestration.workerList') {
     const runId = stringField(values, 'run')
     // A Run lists what it placed there, as its coordinator; no Run lists the server as a whole.
@@ -190,6 +178,7 @@ async function routeServerCall(
     }
     const link = latest?.state === 'open' ? latest : undefined
     if (runId && !link) {
+      assertListedRunExists(db, runId)
       return {
         handled: true,
         result: emptyWorkerListPage(numberField(values, 'limit') ?? ORCHESTRATION_FLEET_PAGE_MAX)
@@ -201,7 +190,7 @@ async function routeServerCall(
         handled: true,
         result: link
           ? await forwardToLink(runtime, { link }, request.method, access, values)
-          : await runtime.callOrchestrationWorkerServer(
+          : await runtime.parts.orchestration.callOrchestrationWorkerServer(
               server.environmentId,
               request.method,
               forwarded,
@@ -221,24 +210,50 @@ async function routeServerCall(
       throw error
     }
   }
-  {
-    // The server keyed the request by this caller's scoped key, as the forward that sent it did.
-    const forward = remoteForwardKey(
-      runtime,
-      ctx,
-      undefined,
-      stringField(values, 'request') ?? randomUUID()
-    )!
-    const answer = await runtime.callOrchestrationWorkerServer(
-      server.environmentId,
-      request.method,
-      { request: forward.key },
-      READ_TIMEOUT_MS,
-      undefined,
-      { expectedEnvironmentPairingRevision: server.pairingRevision }
-    )
-    return { handled: true, result: inServerTerms(answer, { server: server.name, forward }) }
+  const requestId =
+    request.method === 'orchestration.workerStart'
+      ? request.orchestrationRequestId
+      : stringField(values, 'request')
+  if (
+    holdsLocalMutationReceipt(db, ctx, requestId) ||
+    !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
+      // Only a status read went out.
+      throw request.method === 'orchestration.workerStart'
+        ? inServerTerms(error, { server: server.name, neverSent: true })
+        : error
+    }))
+  ) {
+    // Local receipts and older paired servers stay on this Orca's ordinary path.
+    return LOCAL
   }
+  if (request.method === 'orchestration.workerStart') {
+    refuseReplayOnly(request)
+    return {
+      handled: true,
+      result: await startRemoteOwnedWorker(
+        runtime,
+        WorkerStartParams.parse(values),
+        ctx,
+        request.orchestrationRequestId
+      )
+    }
+  }
+  // The server keyed the request by this caller's scoped key, as the forward that sent it did.
+  const forward = resolveRequestShowForwardKey(
+    runtime,
+    ctx,
+    server.environmentId,
+    requestId ?? randomUUID()
+  )
+  const answer = await runtime.parts.orchestration.callOrchestrationWorkerServer(
+    server.environmentId,
+    request.method,
+    { request: forward.key },
+    READ_TIMEOUT_MS,
+    undefined,
+    { expectedEnvironmentPairingRevision: server.pairingRevision }
+  )
+  return { handled: true, result: inServerTerms(answer, { server: server.name, forward }) }
 }
 
 type RemoteSubject = { link: RemoteRunLinkRow; dispatchId?: string; questionId?: string }
@@ -278,7 +293,7 @@ async function forwardToLink(
   asPerson = false
 ): Promise<unknown> {
   const { link, dispatchId } = subject
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const server = await remoteServerName(runtime, link.environment_id)
   const params = paramsForServer(access, values)
   try {
@@ -320,15 +335,4 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
   if (created) {
     db.crewChanges.notify()
   }
-}
-
-/** A retry of a start this Orca already took on today's path stays there, whatever the server runs now. */
-function holdsLocalReceipt(
-  db: OrchestrationDb,
-  ctx: RpcContext,
-  requestId: string | undefined
-): boolean {
-  const caller =
-    ctx.authenticatedCallerFingerprint ?? db.getOrCreateLocalMutationCallerFingerprint()
-  return requestId !== undefined && db.getMutationReceipt(caller, requestId) !== undefined
 }

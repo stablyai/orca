@@ -1,4 +1,7 @@
-import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import {
+  computeVisibleWorktrees,
+  type VisibleWorktreeOptions
+} from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -6,19 +9,23 @@ import {
   buildWorktreeComparator,
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
-import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
+import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import { isRestoringWorktreeAwake } from './use-sleeping-sweep-retention'
+import { isRestoringWorktreeAwake } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import {
   readHiddenVmCheckouts,
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import { computeRenderedSidebarRows } from './rendered-sidebar-worktree-order'
+import { listsThreadHomes, selectListedThreadHomes } from './no-project-rows'
+import {
+  computeRenderedSidebarRows,
+  withUnmountedNoProjectRows
+} from './rendered-sidebar-worktree-order'
 import {
   getPinnedWorktreeDisplayPolicy,
   type PinnedWorktreeDisplayPolicy
@@ -42,14 +49,14 @@ import {
   isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
-import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { computeBotWindowUnmountedRows } from '@/components/bots/hosts/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   getWindowSidebarFilters,
   selectSidebarFilterState,
   sidebarHasActiveFilters
-} from '../controls/sidebar-filter-actions'
+} from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { NO_HIDDEN_PROJECTS } from '../../../../../../shared/project/catalog/hidden-projects'
 import { forEachRenderedWorkspaceRow } from '../navigation/worktree-sidebar-row-preference'
 
@@ -57,8 +64,10 @@ export type VisibleWorktreeShortcutTarget = {
   id: string
   executionHostId?: Worktree['hostId']
   lineageGroupKey?: string
-  /** Present for collapsed popped-out project marker rows (W26); selecting focuses that window. */
+  /** Present for collapsed popped-out project marker rows; selecting focuses that window. */
   focusWindowKey?: string
+  /** Present for thread rows, since several can share one workspace. */
+  open?: () => void
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
@@ -188,21 +197,38 @@ function computeUnmountedWorkspaceRows(
     options,
     collapsedGroups
   )
-  if (projectScope) {
-    return filterRowsForProjectWindow(rawRows, projectScope)
-  }
-  return applySidebarWindowMarkers({
-    rows: rawRows,
-    visibleWorktrees,
-    groupBy: state.groupBy,
-    thisWindowKey,
-    ownership,
-    repoMap,
-    repos: state.repos,
-    collapsedGroups: collapsedGroups ?? state.collapsedGroups,
-    hasFilters,
-    hidePoppedOut
-  })
+  const rows = projectScope
+    ? filterRowsForProjectWindow(rawRows, projectScope)
+    : applySidebarWindowMarkers({
+        rows: rawRows,
+        visibleWorktrees,
+        groupBy: state.groupBy,
+        thisWindowKey,
+        ownership,
+        repoMap,
+        repos: state.repos,
+        collapsedGroups: collapsedGroups ?? state.collapsedGroups,
+        hasFilters,
+        hidePoppedOut
+      })
+  const homes = listsThreadHomes(state.settings, projectScope)
+    ? selectListedThreadHomes(state, {
+        hideWorkspacesFromOtherDevices: options.hideWorkspacesFromOtherDevices,
+        pairedDeviceIdsByEnvironment: options.pairedDeviceIdsByEnvironment,
+        hidePoppedOutWorkspaces: hidePoppedOut,
+        windowOwnership: ownership,
+        thisWindowKey,
+        relayedWslCopies: options.relayedWslCopies,
+        projectWindowScope: projectScope
+      })
+    : []
+  return withUnmountedNoProjectRows(
+    state,
+    statuses,
+    rows,
+    homes,
+    collapsedGroups ?? state.collapsedGroups
+  )
 }
 
 /** `onlyHeldHere` leaves out what main lists but other windows hold. */

@@ -1,7 +1,7 @@
-import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
-import { getPublicForgeProviderForHost } from '../../../../shared/git/remotes/public-forge-host'
+import { normalizeForgeWebHost } from '#shared/git/remotes/git-remote-host-alias'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import {
-  getGlabHostSubfolder,
+  getGlabHostWebLocation,
   isCachedGlabHost,
   type LocalGitExecOptions
 } from '../../../gitlab/projects/gitlab-known-host-probe'
@@ -16,7 +16,10 @@ export function buildComparePrUrl(
   branch: string,
   gitOptions: LocalGitExecOptions = {}
 ): string | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^git\+/i, '')
+    .replace(/^ssh\+git:/i, 'ssh:')
   let protocol: 'http:' | 'https:' = 'https:'
   let host: string | undefined
   let repoPath: string | undefined
@@ -52,10 +55,11 @@ export function buildComparePrUrl(
     host.includes('gitlab') ||
     (!getPublicForgeProviderForHost(host) && isCachedGlabHost(host, gitOptions))
   ) {
-    // SSH clone paths start at the namespace. HTTP paths already include the installation root.
-    const mount = /^https?:/i.test(trimmed)
-      ? undefined
-      : getGlabHostSubfolder(host, undefined, gitOptions)
+    // SSH clone paths start at the namespace. HTTP remotes already name the web origin and installation root.
+    const { origin = `${protocol}//${host}`, subfolder: mount } =
+      (/^https?:/i.test(trimmed)
+        ? undefined
+        : getGlabHostWebLocation(host, undefined, gitOptions)) ?? {}
     if (
       mount &&
       mount
@@ -65,7 +69,7 @@ export function buildComparePrUrl(
       return null
     }
     const projectPath = mount ? `${mount}/${repoPath}` : repoPath
-    candidate = `${protocol}//${host}/${projectPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
+    candidate = `${origin}/${projectPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
   } else if (host.includes('bitbucket')) {
     candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
   } else {

@@ -16,20 +16,27 @@ import { metric, requestPlace } from './metrics'
 import { admitPreAuth } from './preauth'
 
 // Under the desktop's own probe timeout (1.5 s), so a slow object reads as unreachable there too.
-export const REGION_PROBE_TIMEOUT_MS = 1_200
+const REGION_PROBE_TIMEOUT_MS = 1_200
 
-export function regionProbeObject(region: RelayRegion): string {
+function regionProbeObject(region: RelayRegion): string {
   return `probe:${REGION_LOCATION_HINT[region]}`
 }
 
 // The region whose probe host this is, or null for any other hostname (or with the director off).
 export function probeRegion(env: Env, hostname: string): RelayRegion | null {
   const config = directorConfig(env)
-  if (!config) { return null }
+  if (!config) {
+    return null
+  }
   const host = hostname.toLowerCase()
   for (const directorHost of [config.hostname, ...config.aliases]) {
-    for (const [region, prefix] of Object.entries(DIRECTOR_PROBE_PREFIXES) as [RelayRegion, string][]) {
-      if (host === `${prefix}.${directorHost}`) { return region }
+    for (const [region, prefix] of Object.entries(DIRECTOR_PROBE_PREFIXES) as [
+      RelayRegion,
+      string
+    ][]) {
+      if (host === `${prefix}.${directorHost}`) {
+        return region
+      }
     }
   }
   return null
@@ -55,11 +62,27 @@ async function regionObjectAnswers(env: Env, region: RelayRegion): Promise<boole
   }
 }
 
-export async function regionProbeHealth(env: Env, request: Request, region: RelayRegion): Promise<Response> {
-  if (request.method !== 'GET') { return new Response(null, { status: 405 }) }
-  if (!(await admitPreAuth(env, request, 'probe'))) { return new Response(null, { status: 429 }) }
+export async function regionProbeHealth(
+  env: Env,
+  request: Request,
+  region: RelayRegion
+): Promise<Response> {
+  if (request.method !== 'GET') {
+    return new Response(null, { status: 405 })
+  }
+  if (!(await admitPreAuth(env, request, 'probe'))) {
+    return new Response(null, { status: 429 })
+  }
   const startedAt = Date.now()
   const ok = await regionObjectAnswers(env, region)
-  metric(env, 'region_probe', Date.now() - startedAt, `${REGION_LOCATION_HINT[region]}:${ok ? 'ok' : 'fail'}`, [], '', requestPlace(request))
+  metric(
+    env,
+    'region_probe',
+    Date.now() - startedAt,
+    `${REGION_LOCATION_HINT[region]}:${ok ? 'ok' : 'fail'}`,
+    [],
+    '',
+    requestPlace(request)
+  )
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: { 'cache-control': 'no-store' } })
 }

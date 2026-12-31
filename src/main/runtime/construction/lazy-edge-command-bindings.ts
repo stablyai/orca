@@ -1,7 +1,9 @@
 import type { RuntimeJiraCommands } from '../integrations/jira/runtime-jira-commands'
 import type { RuntimeEmulatorCommands } from '../emulator/runtime-emulator-commands'
 
-type PublicMethods<T> = Pick<T, keyof T>
+type AsyncMethodName<T> = {
+  [K in keyof T]: T[K] extends (...args: never[]) => Promise<unknown> ? K : never
+}[keyof T]
 
 export const JIRA_ASYNC_COMMAND_NAMES = [
   'jiraGenerateIssueSummary',
@@ -28,16 +30,19 @@ export const JIRA_ASYNC_COMMAND_NAMES = [
   'jiraSearchUsers',
   'jiraListTransitions',
   'jiraGetProjectStatusOrder'
-] as const satisfies readonly Exclude<keyof RuntimeJiraCommands, 'jiraCancelGenerateIssueSummary'>[]
+] as const satisfies readonly AsyncMethodName<RuntimeJiraCommands>[]
 
 export const EMULATOR_COMMAND_NAMES = [
   'emulatorTap',
   'emulatorGesture',
   'emulatorType',
+  'emulatorKey',
   'emulatorButton',
   'emulatorRotate',
   'emulatorSyncKeyboardLayout',
   'emulatorCheckInput',
+  'emulatorRepairInput',
+  'emulatorKeyboard',
   'emulatorExec',
   'emulatorAttach',
   'emulatorList',
@@ -45,6 +50,7 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorListSimulators',
   'emulatorAvailability',
   'emulatorListDevices',
+  'emulatorAddFile',
   'emulatorInstall',
   'emulatorLaunch',
   'emulatorPermissions',
@@ -55,13 +61,16 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorReadCapture',
   'emulatorKill',
   'emulatorShutdown',
+  'emulatorListTabs',
+  'emulatorCloseTab',
   'emulatorExecRaw'
-] as const satisfies readonly (keyof RuntimeEmulatorCommands)[]
+] as const satisfies readonly AsyncMethodName<RuntimeEmulatorCommands>[]
 
-export function bindLazyAsyncMethods<T extends object>(
+/** The result has exactly the named methods, so a surface that needs one left out fails to typecheck. */
+export function bindLazyAsyncMethods<T extends object, Name extends AsyncMethodName<T>>(
   load: () => Promise<T>,
-  names: readonly (keyof T)[]
-): Partial<PublicMethods<T>> {
+  names: readonly Name[]
+): Pick<T, Name> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fromEntries loses the key type of the names it was built from.
   return Object.fromEntries(
     names.map((name) => [
@@ -72,5 +81,5 @@ export function bindLazyAsyncMethods<T extends object>(
         return (instance[name] as (...callArgs: unknown[]) => unknown)(...args)
       }
     ])
-  ) as Partial<PublicMethods<T>>
+  ) as Pick<T, Name>
 }

@@ -1,5 +1,5 @@
 /** Stream a POSIX directory over an ssh2 exec channel via validated ustar/PAX tar instead of file-by-file SFTP. */
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { REMOTE_INSTALL_TIMEOUT_MS } from '../../managed-server/install/remote-deploy-timing'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import { createSshOperationAbortError, type SshExecOptions } from '../connection/ssh-exec-options'
@@ -15,8 +15,6 @@ import {
   TarExecUnavailableError
 } from './ssh-tar-local-source'
 import { buildPaxProbeTarArchive, ZERO_EOF_BLOCKS } from './ssh-tar-ustar-format'
-
-export { TarExecUnavailableError }
 
 export const TAR_EXEC_DONE = 'ORCA_TAR_EXEC_DONE'
 export const TAR_EXEC_UNAVAILABLE = 'ORCA_TAR_EXEC_UNAVAILABLE'

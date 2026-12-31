@@ -1,10 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { makeStructuredAgentStatusSubject } from '../../../../../shared/agent-status/contracts/agent-status-subject'
-import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -12,9 +10,11 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
-import { backgroundWaitReportDeps } from './worker-background-wait-rows'
-import { readWorkerModelWaitStall } from './worker-model-wait-stalls'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
+import { readWorkerModelWaitStall } from './worker-model-wait-stalls'
+import { noteCodexPlannedSleep } from '../../../../codex/structured/turns/codex-planned-sleep'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../../agent-hooks/server/agent-hook-server'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
 const MINUTE = 60_000
@@ -61,13 +61,13 @@ describe('the model-wait notice', () => {
 
   it('keeps a chat worker’s retry words, redacted, folded and then capped, in both notices', async () => {
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'ship',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
     })
     const handle = formatOrcaSessionAddress(SESSION)
-    const taskId = db.createTask({ spec: 'work', runId: run.id }).id
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
     const dispatchId = createRootDispatch(db, taskId, handle).id
     // Credentials and repeated whitespace early; one sentinel just inside the 300-character line
     // the notice keeps, one just past it, and a long tail after that.
@@ -114,11 +114,11 @@ describe('the model-wait notice', () => {
     feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
     await vi.advanceTimersByTimeAsync(0)
 
-    const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
     // The retry is recorded passively on the dispatch without inserting mail or waking the coordinator.
     expect(mail()).toHaveLength(0)
     expect(wakes).toEqual([])
-    const dispatchRow = db.getDispatchContextById(dispatchId)
+    const dispatchRow = db.dispatches.getDispatchContextById(dispatchId)
     expect(dispatchRow?.progress_note).toBe(`Retrying the model API: ${expected}`)
     expect(dispatchRow?.progress_updated_at).toEqual(expect.any(String))
     expectOnlySanitized([dispatchRow?.progress_note ?? ''], inside, past)
@@ -147,130 +147,80 @@ describe('the model-wait notice', () => {
     watch.dispose()
     db.close()
   })
-})
 
-describe('a chat worker with a live background command', () => {
-  function startWorker(agent: 'antigravity' | 'claude') {
+  it('reports a Codex worker that hangs after its planned sleep 10 minutes from its wake', async () => {
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
-      objective: 'build',
+    const run = db.runs.createRun({
+      objective: 'ship',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
     })
-    const task = db.createTask({ spec: 'build', runId: run.id })
-    const dispatch = createRootDispatch(db, task.id, formatOrcaSessionAddress(SESSION))
-
-    const server = new AgentHookServer()
-    const subject = makeStructuredAgentStatusSubject(
-      {
-        executionHostId: 'local',
-        wslDistro: null,
-        workspaceId: 'wt-1',
-        workspaceKind: 'git-worktree'
-      },
-      SESSION
-    )
-    server.ingestStructuredStatus(
-      {
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    const dispatchId = createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
+    let onItems: Parameters<ChatModelWaitJournal['observe']>[1] | undefined
+    const codex: Parameters<typeof noteCodexPlannedSleep>[0] = {
+      threadId: 'thread',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay's replay state is read.
+      connection: {} as never
+    }
+    const codexItem = (method: string, item: object) =>
+      noteCodexPlannedSleep(codex, {
+        type: 'notification',
         sessionId: SESSION,
-        workspaceId: 'wt-1',
-        agent,
-        status: 'working',
-        latestPrompt: '',
-        hostExecutionOwned: true,
-        updatedAt: Date.now()
-      },
-      subject
-    )
-    const handle = { idKind: 'task_id' as const, id: 'acp-task:build' }
-    server.ingestStructuredChildWork(
-      subject,
-      [
-        {
-          type: 'live',
-          observedAt: Date.now(),
-          child: {
-            handle,
-            kind: 'command',
-            residency: 'background',
-            state: 'working',
-            stoppable: false
-          }
-        }
-      ],
-      agent
-    )
-
-    const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+        threadId: 'thread',
+        method,
+        params: { item }
+      })
+    const sleep = (minutes: number) => ({ id: 's', type: 'sleep', durationMs: minutes * MINUTE })
     const watch = new ChatWorkerModelWait(
       {
         getDb: () => db,
         notify: () => {},
         isWaitingForMail: () => false,
-        ...backgroundWaitReportDeps(server)
+        chatSleepingUntil: () => codex.sleepingUntil
       },
       {
-        observe: (_session, listener) => {
-          feed.onItems = listener
+        observe: (_sessionId, listener) => {
+          onItems = listener
           return () => {}
         }
       }
     )
-    onTestFinished(() => {
-      watch.dispose()
-      db.close()
-    })
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+    const startedAt = Date.now()
+    const minute = (at: number) => vi.advanceTimersByTimeAsync(startedAt + at * MINUTE - Date.now())
     watch.observe(SESSION, 'working')
-    return {
-      dispatch,
-      mail: () => db.getUnreadRunMailbox(run.id, 100, ['escalation']),
-      startTurn: (id: string, sequence: number) =>
-        feed.onItems?.([
-          {
-            itemId: id,
-            sequence,
-            revision: 1,
-            observedAt: Date.now(),
-            body: { kind: 'turn', turnId: id, state: 'running' }
-          }
-        ]),
-      endCommand: () =>
-        server.ingestStructuredChildWork(
-          subject,
-          [{ type: 'removed', observedAt: Date.now(), handle }],
-          agent
-        )
+    await minute(10.1)
+    expect(mail()).toHaveLength(1)
+    expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+
+    await minute(11)
+    codexItem('item/started', sleep(1))
+    await minute(20.1)
+    expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+    await minute(21)
+    codexItem('item/started', sleep(30))
+    await minute(23)
+    const body: AgentJournalItemBody = {
+      kind: 'status',
+      tone: 'warning',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a saved retry sentence.
+      text: 'Codex is retrying: overloaded' as AgentSessionFailureSentence,
+      failure: { kind: 'providerRetrying' }
     }
-  }
+    onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
+    await minute(33)
+    codexItem('item/completed', sleep(30))
+    await minute(34)
+    codexItem('item/started', { id: 'c', type: 'contextCompaction' })
+    await minute(42.9)
+    expect(mail()).toHaveLength(1)
+    await minute(43.1)
+    expect(mail()).toHaveLength(2)
+    expect(lastSeenField(mail()[1]?.body ?? '')).toBe('Codex is retrying: overloaded.')
 
-  it('reports the silence once, after an hour, when the command holds the turn open', async () => {
-    const { dispatch, mail, startTurn } = startWorker('antigravity')
-    startTurn('a', 1)
-    await vi.advanceTimersByTimeAsync(60 * MINUTE - 1)
-    expect(mail()).toHaveLength(0)
-    expect(readWorkerModelWaitStall(dispatch.id)).toBeUndefined()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(mail()).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(50 * MINUTE)
-    expect(mail()).toHaveLength(1)
-  })
-
-  it('still holds after a steer moves the command to a new turn, until the command ends', async () => {
-    const { mail, startTurn, endCommand } = startWorker('antigravity')
-    startTurn('a', 1)
-    await vi.advanceTimersByTimeAsync(5 * MINUTE)
-    startTurn('b', 2)
-    await vi.advanceTimersByTimeAsync(50 * MINUTE)
-    expect(mail()).toHaveLength(0)
-    endCommand()
-    await vi.advanceTimersByTimeAsync(10 * MINUTE)
-    expect(mail()).toHaveLength(1)
-  })
-
-  it('reports after ten minutes for an agent whose commands outlive the turn', async () => {
-    const { mail, startTurn } = startWorker('claude')
-    startTurn('a', 1)
-    await vi.advanceTimersByTimeAsync(10 * MINUTE)
-    expect(mail()).toHaveLength(1)
+    watch.dispose()
+    db.close()
   })
 })

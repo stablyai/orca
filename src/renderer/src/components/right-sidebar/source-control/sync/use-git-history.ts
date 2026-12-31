@@ -7,9 +7,9 @@ import {
   type RefObject
 } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
-import { GIT_HISTORY_DEFAULT_LIMIT } from '../../../../../../shared/git/history/git-history-types'
+import { GIT_HISTORY_DEFAULT_LIMIT } from '#shared/git/history/git-history-types'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { translate } from '@/i18n/i18n'
@@ -256,7 +256,7 @@ export function useSourceControlGitHistory({
       return
     }
     // Only the user's own act may start a stopped WSL distro: opening the scope menu, or switching to this
-    // workspace (once per switch). A remount, restore or Orca's own re-show stays background (E9).
+    // workspace (once per switch). A remount, restore or Orca's own re-show stays background.
     const userAct =
       userExpanded ||
       (activeWorktreeId !== null && takeRecentWorkspaceSwitchWake(activeWorktreeId, 'git-history'))

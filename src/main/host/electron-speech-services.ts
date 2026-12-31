@@ -51,7 +51,11 @@ export const electronSpeechServiceFactories: SpeechServiceFactories = {
     }),
   createSttService: (models, gpuEnabled) => {
     const gpu = createSttGpuPolicy(models.getModelsDir(), gpuEnabled)
-    return new SttService(models, () => spawnSttWorkerWithCpuFallback(spawnSttUtilityProcess, gpu))
+    return new SttService(
+      models,
+      () => spawnSttWorkerWithCpuFallback(spawnSttUtilityProcess, gpu),
+      () => spawnSttUtilityProcess({ cpuOnly: false })
+    )
   },
   getSystemLocale: getMainSystemLocale
 }

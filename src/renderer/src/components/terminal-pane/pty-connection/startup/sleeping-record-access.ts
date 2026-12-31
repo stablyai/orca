@@ -1,19 +1,22 @@
-import { installSavedResumeStartupCancellation } from './saved-resume-startup-cancellation'
-import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
+import {
+  installSavedResumeStartupCancellation,
+  type SavedResumeStartupCancellationSession
+} from './saved-resume-startup-cancellation'
+import { launchConfigsEqual } from '#shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { useAppStore } from '@/store/index'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import type { PtyConnectResult } from '../../pty-transport/pty-transport-types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { findLegacyNumericSleepingRecord } from '../../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
-import { neutralTerminalTitle } from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { findLegacyNumericSleepingRecord } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { neutralTerminalTitle } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 import type {
   SleepingAgentSessionRecord,
   SavedResumeStartupSource
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { recognizeAgentProcessFromCommandLine } from '../../../../../../shared/agent-status/process/agent-process-recognition'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   beginAgentStartupDeliveryAttempt,
   releaseAgentStartupDeliveryAttempt
@@ -22,12 +25,15 @@ import {
 import { mainRunsPaneStart } from '../spawn/main-starts-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-import { installCommandInferredPaneAgent } from '../agent-identity/command-inferred-pane-agent'
+import {
+  installCommandInferredPaneAgent,
+  type CommandInferredPaneAgentSession
+} from '../agent-identity/command-inferred-pane-agent'
 import type { AgentLaunchConfigRegistryEntry } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { AppState } from '@/store/types'
 import type { AutomaticAgentResumeClaim } from '@/store/terminals/terminal-contracts'
 import type { PtyPaneStartup } from './pty-pane-startup'
-import type { TuiAgentConfig } from '../../../../../../shared/agent-launch/catalog/tui-agent-config-types'
+import type { TuiAgentConfig } from '#shared/agent-launch/catalog/tui-agent-config-types'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
 export type SleepingRecordAccess = {
@@ -63,7 +69,12 @@ export type SleepingRecordAccess = {
   neutralTerminalTitle: () => string
 }
 
-export function installSleepingRecordAccess(session: ConnectPanePtySession): void {
+type SleepingRecordAccessSession = CommandInferredPaneAgentSession &
+  SleepingRecordAccess &
+  SavedResumeStartupCancellationSession &
+  Pick<ConnectPanePtySession, 'startupDraftPasteAttempted' | 'visibleForegroundSampleSettled'>
+
+export function installSleepingRecordAccess(session: SleepingRecordAccessSession): void {
   session.getSleepingRecordForPane = (
     state: ReturnType<typeof useAppStore.getState>
   ): { paneKey: string; record: SleepingAgentSessionRecord } | null => {
@@ -144,7 +155,6 @@ export function installSleepingRecordAccess(session: ConnectPanePtySession): voi
       ? session.paneStartup.draftPrompt
       : null
   session.startupDraftPromptNeedsPaste =
-    !(session.runtimeEnvironmentId && session.paneStartup?.freshAgentLaunch) &&
     session.startupDraftPrompt !== null &&
     !session.startupDraftAgentConfig?.draftPromptFlag &&
     !session.startupDraftAgentConfig?.draftPromptEnvVar

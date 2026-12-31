@@ -1,14 +1,14 @@
 import { pushFoundCompanionMember } from './task-folder-member-push'
 import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
-import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitPushLease, GitPushTarget } from '#shared/worktree/types'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { assertMemberIdentity, prepareReviewedCommit } from './reviewed-member-action'
 import { gitReportedPath, literalPathspec } from '../../../git/source-control/git-pathspec'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { runTaskFolderGit } from './task-folder-git'
 import { readUntrackedTextPreview } from './companion-untracked-text-preview'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -31,7 +31,7 @@ export function findCompanionGitMember(
   )
 }
 
-/** Only a user act (commit, push, a diff's open or Retry) may wake the member's stopped WSL distro (E9). */
+/** Only a user act (commit, push, a diff's open or Retry) may wake the member's stopped WSL distro. */
 const onMember = <T>(member: TaskFolderMemberCheckout, wake: boolean, act: () => Promise<T>) =>
   guardWslUncPathAccess(member.checkoutPath, act, { wake })
 

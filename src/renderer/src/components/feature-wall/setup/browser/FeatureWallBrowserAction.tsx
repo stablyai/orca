@@ -1,6 +1,6 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useBundledSkillInstallAction } from '@/hooks/skills/installation/use-bundled-skill-install-action'
-import { bundledSkillSetupActionLabel } from '../../../skills/setup/bundled-skill-setup-copy'
+import { bundledSkillSetupActionLabel } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding-skill-runtime'
 import { FeatureSetupInlineTerminal } from '../../../onboarding/FeatureSetupInlineTerminal'
@@ -22,9 +22,13 @@ import { BundledSkillInstallStatus } from '../../../skills/setup/BundledSkillIns
 import { BundledSkillReplaceHint } from '../../../skills/setup/BundledSkillReplaceHint'
 import {
   onboardingFeatureSetupRunTelemetry,
+  onboardingFeatureSetupSkillNames,
   runOnboardingFeatureSetup
 } from '../../../onboarding/onboarding-feature-setup'
-import type { OnboardingFeatureSetupSelection } from '../../../onboarding/onboarding-feature-setup'
+import type {
+  OnboardingFeatureSetupResult,
+  OnboardingFeatureSetupSelection
+} from '../../../onboarding/onboarding-feature-setup'
 import {
   promptForSetupGuideProject,
   useSetupTargetWorktree
@@ -32,7 +36,7 @@ import {
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
 import { appStoreActions } from '@/store/actions'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function BrowserAction(props: { done: boolean }): React.JSX.Element {
   const t = useTranslate()
@@ -131,8 +135,20 @@ function BrowserSkillInstallForRuntime({
     }
     setBusy(true)
     try {
-      const result = await runOnboardingFeatureSetup(BROWSER_ONLY_FEATURE_SETUP)
-      recordFeatureInteraction('agent-browser-setup')
+      let result: OnboardingFeatureSetupResult = {
+        selectedIds: ['browserUse'],
+        skillNames: onboardingFeatureSetupSkillNames(BROWSER_ONLY_FEATURE_SETUP),
+        computerUsePermissionsOpened: false,
+        warnings: []
+      }
+      const runSetup = async (): Promise<void> => {
+        result = await runOnboardingFeatureSetup(BROWSER_ONLY_FEATURE_SETUP)
+        recordFeatureInteraction('agent-browser-setup')
+      }
+      const replacing = installAction.kind === 'replace'
+      if (!replacing) {
+        await runSetup()
+      }
       // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
       if (legacyWsl) {
         const command = await copyWslCapabilitySkillCommand(
@@ -145,10 +161,9 @@ function BrowserSkillInstallForRuntime({
         setWslSetup({ command, runtime: activeRuntime })
         return
       }
-      const installState = await installSkills(
-        result.skillNames,
-        installAction.kind === 'replace' ? installAction.paths : undefined
-      )
+      const installState = replacing
+        ? await installSkills(result.skillNames, installAction.paths, { run: runSetup })
+        : await installSkills(result.skillNames)
       const telemetry =
         installState &&
         onboardingFeatureSetupRunTelemetry(BROWSER_ONLY_FEATURE_SETUP, result, installState)

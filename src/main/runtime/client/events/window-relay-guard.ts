@@ -1,7 +1,7 @@
 // The one door from main to the owner's window: nothing aimed at a teammate's own workspace in a
 // shared agent's Home reaches it. Every notifier method and desktop channel has a row here, and one
 // without a row is refused, so a new relay cannot reach the window unread.
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { isTeammatePty } from '../../terminal/records/pty-audience'
 import type {
   RendererReply,
@@ -13,7 +13,7 @@ import type { RuntimeNotifier } from './runtime-notifier-contract'
 /** What a relay names: the workspace whose tabs it acts on (a teammate's own is a `person:` key),
  *  and the terminal or page it acts on, whose stamped holder says whose list it is in. Never a tab
  *  id: a chat's or file's is shared by every list in a workspace. */
-export type WindowRelayTarget = {
+type WindowRelayTarget = {
   worktreeId?: string | null
   ptyId?: string | null
   browserPageId?: string | null
@@ -26,12 +26,12 @@ export type WindowRelayLists = {
 }
 
 type NotifierMethod = keyof RuntimeNotifier
-type RelayArgs<M extends NotifierMethod> = Parameters<NonNullable<RuntimeNotifier[M]>>
+type RelayArgs<M extends NotifierMethod> = Parameters<RuntimeNotifier[M]>
 
 /** `host`: a host-wide event with no workspace, forwarded untouched. `notice`: a fact the window
  *  mirrors; dropped for a teammate's target, as no window shows it. `act`: the window changes its
  *  tabs; for a teammate's target a branching site missed `windowOwns`, so it is refused. */
-export type WindowRelayRow<M extends NotifierMethod> =
+type WindowRelayRow<M extends NotifierMethod> =
   | 'host'
   | {
       kind: 'notice' | 'act'
@@ -48,7 +48,7 @@ const act = <M extends NotifierMethod>(
   async?: true
 ): WindowRelayRow<M> => ({ kind: 'act', targets, ...(async ? { async } : {}) })
 
-export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } = {
+export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]: WindowRelayRow<M> } = {
   automationsChanged: 'host',
   worktreesChanged: 'host',
   workspaceMetadataSet: 'host',
@@ -60,8 +60,10 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   orchestrationSessionWorkersChanged: 'host',
   peerMailReturned: 'host',
   mcpServersChanged: 'host',
+  threadsChanged: 'host',
   accountSelectedElsewhere: 'host',
   workspaceCleanupRunFinished: 'host',
+  codexHistorySizeChanged: 'host',
   restartOffersChanged: 'host',
   sleepingMailChanged: 'host',
   // The owner's Agents-list read marks, across workspaces; a teammate writes none (teammate-rules.ts).
@@ -76,6 +78,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   rememberLaunchRecipe: notice((_recipe, worktreeId) => ({ worktreeId })),
   resolveLegacyWorkerTerminalRecovery: notice((_paneKey, _resolution, ptyId) => ({ ptyId })),
   splitTerminal: act((_tabId, _paneRuntimeId, opts) => ({ worktreeId: opts.worktreeId })),
+  terminalSplitEqualized: notice((worktreeId) => ({ worktreeId })),
   renameTerminal: act((_tabId, _title, worktreeId) => ({ worktreeId })),
   setPaneTitle: act((_tabId, _leafId, _title, worktreeId) => ({ worktreeId })),
   focusTerminal: act((_tabId, worktreeId) => ({ worktreeId })),
@@ -109,7 +112,7 @@ type DesktopChannelRow = { kind: 'notice' | 'act'; fields: readonly PayloadField
 
 /** Every channel main sends or requests of the window through the desktop surface. Agent status
  *  names no workspace of its own: its one source classifies each pane (`ownerWindowShowsAgentPane`). */
-export const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> = {
+const DESKTOP_CHANNEL_TABLE: Readonly<Record<string, DesktopChannelRow>> = {
   'terminal:requestTabMount': { kind: 'act', fields: ['worktreeId', 'ptyId'] },
   'terminal:requestTabCreate': { kind: 'act', fields: ['worktreeId'] },
   'browser:requestTabCreate': {
@@ -192,7 +195,7 @@ export function guardWindowRelays(raw: RuntimeNotifier, lists: WindowRelayLists)
       return row.async ? Promise.reject(new Error('runtime_unavailable')) : undefined
     }
   }
-  // A proxy, so a method `raw` lacks stays absent for the callers that test for it.
+  // A proxy, so a method without a row is refused rather than missed.
   return new Proxy(raw, {
     get(target, name, receiver) {
       const method: unknown = Reflect.get(target, name, receiver)

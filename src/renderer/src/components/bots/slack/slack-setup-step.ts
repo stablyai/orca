@@ -1,5 +1,5 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
-import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
+import { botSlackApps, type Bot } from '#shared/bot-types'
 import { readHostBots } from '@/lib/bot-catalog'
 import { readBotSlack } from '@/lib/bot-slack-state'
 import {
@@ -8,15 +8,16 @@ import {
   slackOrcaWorkspace,
   slackSetupTeamIds,
   type SlackAddingStep,
+  type SlackAdminPress,
   type SlackAdminStep,
   type SlackOrcaStep
-} from '../../../../../shared/bots/slack-orca-setup'
-import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
+} from '#shared/bots/slack-orca-setup'
+import { otherSlackTeams } from '#shared/bots/connectors/bot-slack-setup-teams'
 import {
   slackTeamState,
   type BotSlackResult,
   type ConnectorBotSlackStateResponse
-} from '../../../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
 import { openedKey, openedSlackPages } from './slack-opened-pages'
 import { slackApprovalOutcome } from './slack-setup-shown-step'
@@ -98,8 +99,7 @@ export type SlackSetUpOptions = {
   unasked?: true
   /** The waiting step whose Continue in Slack was pressed: a paired computer's opens at once too. */
   orca?: SlackOrcaStep
-  /** Has Slack ask the admin. */
-  ask?: true
+  press?: SlackAdminPress
 }
 
 export async function initialSlackSetupStep(

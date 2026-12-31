@@ -1,12 +1,14 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '@/components/terminal-pane/provider-notices/terminal-notice-lifetime'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { withoutSleepingSessionsOfTab } from './sleeping-session-tab-retirement'
 import { sweepRetiredTerminalTabState } from './retired-terminal-tab-state-sweep'
-import { getRecentlyClosedTabPosition } from '../../slices/tabs/recently-closed-tab-position'
-import { pushClosedTerminalTabSnapshot } from '../tabs/recently-closed-terminal-tabs'
-import { pushRecentlyClosedTabKind } from '../../slices/tabs/recently-closed-tabs'
+import {
+  closedTerminalTabSnapshot,
+  recordClosedTerminalTabPatch
+} from '../tabs/recently-closed-terminal-tabs'
 // Use store-free registry to avoid reentering slice creation through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { buildTerminalTabRetirementPlan } from './terminal-tab-retirement'
@@ -19,12 +21,13 @@ import { omitUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss
 import { removePaneKeysByTabPrefix } from '../../slices/agent-status/pane-authority/agent-status-pane-keyed-records'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
 import { omitRecordKeys } from '../../slices/worktrees/teardown/record-key-omission'
-import { deleteNativeChatComposerDraftsForTab } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
-import { dropNativeChatPendingAttachmentsForTab } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+import { deleteNativeChatComposerDraftsForTab } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import { dropNativeChatPendingAttachmentsForTab } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { noteAgentLaunchPaneClosedByUser } from '@/lib/agent-session/launch/pane/agent-launch-pane-closes'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 import { runAsAutomaticDeselection } from '../../workspaces/selection/active-worktree-deselection-intent'
+import { retireClaimedSleepRecord } from '@/lib/agent-session/resume/sleep-record-retirement'
 import { recordDraft, tabBucketDraft } from '../../record-transitions/keyed-record-transitions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -53,6 +56,7 @@ export function createTerminalTabCloseActions(
         return lifetime ? [lifetime] : []
       })
       let closingWorktreeId: string | null = null
+      retireClaimedSleepRecord(closeReason, get().automaticAgentResumeClaimsByTabId?.[tabId])
       // Why: a parked tab has no mounted TerminalPane cleanup, so revoke its observer/candidate state before provider exit races.
       retireParkedTerminalTab(tabId)
       if (retiresSession) {
@@ -123,22 +127,12 @@ export function createTerminalTabCloseActions(
                 }
               : s.closedTerminalTabTombstonesByTabId
           // Why: only explicit user closes feed the Cmd+Shift+T reopen stack; cleanup/PTY-exit closes must not pollute undo history.
-          const closedPosition =
-            closedWorktreeId && closedTab
-              ? getRecentlyClosedTabPosition(s, closedWorktreeId, closedTab.id)
-              : undefined
           const capturedSnapshot =
             closeReason === 'user' &&
             opts?.captureRecentlyClosed !== false &&
             closedTab &&
             closedWorktreeId
-              ? {
-                  ...(closedTab.startupCwd ? { startupCwd: closedTab.startupCwd } : {}),
-                  ...(closedTab.shellOverride ? { shellOverride: closedTab.shellOverride } : {}),
-                  ...(closedTab.customTitle ? { customTitle: closedTab.customTitle } : {}),
-                  ...(closedTab.color ? { color: closedTab.color } : {}),
-                  ...(closedPosition ? { position: closedPosition } : {})
-                }
+              ? closedTerminalTabSnapshot(s, closedWorktreeId, closedTab)
               : null
           const nextExpanded = omitByTabId(s.expandedPaneByTabId)
           const nextCanExpand = omitByTabId(s.canExpandPaneByTabId)
@@ -161,15 +155,9 @@ export function createTerminalTabCloseActions(
             s.lastTerminalInputAtByPaneKey,
             tabId
           )
-          const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
-          if (retiresSession) {
-            for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {
-              if (paneKey.startsWith(`${tabId}:`) || record.tabId === tabId) {
-                sleepingDraft.delete(paneKey)
-              }
-            }
-          }
-          const nextSleepingAgentSessionsByPaneKey = sleepingDraft.finish()
+          const nextSleepingAgentSessionsByPaneKey = retiresSession
+            ? withoutSleepingSessionsOfTab(s.sleepingAgentSessionsByPaneKey, tabId)
+            : s.sleepingAgentSessionsByPaneKey
           const nextPendingStartupByTabId = omitAddressedByTabId(s.pendingStartupByTabId)
           const nextAutomaticAgentResumeClaimsByTabId = omitByTabId(
             s.automaticAgentResumeClaimsByTabId
@@ -256,18 +244,7 @@ export function createTerminalTabCloseActions(
             codexRestartNoticeByPtyId: omitRecordKeys(s.codexRestartNoticeByPtyId, closingPtyIds),
             pendingPaneAccountRestarts: omitRecordKeys(s.pendingPaneAccountRestarts, closingPtyIds),
             ...(capturedSnapshot && closedWorktreeId
-              ? {
-                  recentlyClosedTerminalTabsByWorktree: pushClosedTerminalTabSnapshot(
-                    s.recentlyClosedTerminalTabsByWorktree,
-                    closedWorktreeId,
-                    capturedSnapshot
-                  ),
-                  recentlyClosedTabKindsByWorktree: pushRecentlyClosedTabKind(
-                    s.recentlyClosedTabKindsByWorktree,
-                    closedWorktreeId,
-                    'terminal'
-                  )
-                }
+              ? recordClosedTerminalTabPatch(s, closedWorktreeId, capturedSnapshot)
               : {})
           }
         })

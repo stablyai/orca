@@ -1,4 +1,4 @@
-import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { basename } from '@/lib/path'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
@@ -21,7 +21,7 @@ export function twinFileBrowserUnsupportedMessage(): string {
   )
 }
 
-export type WorkspaceFileBrowserOpenTarget =
+type WorkspaceFileBrowserOpenTarget =
   | {
       status: 'ready'
       url: string

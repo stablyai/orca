@@ -1,14 +1,11 @@
 import { Trans } from 'react-i18next'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { i18n } from '@/i18n/i18n'
 
-export function DeleteWorktreeDialogDescription({
+function DeleteWorktreeDialogDescription({
   description,
   targetClassName,
   targetName
@@ -32,13 +29,12 @@ export function DeleteWorktreeDialogDescription({
   )
 }
 
-/** Question title, an "On devbox-2" line for remote workspaces, then the consequences. */
+/** Question title, an "On devbox-2" line for remote workspaces, then the one consequence line. */
 export function DeleteWorktreeDialogHeading({
   title,
   worktree,
   hostLabelById,
   mainWorktreeBlocker,
-  chatDeletion,
   ...description
 }: {
   title: string
@@ -46,7 +42,6 @@ export function DeleteWorktreeDialogHeading({
   hostLabelById: ReadonlyMap<ExecutionHostId, string>
   /** The main worktree can't be deleted; this replaces the consequence line. */
   mainWorktreeBlocker: string | null
-  chatDeletion: string | null
   description: string
   targetClassName: string
   targetName: string | undefined
@@ -69,7 +64,6 @@ export function DeleteWorktreeDialogHeading({
       ) : (
         <DeleteWorktreeDialogDescription {...description} />
       )}
-      {chatDeletion ? <p className="text-[13px] text-muted-foreground">{chatDeletion}</p> : null}
     </DialogHeader>
   )
 }

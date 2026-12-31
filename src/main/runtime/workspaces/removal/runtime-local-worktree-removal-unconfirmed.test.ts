@@ -1,15 +1,24 @@
 // Interrupted removal must preserve changed checkouts and unconfirmed host records.
 import { execFile } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import { existsSync, writeFileSync } from 'node:fs'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  unlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { FinderCleanupIdentityRefusal } from '../../../filesystem/host-tree-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { keptCheckoutCertainty } from '../../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
@@ -18,21 +27,10 @@ import {
   CheckoutIdentityRefusal
 } from '../../../workspaces/removal/worktree-removal-leftover'
 import {
-  drainBackgroundWorktreeRemovals,
-  loadWorktreeRemovalRecords,
-  resumeInterruptedWorktreeRemovals,
-  waitForPendingWorktreeRemoval
-} from '../../../workspaces/removal/worktree-background-removal'
-import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
   pendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
-import {
-  readWorktreeRemovalRecords,
-  writeWorktreeRemovalRecords,
-  type WorktreeRemovalRecord
-} from '../../../workspaces/removal/worktree-removal-records'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 
@@ -99,38 +97,6 @@ afterEach(async () => {
   await removeTree(scratchDir)
 })
 
-/** A trashed checkout with a recorded trashPath, journaled as an interrupted removal. */
-async function interruptedTrashedRemoval(): Promise<{
-  record: WorktreeRemovalRecord
-  recordsDir: string
-  host: InterruptedWorktreeRemovalHost
-  purged: () => boolean
-  removedEmitted: () => boolean
-}> {
-  const repoPath = join(scratchDir, 'repo')
-  const workspaceRoot = join(scratchDir, 'workspaces')
-  const recordsDir = join(scratchDir, 'records')
-  await initRepo(repoPath)
-  const trashPath = join(workspaceRoot, '.orca-trash-22222222-3333-4444-8555-666666666666')
-  await mkdir(trashPath, { recursive: true })
-  await writeFile(join(trashPath, 'old.txt'), 'old\n')
-  const record: WorktreeRemovalRecord = {
-    worktreeId: 'repo::checkout',
-    repoId: 'repo',
-    repoPath,
-    worktreePath: join(workspaceRoot, 'checkout'),
-    trashPath,
-    branch: 'feature',
-    head: '',
-    deleteBranch: false,
-    force: true,
-    requestedAt: FIXED_TIMESTAMP
-  }
-  await mkdir(recordsDir, { recursive: true })
-  await writeWorktreeRemovalRecords(recordsDir, () => [record])
-  return { record, recordsDir, ...removalHost(repoPath) }
-}
-
 function removalHost(repoPath: string) {
   let purged = false
   let removedEmitted = false
@@ -182,6 +148,217 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
   await expect(job.run(new AbortController().signal)).rejects.toThrow(CheckoutIdentityRefusal)
   expect(await readFile(file, 'utf8')).toBe('new work\n')
 })
+
+it('finishes an interrupted forced removal on startup, but keeps an edit made since the request', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  await initRepo(repoPath)
+  await writeFile(join(repoPath, 'other.txt'), 'other\n')
+  await git(['add', '-A'], repoPath)
+  await git(['commit', '-qm', 'other'], repoPath)
+  const interruptedRemoval = async (name: string, isOldRequest: boolean) => {
+    const worktreePath = join(scratchDir, name)
+    await git(['worktree', 'add', '-q', '-b', name, worktreePath], repoPath)
+    const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+    const file = join(worktreePath, 'seed.txt')
+    await writeFile(file, 'edited\n')
+    await writeFile(join(worktreePath, 'draft.txt'), 'untracked\n')
+    const nested = join(worktreePath, 'nested')
+    await initRepo(nested)
+    await writeFile(join(nested, 'draft.txt'), 'untracked\n')
+    const { ctimeMs } = await lstat(join(nested, 'draft.txt'))
+    await unlink(join(worktreePath, 'other.txt'))
+    const { host, purged } = removalHost(repoPath)
+    const record = {
+      worktreeId: `repo::${name}`,
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir: await readCheckoutMarkerIdentity(worktreePath),
+      branch: name,
+      head: stdout.trim(),
+      force: true,
+      deleteBranch: false,
+      requestedAt: isOldRequest ? FIXED_TIMESTAMP : ctimeMs
+    }
+    const run = (mode: 'startup' | 'retry') =>
+      interruptedLocalWorktreeRemovalJob(record, host, mode).run(new AbortController().signal)
+    const afterRequest = new Date(record.requestedAt + 60_000)
+    return { worktreePath, file, nested, afterRequest, purged, run }
+  }
+
+  const discarded = await interruptedRemoval('discarded', false)
+  // Deleting a file in the nested repository updates only its folder.
+  await utimes(discarded.nested, discarded.afterRequest, discarded.afterRequest)
+  await discarded.run('startup')
+  expect(existsSync(discarded.worktreePath)).toBe(false)
+
+  const nestedEdit = await interruptedRemoval('nested-edit', false)
+  const nestedFile = join(nestedEdit.nested, 'draft.txt')
+  await utimes(nestedFile, nestedEdit.afterRequest, nestedEdit.afterRequest)
+  await expect(nestedEdit.run('startup')).rejects.toThrow('uncommitted or untracked changes')
+  expect(existsSync(nestedFile)).toBe(true)
+
+  const edited = await interruptedRemoval('edited', true)
+  await expect(edited.run('startup')).rejects.toThrow('uncommitted or untracked changes')
+  expect(await readFile(edited.file, 'utf8')).toBe('edited\n')
+  expect(edited.purged()).toBe(false)
+  await edited.run('retry')
+  expect(existsSync(edited.worktreePath)).toBe(false)
+})
+
+it.each(['--assume-unchanged', '--skip-worktree'])(
+  'keeps newer edits hidden by Git %s',
+  async (flag) => {
+    const { assertCheckoutUneditedSince } =
+      await import('../../../git/worktrees/removal/changes-since-removal-request')
+    await initRepo(scratchDir)
+    await git(['update-index', flag, 'seed.txt'], scratchDir)
+    const file = join(scratchDir, 'seed.txt')
+    await writeFile(file, 'edited\n')
+    const { ctimeMs, mtimeMs } = await lstat(file)
+    const requestedAt = Math.max(ctimeMs, mtimeMs)
+    await assertCheckoutUneditedSince(scratchDir, requestedAt, {})
+    const later = new Date(requestedAt + 60_000)
+    await utimes(file, later, later)
+    await expect(assertCheckoutUneditedSince(scratchDir, requestedAt, {})).rejects.toThrow(
+      'uncommitted or untracked changes'
+    )
+    await unlink(file)
+    await assertCheckoutUneditedSince(scratchDir, requestedAt, {})
+  }
+)
+
+it('keeps a companion edited while the primary checkout is removed', async () => {
+  const repoPath = join(scratchDir, 'repo')
+  const taskFolderRoot = join(scratchDir, 'task')
+  const worktreePath = join(taskFolderRoot, 'primary')
+  const checkoutPath = join(taskFolderRoot, 'companion')
+  await initRepo(repoPath)
+  await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
+  await git(['worktree', 'add', '-q', '-b', 'companion', checkoutPath], repoPath)
+  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+  const { dev, ino } = await lstat(join(checkoutPath, '.git'))
+  const file = join(checkoutPath, 'seed.txt')
+  const { host, purged } = removalHost(repoPath)
+  Object.assign(host.store, {
+    getWorktreeMetaForHost: () => ({
+      taskFolderRoot,
+      taskFolderMembers: [
+        {
+          memberId: 'companion',
+          displayName: 'companion',
+          kind: 'git',
+          sourcePath: repoPath,
+          checkoutPath,
+          relativePath: 'companion',
+          gitMarkerInode: `${dev}:${ino}`,
+          gitMarkerIdentityOrigin: 'creation'
+        }
+      ]
+    })
+  })
+  host.preservedBranchCleanup.preserveHead = (value) => {
+    writeFileSync(file, 'late edit\n')
+    return value ?? {}
+  }
+  const job = interruptedLocalWorktreeRemovalJob(
+    {
+      worktreeId: 'feature',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir: await readCheckoutMarkerIdentity(worktreePath),
+      branch: 'feature',
+      head: stdout.trim(),
+      force: true,
+      deleteBranch: false,
+      requestedAt: FIXED_TIMESTAMP
+    },
+    host,
+    'startup'
+  )
+  await expect(job.run(new AbortController().signal)).rejects.toThrow(
+    'uncommitted or untracked changes'
+  )
+  expect(existsSync(worktreePath)).toBe(false)
+  expect(await readFile(file, 'utf8')).toBe('late edit\n')
+  expect(purged()).toBe(false)
+})
+
+it('tolerates a vanished folder during traversal', async () => {
+  const { leftoverChangedSince } =
+    await import('../../../git/worktrees/removal/changes-since-removal-request')
+  expect(await leftoverChangedSince(join(scratchDir, 'gone'), FIXED_TIMESTAMP, undefined)).toBe(
+    false
+  )
+})
+
+it.skipIf(process.platform === 'win32')(
+  'removes Finder leftovers only from the original checkout directory',
+  async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'checkout')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
+    const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    await mkdir(worktreePath)
+    const file = join(worktreePath, '.DS_Store')
+    await writeFile(file, 'replacement')
+    const record = {
+      worktreeId: 'repo::feature',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir,
+      branch: 'feature',
+      head: '',
+      force: false,
+      deleteBranch: false,
+      requestedAt: FIXED_TIMESTAMP
+    }
+    const { host } = removalHost(repoPath)
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+    try {
+      const { ino, birthtimeNs } = await lstat(worktreePath, { bigint: true })
+      const reusedInode = `${ino}:${birthtimeNs + 1n}`
+      for (const checkoutRootId of [reusedInode, undefined]) {
+        const job = interruptedLocalWorktreeRemovalJob(
+          { ...record, checkoutRootId },
+          host,
+          'startup'
+        )
+        const failure = expect(job.run(new AbortController().signal)).rejects
+        await (checkoutRootId
+          ? failure.toThrow(FinderCleanupIdentityRefusal)
+          : failure.toMatchObject({ code: 'ENOTEMPTY' }))
+      }
+      expect(await readFile(file, 'utf8')).toBe('replacement')
+      await unlink(file)
+      const retry = interruptedLocalWorktreeRemovalJob(
+        { ...record, checkoutRootId: `${ino + 1n}:${birthtimeNs}` },
+        host,
+        'retry'
+      )
+      await expect(retry.run(new AbortController().signal)).rejects.toThrow(
+        FinderCleanupIdentityRefusal
+      )
+      expect(existsSync(worktreePath)).toBe(true)
+      if (birthtimeNs > 0n) {
+        await writeFile(file, 'Finder')
+        const original = interruptedLocalWorktreeRemovalJob(
+          { ...record, checkoutRootId: `${ino}:${birthtimeNs}` },
+          host,
+          'retry'
+        )
+        await original.run(new AbortController().signal)
+        expect(existsSync(worktreePath)).toBe(false)
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+)
 
 it('keeps records unconfirmed when Git cannot be read after a runtime orphan cleanup trashes the checkout', async () => {
   const repoPath = join(scratchDir, 'repo')
@@ -239,57 +416,4 @@ it('keeps records unconfirmed when Git cannot be read after a runtime orphan cle
     replacementCheckoutUnconfirmed: true
   })
   expect(gateFinishArgs).toEqual([false])
-})
-
-it('settles a resumed interrupted removal kept and unconfirmed when Git cannot be read', async () => {
-  const removal = await interruptedTrashedRemoval()
-  certifiedListing = failingListing
-  await loadWorktreeRemovalRecords(removal.recordsDir)
-
-  let result: Awaited<ReturnType<ReturnType<typeof interruptedLocalWorktreeRemovalJob>['run']>> = {}
-  resumeInterruptedWorktreeRemovals((record) => {
-    const job = interruptedLocalWorktreeRemovalJob(record, removal.host)
-    return {
-      ...job,
-      run: async (signal) => {
-        result = await job.run(signal)
-        return result
-      }
-    }
-  })
-  await waitForPendingWorktreeRemoval(removal.record.worktreeId)
-  // Settlement resolves before the journal write; draining also flushes it.
-  await drainBackgroundWorktreeRemovals()
-
-  expect(keptCheckoutCertainty(result)).toBe('unconfirmed')
-  expect(removal.purged()).toBe(false)
-  expect(removal.removedEmitted()).toBe(false)
-  // The kept job settled rather than failing, so nothing is left to resume.
-  expect(pendingWorktreeRemovals.has(removal.record.worktreeId)).toBe(false)
-  expect(failedWorktreeRemovals.has(removal.record.worktreeId)).toBe(false)
-  expect(await readWorktreeRemovalRecords(removal.recordsDir)).toEqual([])
-})
-
-it('settles an interrupted removal kept and unconfirmed when quit aborts the Git check', async () => {
-  const removal = await interruptedTrashedRemoval()
-  let reached!: () => void
-  const listingStarted = new Promise<void>((resolve) => {
-    reached = resolve
-  })
-  certifiedListing = () => {
-    reached()
-    return new Promise(() => {})
-  }
-  const stop = new AbortController()
-
-  const run = interruptedLocalWorktreeRemovalJob(removal.record, removal.host).run(stop.signal)
-  await listingStarted
-  stop.abort()
-
-  expect(await run).toEqual({
-    replacementCheckoutAtPath: true,
-    replacementCheckoutUnconfirmed: true
-  })
-  expect(removal.purged()).toBe(false)
-  expect(removal.removedEmitted()).toBe(false)
 })

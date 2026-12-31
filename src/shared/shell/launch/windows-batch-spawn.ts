@@ -11,7 +11,7 @@ export function isWindowsBatchScript(commandPath: string): boolean {
 
 export const WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR = 'UNSAFE_WINDOWS_BATCH_ARGUMENTS'
 
-export class UnsafeWindowsBatchArgumentsError extends Error {
+class UnsafeWindowsBatchArgumentsError extends Error {
   constructor() {
     super(WINDOWS_BATCH_UNSAFE_ARGUMENTS_ERROR)
     this.name = 'UnsafeWindowsBatchArgumentsError'
@@ -20,9 +20,6 @@ export class UnsafeWindowsBatchArgumentsError extends Error {
 
 // Reject cmd chaining/expansion characters. Parentheses only group here, so allow them for Program Files (x86) and workspace paths.
 const WINDOWS_BATCH_UNSAFE_CHARACTERS = ['&', '|', '<', '>', '^', '"', '%', '!'] as const
-
-/** The rejected characters, spelled for error messages so they cannot drift from the guard. */
-export const WINDOWS_BATCH_UNSAFE_CHARACTERS_LABEL = WINDOWS_BATCH_UNSAFE_CHARACTERS.join(' ')
 
 const UNSAFE_WINDOWS_BATCH_SYNTAX = new RegExp(
   `[${WINDOWS_BATCH_UNSAFE_CHARACTERS.map((character) => character.replace(/[\\^\]-]/, '\\$&')).join('')}\\r\\n]`
@@ -38,7 +35,7 @@ function assertWindowsCmdSafeTokens(values: readonly string[]): void {
   }
 }
 
-export type GetSpawnArgsForWindowsOptions = {
+type GetSpawnArgsForWindowsOptions = {
   /** Opt-in GUI launch: start empty-title /B avoids a visible prompt but reparses argv, so callers with quoted operands (such as VS Code remote paths) must leave it off. */
   detachedGui?: boolean
 }

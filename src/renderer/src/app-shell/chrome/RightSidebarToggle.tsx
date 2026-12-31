@@ -8,9 +8,9 @@ import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectRightSidebarOwnerWorktreeId } from '../../lib/workspace/creation/worktree-creation-surface'
-import { useBotForWorkspace } from '../../components/bots/bot-workspace'
-import { LazyBotNowProbe } from '../../components/bots/LazyBotNowProbe'
-import type { BotNowCounts } from '../../components/bots/BotNowProbe'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { LazyBotNowProbe } from '../../components/bots/needs-you/LazyBotNowProbe'
+import type { BotNowCounts } from '../../components/bots/needs-you/BotNowProbe'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../shared/bot-types'
 import { appStoreActions } from '@/store/actions'
@@ -20,7 +20,8 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
   const open = useAppStoreKey('rightSidebarOpen')
-  const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId), hostId)
   // A bot page's closed panel badges what needs the owner (the open panel's Activity tab counts it); it never opens by itself.
   const shown = open ? null : bot
   const [counted, setCounted] = useState<{ key: string; needsYou: number } | null>(null)

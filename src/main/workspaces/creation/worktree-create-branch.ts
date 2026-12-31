@@ -1,7 +1,10 @@
 import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
-import type { BranchPrefixStrategy } from '../../../shared/ui-chrome/ui-chrome-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { BranchPrefixStrategy } from '#shared/ui-chrome/ui-chrome-types'
+import { isPosixAbsolutePath } from '#shared/file-access/cross-platform-path'
+import type { Repo } from '#shared/repository/repo-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
   resolveEffectiveWorktreeBase,
@@ -14,15 +17,18 @@ import {
   resolveBranchConflictOrFlatten,
   type BranchConflictKind
 } from '../../git/refs/resolution/repo-branch-conflict'
+import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
 import { exactNameBranchConflict } from './worktree-create-exact-name'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { computeValidatedBranchName } from '../../ipc/worktrees/creation/worktree-branch-name'
-import { getWorktreeNameGitPlatform } from '../../ipc/worktrees/paths/worktree-name-sanitization'
+import { computeValidatedBranchName } from './worktree-branch-name'
+import { getWorktreeNameGitPlatform } from '../paths/worktree-name-sanitization'
 import {
   getSelectedReviewBranch,
   getSelectedReviewLookupHints,
+  isMatchingSelectedGitHubPr,
   type SelectedReviewBranchInput
 } from './selected-review-branch'
+import { resolveRemoteTrackingBase } from '../../runtime/repositories/remote-tracking-base-resolution'
 import { normalizeLocalBranchName } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
 import type { HostedReviewExecutionOptions } from '../../source-control/hosted-review-git-options'
 
@@ -136,6 +142,17 @@ export async function canCheckoutExistingLocalBranch(
     }
   }
   if (explicitReuse && busy) {
+    // The workspace list hides these, so there is no workspace to open.
+    const isLostLinuxWorkspace =
+      process.platform === 'win32' &&
+      !gitOptions.wslDistro &&
+      busy.prunable === true &&
+      isPosixAbsolutePath(busy.path)
+    if (isLostLinuxWorkspace) {
+      throw new Error(
+        `Branch ${branchName} is reserved by a workspace at ${busy.path}, which Orca can't open from here. To continue from its latest commit, select the local branch ${branchName} and create a new branch instead of using the existing one.`
+      )
+    }
     throw new Error(
       `Branch "${branchName}" is already checked out at "${busy.path}". Open that workspace, or turn off Reuse branch to create a separate branch.`
     )
@@ -143,9 +160,22 @@ export async function canCheckoutExistingLocalBranch(
   return !busy
 }
 
+/** Nobody asked for a generated name's branch, so one already there is a leftover to skip. */
+export function allowsImplicitBranchReuse(
+  request: Pick<CreateWorktreeArgs, 'branchIntent' | 'branchNameOverride' | 'nameWasGenerated'>
+): boolean {
+  return (
+    request.branchIntent !== 'create-new' &&
+    request.branchIntent !== 'create-exact' &&
+    (request.nameWasGenerated !== true || Boolean(request.branchNameOverride))
+  )
+}
+
 export async function resolveCandidateBranchConflict(args: {
   repoPath: string
   branchName: string
+  /** `branchName` before its prefix took the repo's stored case; a remote may hold that spelling. */
+  configuredBranchName: string
   baseBranch: string
   exactName: boolean
   preferExistingBranch: boolean
@@ -157,6 +187,18 @@ export async function resolveCandidateBranchConflict(args: {
   checkoutExistingBranch: boolean
 }> {
   let checkoutExistingBranch = false
+  let { branchName } = args
+  // A create from the remote's own configured-spelling branch must keep updating that branch.
+  if (args.allowImplicitReuse && !args.exactName && branchName !== args.configuredBranchName) {
+    const remoteBase = await resolveRemoteTrackingBase(
+      args.repoPath,
+      args.baseBranch,
+      args.gitOptions
+    )
+    if (remoteBase?.branch === args.configuredBranchName) {
+      branchName = args.configuredBranchName
+    }
+  }
   const tryExistingBranch = async (candidateBranch: string): Promise<boolean> => {
     checkoutExistingBranch = await canCheckoutExistingLocalBranch(
       args.repoPath,
@@ -167,37 +209,39 @@ export async function resolveCandidateBranchConflict(args: {
     return checkoutExistingBranch
   }
   checkoutExistingBranch =
-    args.allowImplicitReuse &&
-    args.preferExistingBranch &&
-    (await tryExistingBranch(args.branchName))
+    args.allowImplicitReuse && args.preferExistingBranch && (await tryExistingBranch(branchName))
   if (args.exactName) {
     const conflict = exactNameBranchConflict(
-      await getBranchConflictKindStrict(args.repoPath, args.branchName, undefined, args.gitOptions),
-      args.branchName
+      await getBranchConflictKindStrict(args.repoPath, branchName, undefined, args.gitOptions, [
+        branchName,
+        args.configuredBranchName
+      ]),
+      branchName
     )
-    return { branchName: args.branchName, conflict, checkoutExistingBranch }
+    return { branchName, conflict, checkoutExistingBranch }
   }
   if (checkoutExistingBranch) {
-    return { branchName: args.branchName, conflict: null, checkoutExistingBranch }
+    return { branchName, conflict: null, checkoutExistingBranch }
   }
   const resolved = await resolveBranchConflictOrFlatten({
-    branchName: args.branchName,
-    checkConflict: (candidateBranch) =>
+    branchName,
+    configuredBranchName: args.configuredBranchName,
+    checkConflict: (candidateBranch, configuredBranch) =>
       getBranchConflictKind(
         args.repoPath,
         candidateBranch,
         args.allowImplicitReuse ? args.baseBranch : undefined,
         args.gitOptions,
-        args.allowImplicitReuse &&
-          (!args.preferExistingBranch || candidateBranch !== args.branchName)
+        args.allowImplicitReuse && (!args.preferExistingBranch || candidateBranch !== branchName)
           ? () => tryExistingBranch(candidateBranch)
-          : undefined
+          : undefined,
+        [candidateBranch, configuredBranch]
       )
   })
   return { ...resolved, checkoutExistingBranch }
 }
 
-export async function getSelectedHostedReviewForBranch(
+async function getSelectedHostedReviewForBranch(
   repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>,
   branchName: string,
   args: SelectedReviewBranchInput,
@@ -222,4 +266,39 @@ export async function getSelectedHostedReviewForBranch(
         number: review.number
       }
     : null
+}
+
+/** The review on this branch, and whether it is the one the create selected; null when unknown. */
+export async function findSelectedReview(
+  {
+    args,
+    repo,
+    gitOptions
+  }: {
+    args: SelectedReviewBranchInput & Pick<Worktree, 'linkedWorkItem' | 'linkedItems'>
+    repo: Repo
+    gitOptions: { wslDistro?: string }
+  },
+  branchName: string,
+  executionOptions: HostedReviewExecutionOptions = {}
+): Promise<{ matchesSelected: boolean; number: number } | null> {
+  const selectedReview = getSelectedReviewBranch(args)
+  try {
+    if (selectedReview?.provider !== 'github') {
+      return await getSelectedHostedReviewForBranch(repo, branchName, args, executionOptions)
+    }
+    const existingPR = await getLocalGitHubPrForBranch(repo.path, branchName, gitOptions, {
+      number: selectedReview.number,
+      request: args,
+      preference: repo.issueSourcePreference
+    })
+    return existingPR
+      ? {
+          matchesSelected: isMatchingSelectedGitHubPr(existingPR, args, branchName),
+          number: existingPR.number
+        }
+      : null
+  } catch {
+    return null
+  }
 }

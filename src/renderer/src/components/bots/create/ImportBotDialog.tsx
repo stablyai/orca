@@ -1,6 +1,7 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
 import { useSubmitAttempt } from '@/components/ui/field-error'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import type { BotDialogDismissRef } from './bot-dialog-layout'
 import React, { useImperativeHandle, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -18,19 +19,19 @@ import {
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, openBotHomeTab, readHostBots } from '@/lib/bot-catalog'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { BOT_NAME_MAX_LENGTH, type Bot } from '#shared/bot-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   BOT_IMPORT_APP_LABELS,
   botNameFromExportFolder,
   type BotImportCandidate,
   type BotImportSource
-} from '../../../../../shared/bots/bot-import'
+} from '#shared/bots/create/bot-import'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
-import { BotRunsOnPicker } from '../BotRunsOnPicker'
+import { BotRunsOnPicker } from '../chats/BotRunsOnPicker'
 import { openCreatedBot } from './bot-create-open'
 import { useBotImportSources } from './bot-import-sources'
 import {
@@ -40,10 +41,9 @@ import {
 } from './ImportBotExportFields'
 import { importPickKey, ImportBotSourceTitle } from './ImportBotSourceTitle'
 import { NewBotPictureButton } from '../avatars/NewBotPictureButton'
-import { useBotAgentMenu } from '../use-bot-agent-choices'
+import { useBotAgentMenu } from '../settings-view/use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useBotAgentSetup } from '../use-bot-agent-setup'
+import { useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
 import { useNewBotHostLooks, useNewBotPicture } from '../avatars/use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from '../avatars/use-new-bot-generate-face'
 
@@ -55,12 +55,14 @@ export function ImportBotDialog({
   dismissRef,
   open,
   onOpenChange,
-  onCreated
+  onCreated,
+  onOpened
 }: {
   dismissRef?: BotDialogDismissRef
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated?: (bot: Bot) => void
+  onOpened?: (bot: Bot) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostChoice = useBotCreateHost(open)
@@ -111,7 +113,7 @@ export function ImportBotDialog({
 
   // The export's folder is picked on this computer, which a server can't read.
   const notOnServer =
-    exporting && hostId !== LOCAL_EXECUTION_HOST_ID
+    exporting && !hostChoice.host.own
       ? t(
           'bots.import.exportNotOnServer',
           'Export folders on this computer can’t go to {{host}} yet. Copy the folder to {{host}}, or create the bot here.',
@@ -207,10 +209,11 @@ export function ImportBotDialog({
           importFrom
         }).then(picture.saveUpload)
       )
+      onCreated?.(bot)
       const opened = await openCreatedBot(bot)
       close()
       if (opened) {
-        onCreated?.(bot)
+        onOpened?.(bot)
       }
     } catch (error) {
       if (!nameField.report(error)) {
@@ -241,7 +244,7 @@ export function ImportBotDialog({
       close()
     }
   }
-  useImperativeHandle(dismissRef, () => dismiss)
+  useImperativeHandle(dismissRef, () => ({ dismiss, hasUnsavedDraft }))
   const body = (
     <>
       <DialogHeader>
@@ -330,6 +333,7 @@ export function ImportBotDialog({
           keptPermission={agentSetup.intent}
           chatDefault={agentSetup.chatDefault}
           onManageHosts={handleManageHosts}
+          onLeaveForSettings={leaveForSettings}
           disabled={creating}
         />
       )}
@@ -390,7 +394,12 @@ export function ImportBotDialog({
   }
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : dismiss())}>
-      <DialogContent size="confirm" scrollable showCloseButton={false}>
+      <DialogContent
+        size="confirm"
+        scrollable
+        showCloseButton={false}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+      >
         {body}
       </DialogContent>
     </Dialog>

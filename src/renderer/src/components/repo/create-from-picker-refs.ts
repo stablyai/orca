@@ -1,5 +1,5 @@
 import React from 'react'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getRuntimeRepoBaseRefDefault,
   searchRuntimeRepoBaseRefs
@@ -8,14 +8,14 @@ import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control
 import {
   isWslDistroStoppedRefusal,
   wslNotRunningRefusalDistro
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const SEARCH_LIMIT = 30
 const LAST_KNOWN_MAX_REPOS = 64
 
 type LastKnownRefs = { defaultBaseRef: string | null; refs: string[] }
 
-// A stopped distro refuses the picker's reads (E9); the refs it last answered stay listed meanwhile.
+// A stopped distro refuses the picker's reads; the refs it last answered stay listed meanwhile.
 const lastKnownRefsByRepo = new Map<string, LastKnownRefs>()
 
 function rememberRefs(key: string, patch: Partial<LastKnownRefs>): void {
@@ -31,7 +31,7 @@ function rememberRefs(key: string, patch: Partial<LastKnownRefs>): void {
 }
 
 /** `unverifiable`: WSL gave no answer, so the distro may well be running. */
-export type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiable' }
+type RefusedWslDistro = { distro: string; state: 'stopped' | 'unverifiable' }
 
 function wslRefusalOf(error: unknown): RefusedWslDistro | null {
   const distro = wslNotRunningRefusalDistro(error)
@@ -50,7 +50,7 @@ function withKnownSpelling(
     : next
 }
 
-export type CreateFromPickerRefs = {
+type CreateFromPickerRefs = {
   defaultBaseRef: string | null
   searchResults: string[]
   isSearching: boolean

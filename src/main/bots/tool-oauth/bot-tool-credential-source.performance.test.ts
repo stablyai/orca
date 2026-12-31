@@ -4,13 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
-import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../bot-tool-credentials'
-import { writeBotToolServers } from '../bot-tools-file'
-import { botToolsPath } from '../bot-tools-path'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
+import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
+import { writeBotToolServers } from '../tools/bot-tools-file'
+import { botToolsPath } from '../tools/bot-tools-path'
 import { botToolCredentialSource } from './bot-tool-credential-source'
 
 let opened = 0

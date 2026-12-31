@@ -1,15 +1,15 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
   isTerminalInputTooLarge,
   TERMINAL_INPUT_MAX_BYTES
-} from '../../../../shared/terminal/input/terminal-input'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/terminal/input/terminal-input'
+import { errorMessage } from '#shared/errors/error-message'
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import type { PtyIpcSession } from '../session'
-import { ptyOwnership } from '../provider/ownership-state'
-import { tryGetProviderForPty } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   isPtyWindowSlotLive,
   type HeldInputRefusalReason,
@@ -30,7 +30,7 @@ function classifyHeldInputRefusal(
   if (!ptyOwnership.has(id) || !tryGetProviderForPty(id)) {
     return 'provider_unavailable'
   }
-  if (session.runtime && isTerminalInputPaused(session.runtime, id, 'desktop')) {
+  if (session.runtime && isTerminalInputPaused(session.runtime.parts.views, id, 'desktop')) {
     return 'input_paused'
   }
   if (heldInput.length > TERMINAL_INPUT_MAX_BYTES || isTerminalInputTooLarge(heldInput)) {

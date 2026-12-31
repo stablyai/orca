@@ -23,7 +23,7 @@ export function isRepoHidden(repo: Pick<Repo, 'hiddenAt'> | null | undefined): b
 type HostedRepoRow = Pick<Repo, 'hiddenAt' | 'connectionId' | 'executionHostId'>
 
 // Hosts whose projects this window reaches but never lists: a shared agent's host, whose repos load
-// only for its workers' workspace pages (design G8). Set by the window that knows them.
+// only for its workers' workspace pages. Set by the window that knows them.
 let projectsHiddenHosts: ReadonlySet<string> = new Set()
 let projectsHiddenRevision = 0
 

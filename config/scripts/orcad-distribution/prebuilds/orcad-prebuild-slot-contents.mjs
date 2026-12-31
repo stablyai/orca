@@ -1,13 +1,15 @@
-// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries (D2/D6).
+// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
+  ORCAD_PROCESS_QUERY_SLOT_FILE,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_SLOT_FILE,
   ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
+  orcadTargetShipsProcessQuery,
   orcadTargetShipsTerminalHost,
   orcadTargetShipsWorktreeCowClone
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -226,7 +228,8 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
       ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
       ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []),
-      ...(slotNeedsWorktreeCowClone(slot) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : [])
+      ...(slotNeedsWorktreeCowClone(slot) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : []),
+      ...(orcadTargetShipsProcessQuery(slot) ? [ORCAD_PROCESS_QUERY_SLOT_FILE] : [])
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

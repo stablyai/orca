@@ -1,8 +1,8 @@
-import { yieldToEventLoop as yieldToEventLoopTask } from '../../../../../../shared/concurrency/event-loop-yield'
+import { yieldToEventLoop as yieldToEventLoopTask } from '#shared/concurrency/event-loop-yield'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
-} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { iterateTerminalPastePlanChunks } from './terminal-paste-chunks'
 import { createRedactedPasteExecutionDiagnostic } from './terminal-paste-diagnostics'
 import {
@@ -10,7 +10,7 @@ import {
   TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS
 } from './terminal-paste-limits'
 import { runTerminalPasteOperationWithTimeout } from './terminal-paste-operation-timeout'
-import { runTerminalPtyInputTransaction } from './terminal-pty-input-transaction'
+import { runTerminalPtyInputTransaction } from '@/lib/terminal/input/terminal-pty-input-transaction'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type {
@@ -193,7 +193,7 @@ type ChunkedPasteOutcome = {
   reason?: TerminalPasteExecutionReason
 }
 
-export function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
+function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
   // Allow remote acknowledged-write backpressure without loosening local paste timeout budgets.
   return plan.target.runtime.kind === 'remote-runtime'
     ? TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS

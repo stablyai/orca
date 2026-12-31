@@ -37,7 +37,7 @@ export function compareLinearIssues(
   return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate = translate
@@ -107,5 +107,11 @@ export function groupLinearIssues(
     }
   }
   const groups = [...sections.values()]
+  if (groupBy === 'priority') {
+    return groups.sort(
+      (a, b) =>
+        getLinearPriorityRank(a.issues[0].priority) - getLinearPriorityRank(b.issues[0].priority)
+    )
+  }
   return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }

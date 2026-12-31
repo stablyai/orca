@@ -72,7 +72,6 @@
   --color-foreground: var(--foreground);
   --color-chat-canvas: var(--chat-canvas);
   --color-chat-pane: var(--chat-pane);
-  --color-chat-sheet: var(--chat-sheet);
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
@@ -143,9 +142,13 @@
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
   --color-agent-working-text: var(--agent-working-text);
+  --color-agent-done: var(--agent-done);
   --color-agent-question-text: var(--agent-question-text);
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
+  --color-question-answer-surface: var(--question-answer-surface);
+  --color-question-answer-border: var(--question-answer-border);
+  --color-question-answer-placeholder: var(--question-answer-placeholder);
   --color-chat-focus-ring: var(--chat-focus-ring);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
@@ -156,6 +159,14 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-context-usage-1: var(--context-usage-1);
+  --color-context-usage-2: var(--context-usage-2);
+  --color-context-usage-3: var(--context-usage-3);
+  --color-context-usage-4: var(--context-usage-4);
+  --color-context-usage-5: var(--context-usage-5);
+  --color-context-usage-6: var(--context-usage-6);
+  --color-context-usage-7: var(--context-usage-7);
+  --color-context-usage-8: var(--context-usage-8);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-worktree-sidebar: var(--worktree-sidebar);
@@ -366,7 +377,7 @@
   --chat-strong-mix: 98%;
   --chat-faint-mix: 100%;
   --chat-hint-mix: 72%;
-  --chat-user-mix: 4%;
+  --chat-user-mix: 6%;
   --chat-user-border-mix: 7%;
   --chat-code-mix: 2%;
   --chat-code-base: var(--chat-canvas);
@@ -376,7 +387,7 @@
   --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
-  --chat-composer-border-mix: 11%;
+  --chat-composer-border-mix: 14%;
   --chat-selection-mix: 30%;
   --chat-content-max-width: 46rem;
   /* Why: unitless so each markdown surface multiplies it by its own font size; zoom keeps characters per line. */
@@ -421,6 +432,8 @@
   --agent-working: var(--color-yellow-500);
   /* High-contrast amber ink for thin working/monitoring glyphs on light/dark cards. */
   --agent-working-text: var(--color-amber-700);
+  /* A finished result nobody has opened, in both themes. */
+  --agent-done: var(--color-emerald-500);
   /* Legible weight for text/glyphs on a tinted --agent-question surface. */
   --agent-question-text: var(--color-orange-700);
   /* Answer card edge and the outline shared by its option tiles, badges, answer field and Skip. */
@@ -443,6 +456,14 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  --context-usage-1: #257de0;
+  --context-usage-2: #f47230;
+  --context-usage-3: #00b894;
+  --context-usage-4: #f2a600;
+  --context-usage-5: #ee7fac;
+  --context-usage-6: #008a17;
+  --context-usage-7: #6a4ce2;
+  --context-usage-8: #ec4647;
   --worktree-sidebar: #f5f5f5;
   --worktree-sidebar-foreground: #0a0a0a;
   --worktree-sidebar-accent: #eaeaea;
@@ -571,8 +592,8 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 83%;
-  --chat-hint-mix: 67%;
-  --chat-user-mix: 7%;
+  --chat-hint-mix: 73%;
+  --chat-user-mix: 10%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
   --chat-code-base: transparent;
@@ -580,9 +601,9 @@
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
   --chat-inline-code-fill-mix: 10%;
-  --chat-composer-mix: 4%;
+  --chat-composer-mix: 8%;
   --chat-composer-base: transparent;
-  --chat-composer-border-mix: 9%;
+  --chat-composer-border-mix: 15%;
   --chat-selection-mix: 40%;
   --chat-content-max-width: 46rem;
   --card: #171717;
@@ -629,6 +650,14 @@
   --chart-3: var(--color-blue-600);
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
+  --context-usage-1: #338ced;
+  --context-usage-2: #e76624;
+  --context-usage-3: #00a888;
+  --context-usage-4: #d28e05;
+  --context-usage-5: #e24d8b;
+  --context-usage-6: #0aac23;
+  --context-usage-7: #9887ef;
+  --context-usage-8: #eb6263;
   /* Mirror light mode’s lifted worktree sidebar above the dark canvas. */
   --worktree-sidebar: #2a2a2a;
   --worktree-sidebar-foreground: #f0f0f0;
@@ -717,7 +746,8 @@
 .native-chat-appearance[data-native-chat-scheme='light'] {
   /* Native scrollbars and form controls follow the scheme instead of Chromium's light default. */
   color-scheme: light;
-  --chat-sheet-mix: 0%;
+  --question-answer-surface-mix: 4%;
+  --question-answer-placeholder-mix: 70%;
   --destructive: #e40014;
   --destructive-foreground: #fff;
   --status-success: #147638;
@@ -736,6 +766,9 @@
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   /* GitHub's own hues for the two callout kinds no status token covers. */
   --callout-note: #0969da;
+  /* Sent bot mention chip: polarity-matched accent blue clearing AA across all bundled terminal palettes. */
+  --chat-mention-foreground: #054a9e;
+  --chat-mention-surface: color-mix(in srgb, #0969da 11%, transparent);
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): white reads better on this accent. */
   --theme-accent-foreground: #fafafa;
   --callout-important: #8250df;
@@ -759,7 +792,8 @@
 .dark,
 .native-chat-appearance[data-native-chat-scheme='dark'] {
   color-scheme: dark;
-  --chat-sheet-mix: 3%;
+  --question-answer-surface-mix: 5%;
+  --question-answer-placeholder-mix: 78%;
   --destructive: #ff6568;
   /* Dark --destructive is a light red, so its label needs dark ink to clear AA. */
   --destructive-foreground: #450a0a;
@@ -776,6 +810,8 @@
   /* Warning text on a plain surface; the bare hue is ~3:1 on light backgrounds. */
   --status-warning-foreground: color-mix(in srgb, var(--status-warning) 70%, var(--foreground));
   --callout-note: #4493f8;
+  --chat-mention-foreground: #85c7ff;
+  --chat-mention-surface: color-mix(in srgb, #4493f8 13%, transparent);
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): near-black reads better on this accent. */
   --theme-accent-foreground: #171717;
   --callout-important: #ab7df8;
@@ -925,6 +961,11 @@ body[data-modal-overlay-open] [data-sonner-toaster] {
 
 body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   --toaster-z-index: 60;
+}
+
+/* Close, quit and other confirmations that open over menus sit at z-80. */
+body[data-modal-overlay-open] [data-toasts-raised='above-menus'] [data-sonner-toaster] {
+  --toaster-z-index: 81;
 }
 
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
@@ -1179,11 +1220,6 @@ body[data-modal-overlay-open]
   );
   /* Full-bleed strips; clear where the chat root alone paints over a theme image (native-chat-appearance.css). */
   --chat-pane: var(--chat-canvas);
-  /* Lifted over the pane so a subagent sheet's edge reads on a near-black canvas. */
-  --chat-sheet: rgb(
-    from color-mix(in srgb, var(--chat-source-foreground) var(--chat-sheet-mix), var(--chat-canvas))
-      round(nearest, r - 0.01, 1) round(nearest, g - 0.01, 1) round(nearest, b - 0.01, 1)
-  );
   --chat-foreground: color-mix(
     in srgb,
     var(--chat-source-foreground) var(--chat-foreground-mix),
@@ -1271,6 +1307,17 @@ body[data-modal-overlay-open]
     var(--chat-source-foreground) var(--question-option-border-mix),
     transparent
   );
+  --question-answer-surface: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--question-answer-surface-mix),
+    transparent
+  );
+  --question-answer-border: color-mix(in srgb, var(--chat-source-foreground) 16%, transparent);
+  --question-answer-placeholder: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--question-answer-placeholder-mix),
+    var(--chat-canvas)
+  );
   /* Mixed toward the foreground so each clears text contrast on the canvas in either scheme. */
   --chat-focus-ring: color-mix(in srgb, var(--chat-source-foreground) 50%, var(--chat-canvas));
   --chat-warning: color-mix(in srgb, var(--status-warning) 70%, var(--chat-source-foreground));
@@ -1319,6 +1366,17 @@ body[data-modal-overlay-open]
     letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* A selection drag that leaves its pane must not tint the whole page. */
+  webview {
+    user-select: none;
+  }
+
+  /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
+  :root:lang(ko) {
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
 
   /* macOS opt-in: native smoothing draws heavier code glyphs than the app-wide grayscale. */
@@ -2033,6 +2091,55 @@ body[data-modal-overlay-open]
   border-top-right-radius: 0;
 }
 
+[data-unified-sidebar] .native-chat-appearance {
+  --chat-composer-border-mix: 17%;
+}
+
+.dark [data-unified-sidebar] .native-chat-appearance {
+  --chat-faint-mix: 87%;
+  --chat-hint-mix: 74%;
+  --chat-composer-mix: 11%;
+  --chat-composer-border-mix: 14%;
+}
+
+/* Corner radii a pane's focus flash follows (.unified-pane-focus-rim-flash); a bordered card clips at its inner radius. */
+[data-unified-sidebar] [data-workspace-shell-content] {
+  --pane-rim-card-radius: calc(var(--shell-card-radius) - 1px);
+  --pane-rim-card-radius-top: 0px;
+  --pane-rim-card-radius-right: var(--pane-rim-card-radius);
+
+  &[data-shell-card-below-header] {
+    --pane-rim-card-radius: var(--shell-card-radius);
+    --pane-rim-card-radius-top: var(--shell-card-radius);
+  }
+
+  &[data-shell-card-right-connected] {
+    --pane-rim-card-radius-right: 0px;
+  }
+
+  .tab-group-canvas[data-has-top-banner] ~ * {
+    --pane-rim-card-radius-top: 0px;
+  }
+
+  [data-retained-pane-host] {
+    &[data-edge-top][data-edge-left] {
+      --pane-rim-top-left: var(--pane-rim-card-radius-top);
+    }
+
+    &[data-edge-top][data-edge-right] {
+      --pane-rim-top-right: min(var(--pane-rim-card-radius-top), var(--pane-rim-card-radius-right));
+    }
+
+    &[data-edge-bottom][data-edge-left] {
+      --pane-rim-bottom-left: var(--pane-rim-card-radius);
+    }
+
+    &[data-edge-bottom][data-edge-right] {
+      --pane-rim-bottom-right: var(--pane-rim-card-radius-right);
+    }
+  }
+}
+
 /* Without the status bar below, keep a bottom frame band so the rounded bottom corners stay framed.
    Driven by React data attributes rather than root :has() selectors so DOM edits inside panes never trigger shell-wide invalidation. */
 .app-shell-frame[data-shell-card][data-shell-card-no-status-bar]
@@ -2294,8 +2401,8 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-tab-group-strip-id]
-  [data-tab-strip-slot]:not([data-active-tab-dock], :hover):has(
-    + [data-tab-strip-slot]:not([data-active-tab-dock], :hover)
+  [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover):has(
+    + [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover)
   )::after,
 /* The pinned Home sits outside the scroller, so its neighbour is the strip's first slot (none while a scroll chevron
    sits between them); the scroller's inset equals the gap, so the shared offset centers it. */
@@ -2303,7 +2410,11 @@ body[data-modal-overlay-open]
   [data-tab-group-strip-id]
   [data-pinned-home-slot]:has(+ * > [data-tab-strip-scroller] > [data-tab-strip-slot]):not(
     :has(
-      + * > [data-tab-strip-scroller] > [data-tab-strip-slot]:first-child:is([data-active-tab-dock], :hover)
+      + * > [data-tab-strip-scroller] > [data-tab-strip-slot]:first-child:is(
+          [data-active-tab-dock],
+          [data-agent-driving],
+          :hover
+        )
     )
   )
   > [data-tab-strip-slot]:not([data-active-tab-dock], :hover)::after {
@@ -2400,8 +2511,7 @@ html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
 }
 
 /* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
-html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
-html.native-shell body > .status-bar-change-notice-card {
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle] {
   position: absolute;
 }
 
@@ -2760,9 +2870,14 @@ html.native-shell body > .status-bar-change-notice-card {
   -webkit-app-region: no-drag;
 }
 
+/* An outgoing preview can be invisible while Radix still holds it for the exit animation. */
+[data-radix-popper-content-wrapper]:has(> [data-row-hover-card][data-state='closed']),
+[data-row-hover-card][data-state='closed'] {
+  pointer-events: none !important;
+}
+
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */
 [data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none),
-[data-radix-popper-content-wrapper]:has(> [data-workspace-board-moved-hint]),
 [data-slot='tooltip-content'].pointer-events-none {
   pointer-events: none !important;
 }
@@ -2994,7 +3109,7 @@ html.native-shell body > .status-bar-change-notice-card {
   line-height: 24px;
   white-space: nowrap;
   overflow: hidden;
-  cursor: pointer;
+  cursor: default;
 }
 
 /* Why: when the app name sits inside the worktree sidebar header, it should
@@ -3020,6 +3135,14 @@ html.native-shell body > .status-bar-change-notice-card {
   justify-content: center;
   border-radius: 4px;
   transition: background 150ms;
+}
+
+.titlebar-left-button {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 0;
+  padding: 4px;
 }
 
 .titlebar-icon-button:hover {
@@ -3227,6 +3350,24 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: none;
 }
 
+/* The bottom edge of a `lane` command list fades until the list ends. A strip over the list, since a
+   mask on the list repaints every row on each scroll frame. An ancestor of both sets timeline-scope. */
+@keyframes command-list-fade {
+  from,
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.command-list-fade {
+  opacity: 0;
+  animation: command-list-fade linear both;
+  animation-timeline: --command-list;
+}
+
 /* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
 @keyframes orca-palette-skeleton-shimmer {
   0% {
@@ -3316,13 +3457,13 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: width 200ms ease;
 }
 
-/* Light sidebar-accent/40 disappears on the panel; lift nested hover without overpowering workspace cards. */
+/* Why: washes of the foreground stay visible in every theme; a theme's accent can match the sidebar color. */
 .worktree-sidebar-card-hover:hover {
   background: color-mix(in srgb, var(--sidebar-foreground) 4%, transparent);
 }
 
 .dark .worktree-sidebar-card-hover:hover {
-  background: color-mix(in srgb, var(--sidebar-accent) 40%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
 }
 
 /* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
@@ -3335,16 +3476,16 @@ html.native-shell body > .status-bar-change-notice-card {
       [data-worktree-card-slot='time'],
       [data-worktree-card-slot='working'],
       [data-worktree-card-slot='monitoring'],
-      [data-worktree-card-slot='offline']
-    ),
-  [data-worktree-card-hover-trigger]:hover
-    [data-worktree-card-delete-covers-end]
-    > :last-child:not(
-      [data-worktree-title-inline-rename],
-      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
-      :focus-visible
+      [data-worktree-card-slot='offline'],
+      [data-worktree-card-slot='needs'],
+      [data-worktree-card-slot='failed'],
+      [data-worktree-card-slot-trigger]
     ) {
     visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:hover [data-worktree-card-delete-covers-end] {
+    --worktree-card-end-visibility: hidden;
   }
 
   [data-worktree-card-hover-trigger]:hover
@@ -3360,16 +3501,45 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='time'],
     [data-worktree-card-slot='working'],
     [data-worktree-card-slot='monitoring'],
-    [data-worktree-card-slot='offline']
-  ),
+    [data-worktree-card-slot='offline'],
+    [data-worktree-card-slot='needs'],
+    [data-worktree-card-slot='failed'],
+    [data-worktree-card-slot-trigger]
+  ) {
+  visibility: hidden;
+}
+
+/* Why: a keyboard-focused status pill keeps the row's end; the delete button stays out of its way. */
 [data-worktree-card-hover-trigger]:focus-within
-  [data-worktree-card-delete-covers-end]
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible,
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible
+  > [data-worktree-card-slot] {
+  visibility: visible;
+}
+
+[data-worktree-card-delete-covers-status]:focus-within:has(
+    [data-worktree-card-slot-trigger]:focus-visible
+  )
+  ~ [data-workspace-delete-quick-action] {
+  visibility: hidden;
+}
+
+[data-worktree-card-hover-trigger]:focus-within [data-worktree-card-delete-covers-end] {
+  --worktree-card-end-visibility: hidden;
+}
+
+/* Why: a bare :last-child under the card's :hover restyles the whole sidebar when the pointer enters or leaves it.
+   revert-layer: at rest a badge's own `invisible` still applies. */
+[data-worktree-card-delete-covers-end]
   > :last-child:not(
     [data-worktree-title-inline-rename],
     [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
     :focus-visible
   ) {
-  visibility: hidden;
+  visibility: var(--worktree-card-end-visibility, revert-layer);
 }
 
 [data-worktree-card-hover-trigger]:focus-within
@@ -3469,6 +3639,56 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: none;
 }
 
+/* Unified thread rows: stronger hover/active lift with a whisper border so hovered cards light up clearly. */
+.worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+[data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 6%, transparent);
+}
+
+.dark
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]):is(:hover, [data-thread-row-lit]),
+.dark
+  [data-thread-hover-trigger][data-state='open']
+  .worktree-sidebar-card-hover[data-worktree-card-v2][data-thread-row-card]:not(
+    [data-worktree-card-selected]
+  ):not([data-worktree-card-active]) {
+  border-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 5%, transparent);
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 7.5%, transparent);
+}
+
+[data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+  box-shadow: none;
+}
+
+.dark
+  [data-worktree-card-surface][data-worktree-card-v2][data-thread-row-card][data-worktree-card-active='primary'] {
+  border-color: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent)
+  );
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 10.5%, transparent)
+  );
+  box-shadow: none;
+}
+
 /* #15971: the wash matches the pill's fill, so its border carries the shape. A neutral sidebar tint
    keeps the outline visible but quieter than the pill's label (#38641); app themes and the tinted
    sidebar raise the mix when their text is too dim to clear the selected wash (hostPillOutlineMixOver). */
@@ -3511,6 +3731,11 @@ html.native-shell body > .status-bar-change-notice-card {
     translate: 0 var(--worktree-sticky-push);
   }
 }
+@keyframes worktree-sticky-fade {
+  to {
+    opacity: 1;
+  }
+}
 @supports (animation-timeline: scroll()) {
   [data-worktree-sticky-push] {
     animation-name: worktree-sticky-push;
@@ -3518,6 +3743,20 @@ html.native-shell body > .status-bar-change-notice-card {
     animation-fill-mode: both;
     animation-timeline: scroll(nearest);
     animation-range: var(--worktree-sticky-push-range);
+  }
+  /* Rows scrolling under the lowest pinned header fade out; at rest nothing is under it, so nothing dims. */
+  [data-worktree-sticky-fade]::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 16px;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(var(--worktree-sidebar), transparent);
+    animation: worktree-sticky-fade linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--worktree-sticky-fade-start)
+      calc(var(--worktree-sticky-fade-start) + 16px);
   }
 }
 
@@ -3542,6 +3781,13 @@ html.native-shell body > .status-bar-change-notice-card {
 /* A worker's line has less padding than a one-line card. */
 [data-worktree-lineage-row][data-worktree-lineage-compact] {
   --worktree-lineage-title-center: 12px;
+}
+
+/* Without a logo among siblings there is nothing for their names to line up with. */
+[data-line-children]:not(:has(> [data-bot-sidebar-line] [data-worktree-card-line-agent='logo']))
+  > [data-bot-sidebar-line]
+  :is([data-worktree-card-line-agent=''], [data-worktree-card-line-agent-space]) {
+  display: none;
 }
 
 /* Why: title-only cards use py-2 instead of pt-1.25, which drops the title center by 3px. */
@@ -3661,94 +3907,6 @@ html.native-shell body > .status-bar-change-notice-card {
 
 .dark .worktree-agent-row-hover[data-focused-agent-pane='true'] {
   background: color-mix(in srgb, var(--accent) 70%, transparent);
-}
-
-/* Why: one-shot sidebar education cards need stronger separation than
-   worktree-sidebar-accent, which sits almost on top of the sidebar fill. */
-.worktree-sidebar-notice-card {
-  position: relative;
-  border: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent),
-    0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent);
-}
-
-.dark .worktree-sidebar-notice-card {
-  border-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent),
-    0 1px 4px rgb(0 0 0 / 0.28);
-}
-
-/* Why: the project-order notice sits directly under the Projects header; a
-   caret aligned to that label reads as a callout instead of a random card. */
-.worktree-sidebar-notice-card--to-section-title::before {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: 1.75rem;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  border-left: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  border-top: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-}
-
-.dark .worktree-sidebar-notice-card--to-section-title::before {
-  border-left-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  border-top-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-}
-
-/* Opaque token-based gradient lifts the callout above surrounding chrome. */
-.status-bar-change-notice-card {
-  --status-bar-notice-border: color-mix(in srgb, var(--popover-foreground) 12%, var(--border));
-  --status-bar-notice-surface-bottom: color-mix(
-    in srgb,
-    var(--popover-foreground) 4%,
-    var(--popover)
-  );
-  border: 1px solid var(--status-bar-notice-border);
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--popover-foreground) 10%, var(--popover)),
-    var(--status-bar-notice-surface-bottom)
-  );
-  color: var(--popover-foreground);
-  /* STYLEGUIDE: floating elevation for popovers that escape the editor surface. */
-  box-shadow: var(--shadow-floating);
-}
-
-/* Why: caret points down at the usage meters this notice explains. */
-.status-bar-change-notice-card::after {
-  content: '';
-  position: absolute;
-  left: 1.25rem;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
-  transform: rotate(45deg);
-  border-right: 1px solid var(--status-bar-notice-border);
-  border-bottom: 1px solid var(--status-bar-notice-border);
-  background: var(--status-bar-notice-surface-bottom);
 }
 
 /* Why: the first-run Mobile Emulator intro sits directly under that menu row;
@@ -3934,9 +4092,69 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
+/* The braille loader's 20 frames on the 12 Hz spinner clock, in a grid of four rows of five: each stop pair steps along one row, and the last frame holds until the next row starts. */
+/* Three loops make the iteration whole seconds, so it never drifts off the rings. Stops stay within the six digits the CSS build keeps. */
+@keyframes agent-working-braille-step {
+  0%,
+  33.3334%,
+  66.6667% {
+    transform: translate(0, 0);
+  }
+  8.3333%,
+  41.6666%,
+  75% {
+    transform: translate(-80%, 0);
+    animation-timing-function: step-end;
+  }
+  8.3334%,
+  41.6667%,
+  75.0001% {
+    transform: translate(0, -25%);
+  }
+  16.6666%,
+  50%,
+  83.3333% {
+    transform: translate(-80%, -25%);
+    animation-timing-function: step-end;
+  }
+  16.6667%,
+  50.0001%,
+  83.3334% {
+    transform: translate(0, -50%);
+  }
+  25%,
+  58.3333%,
+  91.6666% {
+    transform: translate(-80%, -50%);
+    animation-timing-function: step-end;
+  }
+  25.0001%,
+  58.3334%,
+  91.6667% {
+    transform: translate(0, -75%);
+  }
+  33.3333%,
+  66.6666%,
+  100% {
+    transform: translate(-80%, -75%);
+    animation-timing-function: step-end;
+  }
+}
+
+.agent-working-braille-frames {
+  animation: agent-working-braille-step 5s steps(5, jump-none) infinite;
+}
+
 /* The rings' cadence and clock: a smooth spin made the GPU present every refresh; these steps land on the rings' frames. */
 .loading-spinner {
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
+}
+
+/* Chromium assumes a rotating layer covers its whole clip area; without this tight clip, content painted after a ring gets extra pane-size layers (#73861).
+   3px keeps a small ring's turned corners whole; a wider margin reaches nearby text and brings the layers back. */
+.spinner-layer-bounds {
+  overflow: clip;
+  overflow-clip-margin: 3px;
 }
 
 /* Working badge dots step at 6 steps/s (every 2nd ring frame) on the shared clock so they add zero extra window redraws. */
@@ -4052,13 +4270,20 @@ html.native-shell body > .status-bar-change-notice-card {
   animation: agent-working-pulse 100s steps(6, end) infinite;
 }
 
+/* Text shows 6 Hz steps; 12 Hz halves each jump and still lands on the spinner rings' frames. */
+.agent-working-pulse.agent-working-pulse-label {
+  animation-timing-function: steps(12, end);
+}
+
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
-[data-animation-offscreen] * {
+[data-animation-offscreen] *,
+[data-animation-offscreen] .palette-skeleton-bar::after {
   animation-play-state: paused;
 }
 
 .agent-working-spinner[data-animation-offscreen],
+[data-animation-offscreen] .agent-working-braille-frames,
 .agent-working-pulse[data-animation-offscreen],
 .loading-spinner[data-animation-offscreen],
 [data-animation-offscreen] .stale-review-shimmer {
@@ -4102,6 +4327,7 @@ svg.stale-review-shimmer {
 /* Generic spinners and pulses hold still under reduced motion even where a caller forgot motion-reduce:. */
 @media (prefers-reduced-motion: reduce) {
   .agent-working-spinner,
+  .agent-working-braille-frames,
   .agent-working-pulse,
   .loading-spinner,
   .animate-spin,
@@ -4111,23 +4337,14 @@ svg.stale-review-shimmer {
   }
 }
 
-/* A quiet turn that just settled: its rows fade (300 ms), then their space and the gap close (280 ms). */
+/* A quiet turn that just settled: its rows, their space and the gap close as they fade, in one step. */
 @keyframes native-chat-quiet-turn-leave {
-  0% {
+  from {
     opacity: 1;
     grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: ease;
+    margin-top: var(--native-chat-quiet-leave-gap, 0);
   }
-  52% {
-    opacity: 0;
-    grid-template-rows: 1fr;
-    margin-top: 0;
-    margin-bottom: 0;
-    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
-  }
-  100% {
+  to {
     opacity: 0;
     grid-template-rows: 0fr;
     margin-top: var(--native-chat-quiet-leave-top, 0);
@@ -4137,7 +4354,12 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave {
   display: grid;
-  animation: native-chat-quiet-turn-leave 580ms linear forwards;
+  animation: native-chat-quiet-turn-leave 180ms ease-in-out forwards;
+}
+
+/* A row wrapped to leave mounts anew; what it holds must not fade in again. */
+.native-chat-quiet-turn-leave .animate-in {
+  animation: none;
 }
 
 /* The gap that closes with it: a row's own (gap-4), or the transcript's between rows. */
@@ -4147,6 +4369,15 @@ svg.stale-review-shimmer {
 
 .native-chat-quiet-turn-leave[data-gap='below'] {
   --native-chat-quiet-leave-bottom: -1rem;
+}
+
+.native-chat-quiet-turn-leave[data-gap='line'] {
+  --native-chat-quiet-leave-gap: 1rem;
+}
+
+.native-chat-quiet-turn-leave[data-gap='over'] {
+  position: absolute;
+  width: 100%;
 }
 
 .native-chat-quiet-turn-leave[data-gap='row'] {
@@ -4532,7 +4763,12 @@ svg.stale-review-shimmer {
 }
 
 .collapsible-height-content[data-state='closed'] {
-  animation: collapsible-up 180ms ease-out;
+  animation: collapsible-up 180ms ease-out forwards;
+}
+
+/* Clips only while moving (see collapsible-down), so focus rings and popups inside settled content stay whole. */
+.orca-collapse-content[data-state='open'] {
+  overflow: visible;
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
@@ -4651,11 +4887,13 @@ details[open]::details-content {
   from {
     height: 0;
     opacity: 0;
+    overflow: clip;
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    overflow: clip;
   }
 }
 
@@ -5550,6 +5788,15 @@ details[open]::details-content {
 .cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > span {
   height: 6px;
   width: 6px;
+}
+
+/* Braille dots need the whole slot; at 6px they are specks. */
+.cli-tip-orchestration-frame .feature-wall-agent-status [aria-label] > [data-agent-spinner] {
+  height: 10px;
+  width: 10px;
+}
+
+.cli-tip-orchestration-frame .feature-wall-agent-status .agent-working-spinner {
   border-width: 1.5px;
 }
 
@@ -6084,7 +6331,7 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   line-height: 1.5;
   color: var(--foreground);
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   margin-top: 2px;
 }
 
@@ -6384,4 +6631,18 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 }
 [data-bot-folder-drop='after'] {
   box-shadow: inset 0 -2px var(--ring);
+}
+[data-bot-sidebar-list][data-bot-folder-drop='after'] {
+  box-shadow: none;
+}
+[data-bot-sidebar-list][data-bot-folder-drop='after']::after {
+  content: '';
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex-shrink: 0;
+  height: 2px;
+  margin-top: -2px;
+  background: var(--ring);
+  pointer-events: none;
 }

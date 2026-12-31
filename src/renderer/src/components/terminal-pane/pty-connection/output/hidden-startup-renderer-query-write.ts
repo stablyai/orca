@@ -1,5 +1,5 @@
 import { retainsHiddenGraphics } from './hidden-graphics-delivery'
-import { parseTerminalOscColorQuery } from '../../../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+import { parseTerminalOscColorQuery } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
 import {
   HIDDEN_STARTUP_RENDERER_QUERY_PENDING_CHARS,
   extractHiddenStartupRendererQueryData,
@@ -8,7 +8,7 @@ import {
   isStatefulRendererReplyCsiQuery,
   isStatelessRendererReplyCsiQuery,
   containsStatefulRendererQuery
-} from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+} from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import {
   DEFAULT_DA1_RESPONSE,
@@ -17,6 +17,7 @@ import {
 } from '../../emulation/terminal-capability-replies'
 import { recordHiddenRendererSkip } from '../instrumentation/e2e-terminal-pty-harness'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HiddenRestoreProgress, PaneSessionBase } from '../pane-session-field-groups'
 
 const MAX_DISCARDED_BACKLOG_QUERY_CHARS = 4096
 
@@ -43,7 +44,10 @@ export function collectDiscardedBacklogQueries(
 }
 
 export function salvageDiscardedDeliveryQueries(
-  session: ConnectPanePtySession,
+  session: Pick<
+    ConnectPanePtySession,
+    'skippedQueryCarry' | 'salvageRendererQueriesFromDiscardedRestoreData'
+  >,
   ptyId: string | null,
   data: string,
   meta?: PtyDataMeta
@@ -79,7 +83,9 @@ export type HiddenStartupRendererQueryWrite = {
 }
 
 /** Hidden-pane startup renderer query extraction, output skipping, and salvage from discarded restore data. */
-export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySession): void {
+export function bindHiddenStartupRendererQueryWrite(
+  session: HiddenRendererQueryAdmissionSession & HiddenRestoreProgress
+): void {
   session.takeHiddenStartupRendererQueryPendingForForeground = function (data: string): {
     statelessQueryData: string
     statefulQueryData: string
@@ -165,8 +171,8 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
     session.writeHiddenStartupRendererQueries(data)
     session.markHiddenOutputRestoreNeeded()
     session.hiddenRendererStateDirty = true
-    if (session.hiddenOutputRestoreInFlight) {
-      session.hiddenOutputRestoreFreshSnapshotNeeded = true
+    if (session.hiddenRestore.inFlight) {
+      session.hiddenRestore.requireFreshSnapshot()
     }
     recordHiddenRendererSkip(data.length)
   }
@@ -231,7 +237,22 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
   }
 }
 
-export function bindHiddenRendererQueryAdmission(session: ConnectPanePtySession): void {
+type HiddenRendererQueryAdmissionSession = PaneSessionBase &
+  HiddenStartupRendererQueryWrite &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldSnapshotHiddenCodexOutput'
+    | 'remoteOutputGatedPtyId'
+    | 'canUseHiddenOutputSnapshot'
+    | 'hiddenRendererStateDirty'
+    | 'shouldAnswerPaneOscColorQueries'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'writePtyOutputToXterm'
+  >
+
+export function bindHiddenRendererQueryAdmission(
+  session: HiddenRendererQueryAdmissionSession
+): void {
   session.shouldSkipHiddenRendererOutput = function (foreground: boolean, data: string): boolean {
     const ptyId = session.transport.getPtyId()
     if (

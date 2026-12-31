@@ -1,3 +1,4 @@
+import { readWorkspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import {
   isViewEntry,
   type WorktreeNavHistoryEntry
@@ -17,7 +18,7 @@ import {
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 
-export type CycledSidebarTarget =
+type CycledSidebarTarget =
   | { readonly kind: 'workspace'; readonly row: RenderedWorkspaceRow }
   | { readonly kind: 'project-window'; readonly windowKey: string; readonly key: string }
 
@@ -29,7 +30,7 @@ export function getCyclableRowIdentity(row: RenderedWorkspaceRow): string {
   )
 }
 
-export function resolveActiveCycleIdentity(args: {
+function resolveActiveCycleIdentity(args: {
   rows: readonly RenderedWorkspaceRow[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -63,8 +64,11 @@ export function resolveCycleAnchorWorktreeId(args: {
     index--
   ) {
     const entry = args.navHistory[index]
-    if (entry !== undefined && !isViewEntry(entry) && cyclable.has(entry)) {
-      return entry
+    if (entry !== undefined && !isViewEntry(entry)) {
+      const { worktreeId } = readWorkspaceHistoryEntry(entry)
+      if (cyclable.has(worktreeId)) {
+        return worktreeId
+      }
     }
   }
   return null
@@ -151,7 +155,7 @@ export function resolveCycledWorkspaceRow(args: {
   return worktreeRows.find((row) => getCyclableRowIdentity(row) === nextIdentity) ?? null
 }
 
-/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers (W26). */
+/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers. */
 export function getCyclableSidebarTargets(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy

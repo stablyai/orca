@@ -3,7 +3,7 @@ export {
   isStructuredAgentSessionStopNote,
   structuredAgentSessionStopNoteIdentity
 } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 // Delivery opens command turns; provider receipts settle sends and translator frames end turns.
 // Running commands block input; the host ends refused commands or recovers exited children.
 
@@ -30,7 +30,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { agentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionAdapter
@@ -152,10 +152,15 @@ export async function handOverStructuredAgentSessionCommand(
   const { clientMessageId } = submission
   const blocked = await commandBlocked(ctx, body)
   if (blocked) {
+    const provider = blocked.kind === 'commandUnavailable' && ctx.record()?.provider
+    const agentName = provider && ctx.agents.definition(provider)?.displayName
+    const failureTextContext = agentName
+      ? { ...ctx.failureTextContext, agentName }
+      : ctx.failureTextContext
     const refused = {
       state: 'rejected' as const,
       ...agentSessionFailureWords(blocked, {
-        ...ctx.failureTextContext,
+        ...failureTextContext,
         command: STRUCTURED_AGENT_SESSION_COMPACT_COMMAND,
         surface: 'rejection'
       })
@@ -167,7 +172,7 @@ export async function handOverStructuredAgentSessionCommand(
     }
     // Queued commands need an explicit result row because no RPC waits on refusal.
     await refuseQueuedCommand(
-      ctx,
+      { ...ctx, failureTextContext },
       submission,
       blocked,
       refused,
@@ -273,7 +278,9 @@ async function commandBlocked(
   // Validate capability even if a client sends an unadvertised command or instructions.
   const capabilities = ctx.agents.capabilities(record.provider)
   if (!capabilities?.compact || (body.command.instructions && !capabilities.compactInstructions)) {
-    return agentSessionFailureFact('commandRefused')
+    return agentSessionFailureFact(
+      capabilities?.compact === false ? 'commandUnavailable' : 'commandRefused'
+    )
   }
   const childWork = () => ({ views: ctx.childWork(), open: ctx.childWorkOpen() })
   const refusal = await conversationCommandBlocked(

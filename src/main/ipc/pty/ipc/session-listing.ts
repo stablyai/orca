@@ -1,7 +1,7 @@
-import type { ResourceViewAdmission } from '../../../../shared/diagnostics/resource-view-admission'
+import type { ResourceViewAdmission } from '#shared/diagnostics/resource-view-admission'
 import { assertResourceViewVisible } from '../../../window/visibility/resource-view-admission'
-import { getPtyHostBindings, getPtyIpc } from '../pty-host-bindings'
-import { resolvePtyHolderWindow } from '../delivery/pty-window-holder-bridge'
+import { getPtyHostBindings, getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
+import { resolvePtyHolderWindow } from '../../../runtime/terminal/pty/pty-window-holder-bridge'
 import {
   PtyProcessListAdmission,
   visitPtyProcessListingsInBatches
@@ -10,14 +10,18 @@ import {
   ptySessionIdentity,
   type PtyListedSession,
   type PtySessionListScope
-} from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
-import { ptyOwnership } from '../provider/ownership-state'
-import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import {
+  getProvider,
+  registeredPtyProviders,
+  type ResolvedPtyHost
+} from '../../../providers/pty/registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export function installPtySessionListingIpcHandler(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined

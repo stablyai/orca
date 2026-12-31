@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -10,14 +10,14 @@ import {
   type WindowWorkspaceRef,
   type WorkspaceSplitWindow,
   type WorkspaceWindowClaim
-} from '../../../../../shared/window-ownership/window-claims'
-import { planWindowMoveActions } from '../../../../../shared/window-ownership/window-move-planner'
-import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
+} from '#shared/window-ownership/window-claims'
+import { planWindowMoveActions } from '#shared/window-ownership/window-move-planner'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import type {
   WindowDropHighlightItem,
   WindowMoveAction,
   WindowMoveDestinationsResult
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   currentWindowKey,
   isBotWindow,
@@ -46,7 +46,7 @@ import {
   resolveWindowMoveDestinations,
   type WindowMoveDestinationsOptions
 } from './window-move-client'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export * from './window-ownership-identity'
 export { workspaceIdentityForRenderer, workspaceRefForRenderer }
@@ -147,6 +147,25 @@ export const currentWindowWorkspaceClaims = (
 ): readonly WorkspaceWindowClaim[] =>
   isSecondarySidebarWindow() ? workspaceClaimsForWindowKey(currentWindowKey(), snapshot) : []
 
+/** Tab windows have no section bar. A bot window gains one when it also owns a workspace. */
+export function windowSupportsWorkspaceHeader(snapshot = currentSnapshot): boolean {
+  if (!isSecondarySidebarWindow()) {
+    return !isTabWindow()
+  }
+  return (
+    currentWindowWorkspaceClaims(snapshot).length > 0 ||
+    (!isBotWindow() && currentWindowBotClaims(snapshot).length === 0)
+  )
+}
+
+export function useWindowSupportsWorkspaceHeader(): boolean {
+  return useSyncExternalStore(
+    subscribeWindowOwnershipSnapshot,
+    windowSupportsWorkspaceHeader,
+    windowSupportsWorkspaceHeader
+  )
+}
+
 /** Whether this window renders the bottom status bar: main, project, or any sidebar window holding bots. */
 export const useWindowSupportsStatusBar = (): boolean => {
   const snapshot = useWindowOwnershipSnapshot()
@@ -173,7 +192,7 @@ export function useCurrentWindowProjectScope(): ProjectWindowScope | undefined {
   return useMemo(() => currentWindowProjectScope(snapshot), [snapshot])
 }
 
-/** True when main assigned a newly created workspace to a different window than this creator (§5.5, F8). */
+/** True when main assigned a newly created workspace to a different window than this creator. */
 export function isCreatedWorkspaceOwnedElsewhere(ownerWindowKey?: string | null): boolean {
   return (
     typeof ownerWindowKey === 'string' &&
@@ -298,6 +317,15 @@ export function isWorkspaceOwnedByThisWindow(
   }
   return ownerWindowKeyOfWorkspace(workspaceKey, executionHostId, snapshot) === thisKey
 }
+
+/** Whether selecting the workspace shows it here, rather than raising the window that owns it. */
+export const opensInThisWindow = (
+  workspaceKey: string,
+  executionHostId?: ExecutionHostId | null,
+  snapshot: WindowOwnershipSnapshot = currentSnapshot
+): boolean =>
+  isWorkspaceOwnedByThisWindow(workspaceKey, executionHostId, snapshot) ||
+  isCurrentTabWindowWorkspace(workspaceKey, executionHostId, snapshot)
 
 /** Route selection to the workspace's owning window when this window does not own it; returns true if routed elsewhere. */
 export function routeWorkspaceSelectionToOwner(

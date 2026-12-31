@@ -1,30 +1,45 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store/index'
-import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from '../spawn/pending-pane-spawn'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
-import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
+import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  startDeferredSessionReattachUnlessHiddenAgentResume,
+  type HiddenAgentResumeDeferralSession
+} from '../spawn/hidden-agent-resume-deferral'
 
 import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
 import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
-import { attachMainStartedPane } from '../attach/main-pane-attach'
+import { attachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
 import { passiveFreshStartOptions } from '../spawn/wsl-distro-stopped-hold-pane'
+import { wasRefusedOffline } from '../spawn/offline-refused-start'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PanePtyIdentity } from '../pane-session-field-groups'
 import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 
+export type ExistingLivePtySession = PaneSessionBase &
+  PanePtyIdentity &
+  Pick<
+    ConnectPanePtySession,
+    | 'clearPaneMode2031State'
+    | 'clearHiddenOutputRestoreState'
+    | 'captureTransportOutputCallbacks'
+    | 'reportError'
+    | 'startFreshSpawn'
+  >
+
 export function attachExistingLivePanePty(
-  session: ConnectPanePtySession,
+  session: ExistingLivePtySession,
   attachPtyId: string,
   registerSerializer: boolean
 ): void {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH detached=${attachPtyId}`)
-  session.allowInitialIdleCacheSeed = false
   // Report synchronous attach failure and clear its stale binding before fresh spawn, or every remount retries the dead ID.
   try {
     session.clearPaneMode2031State()
@@ -51,9 +66,26 @@ export function attachExistingLivePanePty(
   }
 }
 
-export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
+export type DeferredSessionReattachChoiceSession = HiddenAgentResumeDeferralSession &
+  ExistingLivePtySession &
+  MainPaneAttachSession &
+  Pick<
+    ConnectPanePtySession,
+    | 'hadExistingPaneTransportAtConnect'
+    | 'syncPanePtyLayoutBinding'
+    | 'mountFollowsTerminalPark'
+    | 'tabGeneration'
+    | 'unservedSshTargetId'
+    | 'legacyRelayBridgePtyId'
+  >
+
+export function runDeferredSessionReattachChoice(
+  session: DeferredSessionReattachChoiceSession
+): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
   if (session.pendingReplacedPtyId || session.deps.restartsPane) {
+    // A dead pane has no PTY to replace, but its Restart still owns deferred retries.
+    session.userRestart = true
     session.deps.restartsPane = undefined
     session.startFreshSpawn()
     return
@@ -85,7 +117,10 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
   const restoredSessionId = restoredPtyId ?? null
   // Only a saved leaf, sleep note or launch-session pane proves a restore; a new tab or split is the user's act (#35813).
   const restoredStartOptions = (start?: () => Promise<unknown>): FreshSpawnOptions =>
-    restoredPtyId !== null || resumesFromSleepingNote || isLaunchSessionPane(session.cacheKey)
+    restoredPtyId !== null ||
+    resumesFromSleepingNote ||
+    isLaunchSessionPane(session.cacheKey) ||
+    wasRefusedOffline(session.cacheKey)
       ? passiveFreshStartOptions(session, start)
       : {}
   const sleptRemoteRuntimeSessionId =
@@ -134,7 +169,7 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     pairedParkedReattachSessionId ??
     (candidateReattachSessionId &&
     !isRemoteRuntimePtyId(candidateReattachSessionId) &&
-    isSessionOwnedByWorktree(candidateReattachSessionId, session.deps.worktreeId)
+    isPanePtyOfWorktree(candidateReattachSessionId, session.deps.worktreeId)
       ? candidateReattachSessionId
       : null)
   const detachedPtyId = detachedRemoteLeafPtyId ?? detachedLivePtyId
@@ -151,7 +186,6 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     // Attach the exact mirrored-leaf PTY; it should not spawn a replacement host tab.
     attachExistingLivePanePty(session, detachedPtyId, false)
   } else {
-    session.allowInitialIdleCacheSeed = false
     const pendingSpawn = pendingSpawnByPaneKey.get(session.pendingSpawnKey)
     if (pendingSpawn) {
       const pendingGeneration = pendingSpawnGenerationByPaneKey.get(session.pendingSpawnKey)

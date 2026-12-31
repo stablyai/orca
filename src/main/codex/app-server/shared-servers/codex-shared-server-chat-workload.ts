@@ -1,7 +1,7 @@
 import {
   forEachWithConcurrency,
   mapSettledWithConcurrency
-} from '../../../../shared/concurrency/map-with-concurrency'
+} from '#shared/concurrency/map-with-concurrency'
 import { scanCodexLeaseProcesses } from './codex-shared-lease-process-scan'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { isCodexAppServerUnsupportedError } from '../codex-app-server-session'
@@ -140,7 +140,7 @@ async function stopListedTerminals(input: {
  *  reaps the tree). macOS and Windows can't attribute a process to a chat, so there, as Codex's
  *  own clients do, the interrupted turns and the confirmed stop of the listed terminals are the
  *  proof; on Windows the server's job ends most of what a finished command left running. */
-export async function codexLeaseProcessesGone(
+async function codexLeaseProcessesGone(
   serverPid: number,
   leaseId: string,
   watcherPid?: number,

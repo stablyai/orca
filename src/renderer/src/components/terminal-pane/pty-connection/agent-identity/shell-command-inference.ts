@@ -1,13 +1,13 @@
-import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '#shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
 import {
   readLiveRuntimePaneTitle,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { AGENT_INTERRUPT_SETTLE_MS } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import { resolvePaneAgentOwner } from '../../../../../../shared/agent-status/identity/pane-agent-owner'
-import { titleAfterInferredInterrupt } from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { AGENT_INTERRUPT_SETTLE_MS } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
+import { resolvePaneAgentOwner } from '#shared/agent-status/identity/pane-agent-owner'
+import { titleAfterInferredInterrupt } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 import {
@@ -16,6 +16,7 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 export type ShellCommandInference = {
   reattachReplayPayloadHasCursorAgentSignal: boolean
@@ -38,7 +39,27 @@ export type ShellCommandInference = {
   shouldPreserveAgentReattachModes: (imageTitle?: string) => boolean
 }
 
-export function installShellCommandInference(session: ConnectPanePtySession): void {
+type ShellCommandInferenceSession = PaneSessionBase &
+  ShellCommandInference &
+  Pick<
+    ConnectPanePtySession,
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'commandInferredPaneAgent'
+    | 'hasFreshPaneAgentSurface'
+    | 'resetPendingShellCommandLine'
+    | 'rememberCommandInferredPaneAgent'
+    | 'deletePendingShellCommandCharacter'
+    | 'deletePendingShellCommandWord'
+    | 'consumeShellCommandCsiSequence'
+    | 'appendPendingShellCommandInput'
+    | 'paneStartup'
+    | 'isFreshActivePaneAgentEntry'
+    | 'neutralTerminalTitle'
+    | 'manager'
+    | 'reattachIdleAgentCursorResetTimer'
+  >
+
+export function installShellCommandInference(session: ShellCommandInferenceSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   session.observeAcceptedShellCommandInput = (data: string): void => {

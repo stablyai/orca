@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import type { WorkspaceCleanupScanError } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { WorkspaceCleanupScanError } from '#shared/workspace-cleanup/workspace-cleanup'
 
 // Why: past this the notice crowds the workspace list and footer out of the dialog.
 const MAX_SHARED_REASON_REPO_NAMES = 10
@@ -25,7 +25,7 @@ export function formatWorkspaceCleanupScanNotice(
   if (visibleErrors.length === 0) {
     return null
   }
-  // Repos refused for the same stopped distro share one reason; naming it says how to start it (E9).
+  // Repos refused for the same stopped distro share one reason; naming it says how to start it.
   const oneRefusal =
     visibleErrors.every((error) => isWslDistroNotRunningRefusal(error.message)) &&
     new Set(visibleErrors.map((error) => error.message)).size === 1

@@ -1,4 +1,4 @@
-import type { SpeechModelDownloadFile } from '../../shared/speech/speech-types'
+import type { SpeechModelDownloadFile } from '#shared/speech/speech-types'
 
 type GgufDownload = readonly [
   repository: string,
@@ -8,8 +8,15 @@ type GgufDownload = readonly [
   sha256: string
 ]
 
-// handy-computer's GGUF conversions for transcribe-cpp 0.4.x, pinned by revision and hash.
+// handy-computer's GGUF conversions for transcribe-cpp, pinned by revision and hash.
 const GGUF_DOWNLOADS = {
+  'qwen3-asr-0.6b': [
+    'handy-computer/Qwen3-ASR-0.6B-gguf',
+    '7e7c69a577fa2725dfedbe34b5e999336e30a19b',
+    'Qwen3-ASR-0.6B-Q8_0.gguf',
+    850_423_456,
+    'f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8'
+  ],
   'parakeet-tdt-0.6b-v3-int8': [
     'handy-computer/parakeet-tdt-0.6b-v3-gguf',
     '85ac09ea12fc4b1112fa76810059364bc6adc9de',

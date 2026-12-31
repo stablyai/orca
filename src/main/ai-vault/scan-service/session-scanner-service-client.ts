@@ -15,7 +15,7 @@ import {
   AiVaultServiceSessionSearchHold
 } from './session-scanner-service-idle-policy'
 import * as lifecycle from './session-scanner-service-child-lifecycle'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export class AiVaultScannerServiceClient {
   private child: ChildProcess | null = null
@@ -311,7 +311,8 @@ export class AiVaultScannerServiceClient {
     if (!this.disposed) {
       this.sessionSearch.scheduleBackgroundReconcile(
         this.options.backgroundReconcileMs ?? state.AI_VAULT_SERVICE_BACKGROUND_RECONCILE_MS,
-        () => this.startSessionSearchChild()
+        () => this.startSessionSearchChild(),
+        this.options.canWakeInBackground
       )
     }
   }

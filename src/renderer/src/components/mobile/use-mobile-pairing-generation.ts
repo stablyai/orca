@@ -1,11 +1,11 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   canMintMobilePairingOffer,
   type MobilePairingConnectionMode
-} from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+} from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 
 type MutableRef<T> = { current: T }
 
@@ -31,7 +31,7 @@ export function useMobilePairingGeneration(params: {
   refreshAuthStatus: () => void
 }): {
   generatePairing: (
-    rotate: boolean,
+    rotate: boolean | 'if-current',
     addressOverride?: string,
     connectionModeOverride?: MobilePairingConnectionMode
   ) => Promise<void>
@@ -55,9 +55,10 @@ export function useMobilePairingGeneration(params: {
     refreshAuthStatus
   } = params
 
+  const displayedDeviceId = useRef<string | undefined>(undefined)
   const generatePairing = useCallback(
     async (
-      rotate: boolean,
+      rotate: boolean | 'if-current',
       addressOverride?: string,
       connectionModeOverride?: MobilePairingConnectionMode
     ) => {
@@ -76,13 +77,15 @@ export function useMobilePairingGeneration(params: {
           ...(address ? { address } : {}),
           connectionMode: preferredMode,
           ...(localPath ? {} : { localPath: false }),
-          ...(rotate ? { rotate: true } : {})
+          ...(rotate === true ? { rotate: true } : {}),
+          ...(rotate === 'if-current' ? { rotateFromDeviceId: displayedDeviceId.current } : {})
         })
         if (requestId !== pairingRequestIdRef.current) {
           return
         }
         if (result.available) {
           if (mountedRef.current) {
+            displayedDeviceId.current = result.deviceId
             setPairQrDataUrl(result.qrDataUrl)
             setPairQrSize(result.qrSize)
             setPairingUrl(result.pairingUrl)

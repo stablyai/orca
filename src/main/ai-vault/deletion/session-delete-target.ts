@@ -1,4 +1,5 @@
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { isMuseSessionRelativePath } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   isAiVaultFileDeletableAgent,
@@ -20,12 +21,13 @@ import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
-import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { antigravityChatBrainDir } from '../../antigravity/chat/antigravity-chat-home'
 import {
   antigravitySessionSlotRoots,
   isAntigravityConversationOwnedByChat
-} from '../../antigravity/antigravity-session-slot-lookup'
+} from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import {
   sessionDeleteAgentSource,
   sessionRowRootDirs
@@ -46,7 +48,8 @@ import type { AiVaultScanOptions } from '../session-scanner-types'
 const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultFileDeletableAgent>([
   'rovo',
   'grok',
-  'cline'
+  'cline',
+  'muse'
 ])
 
 const ANTIGRAVITY_COMPANIONS: readonly [string, string][] = [
@@ -106,7 +109,14 @@ export function validateAiVaultSessionDeleteTarget(
             : {}),
           ...args.rootOptions
         }
-      : (args.rootOptions ?? {})
+      : agent === 'muse'
+        ? {
+            ...(args.rootOptions === undefined && hasAppEnvironment()
+              ? { museAccountSessionsDirs: readManagedMuseSessionsDirs() }
+              : {}),
+            ...args.rootOptions
+          }
+        : (args.rootOptions ?? {})
   const roots = sessionRowRootDirs(agent, rootOptions, args.wslHomeDirs ?? [])
     // An empty root resolves to cwd and would silently allowlist it.
     .filter((rootDir) => rootDir.trim().length > 0)
@@ -187,7 +197,9 @@ function sessionDeleteRemovals(args: {
     if (
       normalizeRuntimePathForComparison(sessionDir) ===
         normalizeRuntimePathForComparison(matchedRoot) ||
-      !isPathInsideOrEqual(matchedRoot, sessionDir)
+      !isPathInsideOrEqual(matchedRoot, sessionDir) ||
+      // Guard Muse date shards so a misplaced file under YYYY/, MM/, or DD/ can never delete sibling sessions.
+      (agent === 'muse' && !isMuseSessionRelativePath(relative(matchedRoot, resolvedPath)))
     ) {
       return null
     }
@@ -289,4 +301,14 @@ function rejected(
   reason: AiVaultSessionDeleteRejectionCode
 ): AiVaultSessionDeleteValidationResult {
   return { allowed: false, agent, reason }
+}
+
+function readManagedMuseSessionsDirs(): string[] {
+  try {
+    return getManagedDataAccountService()
+      .transcriptEnvironments('muse')
+      .map((env) => join(env.XDG_DATA_HOME, 'muse', 'sessions'))
+  } catch {
+    return []
+  }
 }

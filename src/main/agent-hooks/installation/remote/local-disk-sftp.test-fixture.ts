@@ -1,4 +1,5 @@
 import * as fs from 'node:fs'
+import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
 type NodeCallback = (error: NodeJS.ErrnoException | null, value?: unknown) => void
@@ -60,13 +61,21 @@ export function localDiskSftp(options?: {
         if (options?.uidForPath && value instanceof fs.Stats && typeof args[0] === 'string') {
           value.uid = options.uidForPath(args[0])
         }
+        const directory = args[0]
+        const entries =
+          name === 'readdir' && Array.isArray(value) && typeof directory === 'string'
+            ? value.map((filename: string) => ({
+                filename,
+                attrs: fs.lstatSync(join(directory, filename))
+              }))
+            : value
         callback(
           error?.code === 'ENOENT'
             ? Object.assign(error, { code: 2 })
             : error?.code === 'EEXIST'
               ? Object.assign(error, { code: 4 })
               : error,
-          value
+          entries
         )
       })
     }

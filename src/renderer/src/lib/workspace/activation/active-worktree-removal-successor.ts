@@ -1,31 +1,33 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   isAutomaticDeselection,
   subscribeWorktreeDeselectionIntent,
   type EnclosingWorktreeRemoval
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import { opensInThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
-import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
-import { getSidebarSleepingSweepRetainedIds } from '@/components/sidebar/worktree-list/listing/use-sleeping-sweep-retention'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
+import { createWorkspaceAsleepCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
+import { getSidebarSleepingSweepRetainedIds } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { isSleepingSweepExempt } from '../../../../../shared/workspace-view/workspace-row-filters'
+import { isSleepingSweepExempt } from '#shared/workspace-view/workspace-row-filters'
 import {
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type RemovedActiveRow = {
@@ -72,7 +74,7 @@ function isHostedOnRuntimeOwnedSshTarget(
 }
 
 // Like closing a tab: the most recently visited other workspace of the project, else its main one.
-export function pickActiveWorktreeSuccessor(
+function pickActiveWorktreeSuccessor(
   state: AppState,
   removed: RemovedActiveRow,
   sleepingSweepRetainedIds: ReadonlySet<string>
@@ -90,6 +92,7 @@ export function pickActiveWorktreeSuccessor(
   const siblings = (selectWorktreesByRepo(state)[removed.repoId] ?? []).filter(
     (worktree) =>
       mayBePickedAutomatically(state, worktree) &&
+      opensInThisWindow(worktree.id, worktree.hostId) &&
       !isHostedOnRuntimeOwnedSshTarget(worktree, repoById) &&
       !wouldWake(worktree)
   )
@@ -130,13 +133,16 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
     removed,
     getSidebarSleepingSweepRetainedIds()
   )
-  // Keep successor focus from replacing the removed row's spatial context.
+  // Keep successor focus from replacing the removed row's spatial context or the user's filters.
   return Boolean(
     successor &&
-    activateAndRevealWorktree(successor.id, {
-      revealInSidebar: false,
-      executionHostId: successor.hostId
-    })
+    runAsAutomaticWorkspaceOpen(() =>
+      activateAndRevealWorktree(successor.id, {
+        revealInSidebar: false,
+        clearSidebarFilters: false,
+        executionHostId: successor.hostId
+      })
+    )
   )
 }
 

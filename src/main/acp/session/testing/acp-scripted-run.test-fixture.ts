@@ -3,13 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { KILO_LAUNCH_SPEC } from '../../../kilo/kilo-acp-launch-spec'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { ACP_PROTOCOL_VERSION } from '../../generated/acp-protocol.generated'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { acquireAcpStructuredSession } from '../acp-structured-acquire'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionLifecycleEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionTransitionStep } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 
 const ConfigOption = lazyZodSchema(() => z.object({ configId: z.string(), value: z.string() }))
 const folders: string[] = []
@@ -25,6 +27,7 @@ export async function acquireScriptedAcpRun(input: {
   permissionMode?: 'full-access'
   initializeMeta?: Record<string, unknown>
   script?: (child: FakeAcpChild) => void
+  written?: () => Promise<{ ok: true }>
 }) {
   const spec = input.spec ?? KILO_LAUNCH_SPEC
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-acp-scripted-data-'))
@@ -32,7 +35,8 @@ export async function acquireScriptedAcpRun(input: {
   const runFolder = await mkdtemp(join(dataDirectory, 'run-'))
   folders.push(dataDirectory, botFolder)
   const settled: unknown[] = []
-  const steps: unknown[] = []
+  const steps: StructuredAgentSessionTransitionStep[] = []
+  const activities: (AgentSessionTurnActivity | null)[] = []
   const lifecycleEvents: StructuredAgentSessionLifecycleEvent[] = []
   const deps = {
     spec,
@@ -65,10 +69,16 @@ export async function acquireScriptedAcpRun(input: {
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
       events: {
         publish: () => {},
-        tryAppendTransition: (transition: { steps: unknown[] }) => {
+        setActivity: (activity: AgentSessionTurnActivity | null) => {
+          activities.push(activity)
+        },
+        tryAppendTransition: (transition: {
+          steps: readonly StructuredAgentSessionTransitionStep[]
+        }) => {
           steps.push(...transition.steps)
           return { accepted: true }
-        }
+        },
+        ...(input.written ? { written: input.written } : {})
       }
     },
     deps,
@@ -120,6 +130,7 @@ export async function acquireScriptedAcpRun(input: {
     settled,
     configured,
     steps,
+    activities,
     lifecycleEvents
   }
 }

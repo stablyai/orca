@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { SettingsFileStatus } from '../../../../../shared/settings/settings-file/settings-file-types'
+import type { SettingsFileStatus } from '#shared/settings/settings-file/settings-file-types'
 import { SettingsFileSettingView } from './SettingsFileSetting'
 
 const OK: SettingsFileStatus = {
@@ -36,6 +36,6 @@ export const readOnly = fixture({
 })
 
 export const unusedKeys = fixture(
-  { invalidKeys: ['terminalFontSize'], ignoredKeys: ['workspaceDir', 'agentDefaultEnv'] },
+  { invalidKeys: ['terminal.fontSize'], ignoredKeys: ['workspaceDir', 'agentDefaultEnv'] },
   420
 )

@@ -12,9 +12,9 @@ import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-p
 import {
   DNS_PREFETCH_DISABLED_ARGUMENT,
   ORCA_BROWSER_GUEST_WEB_PREFERENCES
-} from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
-import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '../../../shared/browser/guest-lifecycle/browser-guest-native-theme'
-import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import { BROWSER_TAB_SCROLLBARS_ARGUMENT } from '#shared/browser/guest-lifecycle/browser-guest-native-theme'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { guestLoads } from '../../browser/guest-lifecycle/browser-page-attach'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
@@ -33,12 +33,11 @@ import {
 import {
   BROWSER_CLIENT_HISTORY_RESTORE_SRC,
   ORCA_BROWSER_BLANK_URL
-} from '../../../shared/browser/browser-blank-page'
+} from '#shared/browser/browser-blank-page'
 import {
   DOC_PREVIEW_PARTITION,
   parseDocPreviewUrl
-} from '../../../shared/document-preview/doc-preview-scheme'
-import { setDocPreviewFailureSink } from '../../browser/document-preview/doc-preview-failure-notice'
+} from '#shared/document-preview/doc-preview-scheme'
 import {
   getDocPreviewGrant,
   revokeAllDocPreviewGrants
@@ -49,7 +48,7 @@ import {
   isDocPreviewSession
 } from '../../browser/document-preview/doc-preview-protocol'
 import { gateWebviewAttachForSessionInit } from './webview-first-load-hold'
-import { parseChromeExtensionUrl } from '../../../shared/browser/extensions/browser-extension-url'
+import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 import { isBrowserExtensionSupportEnabled } from '../../browser/extensions/browser-extension-support'
 import {
   admitBrowserExtensionSidePanelAttachIfLoaded,
@@ -122,18 +121,16 @@ export function installBrowserWebviewHostPolicy(
   }
   activeWebviewHostCount += 1
   const mainWebContentsId = mainWindow.webContents.id
-  mainWindow.webContents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) {
-      revokeDocPreviewGrantsForWebContents(mainWebContentsId)
-    }
-  })
+  // Not did-start-navigation: it also fires for blocked links, whose document and previews survive.
+  mainWindow.webContents.on('did-navigate', () =>
+    revokeDocPreviewGrantsForWebContents(mainWebContentsId)
+  )
   mainWindow.webContents.on('destroyed', () => {
     closeBrowserMemoryRenderer(mainWebContentsId)
     revokeDocPreviewGrantsForWebContents(mainWebContentsId)
     activeWebviewHostCount = Math.max(0, activeWebviewHostCount - 1)
     if (activeWebviewHostCount === 0) {
       app.off('web-contents-created', associateCreatedGuest)
-      setDocPreviewFailureSink(null)
       revokeAllDocPreviewGrants()
     }
   })
@@ -218,8 +215,8 @@ export function installBrowserWebviewHostPolicy(
       delete params.src
     }
     webPreferences.nodeIntegration = false
-    // Iframes need the passkey watch and framed extension pages; sandboxed, it only runs the preloads per frame.
-    webPreferences.nodeIntegrationInSubFrames = !isDocPreviewAttach
+    // Run the sandboxed edit observer in document frames too, so they can veto idle discard.
+    webPreferences.nodeIntegrationInSubFrames = true
     webPreferences.enableBlinkFeatures = ''
     webPreferences.disableBlinkFeatures = ''
     webPreferences.webSecurity = true
@@ -256,8 +253,7 @@ export function installBrowserWebviewHostPolicy(
       return
     }
     if (isDocPreviewSession(guest.session)) {
-      // workspace-doc guests cannot use browser routing/popups/auth identity; attach this live host as their read-failure sink.
-      setDocPreviewFailureSink(mainWindow.webContents)
+      // workspace-doc guests cannot use browser routing/popups/auth identity.
       browserManager.attachGuestPolicies(guest, null, {
         profile: 'workspace-doc',
         host: mainWindow.webContents

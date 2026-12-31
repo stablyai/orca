@@ -55,12 +55,8 @@ export type TaskListReadInput = Pick<
 
 /** Undefined without a narrowing the host can apply; the phone still drops other teams' rows. */
 function linearTeamIdsForHost(input: TaskListReadInput): string[] | undefined {
-  const { linearFilter, linearTeams, selectedLinearTeamIds: selected } = input
-  if (
-    linearFilter !== 'open' ||
-    selected.size === 0 ||
-    selected.size > LINEAR_ISSUE_LIST_MAX_TEAM_IDS
-  ) {
+  const { linearTeams, selectedLinearTeamIds: selected } = input
+  if (selected.size === 0 || selected.size > LINEAR_ISSUE_LIST_MAX_TEAM_IDS) {
     return undefined
   }
   const allTeams = linearTeams.length > 0 && linearTeams.every((team) => selected.has(team.id))
@@ -79,11 +75,15 @@ async function readLinearIssueList(input: TaskListReadInput, signal: AbortSignal
     ...params,
     ...(teamIds ? { teamIds } : {})
   })
-  if (linearFilter === 'open' && !reply.ok && reply.error.code === 'invalid_argument') {
-    // Older hosts reject the open preset before querying Linear.
+  const isOpen = linearFilter === 'open'
+  if ((isOpen || teamIds) && !reply.ok && reply.error.code === 'invalid_argument') {
+    // Older hosts reject the open preset and team ids before querying Linear.
     signal.throwIfAborted()
     return linearAssignedIssueListRead.interpret(
-      await linearAssignedIssueListRead.request(client, { ...params, filter: 'all' })
+      await linearAssignedIssueListRead.request(client, {
+        ...params,
+        filter: isOpen ? 'all' : linearFilter
+      })
     )
   }
   return linearAssignedIssueListRead.interpret(reply)
@@ -131,11 +131,15 @@ export async function readTaskListRows(
   if (provider === 'linear') {
     const normalizedQuery = appliedQuery.trim()
     const workspaceId = input.selectedLinearWorkspaceId ?? undefined
+    const teamIds = linearTeamIdsForHost(input)
+    const filter = input.linearFilter
     const issues = normalizedQuery
       ? linearIssueSearchRead.interpret(
           await linearIssueSearchRead.request(client, {
             query: normalizedQuery,
             limit: LINEAR_LIMIT,
+            ...(filter === 'open' || filter === 'completed' ? { filter } : {}),
+            ...(teamIds ? { teamIds } : {}),
             workspaceId
           })
         )
@@ -176,7 +180,7 @@ export async function readTaskListRows(
     const repo = repos[0]!
     const reply = await gitlabTodoListRead.request(client, {
       repo: `id:${repo.id}`,
-      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+      // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
       ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
     })
     const todos = gitlabTodoListRead.interpret(reply)
@@ -197,7 +201,7 @@ export async function readTaskListRows(
         page: 1,
         perPage: GITLAB_PER_PAGE,
         query: appliedQuery.trim() || undefined,
-        // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
+        // Only a Tasks Refresh or Retry may start the host's stopped WSL distro.
         ...(shouldWakeWslForRepo(input.wakeWslDistro, repo.path) ? { wakeWslDistro: true } : {})
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `items` and types each row at `GitLabWorkItem`'s own member types, requiring the ones a consumer reads unguarded; the row builder's own reads are unchanged.

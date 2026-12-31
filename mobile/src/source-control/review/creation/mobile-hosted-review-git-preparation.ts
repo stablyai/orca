@@ -1,7 +1,9 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
-import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { requireGitStageWorktreeScopeReceipt } from '#shared/git/paths/git-stage-worktree-scope'
 import {
   hostReplyErrorTextOrFallback,
   refusedRpcMessageOrFallback
@@ -13,21 +15,28 @@ import {
   gitFastForwardRun,
   gitPushRun
 } from '../../git/mobile-git-mutation-operations'
+import { sendMobileGitCommit } from '../../git/send-mobile-git-commit'
+import { UnconfirmedCommitError } from '../../commits/unconfirmed-commit'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { gitStatusProjectionRead } from '../../git/mobile-git-read-operations'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
-export type MobileHostedReviewStatusReadResult =
+type MobileHostedReviewStatusReadResult =
   | { ok: true; status: MobileGitStatusResult | null }
   | { ok: false; error: string }
 
-export type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error: string }
+type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error: string }
 
 export async function readMobileHostedReviewGitStatus(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string
+  worktreeId: string,
+  wakeWslDistro = false
 ): Promise<MobileHostedReviewStatusReadResult> {
-  const reply = await gitStatusProjectionRead.request(client, { worktree: `id:${worktreeId}` })
+  const reply = await gitStatusProjectionRead.request(client, {
+    worktree: `id:${worktreeId}`,
+    ...(wakeWslDistro && { wakeWslDistro: true })
+  })
   try {
     return { ok: true, status: gitStatusProjectionRead.interpret(reply) }
   } catch (error) {
@@ -52,7 +61,7 @@ export function mobileHostedReviewBranchStillMatches(
   return Boolean(branch && (branch === inputBranch || branch === `refs/heads/${inputBranch}`))
 }
 
-// Refusal without a message uses step copy; transport errors retain their own message and delivery-unknown mark.
+// Refusal without a message uses step copy; other transport errors keep their own message.
 async function settleMobileHostedReviewMutation(
   send: () => Promise<RpcResponse>,
   interpret: (reply: RpcResponse) => unknown,
@@ -62,7 +71,10 @@ async function settleMobileHostedReviewMutation(
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : fallback }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? (error instanceof Error ? error.message : fallback)
+    }
   }
   try {
     interpret(reply)
@@ -110,27 +122,66 @@ export function stageMobileHostedReviewPaths(
   filePaths: string[]
 ): Promise<MobileHostedReviewMutationResult> {
   return settleMobileHostedReviewMutation(
-    () => gitBulkStageRun.request(client, { worktree: `id:${worktreeId}`, filePaths }),
+    () =>
+      gitBulkStageRun.request(
+        client,
+        { worktree: `id:${worktreeId}`, filePaths },
+        { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+      ),
     (reply) => gitBulkStageRun.interpret(reply),
     translate('sourceControl.hostedReviewGitPreparation.stageFailed', 'Failed to stage changes')
   )
 }
 
-export async function commitMobileHostedReviewStagedChanges(
+export function stageAllMobileHostedReviewChanges(
   client: UnvalidatedRpcRequestPort,
+  worktreeId: string
+): Promise<MobileHostedReviewMutationResult> {
+  const stageFailed = translate(
+    'sourceControl.hostedReviewGitPreparation.stageFailed',
+    'Failed to stage changes'
+  )
+  return settleMobileHostedReviewMutation(
+    // No paths: older hosts strip scope, so they stage nothing and fail the receipt check.
+    () =>
+      gitBulkStageRun.request(
+        client,
+        { worktree: `id:${worktreeId}`, filePaths: [], scope: 'all' },
+        { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+      ),
+    (reply) => {
+      const result = gitBulkStageRun.interpret(reply)
+      try {
+        requireGitStageWorktreeScopeReceipt(result, 'all')
+      } catch {
+        // The receipt error is untranslated English.
+        throw new Error(stageFailed)
+      }
+    },
+    stageFailed
+  )
+}
+
+// The Create PR sheet can't be closed while it commits.
+const CREATE_SHEET_RECONNECT_WAIT_MS = 60_000
+
+export async function commitMobileHostedReviewStagedChanges(
+  client: RpcClient,
   worktreeId: string,
   message: string
-): Promise<MobileHostedReviewMutationResult> {
+): Promise<{ ok: true } | { ok: false; error: string; unconfirmed?: true }> {
   let reply: RpcResponse
   try {
-    reply = await gitCommitRun.request(
+    ;({ reply } = await sendMobileGitCommit(
       client,
-      { worktree: `id:${worktreeId}`, message },
-      { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
-    )
+      worktreeId,
+      message,
+      CREATE_SHEET_RECONNECT_WAIT_MS
+    ))
   } catch (error) {
     return {
       ok: false,
+      ...(error instanceof UnconfirmedCommitError ? { unconfirmed: true } : {}),
       error:
         error instanceof Error
           ? error.message

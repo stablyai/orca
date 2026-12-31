@@ -47,9 +47,7 @@ const WslHostsPolicySchema = lazyZodSchema(() =>
 
 export type WslHostsPolicy = z.infer<typeof WslHostsPolicySchema>
 
-export type WslHostsPolicyParse =
-  | { ok: true; policy: WslHostsPolicy }
-  | { ok: false; error: string }
+type WslHostsPolicyParse = { ok: true; policy: WslHostsPolicy } | { ok: false; error: string }
 
 export function parseWslHostsPolicy(text: string): WslHostsPolicyParse {
   if (new TextEncoder().encode(text).byteLength > WSL_HOSTS_POLICY_MAX_BYTES) {
@@ -104,7 +102,7 @@ export function wslHostsPolicyDecidesAutoMove(policy: WslHostsPolicy | null): bo
  * doesn't name one, so the code's rollout applies. A block is off: it turns Stage 2 off too, and
  * offline never reaches an install Stage 2 doesn't move for. While the bridge code still ships, a
  * block is the fast way to bring the bridge back.
- * Revisit when slices 11a/11b (#64268, #64296) remove the bridge paths: then a block can no longer
+ * Revisit when #64268 and #64296 remove the bridge paths: then a block can no longer
  * bring the bridge back, and turning offline off would only strand the leftover projects.
  */
 export function wslHostsPolicyBridgeOfflineRollout(policy: WslHostsPolicy | null): number | null {

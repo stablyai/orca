@@ -1,6 +1,13 @@
+import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { installLegacyRelayBridgeApplication } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-application'
+import {
+  onLastBridgedTerminalExit,
+  retryMoveAfterLastBridgedExit
+} from '../../ssh/legacy-relay/bridge/legacy-relay-move-retry'
 import { awaitSshStartupReady } from './ssh-startup-ready'
-import { appendFileSync } from 'node:fs'
-import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { appendFile } from 'node:fs/promises'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { createCancelledConnectAttemptError } from '../../ssh/connection/reconnect/ssh-connect-attempt-cancellation'
 import {
   getSshProviderAuthority,
@@ -15,8 +22,8 @@ import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry
 import {
   allowsDirectSshRelay,
   getManagedOrcadFenceEnvironmentId
-} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { noteRuntimeEnvironmentConnectRequested } from '../runtime-environments/pairing/runtime-environment-pairing-refusal-registry'
+} from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { noteRuntimeEnvironmentConnectRequested } from '../../runtime/environments/pairing/runtime-environment-pairing-refusal-registry'
 import {
   decideHostServer,
   recheckWhenManagedFenceClears,
@@ -33,10 +40,10 @@ import {
   type QuietConnect,
   connectInFlight,
   isCurrentConnectAttempt
-} from './ssh-connect-attempt-registry'
-import { connectionManager } from './ssh-ipc-context'
-import { abandonDecisionTransport } from './ssh-session-teardown'
-import { awaitTargetLifecycle } from './ssh-target-lifecycle-queue'
+} from '../../ssh/connection/ssh-connect-attempt-registry'
+import { connectionManager } from '../../ssh/application/ssh-application-context'
+import { abandonDecisionTransport } from '../../ssh/application/ssh-session-teardown'
+import { awaitTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import {
   hasLegacyRelayBridgedLeases,
   isLegacyRelayBridgeRunning,
@@ -58,7 +65,7 @@ import {
   isManagedServerRemovalHeld,
   liftSshHostUserDisconnect,
   resumeRuntimeEnvironmentStatus
-} from './ssh-host-user-disconnect'
+} from '../../ssh/application/ssh-host-user-disconnect'
 
 /** Expose legacy-relay bridge hooks through this existing legacy-relay importer without widening the fence ratchet. */
 export function legacyRelayBridgeRecoveryHooks() {
@@ -80,7 +87,7 @@ export async function connectTarget(
   await awaitSshStartupReady()
   const e2eProbePath = process.env.ORCA_E2E_FORBID_LOCAL_SSH_CONNECT_PROBE
   if (e2eProbePath) {
-    appendFileSync(e2eProbePath, `${JSON.stringify(targetId)}\n`)
+    await appendFile(e2eProbePath, `${JSON.stringify(targetId)}\n`)
     throw new Error('e2e_forbidden_local_ssh_connect')
   }
   if (options.automatic || options.quiet) {
@@ -197,9 +204,13 @@ async function doConnect(
   if (!target) {
     throw new Error(`SSH target "${targetId}" not found`)
   }
+  const admission = automatic ? getSshProviderAuthority(targetId) : undefined
   // Read after the lifecycle wait: a Stop or Forget this connect queued behind wrote the hold.
   if (automatic && (await isManagedServerRemovalHeld(target))) {
     throw createSshUserDisconnectedError(target.label)
+  }
+  if (admission && !isCurrentConnectAttempt(targetId, admission)) {
+    throw createCancelledConnectAttemptError()
   }
   // Managed-orcad and provisioning hosts own connectivity through their runtime tunnel; only bridged leases or interrupted migrations may auto-dial SSH (#71865).
   if (
@@ -212,8 +223,13 @@ async function doConnect(
     throw createSshUserDisconnectedError(target.label)
   }
 
+  // Automatic connects already registered before the removal check finished. Later windows join the rotated attempt.
+  const registered = automatic && !quiet ? connectInFlight.get(targetId) : undefined
   // A quiet retry rotates only once its move succeeds; a refusal must not cancel provider requests.
   let authority = quiet ? getSshProviderAuthority(targetId) : rotateSshProviderAuthority(targetId)
+  if (registered) {
+    registered.authority = authority
+  }
   if (replacePendingTransport) {
     await connectionManager!.disconnect(targetId)
     if (!isCurrentConnectAttempt(targetId, authority)) {
@@ -254,7 +270,7 @@ async function doConnect(
     return restoreKeptHostServer(targetId)
   }
   if (server.route === 'managed') {
-    if (server.fenceHeld) {
+    if (server.fenceHeld || server.updateInterrupted) {
       recheckWhenManagedFenceClears(target, server.environmentId)
     }
     // COMPAT(legacy-relay-bridge): panes an older relay still runs are known before the host is.
@@ -278,7 +294,7 @@ async function doConnect(
       server.automationsLeftDisabled
     )
     // Publish first; the macOS-only check adds remote round trips.
-    void import('./ssh-host-launch-session-note')
+    void import('../../runtime/environments/managed-orcad/ssh-host-launch-session-note')
       .then(({ noteEndedLaunchSshSession }) =>
         noteEndedLaunchSshSession(targetId, server.environmentId)
       )
@@ -305,4 +321,24 @@ function adoptCurrentTransport(targetId: string, owner: symbol): void {
   if (current) {
     adoptSshConnection(current, owner)
   }
+}
+
+export function installSshBridgeBeforeReady(store: Store, runtime?: OrcaRuntimeService): void {
+  // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
+  installLegacyRelayBridgeApplication({
+    store,
+    connection: (targetId) => connectionManager?.getConnection(targetId) ?? null,
+    runtime: () => runtime ?? null
+  })
+  // COMPAT(legacy-relay-bridge): the move waited only on those terminals; finish it (#29626).
+  onLastBridgedTerminalExit(
+    (targetId) =>
+      void retryMoveAfterLastBridgedExit(targetId, {
+        waitingOnBridgedTerminals: (id) =>
+          connectionManager?.getState(id)?.status === 'connected' &&
+          isSshHostKeptForBridgedTerminals(getSshHostServerStatus(id)),
+        connectInFlight: (id) => connectInFlight.get(id)?.promise,
+        connect: (id) => connectTarget(id, { quiet: true })
+      })
+  )
 }

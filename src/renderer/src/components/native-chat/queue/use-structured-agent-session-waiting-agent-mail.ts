@@ -1,18 +1,18 @@
 import { useCallback, useMemo } from 'react'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
-} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   queuedMessagesQueuePause,
   type QueuedMessageCard
-} from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   composerQueuedCards,
   createWaitingAgentMailRows
-} from '../../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+} from '#shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 
 const NO_ROWS: readonly NativeChatMessage[] = []
 

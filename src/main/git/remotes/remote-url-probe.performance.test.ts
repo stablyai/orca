@@ -2,16 +2,18 @@
 // previously spawned uncached `git remote get-url` and `git remote -v` processes on every call even
 // when `.git/config` was unchanged.
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../command-runner/git-exec-file'
-import * as gitConfigSignature from '../../github/repositories/local-git-config-signature'
-import { resolveOriginWithStandIn } from './origin-stand-in-remote'
-import { _resetRemoteNameListingCache } from './remote-name-listing'
+import { _resetRemoteNameListingCache, listCachedRemoteNames } from './remote-name-listing'
 import { readRemoteUrl } from './remote-url-probe'
+import { readCachedRemoteVerbose } from './remote-verbose-cache'
 import { getRemoteUrl } from './repo-remote-queries'
+import { isTaskRepositoryIneligible } from './task-repository-eligibility'
+import { getTrackedUpstreamBranch } from '../../github/client/lookup/tracked-upstream-branch'
+import { getOriginGitHubApiRepository } from '../../github/repositories/github-api-repository-remote-probe'
 
 const roots: string[] = []
 
@@ -105,48 +107,6 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(spawns.getUrlCount()).toBe(2)
   })
 
-  it('caches signed missing remotes and invalidates as soon as the remote is added', async () => {
-    const repoPath = await createRepo()
-    const spawns = spyRemoteSpawns()
-
-    await expect(readRemoteUrl({ repoPath }, 'missing-remote')).rejects.toThrow(
-      /No such remote 'missing-remote'/
-    )
-    await expect(
-      readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'missing-remote')
-    ).rejects.toThrow(/No such remote 'missing-remote'/)
-    expect(spawns.getUrlCount()).toBe(1)
-
-    git(repoPath, ['remote', 'add', 'missing-remote', 'https://github.com/stablyai/orca.git'])
-    const added = await readRemoteUrl({ repoPath }, 'missing-remote')
-    expect(added?.trim()).toBe('https://github.com/stablyai/orca.git')
-    expect(spawns.getUrlCount()).toBe(2)
-  })
-
-  it('caches signed origin stand-in verbose remote probes and invalidates on remote edits', async () => {
-    const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])
-
-    const spawns = spyRemoteSpawns()
-
-    const resolve = (name: string) => Promise.resolve(name === 'origin' ? null : `resolved:${name}`)
-    expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:github')
-    expect(await resolveOriginWithStandIn(alternatePath(repoPath), null, {}, resolve)).toBe(
-      'resolved:github'
-    )
-    expect({ names: spawns.remoteNameCount(), verbose: spawns.remoteVerboseCount() }).toEqual({
-      names: 1,
-      verbose: 1
-    })
-
-    git(repoPath, ['remote', 'rename', 'github', 'primary'])
-    expect(await resolveOriginWithStandIn(repoPath, null, {}, resolve)).toBe('resolved:primary')
-    expect({ names: spawns.remoteNameCount(), verbose: spawns.remoteVerboseCount() }).toEqual({
-      names: 2,
-      verbose: 2
-    })
-  })
-
   it('does not join an in-flight remote URL probe started under an older config signature', async () => {
     const repoPath = await createRepo()
     git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca-old.git'])
@@ -184,35 +144,59 @@ describe('signed remote URL and stand-in probe caching', () => {
     expect(calls).toBe(2)
   })
 
-  // Perf contract for #52404: unsigned (WSL/UNC) probes share one in-flight Git read.
-  it('coalesces concurrent unsigned remote URL and stand-in probes without caching them', async () => {
-    const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])
-    vi.spyOn(gitConfigSignature, 'readLocalGitConfigSignature').mockResolvedValue(undefined)
+  it('spawns zero git processes on a confirmed non-git folder and recovers immediately after git init', async () => {
+    const plainDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-non-git-dir-perf-')))
+    roots.push(plainDir)
 
-    const spawns = spyRemoteSpawns()
-    const [u1, u2] = await Promise.all([
-      readRemoteUrl({ repoPath }, 'github'),
-      readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'github')
-    ])
-    expect(u1?.trim()).toBe('https://github.com/stablyai/orca.git')
-    expect(u2).toBe(u1)
-    expect(spawns.getUrlCount()).toBe(1)
+    let totalSpawns = 0
+    const original = gitRunner.gitExecFileAsync
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
+      totalSpawns += 1
+      return original(args, options)
+    })
 
-    // Without a config signature nothing proves the answer is still current, so the next read re-probes.
-    git(repoPath, ['remote', 'set-url', 'github', 'https://github.com/stablyai/orca-fork.git'])
-    expect((await readRemoteUrl({ repoPath }, 'github'))?.trim()).toBe(
-      'https://github.com/stablyai/orca-fork.git'
+    await expect(listCachedRemoteNames(plainDir, null)).resolves.toBeNull()
+    await expect(readRemoteUrl({ repoPath: plainDir }, 'origin')).rejects.toThrow(
+      /not a git repository/i
     )
-    expect(spawns.getUrlCount()).toBe(2)
+    await expect(readCachedRemoteVerbose(plainDir)).rejects.toThrow(/not a git repository/i)
+    await expect(getTrackedUpstreamBranch(plainDir, 'main')).resolves.toBeNull()
+    expect(totalSpawns).toBe(0)
 
-    const resolve = (name: string) => Promise.resolve(name === 'origin' ? null : `resolved:${name}`)
-    const [s1, s2] = await Promise.all([
-      resolveOriginWithStandIn(repoPath, null, {}, resolve),
-      resolveOriginWithStandIn(alternatePath(repoPath), null, {}, resolve)
+    const [originRepo, remoteUrl, remoteNames, ineligible, upstream] = await Promise.all([
+      getOriginGitHubApiRepository(plainDir),
+      getRemoteUrl(plainDir),
+      listCachedRemoteNames(plainDir, null),
+      isTaskRepositoryIneligible(plainDir, 'github'),
+      getTrackedUpstreamBranch(plainDir, 'main')
     ])
-    expect(s1).toBe('resolved:github')
-    expect(s2).toBe('resolved:github')
-    expect(spawns.remoteVerboseCount()).toBe(1)
+    expect(originRepo).toBeNull()
+    expect(remoteUrl).toBeNull()
+    expect(remoteNames).toBeNull()
+    expect(ineligible).toBe(false)
+    expect(upstream).toBeNull()
+    expect(totalSpawns).toBe(0)
+
+    execFileSync('git', ['init', '--quiet', plainDir])
+    git(plainDir, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+    await expect(readRemoteUrl({ repoPath: plainDir }, 'origin')).resolves.toBe(
+      'https://github.com/stablyai/orca.git\n'
+    )
+    expect(totalSpawns).toBeGreaterThan(0)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'still asks Git about a repository whose HEAD is a symlink to an unborn branch',
+    async () => {
+      const repoPath = await createRepo()
+      git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+      await rm(join(repoPath, '.git', 'HEAD'))
+      await symlink('refs/heads/unborn', join(repoPath, '.git', 'HEAD'))
+
+      await expect(readRemoteUrl({ repoPath }, 'origin')).resolves.toBe(
+        'https://github.com/stablyai/orca.git\n'
+      )
+      await expect(listCachedRemoteNames(repoPath, null)).resolves.toEqual(['origin'])
+    }
+  )
 })

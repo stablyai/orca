@@ -108,7 +108,8 @@ const KIND_CATEGORY = {
   commandRefused: 'content',
   queueFull: 'transport',
   writeFailed: 'transport',
-  hostFault: 'transport'
+  hostFault: 'transport',
+  hostDiskFull: 'transport'
 } satisfies Record<SubmissionRejectionKind, DispatchRejectionCategory>
 
 /** Exhaustive kind placement; null means no failure verdict. */
@@ -161,6 +162,7 @@ const KIND_VERDICT = {
   queueFull: 'failure',
   writeFailed: 'failure',
   hostFault: 'failure',
+  hostDiskFull: 'failure',
   // Orca stopped a start that hung: the agent failed.
   hostStopped: 'failure'
 } satisfies Record<SubmissionRejectionKind, 'failure' | null>
@@ -225,7 +227,8 @@ const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = ne
   'agentSwitchFailed',
   'queueFull',
   'writeFailed',
-  'hostFault'
+  'hostFault',
+  'hostDiskFull'
 ])
 
 /** Another writer holds the conversation: once handed over, not a failed start of this chat. */
@@ -256,14 +259,18 @@ export function startRefusalIsFinal(refusal: { code: string; details?: object })
     refusal.code === 'agent_session_operation_invalid' &&
     isSubmissionRejectionKind(reason) &&
     KIND_CATEGORY[reason] === 'startFailed' &&
-    !RETRYABLE_START_REJECTION_KINDS.has(reason)
+    (!RETRYABLE_START_REJECTION_KINDS.has(reason) || 'wslOffline' in (refusal.details ?? {}))
   )
 }
 
 /** Whether a typed refusal fact represents a transient start/transport failure (not withdrawn, content, or permanent config). */
 export function refusalIsTransientStartFailure(rejection: unknown): boolean {
-  const kind = readAgentSessionFailureFact(rejection)?.kind
-  return isSubmissionRejectionKind(kind) && RETRYABLE_START_REJECTION_KINDS.has(kind)
+  const fact = readAgentSessionFailureFact(rejection)
+  return (
+    isSubmissionRejectionKind(fact?.kind) &&
+    RETRYABLE_START_REJECTION_KINDS.has(fact.kind) &&
+    !fact.wslOffline
+  )
 }
 
 /** Proven non-delivery caused by a transient start/transport failure that may succeed once the chat recovers. */
@@ -277,6 +284,10 @@ export function dispatchRejectedByTransientStartFailure(
   }
   const { kind } = classifyDispatchRejection(submission)
   if (kind === undefined || !RETRYABLE_START_REJECTION_KINDS.has(kind)) {
+    return false
+  }
+  // Only a move brings an offline WSL project back, so sending again can't land.
+  if (readAgentSessionFailureFact(submission.rejection)?.wslOffline) {
     return false
   }
   return !WRITER_CONFLICT_KINDS.has(kind) || submission.handedOverAt === undefined

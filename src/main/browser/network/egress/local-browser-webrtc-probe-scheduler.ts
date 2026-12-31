@@ -21,15 +21,14 @@ export {
   setBaselineRecoveryCallback,
   type ActiveNativeProbe,
   type ProbeWaiter,
-  type QueuedProbeRequest,
-  type SessionProbeScheduler
+  type QueuedProbeRequest
 }
 
 export const MAX_CONCURRENT_PROXY_PROBES = 8
 const MAX_TOTAL_UNSETTLED_URL_PROBES = 16
 const MAX_CONCURRENT_BASELINE_PROBES = 2
 const MAX_UNSETTLED_PROBES_PER_URL = 2
-export const MAX_QUEUED_PROXY_PROBES = 128
+const MAX_QUEUED_PROXY_PROBES = 128
 
 function getJoinableInFlightProbe(
   scheduler: SessionProbeScheduler,

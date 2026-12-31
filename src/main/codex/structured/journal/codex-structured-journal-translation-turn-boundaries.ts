@@ -1,9 +1,9 @@
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import {
   CODEX_JOURNAL_ADMITTED,
@@ -11,6 +11,7 @@ import {
   type CodexKeptTurnState
 } from './codex-structured-journal-contracts'
 import type { CodexJournalItems } from './codex-structured-journal-items'
+import { codexRefusedPromptIdentity } from './codex-frame-row-write'
 import { CodexJournalKeptTurns } from './codex-journal-kept-turns'
 import { settleCodexJournalTurn } from './codex-structured-journal-settlement'
 import {
@@ -62,6 +63,7 @@ type TurnTerminal = {
 
 export class CodexJournalTurnBoundaries {
   private readonly recentTurns = new CodexJournalRecentTurns()
+  private readonly refusedPrompts = new Set<string>()
   private readonly kept = new CodexJournalKeptTurns()
 
   constructor(
@@ -85,6 +87,28 @@ export class CodexJournalTurnBoundaries {
   /** The agent's own view at reattach; the replay that follows only fills in content. */
   seedKept(threadId: string, turns: readonly CodexKeptTurnState[]): void {
     this.kept.seed(threadId, turns, this.deps.activeTurns)
+    for (const turn of turns) {
+      if (turn.refusedPrompt && this.ownsRecord(threadId, turn.id)) {
+        this.refusedPrompts.add(turn.id)
+      }
+    }
+  }
+
+  refusedOpener(threadId: string, turnId: string) {
+    if (
+      !this.ownsRecord(threadId, turnId) ||
+      (!this.deps.activeTurns.has(threadId, turnId) && !this.kept.isFinished(threadId, turnId)) ||
+      this.refusedPrompts.has(turnId) ||
+      this.deps.items.ordinals.hasItems(threadId, turnId)
+    ) {
+      return null
+    }
+    return {
+      identity: codexRefusedPromptIdentity(threadId, turnId),
+      admitted: () => {
+        this.refusedPrompts.add(turnId)
+      }
+    }
   }
 
   start(event: TurnBoundaryEvent): CodexJournalTranslationAdmission {
@@ -217,7 +241,13 @@ export class CodexJournalTurnBoundaries {
       this.ownsRecord(event.threadId, turnId) && !ranNothing
         ? this.settled(event.threadId, turnId, {
             state: codexTurnLifecycleState(status),
-            outcome: codexTurnOutcome(status),
+            // A refused opener completes without a message. A refused steer leaves its turn intact.
+            outcome:
+              status === 'completed' &&
+              this.refusedPrompts.has(turnId) &&
+              !this.deps.items.ordinals.hasItems(event.threadId, turnId)
+                ? 'failure'
+                : codexTurnOutcome(status),
             completedAt,
             durationMs: readCodexTurnDurationMs(event.params)
           })
@@ -261,6 +291,9 @@ export class CodexJournalTurnBoundaries {
         settledTurnLifecycle !== null
       )
       this.deps.items.ordinals.forgetTurn(event.threadId, turnId)
+      if (event.threadId === this.deps.primaryThreadId()) {
+        this.refusedPrompts.delete(turnId)
+      }
       this.deps.activeTurns.forget(event.threadId, turnId)
       this.deps.commands.settled(event.threadId, turnId, completedAt)
       this.deps.resetActivity(event.threadId)
@@ -291,6 +324,7 @@ export class CodexJournalTurnBoundaries {
 
   clear(): void {
     this.kept.clear()
+    this.refusedPrompts.clear()
     this.deps.activeTurns.clear()
     this.recentTurns.clear()
     this.deps.commands.clear()

@@ -1,11 +1,11 @@
 // The top of a shared agent's page and the line it shows while its owner's computer is away.
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { ChevronLeft, CloudOff, Lock } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { SharedAgentPage } from './use-shared-agent-page'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -22,50 +22,34 @@ export function MobileSharedAgentNavBar({
   avatar,
   subtitle,
   onBack,
-  labeledBack = false,
   trailing,
   link
 }: {
   name: string
-  avatar: MobileBotAvatarSource
+  /** Null while nothing says who it is. */
+  avatar: MobileBotAvatarSource | null
   subtitle?: string
   onBack: () => void
-  /** "‹ Bots", where Back returns to the list; a chat's Back is the bare chevron. */
-  labeledBack?: boolean
   trailing?: React.ReactNode
   /** The dot beside the subtitle: whether the agent's host is reachable now. */
   link?: ConnectionState
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   return (
     <NavBar
       leading={
-        labeledBack ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('bots.shared.back', 'Back to bots')}
-            hitSlop={8}
-            onPress={onBack}
-            style={styles.back}
-          >
-            <ChevronLeft size={24} color={colors.accentBlue} />
-            <Text style={styles.backText}>{t('bots.shared.backLabel', 'Bots')}</Text>
-          </Pressable>
-        ) : (
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('bots.shared.back', 'Back to bots')}
-            onPress={onBack}
-          />
-        )
+        <NavBarButton
+          icon={ChevronLeft}
+          accessibilityLabel={t('bots.shared.back', 'Back to bots')}
+          onPress={onBack}
+        />
       }
       trailing={trailing}
       center={
         <View style={styles.center}>
           <View style={styles.titleRow}>
-            <MobileBotAvatar avatar={avatar} size={20} />
+            {avatar ? <MobileBotAvatar avatar={avatar} size={20} /> : null}
             <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
               {name}
             </Text>
@@ -121,29 +105,34 @@ export function MobileSharedAgentOfflineLine({
 /** Before the phone has read its shared agents, and once this one is no longer shared with it. */
 export function MobileSharedAgentUnavailable({
   page,
+  name,
   onBack
 }: {
   page: Exclude<SharedAgentPage, { kind: 'agent' }>
+  /** What the row it was opened from called it, until the page has read it. */
+  name?: string
   onBack: () => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const last = page.kind === 'removed' ? page.last : null
+  const title = last?.botName ?? name ?? ''
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      {last ? (
-        <MobileSharedAgentNavBar
-          name={last.botName}
-          labeledBack
-          avatar={mobileBotAvatarSource(
-            page.kind === 'removed' && page.bot
-              ? page.bot
-              : { id: last.botId, name: last.botName, avatar: null }
-          )}
-          onBack={onBack}
-        />
-      ) : null}
+      <MobileSharedAgentNavBar
+        name={title}
+        avatar={
+          title
+            ? mobileBotAvatarSource(
+                page.kind === 'removed' && page.bot
+                  ? page.bot
+                  : { id: last?.botId, name: title, avatar: null }
+              )
+            : null
+        }
+        onBack={onBack}
+      />
       {page.kind === 'loading' ? (
         <MobileStateView loading title={t('common.loading', 'Loading…')} />
       ) : (

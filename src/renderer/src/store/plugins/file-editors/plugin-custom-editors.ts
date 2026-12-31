@@ -1,18 +1,16 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
-import type {
-  PluginHostCustomEditor,
-  PluginHostListEntry
-} from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostCustomEditor, PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   matchPluginFile,
   pluginFileMatchRank
-} from '../../../../../shared/plugins/contributions/plugin-file-match'
-import { customEditorMayOpenByDefault } from '../../../../../shared/plugins/contributions/plugin-custom-editor-core-file-types'
+} from '#shared/plugins/contributions/plugin-file-match'
+import { customEditorMayOpenByDefault } from '#shared/plugins/contributions/plugin-custom-editor-core-file-types'
 import {
   installedPluginDisplayNames,
   isLivePlugin,
   keyedPluginContribution,
+  loadedPluginList,
   usePluginListDerived
 } from '../catalog/plugin-contribution-catalog'
 import { usePluginFramesIsolated } from '../frames/plugin-frame-isolation'
@@ -78,6 +76,14 @@ export function customEditorsForFile(
   ]
 }
 
+/** Whether an enabled bytes editor could write this file; rejects when the plugin list is unavailable. */
+export async function bytesCustomEditorClaims(filePath: string): Promise<boolean> {
+  const plugins = await loadedPluginList()
+  return collectActivePluginCustomEditors(plugins).some(
+    (editor) => editor.contentKind === 'bytes' && matchPluginFile(filePath, editor) !== null
+  )
+}
+
 /** The editor a file shows: the user's pick while it still exists, else the first default one. */
 export function resolveCustomEditorChoice(
   editors: readonly ActivePluginCustomEditor[],
@@ -103,7 +109,7 @@ export const useCustomEditorViewStore = create<CustomEditorViewState>()((set) =>
 }))
 
 /** Custom editors of enabled plugins, sharing the plugin-list refresh. */
-export function usePluginCustomEditors(): ActivePluginCustomEditor[] {
+function usePluginCustomEditors(): ActivePluginCustomEditor[] {
   return usePluginListDerived(collectActivePluginCustomEditors)
 }
 

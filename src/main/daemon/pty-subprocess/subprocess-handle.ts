@@ -18,6 +18,7 @@ import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
 import { extractRustPtySubprocessMeta } from './rust-pty-subprocess-meta'
 
@@ -45,6 +46,7 @@ export function createDaemonPtySubprocessHandle(args: {
   reportsChildExitStatus: boolean
   requestedCwd?: string
   sessionId: string
+  isAgent: boolean
   startupAgentRecognition: RecognizedAgentProcess | null
   /** Output buffered before this handle subscribed; replayed ahead of live events. */
   startupEvents?: ConptyStartupEvents
@@ -110,7 +112,7 @@ export function createDaemonPtySubprocessHandle(args: {
   nativeProc.on?.('error', (error) => {
     // node-pty's own handler ran first; only errors that retired the master are input loss.
     if (nativeProc._writable === false) {
-      masterError = error instanceof Error ? error.message : String(error)
+      masterError = errorMessage(error)
       retireMaster()
     }
   })
@@ -238,12 +240,11 @@ export function createDaemonPtySubprocessHandle(args: {
       }
     },
     resume: () => {
-      if (dead) {
-        return
+      if (!dead) {
+        try {
+          proc.resume()
+        } catch {}
       }
-      try {
-        proc.resume()
-      } catch {}
     },
     clear: () => {
       if (dead || ioFailed) {
@@ -258,7 +259,8 @@ export function createDaemonPtySubprocessHandle(args: {
         physical.kill()
       }
     },
-    terminateOwnedTree: () => terminatePtyJob(proc),
+    terminateOwnedTree: () =>
+      terminatePtyJob(proc, args.isAgent || foreground.cachedAgent() !== null),
     forceKill: (idleGuard) => {
       if (!dead) {
         return physical.forceKill(idleGuard)

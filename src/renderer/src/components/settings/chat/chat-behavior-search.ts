@@ -5,8 +5,8 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
-import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
+import { getChatBehaviorKeyboardEntries } from './chat-behavior-keyboard-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
@@ -69,26 +69,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.claudeArtifactToolSearchTokens', 'tokens']
     ])
   },
-  sendShortcut: {
-    targetSectionId: 'chat-send-shortcut',
-    title: translate('components.settings.nativeChat.sendShortcutTitle', 'Send messages with'),
-    description: translate(
-      'components.settings.nativeChat.sendShortcutCopy',
-      'Choose {{shortcut}} or {{shiftShortcut}} to add new lines with Enter.',
-      {
-        shortcut: getNativeChatSendShortcutLabel('mod-enter'),
-        shiftShortcut: getNativeChatSendShortcutLabel('shift-enter')
-      }
-    ),
-    keywords: searchKeywords([
-      [
-        'components.settings.nativeChat.sendShortcutSearchNewLine',
-        'new line',
-        { aliases: ['newline', 'enter', 'return', 'cmd+enter', 'ctrl+enter', 'shift+enter'] }
-      ],
-      ['components.settings.nativeChat.sendShortcutSearchShortcut', 'keyboard shortcut']
-    ])
-  },
+  ...getChatBehaviorKeyboardEntries(),
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
@@ -136,6 +117,22 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     keywords: searchKeywords([
       ['components.settings.nativeChat.linkPreviewsSearchUnfurl', 'unfurl'],
       ['components.settings.nativeChat.linkPreviewsSearchHover', 'hover card']
+    ])
+  },
+  bareGitHubReferences: {
+    targetSectionId: 'chat-bare-github-references',
+    title: translate(
+      'components.settings.nativeChat.bareGitHubReferencesTitle',
+      'Link #123 to GitHub in chat'
+    ),
+    description: translate(
+      'components.settings.nativeChat.bareGitHubReferencesCopy',
+      "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked."
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.bareGitHubReferencesSearchNumber', 'issue number'],
+      ['components.settings.nativeChat.bareGitHubReferencesSearchAutolink', 'autolink'],
+      ['components.settings.nativeChat.bareGitHubReferencesSearchPreview', 'preview']
     ])
   },
   composerSpellcheck: {
@@ -205,6 +202,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
         [
           'components.settings.nativeChat.promptSuggestionsSearchAgents',
           'ACP Antigravity OpenCode Grok'
+        ],
+        [
+          'components.settings.nativeChat.promptSuggestionsFallbackTitle',
+          'Suggest next prompt for other agents'
         ]
       ]),
       // Russian wording for both the old «промпт» and the glossary «запрос» spellings; users search either.

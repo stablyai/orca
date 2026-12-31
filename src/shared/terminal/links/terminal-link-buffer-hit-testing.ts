@@ -1,5 +1,6 @@
 import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-http-logical-lines'
 import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
+import { NAMED_RELATIVE_FOLDER_PATTERN } from './terminal-file-link-detection-ranges'
 import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
 import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
 import {
@@ -19,7 +20,7 @@ import type { TerminalLinkBuffer, TerminalLinkBufferRange } from './terminal-lin
 /** 1-based buffer cell, matching xterm link ranges. */
 export type TerminalLinkBufferPosition = { x: number; y: number }
 
-export type TerminalFileLinkAtBufferPosition = ParsedTerminalFileLink & {
+type TerminalFileLinkAtBufferPosition = ParsedTerminalFileLink & {
   logicalLine: WrappedLogicalLine
 }
 
@@ -94,9 +95,21 @@ export function extractLogicalLineFileLinkReadings(
   logicalLine: WrappedLogicalLine,
   windowsHost = false
 ): TerminalFileLinkReadings {
-  return extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
-    trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0
+  const readings = extractTerminalFileLinkReadings(logicalLine.text, windowsHost, {
+    trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0,
+    numstatEnd: logicalLine.numstatEnd
   })
+  if (!hasHardWrappedRows(logicalLine)) {
+    return readings
+  }
+  // Why: every join of a folder listing's rows reads as one more folder, so host checks would grow with rows squared.
+  const isNotJoinedFolder = ({ pathText }: ParsedTerminalFileLink): boolean =>
+    !NAMED_RELATIVE_FOLDER_PATTERN.test(pathText)
+  return {
+    ...readings,
+    links: readings.links.filter(isNotJoinedFolder),
+    guesses: readings.guesses.filter(isNotJoinedFolder)
+  }
 }
 
 /** The readings covering the cell; a guess needs the host to find its file before anyone acts on it. */

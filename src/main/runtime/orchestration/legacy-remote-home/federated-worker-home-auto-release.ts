@@ -7,8 +7,8 @@ export async function releaseFederatedWorkerAtHomeDeadline(
   runtime: WorkerTerminalReleaseRuntime,
   dispatchId: string
 ): Promise<void> {
-  const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(dispatchId)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   if (!federated) {
     return
   }
@@ -19,9 +19,9 @@ export async function releaseFederatedWorkerAtHomeDeadline(
     federated,
     dispatchId,
     requestId: `home_auto_release_${dispatchId}_${Date.now()}`,
-    admit: () => db.isFederatedHomeAutoReleaseArmed(dispatchId)
+    admit: () => db.federatedAutoReleases.isFederatedHomeAutoReleaseArmed(dispatchId)
   })
   if (receipt.state !== 'release_unknown') {
-    db.endFederatedHomeAutoRelease(dispatchId)
+    db.federatedAutoReleases.endFederatedHomeAutoRelease(dispatchId)
   }
 }

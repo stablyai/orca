@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useWslHostDistro, WslHostMark } from '@/components/wsl-host-mark/WslHostMark'
 import { cn } from '@/lib/class-names'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { WorktreeHostContextBadge } from './WorktreeHostContextBadge'
 
@@ -10,7 +10,7 @@ export function CardHostBadge({
   label,
   dropAtNarrow = false
 }: {
-  card: WorktreeCardController
+  card: Pick<WorktreeCardController, 'worktree' | 'repo'>
   label: string
   dropAtNarrow?: boolean
 }): React.JSX.Element {

@@ -45,17 +45,13 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export {
   daemonStartFailedSchema,
-  runtimeRpcStartErrorClassSchema,
   runtimeRpcStartFailedSchema,
   remoteOutboundBudgetCloseSchema,
   mainThreadHangDetectedSchema,
   codexTrustGrantSchema,
   settingsChangedSchema,
   profileStateAuthoritySelectedSchema,
-  hookInstallAgentSchema,
-  agentHookInstallFailedSchema,
-  agentHookUnattributedSchema,
-  agentHookTransportBlockedSchema,
+  agentHookEventSchemas,
   type RuntimeRpcStartErrorClass,
   type HookInstallAgent
 } from './telemetry-daemon-runtime-event-schemas'
@@ -133,6 +129,24 @@ export const daemonPtyCwdDenialCaptureSchema = lazyZodSchema(() =>
     .strict()
 )
 
+// One start of the macOS terminal daemon. A fork leaves its permissions tied to the app, not to the launchd job.
+export const macDaemonStartSchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['launchd', 'fork', 'handover_declined']),
+      // Why launchd was not used; absent for `launchd`.
+      reason: z.enum(FORK_FALLBACK_VALUES).optional(),
+      runtime: z.enum(['node', 'bun', 'node_after_bun']),
+      // Whether Node's checked copy was there before the start; absent when only Bun ran.
+      node_copy: z.enum(['ready', 'made', 'unfinished']).optional(),
+      // Absent when the previous start's version is unknown.
+      first_after_update: z.boolean().optional(),
+      duration_ms: z.number().int().nonnegative(),
+      sample_rate: z.literal(0.1).optional()
+    })
+    .strict()
+)
+
 // Count notice exposure/action/restart outcome against daemon_pty_cwd_denied incidence (STA-7948).
 export const daemonFolderAccessNoticeSchema = lazyZodSchema(() =>
   z
@@ -182,7 +196,7 @@ export const daemonLifecycleSchema = lazyZodSchema(() =>
   ])
 )
 
-export const daemonAuditEligibilityBaseSchema = lazyZodSchema(() =>
+const daemonAuditEligibilityBaseSchema = lazyZodSchema(() =>
   z.object({
     state: z.enum(DAEMON_AUDIT_STATE_VALUES),
     reason: z.enum(DAEMON_AUDIT_REASON_VALUES),

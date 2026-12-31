@@ -1,5 +1,5 @@
 import { session, type Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { clearProxySessionCredentials } from '../../../network/proxy-settings'
 import {
@@ -62,13 +62,9 @@ export function forgetBrowserSessionPartitionConfiguration(partition: string): v
   configuredPartitions.delete(partition)
 }
 
-export function isBrowserSessionPartitionConfigured(partition: string): boolean {
-  return configuredPartitions.has(partition)
-}
+type BrowserPartitionPermissionPolicy = 'browser' | 'deny'
 
-export type BrowserPartitionPermissionPolicy = 'browser' | 'deny'
-
-export type BrowserSessionPartitionPolicyOptions = BrowserSessionPermissionOptions & {
+type BrowserSessionPartitionPolicyOptions = BrowserSessionPermissionOptions & {
   downloads?: BrowserPartitionDownloadPolicy
   permissions?: BrowserPartitionPermissionPolicy
   applyAppWideProxy?: boolean

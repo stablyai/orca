@@ -5,13 +5,13 @@ import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
-import { antigravityHookService } from '../../antigravity/hook-service'
+import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -27,7 +27,7 @@ import { museHookService } from '../../muse/hook-service'
 import { zcodeHookService } from '../../zcode/hook-service'
 import { openClaudeHookService } from '../../openclaude/hook-service'
 
-export type RemoteManagedHookInstallOptions = {
+type RemoteManagedHookInstallOptions = {
   /** Redirected runtime CODEX_HOME, including managed WSL homes. */
   codexHomeDir?: string
   /** Skip the trust write when a redirected runtime config is seeded by the launch path. */
@@ -100,9 +100,6 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
       kiroHookService.installRemote(sftp, remoteHome, options?.kiroHomeDir)
   ]
 ]
-
-export const REMOTE_MANAGED_HOOK_INSTALLER_AGENTS: readonly AgentHookTarget[] =
-  REMOTE_MANAGED_HOOK_INSTALLERS.map(([agent]) => agent)
 
 export async function installRemoteManagedAgentHooks(
   sftp: SFTPWrapper,

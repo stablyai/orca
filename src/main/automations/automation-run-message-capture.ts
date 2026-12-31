@@ -1,20 +1,21 @@
 // The run Orca records on a bot automation run's message, from the same inputs its text is composed from.
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   MAX_AUTOMATION_EVENT_TEXT_LENGTH,
   type AutomationRunEvent
-} from '../../shared/automation-event-triggers'
-import { onceRunEnding } from '../../shared/automation-once'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/automation-event-triggers'
+import { onceRunEnding } from '#shared/automation-once'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   botAutomationFacts,
   type BotAutomationFactsSource
-} from '../../shared/bots/bot-automation-rows'
+} from '#shared/bots/automations/bot-automation-rows'
 import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
-} from '../../shared/automations/automation-run-message'
+} from '#shared/automations/automation-run-message'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { AutomationEventAsker } from './automation-event-prompt'
 
 function runEvent(
@@ -51,6 +52,16 @@ function runEvent(
   }
 }
 
+/** A result posted anywhere else (a group room's reply included) is read from the run's own turn. */
+function answersOnlyInItsChat(bot: Automation['bot']): boolean {
+  return (
+    bot?.runsIn === 'chat' &&
+    (bot.resultsTo === 'chat' || bot.resultsTo === 'none') &&
+    !bot.chat?.toConversation &&
+    !isBotGroupMemberSession(bot.chat?.sessionId)
+  )
+}
+
 /** Undefined when the sent text doesn't start with the saved prompt, so the chat can't show the
  *  instructions apart from the event; it then draws the message as it always has. */
 export function captureAutomationRunMessage(
@@ -68,9 +79,14 @@ export function captureAutomationRunMessage(
     automation: botAutomationFacts(automation),
     trigger: run.trigger,
     ...(automation.bot?.home ? { home: automation.bot.home } : {}),
+    ...(automation.bot?.isFor ? { isFor: automation.bot.isFor } : {}),
     ...(run.trigger === 'scheduled' || run.rerun ? { scheduledFor: run.scheduledFor } : {}),
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
+    // One for someone else never joins a turn that isn't theirs.
+    ...(answersOnlyInItsChat(automation.bot) && !automation.bot?.isFor
+      ? { sharesTurn: true as const }
+      : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
     instructionsLength: automation.prompt.length
   }

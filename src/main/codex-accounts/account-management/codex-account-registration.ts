@@ -1,16 +1,17 @@
+import { codexLoginFields } from '../credentials/saved-codex-user'
 import { replaceCodexAuth } from '../../codex/structured/launch/codex-auth-epoch'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/file-write/windows-transient-lock-removal'
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
@@ -30,8 +31,8 @@ import {
   normalizeCodexRuntimeSelection,
   setSelectedCodexAccountIdForTarget
 } from './runtime-selection'
-import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 
 type CodexAccountRegistrationDependencies = {
   store: Store
@@ -113,10 +114,8 @@ export class CodexAccountRegistration {
     const managedHomePath =
       await this.dependencies.managedHomePaths.ensureForReauthentication(account)
     const accountTarget = getCodexSelectionTargetForAccount(account)
-    const selectedAccountId = getSelectedCodexAccountIdForTarget(
-      this.dependencies.store.getSettings(),
-      accountTarget
-    )
+    const initialSettings = this.dependencies.store.getSettings()
+    const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings, accountTarget)
     // Capture activation intent before login; background polling can clear selection while OAuth is open.
     const activateAfterLogin =
       options?.activateIfSelectionWasEmpty === true && selectedAccountId === null
@@ -128,29 +127,25 @@ export class CodexAccountRegistration {
     )
     await this.loginThroughStagingHome(managedHomePath, account.id, login)
     const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
-    if (!identity.email) {
-      throw new Error('Codex login completed, but Orca could not resolve the account email.')
-    }
 
     const settings = this.dependencies.store.getSettings()
     const now = Date.now()
+    const loginFields = codexLoginFields(identity, now)
     const updatedAccounts = settings.codexManagedAccounts.map((entry) =>
-      entry.id === accountId
-        ? {
-            ...entry,
-            email: identity.email!,
-            providerAccountId: identity.providerAccountId,
-            workspaceLabel: identity.workspaceLabel,
-            workspaceAccountId: identity.workspaceAccountId,
-            updatedAt: now,
-            lastAuthenticatedAt: now
-          }
-        : entry
+      entry.id === accountId ? { ...entry, ...loginFields, updatedAt: now } : entry
     )
+    const currentSelection = normalizeCodexRuntimeSelection(settings)
     const activeSelection = setSelectedCodexAccountIdForTarget(
-      normalizeCodexRuntimeSelection(settings),
+      accountTarget.runtime !== 'wsl' && !activateAfterLogin && !currentSelection.hostPick
+        ? {
+            ...currentSelection,
+            hostPick: normalizeCodexRuntimeSelection(initialSettings).hostPick
+          }
+        : currentSelection,
       activateAfterLogin ? accountId : selectedAccountId,
-      accountTarget
+      accountTarget,
+      activateAfterLogin ? 'person' : undefined,
+      'registration'
     )
 
     // Restore this runtime's selection while retaining current validation of other runtimes.
@@ -234,23 +229,16 @@ export class CodexAccountRegistration {
       managedHome.managedHomePath,
       accountId
     )
-    if (!identity.email) {
-      throw new Error('Codex login completed, but Orca could not resolve the account email.')
-    }
     const now = Date.now()
     const account: CodexManagedAccount = {
       id: accountId,
-      email: identity.email,
+      ...codexLoginFields(identity, now),
       managedHomePath: managedHome.managedHomePath,
       managedHomeRuntime: managedHome.managedHomeRuntime,
       wslDistro: managedHome.wslDistro,
       wslLinuxHomePath: managedHome.wslLinuxHomePath,
-      providerAccountId: identity.providerAccountId,
-      workspaceLabel: identity.workspaceLabel,
-      workspaceAccountId: identity.workspaceAccountId,
       createdAt: now,
-      updatedAt: now,
-      lastAuthenticatedAt: now
+      updatedAt: now
     }
 
     const settings = this.dependencies.store.getSettings()
@@ -262,7 +250,9 @@ export class CodexAccountRegistration {
       activeCodexManagedAccountIdsByRuntime: setSelectedCodexAccountIdForTarget(
         selection,
         account.id,
-        targetSelection
+        targetSelection,
+        'person',
+        'registration'
       )
     })
     try {
@@ -270,9 +260,11 @@ export class CodexAccountRegistration {
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(account.id)
       this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
     } catch (error) {
-      // Restore settings before caller cleanup removes the failed account's home.
+      // Other rows may have learned their user while config sync was pending.
       this.dependencies.selection.saveSettings({
-        codexManagedAccounts: settings.codexManagedAccounts,
+        codexManagedAccounts: this.dependencies.store
+          .getSettings()
+          .codexManagedAccounts.filter((row) => row.id !== accountId),
         activeCodexManagedAccountId: settings.activeCodexManagedAccountId,
         activeCodexManagedAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime
       })

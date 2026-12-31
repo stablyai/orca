@@ -1,11 +1,12 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { defineStreamingMethod, type RpcContext } from '../../core'
-import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../../../shared/agent-accounts/automatic-switch-providers'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import {
   normalizePausedAccounts,
   samePausedAccountIds,
   type PausedAccounts
-} from '../../../../../shared/settings/paused-accounts'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/settings/paused-accounts'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from '../../../agent-session/environment/runtime-account-snapshot'
 import {
@@ -13,27 +14,34 @@ import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,
   type AccountUsageUpdate
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+} from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 
 type SwitchingSnapshot = { automaticAccountSwitching: true; pausedAccounts: PausedAccounts }
 
 function getSwitchingStore(runtime: RpcContext['runtime']) {
   try {
-    return typeof runtime.requireStore === 'function' ? runtime.requireStore() : undefined
+    return runtime.parts.host.requireStore()
   } catch {
     return undefined
   }
 }
 
 function readSwitching(
-  settings?: Pick<GlobalSettings, 'automaticAccountSwitching' | 'pausedAccounts'>
+  settings?: Pick<
+    GlobalSettings,
+    'automaticAccountSwitching' | 'automaticAccountSwitchingByProvider' | 'pausedAccounts'
+  >
 ): SwitchingSnapshot | null {
-  return settings?.automaticAccountSwitching === true
-    ? {
-        automaticAccountSwitching: true,
-        pausedAccounts: normalizePausedAccounts(settings.pausedAccounts)
-      }
-    : null
+  if (!settings || !isAutomaticSwitchingOn(settings)) {
+    return null
+  }
+  const pausedAccounts = normalizePausedAccounts(settings.pausedAccounts)
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    if (!isAutomaticSwitchingOn(settings, provider)) {
+      delete pausedAccounts[provider]
+    }
+  }
+  return { automaticAccountSwitching: true, pausedAccounts }
 }
 
 // Same-millisecond subscriptions must not evict each other's cleanup.
@@ -44,6 +52,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
   name: 'accounts.subscribe',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'paired-desktop', teammate: 'refused', viewWindow: 'own-fact' },
   params: null,
   handler: async (_params, { runtime, connectionId, signal, caller, clientCapabilities }, emit) => {
     if (signal?.aborted) {
@@ -57,7 +66,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     let latest: AccountsSnapshot | undefined
     let startupBase: RuntimeAccountsStreamSnapshot | undefined
     const startupUpdates = new Map<string, AccountUsageUpdate & { revision: number }>()
-    const rateLimits = runtime.getUsageRateLimits()
+    const rateLimits = runtime.parts.host.accounts.usageRateLimits()
     let startupGeneration: string | undefined
     const selectionGeneration = () => rateLimits?.getAccountRefreshGenerations().join(':')
     let latestGeneration: string | undefined
@@ -68,7 +77,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
       deltaRosterReady = supportsUpdates === true && deltaEnabled()
       return deltaRosterReady ? { rosterRevision: ++rosterRevision } : {}
     }
-    const unsubscribe = runtime.onAccountsChanged(
+    const unsubscribe = runtime.parts.host.accounts.onChanged(
       (base) => {
         const { snapshot } = base
         if (!ready) {
@@ -118,9 +127,9 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
     // Key cleanup by socket plus sequence so sibling sockets and concurrent subscribes cannot evict each other.
     const seq = ++accountsSubscriptionSeq
     const subscriptionId = `accounts-${connectionId ?? 'inproc'}-${seq}`
-    const release = (): void => runtime.cleanupSubscription(subscriptionId)
+    const release = (): void => runtime.parts.events.subscriptions.cleanup(subscriptionId)
     let unsubscribeSwitching: (() => void) | undefined
-    runtime.registerSubscriptionCleanup(
+    runtime.parts.events.subscriptions.register(
       subscriptionId,
       () => {
         active = false
@@ -139,7 +148,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
       } else {
         signal?.addEventListener('abort', release, { once: true })
         // Publish a snapshot immediately, then refresh stale data; reconnect must not force repeated provider fetches.
-        const initial = await runtime.getAccountsStreamSnapshot()
+        const initial = await runtime.parts.host.accounts.getStreamSnapshot()
         if (active && !signal?.aborted) {
           const generation = selectionGeneration()
           const base =
@@ -169,7 +178,11 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
             if (!active || !ready) {
               return
             }
-            if (!('automaticAccountSwitching' in updates || 'pausedAccounts' in updates)) {
+            if (!(
+              'automaticAccountSwitching' in updates ||
+              'automaticAccountSwitchingByProvider' in updates ||
+              'pausedAccounts' in updates
+            )) {
               return
             }
             const switching = readSwitching(settings)
@@ -199,7 +212,7 @@ export const ACCOUNT_SUBSCRIPTION_METHOD = defineStreamingMethod({
             ...(lastSent ? { switching: lastSent } : {})
           })
           ready = true
-          void runtime.refreshAccountsForMobileSubscriber()
+          void runtime.parts.host.accounts.refreshForMobileSubscriber()
         }
       }
       await stopped.promise

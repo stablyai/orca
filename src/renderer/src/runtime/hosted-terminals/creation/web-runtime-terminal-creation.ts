@@ -13,8 +13,8 @@ import { webTerminalMirroredTabId } from '../placement/web-session-terminal-plac
 import { relayedWslHostUnavailable } from '../../hosts/platform/relayed-wsl-host-platform-fact'
 import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   startStoppedWslHostForUserAct,
   stoppedWslHostMessage,
@@ -26,7 +26,7 @@ type TerminalCreateOptions = { notifyFailure?: boolean; userAct?: boolean }
 /**
  * Toast host failure here because no mirrored pane can show it; callers reporting themselves use
  * notifyFailure:false. `userAct` marks a New Terminal the user asked for: it may start a stopped WSL
- * host, or wake a relayed one its machine stopped idle, which nothing automatic does (E9).
+ * host, or wake a relayed one its machine stopped idle, which nothing automatic does.
  */
 export async function createWebRuntimeSessionTerminal(
   args: CreateWebRuntimeSessionTerminalArgs,

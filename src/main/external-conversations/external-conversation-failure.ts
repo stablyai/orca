@@ -4,16 +4,16 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact,
   type AgentSessionFailureKind
-} from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type {
   ConnectorFailure,
   ConnectorFailureCategory
-} from '../../shared/connectors/connector-cloud-contract'
-import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
-import { usageLimitModelFamily } from '../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/connectors/connector-cloud-contract'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { refused, type Delivery } from './external-conversation-types'
-import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { queuedHandOffOutcome } from '../native-chat/agent-session-journal/projection/journal-dispatch-settlement'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import {
@@ -79,7 +79,9 @@ export function connectorFailure(
         )
       : undefined
   return {
-    category: (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error',
+    category: fact?.modelConfirmedGone
+      ? 'model_unavailable'
+      : ((fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'),
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
     ...(timeZone ? { timeZone } : {})

@@ -1,4 +1,4 @@
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getWorkspaceSpaceStatusLabel } from '../workspace-space-format'
@@ -66,6 +66,11 @@ export function getGitDecisionLabel(
       'Git status has not loaded yet'
     )
   }
+  if (details.changedFileCountTruncated) {
+    return t('worktree.delete.loss.uncommittedPlusShort', '{{count}}+ uncommitted', {
+      count: changedFileCount
+    })
+  }
   if (changedFileCount === 0) {
     return t(
       'auto.components.status.bar.workspaceSpaceDecision.noUncommittedFiles',
@@ -128,6 +133,9 @@ export function getDeleteDecisionLabel(
   }
   if (worktree.status !== 'ok') {
     return worktree.error ?? getWorkspaceSpaceStatusLabel(worktree.status, t)
+  }
+  if (worktree.isFolder) {
+    return t('workspaceSpace.delete.folder', 'Folder projects are protected.')
   }
   if (worktree.isMainWorktree) {
     return t(

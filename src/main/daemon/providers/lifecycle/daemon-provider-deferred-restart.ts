@@ -1,6 +1,7 @@
 import { requireFreshDaemonLaunch } from './daemon-restart-teardown'
 export { requireFreshDaemonLaunch }
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
+import { readVerifiedDaemonPid } from '../../endpoint/identity/daemon-pid-identity'
 import {
   discoverRetiredMacPrimaries,
   recoverConfirmedMacPrimaries
@@ -11,13 +12,15 @@ import {
   type RestartOptions
 } from './daemon-restart-state'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
-import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as probes from '../../launch/daemon-cleanup-probes'
-import { DaemonProtocolError } from '../../protocol/daemon-errors'
-import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
+import {
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError,
+  readDaemonConnectionErrorCode
+} from '../../protocol/daemon-connection-error'
 import * as procInspect from '../../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import * as lazyRelay from '../../provider-relay/lazy-relay-daemon-host'
@@ -40,10 +43,15 @@ import {
   DaemonEndpointOwnershipError
 } from '../../launch/daemon-endpoint-adoption'
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
-import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  getDaemonTokenPath
+} from '../../launch/daemon-spawner'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
   if (client && relayChannel.providerRelayChannelBound(client)) {
@@ -85,9 +93,9 @@ export async function verifyRestartRelay(
   } catch (error) {
     if (
       error instanceof DaemonHelloTimeoutError ||
+      readDaemonConnectionErrorCode(error) === 'connect_timeout' ||
       probes.isIdleCleanupDisconnectError(error) ||
-      hasErrorCode(error, 'ETIMEDOUT') ||
-      (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
+      hasErrorCode(error, 'ETIMEDOUT')
     ) {
       const current = currentRestartRelay()
       if (current && !sameEndpointIdentity(confirmed, current.identity)) {
@@ -110,7 +118,9 @@ export async function verifyRestartPrimary(
   try {
     await assertDaemonEndpointOwner(runtimeDir, owner, endpointMayBeGone, onLiveOwnerObserved)
   } catch (error) {
-    if (!(error instanceof DaemonHelloTimeoutError) || ownedLaunchNonce !== owner.launchNonce) {
+    const isSilent =
+      error instanceof DaemonHelloTimeoutError || error instanceof DaemonConnectTimeoutError
+    if (!isSilent || ownedLaunchNonce !== owner.launchNonce) {
       throw error
     }
     const record = await probes.readPidRecord(getDaemonPidPath(runtimeDir))
@@ -235,6 +245,32 @@ export async function recoverRetiredJobsForRestart(
   })
 }
 
+/** The recorded daemon a failed start left running: ending its work needs the user's confirmation. */
+export async function findUnansweringDaemon(
+  runtimeDir: string
+): Promise<DaemonEndpointIdentity | null> {
+  const record = await readVerifiedDaemonPid(
+    runtimeDir,
+    getDaemonSocketPath(runtimeDir),
+    getDaemonTokenPath(runtimeDir)
+  )
+  return record?.launchNonce && record.startedAtMs !== null
+    ? { pid: record.pid, startedAtMs: record.startedAtMs, launchNonce: record.launchNonce }
+    : null
+}
+
+/** Preparation replaces the confirmed daemon, unless that daemon recovered and was adopted. */
+export function confirmedDaemonLeftToReplace(
+  { confirmedDaemon }: RestartOptions,
+  started: boolean,
+  current: DaemonPtyAdapter
+): DaemonEndpointIdentity | undefined {
+  const running = started ? current.getLastAuthenticatedDaemonIdentity() : confirmedDaemon
+  return confirmedDaemon && running && sameEndpointIdentity(running, confirmedDaemon)
+    ? confirmedDaemon
+    : undefined
+}
+
 export async function prepareDaemonRestart(
   installed: boolean,
   options: RestartOptions,
@@ -247,8 +283,7 @@ export async function prepareDaemonRestart(
     await getInFlightDaemonProviderInit()
   }
   const targeted = options.expectedDaemonPid !== undefined
-  const start =
-    !installed && !targeted && !options.confirmedDaemon && canStartDeferredDaemonForManualRestart()
+  const start = !installed && !targeted && canStartDeferredDaemonForManualRestart()
   if (start && !(await waitForDrainingDaemonInits())) {
     throw new Error('Previous terminal daemon startup is still stopping; try again in a moment')
   }
@@ -284,15 +319,38 @@ export async function prepareDaemonRestart(
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
+  const runtimeDir = getDaemonRuntimeDirPath()
+  const stopped = options.confirmedDaemon
+    ? await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, options.confirmedDaemon, {
+        isCanceled: isRestartCanceled,
+        ownedLaunchNonce: options.confirmedDaemon.launchNonce,
+        waitForProcessExit: true
+      })
+    : null
   const local = getLocalPtyProvider()
-  const fallbackKilledCount =
-    local instanceof LocalPtyProvider
-      ? await shutdownDegradedFallbackSessions(new Map(), local, isRestartCanceled)
-      : 0
+  const countLocalTerminals = async (): Promise<number> =>
+    local instanceof LocalPtyProvider ? (await local.listProcesses()).length : 0
+  const localTerminalCount = await countLocalTerminals()
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
-  const provider = await startDeferredDaemonForManualRestart()
+  let provider: Awaited<ReturnType<typeof startDeferredDaemonForManualRestart>>
+  try {
+    // Without an endpoint cleanup stops nothing, so the start replaces the confirmed daemon itself.
+    provider = await startDeferredDaemonForManualRestart(
+      stopped?.cleaned ? undefined : options.confirmedDaemon
+    )
+  } catch (error) {
+    // One confirmation is enough: a confirmed restart that fails reports the failure.
+    const adopted =
+      options.confirmedDaemon || isRestartCanceled()
+        ? null
+        : await findUnansweringDaemon(runtimeDir)
+    if (!adopted) {
+      throw error
+    }
+    return { status: 'confirmation-required', killedCount: 0, adopted, retired }
+  }
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
   }
@@ -306,5 +364,7 @@ export async function prepareDaemonRestart(
     }
     requireFreshDaemonLaunch(handle)
   }
-  return { started: true, deferredKills: fallbackKilledCount, retired }
+  const deferredKills =
+    (stopped?.killedCount ?? 0) + localTerminalCount - (await countLocalTerminals())
+  return { started: true, deferredKills, retired }
 }

@@ -10,10 +10,18 @@ const HOT_PATH_PREFIXES = [
   'src/renderer/src/store/',
   'src/renderer/src/runtime/',
   'src/renderer/src/hooks/',
+  'src/renderer/src/app-shell/app-commands/',
+  'src/renderer/src/app-shell/ipc-events/',
+  'src/renderer/src/app-shell/window-ownership/',
   'config/scripts/performance/fleet-gate/'
 ]
 
-const HOT_PATH_FILES = new Set(['package.json', 'pnpm-lock.yaml', 'electron.vite.config.ts'])
+const HOT_PATH_FILES = new Set([
+  'package.json',
+  'pnpm-lock.yaml',
+  'electron.vite.config.ts',
+  'src/renderer/src/app-shell/root-surfaces/MacosTccPromptNoticeHost.tsx'
+])
 
 // Launch, restart-continuation and process-ownership code. Ownership reads only time out on macOS (libproc/ps;
 // Linux reads /proc), so a change here also needs the launch burst on a Mac.

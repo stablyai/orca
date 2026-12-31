@@ -4,10 +4,10 @@ import {
   canonicalClaudeBackgroundTaskId,
   claudeBackgroundTaskToolUseId
 } from './claude-background-task-row-lifecycle'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { BoundedMap } from '../../../shared/collections/bounded-map'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { BoundedMap } from '#shared/collections/bounded-map'
 import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission

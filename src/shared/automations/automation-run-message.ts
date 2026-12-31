@@ -3,12 +3,14 @@
 import * as z from 'zod'
 import type { AutomationRunEvent } from '../automation-event-triggers'
 import type { WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotRequestAsker } from '../bots/access/bot-acts-for'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AutomationRunTrigger } from './history/automation-run'
+import { isPlainRecord } from '../validation/plain-record'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Who the event's person was to the bot when the run was delivered; never recomputed later. */
-export type AutomationRunEventAsker = 'owner' | 'member' | 'other'
+type AutomationRunEventAsker = 'owner' | 'member' | 'other'
 
 /** Orca's record of the event, from the same event the sent text was composed from. */
 export type AutomationRunMessageEvent = {
@@ -39,12 +41,17 @@ export type AutomationRunMessage = {
   wait?: WaitEnding
   /** A wait its chat's thread made: the run's answer goes to that thread (chat.toConversation). */
   toConversation?: true
+  /** Its answer belongs only to the chat it runs in, so its prompt may share a turn with other input.
+   *  Older hosts drop it and keep the run in a turn of its own. */
+  sharesTurn?: true
   event?: AutomationRunMessageEvent
   /** UTF-16 length of the saved prompt at the head of the sent text. */
   instructionsLength: number
   /** A teammate's automation: whom its run acts for (their account id); absent is the owner. Older
    *  hosts drop it and read the run as the owner's. */
   home?: string
+  /** Whom its reads and the work it starts are for (`AutomationBotTarget.isFor`). */
+  isFor?: BotRequestAsker
 }
 
 const finite = lazyZodSchema(() => z.number().finite())
@@ -63,6 +70,9 @@ const EVENT_SOURCES: Record<AutomationRunEvent['source'], true> = {
   slack: true,
   github: true,
   linear: true,
+  lark: true,
+  telegram: true,
+  teams: true,
   webhook: true,
   gmail: true,
   calendar: true
@@ -111,6 +121,13 @@ const EventSchema = lazyZodSchema(() =>
   })
 )
 
+// Someone it can't read is still not the owner.
+const RunIsForSchema = lazyZodSchema(() =>
+  z
+    .custom<BotRequestAsker>((one) => isPlainRecord(one) && one.kind === 'person' && one.userId)
+    .catch({ kind: 'unknown', notOwner: true })
+)
+
 export const AutomationRunMessageSchema = lazyZodSchema(() =>
   z.object({
     runId: z.string().min(1),
@@ -119,9 +136,11 @@ export const AutomationRunMessageSchema = lazyZodSchema(() =>
     scheduledFor: finite.optional(),
     wait: WaitEndingSchema.optional(),
     toConversation: z.literal(true).optional(),
+    sharesTurn: z.literal(true).optional(),
     event: EventSchema.optional(),
     instructionsLength: z.number().int().nonnegative(),
-    home: z.string().min(1).max(128).optional()
+    home: z.string().min(1).max(128).optional(),
+    isFor: RunIsForSchema.optional()
   })
 )
 

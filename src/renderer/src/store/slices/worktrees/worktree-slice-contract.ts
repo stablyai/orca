@@ -5,58 +5,41 @@ import type {
 } from './listing/worktree-fetch-options'
 import type {
   WorktreeMetaUpdateOptions,
-  WorktreeMetaBatchUpdate
+  WorktreeMetaBatchUpdate,
+  WorktreeMetaBatchUpdateResult
 } from './metadata/worktree-meta-update-options'
 import type {
   WorktreeRenameRequest,
   ActiveWorktreeStateTransition
 } from './session/worktree-selection-contract'
 
-import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
+import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
 import type { WorkspaceReferenceObservationContext } from '@/lib/workspace/attachments/workspace-attachment-observed-origin'
-import type {
-  CreateWorktreeCallOptions,
-  CreatedWorktreeResult
-} from './create/worktree-create-payload'
-import type { WorktreeCatalogVersion } from '../../../../../shared/worktree/catalog/catalog-version'
-import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
+import type { CreateWorktreeCall, CreatedWorktreeResult } from './create/worktree-create-payload'
+import type { WorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
-} from '../../../../../shared/worktree/base-refs/base-ref-drift-types'
-import type {
-  CreateSparseCheckoutRequest,
-  ForceDeleteWorktreeBranchResult,
-  SetupDecision
-} from '../../../../../shared/worktree/create-types'
-import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../shared/worktree/lineage-types'
-import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult,
-  GitPushTarget,
-  WorkspaceStatus,
-  Worktree
-} from '../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
-import type { TerminalGitHubPRLink } from '../../../../../shared/terminal/links/terminal-github-pr-link-detector'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
+import type { TerminalGitHubPRLink } from '#shared/terminal/links/terminal-github-pr-link-detector'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchForceDeleteFailure } from '#shared/git/branches/preserved-branch-force-delete-refusal'
+import type { TerminalPaneRecoveryOutcome } from '#shared/workspace-layout/terminal-tab-types'
 import type {
   TerminalRecoveryRemountRequest,
-  TerminalRecoveryRemountResult
-} from '../../terminals/pty/terminal-tab-recovery-ledger'
+  TerminalRecoveryRemountResult,
+  TerminalRecoverySettlement
+} from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import type { RemoveWorktreeOptions } from './teardown/worktree-removal-options'
-import type { HostQualifiedDetectedWorktreeResult } from '../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import type { HostQualifiedDetectedWorktreeResult } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 
 import type {
   PendingWorktreeCreation,
@@ -67,7 +50,7 @@ import type { WorktreeRefreshAllOptions } from './listing/worktree-refresh-optio
 import type { WorktreeRefreshResult } from './listing/worktree-refresh-result'
 import type { WorktreeCatalogAuthority } from './listing/worktree-slice-types'
 
-import type { WorktreePurgeTargets } from './teardown/worktree-purge-target'
+import type { WorktreePurgeTargets } from './teardown/purge/worktree-purge-target'
 
 import type {
   WorktreeDeleteState,
@@ -127,10 +110,12 @@ export type WorktreeSlice = {
   worktreeActivityStamps: ActivityStamps
   /** Live folder activity stamps, apart so a folder stamp leaves worktree-only readers alone. */
   folderActivityStamps: ActivityStamps
-  /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then (design §4.4). Session-only. */
+  /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then. Session-only. */
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
   startupWorktreeRefreshCompleted: boolean
+  /** Session-only. This computer's project list, SSH hosts included, was read again after startup applied the saved session. */
+  startupLocalProjectsRead: boolean
   /** Session-only. False until startup applies the saved session; before then a null active workspace means not restored yet, not nothing to open. */
   startupSessionHydrated: boolean
   fetchDetectedWorktrees: (repoId: string) => Promise<DetectedWorktreeListResult | null>
@@ -172,38 +157,13 @@ export type WorktreeSlice = {
     parent: Worktree,
     options?: { ifParentWorkspace?: string }
   ) => Promise<void>
-  createWorktree: (
-    repoId: string,
-    name: string,
-    baseBranch?: string,
-    setupDecision?: SetupDecision,
-    sparseCheckout?: CreateSparseCheckoutRequest,
-    /** Optional activation-funnel source; existing callers default to unknown. */
-    telemetrySource?: WorkspaceCreateTelemetrySource,
-    displayName?: string,
-    linkedIssue?: number,
-    linkedPR?: number,
-    pushTarget?: GitPushTarget,
-    createdWithAgent?: TuiAgent,
-    linkedLinearIssue?: string,
-    branchNameOverride?: string,
-    workspaceStatus?: WorkspaceStatus,
-    linkedGitLabMR?: number,
-    linkedGitLabIssue?: number,
-    startup?: WorktreeStartupLaunch,
-    pendingFirstAgentMessageRename?: boolean,
-    /** Correlates backend progress to pending creation; synchronous callers omit. */
-    creationId?: string,
-    linkedLinearIssueWorkspaceId?: string | null,
-    linkedLinearIssueOrganizationUrlKey?: string | null,
-    linkedBitbucketPR?: number | null,
-    linkedAzureDevOpsPR?: number | null,
-    linkedGiteaPR?: number | null,
-    compareBaseRef?: string,
-    options?: CreateWorktreeCallOptions
-  ) => Promise<CreatedWorktreeResult>
+  createWorktree: (call: CreateWorktreeCall) => Promise<CreatedWorktreeResult>
   /** Register an in-flight background creation and make it the active surface. */
-  beginPendingWorktreeCreation: (entry: PendingWorktreeCreation) => void
+  beginPendingWorktreeCreation: (
+    entry: PendingWorktreeCreation,
+    /** `select: false` leaves what the user is looking at. */
+    options?: { select?: boolean }
+  ) => void
   /** Merge a status patch into an existing pending entry. */
   updatePendingWorktreeCreation: (
     creationId: string,
@@ -265,7 +225,10 @@ export type WorktreeSlice = {
     options?: WorktreeMetaUpdateOptions
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   ensureHostedReviewPushTarget: (worktreeId: string) => Promise<void>
-  updateWorktreesMeta: (updatesByWorktreeId: readonly WorktreeMetaBatchUpdate[]) => Promise<void>
+  /** Resolves with the entries whose metadata save succeeded; stripped or failed entries are omitted. */
+  updateWorktreesMeta: (
+    updatesByWorktreeId: readonly WorktreeMetaBatchUpdate[]
+  ) => Promise<WorktreeMetaBatchUpdateResult>
   /** Pin/unpin then reveal the first changed target so the shortcut remains visible alongside normal sidebar groups. */
   /** Each target names its copy; a host-less id two hosts publish is skipped, not guessed. */
   setWorktreesPinnedAndReveal: (
@@ -277,7 +240,7 @@ export type WorktreeSlice = {
     link: TerminalGitHubPRLink,
     context?: WorkspaceReferenceObservationContext
   ) => void
-  bumpWorktreeActivity: (worktreeId: string) => void
+  bumpWorktreeActivity: (worktreeId: string, at?: number) => void
   /** User-activation-only recency stamp; ignore non-increasing timestamps. */
   markWorktreeVisited: (
     worktreeId: string,
@@ -295,10 +258,12 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
-      /** Set when main already resolved and delivered this activation to the owning window (F7). */
+      /** Set when main already resolved and delivered this activation to the owning window. */
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
+      /** Deselecting an emptied workspace must not dismiss the creation covering it. */
+      keepPendingCreation?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
@@ -306,12 +271,12 @@ export type WorktreeSlice = {
     tabId: string,
     request?: TerminalRecoveryRemountRequest
   ) => TerminalRecoveryRemountResult
-  /** Record what a mounted pane observed for its recovery attempt. Ignored
-   *  unless `generation` is the row's current, still-pending ledger epoch. */
+  /** Settle the current attempt. Only a confirmed retry by the failed pane can revise a failure. */
   settleTerminalTabRecovery: (
     tabId: string,
     generation: number,
-    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
+    outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>,
+    settlement?: TerminalRecoverySettlement
   ) => void
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,
@@ -324,7 +289,7 @@ export type WorktreeSlice = {
     worktreeId: string,
     executionHostId?: ExecutionHostId
   ) => Worktree | DetectedWorktree | undefined
-  /** Purge worktree/terminal maps on server deletion and once at hydration (design §4.4). */
+  /** Purge worktree/terminal maps on server deletion and once at hydration. */
   purgeWorktreeTerminalState: (worktreeTargets: WorktreePurgeTargets) => void
   /** Retire removed-runtime catalog/worktree/tab/PTY/browser/editor state only from saved-list removal diff. Serving-local runtime stamps never saved here must survive; empty/unmatched diff is inert (#8881). */
   purgeStaleRuntimeHostState: (removedEnvironmentIds: Iterable<string>) => void
