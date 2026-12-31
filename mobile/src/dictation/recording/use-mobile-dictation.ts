@@ -118,20 +118,16 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     [applyStatus, setKeptFailure]
   )
 
-  const closeDictationAudio = useCallback((): Promise<void> => {
+  const closeDictationAudio = useCallback(() => {
     audioPhaseRef.current = 'closed'
     heldAudioRef.current.clear()
     pendingChunksRef.current.clear()
     pendingAudioBudgetRef.current.reset()
     try {
-      return Promise.resolve(capture.end()).catch((err: unknown) => {
-        // Cleanup must keep going when a seam rejects, or the dictation state would leak.
-        console.error('Failed to stop microphone recording', err)
-      })
+      void capture.end()
     } catch (err) {
       // Cleanup must keep going when a synchronous seam throws, or the dictation state would leak.
       console.error('Failed to stop microphone recording', err)
-      return Promise.resolve()
     }
   }, [capture])
 

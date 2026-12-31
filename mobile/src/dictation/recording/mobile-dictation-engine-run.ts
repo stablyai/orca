@@ -62,7 +62,7 @@ export type MobileDictationRun = {
   // keepText: leave the words so far on screen (recording, finishing, or a failure kept for Retry).
   readonly applyStatus: (next: DictationStatus, keepText?: boolean) => void
   readonly showEngine: ShowMobileDictationEngine
-  readonly closeDictationAudio: () => void | Promise<void>
+  readonly closeDictationAudio: () => void
   // kept: the recording stays for Retry, the words so far stay shown, and nothing is inserted yet.
   readonly reportError: (err: unknown, kept?: boolean) => void
   readonly failActiveDictation: (dictationId: string, err: unknown) => void
@@ -315,19 +315,32 @@ export async function startMobileDictation(
   if (engine.kind === 'device') {
     commitMobileDictationOnDevice(run, dictationId, engine.fallback)
   } else if (client) {
+    // Keep any final capture tail delivered after startOnHost clears activeId on rollback.
+    const tailSub = capture.onChunk((chunk) => {
+      if (isCurrentGeneration() && run.enabled.current && run.activeId.current === null) {
+        run.recording.current.keep(chunk)
+      }
+    })
     try {
       await startMobileDictationOnHost(run, client, dictationId, generation)
     } catch (err) {
+      if (!isCurrentGeneration() || !run.enabled.current || !isKeepableHostStartFailure(err)) {
+        throw err
+      }
+      const ended = await capture.end().catch(() => false)
+      if (!isCurrentGeneration() || !run.enabled.current) {
+        return
+      }
       if (
-        isCurrentGeneration() &&
-        run.enabled.current &&
-        isKeepableHostStartFailure(err) &&
+        ended !== false &&
         mobileDictationFailureRetryable(run.recording.current, run.engine.current)
       ) {
         concludeMobileDictationFailure(run, dictationId, err)
         return
       }
       throw err
+    } finally {
+      tailSub.remove()
     }
   }
 }

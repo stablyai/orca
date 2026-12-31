@@ -24,7 +24,7 @@ type StartMobileDictationDesktopSessionOptions = {
   clearActiveId: (dictationId: string) => void
   setIdle: () => void
   commitRecordingStart: (hostDedupesResends: boolean) => void
-  rollbackRecordingStart: () => void | Promise<void>
+  rollbackRecordingStart: () => void
 }
 
 // The host refuses a phone's second start while its last one is still starting or closing; keyed by client so a start on any screen waits that out.
@@ -128,7 +128,7 @@ async function startOnHost(options: StartMobileDictationDesktopSessionOptions): 
     // Capture already holds the screen; roll both back only while this start is current. A stale start could otherwise stop its replacement’s microphone. Capture itself has no start identity.
     if (wasCurrent) {
       try {
-        await options.rollbackRecordingStart()
+        options.rollbackRecordingStart()
       } catch {
         // A throwing rollback must neither skip desktop cancellation nor replace the original failure.
       }

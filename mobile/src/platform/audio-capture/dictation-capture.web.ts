@@ -104,20 +104,23 @@ export function createPageDictationCapture(
   }
 
   // Deliver the final ring tail from stop itself so no extra read can race stop or reenter interruption. Catch refusal because synchronous void cleanup callers cannot catch a rejection.
-  async function stopCapture(): Promise<void> {
+  let runId = 0
+  async function stopCapture(forRun: number): Promise<boolean> {
     stopDraining()
     const stopped = await verbs.stopAudio().catch(() => null)
-    if (stopped !== null) {
+    if (stopped === null) {
+      return false
+    }
+    if (forRun === runId) {
       deliverBytes(stopped.base64, stopped.droppedBytes)
     }
+    return true
   }
 
-  // A second end joins the stop in flight, so its caller never moves on before that stop's tail lands.
-  let ending: Promise<void> | null = null
-  function endCapture(): Promise<void> {
-    ending ??= stopCapture().finally(() => {
-      ending = null
-    })
+  // A second end for the same recording joins or reuses its stop reply without sending a duplicate stopAudio.
+  let ending: Promise<boolean> | null = null
+  function endCapture(): Promise<boolean> {
+    ending ??= stopCapture(runId)
     return ending
   }
 
@@ -133,6 +136,8 @@ export function createPageDictationCapture(
       }
     },
     begin: () => {
+      runId += 1
+      ending = null
       stopDraining()
       timer = setInterval(() => {
         // Allow overlapping reads: reply delivery follows the shell’s posted order on the single lane.
@@ -143,6 +148,8 @@ export function createPageDictationCapture(
     end: endCapture,
     // Release discards the tail because its screen is gone; native cleanup still frees the ring/capture.
     release: () => {
+      runId += 1
+      ending = null
       stopDraining()
       void verbs.stopAudio().catch(() => undefined)
     },

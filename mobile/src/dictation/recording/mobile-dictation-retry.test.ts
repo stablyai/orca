@@ -97,8 +97,8 @@ it('keeps a failed dictation available when Retry is refused for model setup', a
   expect(replayed).toEqual([[1, 0, 2, 0]])
 })
 
-it('waits for capture end tail before keeping a failed host start, while refusals still throw', async () => {
-  const runCase = async (mode: 'disconnect' | 'dropped' | 'refusal') => {
+it('waits for capture end tail before keeping a failed host start, while refusals and failed stops throw', async () => {
+  const runCase = async (mode: 'disconnect' | 'dropped' | 'stop-failed' | 'refusal') => {
     let startFails = true
     const client = createFakeRpcClient()
     client.sendRequest = async (method) => {
@@ -119,24 +119,35 @@ it('waits for capture end tail before keeping a failed host start, while refusal
     const failures: { message: string; kept: boolean }[] = []
     const replayed: number[][] = []
     const status: { current: DictationStatus } = { current: 'idle' }
+    const listeners = new Set<(chunk: { data: Uint8Array; droppedBytes: number }) => void>()
+    let ending: Promise<boolean> | null = null
     const capture = {
       open: async () => ({ ok: true as const }),
       begin: () => {
         recording.keep({ data: Uint8Array.of(1, 0, 2, 0), droppedBytes: 0 })
         return true
       },
-      end: async () => {
-        await Promise.resolve()
-        // Mirrors useMobileDictationAudioChunks: tail bytes only land while activeId is still held.
-        if (run.activeId.current) {
-          recording.keep({
-            data: Uint8Array.of(3, 0, 4, 0),
-            droppedBytes: mode === 'dropped' ? 4 : 0
-          })
+      end: () => {
+        if (mode === 'refusal') {
+          return new Promise<boolean>(() => {})
         }
+        ending ??= (async () => {
+          await Promise.resolve()
+          if (mode === 'stop-failed') {
+            return false
+          }
+          for (const cb of listeners) {
+            cb({ data: Uint8Array.of(3, 0, 4, 0), droppedBytes: mode === 'dropped' ? 4 : 0 })
+          }
+          return true
+        })()
+        return ending
       },
       release: () => {},
-      onChunk: () => ({ remove: () => {} }),
+      onChunk: (cb: (chunk: { data: Uint8Array; droppedBytes: number }) => void) => {
+        listeners.add(cb)
+        return { remove: () => listeners.delete(cb) }
+      },
       onInterruption: () => ({ remove: () => {} })
     }
     const run = mountFixture<MobileDictationRun>({
@@ -170,7 +181,7 @@ it('waits for capture end tail before keeping a failed host start, while refusal
       showEngine: () => {},
       closeDictationAudio: () => {
         held.clear()
-        return capture.end()
+        void capture.end()
       },
       reportError: (err: unknown, kept = false) =>
         failures.push({ message: errorMessage(err), kept })
@@ -190,5 +201,6 @@ it('waits for capture end tail before keeping a failed host start, while refusal
   }
   await runCase('disconnect')
   await runCase('dropped')
+  await runCase('stop-failed')
   await runCase('refusal')
 })
