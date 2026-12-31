@@ -3,8 +3,9 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { httpFetch, spawn, wslHome } = vi.hoisted(() => ({
+const { httpFetch, proxiedFetch, spawn, wslHome } = vi.hoisted(() => ({
   httpFetch: vi.fn(),
+  proxiedFetch: vi.fn(),
   spawn: vi.fn(),
   wslHome: '\\\\wsl.localhost\\Ubuntu\\home\\qa\\.codex'
 }))
@@ -25,7 +26,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         : fs.readFile(path, encoding)
   }
 })
-vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
+vi.mock('../../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: httpFetch, fetchThroughProxy: proxiedFetch })
+}))
 vi.mock('../../../worker-thread-child-process/worker-thread-child-process', () => ({
   spawnProcessOnWorkerThread: spawn
 }))
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS)
   spawn.mockReset()
   httpFetch.mockReset()
+  proxiedFetch.mockReset()
 })
 
 describe('Codex reset credit redemption via app-server first', () => {
@@ -131,4 +135,50 @@ it('never sends a login unattended when its config names another endpoint', asyn
   expect(await read('chatgpt_base_url = "https://gateway.example.test/api"')).toBe(0)
   expect(await read('')).toBe(1)
   expect(spawn).not.toHaveBeenCalled()
+})
+
+it.each([
+  {
+    name: 'usage read',
+    send: (options: { codexHomePath: string; networkProxySettings: object }) =>
+      fetchCodexRateLimits(options)
+  },
+  {
+    name: 'reset redemption',
+    send: (options: { codexHomePath: string; networkProxySettings: object }) =>
+      consumeCodexRateLimitResetCredit({ ...options, idempotencyKey: 'key-agent-proxy' }).catch(
+        () => null
+      )
+  }
+])('never sends a login past the Codex agent proxy when it is down: $name', async ({ send }) => {
+  spawn.mockImplementation(() =>
+    createFakeAppServerChild((req, emitStdout) => {
+      emitStdout(
+        JSON.stringify(
+          req.method === 'initialize'
+            ? { id: req.id, result: {} }
+            : { id: req.id, error: { code: -32601, message: 'Method not found' } }
+        )
+      )
+    })
+  )
+  proxiedFetch.mockRejectedValue(new TypeError('net::ERR_PROXY_CONNECTION_FAILED'))
+  await send({
+    codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600)),
+    networkProxySettings: {
+      httpProxyUrl: 'http://app-wide.test:8080',
+      agentDefaultEnv: {
+        codex: { HTTPS_PROXY: 'http://127.0.0.1:7890', NO_PROXY: 'localhost,127.0.0.1' }
+      }
+    }
+  })
+  expect(spawn.mock.calls[0]?.[0].env).toMatchObject({
+    HTTPS_PROXY: 'http://127.0.0.1:7890',
+    https_proxy: 'http://127.0.0.1:7890'
+  })
+  expect(proxiedFetch.mock.calls[0]?.[0]).toEqual({
+    httpProxyUrl: 'http://127.0.0.1:7890',
+    httpProxyBypassRules: 'localhost;127.0.0.1'
+  })
+  expect(httpFetch).not.toHaveBeenCalled()
 })

@@ -1,6 +1,11 @@
 import { resolve } from 'node:path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
-import { buildConfiguredProxyEnv, type NetworkProxySettings } from '#shared/network/network-proxy'
+import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import {
+  buildConfiguredProxyEnv,
+  buildLaunchProxyEnv,
+  type NetworkProxySettings
+} from '#shared/network/network-proxy'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveConfiguredOrSystemProxyEnv } from '../../../network/system-proxy-child-env'
 import { invalidateSystemProxyLookupCache } from '../../../network/system-proxy-lookup-cache'
@@ -10,6 +15,7 @@ import {
 } from '../../../network/system-proxy-pac-rules'
 import type { CodexAuthPresence } from './codex-auth-presence'
 import { getCodexHomePath } from './codex-backend-auth'
+import type { CodexUsageProxySettings } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 
 const CODEX_USAGE_PROXY_PROBE_URLS = [
@@ -67,6 +73,17 @@ function readHttpsProxyKey(env: NodeJS.ProcessEnv): string | null {
     }
   }
   return null
+}
+
+/** The host env a Codex launch gets when its agent env names an HTTPS proxy; null keeps the app-wide route. */
+export function resolveCodexAgentProxyEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  settings: CodexUsageProxySettings | undefined
+): NodeJS.ProcessEnv | null {
+  const agentEnv = resolveTuiAgentLaunchEnv('codex', settings)
+  return readHttpsProxyKey(buildLaunchProxyEnv(undefined, agentEnv))
+    ? { ...baseEnv, ...buildLaunchProxyEnv(settings, agentEnv) }
+    : null
 }
 
 export function markCodexPacProxyFailed(routeKey: string | null, now = Date.now()): void {
@@ -133,16 +150,21 @@ async function runCodexRpcAttempts(
 
 /**
  * Resolves proxy env for host `codex app-server` probes (#11538):
+ * - A proxy in the Codex agent env wins, as it does at launch.
  * - Explicit Orca Settings proxy keeps exact `buildConfiguredProxyEnv` precedence (beats shell env, supports SOCKS).
  * - Shell ALL_PROXY is respected (reqwest honors it, unlike Go's net/http).
  * - Otherwise forwards OS system proxy (e.g. Clash system-proxy mode), ranking permitted PAC candidates by failure history before capping attempts.
  */
 export async function resolveCodexHostProxyPlan(
   baseEnv: NodeJS.ProcessEnv,
-  settings: NetworkProxySettings | undefined,
+  settings: CodexUsageProxySettings | undefined,
   signal: AbortSignal | undefined,
   now = Date.now()
 ): Promise<CodexHostProxyPlan> {
+  const agentProxyEnv = resolveCodexAgentProxyEnv(baseEnv, settings)
+  if (agentProxyEnv) {
+    return { attempts: [{ env: agentProxyEnv, routeKey: null, isDirect: false }] }
+  }
   if (settings?.httpProxyUrl?.trim()) {
     return {
       attempts: [
@@ -202,7 +224,7 @@ export async function runCodexProbeWithProxyPlan(
   codexHomePath: string | null | undefined,
   isWslProbe: boolean,
   baseEnv: NodeJS.ProcessEnv,
-  networkProxySettings: NetworkProxySettings | undefined,
+  networkProxySettings: CodexUsageProxySettings | undefined,
   signal: AbortSignal | undefined,
   runAttempt: (attemptEnv: NodeJS.ProcessEnv) => Promise<ProviderRateLimits | null>
 ): Promise<ProviderRateLimits | null> {
