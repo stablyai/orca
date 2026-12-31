@@ -20,6 +20,13 @@ function hasSettledTurnLifecycle(items: readonly AgentJournalRenderItem[]): bool
   return items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
 }
 
+/** The member's request and the turn's own record draw nothing when a turn unfolds. */
+function hasTurnSteps(items: readonly AgentJournalRenderItem[]): boolean {
+  return items.some(
+    ({ body }) => body.kind !== 'turn' && !(body.kind === 'message' && body.role === 'user')
+  )
+}
+
 /** Fetches an aged-out group turn's journal rows once on expand, aborting on collapse, hide or unmount. */
 export function useMobileBotGroupTurnRows({
   client,
@@ -52,10 +59,10 @@ export function useMobileBotGroupTurnRows({
   const fetchKey = `${groupId ?? ''}\0${threadId ?? ''}\0${operationId}`
   const expanded = expandedKey === fetchKey
   const hasSettledJournal = hasSettledTurnLifecycle(journalItems)
-  const heldRowsRef = useRef(false)
+  const heldStepsRef = useRef(false)
 
   useEffect(() => {
-    heldRowsRef.current = journalItems.length > 0
+    heldStepsRef.current = hasTurnSteps(journalItems)
   }, [journalItems])
 
   useEffect(() => {
@@ -118,7 +125,7 @@ export function useMobileBotGroupTurnRows({
       })
       .catch((error: unknown) => {
         // Nothing to show: collapsed, so the next tap asks again.
-        if (!heldRowsRef.current && isHostNotConnectedError(error) && !controller.signal.aborted) {
+        if (!heldStepsRef.current && isHostNotConnectedError(error) && !controller.signal.aborted) {
           setExpandedKey((current) => (current === fetchKey ? null : current))
         }
       })
