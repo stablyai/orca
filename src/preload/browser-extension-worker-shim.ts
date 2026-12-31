@@ -6,20 +6,18 @@ import {
   encodeBrowserExtensionWireJson
 } from '#shared/browser/extensions/browser-extension-worker-api'
 import {
-  BROWSER_EXTENSION_API_SURFACE,
-  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
-  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
-} from './browser/extensions/api/browser-extension-api-surface'
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+  FIRST_DISCARDED_BROWSER_TAB_ID
+} from '#shared/browser/extensions/browser-extension-channels'
+import { BROWSER_EXTENSION_API_SURFACE } from './browser/extensions/api/browser-extension-api-surface'
 import {
   createContentScriptSyncForward,
   installContentScriptRelayFilter
 } from './browser/extensions/messaging/browser-extension-content-script-relay'
 import { installBrowserExtensionSenderTabActive } from './browser/extensions/messaging/browser-extension-runtime-messaging'
 import { createWorkerActiveTabsController } from './browser/extensions/messaging/browser-extension-worker-active-tabs'
-import {
-  installBrowserExtensionDocumentTargets,
-  PRELOAD_FIRST_DISCARDED_TAB_ID
-} from './browser/extensions/documents/browser-extension-document-targets'
+import { installBrowserExtensionDocumentTargets } from './browser/extensions/documents/browser-extension-document-targets'
 import { installBrowserExtensionActiveTabScripting } from './browser/extensions/documents/browser-extension-active-tab-scripting'
 import { passesBrowserExtensionEventFilter } from './browser/extensions/api/browser-extension-event-filters'
 import { installBrowserExtensionInertApis } from './browser/extensions/api/browser-extension-inert-apis'
@@ -109,8 +107,8 @@ function deliver(line: string): void {
     Array.isArray(payload.args)
   ) {
     if (
-      payload.namespace === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
-      payload.event === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT
+      payload.namespace === BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
+      payload.event === BROWSER_EXTENSION_ACTIVE_TABS_EVENT
     ) {
       const raw = payload.args[0]
       if (Array.isArray(raw)) {
@@ -229,8 +227,8 @@ if (
   installBrowserExtensionApis(bridge, BROWSER_EXTENSION_API_SURFACE)
   installBrowserExtensionStorageRelay(bridge, 'worker')
   installBrowserExtensionNativeMessaging(bridge, 'worker')
-  installBrowserExtensionDocumentTargets(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
-  installBrowserExtensionActiveTabScripting(bridge, PRELOAD_FIRST_DISCARDED_TAB_ID)
+  installBrowserExtensionDocumentTargets(bridge, FIRST_DISCARDED_BROWSER_TAB_ID)
+  installBrowserExtensionActiveTabScripting(bridge, FIRST_DISCARDED_BROWSER_TAB_ID)
   installBrowserExtensionInertApis('worker')
   installContentScriptRelayFilter(
     installBrowserExtensionStorageSync(
