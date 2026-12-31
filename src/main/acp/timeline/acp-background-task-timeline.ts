@@ -13,6 +13,13 @@ import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/age
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
+import {
+  applyEarlySettlementToLaunchBlock,
+  buildTranslatedTaskBlock,
+  EARLY_SETTLEMENT_BOUNDS,
+  mergePendingEarlyUpdate,
+  type PendingEarlySettlement
+} from './acp-background-task-early-settlement'
 import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { AcpLocalPidProbe } from './acp-local-pid-probe'
@@ -46,6 +53,10 @@ export class AcpBackgroundTaskTimeline {
   })
   /** Unverifiable rows carried from a restart or evicted from `settled`: receipt identity, never live state. */
   private readonly expired = new BoundedMap<string, RetainedBackgroundTask>(RETAINED_TASK_BOUNDS)
+  /** Known-only settlements observed before their launch receipt arrives (e.g., fast DSH jobs in session.jsonl). */
+  private readonly earlySettled = new BoundedMap<string, PendingEarlySettlement>(
+    EARLY_SETTLEMENT_BOUNDS
+  )
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
   constructor(
@@ -139,6 +150,7 @@ export class AcpBackgroundTaskTimeline {
     this.wakePinned.clear()
     this.settled.clear()
     this.expired.clear()
+    this.earlySettled.clear()
     this.pendingRemovals.length = 0
   }
 
@@ -161,7 +173,12 @@ export class AcpBackgroundTaskTimeline {
   }
 
   get hasLiveCommand(): boolean {
-    return !this.liveCommands().next().done
+    for (const [taskId, block] of this.running) {
+      if (block.kind === 'command' && !this.hidesFromChildWork(taskId)) {
+        return true
+      }
+    }
+    return false
   }
 
   /** A delayed stop notice must leave newer commands and detached daemons alone. */
@@ -262,18 +279,20 @@ export class AcpBackgroundTaskTimeline {
     at = Date.now()
   ): ProviderTimelineEvent[] {
     return updates.flatMap((update) => {
-      const { fallbackLabel, fallbackKind, knownOnly, wakePinned, pid, ...fields } = update
+      const { knownOnly, wakePinned, pid } = update
       const aliased = this.tools.backgrounded.alias(update.taskId)
       const taskId = aliased ?? update.taskId
+      const wasRunning = this.running.has(taskId)
       const expired =
-        knownOnly && !this.running.has(taskId) && !this.settled.has(taskId)
-          ? this.expired.get(taskId)
-          : undefined
+        knownOnly && !wasRunning && !this.settled.has(taskId) ? this.expired.get(taskId) : undefined
       if (expired && expired.thread !== join.thread) {
         return []
       }
       const previous = this.running.get(taskId) ?? this.settled.get(taskId)?.block ?? expired?.block
-      if (knownOnly && !this.running.has(taskId) && previous?.state !== 'unverifiable') {
+      if (knownOnly && !wasRunning && previous?.state !== 'unverifiable') {
+        if (!previous && isSettledBackgroundTaskState(update.state)) {
+          this.retainEarlySettlement(taskId, update, join.thread)
+        }
         return []
       }
       if (
@@ -283,52 +302,86 @@ export class AcpBackgroundTaskTimeline {
       ) {
         return []
       }
-      const settled = isSettledBackgroundTaskState(update.state)
-      const keepOrigin = !settled && wakePinned === true && this.running.has(taskId)
-      const keepStartedAt =
-        !settled && this.running.has(taskId) && previous?.startedAt !== undefined
-      const block: NativeChatBackgroundTaskBlock = {
-        type: 'background-task',
-        ...previous,
-        ...fields,
+      let block = buildTranslatedTaskBlock(
+        update,
         taskId,
-        ...(keepOrigin && previous?.parentToolUseId !== undefined
-          ? { parentToolUseId: previous.parentToolUseId }
-          : {}),
-        ...(keepStartedAt ? { startedAt: previous.startedAt } : {}),
-        kind: update.kind ?? previous?.kind ?? fallbackKind ?? 'unknown',
-        label:
-          update.label ??
-          previous?.label ??
-          this.expired.peek(taskId)?.block.label ??
-          fallbackLabel ??
-          taskId,
-        state: update.state
+        previous,
+        this.expired.peek(taskId)?.block.label,
+        wasRunning
+      )
+      const early = !knownOnly ? this.takeEarlySettlement(taskId, join.thread) : undefined
+      if (early && (!isSettledBackgroundTaskState(block.state) || block.state === 'unverifiable')) {
+        block = applyEarlySettlementToLaunchBlock(block, early)
       }
-      if (settled) {
-        this.running.delete(block.taskId)
-        this.wakePinned.delete(block.taskId)
-        this.expired.delete(block.taskId)
-        this.settled.set(block.taskId, { block, thread: join.thread })
-        if (aliased !== undefined) {
-          this.tools.backgrounded.settleExternal({ ...fields, taskId }, true)
-        }
-      } else {
-        this.settled.delete(block.taskId)
-        this.expired.delete(block.taskId)
-        if (wakePinned) {
-          const existingPid = this.wakePinned.get(block.taskId)?.pid
-          const trackedPid = this.resolveTrackedLocalPid(pid, existingPid)
-          this.wakePinned.set(block.taskId, {
-            turn: join.turn,
-            holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
-            ...(trackedPid === undefined ? {} : { pid: trackedPid })
-          })
-        }
-        this.running.set(block.taskId, block)
-      }
+      this.commitTranslatedBlock(block, aliased, wakePinned, pid, join, at, update)
       return [this.event(block, join)]
     })
+  }
+
+  private commitTranslatedBlock(
+    block: NativeChatBackgroundTaskBlock,
+    aliased: string | undefined,
+    wakePinned: boolean | undefined,
+    pid: number | undefined,
+    join: ProviderTimelineJoin,
+    at: number,
+    update: AcpBackgroundTaskUpdate
+  ): void {
+    if (isSettledBackgroundTaskState(block.state)) {
+      this.running.delete(block.taskId)
+      this.wakePinned.delete(block.taskId)
+      this.expired.delete(block.taskId)
+      this.settled.set(block.taskId, { block, thread: join.thread })
+      if (aliased !== undefined) {
+        const {
+          fallbackLabel: _fl,
+          fallbackKind: _fk,
+          knownOnly: _ko,
+          wakePinned: _wp,
+          pid: _p,
+          ...fields
+        } = update
+        this.tools.backgrounded.settleExternal({ ...fields, taskId: block.taskId }, true)
+      }
+      return
+    }
+    this.settled.delete(block.taskId)
+    this.expired.delete(block.taskId)
+    if (wakePinned) {
+      const existingPid = this.wakePinned.get(block.taskId)?.pid
+      const trackedPid = this.resolveTrackedLocalPid(pid, existingPid)
+      this.wakePinned.set(block.taskId, {
+        turn: join.turn,
+        holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
+        ...(trackedPid === undefined ? {} : { pid: trackedPid })
+      })
+    }
+    this.running.set(block.taskId, block)
+  }
+
+  private retainEarlySettlement(
+    taskId: string,
+    update: AcpBackgroundTaskUpdate,
+    thread: string | undefined
+  ): void {
+    const existing = this.earlySettled.get(taskId)
+    const merged =
+      existing && existing.thread === thread
+        ? mergePendingEarlyUpdate(existing.update, update)
+        : update
+    this.earlySettled.set(taskId, { update: merged, thread })
+  }
+
+  private takeEarlySettlement(
+    taskId: string,
+    thread: string | undefined
+  ): AcpBackgroundTaskUpdate | undefined {
+    const existing = this.earlySettled.get(taskId)
+    if (!existing || existing.thread !== thread) {
+      return undefined
+    }
+    this.earlySettled.delete(taskId)
+    return existing.update
   }
 
   private resolveTrackedLocalPid(

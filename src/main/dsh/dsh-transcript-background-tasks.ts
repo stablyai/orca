@@ -3,6 +3,7 @@ import {
   isDshShellToolName,
   mapDshJobKind,
   mapDshJobState,
+  parseJsonObjectIfText,
   type DshParsedJobUpdate
 } from '#shared/dsh-background-job-state'
 import {
@@ -17,13 +18,25 @@ import {
   canReplaceBackgroundTaskState,
   isSettledBackgroundTaskState
 } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
-import type { JournalReplacementItem } from '../native-chat/agent-session-journal/context-epochs/journal-epoch-replacement'
+import type {
+  NativeChatBackgroundTaskBlock,
+  NativeChatMessage
+} from '#shared/native-chat/native-chat-types'
+import { isRecord } from '#shared/validation/record'
 import { decodeDshTranscriptEvent } from './dsh-session-transcript'
+
+type TranscriptDerivedWindow = {
+  insert: (recordId: string, message: NativeChatMessage) => void
+  updateInPlace: (recordId: string, message: NativeChatMessage) => boolean
+}
+
+const MAX_PENDING_TOOL_CALLS = 64
+const MAX_TRACKED_JOBS = 256
+const MAX_STORED_INPUT_FIELD_CHARS = 2_048
 
 type TrackedCall = {
   name: string
-  input: string
+  input: Record<string, unknown>
 }
 
 type TrackedJob = {
@@ -31,14 +44,90 @@ type TrackedJob = {
   observedAt: number | undefined
 }
 
-/** Projects DSH background job lifecycle events across a persisted transcript into durable journal rows. */
-export function createDshTranscriptBackgroundTaskTracker(sessionId: string) {
+function isRelevantJobToolName(name: string): boolean {
+  const lower = name.trim().toLowerCase()
+  return (
+    isDshShellToolName(lower) ||
+    lower === 'job_output' ||
+    lower === 'job_list' ||
+    lower === 'job_kill'
+  )
+}
+
+function boundShortString(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  return value.length <= MAX_STORED_INPUT_FIELD_CHARS
+    ? value
+    : value.slice(0, MAX_STORED_INPUT_FIELD_CHARS)
+}
+
+function compactJobToolInput(toolName: string, rawInput: string): Record<string, unknown> {
+  const lower = toolName.trim().toLowerCase()
+  if (lower === 'job_list') {
+    return {}
+  }
+  const parsed = parseJsonObjectIfText(rawInput)
+  if (!isRecord(parsed)) {
+    return {}
+  }
+  if (isDshShellToolName(lower)) {
+    const command = boundShortString(parsed.command)
+    const description = boundShortString(parsed.description)
+    return {
+      ...(command !== undefined ? { command } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(typeof parsed.run_in_background === 'boolean'
+        ? { run_in_background: parsed.run_in_background }
+        : {}),
+      ...(typeof parsed.runInBackground === 'boolean'
+        ? { runInBackground: parsed.runInBackground }
+        : {})
+    }
+  }
+  const jobId = boundShortString(parsed.job_id ?? parsed.jobId)
+  const reason = boundShortString(parsed.reason)
+  return {
+    ...(jobId !== undefined ? { job_id: jobId } : {}),
+    ...(reason !== undefined ? { reason } : {})
+  }
+}
+
+function backgroundTaskMessage(
+  block: NativeChatBackgroundTaskBlock,
+  observedAt: number | undefined
+): NativeChatMessage {
+  return {
+    id: `background-task:${block.taskId}`,
+    role: 'system',
+    timestamp: observedAt ?? null,
+    source: 'transcript',
+    blocks: backgroundTaskJournalBody(block).blocks
+  }
+}
+
+function setBoundedEntry<K, V>(map: Map<K, V>, key: K, value: V, maxEntries: number): void {
+  map.delete(key)
+  while (map.size >= maxEntries) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    map.delete(oldest)
+  }
+  map.set(key, value)
+}
+
+/** Projects DSH background job lifecycle events in launch order inside the bounded import window. */
+export function createDshTranscriptBackgroundTaskTracker() {
   const calls = new Map<string, TrackedCall>()
   const jobs = new Map<string, TrackedJob>()
 
   const applyUpdate = (
     update: DshParsedJobUpdate,
     observedAt: number | undefined,
+    window: TranscriptDerivedWindow,
     parentToolUseId?: string
   ): void => {
     const existing = jobs.get(update.taskId)
@@ -66,6 +155,17 @@ export function createDshTranscriptBackgroundTaskTracker(sessionId: string) {
       !settled && previous?.startedAt !== undefined
         ? previous.startedAt
         : (startedAt ?? previous?.startedAt)
+    const keepPriorSettledAt =
+      settled &&
+      previous !== undefined &&
+      isSettledBackgroundTaskState(previous.state) &&
+      previous.state !== 'unverifiable' &&
+      previous.settledAt !== undefined
+    const nextSettledAt = settled
+      ? keepPriorSettledAt
+        ? previous.settledAt
+        : (settledAt ?? previous?.settledAt ?? observedAt)
+      : undefined
     const block: NativeChatBackgroundTaskBlock = {
       type: 'background-task',
       ...previous,
@@ -75,59 +175,79 @@ export function createDshTranscriptBackgroundTaskTracker(sessionId: string) {
         ? { parentToolUseId }
         : {}),
       ...(nextStartedAt === undefined ? {} : { startedAt: nextStartedAt }),
-      ...(settled && (settledAt !== undefined || observedAt !== undefined)
-        ? { settledAt: settledAt ?? observedAt }
-        : {}),
+      ...(nextSettledAt === undefined ? {} : { settledAt: nextSettledAt }),
       kind: update.kind ?? previous?.kind ?? fallbackKind ?? 'unknown',
       label: update.label ?? previous?.label ?? fallbackLabel ?? update.taskId,
       state: update.state
     }
-    jobs.set(update.taskId, {
-      block,
-      observedAt: observedAt ?? existing?.observedAt
-    })
+    const recordId = `background-task:${block.taskId}`
+    const rowObservedAt = existing?.observedAt ?? observedAt
+    const message = backgroundTaskMessage(block, rowObservedAt)
+    if (!existing) {
+      setBoundedEntry(jobs, update.taskId, { block, observedAt: rowObservedAt }, MAX_TRACKED_JOBS)
+      window.insert(recordId, message)
+      return
+    }
+    // Preserve launch position and drop evicted jobs instead of resurrecting past retainedBytes.
+    if (!window.updateInPlace(recordId, message)) {
+      jobs.delete(update.taskId)
+      return
+    }
+    jobs.set(update.taskId, { block, observedAt: rowObservedAt })
   }
 
-  const observeLine = (line: string, fallbackId: string): void => {
+  const onLine = (line: string, fallbackId: string, window: TranscriptDerivedWindow): void => {
     const event = decodeDshTranscriptEvent(line, fallbackId)
     if (!event || event.kind === 'header') {
       return
     }
     const at = event.timestamp ?? undefined
     if (event.kind === 'tool-call') {
-      calls.set(event.callId, { name: event.name, input: event.input })
+      if (!isRelevantJobToolName(event.name)) {
+        return
+      }
+      setBoundedEntry(
+        calls,
+        event.scopedCallId,
+        { name: event.name, input: compactJobToolInput(event.name, event.input) },
+        MAX_PENDING_TOOL_CALLS
+      )
       return
     }
     if (event.kind === 'tool-result') {
-      const call = calls.get(event.callId)
-      if (!call || event.isError) {
+      const call = calls.get(event.scopedCallId)
+      if (!call) {
+        return
+      }
+      calls.delete(event.scopedCallId)
+      if (event.isError) {
         return
       }
       const lower = call.name.trim().toLowerCase()
       if (isDshShellToolName(lower)) {
         const started = parseDshShellBackgroundStart(lower, call.input, event.output, undefined, at)
         if (started) {
-          applyUpdate(started, at, event.callId)
+          applyUpdate(started, at, window, event.scopedCallId)
         }
         return
       }
       if (lower === 'job_output') {
         const output = parseDshJobOutputResult(call.input, event.output, undefined, at)
         if (output) {
-          applyUpdate(output, at)
+          applyUpdate(output, at, window)
         }
         return
       }
       if (lower === 'job_list') {
         for (const listed of parseDshJobListResult(event.output, undefined, at)) {
-          applyUpdate(listed, at)
+          applyUpdate(listed, at, window)
         }
         return
       }
       if (lower === 'job_kill') {
         const killed = parseDshJobKillResult(call.input, event.output, undefined, at)
         if (killed) {
-          applyUpdate(killed, at)
+          applyUpdate(killed, at, window)
         }
       }
       return
@@ -152,39 +272,35 @@ export function createDshTranscriptBackgroundTaskTracker(sessionId: string) {
           knownOnly: true,
           ...formatDshJobReport({ state, detail: event.detail ?? undefined })
         },
-        event.finishedAt ?? at
+        event.finishedAt ?? at,
+        window
       )
       return
     }
     if (event.kind === 'job-notice') {
       const noticed = parseDshCompletionNoticeText(event.text, at)
       if (noticed) {
-        applyUpdate({ ...noticed, knownOnly: true }, at)
+        applyUpdate({ ...noticed, knownOnly: true }, at, window)
       }
     }
   }
 
-  /** Imported historical jobs cannot still be alive in-process; settle any unfinished rows as unverifiable. */
-  const buildItems = (): JournalReplacementItem[] =>
-    [...jobs.values()].map(({ block, observedAt }) => {
-      const finalized: NativeChatBackgroundTaskBlock = isSettledBackgroundTaskState(block.state)
-        ? block
-        : {
-            ...block,
-            state: 'unverifiable'
-          }
-      return {
-        identity: {
-          provider: 'legacy',
-          agent: 'dsh',
-          sessionId,
-          recordId: `background-task:${finalized.taskId}`
-        },
-        body: backgroundTaskJournalBody(finalized),
-        observedAt,
-        ownerFence: 0
+  /** Imported historical jobs cannot still be alive in-process; settle unfinished retained rows as unverifiable. */
+  const finalize = (window: Pick<TranscriptDerivedWindow, 'updateInPlace'>): void => {
+    for (const { block, observedAt } of jobs.values()) {
+      if (isSettledBackgroundTaskState(block.state)) {
+        continue
       }
-    })
+      const finalized: NativeChatBackgroundTaskBlock = {
+        ...block,
+        state: 'unverifiable'
+      }
+      window.updateInPlace(
+        `background-task:${finalized.taskId}`,
+        backgroundTaskMessage(finalized, observedAt)
+      )
+    }
+  }
 
-  return { observeLine, buildItems }
+  return { onLine, finalize }
 }

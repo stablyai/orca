@@ -33,6 +33,7 @@ type AdoptedEntry = {
  * would replay history and may replace the live session mid-turn.
  */
 export class AcpKeptSession {
+  readonly bridgeDir: string | undefined
   private readonly kept: AcpKeptAgent
   private readonly child: RelayedProviderChild
   private readonly adopted: AdoptedEntry[] = []
@@ -42,7 +43,12 @@ export class AcpKeptSession {
   private onRelease?: () => void
 
   constructor(
-    relayed: { child: RelayedProviderChild; turns: AcpRelayTurns; freshOwed?: boolean },
+    relayed: {
+      child: RelayedProviderChild
+      turns: AcpRelayTurns
+      freshOwed?: boolean
+      keptBridgeDir?: string
+    },
     private readonly calls: AcpPendingCalls,
     /** Delivers a kept state update as if the agent had just sent it. */
     private readonly notify: (method: string, params: unknown) => void,
@@ -54,6 +60,7 @@ export class AcpKeptSession {
   ) {
     const { child, turns } = relayed
     this.child = child
+    this.bridgeDir = relayed.keptBridgeDir
     this.owedFresh = relayed.freshOwed === true
     this.kept = acpKeptAgent(child, options?.sessionId)
     if (!initializedChildren.has(child)) {

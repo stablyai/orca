@@ -3,7 +3,10 @@ import {
   type AcpStructuredChild
 } from '../session/children/acp-structured-child'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import type {
+  AcpKeptSessionLike,
+  AcpStructuredConnection
+} from '../process/acp-structured-connection'
 import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpBackgroundTaskStopBridge } from '../launch/acp-instructions'
 import { AcpAgentError, AcpRequestTimeoutError } from '../transport/acp-errors'
@@ -38,7 +41,9 @@ export function acpChildStopCapabilities(
     : undefined
 }
 
-type ChildStopConnection = Pick<AcpStructuredConnection, 'kept' | 'requestExtension'>
+type ChildStopConnection = Pick<AcpStructuredConnection, 'requestExtension'> & {
+  kept?: Pick<AcpKeptSessionLike, 'agentExited'> | null
+}
 type ChildStopSession = Pick<
   AcpStructuredSession,
   'fence' | 'spec' | 'childStops' | 'backgroundTaskStop' | 'lane'
@@ -103,7 +108,7 @@ export async function probeAcpChildStops(
   if (rpcBackgroundTasks) {
     return { subagents, backgroundTasks: true }
   }
-  if (!connection.kept && bridgeStop && (await bridgeStop.probe().catch(() => false))) {
+  if (bridgeStop && (await bridgeStop.probe().catch(() => false))) {
     return { subagents, backgroundTasks: true, backgroundTaskBridge: true }
   }
   return { subagents, backgroundTasks: false }
@@ -228,6 +233,10 @@ async function stopAcpBackgroundTaskViaBridge(
   }
   if (outcome === 'gone') {
     session.lane.apply(session.lane.translator.reconcileBackgroundTask(taskId))
+    return { cancelled: true }
+  }
+  // A cancellation request is non-terminal; wait for real job settlement before latching idle.
+  if (outcome === 'requested') {
     return { cancelled: true }
   }
   const now = Date.now()

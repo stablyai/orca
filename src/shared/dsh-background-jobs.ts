@@ -21,7 +21,6 @@ const DSH_JOB_REGISTERED_METHOD = 'dsh/job_registered'
 const DSH_JOB_UPDATED_METHOD = 'dsh/job_updated'
 
 const STARTED_JOB_PATTERN = /^\s*started background job\s+(\S+)/im
-const PROMOTED_JOB_PATTERN = /\[still running after \d+ms;\s*moved to background job\s+(\S+)\]$/i
 const STATUS_LINE_PATTERN = /(?:^|\n)\[status:\s*([a-z_-]+)(?:,\s*([^\]]+))?\]\s*$/i
 const JOB_LIST_LINE_PATTERN = /^(\S+)\s+\[([^\]]+)\]\s+([a-z_-]+)\s+(?:—|–|--|-)\s+(.+)$/i
 const KILL_REQUESTED_PATTERN = /^\s*requested cancellation of job\s+(\S+)/im
@@ -29,7 +28,7 @@ const KILL_ALREADY_FINISHED_PATTERN =
   /^\s*job\s+(\S+)\s+had already finished\s+\[status:\s*([a-z_-]+)(?:,\s*([^\]]+))?\]/im
 const KILL_GENERIC_CONFIRM_PATTERN = /^\s*(?:killed|stopped|cancelled|canceled)\b/i
 const COMPLETION_NOTICE_PATTERN =
-  /^\s*background job\s+(\S+)\s+\(([^:)]+):\s*([^)]*)\)\s+finished\s+\[status:\s*([a-z_-]+)(?:,\s*([^\]]+))?\](?:\.\s*(?:(No new output\.|Read its output with job_output\.)|Output:\n([\s\S]*))|\s*\n\[notice truncated\]\nDone;\s*job_output\.)?\s*$/i
+  /^\s*background job\s+(\S+)\s+\(([^:)]+):\s*([\s\S]*?)\)\s+finished\s+\[status:\s*([a-z_-]+)(?:,\s*([^\]]+))?\](?:\.\s*(?:(No new output\.|Read its output with job_output\.)|Output:\n([\s\S]*))|\s*\n\[notice truncated\]\nDone;\s*job_output\.)?\s*$/i
 const TASK_NOTIFICATION_TAG_PATTERN = /<task-notification>([\s\S]*?)<\/task-notification>/i
 
 const shellInputSchema = lazyZodSchema(() =>
@@ -66,27 +65,34 @@ export function parseDshShellBackgroundStart(
   const parsedInput = shellInputSchema.safeParse(parseJsonObjectIfText(rawInput)).data
   const explicitBackground =
     parsedInput?.run_in_background === true || parsedInput?.runInBackground === true
-  const structuredCandidate =
+  const providerStructured =
     typeof rawOutput === 'object' && rawOutput !== null
-      ? rawOutput
-      : parseJsonObjectIfText(outputText)
-  const structured =
-    typeof structuredCandidate === 'object' && structuredCandidate !== null
-      ? structuredDshJobSchema.safeParse(structuredCandidate).data
+      ? structuredDshJobSchema.safeParse(rawOutput).data
       : undefined
+  const explicitCandidate =
+    providerStructured ??
+    (explicitBackground
+      ? (() => {
+          const parsedText = parseJsonObjectIfText(outputText)
+          return typeof parsedText === 'object' && parsedText !== null
+            ? structuredDshJobSchema.safeParse(parsedText).data
+            : undefined
+        })()
+      : undefined)
 
   let taskId: string | undefined
   if (explicitBackground) {
-    taskId = structured?.jobId ?? structured?.job_id ?? structured?.id
+    taskId = explicitCandidate?.jobId ?? explicitCandidate?.job_id ?? explicitCandidate?.id
     if (!taskId && outputText) {
       const match = STARTED_JOB_PATTERN.exec(outputText)
       taskId = match?.[1] ? trimJobToken(match[1]) : undefined
     }
-  } else if (structured?.kind === 'promoted' && (structured.jobId ?? structured.job_id)) {
-    taskId = structured.jobId ?? structured.job_id
-  } else if (outputText) {
-    const match = PROMOTED_JOB_PATTERN.exec(outputText.trimEnd())
-    taskId = match?.[1] ? trimJobToken(match[1]) : undefined
+  } else if (
+    providerStructured?.kind === 'promoted' &&
+    (providerStructured.jobId ?? providerStructured.job_id)
+  ) {
+    // Only trust provider-origin rawOutput metadata for foreground promotions; never infer from command stdout.
+    taskId = providerStructured.jobId ?? providerStructured.job_id
   }
 
   if (!taskId) {
@@ -94,8 +100,8 @@ export function parseDshShellBackgroundStart(
   }
   const description = parsedInput?.description?.trim()
   const command = parsedInput?.command?.trim()
-  const outputFile = structured
-    ? structuredDshOutputFile(structured, outputText)
+  const outputFile = explicitCandidate
+    ? structuredDshOutputFile(explicitCandidate, outputText)
     : extractDshOutputFile(outputText)
   return {
     taskId,
@@ -176,7 +182,9 @@ export function parseDshJobListResult(
   if (Array.isArray(structuredCandidate)) {
     return structuredCandidate.flatMap((entry) => {
       const parsed = structuredDshJobSchema.safeParse(entry).data
-      const update = parsed ? parseDshStructuredJob(parsed, { at }) : null
+      const update = parsed
+        ? parseDshStructuredJob(parsed, { at, requireExitEvidenceForCompleted: true })
+        : null
       return update ? [update] : []
     })
   }
@@ -184,7 +192,7 @@ export function parseDshJobListResult(
     const wrapped = structuredDshOutputWrapperSchema.safeParse(structuredCandidate).data
     if (wrapped?.jobs) {
       return wrapped.jobs.flatMap((entry) => {
-        const update = parseDshStructuredJob(entry, { at })
+        const update = parseDshStructuredJob(entry, { at, requireExitEvidenceForCompleted: true })
         return update ? [update] : []
       })
     }
@@ -204,7 +212,9 @@ export function parseDshJobListResult(
     }
     const taskId = match[1]?.trim()
     const kind = mapDshJobKind(match[2])
-    const state = mapDshJobState(match[3])
+    const state = mapDshJobState(match[3], undefined, undefined, {
+      requireExitEvidenceForCompleted: true
+    })
     const label = match[4]?.trim()
     if (!taskId || !state) {
       continue
@@ -242,9 +252,9 @@ export function parseDshJobKillResult(
       return taskId
         ? {
             taskId,
-            state: 'idle',
-            ...(at === undefined ? {} : { settledAt: at }),
-            ...formatDshJobReport({ state: 'idle', detail: reason })
+            state: 'working',
+            knownOnly: true,
+            ...formatDshJobReport({ state: 'working', detail: reason })
           }
         : null
     }
@@ -262,9 +272,9 @@ export function parseDshJobKillResult(
   if (requested?.[1]) {
     return {
       taskId: trimJobToken(requested[1]),
-      state: 'idle',
-      ...(at === undefined ? {} : { settledAt: at }),
-      ...formatDshJobReport({ state: 'idle', detail: reason })
+      state: 'working',
+      knownOnly: true,
+      ...formatDshJobReport({ state: 'working', detail: reason })
     }
   }
   const finished = KILL_ALREADY_FINISHED_PATTERN.exec(outputText)

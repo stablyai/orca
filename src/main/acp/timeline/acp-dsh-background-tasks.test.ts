@@ -376,19 +376,80 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
     ).toEqual([])
     expect(h.translator.backgroundTasks.runningIds).toContain('bash-111')
 
-    // Successful job_kill marks bash-111 stopped (idle).
-    const killed = h.callTool(
+    // Non-terminal job_kill request keeps bash-111 running until real settlement arrives.
+    const killRequested = h.callTool(
       'call_kill_ok',
       'job_kill',
       { job_id: 'bash-111', reason: 'no longer needed' },
       { text: 'requested cancellation of job bash-111' },
       400
     )
-    expect(h.blocks(killed)).toEqual([
+    expect(h.blocks(killRequested)).toEqual([
+      expect.objectContaining({
+        taskId: 'bash-111',
+        state: 'working',
+        startedAt: 101
+      })
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toContain('bash-111')
+
+    // A later actual settlement (e.g. completed with exit code 2 or killed) updates bash-111 cleanly.
+    const settledAfterKillReq = h.apply(
+      h.translator.notification(
+        'dsh/job_settled',
+        {
+          jobId: 'bash-111',
+          status: 'killed',
+          detail: 'Stopped by user',
+          finishedAt: 420,
+          knownOnly: true
+        },
+        420
+      ),
+      420
+    )
+    expect(h.blocks(settledAfterKillReq)).toEqual([
       expect.objectContaining({
         taskId: 'bash-111',
         state: 'idle',
-        settledAt: 401
+        settledAt: 420
+      })
+    ])
+    expect(h.translator.backgroundTasks.runningIds).not.toContain('bash-111')
+
+    // job_list completed without exit code must NOT latch done so later job_output exit code 3 marks blocked.
+    h.callTool(
+      'call_start_err',
+      'bash',
+      { command: './broken.sh', description: 'Broken script', run_in_background: true },
+      { text: 'started background job bash-err' },
+      430
+    )
+    const listedErr = h.callTool(
+      'call_list_err',
+      'job_list',
+      {},
+      { text: 'bash-err [bash] completed — ./broken.sh' },
+      440
+    )
+    expect(h.blocks(listedErr)).toEqual([
+      expect.objectContaining({
+        taskId: 'bash-err',
+        state: 'unverifiable'
+      })
+    ])
+    const outputErr = h.callTool(
+      'call_out_err',
+      'job_output',
+      { job_id: 'bash-err' },
+      { text: 'fatal error\n[status: completed, exit code: 3]' },
+      450
+    )
+    expect(h.blocks(outputErr)).toEqual([
+      expect.objectContaining({
+        taskId: 'bash-err',
+        state: 'blocked',
+        error: expect.stringContaining('exit code: 3')
       })
     ])
 
@@ -472,6 +533,8 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
         seq: 1,
         time: 1100,
         data: {
+          turn: 1,
+          step: 2,
           callId: 'c1',
           name: 'bash',
           arguments: JSON.stringify({
@@ -486,6 +549,8 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
         seq: 2,
         time: 1105,
         data: {
+          turn: 1,
+          step: 2,
           message: {
             toolCallId: 'c1',
             isError: false,
@@ -494,8 +559,18 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
         }
       }),
       JSON.stringify({
-        type: 'job/settled',
+        type: 'user/message',
         seq: 3,
+        time: 1500,
+        data: {
+          id: 'u-later',
+          source: { kind: 'user' },
+          content: [{ type: 'text', text: 'Follow-up turn while job runs' }]
+        }
+      }),
+      JSON.stringify({
+        type: 'job/settled',
+        seq: 4,
         time: 2100,
         data: {
           jobId: 'bash-done-1',
@@ -511,10 +586,27 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
         }
       }),
       JSON.stringify({
-        type: 'tool/call',
-        seq: 4,
-        time: 3000,
+        type: 'user/message',
+        seq: 5,
+        time: 5000,
         data: {
+          id: 'n-late',
+          source: { kind: 'tool-jobs', form: 'notice' },
+          content: [
+            {
+              type: 'text',
+              text: 'background job bash-done-1 (bash: ./done.sh) finished [status: completed, exit code: 0]. Output:\ndone output'
+            }
+          ]
+        }
+      }),
+      JSON.stringify({
+        type: 'tool/call',
+        seq: 6,
+        time: 6000,
+        data: {
+          turn: 2,
+          step: 1,
           callId: 'c2',
           name: 'bash',
           arguments: JSON.stringify({
@@ -526,9 +618,11 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
       }),
       JSON.stringify({
         type: 'tool/result',
-        seq: 5,
-        time: 3005,
+        seq: 7,
+        time: 6005,
         data: {
+          turn: 2,
+          step: 1,
           message: {
             toolCallId: 'c2',
             isError: false,
@@ -547,6 +641,18 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
     )
     expect(imported.ok).toBe(true)
     if (imported.ok) {
+      const doneIdx = imported.items.findIndex(
+        (item) =>
+          item.identity.provider === 'legacy' &&
+          item.identity.recordId === 'background-task:bash-done-1'
+      )
+      const laterUserIdx = imported.items.findIndex(
+        (item) => item.identity.provider === 'legacy' && item.identity.recordId === 'u-later'
+      )
+      // Task row stays at its launch position (before later turns) rather than appended at EOF.
+      expect(doneIdx).toBeGreaterThan(-1)
+      expect(laterUserIdx).toBeGreaterThan(doneIdx)
+
       const taskBlocks = imported.items.flatMap((item) =>
         item.body.kind === 'message' ? item.body.blocks.filter(isBackgroundTaskBlock) : []
       )
@@ -554,19 +660,101 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
         expect.arrayContaining([
           expect.objectContaining({
             taskId: 'bash-done-1',
+            parentToolUseId: 'dsh:1:2:c1',
             label: 'Completed job',
             state: 'done',
             startedAt: 1105,
-            settledAt: 2100
+            settledAt: 2100,
+            summary: 'done output'
           }),
           expect.objectContaining({
             taskId: 'bash-orphan-2',
+            parentToolUseId: 'dsh:2:1:c2',
             label: 'Orphaned job',
             state: 'unverifiable'
           })
         ])
       )
     }
+
+    // Tight retainedBytes budget evicts early turns AND their task rows instead of leaking orphans past budget.
+    const budgeted = await prepareDshImport(
+      sessionId,
+      { filePath: logPath },
+      JOURNAL_RUNNING_PREVIEW_LIMITS,
+      1_400
+    )
+    expect(budgeted.ok).toBe(true)
+    if (budgeted.ok) {
+      const retainedTaskIds = budgeted.items.flatMap((item) =>
+        item.body.kind === 'message'
+          ? item.body.blocks.filter(isBackgroundTaskBlock).map((block) => block.taskId)
+          : []
+      )
+      expect(retainedTaskIds).not.toContain('bash-done-1')
+    }
+  })
+
+  it('retains an early knownOnly settlement that arrives before its ACP launch receipt', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+
+    // Fast job settles in session.jsonl before ACP delivers the bash tool completion receipt.
+    const earlyEvents = h.apply(
+      h.translator.notification(
+        'dsh/job_settled',
+        {
+          jobId: 'bash-fast-1',
+          kind: 'bash',
+          label: './quick.sh',
+          status: 'completed',
+          detail: 'exit code: 0',
+          startedAt: 100,
+          finishedAt: 150,
+          knownOnly: true
+        },
+        150
+      ),
+      150
+    )
+    expect(earlyEvents).toEqual([])
+
+    // Later notice also enriches the early settlement while preserving authoritative finishedAt.
+    h.apply(
+      h.translator.notification(
+        'dsh/job_settled',
+        {
+          jobId: 'bash-fast-1',
+          status: 'completed',
+          summary: 'quick ok',
+          finishedAt: 190,
+          knownOnly: true
+        },
+        190
+      ),
+      190
+    )
+
+    // Launch receipt arrives afterward and settles immediately instead of staying stuck running.
+    const launched = h.callTool(
+      'call_fast',
+      'bash',
+      { command: './quick.sh', description: 'Quick job', run_in_background: true },
+      { text: 'started background job bash-fast-1' },
+      200
+    )
+    expect(h.blocks(launched)).toEqual([
+      expect.objectContaining({
+        taskId: 'bash-fast-1',
+        parentToolUseId: 'call_fast',
+        label: 'Quick job',
+        state: 'done',
+        settledAt: 150,
+        summary: 'quick ok'
+      })
+    ])
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+    expect(h.parentStatusAtRest()).toEqual({ stateName: 'done' })
   })
 
   it('wires DSH Cordis job-kill bridge on DSH_LAUNCH_SPEC instructions for Stop control', async () => {
@@ -624,7 +812,7 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
       await expect(launched!.backgroundTaskStop!.probe()).resolves.toBe(true)
       await expect(
         launched!.backgroundTaskStop!.stop({ sessionId: SESSION, taskId: 'bash-running' })
-      ).resolves.toBe('killed')
+      ).resolves.toBe('requested')
       expect(killed[0]).toEqual({
         id: 'bash-running',
         caller: SESSION,

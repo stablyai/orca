@@ -78,17 +78,23 @@ export function acpSpawnedChildFields(
     backgroundCompactionApplied?: boolean
     backgroundTaskStop?: AcpStructuredChild['backgroundTaskStop']
   },
-  kept: unknown
+  kept: { bridgeDir?: string } | null | undefined,
+  spec?: Pick<AcpStructuredSession['spec'], 'restoreBackgroundTaskStop'>
 ): Pick<
   AcpStructuredChild,
   'visualsScratchFolder' | 'backgroundCompactionApplied' | 'backgroundTaskStop'
 > {
+  const backgroundTaskStop = kept
+    ? kept.bridgeDir && spec?.restoreBackgroundTaskStop
+      ? spec.restoreBackgroundTaskStop(kept.bridgeDir)
+      : undefined
+    : launch.backgroundTaskStop
   return {
     ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
     ...(!kept && launch.backgroundCompactionApplied !== undefined
       ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }
       : {}),
-    ...(!kept && launch.backgroundTaskStop ? { backgroundTaskStop: launch.backgroundTaskStop } : {})
+    ...(backgroundTaskStop ? { backgroundTaskStop } : {})
   }
 }
 

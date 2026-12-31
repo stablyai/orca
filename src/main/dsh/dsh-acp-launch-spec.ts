@@ -301,6 +301,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  restoreBackgroundTaskStop: (bridgeDir) => createDshJobKillBridge(bridgeDir),
   observeChildSessions: observeDshBackgroundJobs,
   absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,

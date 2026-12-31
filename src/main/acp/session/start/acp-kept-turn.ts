@@ -161,7 +161,13 @@ export async function carryOnKeptAcpAgent<Opened>(
   void child.connection
     .initialize()
     .then((initialized) =>
-      probeAcpChildStops(child.connection, deps.spec.dialect, initialized, true)
+      probeAcpChildStops(
+        child.connection,
+        deps.spec.dialect,
+        initialized,
+        true,
+        child.backgroundTaskStop
+      )
     )
     .then(
       (childStops) => {

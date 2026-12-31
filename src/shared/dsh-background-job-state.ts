@@ -193,7 +193,8 @@ function parseDshExitCode(detail: string | undefined): number | undefined {
 export function mapDshJobState(
   status: string | undefined,
   detail?: string,
-  exitCode?: number | null
+  exitCode?: number | null,
+  options?: { requireExitEvidenceForCompleted?: boolean }
 ): NativeChatBackgroundTaskBlock['state'] | undefined {
   const lower = status?.trim().toLowerCase()
   const resolvedExit =
@@ -215,6 +216,9 @@ export function mapDshJobState(
     }
     if (detail && (SIGNAL_PATTERN.test(detail) || SANDBOX_FAILURE_PATTERN.test(detail))) {
       return 'blocked'
+    }
+    if (options?.requireExitEvidenceForCompleted && resolvedExit === undefined && !detail?.trim()) {
+      return 'unverifiable'
     }
     return 'done'
   }
@@ -268,6 +272,7 @@ export function parseDshStructuredJob(
     outputOverride?: string
     at?: number
     knownOnly?: true
+    requireExitEvidenceForCompleted?: boolean
   } = {}
 ): DshParsedJobUpdate | null {
   const taskId = record.id ?? record.jobId ?? record.job_id ?? options.fallbackTaskId
@@ -276,7 +281,9 @@ export function parseDshStructuredJob(
   }
   const detail = record.progress ?? record.detail
   const exitCode = record.exitCode ?? record.exit_code
-  const state = mapDshJobState(record.status, detail, exitCode)
+  const state = mapDshJobState(record.status, detail, exitCode, {
+    requireExitEvidenceForCompleted: options.requireExitEvidenceForCompleted
+  })
   if (!state) {
     return null
   }

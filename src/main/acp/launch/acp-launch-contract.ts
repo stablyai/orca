@@ -7,7 +7,7 @@ import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permi
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
-import type { AcpInstructionsDelivery } from './acp-instructions'
+import type { AcpBackgroundTaskStopBridge, AcpInstructionsDelivery } from './acp-instructions'
 import type * as cliConversations from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
@@ -281,6 +281,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */
   instructions?: AcpInstructionsDelivery
+  /** Rebuilds a host-side background task stop bridge from its persisted directory on kept reattach. */
+  restoreBackgroundTaskStop?(bridgeDir: string): AcpBackgroundTaskStopBridge
   /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
   instructionsInWorkspace?: true
   transcriptImport: cliConversations.StructuredAgentTranscriptImport | null

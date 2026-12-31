@@ -13,10 +13,12 @@ const POLL_INTERVAL_MS = 40
 
 const killResponseSchema = lazyZodSchema(() =>
   z.object({
-    outcome: z.enum(['killed', 'gone', 'refused']),
+    outcome: z.enum(['requested', 'killed', 'gone', 'refused']),
     error: z.string().optional()
   })
 )
+
+type DshKillOutcome = 'requested' | 'killed' | 'gone' | 'refused'
 
 function killDir(launchDir: string): string {
   return join(launchDir, KILL_DIR_NAME)
@@ -26,9 +28,7 @@ function readyPath(launchDir: string): string {
   return join(killDir(launchDir), READY_FILE_NAME)
 }
 
-async function readKillResponse(
-  filePath: string
-): Promise<'killed' | 'gone' | 'refused' | undefined> {
+async function readKillResponse(filePath: string): Promise<DshKillOutcome | undefined> {
   let raw: string
   try {
     raw = await readFile(filePath, 'utf8')
@@ -57,6 +57,7 @@ export function createDshJobKillBridge(
   const dir = killDir(launchDir)
   const ready = readyPath(launchDir)
   return {
+    bridgeDir: launchDir,
     probe: () =>
       access(ready).then(
         () => true,
@@ -86,7 +87,7 @@ export function createDshJobKillBridge(
       await writeFile(tempReq, payload, { mode: 0o600 })
       await rename(tempReq, reqFile)
 
-      return await new Promise<'killed' | 'gone' | 'refused'>((resolve, reject) => {
+      return await new Promise<DshKillOutcome>((resolve, reject) => {
         let settled = false
         let pollTimer: ReturnType<typeof setTimeout> | undefined
         let timeoutTimer: ReturnType<typeof setTimeout> | undefined
@@ -106,7 +107,7 @@ export function createDshJobKillBridge(
           signal?.removeEventListener('abort', onAbort)
         }
 
-        const finish = (outcome: 'killed' | 'gone' | 'refused') => {
+        const finish = (outcome: DshKillOutcome) => {
           if (settled) {
             return
           }
@@ -222,7 +223,7 @@ export function dshJobKillPluginSource(launchDir: string): string {
               }
               const reason = typeof req.reason === 'string' && req.reason ? req.reason : 'Stopped by user in Orca'
               const outcome = jobCtx.jobs.kill(req.jobId, req.sessionId, reason)
-              await writeResponse(reqId, { outcome: outcome === 'requested' ? 'killed' : 'gone' })
+              await writeResponse(reqId, { outcome: outcome === 'requested' ? 'requested' : 'gone' })
             } catch (error) {
               const code = error && typeof error === 'object' ? error.code : undefined
               if (code === 'JOB_NOT_FOUND') {

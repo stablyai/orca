@@ -37,6 +37,33 @@ export type AcpRelayedProcess = RelayedProviderProcess & {
   freshOwed?: true
   /** The login a reattached agent launched on, as its launch note says (`?` when unsaid). */
   keptAccountKey?: string
+  /** Persisted bridge directory for reattaching a host-side background task stop bridge. */
+  keptBridgeDir?: string
+}
+
+const BRIDGE_DIR_NOTE = ' bridge='
+
+function withBridgeDirNote(note: string, bridgeDir: string | undefined): string {
+  return bridgeDir ? `${note}${BRIDGE_DIR_NOTE}${JSON.stringify(bridgeDir)}` : note
+}
+
+function splitBridgeDirNote(note: string | undefined): {
+  note: string | undefined
+  bridgeDir: string | undefined
+} {
+  const at = note?.lastIndexOf(BRIDGE_DIR_NOTE) ?? -1
+  if (note === undefined || at === -1) {
+    return { note, bridgeDir: undefined }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(note.slice(at + BRIDGE_DIR_NOTE.length))
+  } catch {
+    return { note, bridgeDir: undefined }
+  }
+  return typeof parsed === 'string' && parsed.length > 0
+    ? { note: note.slice(0, at), bridgeDir: parsed }
+    : { note: note.slice(0, at), bridgeDir: undefined }
 }
 
 export function acpLaunchAppBound(
@@ -74,15 +101,19 @@ export function acpKeptLaunchStale(
 
 export function acpRelayLaunchIdentity(
   spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
-  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
+  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'> &
+    Partial<Pick<AcpStructuredLaunch, 'backgroundTaskStop'>>,
   launchAccountKey?: string
 ): { markers: ProviderRelayWorkMarkers; note: string } {
   const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
   return {
     markers: acpRelayWorkMarkers(spec.agent, envGrant),
-    note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
-      launchAccountKey
+    note: withBridgeDirNote(
+      withAccountNote(
+        acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+        launchAccountKey
+      ),
+      launch.backgroundTaskStop?.bridgeDir
     )
   }
 }
@@ -117,6 +148,7 @@ export async function launchRelayedAcpAgent(
     | 'botScopedMcp'
     | 'hostMcpConfigAbsent'
     | 'kept'
+    | 'backgroundTaskStop'
   >,
   processLaunch: ProviderProcessLaunch
 ): Promise<AcpRelayedProcess | null> {
@@ -192,7 +224,10 @@ export async function launchRelayedAcpAgent(
   if (relayed && input.abandoned()) {
     void relayed.managed.close().catch(() => undefined)
   }
-  const noted = splitAccountNote(relayed?.child.attachResult?.launchNote)
+  const { note: noteWithoutBridge, bridgeDir } = splitBridgeDirNote(
+    relayed?.child.attachResult?.launchNote
+  )
+  const noted = splitAccountNote(noteWithoutBridge)
   // One launched with other MCP servers from Orca (one turned off since) lacks this launch's tools.
   const stale = acpKeptLaunchStale(launch, relayed?.reattached === true, noted.note)
   return (
@@ -200,7 +235,8 @@ export async function launchRelayedAcpAgent(
       ...relayed,
       turns,
       ...(stale ? { freshOwed: true as const } : {}),
-      ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {})
+      ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {}),
+      ...(relayed.reattached && bridgeDir !== undefined ? { keptBridgeDir: bridgeDir } : {})
     }
   )
 }

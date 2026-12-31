@@ -28,6 +28,7 @@ export type AcpKeptSessionLike = Pick<
   | 'openWorkUntracked'
   | 'releaseOutput'
 > & {
+  readonly bridgeDir?: string
   earlierPrompts?: (count?: number) => readonly KeptAcpAdoptedPrompt[]
 }
 

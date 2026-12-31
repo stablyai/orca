@@ -37,15 +37,12 @@ export async function prepareDshImport(
     }
   }
   let header: DshSessionHeader | null = null
-  const backgroundJobs = createDshTranscriptBackgroundTaskTracker(sessionId)
   const prepared = await prepareRecordIdTranscriptImport({
     agent: 'dsh',
     sessionId,
     filePath,
-    decode: (line, fallbackId) => {
-      backgroundJobs.observeLine(line, fallbackId)
-      return decodeDshTranscriptLine(line, fallbackId)
-    },
+    decode: decodeDshTranscriptLine,
+    derived: createDshTranscriptBackgroundTaskTracker(),
     observe: (line) => {
       const parsed = parseJsonObject(line)
       if (!parsed || parsed.type !== 'session') {
@@ -81,10 +78,6 @@ export async function prepareDshImport(
   })
   if (prepared.ok) {
     reconcileDshTaskFailures(prepared.items)
-    const jobItems = backgroundJobs.buildItems()
-    if (jobItems.length > 0) {
-      prepared.items.push(...jobItems)
-    }
   }
   return prepared
 }

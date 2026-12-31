@@ -24,12 +24,14 @@ import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/v
 
 /** Host-side background task stop bridge for agents without an ACP task-kill RPC route. */
 export type AcpBackgroundTaskStopBridge = {
+  /** Backing launch directory persisted in relay metadata so kept reattaches reconnect to the surviving plugin. */
+  bridgeDir?: string
   probe(): Promise<boolean>
   stop(input: {
     sessionId: string
     taskId: string
     signal?: AbortSignal
-  }): Promise<'killed' | 'gone' | 'refused'>
+  }): Promise<'requested' | 'killed' | 'gone' | 'refused'>
 }
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */

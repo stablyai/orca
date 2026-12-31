@@ -25,6 +25,19 @@ export function createNewestItemWindow(maxBytes: number) {
     push: (item: JournalReplacementItem) => store(`#${sequence++}`, item),
     upsert: (key: string, item: JournalReplacementItem, extraBytes = 0) =>
       store(key, item, Buffer.byteLength(key) + extraBytes),
+    updateInPlace: (key: string, item: JournalReplacementItem, extraBytes = 0) => {
+      const existing = entries.get(key)
+      if (!existing) {
+        return false
+      }
+      const nextBytes =
+        Buffer.byteLength(JSON.stringify(item)) + Buffer.byteLength(key) + extraBytes
+      bytes += nextBytes - existing.bytes
+      existing.item = item
+      existing.bytes = nextBytes
+      trim()
+      return true
+    },
     get: (key: string) => entries.get(key)?.item,
     reserve: (value: number) => {
       reserved = value

@@ -40,6 +40,7 @@ export type DshDecodedTranscriptEvent =
       kind: 'tool-call'
       recordId: string
       callId: string
+      scopedCallId: string
       name: string
       input: string
       timestamp: number | null
@@ -49,6 +50,7 @@ export type DshDecodedTranscriptEvent =
       kind: 'tool-result'
       recordId: string
       callId: string
+      scopedCallId: string
       output: string
       isError: boolean
       timestamp: number | null
@@ -308,17 +310,19 @@ export function decodeDshTranscriptEvent(
     if (!callId || !name) {
       return null
     }
+    const scopedCallId = stepCallId(data, callId)
     const input = typeof data.arguments === 'string' ? data.arguments : ''
     const recordId = dshRecordId(record, data, `dsh-call-${callId}`)
     return {
       kind: 'tool-call',
       recordId,
       callId,
+      scopedCallId,
       name,
       input,
       timestamp,
       message: makeTranscriptMessage(recordId, 'assistant', timestamp, [
-        { type: 'tool-call', callId: stepCallId(data, callId), name, input }
+        { type: 'tool-call', callId: scopedCallId, name, input }
       ])
     }
   }
@@ -329,6 +333,7 @@ export function decodeDshTranscriptEvent(
     if (!msg || !callId) {
       return null
     }
+    const scopedCallId = stepCallId(data, callId)
     const output = toolResultOutput(msg.content)
     const isError = msg.isError === true
     const recordId = dshRecordId(record, data, `dsh-result-${callId}`)
@@ -336,11 +341,12 @@ export function decodeDshTranscriptEvent(
       kind: 'tool-result',
       recordId,
       callId,
+      scopedCallId,
       output,
       isError,
       timestamp,
       message: makeTranscriptMessage(recordId, 'tool', timestamp, [
-        { type: 'tool-result', callId: stepCallId(data, callId), output, isError }
+        { type: 'tool-result', callId: scopedCallId, output, isError }
       ])
     }
   }
