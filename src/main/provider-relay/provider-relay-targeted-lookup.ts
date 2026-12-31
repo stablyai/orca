@@ -1,6 +1,6 @@
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { providerRelayChannel } from './provider-relay-channel'
 import {
   captureProviderRelayInventory,

@@ -47,7 +47,7 @@ function stripAntigravityCaret(row: string): string {
 }
 
 /** Antigravity's cursor-anchored framed `>` composer text: '' when empty, null outside the composer. */
-export function readAntigravityComposerDraft(
+function readAntigravityComposerDraft(
   context: TerminalCursorContext | null | undefined
 ): string | null {
   if (!context || context.rows.length === 0) {
@@ -245,7 +245,12 @@ export function verifyDeferredPointerOnProviderScreen(
       ? 'matched'
       : 'unreadable'
   }
-  if (agent === 'claude' || agent === 'codex' || agent === 'dsh') {
+  if (
+    agent === 'claude' ||
+    agent === 'claude-agent-teams' ||
+    agent === 'codex' ||
+    agent === 'dsh'
+  ) {
     return isHeldAgentPromptDraft(composerDraft, pointer, 0) ? 'matched' : 'missing'
   }
   return 'matched'

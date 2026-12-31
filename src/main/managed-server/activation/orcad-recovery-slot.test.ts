@@ -9,7 +9,7 @@ import { setupFailure } from '../../ssh/host-server/ssh-host-server-setup-failur
 import {
   heldDataRootOwnerFromOrcadLog,
   ORCAD_STARTUP_FAILURE_PREFIX
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
   acquireOrcadInstanceLock,
   ORCAD_LOCK_FILE_NAME
@@ -28,6 +28,7 @@ const host = vi.hoisted((): { exec: string[]; log: string } => ({ exec: [], log:
 vi.mock('../install/orcad-remote-runtime-control', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeControl>()),
   execOrcadRemote: async () => host.exec.shift() ?? 'UNKNOWN',
+  readOrcadRemote: async () => host.exec.shift() ?? 'UNKNOWN',
   // The launched orcad exits before readiness, as one refused the instance lock does.
   launchOrcadAndAwaitReadiness: async () => ({ state: 'pending' })
 }))

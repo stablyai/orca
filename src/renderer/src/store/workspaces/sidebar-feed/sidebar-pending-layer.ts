@@ -1,31 +1,28 @@
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getFolderWorkspaceWorktreeHostId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SidebarFeedDomains } from '../../../../../shared/sidebar-list/feed/sidebar-feed-domains'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SidebarFeedDomains } from '#shared/sidebar-list/feed/sidebar-feed-domains'
 import {
   buildPairedServerRows,
   type PairedServerWorkspaceRow
-} from '../../../../../shared/sidebar-list/feed-facts/paired-server-rows'
+} from '#shared/sidebar-list/feed-facts/paired-server-rows'
 import {
   buildWorkspaceRows,
   type WorkspaceRow
-} from '../../../../../shared/sidebar-list/feed-facts/workspace-rows'
-import type { WorktreeLineage } from '../../../../../shared/worktree/lineage-types'
-import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/sidebar-list/feed-facts/workspace-rows'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   onDesktopSidebarFeedInstalled,
   refreshDesktopSidebarFeed,
   type DesktopSidebarFeed
 } from './desktop-sidebar-feed'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // The row fields a sidebar drag, pin or rename writes, named alike in metadata and main's rows.
 const ROW_WRITE_FIELDS = [
@@ -60,12 +57,12 @@ type PendingRowWrite = PendingRow & { values: RowWriteValues }
 type CreatedWorkspace = { worktree: Worktree } | { folderWorkspace: FolderWorkspace }
 
 /** The window's own sidebar operations main's feed does not show yet. */
-export type SidebarPendingLayer = {
+type SidebarPendingLayer = {
   writes: readonly PendingRowWrite[]
   created: readonly (PendingRow & { workspace: CreatedWorkspace })[]
 }
 
-export type SidebarRowWrite = {
+type SidebarRowWrite = {
   worktreeId: string
   updates: Partial<WorktreeMeta>
   executionHostId?: ExecutionHostId

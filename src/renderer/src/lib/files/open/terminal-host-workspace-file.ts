@@ -4,7 +4,7 @@ import {
   hostRouteForAuthority,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
@@ -15,12 +15,12 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   TERMINAL_PATH_CROSS_WORKSPACE_RUNTIME_CAPABILITY,
   type RuntimeTerminalPathResolution
-} from '../../../../../shared/terminal/runtime-terminal-file-path'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+} from '#shared/terminal/runtime-terminal-file-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { HostFileRefusal, hostAbsentRefusal } from './host-file-refusal'
 import { grantPreviewsInPlace } from '@/runtime/files/grants/in-place-file-preview'
 import type { ExplicitFileOpenDestination } from './terminal-file-open-failure'
@@ -193,7 +193,7 @@ export async function findPathFromTerminalCwd(
   if (!environmentId || !context.worktreeId) {
     return null
   }
-  const resolved = await callHostRoute<RuntimeTerminalPathResolution>(
+  const resolved = await callHostRoute(
     hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
     'files.resolveTerminalPath',
     {
@@ -235,12 +235,13 @@ export async function resolveHostWorkspaceFile(
   }
   const worktree = toRuntimeWorktreeSelector(context.worktreeId)
   const resolveOnHost = (crossWorkspace: boolean): Promise<RuntimeTerminalPathResolution> =>
-    callHostRoute<RuntimeTerminalPathResolution>(
+    callHostRoute(
       hostRouteForAuthority({ endpoint: { kind: 'environment', environmentId }, at: 'local' }),
       'files.resolveTerminalPath',
       {
         worktree,
         pathText: absolutePath,
+        forSave: false,
         ...(source.cwd ? { cwd: source.cwd } : {}),
         ...(crossWorkspace ? { crossWorkspace: true } : {}),
         ...(source.existenceOnly ? { existenceOnly: true } : {}),

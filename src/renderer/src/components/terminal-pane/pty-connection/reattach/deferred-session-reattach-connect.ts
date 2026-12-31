@@ -1,6 +1,8 @@
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { useAppStore } from '@/store/index'
 import * as restore from '../startup/cold-restore-resume-startup'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
+import { settleTerminalPaneRecovery } from '@/components/terminal-pane/render-health/recovery/terminal-pane-recovery'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
 import { isSshSessionGoneError } from '../../pty-transport/host-ownership/ssh-session-gone-verdict'
@@ -84,14 +86,14 @@ function connectDeferredSessionReattach(
   options: ReattachOptions = {}
 ): Promise<HeldPaneReopenOutcome> {
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
-  const mainStartAttach = options.afterMainStart ? {} : null
+  const mainStartAttach = options.afterMainStart ? { keepsOutput: options.keepsOutput } : null
   session.mainStartAttach = mainStartAttach
-  session.allowInitialIdleCacheSeed = true
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
 
   let missing: string | undefined
+  let backendUnavailable = false
   let paneNotLive = false
   let paneOwnerUnverified = false
   let paneOwnerChanged = false
@@ -104,6 +106,10 @@ function connectDeferredSessionReattach(
   const resumedAgent = attachResumeCheck(session, coldRestoreStartup)
   const outputCallbacks = session.captureTransportOutputCallbacks(
     (message) => {
+      if (isBackendUnavailableError(new Error(message))) {
+        backendUnavailable = true
+        return
+      }
       if (needsResumeCommand(message) || isSshSessionGoneError(message)) {
         missing = message
         return
@@ -166,7 +172,29 @@ function connectDeferredSessionReattach(
     restore.reopenPaneAfterMissingReattach(session, coldRestoreStartup, resumedAgent)
   const retrySameTarget = (extra?: ReattachOptions): Promise<HeldPaneReopenOutcome> =>
     connectDeferredSessionReattach(session, deferredReattachSessionId, { ...options, ...extra })
-  const retryHeldPane = (): Promise<boolean> => retrySameTarget().then(({ reopened }) => reopened)
+  const retryHeldPane = async (): Promise<boolean> => {
+    const transport = session.transport
+    const recoveryGeneration = session.terminalRecoveryGeneration
+    const paneKey = session.cacheKey
+    const attempt = retrySameTarget()
+    // The connect path captures the new stream generation synchronously.
+    const streamGeneration = session.transportStreamGeneration
+    const { reopened } = await attempt
+    if (
+      reopened &&
+      !session.disposed &&
+      session.cacheKey === paneKey &&
+      session.transport === transport &&
+      session.transportStreamGeneration === streamGeneration &&
+      session.deps.paneTransportsRef.current.get(session.pane.id) === transport
+    ) {
+      settleTerminalPaneRecovery(session.deps.tabId, recoveryGeneration, 'success', {
+        paneKey,
+        ownerRetryConfirmed: true
+      })
+    }
+    return reopened
+  }
 
   void Promise.resolve(reattachPromise)
     .catch(() => null)
@@ -209,6 +237,13 @@ function connectDeferredSessionReattach(
         } else if (isCurrentReattach()) {
           holdForNewerDaemon(session, deferredReattachSessionId, () => retrySameTarget())
         }
+        return restore.NOT_REOPENED
+      }
+      // The terminal service keeps the shell. The reconnect pass needs its saved ID.
+      if (!result && backendUnavailable) {
+        session.terminalRecoveryInstance.markReattachInterrupted()
+        await abandonPendingSerializer()
+        session.settlePaneAttachAttempt('failed')
         return restore.NOT_REOPENED
       }
       if (!result && paneOwnerChanged) {
@@ -277,6 +312,12 @@ function connectDeferredSessionReattach(
       }
     })
     .catch(async (err): Promise<HeldPaneReopenOutcome> => {
+      if (isCurrentReattach() && isBackendUnavailableError(err)) {
+        session.terminalRecoveryInstance.markReattachInterrupted()
+        session.settlePaneAttachAttempt('failed')
+        await abandonPendingSerializer()
+        return restore.NOT_REOPENED
+      }
       await abandonPendingSerializer()
       const message = errorMessage(err)
       if (!isCurrentReattach()) {

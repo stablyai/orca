@@ -1,5 +1,5 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import {
   runClaudeListing,
   type ClaudeModelCatalogProbeDeps

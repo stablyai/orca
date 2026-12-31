@@ -1,11 +1,11 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
-export type MobileRepoBaseRefSummary = {
+type MobileRepoBaseRefSummary = {
   readonly id: string
   readonly worktreeBaseRef: string | null
 }
@@ -78,7 +78,7 @@ export const repoDefaultBaseRefRead = bindDeferredRpcOperation(
 )
 
 // Both search representations are supported; consumers choose refDetails or refs without requiring both.
-export const repoBaseRefSearchSchema = z.looseObject({
+const repoBaseRefSearchSchema = z.looseObject({
   refs: salvagedOptional('refs', salvagingArray(z.string())),
   refDetails: salvagedOptional(
     'refDetails',

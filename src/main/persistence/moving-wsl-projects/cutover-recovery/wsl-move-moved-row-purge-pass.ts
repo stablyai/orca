@@ -4,9 +4,9 @@
  * themselves: it never asks a host or wakes a distro.
  */
 import type { StorePartsPick } from '../../loading-store/store-parts'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { listHostRepoCatalogSnapshots } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   readWslDistroRegistrations,
@@ -25,7 +25,7 @@ import {
   type WslMovedRowPurgeHost,
   type WslMovedRowPurgeInput
 } from './wsl-move-moved-row-purge'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveRowRef } from './wsl-move-retained-source'
 import { noteWslMovedRowPurgeOutcome } from './wsl-moved-row-purge-outcome'
 
@@ -38,7 +38,7 @@ export type WslMovedRowPurgeStore = Pick<
     projects: 'purgeWslMovedRows'
   }> & { getSettings(): { telemetry?: { installId?: string } } }
 
-export type WslMovedRowPurgePassOptions = {
+type WslMovedRowPurgePassOptions = {
   userDataPath: string
   store: WslMovedRowPurgeStore
   flushTimeoutMs: number
@@ -121,7 +121,8 @@ async function purgeWslMovedRows({
     })
   } finally {
     // The rows left memory either way; derived projects and every window's catalog re-read.
-    const { notifyReposChanged } = await import('../../../ipc/repos/repos-changed-notification')
+    const { notifyReposChanged } =
+      await import('../../../runtime/events/repos-changed-notification')
     notifyReposChanged(null)
   }
   noteWslMovedRowPurgeOutcome('purged')

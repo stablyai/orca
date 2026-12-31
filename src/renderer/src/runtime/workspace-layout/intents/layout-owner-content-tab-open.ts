@@ -9,7 +9,7 @@ type ContentTabOpenCommand = Extract<
   { type: 'openBrowserTab' | 'openAgentSessionTab' | 'openSimulatorTab' | 'openRoomTab' }
 >
 
-export type ContentTabOpen = {
+type ContentTabOpen = {
   worktreeId: string
   /** What the tab shows: a browser record, chat session, bot group or the simulator tab itself. */
   entityId: string

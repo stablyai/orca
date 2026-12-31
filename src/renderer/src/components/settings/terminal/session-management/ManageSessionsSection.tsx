@@ -18,7 +18,7 @@ import { ManageSessionsTable } from './ManageSessionsTable'
 import {
   notifyDaemonSessionInventoryInvalidated,
   subscribeDaemonSessionInventoryInvalidated
-} from '../../../status-bar/resources/inventory/daemon-session-inventory-invalidation'
+} from '../../../shared/daemon-session-inventory-invalidation'
 import { MANAGE_SESSIONS_SECTION_ID } from './open-terminal-manage-sessions'
 import { TerminalTccAttributionNotice } from '../../developer-permissions/TerminalTccAttributionNotice'
 import { translate } from '@/i18n/i18n'
@@ -31,13 +31,18 @@ export function ManageSessionsSection(): React.JSX.Element {
   const [sessions, setSessions] = useState<PtyManagementSession[]>([])
   const [olderHosts, setOlderHosts] = useState<PtyManagementOlderHost[]>([])
   const [degraded, setDegraded] = useState(false)
+  const [listingIncomplete, setListingIncomplete] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(true)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [pendingKill, setPendingKill] = useState<PendingSessionKill | null>(null)
   const [isKilling, setIsKilling] = useState(false)
   const [attributionRefreshRevision, setAttributionRefreshRevision] = useState(0)
-  const optimisticRollback = useRef<PtyManagementSession[] | null>(null)
+  const optimisticRollback = useRef<{
+    sessions: PtyManagementSession[]
+    listingIncomplete: boolean
+  } | null>(null)
   const isMounted = useRef(true)
+  const refreshSequence = useRef(0)
   const mutationInFlight = useRef(false)
   const notifyingOwnInvalidation = useRef(false)
 
@@ -87,19 +92,24 @@ export function ManageSessionsSection(): React.JSX.Element {
   }, [])
 
   const refresh = useCallback(async (): Promise<PtyManagementSession[]> => {
+    // A reply captured before a kill can arrive after its follow-up refresh.
+    const sequence = ++refreshSequence.current
+    const isLatest = () => isMounted.current && sequence === refreshSequence.current
     setIsRefreshing(true)
     try {
       const result = await window.api.pty.management.listSessions()
-      if (!isMounted.current || mutationInFlight.current) {
+      if (!isLatest() || mutationInFlight.current) {
         return result.sessions
       }
       setSessions(result.sessions)
       setOlderHosts(result.olderHosts)
       setDegraded(result.degraded)
+      setListingIncomplete(result.listingIncomplete === true)
       return result.sessions
     } catch (err) {
-      console.error('[manage-sessions] listSessions failed', err)
-      if (isMounted.current && !mutationInFlight.current) {
+      if (isLatest() && !mutationInFlight.current) {
+        console.error('[manage-sessions] listSessions failed', err)
+        setListingIncomplete(true)
         toast.error(
           translate(
             'auto.components.settings.ManageSessionsSection.c535cbdd09',
@@ -112,7 +122,7 @@ export function ManageSessionsSection(): React.JSX.Element {
       }
       return []
     } finally {
-      if (isMounted.current) {
+      if (isLatest()) {
         setIsRefreshing(false)
         setHasLoadedOnce(true)
       }
@@ -149,12 +159,14 @@ export function ManageSessionsSection(): React.JSX.Element {
   const daemonActions = useDaemonActions({
     onKillAllStart: () => {
       mutationInFlight.current = true
-      optimisticRollback.current = sessions
+      optimisticRollback.current = { sessions, listingIncomplete }
       setSessions([])
+      setListingIncomplete(false)
     },
     onKillAllError: () => {
       if (isMounted.current && optimisticRollback.current) {
-        setSessions(optimisticRollback.current)
+        setSessions(optimisticRollback.current.sessions)
+        setListingIncomplete(optimisticRollback.current.listingIncomplete)
       }
     },
     onKillAllSettled: () => {
@@ -193,6 +205,7 @@ export function ManageSessionsSection(): React.JSX.Element {
             description: readIpcErrorDetail(err)
           }
         )
+        void refresh()
       } finally {
         mutationInFlight.current = false
         if (isMounted.current) {
@@ -242,6 +255,7 @@ export function ManageSessionsSection(): React.JSX.Element {
           sessions={sessions}
           olderHosts={olderHosts}
           hasLoadedOnce={hasLoadedOnce}
+          listingIncomplete={listingIncomplete}
           sessionCount={sessionCount}
           isBusy={isBusy}
           isRefreshing={isRefreshing}

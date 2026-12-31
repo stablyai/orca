@@ -16,10 +16,14 @@ it('cannot steal a plain restore binding after the worktree lease yields', async
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restore is refused at the worktree lease boundary.
   const deps = {
     runtime: {
-      windowOwnership,
-      acquireWorktreeTerminalSpawn: async () => {
-        held = false
-        return () => {}
+      parts: {
+        window: { windowOwnership },
+        ptyHost: {
+          acquireWorktreeTerminalSpawn: async () => {
+            held = false
+            return () => {}
+          }
+        }
       }
     },
     getLocalPtyStartupPromise: () => undefined,
@@ -55,8 +59,16 @@ function freshSpawnState() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these starts stop before reaching the provider.
   const deps = {
     runtime: {
-      windowOwnership,
-      parts: { resume: {}, ptyHost: { ptyExecutionContexts: { prepare: () => undefined } } }
+      parts: {
+        window: { windowOwnership },
+        registry: { beginPtyRegistration: () => ({}), cancelPendingPtyRegistration: () => {} },
+        resume: {},
+        output: { getPtyOutputSequence: () => 0 },
+        ptyHost: {
+          acquireWorktreeTerminalSpawn: async () => () => {},
+          ptyExecutionContexts: { prepare: () => undefined }
+        }
+      }
     },
     getLocalPtyStartupPromise: () => undefined,
     resolvePtySpawnStartupCwd: () => '/'

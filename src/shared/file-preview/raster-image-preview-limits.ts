@@ -1,7 +1,7 @@
 import { readRasterImageDimensions, type RasterImageDimensions } from './raster-image-dimensions'
 
-export const MAX_RASTER_IMAGE_PREVIEW_DIMENSION_PX = 32_768
-export const MAX_RASTER_IMAGE_PREVIEW_PIXELS = 32 * 1024 * 1024
+const MAX_RASTER_IMAGE_PREVIEW_DIMENSION_PX = 32_768
+const MAX_RASTER_IMAGE_PREVIEW_PIXELS = 32 * 1024 * 1024
 // Bound transient decode memory: 1MiB truncated real ICC/MPF-heavy photo headers; 8MiB stays below retained base64 size.
 export const RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES = 8 * 1024 * 1024
 export const INVALID_RASTER_IMAGE_PREVIEW_ERROR =

@@ -3,7 +3,7 @@ import type { HostQueryTarget } from '../../../query/host-query-key'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { GitStatusRead } from '../../changes/mobile-git-status-query'
-import { useChangesBaseRefs } from '../../changes/use-changes-base-refs'
+import { useBranchBaseRefs } from '../../branches/use-branch-base-refs'
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import { useShownReviewBase } from '../pull-request/use-shown-review-base'
 
@@ -13,15 +13,13 @@ export function useReviewCompareTarget({
   client,
   connState,
   target,
-  statusRead,
-  statusReadAt
+  statusRead
 }: {
   hostId: string
   client: RpcClient | null
   connState: ConnectionState
   target: HostQueryTarget
   statusRead: GitStatusRead | undefined
-  statusReadAt: number
 }) {
   const { compareAgainstUpstream } = useMobileSourceControlSettings(
     hostId,
@@ -29,12 +27,11 @@ export function useReviewCompareTarget({
     connState
   ).settings
   const review = useShownReviewBase(hostId, client, target, statusRead)
-  const { baseReview } = useChangesBaseRefs({
+  const { baseReview } = useBranchBaseRefs({
     hostId,
     client,
     target,
     statusRead,
-    statusReadAt,
     compareAgainstUpstream,
     review,
     enabled: false

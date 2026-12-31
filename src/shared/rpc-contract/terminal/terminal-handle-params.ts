@@ -1,7 +1,12 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { TERMINAL_KITTY_FILE_MAX_BYTES } from '../../terminal/images/terminal-kitty-file'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalFiniteNumber,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import { AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 
@@ -50,7 +55,7 @@ export const TerminalViewClaudeAgent = lazyZodSchema(() =>
 export const TerminalReveal = lazyZodSchema(() =>
   z.object({
     worktreeId: requiredString('Missing worktree id').pipe(z.string().max(1024)),
-    tabId: requiredString('Missing tab id').pipe(z.string().max(128)),
+    tabId: requiredString('Missing tab id').pipe(z.string().max(128)).optional(),
     leafId: requiredString('Missing leaf id').pipe(z.string().max(128)).optional(),
     executionHostId: OptionalExecutionHostId
   })
@@ -189,6 +194,8 @@ export const TerminalSend = lazyZodSchema(() =>
       })
       .optional(),
     requireAgentStatus: z.enum(['sendable']).optional(),
+    // This bare Enter submits images already in the prompt, not a dialog's answer. Older hosts strip it.
+    submitsPrompt: z.literal(true).optional(),
     // A startup-dialog card's choice: refused unless the screen still reads as this card. Older hosts strip it.
     requireStartupDialog: z
       .string()
@@ -210,7 +217,8 @@ export const TerminalSend = lazyZodSchema(() =>
         rows: z.number().int().min(1).max(500)
       })
       .optional(),
-    claimViewport: z.literal(true).optional()
+    claimViewport: z.literal(true).optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

@@ -142,8 +142,12 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
       repos: [repo]
     }))
     const runtimeStub = {
-      hostPRCache: null,
       parts: {
+        events: { clientEvents: { on: () => () => {} } },
+        bots: {},
+        host: { readStoreInstallationId: async () => undefined },
+        orchestration: { getExistingOrchestrationDb: () => null },
+        commands: { hostPRCache: null, listHostPRCacheWorktrees },
         overview: {
           getWorktreePs: async () => ({
             truncated: false,
@@ -169,13 +173,11 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
           })
         }
       },
-      listHostPRCacheWorktrees,
       getRepoPRForBranch: vi.fn(async (): Promise<PRSnapshotReply> => {
         // User activates the workspace and starts an agent while PR backfill is in flight.
         activatedDuringBackfill = true
         return { kind: 'found', pr: makePR({ headSha: headOid }), fetchedAt: now }
-      }),
-      getExistingOrchestrationDb: () => null
+      })
     }
     const rules = { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } }
     const workspaces = await collectWorkspaceCleanupWorkspaces({
@@ -294,8 +296,12 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
         })
       })
       const runtimeStub = {
-        hostPRCache: null,
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
+          host: { readStoreInstallationId: async () => undefined },
+          orchestration: { getExistingOrchestrationDb: () => null },
+          commands: { hostPRCache: null },
           overview: {
             getWorktreePs: () =>
               Promise.resolve({
@@ -319,8 +325,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
                 ]
               })
           }
-        },
-        getExistingOrchestrationDb: () => null
+        }
       }
       const workspaces = await collectWorkspaceCleanupWorkspaces({
         store,

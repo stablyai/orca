@@ -4,7 +4,7 @@
  * started (usually an SSH host), ending its terminals as Remove does but keeping the host, so the
  * connect that follows starts it as a WSL host.
  */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnectRequest } from './wsl-host-connect-request'
 import type { WslHostStatusBoard } from './wsl-host-status-board'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
@@ -16,9 +16,10 @@ import {
   WslHostPairedAccountMissingError
 } from '../orcad/wsl-orcad-account-facts'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
-import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { rereadWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
+import { askAgainAfterSleep } from './wsl-host-failure-reason'
 import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
 
 export type WslHostUserConnectPort = {
@@ -28,6 +29,13 @@ export type WslHostUserConnectPort = {
   removing: Set<string>
   parked: Set<string>
   board: Pick<WslHostStatusBoard, 'duringUserStart'>
+}
+
+/** Only a connect through the service looks for the paired account, so this error isn't its last word. */
+export function mayRunAsPairedWslAccount(record: WslHostDeploymentRecord, error: unknown): boolean {
+  const mismatch =
+    error instanceof WslHostAccountChangedError || error instanceof OrcadManagedIdentityError
+  return mismatch && !record.linuxUser
 }
 
 export function connectWslHostForUser(
@@ -76,6 +84,7 @@ async function connectWslHost(
         ...(signal ? { signal } : {}),
         ...(noBoot ? { noBoot } : {}),
         ...(background ? { background } : {}),
+        ...(noBoot || background ? {} : { endOnStop: true }),
         ...more
       })
     }
@@ -84,11 +93,14 @@ async function connectWslHost(
       await rereadWslDistroRegistryIdShared(distro)
       return connectReplacedWslDistro(port, record, replacedGuid, connect)
     }
-    await connect().catch(async (error: unknown) => {
+    // Only a plain Connect: the others may end terminals or a server, which the user confirmed once.
+    const plain = !noBoot && !background && !intent && !pastLiveTerminals && !setAsideLeftovers
+    const connecting = plain
+      ? askAgainAfterSleep((attempt) => connect(undefined, attempt))
+      : connect()
+    await connecting.catch(async (error: unknown) => {
       // #49180: an unpinned host's paired server may run under another Linux user of the distro.
-      const mismatch =
-        error instanceof WslHostAccountChangedError || error instanceof OrcadManagedIdentityError
-      if (!mismatch || record.linuxUser) {
+      if (!mayRunAsPairedWslAccount(record, error)) {
         throw error
       }
       const found = await findPairedWslAccount(port.deps.userDataPath(), record)
@@ -111,7 +123,7 @@ async function connectWslHost(
   }
   // The stop closed the bridge even when it refused: reconnect, so the host is never left off.
   if (!refused) {
-    await port.connector.connect(distro)
+    await port.connector.connect(distro, { endOnStop: true })
     return
   }
   await port.connector.connect(distro).catch(() => {})

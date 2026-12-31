@@ -1,7 +1,7 @@
 import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { preModeChatGetsFullAccess } from '#shared/agent-launch/permissions/pre-mode-chat-full-access'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -39,13 +39,12 @@ export function structuredAgentSettingGates(
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
     piExtensionPolicy: () => {
       if (pendingAgentHookBirthProof()) {
-        return { managed: false, rosterFallback: true }
+        return { managed: false }
       }
       const settings = getSettings()
       const phase = readAgentHookAdmissionPhase(settings)
       return {
-        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi'),
-        rosterFallback: phase !== null
+        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi')
       }
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),

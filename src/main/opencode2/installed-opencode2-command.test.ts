@@ -30,10 +30,11 @@ it.skipIf(process.platform === 'win32')(
     }
     vi.mocked(readGuestWindowsDriveMountsAsync).mockResolvedValue([join(root, 'c')])
 
-    vi.stubEnv('PATH', `${npm}:/usr/bin:/bin`)
+    // No system folders: this computer may have its own OpenCode there.
+    vi.stubEnv('PATH', npm)
     expect(await installedOpenCode2Command(null)).toBeUndefined()
 
-    vi.stubEnv('PATH', `${npm}:${distro}:/usr/bin:/bin`)
+    vi.stubEnv('PATH', `${npm}:${distro}`)
     expect(await installedOpenCode2Command(null)).toBe(
       `'${root}/it'\\''s local/opencode' --standalone`
     )

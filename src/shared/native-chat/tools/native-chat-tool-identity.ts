@@ -8,6 +8,8 @@ export type NativeChatWebSearchResult = { title: string; url: string }
 export type NativeChatMcpIdentity = { server: string; tool: string }
 
 export type NativeChatToolMetadata = {
+  /** Clipped task labels cannot reliably identify the same task in another snapshot. */
+  taskInputShortened?: true
   mcpIdentity?: NativeChatMcpIdentity
   exitCode?: number
   durationMs?: number

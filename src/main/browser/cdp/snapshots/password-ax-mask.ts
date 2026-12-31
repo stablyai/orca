@@ -1,5 +1,5 @@
 import { BrowserError } from '../../browser-error'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const PASSWORD_VALUE_MASK = '\u2022'.repeat(8)
 
@@ -20,7 +20,7 @@ export function isAccessibilityTreeMethod(method: string): boolean {
   return ACCESSIBILITY_TREE_METHODS.has(method)
 }
 
-export function isPasswordInputDescribeNodeResult(raw: unknown): boolean {
+function isPasswordInputDescribeNodeResult(raw: unknown): boolean {
   if (!isPlainRecord(raw) || !isPlainRecord(raw.node)) {
     return false
   }

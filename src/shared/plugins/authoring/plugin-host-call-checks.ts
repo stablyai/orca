@@ -14,7 +14,7 @@ import { stripScriptComments } from '../../text/script-comment-stripping'
 /** What reading one plugin file gave: its text, why it was not read, or null when absent. */
 export type PluginCodeRead = { text: string } | { skipped: string } | null
 /** Reads a plugin file by manifest path, refusing it unread when it exceeds `maxBytes`. */
-export type PluginCodeReader = (manifestPath: string, maxBytes: number) => Promise<PluginCodeRead>
+type PluginCodeReader = (manifestPath: string, maxBytes: number) => Promise<PluginCodeRead>
 export type PluginHostCallFindings = { errors: string[]; warnings: string[] }
 
 // Why bounded: a plugin ships its bundle plus a few chunks; anything past this is not host code.

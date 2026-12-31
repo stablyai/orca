@@ -1,7 +1,7 @@
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ArchiveHookOverride } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { removeFolderSetupRunnerFiles } from '../../workspace-hooks/folder-setup-runner-files'
 import { getEffectiveHooksAsync, runHook } from '../../workspace-hooks/hooks'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
@@ -22,6 +22,8 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   workspacePath?: string
   runArchive: boolean
   allowFailure: boolean
+  /** Runs only when an archive script ran and did not refuse the removal. */
+  afterArchive?: () => Promise<void>
   runtimeTarget: () => HookRuntimeTarget | undefined
 }): Promise<ArchiveHookOverride | undefined> {
   const { repo } = args
@@ -47,11 +49,13 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
     hooks,
     projectStore: args.store
   })
-  return gateWorktreeRemovalOnArchiveHook({
+  const override = gateWorktreeRemovalOnArchiveHook({
     worktreePath: hookCwd,
     result,
     allowFailure: args.allowFailure
   })
+  await args.afterArchive?.()
+  return override
 }
 
 /** Runner files are per launch; drop this workspace's once its processes have stopped. */

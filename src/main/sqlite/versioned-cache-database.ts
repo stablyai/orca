@@ -1,9 +1,9 @@
 import { mkdirSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import SyncDatabase from './sync-database'
-import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 
-export type VersionedCacheDatabaseSchema = {
+type VersionedCacheDatabaseSchema = {
   version: number
   // Idempotent DDL, including `meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   // which holds the schema version.
@@ -25,7 +25,7 @@ export type VersionedCacheDatabaseSchema = {
   walAutocheckpoint?: number
 }
 
-export type CacheDatabaseRemoval = 'retry' | 'fail-fast'
+type CacheDatabaseRemoval = 'retry' | 'fail-fast'
 
 /** Rebuild unreadable/stale cache schemas: source files remain authoritative, so replacement costs only a rescan instead of stranding the feature. */
 export function openVersionedCacheDatabase(

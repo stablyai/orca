@@ -1,4 +1,4 @@
-import { PLUGIN_WORKER_REAP_INTERVAL_MS } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import { PLUGIN_WORKER_REAP_INTERVAL_MS } from '#shared/plugins/workers/plugin-host-protocol'
 
 type ReapableWorker = {
   spec: { keepWarm?: true }

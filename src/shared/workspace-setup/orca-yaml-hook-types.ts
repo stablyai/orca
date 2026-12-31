@@ -1,7 +1,8 @@
 import type { ProjectSecretDeclaration } from '../project/project-config-types'
 
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
-export type SetupAgentStartupPolicy = 'start-immediately' | 'wait-for-setup'
+export const SETUP_AGENT_STARTUP_POLICIES = ['start-immediately', 'wait-for-setup'] as const
+export type SetupAgentStartupPolicy = (typeof SETUP_AGENT_STARTUP_POLICIES)[number]
 export type HookCommandSourcePolicy = 'shared-only' | 'local-only' | 'run-both'
 
 export type OrcaProjectCommand = {
@@ -67,6 +68,7 @@ export type OrcaVmRecipeTimeoutSeconds = Partial<Record<OrcaVmRecipeLifecycleMod
 
 export type OrcaVmRecipeDiagnostic = {
   index: number
+  recipeId?: string
   field?: string
   message: string
 }
@@ -83,6 +85,19 @@ export type RepoHookSettings = {
     archive: string
   }
 }
+
+/** A setup found in the repo's files, to save as its own; `archive` only when one was found. */
+export type ImportedSetup = {
+  setup: string
+  archive?: string
+  devcontainerCommands?: string[]
+  hasSharedHooks: boolean
+}
+
+/** The hook settings to change; the host keeps every other one as saved. */
+export type HookSettingsChange = Partial<
+  Pick<RepoHookSettings, 'setupRunPolicy' | 'setupAgentStartupPolicy' | 'commandSourcePolicy'>
+> & { setupScript?: string; archiveScript?: string; importedSetup?: ImportedSetup }
 
 export type PersistedTrustedOrcaHookEntry = {
   contentHash: string

@@ -1,4 +1,4 @@
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 
 export function parseGlabAuthStatusHostHeader(line: string): string | undefined {
   const bareLine = line.trim()

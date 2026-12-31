@@ -43,7 +43,7 @@ export async function getLinkedGitLabIssue(
   const projectOf = (url: string | undefined): ProjectRef | null => {
     const link = url ? parseGitLabIssueOrMRLink(url) : null
     return url && link?.type === 'issue' && link.number === number
-      ? resolveGitLabRemoteProjectPath(link.slug, url, connectionId, localGitOptions)
+      ? resolveGitLabRemoteProjectPath(link.slug, url, repoPath, connectionId, localGitOptions)
       : null
   }
   const read = (project?: ProjectRef): Promise<GitLabIssueInfo | null> =>

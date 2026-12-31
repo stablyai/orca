@@ -3,10 +3,11 @@ import type {
   BrowserCookieSetResult,
   BrowserCookieDeleteResult,
   BrowserCookie
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { agentBrowserCookieSetArguments } from '../protocol/agent-browser-cookie-set-arguments'
+import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { AGENT_BROWSER_CLIPBOARD_WRITE_MAX_BYTES } from '../protocol/agent-browser-text-argument-budget'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -19,10 +20,33 @@ export class AgentBrowserStorageCommands {
   ) {}
 
   async cookieGet(
-    _url?: string,
+    url?: string,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserCookieGetResult> {
+    if (url) {
+      return this.executor.enqueueTargetedCommand(
+        worktreeId,
+        browserPageId,
+        async (_sessionName, target) => {
+          const wc = this.executor.requireTargetWebContents(target)
+          // agent-browser's `cookies get` takes no URL filter and reads only the active tab's cookies.
+          const { getCookiesForUrl, normalizeCookieGetUrl } =
+            await import('../../cookies/browser-cookie-get-by-url')
+          const normalizedUrl = normalizeCookieGetUrl(url)
+          const lease = acquireElectronDebugger(wc)
+          try {
+            return await getCookiesForUrl(
+              (method, params) => sendGuestCdpCommand(wc, method, params),
+              normalizedUrl
+            )
+          } finally {
+            lease.release()
+          }
+        },
+        { ensureSession: false }
+      )
+    }
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       return await this.executor.execAgentBrowser<BrowserCookieGetResult>(sessionName, [
         'cookies',

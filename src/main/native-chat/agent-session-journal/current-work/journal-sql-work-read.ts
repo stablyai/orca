@@ -1,3 +1,4 @@
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   structuredAgentSessionPromptStanding,
   releasedThroughFence
@@ -73,7 +74,9 @@ export function readJournalSqlWorkState(
     )
   }
   const activeTurn = work.activeTurn()
-  const activeTurnOpener = activeTurn ? newestTurnOpener(context) : null
+  const activeTurnOpener = activeTurn
+    ? (commandTurnOpener(context, activeTurn.item) ?? newestTurnOpener(context))
+    : null
   const asyncQuestionOpener = openAsyncQuestionItemId
     ? asyncQuestionTurnOpener(context, openAsyncQuestionItemId)
     : undefined
@@ -249,6 +252,16 @@ function journalOpeningSend(
     )
     return placed !== undefined && Number(placed.sequence) > settledAt
   })
+}
+
+/** A running command turn's own message: the message list skips commands, so an older message would stand in. */
+function commandTurnOpener(
+  context: JournalSqlStatusContext,
+  turn: AgentJournalRenderItem
+): AgentJournalRenderItem | null {
+  const id = readAgentJournalTurn(turn.body)?.userItemId
+  const opener = id === undefined ? null : context.displayed(id)
+  return isStructuredAgentSessionCommandEntry(opener?.body) ? opener : null
 }
 
 /** The newest person's or mail's message that opened a turn, never one sent into a running turn. */

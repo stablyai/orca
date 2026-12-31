@@ -2,7 +2,7 @@ import {
   buildBrowserDownloadCollisionCandidate,
   normalizeBrowserDownloadFilename,
   workspaceDownloadFilenameLimit
-} from '../../../../shared/browser/downloads/browser-download-filename'
+} from '#shared/browser/downloads/browser-download-filename'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import type { RuntimeFileMutationExpectation } from '../../files/file-mutation-expectation'
 

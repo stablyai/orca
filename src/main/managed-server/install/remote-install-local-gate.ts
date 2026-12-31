@@ -1,5 +1,5 @@
-import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import {
   joinRemotePath,

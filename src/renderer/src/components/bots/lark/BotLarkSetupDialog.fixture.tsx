@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { PortalContainerContext } from '../../ui/portal-container-context'
@@ -157,6 +157,17 @@ export const regionFeishu = defineFixture({
 export const regionLark = defineFixture({
   width: 560,
   render: () => <Stage height={320} step={{ kind: 'region', region: 'lark', error: null }} />
+})
+export const regionLarkOlderPairedServer = defineFixture({
+  width: 560,
+  setup: seedCrossHostDuplicate(MAC_STUDIO_HOST),
+  render: () => (
+    <Stage
+      height={320}
+      bot={MAC_STUDIO_BOT}
+      step={{ kind: 'region', region: 'lark', error: null }}
+    />
+  )
 })
 export const qr = defineFixture({
   width: 560,

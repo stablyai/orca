@@ -1,11 +1,11 @@
 import { translate } from '@/i18n/i18n'
-import type { SessionOptionSelectChoice } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionSelectChoice } from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   sayNativeChatSessionOptionEnglish,
   type NativeChatSessionOptionCopyId,
   type NativeChatSessionOptionSay
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 
 // Literal English defaults: the localization gate only reads string literals at the call site.
 
@@ -62,6 +62,12 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
 
 export const sayNativeChatSessionOptionTranslated: NativeChatSessionOptionSay = (id, values) =>
   PIECES[id](values)
+
+/** The start page's wording: Claude runs Ultracode at xhigh, so its pill names both. */
+export const sayStartPageSessionOption: NativeChatSessionOptionSay = (id, values) =>
+  id === 'ultracode'
+    ? `${PIECES.xhighShort()} ${PIECES.ultracode()}`
+    : sayNativeChatSessionOptionTranslated(id, values)
 
 export function translatedSessionChoiceLabel(
   choice: SessionOptionSelectChoice,

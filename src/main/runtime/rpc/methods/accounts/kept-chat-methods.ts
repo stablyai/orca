@@ -200,7 +200,7 @@ export const KEPT_CHAT_METHODS = [
       if (!signedOut && !removed) {
         return null
       }
-      const names = ctx.runtime.requireStore().getSettings().managedAccountDisplayNames
+      const names = ctx.runtime.parts.host.requireStore().getSettings().managedAccountDisplayNames
       const name = accountId && getManagedAccountDisplayName(names, 'claude', accountId)
       return {
         state: signedOut ? 'signed_out' : 'removed',

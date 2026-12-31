@@ -51,7 +51,7 @@ const isPanePasteTargetMounted = (
   })
 }
 
-export const executeTerminalPaneMenuPasteText = async (
+const executeTerminalPaneMenuPasteText = async (
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane,
   source: TerminalPasteSource,

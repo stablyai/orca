@@ -1,4 +1,4 @@
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'

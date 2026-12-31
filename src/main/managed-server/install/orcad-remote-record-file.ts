@@ -1,8 +1,12 @@
 // Unreadable host records must not look absent: deploying over an unknown live install is unsafe.
 import { randomUUID } from 'node:crypto'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { removeRemoteFileCommand } from '../../ssh/remote-exec/ssh-remote-commands'
-import { execOrcadRemote, type OrcadRemoteExecTarget } from './orcad-remote-runtime-control'
+import {
+  execOrcadRemote,
+  readOrcadRemote,
+  type OrcadRemoteExecTarget
+} from './orcad-remote-runtime-control'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import { isWindowsRemoteHost } from '../../ssh/remote-host/ssh-remote-platform'
 import {
@@ -37,7 +41,7 @@ export async function readBoundedOrcadRemoteRecord(
   }
   const file = quotePosixShell(path)
   // Explicit markers distinguish absent records from failed reads with empty stdout.
-  const output = await execOrcadRemote(
+  const output = await readOrcadRemote(
     target,
     `if [ ! -e ${file} ] && [ ! -L ${file} ]; then printf '%s\\n' ${ABSENT_MARKER}; exit 0; fi; ` +
       `[ -f ${file} ] || exit 65; size=$(wc -c < ${file}) || exit 65; ` +

@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
-import type { GuestHelperLaunch } from '../../../wsl/guest-program/guest-program-launch'
 import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../../wsl/execution/wsl-guest-launcher-revision'
 import {
@@ -14,7 +13,7 @@ import {
   WSL_BROWSER_NETWORK_RELAY_SENTINEL,
   WSL_BROWSER_NETWORK_RELAY_STALE_EXIT_CODE,
   WSL_BROWSER_NETWORK_RELAY_VERSION_FILE
-} from '../../../../shared/browser/network/tunnels/wsl-browser-network-relay-contract'
+} from '#shared/browser/network/tunnels/wsl-browser-network-relay-contract'
 
 const STARTUP_TIMEOUT_MS = 15_000
 const INSTALL_TIMEOUT_MS = 30_000
@@ -36,14 +35,12 @@ export type BrowserNetworkRelayHost = {
   /** The relay's versioned directories live here, relative to the host's $HOME. */
   homeDir: string
   run(command: string): Promise<BrowserNetworkRelayChild>
-  /** Null, without a wait, unless this install runs its helpers on Bun. */
-  startGuestHelper?: () => Promise<GuestHelperLaunch> | null
 }
 
 type BrowserNetworkRelayBundle = { jsPath: string; version: string }
 
 /** One relay bundle serves WSL distros and POSIX SSH hosts; it needs only Node 18+. */
-export async function resolveBrowserNetworkRelayBundle(): Promise<BrowserNetworkRelayBundle | null> {
+async function resolveBrowserNetworkRelayBundle(): Promise<BrowserNetworkRelayBundle | null> {
   for (const dir of relayBundleCandidates('wsl')) {
     const version = await readFile(join(dir, WSL_BROWSER_NETWORK_RELAY_VERSION_FILE), 'utf8').then(
       (text) => text.trim(),
@@ -67,7 +64,7 @@ function relayDir(homeDir: string, version: string): string {
 }
 
 /** launch.sh finds its own directory, so one script serves every host's relay home. */
-export function buildBrowserNetworkRelayLaunchScript(version: string): string {
+function buildBrowserNetworkRelayLaunchScript(version: string): string {
   return [
     '#!/bin/sh',
     // Escape `*` so naive comment strippers do not treat the POSIX suffix trim as a block comment.
@@ -82,7 +79,7 @@ export function buildBrowserNetworkRelayLaunchScript(version: string): string {
   ].join('\n')
 }
 
-export function buildBrowserNetworkRelayInstallScript(
+function buildBrowserNetworkRelayInstallScript(
   homeDir: string,
   bundle: Buffer,
   version: string
@@ -122,19 +119,11 @@ export async function launchBrowserNetworkRelay(
   if (!bundle || signal.aborted) {
     throw new Error('browser_tunnel_execution_host_unavailable')
   }
-  const pendingHelper = host.startGuestHelper?.()
-  const helper = pendingHelper ? await pendingHelper : null
   let installTried = false
   for (;;) {
-    const attempt = await startRelay(host, bundle.version, signal, helper)
+    const attempt = await startRelay(host, bundle.version, signal)
     if (attempt.child) {
       return attempt.child
-    }
-    if (!signal.aborted && helper?.fellBack(attempt.code ?? null)) {
-      continue
-    }
-    if (attempt.code === WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE) {
-      helper?.noNode()
     }
     if (signal.aborted || attempt.code === WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE) {
       throw new Error('browser_tunnel_execution_host_unavailable')
@@ -160,15 +149,12 @@ export async function launchBrowserNetworkRelay(
 async function startRelay(
   host: BrowserNetworkRelayHost,
   version: string,
-  signal: AbortSignal,
-  helper: GuestHelperLaunch | null
+  signal: AbortSignal
 ): Promise<{ child?: BrowserNetworkRelayChild; code?: number | null }> {
-  const command = `exec sh "${relayDir(host.homeDir, version)}/launch.sh"`
-  const child = await runOnHost(host, helper?.command(command) ?? command)
+  const child = await runOnHost(host, `exec sh "${relayDir(host.homeDir, version)}/launch.sh"`)
   if (!child) {
     return { code: null }
   }
-  helper?.watch(child)
   return new Promise((resolve) => {
     let settled = false
     let prelude = Buffer.alloc(0)
@@ -181,7 +167,6 @@ async function startRelay(
       signal.removeEventListener('abort', abort)
       child.stdout.off('data', onStdout)
       if (result.child) {
-        helper?.ready()
         child.stdout.pause()
       } else {
         // ssh2 holds a channel's close until its stdout is read to the end.

@@ -14,6 +14,6 @@ export async function getTerminalHandle(
     return await resolveRecipientReference(client, explicit, { flag: '--terminal' })
   }
   const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
-  const response = await client.call<{ handle: string }>('terminal.resolveActive', { worktree })
+  const response = await client.call('terminal.resolveActive', { worktree })
   return response.result.handle
 }

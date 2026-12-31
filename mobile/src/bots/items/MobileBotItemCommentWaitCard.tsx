@@ -5,13 +5,13 @@ import { Text, View } from 'react-native'
 import {
   botItemCommentMailOf,
   botItemCommentWaitText
-} from '../../../../src/shared/bots/items/bot-item-comment-wait'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-item-comment-wait'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import {
   SENDING_CUE_DELAY_MS,
   createBotItemCommentWaitHoldHook,
   createBotItemSendingCueHook
-} from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
+} from '#shared/bots/items/bot-item-pending-comment-row'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useAppActive, useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -24,7 +24,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { BOT_ITEM_COMMENT_FACE, botItemCommentCardStyles } from './MobileBotItemCommentCard'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
 const useBotItemCommentWaitHold = createBotItemCommentWaitHoldHook({ useEffect, useState })

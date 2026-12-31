@@ -1,28 +1,24 @@
 import type { z } from 'zod'
-import type { WorktreeCreateTiming } from '../../../shared/worktree/create-types'
+import type { WorktreeCreateTiming } from '#shared/worktree/create-types'
 import {
   WORKTREE_CREATE_PHASES,
   type WorkspaceCreateEntryPoint,
   type WorktreeCreatePhase
-} from '../../../shared/worktree/creation/create-timing-vocabulary'
+} from '#shared/worktree/creation/create-timing-vocabulary'
 import type {
   REPO_FILE_COUNT_BUCKETS,
   WORKTREE_COUNT_BUCKETS,
   workspaceCreateFailedProperties,
   workspaceCreatedTimingProperties
-} from '../../../shared/telemetry/schemas/telemetry-workspace-create-schemas'
+} from '#shared/telemetry/schemas/telemetry-workspace-create-schemas'
 import type { WorktreeCreateTimingRecorder } from './worktree-create-timing'
 import type { WorktreeCreateConcurrency } from './worktree-create-concurrency'
 import type { CreateEventRepoFacts } from '../../git/worktrees/creation/create-event-repo-probe'
 import { worktreeCreateUnattributedMs } from '../../observability/instrumentation'
 
 type OptionalEventFields<P extends Record<string, z.ZodType>> = { [K in keyof P]?: z.infer<P[K]> }
-export type WorkspaceCreateTimingFields = OptionalEventFields<
-  typeof workspaceCreatedTimingProperties
->
-export type WorkspaceCreateFailureFields = OptionalEventFields<
-  typeof workspaceCreateFailedProperties
->
+type WorkspaceCreateTimingFields = OptionalEventFields<typeof workspaceCreatedTimingProperties>
+type WorkspaceCreateFailureFields = OptionalEventFields<typeof workspaceCreateFailedProperties>
 type WorktreeCountBucket = (typeof WORKTREE_COUNT_BUCKETS)[number]
 type RepoFileCountBucket = (typeof REPO_FILE_COUNT_BUCKETS)[number]
 
@@ -37,7 +33,7 @@ function isKnownPhase(phase: string): phase is WorktreeCreatePhase {
   return KNOWN_PHASES.has(phase)
 }
 
-export function bucketWorktreeCount(count: number): WorktreeCountBucket {
+function bucketWorktreeCount(count: number): WorktreeCountBucket {
   if (count <= 1) {
     return '1'
   }
@@ -56,7 +52,7 @@ export function bucketWorktreeCount(count: number): WorktreeCountBucket {
   return count <= 1000 ? '301-1000' : '1001+'
 }
 
-export function bucketRepoFileCount(count: number): RepoFileCountBucket {
+function bucketRepoFileCount(count: number): RepoFileCountBucket {
   if (count < 1_000) {
     return '<1k'
   }

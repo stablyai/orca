@@ -4,13 +4,16 @@ import {
   SESSION_SEARCH_SNIPPET_MARK_OPEN
 } from './session-search-engine-types'
 import {
-  andExpression,
   orExpression,
   phraseExpression,
   scopedExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
-import { sentenceEndExpression } from './session-search-inner-words'
+import {
+  anySentenceEndExpression,
+  everyWordExpression,
+  sentenceEndExpression
+} from './session-search-inner-words'
 import type { SessionSearchRoute, SessionSearchScope } from './session-search-engine-types'
 
 // Private markers avoid treating literal transcript brackets as highlights.
@@ -86,9 +89,9 @@ function routeExpression(plan: SessionSearchQueryPlan, route: SessionSearchRoute
     return `${phraseExpression(plan.phrase)} OR ${sentenceEndExpression(plan.phrase)}`
   }
   if (route.endsWith('and')) {
-    return andExpression(plan.phrase)
+    return everyWordExpression(plan.phrase)
   }
-  return orExpression(plan.terms)
+  return `${orExpression(plan.terms)} OR ${anySentenceEndExpression(plan.terms)}`
 }
 
 /** A word found inside a longer one has no match of its own, so its pieces are marked instead. */

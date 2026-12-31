@@ -1,9 +1,16 @@
 import { getPinchZoomFactor, shouldHandleImageZoomWheel } from './image-viewer-zoom'
+import { clamp } from '#shared/numbers/clamp'
 
 export type PdfScalePreference = 'page-width' | number
 
-export function clampPdfScale(scale: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, scale))
+// Why: fit-width can lie outside the bounds, where a plain clamp would reverse the zoom.
+function clampPdfZoom(
+  previous: number,
+  next: number,
+  bounds: { min: number; max: number }
+): number {
+  const clamped = clamp(next, bounds.min, bounds.max)
+  return (clamped - previous) * (next - previous) > 0 ? clamped : previous
 }
 
 export function applyPdfScalePreference(
@@ -12,22 +19,24 @@ export function applyPdfScalePreference(
   bounds: { min: number; max: number }
 ): void {
   if (typeof preference === 'number') {
-    viewer.currentScale = clampPdfScale(preference, bounds.min, bounds.max)
+    viewer.currentScale = clamp(preference, bounds.min, bounds.max)
     return
   }
   viewer.currentScaleValue = 'page-width'
 }
 
+/** The scale one step further, or null when the limits leave nothing to change. */
 export function stepPdfScalePreference(
   currentScale: number,
   direction: 'in' | 'out',
   bounds: { min: number; max: number; step: number }
-): { scale: number; preference: number } {
-  const next =
-    direction === 'in'
-      ? clampPdfScale(currentScale * bounds.step, bounds.min, bounds.max)
-      : clampPdfScale(currentScale / bounds.step, bounds.min, bounds.max)
-  return { scale: next, preference: next }
+): number | null {
+  const next = clampPdfZoom(
+    currentScale,
+    direction === 'in' ? currentScale * bounds.step : currentScale / bounds.step,
+    bounds
+  )
+  return next === currentScale ? null : next
 }
 
 // Half a percent; a scale this close to fit-width already is fit-width.
@@ -75,11 +84,7 @@ export function zoomPdfViewerWithWheel(
   const fitScale = getFitScale()
   const next = stopAtPdfFitScale(
     previous,
-    clampPdfScale(
-      previous * getPinchZoomFactor(event.deltaY, event.deltaMode),
-      bounds.min,
-      bounds.max
-    ),
+    clampPdfZoom(previous, previous * getPinchZoomFactor(event.deltaY, event.deltaMode), bounds),
     fitScale
   )
   if (next === previous) {
