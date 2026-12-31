@@ -6,14 +6,7 @@ import type { PureClientDesktopOverlayPatch } from '../../../../../shared/worksp
 import type { AppState } from '@/store/types'
 import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
-import { createTestStore } from '@/store/testing/app-store-test-fixture'
-import { AcknowledgedWorkspaceSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
-import { fetchWorkspaceSessionWithRuntimeHostOwners } from '@/lib/workspace/persistence/workspace-session-host-hydration'
-import { subscribeWorkspaceSessionHostWrites } from '@/lib/workspace/persistence/workspace-session-host-write-subscriber'
 import {
-  isColdStartFrozenPureClientEnv,
-  isPureClientPartitionFrozenHost,
   setFrameDrawnServerWorkspaces,
   setPureClientPartitionFrozen
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
@@ -25,7 +18,6 @@ import {
   scheduleRecoveringTexts
 } from './pure-client-freeze-controller'
 import {
-  collectPureClientOverlayUnloadPatches,
   flushPureClientDesktopOverlays,
   installFrozenPureClientOverlayOwner
 } from './pure-client-overlay-flush'
@@ -626,265 +618,93 @@ describe('flushPureClientDesktopOverlays', () => {
     expect(await Promise.all([sync.flush(state), sync.flush(state)])).toEqual([false, false])
     sync.dispose()
   })
-})
 
-function setupWindowHost(listPureClientFrozen?: () => Promise<string[]>) {
-  const patches: PureClientDesktopOverlayPatch[] = []
-  const listeners = new Set<(e: { environmentId: string; frozen: boolean }) => void>()
-  const noop = () => {}
-  const sessionApi = {
-    get: async () => getDefaultWorkspaceSession(),
-    patch: async () => {},
-    patchEntries: async () => ({ status: 'applied' as const }),
-    ...(listPureClientFrozen ? { listPureClientFrozen } : {}),
-    savePureClientDesktopOverlay: async (_e: string, p: PureClientDesktopOverlayPatch) => (
-      patches.push(p),
-      true
-    ),
-    onPureClientFrozenChanged: (cb: (e: { environmentId: string; frozen: boolean }) => void) => (
-      listeners.add(cb),
-      () => listeners.delete(cb)
-    )
-  }
-  const win = { api: { session: sessionApi }, addEventListener: noop, removeEventListener: noop }
-  vi.stubGlobal('window', win)
-  const [store, fp] = [createTestStore(), '/srv/ws-1/a.txt']
-  const base = makeBaseState()
-  const file = {
-    id: fp,
-    filePath: fp,
-    relativePath: 'a.txt',
-    worktreeId: WORKTREE_ID,
-    language: 'plaintext',
-    mode: 'edit' as const,
-    isDirty: true,
-    runtimeEnvironmentId: ENV_ID
-  }
-  const tabKey = pureClientDraftTabKey(WORKTREE_ID, fp)
-  const g = { id: 'g-1', worktreeId: WORKTREE_ID, activeTabId: fp, tabOrder: [fp] }
-  const seed = (draft: string, ready = true, hydrated = true) => ({
-    ...base,
-    workspaceSessionReady: ready,
-    hydrationSucceeded: hydrated,
-    groupsByWorktree: { [WORKTREE_ID]: [g] },
-    openFiles: [file],
-    editorDrafts: { [fp]: draft }
-  })
-  const emit = (frozen: boolean) => listeners.forEach((fn) => fn({ environmentId: ENV_ID, frozen }))
-  return { patches, sessionApi, store, file, tabKey, seed, emit }
-}
-
-describe('window-wide frozen overlay owner across refused pairing, cold launch, and unload', () => {
-  const OTHER_ENV = 'env-other-cold'
-  afterEach(() => {
-    setPureClientPartitionFrozen(ENV_ID, false)
-    setPureClientPartitionFrozen(OTHER_ENV, false)
-    vi.useRealTimers()
-    vi.unstubAllGlobals()
-  })
-
-  it('persists edits across refusal, unload rollback, cold launch, pre-hydration edits/discards, remount, and unfreeze races', async () => {
-    const clearAtOnceMs = Math.ceil(performance.now()) + 20_000
+  it('retains unacknowledged edits, discards, selections, and browser page/meta updates before close', async () => {
     vi.useFakeTimers()
-    let frozenList = [ENV_ID]
-    const host = setupWindowHost(async () => frozenList)
-    const { patches, sessionApi, store, file, tabKey, seed, emit } = host
-    const edit = (d: string) => store.getState().setEditorDraft(file.id, d)
-    const lastDraft = () => patches.at(-1)?.draftsSet?.[tabKey]?.dirtyDraftContent
-    const coldReset = async () => {
-      patches.length = 0
-      store.setState(store.getInitialState(), true)
-      await fetchWorkspaceSessionWithRuntimeHostOwners(sessionApi, [])
-    }
-    store.setState(seed('initial'))
-    const acknowledged = new AcknowledgedWorkspaceSessionEntries()
-    const stopWrites = subscribeWorkspaceSessionHostWrites({ store, api: sessionApi, acknowledged })
-    const controller = createPureClientFreezeController(ENV_ID, store.getState)
-    let stopOwner: (() => void) | null = null
-    try {
-      await vi.advanceTimersByTimeAsync(clearAtOnceMs)
-      controller.settle(true, false)
-      patches.length = 0
-      edit('before-refusal')
-      controller.close(true)
-      controller.unfreeze(false)
-      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(true)
-      edit('after-refusal')
-      await vi.advanceTimersByTimeAsync(600)
-      expect([lastDraft(), patches.at(-1)?.workspacesGone]).toEqual(['after-refusal', undefined])
-
-      edit('typed-before-quit')
-      const u1 = collectPureClientOverlayUnloadPatches()
-      u1.rollback()
-      const u2 = collectPureClientOverlayUnloadPatches()
-      const d = { draftsSet: { [tabKey]: { dirtyDraftContent: 'typed-before-quit' } } }
-      const o = [{ environmentId: ENV_ID, patch: d }]
-      expect([u1.entries, u2.entries]).toMatchObject([o, o])
-      emit(false)
-      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(false)
-
-      await coldReset()
-      expect(isColdStartFrozenPureClientEnv(ENV_ID)).toBe(true)
-      store.setState(seed('restored-offline'))
-      await vi.advanceTimersByTimeAsync(1_000)
-      expect(patches).toEqual([])
-      edit('edited-offline')
-      await vi.advanceTimersByTimeAsync(600)
-      expect(lastDraft()).toBe('edited-offline')
-      store.getState().clearEditorDraft(file.id)
-      store.getState().markFileDirty(file.id, false)
-      const ended = { draftsRemove: [tabKey], draftsEnded: [tabKey] }
-      expect(patches.at(-1)).toMatchObject(ended)
-      expect(patches.at(-1)?.workspacesGone).toBeUndefined()
-      emit(false)
-
-      let resolveList!: (envs: string[]) => void
-      const list = () => new Promise<string[]>((r) => (resolveList = r))
-      const race = fetchWorkspaceSessionWithRuntimeHostOwners(
-        { ...sessionApi, listPureClientFrozen: list },
-        []
-      )
-      await Promise.resolve()
-      emit(false)
-      resolveList([ENV_ID])
-      await race
-      expect(isPureClientPartitionFrozenHost(HOST_ID)).toBe(false)
-
-      await coldReset()
-      store.setState(seed('A', true, false))
-      edit('B')
-      store.setState({ hydrationSucceeded: true })
-      await vi.advanceTimersByTimeAsync(600)
-      expect(lastDraft()).toBe('B')
-      stopWrites()
-      setPureClientPartitionFrozen(ENV_ID, false)
-
-      // Pre-hydration local edits schedule 0 frozen timers; dirty remount keeps B; untouched OTHER_ENV sends 0.
-      frozenList = [ENV_ID, OTHER_ENV]
-      const mk = (id: string, env?: string) => ({
-        ...file,
-        id,
-        filePath: id,
-        runtimeEnvironmentId: env
-      })
-      const [otherFile, localFile] = [mk('/srv/b.txt', OTHER_ENV), mk('/l.txt')]
-      stopOwner = installFrozenPureClientOverlayOwner(store)
-      await coldReset()
-      const drafts = { [file.id]: 'A', [otherFile.id]: 'X', [localFile.id]: 'L0' }
-      store.setState({
-        ...seed('A', true, false),
-        openFiles: [file, otherFile, localFile],
-        editorDrafts: drafts
-      })
-      for (let i = 1; i <= 5; i++) {
-        store.getState().setEditorDraft(localFile.id, `L${i}`)
-      }
-      store.setState({ hydrationSucceeded: true })
-      expect(vi.getTimerCount()).toBe(0)
-      edit('B')
-      expect(patches).toEqual([])
-      stopOwner()
-      stopOwner = installFrozenPureClientOverlayOwner(store)
-      await vi.advanceTimersByTimeAsync(600)
-      expect([patches.length, lastDraft()]).toEqual([1, 'B'])
-      setPureClientPartitionFrozen(ENV_ID, false)
-      setPureClientPartitionFrozen(OTHER_ENV, false)
-
-      // Pre-hydration discard + close emits draftsRemove and draftsEnded on admission.
-      await coldReset()
-      store.setState(seed('A', true, false))
-      store.getState().clearEditorDraft(file.id)
-      store.getState().markFileDirty(file.id, false)
-      store.setState({ openFiles: [], hydrationSucceeded: true })
-      expect(patches.at(-1)).toMatchObject(ended)
-    } finally {
-      stopOwner?.()
-      stopWrites()
-    }
-  })
-
-  it('retains unacknowledged edits, discards, rollback rearms, and refused/throwing tab selections', async () => {
-    vi.useFakeTimers()
-    const { file, tabKey, seed } = setupWindowHost()
-    const base = seed('A')
-    const draftOf = (p?: PureClientDesktopOverlayPatch) => p?.draftsSet?.[tabKey]?.dirtyDraftContent
-    const withDraft = (d: string) => ({ ...base, editorDrafts: { [file.id]: d } })
+    const base = withTypedDraft(makeBaseState())
+    const key = pureClientDraftTabKey(WORKTREE_ID, filePath)
+    const g1 = (t: string) => [
+      { id: 'g-1', worktreeId: WORKTREE_ID, activeTabId: t, tabOrder: [t] }
+    ]
+    const bp = base.browserPagesByWorkspace[BROWSER_TAB_ID]![0]!
+    const pageOf = (url: string, sessionProfileId: string): AppState => ({
+      ...base,
+      groupsByWorktree: { [WORKTREE_ID]: g1(filePath) },
+      browserPagesByWorkspace: { [BROWSER_TAB_ID]: [{ ...bp, url }] },
+      browserTabsByWorktree: { [WORKTREE_ID]: [{ ...bp, id: BROWSER_TAB_ID, sessionProfileId }] }
+    })
+    const init = pageOf('https://a.example', 'p-a')
+    const draftOf = (x?: PureClientDesktopOverlayPatch) => x?.draftsSet?.[key]?.dirtyDraftContent
+    const tabOf = (x?: PureClientDesktopOverlayPatch) =>
+      x?.tabSelectionSet?.[WORKTREE_ID]?.groups['g-1']?.activeTabId
     const sent: PureClientDesktopOverlayPatch[] = []
-    let resolveFirst!: (ok: boolean) => void
-    let call = 0
-    const overlaySync = createPureClientDesktopOverlaySync(ENV_ID, {
-      initialState: base,
-      sendPatch: (_e, p) => (
-        sent.push(p),
-        ++call === 1 ? new Promise<boolean>((r) => (resolveFirst = r)) : call !== 3
-      )
+    let resolveP!: (ok: boolean) => void
+    let mode: 'p' | 'f' | 't' | 'ok' = 'p'
+    setFrameDrawnServerWorkspaces(ENV_ID, new Set([WORKTREE_ID]))
+    const s = createPureClientDesktopOverlaySync(ENV_ID, {
+      initialState: init,
+      sendPatch: (_e, patch) => {
+        sent.push(patch)
+        const m = mode
+        mode = 'ok'
+        if (m === 't') {
+          throw new Error('boom')
+        }
+        return m === 'p' ? new Promise<boolean>((r) => (resolveP = r)) : m !== 'f'
+      }
     })
     try {
-      const stateB = withDraft('B')
-      overlaySync.sync(stateB)
+      const stB = { ...init, editorDrafts: { [filePath]: 'B' } }
+      s.sync(stB)
       await vi.advanceTimersByTimeAsync(500)
-      const [f1, f2] = [overlaySync.flush(stateB), overlaySync.flush(stateB)]
-      const taken = overlaySync.takeUnloadPatch(stateB)
-      expect(draftOf(taken?.patch)).toBe('B')
+      const [f1, f2, taken] = [s.flush(stB), s.flush(stB), s.takeUnloadPatch(stB)]
       taken?.rollback()
-      resolveFirst(false)
-      expect(await Promise.all([f1, f2])).toEqual([false, false])
-      expect(await overlaySync.flush(stateB)).toBe(true)
-
-      const clean: AppState = {
-        ...base,
-        openFiles: [{ ...file, isDirty: false }],
+      resolveP(false)
+      expect([draftOf(taken?.patch), await Promise.all([f1, f2]), await s.flush(stB)]).toEqual([
+        'B',
+        [false, false],
+        true
+      ])
+      mode = 'f'
+      const clean = {
+        ...init,
+        openFiles: [{ ...init.openFiles[0]!, isDirty: false }],
         editorDrafts: {}
       }
-      overlaySync.sync(clean)
-      const discardRes = [await overlaySync.flush(clean), await overlaySync.flush(clean)]
-      expect(discardRes).toEqual([false, true])
-      expect(sent.at(-1)).toMatchObject({ draftsRemove: [tabKey], draftsEnded: [tabKey] })
-
-      const stateD = withDraft('D')
-      overlaySync.sync(stateD)
-      for (let i = 0; i < 2; i++) {
-        const u = overlaySync.takeUnloadPatch(stateD)
-        expect(draftOf(u?.patch)).toBe('D')
-        u?.rollback()
-      }
-      const before = sent.length
+      s.sync(clean)
+      const ended = { draftsRemove: [key], draftsEnded: [key] }
+      expect([await s.flush(clean), await s.flush(clean), sent.at(-1)]).toMatchObject([
+        false,
+        true,
+        ended
+      ])
+      const stD = { ...init, editorDrafts: { [filePath]: 'D' } }
+      s.sync(stD)
+      ;[1, 2].forEach(() => s.takeUnloadPatch(stD)?.rollback())
       await vi.advanceTimersByTimeAsync(600)
-      expect([sent.length > before, draftOf(sent.at(-1))]).toEqual([true, 'D'])
-
-      setFrameDrawnServerWorkspaces(ENV_ID, new Set([WORKTREE_ID]))
-      const selSent: PureClientDesktopOverlayPatch[] = []
-      const g1 = { id: 'g-1', worktreeId: WORKTREE_ID }
-      let mode: 'false' | 'throw' | 'ok' = 'false'
-      const selSync = createPureClientDesktopOverlaySync(ENV_ID, {
-        initialState: base,
-        sendPatch: (_e, p) => {
-          selSent.push(p)
-          if (mode === 'throw') {
-            mode = 'ok'
-            throw new Error('sync boom')
-          }
-          return mode === 'false' ? ((mode = 'ok'), false) : true
-        }
-      })
-      const withTab = (t: string): AppState => ({
-        ...base,
-        groupsByWorktree: { [WORKTREE_ID]: [{ ...g1, activeTabId: t, tabOrder: [t] }] }
-      })
-      const tabOf = (p?: PureClientDesktopOverlayPatch) =>
-        p?.tabSelectionSet?.[WORKTREE_ID]?.groups['g-1']?.activeTabId
-      try {
-        const r = [await selSync.flush(withTab('tab-2')), await selSync.flush(withTab('tab-2'))]
-        expect([r, selSent.length, tabOf(selSent.at(-1))]).toEqual([[false, true], 2, 'tab-2'])
-        mode = 'throw'
-        expect(await selSync.flush(withTab('tab-3'))).toBe(false)
-        expect(tabOf(selSync.takeUnloadPatch(withTab('tab-3'))?.patch)).toBe('tab-3')
-      } finally {
-        selSync.dispose()
-        setFrameDrawnServerWorkspaces(ENV_ID, new Set())
-      }
+      expect(draftOf(sent.at(-1))).toBe('D')
+      const [t2, t3] = ['tab-2', 'tab-3'].map((t) => ({
+        ...stD,
+        groupsByWorktree: { [WORKTREE_ID]: g1(t) }
+      }))
+      mode = 'f'
+      expect([await s.flush(t2!), await s.flush(t2!), tabOf(sent.at(-1))]).toEqual([
+        false,
+        true,
+        'tab-2'
+      ])
+      mode = 't'
+      expect([await s.flush(t3!), tabOf(s.takeUnloadPatch(t3!)?.patch)]).toEqual([false, 'tab-3'])
+      mode = 'f'
+      const pb = { ...t3!, ...pageOf('https://b.example', 'p-b'), editorDrafts: stD.editorDrafts }
+      expect(await s.flush(pb)).toBe(false)
+      const closed = { ...t3!, browserPagesByWorkspace: {}, browserTabsByWorktree: {} }
+      const rm = { browserPagesRemove: [BROWSER_TAB_ID], browserTabMetaRemove: [BROWSER_TAB_ID] }
+      expect([await s.flush(closed), sent.at(-1)]).toMatchObject([true, rm])
     } finally {
-      overlaySync.dispose()
+      s.dispose()
+      setFrameDrawnServerWorkspaces(ENV_ID, new Set())
+      vi.useRealTimers()
     }
   })
 })

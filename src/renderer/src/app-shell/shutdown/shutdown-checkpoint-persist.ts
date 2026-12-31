@@ -63,34 +63,33 @@ export function createShutdownCheckpointPersist(
     const overlayUnload = shouldCaptureSession
       ? (deps.collectPureClientOverlays ?? collectPureClientOverlayUnloadPatches)()
       : { entries: [] as const, rollback: () => {} }
-    const withOverlays = (
-      sessions: WorkspaceSessionHostSnapshot[],
-      ui: Partial<PersistedUIState>
-    ): ShutdownCheckpointStageArgs =>
-      overlayUnload.entries.length > 0
-        ? { sessions, ui, pureClientOverlays: overlayUnload.entries }
-        : { sessions, ui }
+    const fail = (error: unknown): never => {
+      overlayUnload.rollback()
+      throw error
+    }
+    const stage = (sessions: WorkspaceSessionHostSnapshot[]): void =>
+      deps.stageBeforeUnloadSync({
+        sessions,
+        ui: deps.buildUiPatch(),
+        ...(overlayUnload.entries.length > 0 ? { pureClientOverlays: overlayUnload.entries } : {})
+      })
     let sessionSnapshots: WorkspaceSessionHostSnapshot[] = []
     let degraded = false
     try {
       sessionSnapshots = shouldCaptureSession ? deps.buildSessionSnapshots() : []
     } catch (error) {
       if (!canDegradeToDurableSession()) {
-        overlayUnload.rollback()
-        throw error
+        fail(error)
       }
       console.error('[app] Full renderer session snapshot failed; using durable session', error)
       degraded = true
     }
     try {
-      deps.stageBeforeUnloadSync(
-        withOverlays(degraded ? [] : sessionSnapshots, deps.buildUiPatch())
-      )
+      stage(degraded ? [] : sessionSnapshots)
     } catch (error) {
       // A durable-only stage has nothing safer left to fall back to.
       if (degraded) {
-        overlayUnload.rollback()
-        throw error
+        fail(error)
       }
       // Retry once before degrading to preserve fresh scrollback on transient failure. Only eligible shutdowns arm fallback; unrelated unloads cannot consume a later restart’s retry.
       const keepBlocking = !fullStagingFailedOnPriorAttempt || !canDegradeToDurableSession()
@@ -98,18 +97,16 @@ export function createShutdownCheckpointPersist(
         fullStagingFailedOnPriorAttempt = true
       }
       if (keepBlocking) {
-        overlayUnload.rollback()
-        throw error
+        fail(error)
       }
       console.error(
         '[app] Staging the full renderer session failed again; using durable session',
         error
       )
       try {
-        deps.stageBeforeUnloadSync(withOverlays([], deps.buildUiPatch()))
+        stage([])
       } catch (fallbackError) {
-        overlayUnload.rollback()
-        throw fallbackError
+        fail(fallbackError)
       }
     }
     fullStagingFailedOnPriorAttempt = false

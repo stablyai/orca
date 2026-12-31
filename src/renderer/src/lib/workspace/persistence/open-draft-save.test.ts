@@ -186,14 +186,12 @@ it('rejects on keyed skip, overlay refusal false, and skipped SSH drafts in setS
   skips = false
   await saveOpenDraftsNow()
   expect(onDisk).toContain('app::/home/dev/app')
-
   openUnsaved('refused-draft', ENV)
   refusesOverlayReturnFalse = true
   await expect(saveOpenDraftsNow()).rejects.toThrow()
   refusesOverlayReturnFalse = false
   await saveOpenDraftsNow()
   expect(onDisk).toContain('refused-draft')
-
   openUnsaved('frozen-before-lock', ENV)
   refusesOverlayReturnFalse = true
   const flushes: unknown[] = []
@@ -209,16 +207,8 @@ it('rejects on keyed skip, overlay refusal false, and skipped SSH drafts in setS
   refusesOverlayReturnFalse = false
   expect([await setSnapshots(api, snaps), flushes]).toEqual([true, [{ unsavedTexts: true }]])
   expect(received).toContain('frozen-before-lock')
-  const f = {
-    filePath: '/a.txt',
-    relativePath: 'a.txt',
-    worktreeId: 'ws',
-    language: 'plaintext',
-    dirtyDraftContent: 'ssh'
-  }
-  const s = [
-    { state: empty },
-    { state: { ...empty, openFilesByWorktree: { ws: [f] } }, hostId: 'ssh:box' as const }
-  ]
-  expect(await setSnapshots(api, s)).toBe(false)
+  const { filePath, relativePath, worktreeId, language } = useAppStore.getState().openFiles[0]!
+  const f = { filePath, relativePath, worktreeId, language, dirtyDraftContent: 'x' }
+  const ssh = { ...empty, openFilesByWorktree: { w: [f] } }
+  expect(await setSnapshots(api, [{ state: empty }, { state: ssh, hostId: 'ssh:box' }])).toBe(false)
 })

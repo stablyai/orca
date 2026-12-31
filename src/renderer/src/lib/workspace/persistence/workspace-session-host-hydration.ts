@@ -202,13 +202,12 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
   ])
   if (api.listPureClientFrozen) {
     const eventsDuringRead = new Map<string, boolean>()
-    const record = (envId: string, frozen: boolean): void =>
-      void eventsDuringRead.set(envId, frozen)
+    const record = (envId: string, frozen: boolean) => void eventsDuringRead.set(envId, frozen)
     const stopLocal = onPureClientPartitionFrozenChanged(record)
     const stopIpc = (
       api.onPureClientFrozenChanged ??
       (typeof window !== 'undefined' ? window.api?.session?.onPureClientFrozenChanged : undefined)
-    )?.(({ environmentId, frozen }) => record(environmentId, frozen))
+    )?.((e) => record(e.environmentId, e.frozen))
     let frozenEnvs: string[] = []
     try {
       frozenEnvs = await api.listPureClientFrozen()
@@ -221,18 +220,17 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       stopIpc?.()
       stopLocal()
     }
-    for (const envId of frozenEnvs) {
-      if (!eventsDuringRead.has(envId)) {
+    frozenEnvs.forEach((envId) => {
+      void (
+        !eventsDuringRead.has(envId) &&
         setPureClientPartitionFrozen(envId, true, { coldStart: true })
-      }
+      )
       runtimeHostIds.add(toRuntimeExecutionHostId(envId))
-    }
-    for (const [envId, frozen] of eventsDuringRead) {
+    })
+    eventsDuringRead.forEach((frozen, envId) => {
       setPureClientPartitionFrozen(envId, frozen)
-      if (frozen) {
-        runtimeHostIds.add(toRuntimeExecutionHostId(envId))
-      }
-    }
+      void (frozen && runtimeHostIds.add(toRuntimeExecutionHostId(envId)))
+    })
   }
   const sshHostIds = new Set<ExecutionHostId>(listKnownSshHostIds(repos))
   for (const hostId of await listPersistedSshPartitionHostIds(api)) {

@@ -224,30 +224,30 @@ export function registerSessionReadAndFlushHandlers(
       patch: PureClientDesktopOverlayPatch
     ): Promise<boolean> => {
       if (
-        typeof environmentId !== 'string' ||
-        !environmentId ||
-        !patch ||
-        typeof patch !== 'object'
+        typeof environmentId === 'string' &&
+        environmentId &&
+        patch &&
+        typeof patch === 'object'
       ) {
-        return false
-      }
-      const sender = resolveSender(event)
-      if (!sender) {
-        if (partitions.overlay.inDesktopRun && patch.draftsSet) {
-          throw new Error('No window for server edits')
+        const sender = resolveSender(event)
+        if (!sender) {
+          if (partitions.overlay.inDesktopRun && patch.draftsSet) {
+            throw new Error('No window for server edits')
+          }
+          return false
         }
-        return false
+        await partitions.ready()
+        if (
+          !partitions.isAcceptingDesktopOverlay(environmentId) &&
+          (!partitions.overlay.inDesktopRun || !patch.draftsSet)
+        ) {
+          return false
+        }
+        applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
+        await partitions.overlay.afterPatch()
+        return true
       }
-      await partitions.ready()
-      if (
-        !partitions.isAcceptingDesktopOverlay(environmentId) &&
-        (!partitions.overlay.inDesktopRun || !patch.draftsSet)
-      ) {
-        return false
-      }
-      applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
-      await partitions.overlay.afterPatch()
-      return true
+      return false
     }
   )
   ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {

@@ -371,11 +371,8 @@ export class RemoteServerDesktopOverlayStore {
     this.file.flushOrThrow()
   }
 
-  /** Flushes pending overlay edits and tab selections to disk; no-op when clean. */
   flushPendingOrThrow(): void {
-    if (this.file.hasPendingWrite()) {
-      this.file.flushOrThrow()
-    }
+    void (this.file.hasPendingWrite() && this.file.flushOrThrow())
     this.tabSelection?.flushPendingOrThrow()
   }
 

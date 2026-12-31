@@ -50,24 +50,18 @@ export type RendererShutdownCapture = {
   pureClientOverlays?: readonly { environmentId: string; patch: PureClientDesktopOverlayPatch }[]
 }
 
-export type ShutdownCheckpointPureClientPartitions = {
-  isRuntimePartitionFrozen: (hostId: string | null | undefined) => boolean
-  stageDesktopOverlayPatch: (
-    id: string,
-    win: string,
-    patch: PureClientDesktopOverlayPatch
-  ) => boolean
-  ready: () => Promise<void>
-  flushPendingOverlayOrThrow: () => void
-}
-
 export function createShutdownCheckpointPureClientPartitions(
   layouts: Pick<RemoteServerLayoutManager, 'isRuntimePartitionFrozen' | 'partitions'> &
     Parameters<typeof applyRemoteDesktopOverlayPatch>[0]
-): ShutdownCheckpointPureClientPartitions {
+) {
   return {
-    isRuntimePartitionFrozen: (hostId) => layouts.isRuntimePartitionFrozen(hostId),
-    stageDesktopOverlayPatch: (environmentId, windowKey, patch) =>
+    isRuntimePartitionFrozen: (hostId: string | null | undefined) =>
+      layouts.isRuntimePartitionFrozen(hostId),
+    stageDesktopOverlayPatch: (
+      environmentId: string,
+      windowKey: string,
+      patch: PureClientDesktopOverlayPatch
+    ) =>
       layouts.partitions.isAcceptingDesktopOverlay(environmentId)
         ? (applyRemoteDesktopOverlayPatch(layouts, environmentId, windowKey, patch), true)
         : false,
@@ -75,6 +69,9 @@ export function createShutdownCheckpointPureClientPartitions(
     flushPendingOverlayOrThrow: () => layouts.partitions.overlay.flushPendingOrThrow()
   }
 }
+export type ShutdownCheckpointPureClientPartitions = ReturnType<
+  typeof createShutdownCheckpointPureClientPartitions
+>
 
 export type ShutdownCheckpointResult = { ok: boolean }
 

@@ -135,9 +135,7 @@ export class RemoteServerTabSelectionStore {
   }
 
   flushPendingOrThrow(): void {
-    if (this.file.hasPendingWrite()) {
-      this.file.flushOrThrow()
-    }
+    void (this.file.hasPendingWrite() && this.file.flushOrThrow())
   }
 
   dispose(): void {

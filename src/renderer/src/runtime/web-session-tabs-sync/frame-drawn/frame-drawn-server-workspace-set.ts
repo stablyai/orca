@@ -81,41 +81,32 @@ export function setPureClientPartitionFrozen(
   if (frozen) {
     const already = frozenPureClientEnvs.has(environmentId)
     frozenPureClientEnvs.add(environmentId)
-    if (!options?.coldStart) {
-      coldStartFrozenEnvs.delete(environmentId)
-    } else if (!already) {
-      coldStartFrozenEnvs.add(environmentId)
-    }
-    if (!already) {
-      frozenChangedListeners.forEach((listener) => listener(environmentId, true))
-    }
+    void (!options?.coldStart
+      ? coldStartFrozenEnvs.delete(environmentId)
+      : !already && coldStartFrozenEnvs.add(environmentId))
+    void (!already && frozenChangedListeners.forEach((l) => l(environmentId, true)))
     return
   }
   coldStartFrozenEnvs.delete(environmentId)
-  if (frozenPureClientEnvs.delete(environmentId)) {
-    frozenChangedListeners.forEach((listener) => listener(environmentId, false))
-  }
+  void (
+    frozenPureClientEnvs.delete(environmentId) &&
+    frozenChangedListeners.forEach((l) => l(environmentId, false))
+  )
 }
 
 export const listFrozenPureClientEnvs = (): string[] => [...frozenPureClientEnvs]
 export const isColdStartFrozenPureClientEnv = (environmentId: string): boolean =>
   coldStartFrozenEnvs.has(environmentId)
-
-export function onPureClientPartitionFrozenChanged(
+export const onPureClientPartitionFrozenChanged = (
   listener: (environmentId: string, frozen: boolean) => void
-): () => void {
-  frozenChangedListeners.add(listener)
-  return () => frozenChangedListeners.delete(listener)
-}
-
+): (() => void) => (
+  frozenChangedListeners.add(listener),
+  () => void frozenChangedListeners.delete(listener)
+)
 export const onPureClientPartitionUnfrozen = (
   listener: (environmentId: string) => void
 ): (() => void) =>
-  onPureClientPartitionFrozenChanged((environmentId, frozen) => {
-    if (!frozen) {
-      listener(environmentId)
-    }
-  })
+  onPureClientPartitionFrozenChanged((id, frozen) => void (!frozen && listener(id)))
 
 export function hasFrozenPureClientPartitions(): boolean {
   return frozenPureClientEnvs.size > 0

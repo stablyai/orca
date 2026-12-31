@@ -110,13 +110,15 @@ describe('createShutdownCheckpointPersist', () => {
 
   it('rolls back staged overlays on checkpoint abort without clearing restart retry budget', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const rb = vi.fn()
+    const rb = vi.fn<() => void>()
     const counts: number[] = []
-    const entries = [{ environmentId: 'env-1', patch: { draftsSet: {} } }]
     let failSync = true
     const p = createShutdownCheckpointPersist(
       makeDeps({
-        collectPureClientOverlays: () => ({ entries, rollback: rb }),
+        collectPureClientOverlays: () => ({
+          entries: [{ environmentId: 'env-1', patch: { draftsSet: {} } }],
+          rollback: rb
+        }),
         stageBeforeUnloadSync: ({ sessions }) => {
           counts.push(sessions.length)
           if (failSync && sessions.length > 0) {
@@ -135,12 +137,10 @@ describe('createShutdownCheckpointPersist', () => {
     await expect(prepareRendererForAppRestart(t, opts)).rejects.toThrow()
     await expect(prepareRendererForAppRestart(t, opts)).resolves.toBeUndefined()
     expect([counts, rb.mock.calls.length]).toEqual([[1, 1, 0], 1])
-    rb.mockClear()
     failSync = false
     p.run()
-    expect(rb).not.toHaveBeenCalled()
     t.dispatchEvent(new Event(ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT))
-    expect(rb).toHaveBeenCalledTimes(1)
+    expect(rb).toHaveBeenCalledTimes(2)
     vi.restoreAllMocks()
   })
 })

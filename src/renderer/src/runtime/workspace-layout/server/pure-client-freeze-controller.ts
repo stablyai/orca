@@ -25,7 +25,7 @@ import {
   activeBackendOverlaySync,
   flushPureClientDesktopOverlay,
   registerFrozenOverlayPatchObserver,
-  registerPureClientOverlayFlush
+  registerPureClientOverlayHandlers
 } from './pure-client-overlay-flush'
 import { noteServerStreamClosed } from './stored-texts-known-here'
 
@@ -97,7 +97,9 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
   void flushRecovering()
 }
 
-registerPureClientOverlayFlush(() => flushRecovering?.() ?? Promise.resolve(false))
+registerPureClientOverlayHandlers('', {
+  flush: () => flushRecovering?.() ?? Promise.resolve(false)
+})
 
 export function createPureClientFreezeController(
   environmentId: string,
@@ -134,7 +136,10 @@ export function createPureClientFreezeController(
     }
     frozen = true
     if (leftTexts) {
-      activeBackendOverlaySync.set(environmentId, { leftTexts, afterBackendLoss: Boolean(recovery) })
+      activeBackendOverlaySync.set(environmentId, {
+        leftTexts,
+        afterBackendLoss: Boolean(recovery)
+      })
       recoveringTexts.delete(environmentId)
     }
     setPureClientPartitionFrozen(environmentId, true)
