@@ -52,24 +52,20 @@ export function isValidGlobalSettingValue(
   if (isPort && !Portable.isValidPortableSetting(k, v)) {
     return false
   }
+  const w = mode === 'write'
   if (!isSharedRpcKey(k)) {
     return (
       isPort ||
-      (own(F.DESK_CHECKS, k)?.(v, mode === 'write', st) ??
-        (mode === 'read' && Boolean(own(F.PROT_CHECKS, k)?.(v, false))))
+      Boolean(own(F.DESK_CHECKS, k)?.(v, w, st) ?? (!w && own(F.PROT_CHECKS, k)?.(v, false)))
     )
   }
-  const fn =
-    (mode === 'read' ? own(F.READ_ONLY_SHARED_CHECKS, k) : undefined) ?? own(F.SHARED_RPC_CHECKS, k)
-  if (fn) {
-    return fn(v, mode === 'write', st)
-  }
+  const fn = (!w ? own(F.READ_ONLY_SHARED_CHECKS, k) : undefined) ?? own(F.SHARED_RPC_CHECKS, k)
   const src =
-    mode === 'read' && Object.hasOwn(HostOwnedSettingsSchema.shape, k)
+    !w && Object.hasOwn(HostOwnedSettingsSchema.shape, k)
       ? HostOwnedSettingsSchema.shape
       : SettingsUpdateObject.shape
-  const parser = Object.hasOwn(src, k) ? Reflect.get(src, k) : undefined
-  return G.noReservedDeep(v) && isParser(parser) && parser.safeParse(v).success
+  const parser = !fn && Object.hasOwn(src, k) ? Reflect.get(src, k) : undefined
+  return fn ? fn(v, w, st) : G.noReservedDeep(v) && isParser(parser) && parser.safeParse(v).success
 }
 
 /** Validates a desktop settings:set payload before any mutation, mirror or side effect. */

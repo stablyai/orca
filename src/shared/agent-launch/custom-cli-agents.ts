@@ -158,7 +158,7 @@ export const customCliAgentsSchema = lazyZodSchema(() =>
 )
 
 /** Strips invalid, reserved, or duplicate entries so host settings remain safe across upgrades. */
-export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
+export function normalizeCustomCliAgents(raw: unknown, keep = true): CustomCliAgentConfig[] {
   if (!Array.isArray(raw)) {
     return []
   }
@@ -179,7 +179,7 @@ export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
     }
     seen.add(entry.id)
     normalized.push({
-      ...split!.extras,
+      ...(keep ? split!.extras : {}),
       id: entry.id,
       name: entry.name,
       command: entry.command,

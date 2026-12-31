@@ -152,6 +152,8 @@ const hostSetting = <S extends z.ZodType>(
 ): HostSetting<S> => ({ schema: lazyZodSchema(schema), fallback })
 const hostSwitch = (fallback: boolean): HostSetting<z.ZodBoolean> =>
   hostSetting(() => z.boolean(), fallback)
+const strictAgents = <T>(fn: (v: unknown, keep?: boolean) => T[]) =>
+  hostSetting(() => z.array(z.unknown()).transform((v) => fn(v, false)), [])
 
 /** Settings a host reads for its own work, so Settings edits them on the host its picker names.
  *  Hosts report them in this order. */
@@ -227,8 +229,8 @@ const HOST_OWNED_SETTINGS = {
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
-  customAcpAgents: hostSetting(() => z.array(z.unknown()).transform(normalizeCustomAcpAgents), []),
-  customCliAgents: hostSetting(() => z.array(z.unknown()).transform(normalizeCustomCliAgents), [])
+  customAcpAgents: strictAgents(normalizeCustomAcpAgents),
+  customCliAgents: strictAgents(normalizeCustomCliAgents)
 } satisfies {
   [K in keyof GlobalSettings]?: HostSetting<z.ZodType<Exclude<GlobalSettings[K], undefined>>>
 }
@@ -335,8 +337,14 @@ export function readHostOwnedSetting<K extends HostOwnedSettingKey>(
 /** The value the host acts on: its saved value, or the fallback when it has none. */
 export function resolveHostOwnedSetting<K extends HostOwnedSettingKey>(
   settings: Readonly<Record<string, unknown>>,
-  key: K
+  key: K,
+  keepExtras = true
 ): HostOwnedSettings[K] {
+  if (keepExtras && (key === 'customAcpAgents' || key === 'customCliAgents')) {
+    const fn = key === 'customAcpAgents' ? normalizeCustomAcpAgents : normalizeCustomCliAgents
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: key narrows to the custom-agent array key.
+    return fn(settings[key]) as HostOwnedSettings[K]
+  }
   const declared: { [P in HostOwnedSettingKey]: { fallback: HostOwnedSettings[P] } } =
     HOST_OWNED_SETTINGS
   return readHostOwnedSetting(settings, key) ?? declared[key].fallback
@@ -362,7 +370,7 @@ export function projectHostOwnedSettings(
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every key but the withheld ones is resolved to its schema type.
     ...(Object.fromEntries(
-      reported.map((key) => [key, resolveHostOwnedSetting(settings, key)])
+      reported.map((key) => [key, resolveHostOwnedSetting(settings, key, false)])
     ) as Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey>),
     serverAutomaticUpdates: serverUpdatesItself(settings),
     experimentalAccountSwitching: automaticAccountSwitching,

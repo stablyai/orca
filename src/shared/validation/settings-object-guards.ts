@@ -1,6 +1,7 @@
+export type Obj = Record<string, unknown>
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype'])
 export const isReservedPrototypeKey = (k: string): boolean => RESERVED.has(k)
-export const isActualPlainObject = (v: unknown): v is Record<string, unknown> =>
+export const isActualPlainObject = (v: unknown): v is Obj =>
   typeof v === 'object' &&
   v !== null &&
   !Array.isArray(v) &&
@@ -36,9 +37,9 @@ export function splitKnownKeys(
   if (!isActualPlainObject(raw)) {
     return null
   }
-  const known: Record<string, unknown> = {}
-  const extras: Record<string, unknown> = {}
-  const nestedExtras: Record<string, Record<string, unknown>> = {}
+  const known: Obj = {}
+  const extras: Obj = {}
+  const nestedExtras: Record<string, Obj> = {}
   for (const [k, e] of Object.entries(raw)) {
     if (!RESERVED.has(k)) {
       if (Object.hasOwn(shape, k)) {
@@ -64,17 +65,17 @@ const sameJson = (a: unknown, b: unknown): boolean =>
       Object.keys(a).length === Object.keys(b).length &&
       Object.keys(a).every((k) => Object.hasOwn(b, k) && sameJson(a[k], b[k])))
 
-export const isOpaqueEcho = (v: unknown, st: Record<string, unknown> | undefined, k: string) =>
+export const isOpaqueEcho = (v: unknown, st: Obj | undefined, k: string) =>
   v !== undefined &&
   st !== undefined &&
   Object.hasOwn(st, k) &&
   noReservedDeep(v) &&
   sameJson(v, st[k])
-const allEcho = (ex: Record<string, unknown>, prev: Record<string, unknown> | undefined) =>
+const allEcho = (ex: Obj, prev: Obj | undefined) =>
   Object.entries(ex).every(([k, e]) => isOpaqueEcho(e, prev, k))
 export const splitMatchesStored = (
-  sp: { extras: Record<string, unknown>; nestedExtras: Record<string, Record<string, unknown>> },
-  prev: Record<string, unknown> | undefined
+  sp: { extras: Obj; nestedExtras: Record<string, Obj> },
+  prev: Obj | undefined
 ): boolean =>
   allEcho(sp.extras, prev) &&
   Object.entries(sp.nestedExtras).every(([nk, ne]) => {
@@ -89,7 +90,6 @@ export const indexById = (st: unknown) =>
       : []
   )
 
-type Obj = Record<string, unknown>
 function carryObj(next: Obj, ex: Obj, nested?: Record<string, Obj>): Obj {
   let out: Obj | undefined
   for (const [k, v] of Object.entries(ex)) {

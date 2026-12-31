@@ -148,7 +148,7 @@ export const customAcpAgentNestedShapes = () => ({
 })
 
 /** Keeps valid, unique custom ACP agents up to the limit; invalid rows drop individually. */
-export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgentConfig[] {
+export function normalizeCustomAcpAgents(value: unknown, keep = true): CustomAcpAgentConfig[] {
   if (!Array.isArray(value)) {
     return []
   }
@@ -167,6 +167,10 @@ export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgentConfig[]
     seen.add(parsed.data.id)
     const c = canonicalizeCustomAcpAgent(parsed.data)
     const ne = split!.nestedExtras
+    if (!keep) {
+      result.push(c)
+      continue
+    }
     result.push({
       ...split!.extras,
       ...c,
@@ -183,7 +187,7 @@ export const customAcpAgentsSchema = lazyZodSchema(() =>
   z
     .array(customAcpAgentConfigSchema)
     .max(CUSTOM_ACP_AGENT_LIMIT)
-    .transform(normalizeCustomAcpAgents)
+    .transform((v) => normalizeCustomAcpAgents(v, false))
 )
 
 /** Permission modes offered for a custom ACP agent: declared mode map, or Orca-enforced Ask / Full access. */
