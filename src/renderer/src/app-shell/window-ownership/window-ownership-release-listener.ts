@@ -279,7 +279,7 @@ export function installWindowOwnershipReleaseListener(deps: {
         )
       }
     }).finally(() => {
-      if (hasFailed()) {
+      if (hasFailed() || diffTexts.hasNewText(request.transferId)) {
         flushIncomplete = true
       }
       const heldInput = takeOwnershipHeldInput(request.transferId)

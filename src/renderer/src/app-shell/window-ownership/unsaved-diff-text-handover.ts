@@ -16,6 +16,7 @@ type HandedText = {
   readonly diffId: string
   readonly editId: string
   readonly text: string
+  readonly diffDiskSignature: string | undefined
   readonly editDiskSignature: string | undefined
   readonly workspace: WorkspaceIdentity
 }
@@ -96,6 +97,7 @@ export function createUnsavedDiffTextHandover() {
         diffId: diff.id,
         editId: editTab.id,
         text,
+        diffDiskSignature: liveDiff.lastKnownDiskSignature,
         editDiskSignature: editTab.lastKnownDiskSignature,
         workspace
       }
@@ -144,16 +146,26 @@ export function createUnsavedDiffTextHandover() {
       )
     },
 
-    /** The move did not happen: each diff shows its text again, unless either tab was edited since. */
+    /** Typed after the handover, so the saved session does not have it. */
+    hasNewText(transferId: string): boolean {
+      const { editorDrafts } = useAppStore.getState()
+      return (handedByTransferId.get(transferId) ?? []).some(
+        ({ diffId }) => editorDrafts[diffId] !== undefined
+      )
+    },
+
+    /** The move did not happen: each diff shows its text again, unless either tab was edited or saved since. */
     takeBack(transferId: string): void {
       const handed = handedByTransferId.get(transferId) ?? []
       handedByTransferId.delete(transferId)
-      for (const { diffId, editId, text, editDiskSignature } of handed) {
+      for (const { diffId, editId, text, diffDiskSignature, editDiskSignature } of handed) {
         const state = useAppStore.getState()
+        const diff = state.openFiles.find((file) => file.id === diffId)
         if (
           state.editorDrafts[editId] !== text ||
           state.editorDrafts[diffId] !== undefined ||
-          !state.openFiles.some((file) => file.id === diffId)
+          !diff ||
+          diff.lastKnownDiskSignature !== diffDiskSignature
         ) {
           continue
         }
