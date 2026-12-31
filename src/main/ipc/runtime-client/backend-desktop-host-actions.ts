@@ -1,3 +1,5 @@
+import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import { routeWslHostSend } from './backend-host-signals'
 import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
@@ -13,7 +15,7 @@ import {
   publishPairingNotification,
   publishUnpairedDeviceAuthFailure
 } from '../register-lazy-mobile-handlers'
-import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
+import { publishDesktopRelayStatusDetail } from '../../startup/cloud-startup/main-process-relay-status'
 import {
   requestBackgroundWindowOpen,
   requestMobilePairingUiOpen
@@ -167,7 +169,7 @@ function handleMobileHostAction(
   const { action } = parsed
   switch (action.kind) {
     case 'status':
-      return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
+      return publishDesktopRelayStatusDetail(action)
     case 'pairing':
       return publishPairingNotification(action.notification)
     case 'refused':
@@ -340,6 +342,13 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
   }
+  if (parsed.op === 'restartToFinishMove') {
+    const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
+    if (!signal?.aborted) {
+      restartToFinishMove(undefined, parsed.reason)
+    }
+    return null
+  }
   if (parsed.op === 'desktopNotice') {
     return getRuntimeDesktopSurface().showNotification(parsed.notice)
   }
@@ -460,7 +469,11 @@ export function routeBackendHostSend(
     sendToMainWindow(parsed.channel, ...parsed.args)
     return
   }
+  if (routeWslHostSend(parsed)) {
+    return
+  }
   if (
+    WSL_HOST_PUSH_CHANNELS.some((channel) => channel === parsed.channel) ||
     parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     parsed.channel === 'app:agentSessionUploadRemoved' ||

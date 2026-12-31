@@ -95,7 +95,7 @@ export function slackErrorMessage(
     case BOT_SLACK_WORKSPACE_LIMIT:
       return t(
         'bots.slack.errors.workspaceLimit',
-        'This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.',
+        'This bot has reached the limit of {{count}} Slack workspaces, including any where it isn’t installed yet. Remove it from one workspace at a time, trying again after each.',
         { count: BOT_MAX_CONNECTOR_WORKSPACES }
       )
     case 'not_installed':
