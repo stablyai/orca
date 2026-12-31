@@ -2,6 +2,7 @@ import { isEventTargetInsideFloatingWorkspacePanel } from '@/store/workspaces/fl
 import { isViewOnlyBotPageOpen } from '@/lib/view-only-bot-page'
 import { useAppStore } from '@/store'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import type { BrowserChromeShortcutScope } from './browser-page-types'
 
 export function browserOverlayOwnsShortcutTarget(
@@ -29,8 +30,11 @@ export function browserChromeShortcutOwnsEvent(
       !isEventTargetInsideFloatingWorkspacePanel(event.target) &&
       // The start page and a view-only bot's page cover the focused split without unmounting it.
       !selectStartPageShown(useAppStore.getState()) &&
-      !isViewOnlyBotPageOpen()) ||
+      !isViewOnlyBotPageOpen() &&
+      // A modal dialog over the pane owns its chords.
+      !isModalBackdropShown()) ||
     ((chromeShortcutScope === 'owned-target' || chromeShortcutScope === 'owned-target-focused') &&
-      browserOverlayOwnsShortcutTarget(event.target, workspaceId))
+      browserOverlayOwnsShortcutTarget(event.target, workspaceId) &&
+      !isModalBackdropShown())
   )
 }

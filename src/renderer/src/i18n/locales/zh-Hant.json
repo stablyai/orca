@@ -2125,6 +2125,7 @@
       "updateHost": "請更新此伺服器以編輯其代理程式啟動設定。",
       "readFailed": "無法讀取代理程式設定。請檢查主機連線並重試。",
       "saveFailed": "無法儲存代理程式設定。請檢查主機連線並重試。",
+      "choiceSaveUnconfirmed": "Orca 無法確認你的選擇是否已儲存。",
       "hostDefaults": "所選主機上新代理程式的預設設定。",
       "defaultOpensAs": "{{value0}} 的開啟方式",
       "defaultOpensAsChat": "聊天",
@@ -31642,6 +31643,21 @@
       "replaceDetails": "這會取代此自動化的名稱、提示詞、排程和寬限期。",
       "discardNamed": "對「{{name}}」所做的變更將會遺失。",
       "discardDetails": "關閉編輯器會刪除這份草稿。"
+    },
+    "batch": {
+      "failed": "無法變更 {{names}}：{{reason}}",
+      "deleteTitle_one": "確定要刪除 {{count}} 個自動化嗎？",
+      "deleteTitle_other": "確定要刪除 {{count}} 個自動化嗎？",
+      "deleteDescription": "其執行歷程也會刪除。工作區會保留。",
+      "more": "和另外 {{count}} 個",
+      "deleteConfirm_one": "刪除 {{count}} 個自動化",
+      "deleteConfirm_other": "刪除 {{count}} 個自動化",
+      "pause_one": "暫停 {{count}} 個自動化",
+      "pause_other": "暫停 {{count}} 個自動化",
+      "resume_one": "恢復 {{count}} 個自動化",
+      "resume_other": "恢復 {{count}} 個自動化",
+      "delete_one": "刪除 {{count}} 個自動化…",
+      "delete_other": "刪除 {{count}} 個自動化…"
     }
   },
   "codeHost": {
@@ -34554,7 +34570,8 @@
       "picked": "已選 {{count}} 個",
       "filter": "篩選 bots",
       "pickTwo": "請選擇 2 個以上的 bot",
-      "sameComputer": "群組中的 bots 必須在同一台電腦上。",
+      "changeOnGroupComputer": "若要加入或移除不在 {{host}} 上的 bots，請在該電腦的 Orca 中開啟此群組。",
+      "notChangeableHere": "無法從此處變更不在群組所在電腦上的 bots。",
       "pairedComputersOnly": "群組只能加入來自已配對電腦的 bots。",
       "relayedWslUnsupported": "另一台電腦的 WSL 主機上的 bots 只能與同一主機上的 bots 組成群組。",
       "needsLocalBot": "此群組至少需要一個在此電腦上執行的 bot。",
@@ -35283,7 +35300,13 @@
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。所需權限：{{permission}}。",
       "composioKeyNeedsPermission": "此 Composio 金鑰缺少下列權限：{{permission}}。",
       "composioKeyMissingPermission": "此 Composio 金鑰缺少 Orca 所需的權限。",
-      "itemsReadOnly": "此 Orca 的版本比上次變更你的項目時所用的版本舊。請更新 Orca 以編輯這些項目。"
+      "itemsReadOnly": "此 Orca 的版本比上次變更你的項目時所用的版本舊。請更新 Orca 以編輯這些項目。",
+      "deleteChatsUnavailable": "Orca 目前無法開啟這個機器人的聊天，因此沒有刪除任何內容。",
+      "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的 worker 在執行。請先停止它，再刪除機器人。",
+      "deleteSharedWorkspace": "另一個機器人正在使用這個機器人的工作區，因此無法刪除。",
+      "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteUnfinished": "這個機器人的其中一個聊天無法刪除。請再次刪除機器人以完成。"
     },
     "google": {
       "turnOn": {
@@ -37305,7 +37328,9 @@
     },
     "looseFilesAcrossDrives": "由於磁碟機不同，Orca 無法為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案，或在專案所在的磁碟機上建立工作區。",
     "looseFilesUnavailable": "Orca 無法在此工作區中為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案。",
-    "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其簽出目錄在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
+    "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其簽出目錄在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。",
+    "wslHomeUnreadable": "無法讀取 WSL 發行版 {{distro}} 的主資料夾，此專案的新工作樹會建立在那裡。請再試一次，或在專案設定的「工作樹位置」中填寫相對路徑，例如 ../worktrees。",
+    "wslHomeUnreadableRetry": "無法讀取 WSL 發行版 {{distro}} 的主資料夾，此專案的新工作樹會建立在那裡。請再試一次。"
   },
   "orchestration": {
     "progressNote": {
