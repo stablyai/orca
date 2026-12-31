@@ -6,11 +6,13 @@ import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
 import { useAskedRefresh } from '../components/list/use-asked-refresh'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useAutomationPageStack } from './use-automation-page-stack'
 import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
+import { SearchScroll } from '../components/list/SearchScroll'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 import { scrollListToTop } from '../components/list/scroll-to-top'
 import { useTabPlaces } from '../components/list/use-tab-places'
 import {
@@ -39,6 +41,7 @@ import type { MobileAutomationRow, MobileAutomationRun } from './automation-repl
 import {
   automationDeleteWrite,
   automationRunWrite,
+  automationShowRead,
   automationUpdateWrite
 } from './automation-operations'
 import { automationUpdateParams, type AutomationDraft } from './automation-draft'
@@ -53,6 +56,7 @@ import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 
@@ -241,7 +245,29 @@ export function AutomationManager(props: {
           if (!prepared || !current()) {
             return null
           }
-          const params = automationUpdateParams(editing.automation.id, prepared, original, targets)
+          let currentPrecheck: Pick<MobileAutomationRow['automation'], 'precheck'> | undefined
+          if (
+            prepared.precheckCommand !== original.precheckCommand ||
+            prepared.precheckTimeout !== original.precheckTimeout
+          ) {
+            const reply = await automationShowRead.request(
+              client,
+              automationOwnedBy(editing),
+              ACTION_OPTIONS
+            )
+            currentPrecheck = automationShowRead.interpret(reply).automation
+          }
+          // The reread can outlive the editor; never write after its authority has moved on.
+          if (!current()) {
+            return null
+          }
+          const params = automationUpdateParams(
+            editing.automation.id,
+            prepared,
+            original,
+            targets,
+            currentPrecheck
+          )
           const result = automationUpdateWrite.interpret(
             await automationUpdateWrite.request(
               client,
@@ -291,7 +317,12 @@ export function AutomationManager(props: {
     <>
       {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
       <RouteOfflineBanner
-        host={{ name: props.hostName, client: props.client, online: catalog.connected }}
+        host={{
+          name: props.hostName,
+          client: props.client,
+          online: catalog.connected,
+          down: props.serverDown
+        }}
         hasData={catalog.loaded}
         // Runs have reads of their own.
         asOf={tab === 'runs' ? null : catalog.revision}
@@ -332,7 +363,7 @@ export function AutomationManager(props: {
         style={styles.screen}
         contentContainerStyle={[styles.grouped, covered !== null && { paddingBottom: covered }]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         refreshControl={
           <RefreshControl refreshing={pulling} onRefresh={pull} enabled={!disabled} />
         }
@@ -351,22 +382,25 @@ export function AutomationManager(props: {
             onSelect={selectRun}
           />
         ) : (
-          <AutomationList
-            focused={onLeave ? { missing } : undefined}
-            // A page opened on a target lists nothing, so there is nothing to index for search.
-            rows={onLeave ? [] : catalog.rows}
-            loaded={listed}
-            search={listSearch}
-            disabled={disabled}
-            connected={catalog.connected}
-            projectName={projectName}
-            onCreate={create}
-            onOpen={(selected) => openDetail(selected)}
-            enabledOf={switches.enabledOf}
-            onToggle={switches.toggle}
-          />
+          <LoadedContent key={listed ? 'loaded' : 'waiting'} style={{ flexGrow: 1 }}>
+            <AutomationList
+              focused={onLeave ? { missing } : undefined}
+              // A page opened on a target lists nothing, so there is nothing to index for search.
+              rows={onLeave ? [] : catalog.rows}
+              loaded={listed}
+              search={listSearch}
+              disabled={disabled}
+              connected={catalog.connected}
+              projectName={projectName}
+              onCreate={create}
+              onOpen={(selected) => openDetail(selected)}
+              enabledOf={switches.enabledOf}
+              onToggle={switches.toggle}
+            />
+          </LoadedContent>
         )}
       </ScrollView>
+      <SearchScroll key={tab} query={runsTab ? runFilters.query : listSearch.query} list={list} />
       {runsTab && !loadFailed ? (
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}

@@ -12,13 +12,14 @@ import { withStagingMoves } from './changes/staging-moves'
 import { useStagingQueue } from './changes/use-staging-queue'
 import { useMobileSourceControlLoaders } from './changes/use-mobile-source-control-loaders'
 import { useStoppedSyncUpstream } from './changes/use-stopped-sync-upstream'
+import { useReviewDiffReadAhead } from './review/diff-loading/use-review-diff-read-ahead'
 import { useMobileSourceControlOpeners } from './panel/use-mobile-source-control-openers'
 import type { MobileSourceControlPrimaryActionArgs } from './workflows/mobile-source-control-primary-action'
 import { useMobileSourceControlSections } from './changes/mobile-source-control-sections'
 import { useMobileSourceControlRunners } from './workflows/use-mobile-source-control-runners'
 import { useMobileSourceControlCreatePrAction } from './review/creation/use-mobile-source-control-create-pr-action'
 import { useKeyboardOcclusion as useMobileSourceControlKeyboardLift } from '../platform/keyboard/keyboard-occlusion'
-import type { RuntimeGitLocalBranches } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   buildMobileBranchCompareSection,
   canOpenMobileBranchCompareDiff
@@ -65,8 +66,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [showBranchPicker, setShowBranchPicker] = useState(false)
   const [localBranches, setLocalBranches] = useState<RuntimeGitLocalBranches | null>(null)
   const [localBranchesError, setLocalBranchesError] = useState<string | null>(null)
-  const [createdPrUrl, setCreatedPrUrl] = useState<string | null>(null)
-  const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
+  const [createdPr, setCreatedPr] = useState<{
+    url: string
+    warning: string | null
+    existing: boolean
+  } | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
   const [workflowError, setWorkflowError] = useActionError(connState === 'connected')
@@ -77,8 +81,9 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
       setWorkflowError(next)
       clearStagingFailure()
     },
-    [clearStagingFailure]
+    [clearStagingFailure, setWorkflowError]
   )
+  const dismissActionError = useCallback(() => setActionError(null), [setActionError])
   const keyboardLift = useMobileSourceControlKeyboardLift()
   const busyActionRef = useRef<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
@@ -110,6 +115,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   })
 
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
+  const readDiffAhead = useReviewDiffReadAhead(hostId, client, connState, worktreeId)
 
   const readStatus = screenState.kind === 'ready' ? screenState.status : null
   const status = useMemo(
@@ -273,15 +279,15 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     setShowBranchPicker,
     localBranches,
     localBranchesError,
-    createdPrUrl,
-    setCreatedPrUrl,
-    createdPrWarning,
-    setCreatedPrWarning,
+    createdPr,
+    setCreatedPr,
     discardTarget,
     setDiscardTarget,
     showActionSheet,
     setShowActionSheet,
     actionError: workflowError ?? staging.failureText,
+    actionErrorLead: workflowError === null ? staging.failureLead : null,
+    dismissActionError,
     stagingFailure: staging.failure,
     commitFailureRecovery,
     commitFailureRecoveryAction,
@@ -310,6 +316,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     baseReview: loaders.baseReview,
     refreshing: loaders.refreshing,
     openDiffForFile,
+    readDiffAhead,
     ...runners
   }
 }

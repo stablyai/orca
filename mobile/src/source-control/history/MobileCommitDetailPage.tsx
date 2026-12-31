@@ -1,12 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-  type HostInstance
-} from 'react-native'
+import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
 import { ChevronLeft, Copy, ExternalLink, MoreHorizontal } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -15,7 +8,6 @@ import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { layout, pressedStyle, radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
@@ -28,8 +20,10 @@ import { buildMobileCommitDetail } from './mobile-git-history'
 import { useMobileCommitReads } from './use-mobile-commit-reads'
 import { CommitLineStat } from './MobileCommitListRows'
 import { GitFileRow } from '../changes/MobileSourceControlFileRows'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Props = {
+  hostId: string
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
@@ -38,6 +32,8 @@ type Props = {
   onBack: () => void
   // Opens a file in the shared diff screen; rows stay inert when the host offers none.
   onOpenFile?: (filePath: string) => void
+  /** The finger is on this file's row. */
+  onPressInFile?: (filePath: string) => void
 }
 
 function isGitHubUrl(url: string): boolean {
@@ -49,15 +45,16 @@ function isGitHubUrl(url: string): boolean {
 }
 
 export function MobileCommitDetailPage({
+  hostId,
   client,
   connState,
   worktreeId,
   commit,
   bottomInset,
   onBack,
-  onOpenFile
+  onOpenFile,
+  onPressInFile
 }: Props) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
@@ -69,6 +66,7 @@ export function MobileCommitDetailPage({
     [commit, t, locale]
   )
   const { connected, files, webUrl, retryFiles } = useMobileCommitReads({
+    hostId,
     client,
     connState,
     worktreeId,
@@ -213,7 +211,7 @@ export function MobileCommitDetailPage({
         ) : null}
         {loadedFiles === null ? (
           files.error !== null ? null : connected ? (
-            <ActivityIndicator style={styles.loading} size="small" color={colors.textSecondary} />
+            <WaitSpinner style={styles.loading} />
           ) : (
             <Text style={styles.note}>
               {t('common.waitingForHost', 'Waiting for your computer…')}
@@ -234,6 +232,7 @@ export function MobileCommitDetailPage({
                 removed={file.removed}
                 disabled={!onOpenFile}
                 onPage
+                onPressIn={() => onPressInFile?.(file.path)}
                 onPress={() => onOpenFile?.(file.path)}
                 accessibilityLabel={file.path}
               />
@@ -277,7 +276,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.bgRaised
   },
   retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }

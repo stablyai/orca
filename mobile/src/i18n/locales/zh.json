@@ -36,6 +36,7 @@
     },
     "usage": {
       "percentLeft": "剩余 {{value}}%",
+      "resetsIn": "{{duration}}后重置",
       "balance": "余额",
       "balanceBreakdown": "充值 {{toppedUp}} · 发放 {{granted}}",
       "currencyBalance": "余额（{{currency}}）",
@@ -189,7 +190,6 @@
       "invalidPairingCode": "配对码无效，请从电脑上复制后重新粘贴",
       "invalidQrCode": "无效的 Orca 二维码",
       "openSettings": "打开设置",
-      "pairingFailed": "配对失败：{{error}}",
       "pasteCodeMessage": "复制电脑上二维码下方显示的配对码",
       "pasteCodePlaceholder": "orca://pair?code=... 或粘贴配对码",
       "pasteCodeTitle": "粘贴配对码",
@@ -238,6 +238,7 @@
       "keyRow": "按键行",
       "leaveAppFooter": "终端何时恢复为电脑尺寸。选择“从不”则保持手机尺寸。",
       "leaveAppSaveFailed": "{{name}} 的选择未保存。请重试。",
+      "leaveAppNeedsNewerOrca": "更改此设置需要更高版本。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -258,7 +259,6 @@
       "predictiveEchoStyle": "预测文本样式"
     },
     "pairing": {
-      "connectTimedOut": "你的电脑在 {{seconds}} 秒内没有响应",
       "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码",
       "noAnswer": "你的电脑没有响应。请确认电脑未休眠且已打开 Orca，然后重试",
       "looking": "正在查找你的电脑…",
@@ -1878,13 +1878,15 @@
       "denied": "你的电脑未授予 Orca 此权限",
       "exists": "已存在同名项目",
       "missing": "此内容已不在你的电脑上",
-      "diskFull": "你的电脑磁盘已满"
+      "diskFull": "你的电脑磁盘已满",
+      "needsUpdate": "请更新电脑上的 Orca 以使用此功能"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的电脑",
       "reconnect": "重新连接",
-      "nothingChanged": "无法连接到你的电脑。未做任何更改"
+      "nothingChanged": "无法连接到你的电脑。未做任何更改",
+      "mayHaveGoneThrough": "连接已断开。操作可能已经完成，请先确认再重试。"
     },
     "noMatch": {
       "title": "无匹配结果",
@@ -2329,11 +2331,11 @@
     "useCodexResetCreditAction": {
       "confirmTitle": "使用一次速率限制重置额度？",
       "detailsChanged": "重置详情已变更",
-      "detailsChangedMessage": "主机联系 Codex 前，账户或重置额度信息已发生变化。请查看更新后的详情，然后再次确认",
-      "hostAccount": "主机上的 {{identity}}",
-      "hostAccountConfirmMessage": "这会为主机上的 {{identity}} 消耗一次已获得的重置额度，并立即重置符合条件的用量窗口",
-      "hostSelectedAccount": "主机上选定的托管账户",
-      "hostSelectedAccountConfirmMessage": "这会为主机上选定的托管账户消耗一次已获得的重置额度，并立即重置符合条件的用量窗口",
+      "detailsChangedMessage": "你的电脑联系 Codex 前，账户或重置额度信息已发生变化。请查看更新后的详情，然后再次确认",
+      "hostAccount": "你电脑上的 {{identity}}",
+      "hostAccountConfirmMessage": "这会为你电脑上的 {{identity}} 消耗一次已获得的重置额度，并立即重置符合条件的用量窗口",
+      "hostSelectedAccount": "你电脑上选定的托管账户",
+      "hostSelectedAccountConfirmMessage": "这会为你电脑上选定的托管账户消耗一次已获得的重置额度，并立即重置符合条件的用量窗口",
       "resetFailed": "无法重置速率限制",
       "wslAccount": "WSL {{distro}} 上的 {{identity}}",
       "wslAccountConfirmMessage": "这会为 WSL {{distro}} 上的 {{identity}} 消耗一次已获得的重置额度，并立即重置符合条件的用量窗口",
@@ -2745,9 +2747,11 @@
       "connectionLog": "连接日志",
       "pickComputer": "{{name}} 的连接日志，选择电脑",
       "more": "更多操作",
-      "retrySending": "重试发送",
+      "sendFailed": "无法发送报告",
+      "copied": "已复制报告",
+      "copyFailed": "无法复制报告",
       "sending": "正在发送…",
-      "sent": "诊断信息已发送",
+      "sent": "报告已发送给 Orca",
       "stateWithAttempt": "{{state}} · 第 {{attempts}} 次尝试"
     },
     "mobileWebBundleProbeRow": {
@@ -2784,13 +2788,14 @@
       "openDesktop": "电脑上的 Orca 必须保持运行才能接受连接",
       "pairAfterUpdate": "更新后可能需要重新扫描二维码配对",
       "reconnectWifi": "尝试在两台设备上重新连接 WiFi",
+      "getRelay": "如需使用 Relay，请在电脑上登录 Orca 并重新配对",
       "restartBothApps": "如果持续超时，请重启手机端和桌面端应用",
       "restartDesktop": "尝试重启 Orca，移动端连接服务会随应用启动",
       "restartTailscale": "iOS/Android 可能在无提示的情况下导致隧道卡住：请在 Tailscale 应用中关闭 Tailscale 后再重新开启",
-      "restrictedNetwork": "公司或学校网络可能阻止 P2P 连接，请尝试使用个人热点",
+      "restrictedNetwork": "公司或学校网络可能阻止直接连接，请尝试使用个人热点",
       "retryHost": "返回电脑列表，点按其中一台以重试",
-      "sameNetwork": "两台设备必须处于同一 LAN（通过 Tailscale 连接时除外）",
-      "sameSubnet": "以太网和 WiFi 必须位于同一子网",
+      "relayAnywhere": "使用 Orca Relay 时不需要同一 Wi-Fi，它可从任何地方连接",
+      "sameNetwork": "没有 Relay 时，手机和电脑必须在同一网络，或都连接 Tailscale",
       "updateTailscale": "请更新 Tailscale 应用，近期版本修复了重新连接时的问题",
       "vpnRouting": "Tailscale 以外的 VPN 可能会将本地流量经由远程服务器转发",
       "wifiSignal": "检查手机的 WiFi 信号强度",
@@ -2817,7 +2822,6 @@
       "pairedCount": "已配对 {{count}} 台",
       "pairedHosts": "已配对的电脑",
       "platform": "平台",
-      "reachable": "可通过 {{endpoint}} 访问",
       "unexpectedResponse": "响应异常"
     },
     "webShellUpdateFailureCopy": {
@@ -3216,7 +3220,8 @@
     },
     "emptyState": {
       "connectComputer": "连接你的电脑",
-      "openSettingsMobile": "在电脑上打开 Orca，然后前往“设置” → “移动端”"
+      "openSettingsMobile": "在电脑上打开 Orca，然后前往“设置” → “移动端”",
+      "getOrca": "电脑上还没有 Orca？前往 orca.dev 获取"
     },
     "automationsTab": {
       "connectDesktop": "请连接 {{desktop}}，才能查看和运行自动化",
@@ -3265,6 +3270,12 @@
       "more": "更多",
       "activity": "活动",
       "sessions": "对话"
+    },
+    "tabBar": {
+      "workspaces": "工作区",
+      "activity": "活动",
+      "automations": "自动化",
+      "artifacts": "产物"
     },
     "usage": {
       "active": "使用中",
@@ -3706,7 +3717,13 @@
     "sent": {
       "ready": "已就绪",
       "unconfirmed": "无法确认工作区是否已创建",
+      "unconfirmedStart": "无法确认是否已开始",
       "title": "新建的工作区",
+      "titleChats": "新建的聊天",
+      "titleMixed": "新建的工作区和聊天",
+      "readyOf": "{{total}} 个中有 {{ready}} 个已就绪",
+      "severalNeedAttention_one": "{{count}} 个需要处理",
+      "severalNeedAttention_other": "{{count}} 个需要处理",
       "creatingSeveral_one": "正在创建 {{count}} 个工作区…",
       "creatingSeveral_other": "正在创建 {{count}} 个工作区…",
       "someReady": "{{total}} 个工作区中有 {{ready}} 个已就绪",
@@ -3738,7 +3755,9 @@
       "projectUnavailableOnHost": "此条目的项目在该主机上不可用。",
       "searchFailed": "搜索失败",
       "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。",
-      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。"
+      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。",
+      "noBase": "找不到起始分支。请选择其他分支后重试。",
+      "noGitAccess": "电脑无法登录此项目的 Git 服务器。"
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
@@ -3748,7 +3767,7 @@
       "taskUnconfirmed": "Orca 无法确认任务是否已发送。请先检查工作区，再决定是否重新发送。",
       "draftSaveFailed": "无法保存草稿更改。再次发送前请先检查工作区。",
       "draftKept": "重新打开“新建工作区”即可查看草稿。",
-      "promptNeedsUpdate": "请更新那台电脑上的 Orca，以便在启动时发送任务。",
+      "promptNeedsNewerOrca": "带任务直接开始需要更新的版本。",
       "taskNotSent": "任务未发送。重新打开“新建工作区”即可查看草稿。",
       "newWorkspace": "新建工作区",
       "messageBot": "给 {{name}} 发消息",
@@ -3795,8 +3814,7 @@
       "noProject": "没有项目",
       "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
       "noProjectNeedsUpdate": "请更新 Orca",
-      "startWithoutProject": "不选项目直接开始",
-      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
+      "startWithoutProject": "不选项目直接开始"
     }
   },
   "notifications": {
@@ -4698,7 +4716,6 @@
     "quickCommandRow": {
       "copyCommand": "复制 {{label}}",
       "copyFailed": "无法复制",
-      "deleteCommand": "删除 {{label}}",
       "editCommand": "编辑 {{label}}",
       "nothingToCopy": "无可复制内容",
       "runCommand": "运行 {{label}}"
@@ -4791,8 +4808,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "清空终端",
       "rename": "重命名",
-      "switchToDesktop": "切换到桌面模式",
-      "switchToPhone": "切换到手机模式"
+      "useDesktopWidth": "使用桌面宽度",
+      "fitToPhone": "适配手机宽度"
     },
     "terminalLiveInputStatus": {
       "listening": "正在聆听",
@@ -5166,9 +5183,12 @@
       "stopWaiting": "{{title}} 正在等你处理，关闭标签页会将其停止",
       "stopWorking": "{{title}} 仍在工作，关闭标签页会将其停止",
       "stopConfirm": "停止并关闭",
+      "unsentTitle": "要关闭这个聊天吗？",
+      "unsent": "{{title}} 中有一条未发送的消息，关闭标签页会将其删除",
+      "unsentToo": "未发送的内容会被删除",
       "olderCount": "更早的 {{count}} 个",
-      "closeFinished_one": "关闭 {{count}} 个已完成的标签页",
-      "closeFinished_other": "关闭 {{count}} 个已完成的标签页",
+      "closeFinished": "关闭已完成",
+      "tabs": "标签页",
       "closeFinishedTitle_one": "要关闭 {{count}} 个已完成的标签页吗？",
       "closeFinishedTitle_other": "要关闭 {{count}} 个已完成的标签页吗？"
     },
@@ -5983,7 +6003,7 @@
       "agentCannotGenerateBranchName": "智能体“{{agent}}”不支持源代码控制 AI 分支名称。支持的智能体：{{agents}}，或选择“自定义命令”",
       "agentCannotGenerateChatName": "智能体“{{agent}}”不支持聊天名称。支持的智能体：{{agents}}，或选择“自定义命令”",
       "noModelForAgent": "{{label}} 没有可用的模型",
-      "planCustomCommandEmpty": "自定义命令为空。请在设置 → Git → AI 提交信息中添加",
+      "planCustomCommandEmpty": "自定义命令为空。请在设置 → Git 与代码审查 → 源代码控制 AI 默认值中添加",
       "planAgentUnsupported": "智能体“{{agent}}”不支持 AI 提交信息",
       "planModelUnavailable": "模型“{{model}}”不可用于 {{label}}",
       "planModelWithoutThinking": "模型“{{model}}”不支持思考强度设置",
@@ -6098,6 +6118,12 @@
       "unstageFailed": "无法取消暂存 {{name}}。",
       "unstageSomeFailed": "部分文件无法取消暂存。"
     },
+    "gitErrors": {
+      "busy": "电脑上的 Git 正忙，请稍后重试。",
+      "changesInTheWay": "部分更改阻碍了此操作，请先提交或放弃这些更改。",
+      "pullFirst": "远程有更新的提交，请先拉取。",
+      "remoteUnreachable": "电脑无法连接到 Git 远程仓库，请重试。"
+    },
     "fileList": {
       "stageAll": "全部暂存",
       "mergedCleanly": "已无冲突合并",
@@ -6139,7 +6165,7 @@
     "filterPickers": {
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
-      "statesFailed": "无法加载状态，请重新打开后重试",
+      "statesFailed": "无法加载状态。",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
@@ -6150,17 +6176,11 @@
       "browseProjects": "浏览项目",
       "chooseProject": "选择 GitHub 项目",
       "currentIteration": "当前",
-      "emptyField": "空",
-      "issueSubtitle": "议题 · {{repository}}{{number}}",
-      "itemSubtitle": "项目事项 · {{repository}}{{number}}",
       "items": "事项",
-      "moreFields_one": "+{{count}} 个字段",
-      "moreFields_other": "+{{count}} 个字段",
       "loading": "正在加载项目…",
       "noMatches": "没有匹配的事项",
       "noField": "无 {{field}}",
       "noItems": "此项目暂无事项",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 个"
     },
     "githubProjectPickers": {
@@ -6299,6 +6319,7 @@
       "orderBy": "排序依据",
       "title": "筛选和显示",
       "done": "完成",
+      "reset": "重置",
       "repositories": "仓库",
       "sort": "排序",
       "project": "项目",
@@ -6404,42 +6425,17 @@
       "viewNumber": "视图 #{{number}}",
       "viewOrder": "视图顺序"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 条评论",
-      "comments_other": "{{count}} 条评论",
-      "discussion": "讨论",
-      "noComments": "暂无评论",
-      "resolvedCommentBy": "{{author}} 的评论（已解决）",
-      "resolvedThreadBy": "{{author}} 发起的话题（已解决）",
-      "show": "显示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} 尚未添加到 Orca。请在桌面应用中添加此仓库，然后刷新移动端的“任务”",
-      "closeItem": "关闭事项",
-      "copyGitHubLink": "复制 GitHub 链接",
       "copyRepository": "复制仓库名",
-      "createWorkspace": "创建工作区",
       "draftIssue": "草稿议题",
       "issue": "议题",
-      "mergePullRequest": "合并 PR",
-      "mergeRepositoryRequirement": "合并前需在 Orca 中添加此仓库",
       "openInGitHub": "在 GitHub 中打开",
-      "projectItem": "项目事项",
-      "projectSubtitle": "GitHub 项目 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "重新打开事项",
       "repositoryNotInOrca": "仓库不在 Orca 中",
-      "status": "状态",
-      "type": "类型",
-      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区",
       "notInOrca": "不在 Orca 中",
       "cloneTo": "克隆到 {{host}}",
       "chooseItsFolder": "选择其文件夹…"
-    },
-    "projectMetadataEditors": {
-      "description": "描述",
-      "noDescription": "没有描述",
-      "title": "标题"
     },
     "providerPickers": {
       "allRepositories": "所有仓库",
@@ -6624,13 +6620,9 @@
       "addProjectFailed": "添加项目失败。",
       "addRepoBeforeCreateWorkspace": "创建工作区前，请先将该项目条目的仓库添加到 Orca。",
       "expectedProjectUrlOrOwnerNumber": "需要项目 URL 或 owner/number。",
-      "itemNotEditableOnMobile": "无法在移动端编辑此项目条目。",
       "loadProjectViewFailed": "加载项目视图失败",
-      "mergePullRequestFailed": "合并拉取请求失败",
       "noSupportedViews": "此项目没有受支持的视图。",
       "selectProjectFailed": "选择项目失败",
-      "updateGitHubItemFailed": "更新 GitHub 条目失败",
-      "updateItemFailed": "更新条目失败",
       "updateStatusFailed": "更新状态失败"
     },
     "workspaceCreationErrors": {
@@ -6949,7 +6941,7 @@
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "请输入有效的时区，例如 America/Los_Angeles",
       "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "宽限时间必须为零或正数分钟",
       "precheckTimeoutRange": "预检查超时必须在 1 到 {{maximum}} 秒之间",
-      "outcomeUnknown": "主机可能已应用此操作。请先刷新确认，再重试",
+      "outcomeUnknown": "你的电脑可能已完成此操作。请先刷新确认，再重试",
       "ownerChanged": "此自动化的主机已更改。请重新加载后继续",
       "targetRemoved": "此自动化的 SSH 主机已移除，因此无法运行。请删除自动化或重新添加该主机",
       "fencingRequired": "此自动化已固定到 SSH 主机，因此请求必须指定预期的主机",
@@ -6957,8 +6949,8 @@
       "agentDiscoveryUnavailable": "此项目主机不支持智能体发现。已保存的智能体选择将保留",
       "agentVerificationUnavailable": "此主机无法验证此项目的智能体。请更新主机后重试",
       "hostUnavailable": "此主机不支持自动化。请更新该主机上的 Orca 后重新连接",
-      "hostUnreachable": "无法连接此主机。请重新连接并刷新以检查其当前状态",
-      "actionFailed": "无法在主机上完成此操作。请刷新后重试",
+      "hostUnreachable": "无法连接到你的电脑。请重新连接并刷新以确认",
+      "actionFailed": "无法在你的电脑上完成此操作。请刷新后重试",
       "skippedPrecheck": "已跳过 · 预检查",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
@@ -9483,7 +9475,7 @@
       "groupBotGone": "所选的一个机器人已不再可用",
       "groupLocalOnly": "群组目前只支持这台本地主机上的机器人",
       "groupChanged": "群组已更改。请重新打开此对话框后重试",
-      "groupReplierGone": "请在“房间回复”中选择一位当前成员",
+      "groupReplierGone": "请在“回复：”中选择一位当前成员",
       "groupEmptyBeforeThread": "所有机器人都已离开这个群组。开始话题前请添加一个机器人",
       "groupNeedsLocalBot": "这个群组至少需要一个在这台电脑上的机器人",
       "groupNameTaken": "{{name}} 已在这个群组中。成员需要不同的名称，提及才不会混淆",
@@ -10158,7 +10150,6 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",
@@ -10685,7 +10676,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "无法检查产物分享状态。请重试以检查此电脑。",
     "openError": "无法打开链接",
     "back": "返回产物",
     "phone": "使用手机布局",

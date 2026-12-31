@@ -43,6 +43,7 @@ import { useMobileUsageLimitLookback } from '../transcript/ingestion/use-mobile-
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { mobileLiveTextViewer } from './mobile-live-text-viewer'
 import { takeNamedChatPage } from './named-chat-read'
+import { useStreamedTextPace } from './use-streamed-text-pace'
 import {
   reduceStructuredChatState,
   noteChatTranscript,
@@ -53,9 +54,6 @@ import {
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
 
 const MAX_RETAINED_SESSION_STATES = 32
-
-/** Match desktop's 48ms coalesce window; mobile text reveal already interpolates smoothly at 30fps over 180ms. */
-const STREAMED_TEXT_COALESCE_MS = 48
 
 export function useMobileStructuredAgentState(
   args: {
@@ -76,6 +74,7 @@ export function useMobileStructuredAgentState(
   queuePause: AgentSessionQueuePause | null
   olderPages: OlderPagePhase
   loadEarlier: (maxPages?: number) => void
+  retryRead: () => void
   /** When the transcript on screen was saved, while it is an earlier launch's copy no read has confirmed. */
   savedAt: number | null
   promptSuggestion: string | null
@@ -109,16 +108,19 @@ export function useMobileStructuredAgentState(
     turnSettled: liveRead && !mobileStructuredAgentSessionWorking(state)
   })
   const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
+  const textPace = useStreamedTextPace(state)
   const stateRef = useRef(state)
   useLayoutEffect(() => {
     stateRef.current = state
   }, [state])
 
+  const [retries, setRetries] = useState(0)
   const apply = useCallback(
     (action: StructuredAgentSessionAction) => {
       if (!sessionKey) {
         return
       }
+      textPace.applied(action.type === 'event')
       setSessionStates((current) => {
         const previous =
           current.get(sessionKey) ??
@@ -141,7 +143,7 @@ export function useMobileStructuredAgentState(
         return updated
       })
     },
-    [sessionKey]
+    [sessionKey, textPace]
   )
   useEffect(() => {
     supersede()
@@ -206,7 +208,7 @@ export function useMobileStructuredAgentState(
         () => ended,
         promptSuggestionGate.onOpen
       ),
-      coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
+      coalesce: { ms: textPace.ms },
       textAppend: hold.cached
         ? (hold.cached.textAppend ?? undefined)
         : hold.capabilities!.then((caps) => caps.textAppend),
@@ -231,11 +233,15 @@ export function useMobileStructuredAgentState(
     connected,
     enabled,
     readingStore,
+    retries,
     sessionId,
     sessionKey,
     showsPromptSuggestions,
-    supersede
+    supersede,
+    textPace
   ])
+
+  const retryRead = useCallback(() => setRetries((count) => count + 1), [])
 
   const loadEarlier = useCallback(
     (maxPages?: number) => {
@@ -328,6 +334,7 @@ export function useMobileStructuredAgentState(
     queuePause: state.queuePause ?? null,
     olderPages,
     loadEarlier,
+    retryRead,
     savedAt,
     promptSuggestion: liveStructuredPromptSuggestion(
       state,

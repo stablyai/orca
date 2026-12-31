@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
-import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
 
 export function removeHostErrorMessage(unavailable: boolean): string {
@@ -117,8 +117,10 @@ export function useHostWorktreeDelete(args: {
   state: HostScreenState
 }) {
   const { client, clientForRow, fetchWorktrees, onRowTaken, state } = args
-  const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } =
-    useWorktreeDeleteFailure(client)
+  const { reportDeleteFailure, reportWorktreeKept, ...deleteFailure } = useWorktreeDeleteFailure(
+    client,
+    state
+  )
   const reportUnreachable = useUnreachableReport(reportDeleteFailure)
   const {
     clientRef,

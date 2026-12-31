@@ -1,12 +1,12 @@
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_EMPTY_TURN_FOLD,
   nativeChatTurnFold,
   nativeChatTurnFoldRow,
   type NativeChatTurnFold,
   type NativeChatTurnFoldRow
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
+} from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
 import { mobileNativeChatOutlivesTurn } from './mobile-native-chat-turn-summary'
 

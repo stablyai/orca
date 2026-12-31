@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 
-export type PluginPanelOwnerSender = Pick<WebContents, 'once' | 'removeListener'>
+type PluginPanelOwnerSender = Pick<WebContents, 'once' | 'removeListener'>
 
 type OwnerState = {
   bound: boolean

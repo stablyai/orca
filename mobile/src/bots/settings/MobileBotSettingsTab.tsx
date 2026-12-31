@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { useHostUpdateToast } from '../../host-update-notice/HostUpdateNotice'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
@@ -17,6 +17,7 @@ import { useBotSettingSaves } from './use-bot-setting-saves'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import type { RouteBot } from '../panel/use-route-bot'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { readConnectionStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -43,6 +44,7 @@ import { botFailureMessage } from '../core/bot-failure-message'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** Pages that claim Back themselves, for the pages they open. */
 const OWN_BACK: readonly SettingsRootPage[] = ['tools', 'look-around', 'tidy-up', 'original']
@@ -58,7 +60,7 @@ export function MobileBotSettingsTab(props: {
   upNext: { lookNow: () => void; busy: boolean }
   /** Settings as a page of its own, headed with a back to where it opened from; absent as a tab. */
   onBack?: { label: string; onPress: () => void }
-  /** The host answers: off, every setting is read-only. */
+  /** The host answers, a short drop aside: off, every setting is read-only. */
   online: boolean
   hostName: string
   /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
@@ -78,7 +80,7 @@ export function MobileBotSettingsTab(props: {
     ...props,
     onFailed: (error, updates) => {
       const refusal = updates.agent !== undefined ? botFailureMessage(error) : null
-      props.showToast(refusal ?? errorMessage(error), 1800)
+      failToast(props.showToast, refusal ?? errorMessage(error), 1800)
     }
   })
   const drawn = { ...props, routeBot: { ...props.routeBot, bot } }
@@ -87,10 +89,9 @@ export function MobileBotSettingsTab(props: {
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const locked = saving || !props.online
+  const connected = useContext(BotHostConnectedContext)
   const offlineBanner = (
-    <RouteOfflineBanner
-      host={{ name: props.hostName, client: props.client, online: props.online }}
-    />
+    <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
   )
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
@@ -187,7 +188,7 @@ export function MobileBotSettingsTab(props: {
       applyBot(reply.bot)
       return true
     } catch (error) {
-      props.showToast(errorMessage(error), 1800)
+      failToast(props.showToast, errorMessage(error), 1800)
       return false
     }
   }
@@ -270,7 +271,7 @@ export function MobileBotSettingsTab(props: {
         <MobileBotAgentPage
           bot={bot}
           client={props.client}
-          online={props.online}
+          online={connected}
           disabled={locked}
           banner={offlineBanner}
           onBack={backToSettings}
@@ -279,7 +280,7 @@ export function MobileBotSettingsTab(props: {
             // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
             if ((await save({ agent, launch: null })) && props.client) {
               await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
-                ({ refusal }) => refusal && props.showToast(refusal, 3000)
+                ({ refusal }) => refusal && failToast(props.showToast, refusal, 3000)
               )
             }
           }}
@@ -290,7 +291,7 @@ export function MobileBotSettingsTab(props: {
       return (
         <MobileBotComputerPage
           client={props.client}
-          online={props.online}
+          online={connected}
           hostName={props.hostName}
           folderPath={props.home.folderPath}
           banner={offlineBanner}

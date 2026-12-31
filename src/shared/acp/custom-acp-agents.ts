@@ -3,6 +3,7 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../agent-launch/permissions/agent-chat-permission-mode'
+import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
 import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
@@ -59,8 +60,9 @@ export const customAcpAgentConfigSchema = lazyZodSchema(() =>
       name: singleLine(80)
         .transform((value) => value.trim())
         .refine((value) => value.length > 0, 'Name is required'),
+      // Spawned without a shell, so pasted "Copy as path" quotes would be part of the file name.
       command: singleLine(1024)
-        .transform((value) => value.trim())
+        .transform((value) => withoutPastedWindowsPathWrapping(value).trim())
         .refine((value) => value.length > 0, 'Command is required'),
       args: z.array(singleLine(4096)).max(64).default([]),
       env: z
@@ -273,6 +275,21 @@ export function formatCustomAcpArgsText(args: readonly string[]): string {
 
 const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
+/** A value pasted from a .env file comes in quotes; the Arguments field reads quotes as syntax. */
+function unquoteCustomAcpEnvValue(value: string): string {
+  const text = value.trim()
+  const quote = text[0]
+  if (text.length < 2 || (quote !== '"' && quote !== "'") || !text.endsWith(quote)) {
+    return value
+  }
+  const inner = text.slice(1, -1)
+  const literal = inner.trim()
+  const other = quote === '"' ? "'" : '"'
+  // Inner quotes of the other kind are literal, so the formatter can write any quoted value.
+  const holdsQuotedValue = literal.startsWith(other) && literal.endsWith(other)
+  return !inner.includes(quote) || holdsQuotedValue ? inner : value
+}
+
 export function parseCustomAcpEnvText(input: string): {
   env: Record<string, string>
   invalidLines: string[]
@@ -295,7 +312,7 @@ export function parseCustomAcpEnvText(input: string): {
       invalidLines.push(trimmedStart.trim())
       continue
     }
-    env[key] = value
+    env[key] = unquoteCustomAcpEnvValue(value)
   }
   return { env, invalidLines }
 }
@@ -305,6 +322,13 @@ export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | u
     return ''
   }
   return Object.entries(env)
-    .map(([key, value]) => `${key}=${value}`)
+    .map(([key, value]) => {
+      if (unquoteCustomAcpEnvValue(value) === value) {
+        return `${key}=${value}`
+      }
+      // A value with quotes of its own goes inside the other kind, so it reads back unchanged.
+      const wrap = value.trim().startsWith('"') ? "'" : '"'
+      return `${key}=${wrap}${value}${wrap}`
+    })
     .join('\n')
 }

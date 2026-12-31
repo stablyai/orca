@@ -44,6 +44,7 @@ import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-tr
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
 import { useMobileConnectSignIn } from './use-mobile-connect-sign-in'
 import type { MobileSessionBotItemsHostController } from './mobile-session-bot-items-host-controller'
+import { failToast } from '../components/feedback/fail-toast'
 
 /** The bot's Items page as its session publishes it (see bot-items-page-host), and a Connect's sign-in
  *  sheet, which shows over the session once the page has gone. */
@@ -283,14 +284,16 @@ export function MobileSessionBotItemsHost({
         worktreeId: cur.worktreeId,
         shareViewer: cur.routeBot?.bot.shareViewer,
         t: cur.t,
-        toast,
+        toast: (message) => failToast(toast, message),
         current,
         ...options
       })
     },
     []
   )
-  const online = connState === 'connected'
+  const connected = connState === 'connected'
+  // A drop the link heals by itself dims nothing and takes no field away.
+  const online = connected || presentedConnState === 'connected'
   const hostName =
     (server ? server.name : controllerHostName) || t('bots.items.thisComputer', 'The computer')
   const hostKey = hostId ? hostBotsKey(hostId, executionHost) : ''
@@ -313,6 +316,7 @@ export function MobileSessionBotItemsHost({
             shown={shown}
             routeBot={routeBot}
             client={client}
+            connected={connected}
             online={online}
             hostName={hostName}
             hostId={hostId}
@@ -354,6 +358,7 @@ export function MobileSessionBotItemsHost({
     botDraftBack,
     closePanel,
     client,
+    connected,
     online,
     hostName,
     worktreeId,

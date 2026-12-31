@@ -14,6 +14,7 @@ import {
 } from '../session/native-chat/preferences/native-chat-text-settings'
 import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useSystemTextScale } from '../theme/use-system-text-scale'
 
 export function nativeChatLineSpacingSegments(
   t: Translate
@@ -58,8 +59,13 @@ export function NativeChatTextPreview({ size }: { size: number }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const prose = useNativeChatProseText(nativeChatFontScale(size))
+  const textScale = Math.max(1, useSystemTextScale())
   return (
-    <View style={styles.preview} pointerEvents="none" testID="chat-text-preview">
+    <View
+      style={[styles.preview, { height: PREVIEW_HEIGHT * textScale }]}
+      pointerEvents="none"
+      testID="chat-text-preview"
+    >
       <MobileMarkdown
         content={t(
           'settings.nativeChatText.sample',
@@ -109,9 +115,10 @@ export function NativeChatTextSizeSlider({
   )
 }
 
+const PREVIEW_HEIGHT = 184
+
 const stylesSheet = themedStyleSheet((colors) => ({
   preview: {
-    height: 184,
     overflow: 'hidden',
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
@@ -129,8 +136,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'space-between',
     gap: spacing.md
   },
-  stackedTitle: { fontSize: 15, color: colors.textPrimary },
-  stackedValue: { fontSize: 15, color: colors.textSecondary },
+  stackedTitle: { fontSize: 17, lineHeight: 22, color: colors.textPrimary },
+  stackedValue: { fontSize: 17, lineHeight: 22, color: colors.textSecondary },
   sliderLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   slider: { flex: 1 },
   smallA: { fontSize: 13, color: colors.textSecondary },

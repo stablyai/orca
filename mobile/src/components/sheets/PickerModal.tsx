@@ -1,16 +1,7 @@
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  ActivityIndicator,
-  Platform,
-  Pressable,
-  Text,
-  View,
-  type HostInstance,
-  type ViewStyle
-} from 'react-native'
-import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { Platform, Pressable, Text, View, type HostInstance, type ViewStyle } from 'react-native'
+import { pressedStyle, radii, spacing, typography, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { RevealInDrawerContext } from '../bottom-drawer/bottom-drawer-modal-host-scope'
@@ -24,6 +15,7 @@ import {
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 import { filterPickerOptions } from './picker-option-search'
+import { WaitSpinner } from '../feedback/WaitSpinner'
 
 export type PickerOption<T extends string = string> = {
   value: T
@@ -132,7 +124,6 @@ function PickerModalContent<T extends string = string>({
   onRetry
 }: PickerModalContentProps<T>) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const [query, setQuery] = useState('')
   // Opens with the chosen row in view, unless that would scroll the search away.
@@ -177,9 +168,7 @@ function PickerModalContent<T extends string = string>({
           />
         ) : null}
       </View>
-      {loading ? (
-        <ActivityIndicator style={styles.status} size="small" color={colors.textSecondary} />
-      ) : null}
+      {loading ? <WaitSpinner style={styles.status} /> : null}
       {/* A transport drop can carry an empty message; it is still a failure, so test for null. */}
       {!loading && error != null ? (
         <View style={styles.errorBlock}>
@@ -261,11 +250,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   errorBlock: { alignItems: 'flex-start', paddingHorizontal: spacing.lg },
   errorText: { color: colors.textMuted, fontSize: typography.metaSize },
   retryButton: {
-    marginTop: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised
+    marginTop: spacing.md,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl,
+    borderRadius: radii.button,
+    backgroundColor: colors.translucentFill
   },
-  retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }
+  retryText: { ...type.button, color: colors.textPrimary }
 }))

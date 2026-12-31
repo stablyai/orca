@@ -6,8 +6,8 @@ import { Keyboard, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
@@ -42,6 +42,7 @@ import { useMcpServerActions } from './use-mcp-server-actions'
 import { useMcpServersData } from './use-mcp-servers-data'
 import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
 import { useHostName } from '../host-catalog/use-host-name'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 export function MobileMcpServersScreen() {
   const styles = useThemedStyles(stylesSheet)
@@ -69,6 +70,10 @@ export function MobileMcpServersScreen() {
     applyServer: data.applyServer,
     applyAgentFiles: data.applyAgentFiles,
     showToast: showActionToast,
+    showFailure: useCallback(
+      (text) => void showToast({ message: text, failure: true }),
+      [showToast]
+    ),
     t
   })
   const pager = useOptionPager<'server'>()
@@ -169,18 +174,20 @@ export function MobileMcpServersScreen() {
       fill={!showList}
     >
       {showList ? (
-        <MobileMcpServerList
-          servers={servers}
-          discovered={data.discovered}
-          problems={data.problems}
-          agents={data.agents}
-          workspaceNames={workspaceNames}
-          online={online}
-          onOpen={open}
-          onAdd={() => setAdding(true)}
-          onMove={actions.move}
-          onCopy={actions.copy}
-        />
+        <LoadedContent>
+          <MobileMcpServerList
+            servers={servers}
+            discovered={data.discovered}
+            problems={data.problems}
+            agents={data.agents}
+            workspaceNames={workspaceNames}
+            online={online}
+            onOpen={open}
+            onAdd={() => setAdding(true)}
+            onMove={actions.move}
+            onCopy={actions.copy}
+          />
+        </LoadedContent>
       ) : provenUnavailable ? (
         <MobileStateView
           icon={Server}
@@ -215,6 +222,7 @@ export function MobileMcpServersScreen() {
             list={data.list}
             agents={data.agents}
             agentsFailed={data.agentsFailed}
+            onRetryAgents={data.agentsReading ? null : data.retryAgents}
             workspaceNames={workspaceNames}
             online={online}
             banner={banner}

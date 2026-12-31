@@ -3,7 +3,7 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Text, View } from 'react-native'
 import { FileText, History, Pencil, Plus, Trash2 } from 'lucide-react-native'
-import { botMemoryFactLine } from '../../../../src/shared/bot-memory-fact-line'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -11,8 +11,8 @@ import {
   countBotMemoryLines,
   findBotMemoryFact,
   parseBotMemoryFacts
-} from '../../../../src/shared/bot-memory-lines'
-import { botMemoryFactHasWords } from '../../../../src/shared/bot-memory-quick-add'
+} from '#shared/bot-memory-lines'
+import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {
@@ -115,9 +115,14 @@ export function MobileBotMemoryEditPage(props: {
     <>
       <SheetHeader
         title={t('bots.memory.title', 'Memory')}
-        leading={{ label: t('bots.memory.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.memory.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.memory.save', 'Save'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: props.disabled || draft.trim() === '',
           busy: actions.busy
@@ -246,7 +251,6 @@ function Facts(
         placeholder={t('bots.memory.addPlaceholder', 'Remember something new…')}
         value={quickAdd}
         onChangeText={setQuickAdd}
-        editable={!props.disabled}
         returnKeyType="done"
         onSubmitEditing={() => void add()}
         style={styles.quickAdd}

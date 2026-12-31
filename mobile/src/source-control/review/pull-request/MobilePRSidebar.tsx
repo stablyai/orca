@@ -50,13 +50,14 @@ import {
 } from './use-mobile-pr-tab'
 import { usePrTabMenuGroups } from './actions/use-pr-tab-menu'
 import { openExternalLink as openMobilePrUrl } from '../../../platform/external-links/external-link'
-import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
+import { NavBarButton, NavBarButtonGroup } from '../../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../../components/nav-bar/PullDownMenu'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { prTabStylesSheet } from './pr-tab-styles'
 import { mobilePrSidebarStylesSheet } from './mobile-pr-sidebar-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { formatReviewNumber } from './mobile-gitlab-mr-adapter'
+import { LoadedContent } from '../../../components/motion/LoadedContent'
 
 type BranchCompare = { commitsAhead?: number; baseRef: string } | null
 
@@ -163,7 +164,7 @@ export function MobilePrTabBody({
   const container = [styles.container, grouped && styles.containerGrouped]
   if (branch === 'none') {
     return (
-      <View style={container}>
+      <LoadedContent style={container}>
         <ScrollView
           style={styles.scroll}
           // The empty state centres in the room left above the Link row.
@@ -177,14 +178,14 @@ export function MobilePrTabBody({
           <PrTabEmptyState tab={tab} branchCompare={branchCompare} />
         </ScrollView>
         {footer}
-      </View>
+      </LoadedContent>
     )
   }
   if (branch !== 'ready' || state.kind !== 'ready') {
     return null
   }
   return (
-    <View style={container}>
+    <LoadedContent style={container}>
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
@@ -202,7 +203,7 @@ export function MobilePrTabBody({
         <PrTabSections tab={tab} data={state.data} onOpenFiles={onOpenFiles} />
       </ScrollView>
       {footer}
-    </View>
+    </LoadedContent>
   )
 }
 
@@ -406,17 +407,19 @@ export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarP
       ) : (
         <>
           <View style={styles.dockBar}>
-            <NavBarButton
-              ref={moreRef}
-              icon={MoreHorizontal}
-              onPress={() => setMenuOpen(true)}
-              active={menuOpen}
-              accessibilityLabel={
-                tab.provider === 'gitlab'
-                  ? t('pullRequest.tab.moreActionsMr', 'More merge request actions')
-                  : t('pullRequest.tab.moreActions', 'More pull request actions')
-              }
-            />
+            <NavBarButtonGroup>
+              <NavBarButton
+                ref={moreRef}
+                icon={MoreHorizontal}
+                onPress={() => setMenuOpen(true)}
+                active={menuOpen}
+                accessibilityLabel={
+                  tab.provider === 'gitlab'
+                    ? t('pullRequest.tab.moreActionsMr', 'More merge request actions')
+                    : t('pullRequest.tab.moreActions', 'More pull request actions')
+                }
+              />
+            </NavBarButtonGroup>
             <PullDownMenu
               visible={menuOpen}
               anchorRef={moreRef}

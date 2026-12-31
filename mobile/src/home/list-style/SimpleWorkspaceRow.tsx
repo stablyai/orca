@@ -17,6 +17,7 @@ import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spokenPullRequest } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
 import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useTitleLine } from '../../theme/use-title-line'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
@@ -102,6 +103,8 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   unsavedName?: string
   /** The paired computer the row came from, handed back with each act: a kept row object can't be looked up. */
   computerId?: string
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  onPressIn?: (item: Worktree) => void
   onPress: (item: Worktree, computerId?: string) => void
   onLongPress?: (item: Worktree, computerId?: string) => void
   /** Home's swipe; it only asks. A computer's page swipes to `swipe` instead. */
@@ -125,6 +128,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const titleLine = useTitleLine()
   const sleeping = status !== null && !isWorktreeActive(item)
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
@@ -205,6 +209,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
     : null
   return (
     <SwipeRowActions
+      inMenu
       enabled={!props.isReadOnly && (swipe !== undefined || deleteAction !== null)}
       // Both on the trailing side: a swipe right from the left edge is the system's Back.
       trailing={
@@ -258,6 +263,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               when ? (spokenBase ? `${spokenBase}, ${when}` : when) : spokenBase
             }
             disabled={props.isReadOnly}
+            onPressIn={() => props.onPressIn?.(item)}
             onPress={guardPress(() => props.onPress(item, computerId))}
             onLongPress={longPress}
             {...(onDelete && homeRowActions(name, longPress, deleteAction, t))}
@@ -269,7 +275,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               pressed && styles.pressed
             ]}
           >
-            <View style={styles.lane}>
+            <View style={[styles.lane, titleLine]}>
               <AgentSpinner
                 status={status}
                 workingMode={item.workingMode}
@@ -405,7 +411,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   dimmed: { opacity: 0.6 },
   lane: {
     width: LIST_LEADING_SLOT,
-    height: type.rowTitle.lineHeight,
     marginTop: 11,
     alignItems: 'center',
     justifyContent: 'center'

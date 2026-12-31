@@ -2,7 +2,7 @@
 // items grouped as the desktop groups them (Needs you, In progress and
 // Closed open; Planned, Snoozed and Stale folded; a group with no rows not shown), five rows then Show N more. Long-press opens a row's actions;
 // Select there starts multi-select, where taps check rows and a floating bar moves them all at once.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { MobileBotItemsEmpty } from './MobileBotItemsEmpty'
 import {
@@ -15,11 +15,11 @@ import {
   isBotItemUnseen,
   type BotItemFilter,
   type BotItemGroupId
-} from '../../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../../src/shared/bots/items/bot-item-merge'
-import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
-import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/items/bot-item-walk'
-import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-status-name'
+} from '#shared/bots/bot-item-groups'
+import { mergeBotItemsByUid } from '#shared/bots/items/bot-item-merge'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botItemWalkOf, type BotItemWalk } from '#shared/bots/items/bot-item-walk'
+import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -39,6 +39,7 @@ import { stylesSheet } from './MobileBotItemsTab.styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneBot } from '../core/host-bots-operations'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
 import { MobileBotNeedsYouGroup } from './MobileBotNeedsYouGroup'
@@ -56,7 +57,7 @@ import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './needs-you-held-answers'
-import { shownRowCount } from '../../../../src/shared/list-overflow'
+import { shownRowCount } from '#shared/list-overflow'
 
 export function MobileBotItemsTab({
   bot,
@@ -106,7 +107,7 @@ export function MobileBotItemsTab({
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
   /** False while another route covers the panel or another tab shows: what is held goes, as its toast
-   *  can't be seen, and nothing opens late. */
+   *  can’t be seen. */
   panelShown: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
@@ -115,6 +116,7 @@ export function MobileBotItemsTab({
   const t = useMobileTranslation()
   const { read } = items
   useNeedsYouAnswersOwner(panelShown, showToast)
+  const connected = useContext(BotHostConnectedContext)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
@@ -129,7 +131,7 @@ export function MobileBotItemsTab({
   const filtered = filter.needsYou
   const below = filtered ? null : after
   const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
-  const heldStreams = <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online} />
+  const heldStreams = <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!connected} />
   const needsYouGroup = (
     disabled: boolean,
     renderItem: Parameters<typeof MobileBotNeedsYouGroup>[0]['renderItem']
@@ -160,7 +162,7 @@ export function MobileBotItemsTab({
         </TouchedList>
         {!online ? (
           <MobileOfflineState hostName={hostName} />
-        ) : failed ? (
+        ) : failed && connected ? (
           <MobileLoadErrorState
             error={items.error}
             title={t('bots.items.readFailedTitle', 'Couldn’t load items')}
@@ -255,8 +257,8 @@ export function MobileBotItemsTab({
     <>
       {heldStreams}
       {/* A kept list while the host is out: its rows are off, and this says why. */}
-      <RouteOfflineBanner host={{ name: hostName, client, online }} />
-      {online && failed ? <ReadFailed onRetry={items.retry} /> : null}
+      <RouteOfflineBanner host={{ name: hostName, client, online: connected }} />
+      {connected && failed ? <ReadFailed onRetry={items.retry} /> : null}
       {/* Rows that are off dim themselves; dimming the list too made them unreadable. */}
       <TouchedList
         style={

@@ -82,6 +82,8 @@ import { hostOs } from '../src/platform/host-os.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
+import { startOpeningWhatWasPressed } from '../src/platform/pressed-target.web'
+import { applyPageTextScale } from '../src/platform/web-document/page-text-scale'
 import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
 import { AppPageRpcClientProvider } from '../src/transport/connection/app-page-client-context.web'
@@ -226,6 +228,8 @@ bootstrapShellPage({
     // Apply before the first render so no component paints the default dark palette first.
     applyMobileColorScheme(session.colorScheme)
     client.onColorSchemeUpdate(applyMobileColorScheme)
+    applyPageTextScale(session.fontScale)
+    client.onFontScaleUpdate(applyPageTextScale)
     // Before any screen reads the paired list, which on an app page is the app's.
     const computers = shell === null ? null : publishPageComputers(client, shell.channels)
     // Apps up to 0.0.89 go back from a swipe anywhere on their pages until one asks for this.
@@ -307,11 +311,13 @@ bootstrapShellPage({
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
       motionMs: () => client.getShellSession()?.keyboardMotionMs,
+      move: () => client.getShellSession()?.keyboardMove,
       subscribe: client.onKeyboardInsetUpdate
     })
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
     startAnsweringStatusBarTaps()
+    startOpeningWhatWasPressed()
     // Without a host in init, leave every storage key unwritable for older shells.
     publishPageStorage(
       session.storage,

@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, SectionList, Text, View } from 'react-native'
+import { Pressable, SectionList, Text, View } from 'react-native'
 import { shortRefLabel } from '../../../../src/shared/source-control/short-ref-label'
 import { SectionHeader } from '../../components/list/ListGroup'
 import {
@@ -14,12 +14,14 @@ import type {
   MobileGitStatusEntryView
 } from './mobile-source-control-screen-state'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
-import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from './file-row-moves'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+import { SourceControlErrorText } from './SourceControlErrorText'
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
@@ -154,6 +156,7 @@ export function MobileSourceControlFileList({
     busyAction,
     moveFiles,
     openDiffForFile,
+    readDiffAhead,
     resolveConflict,
     setDiscardTarget,
     stagingFailure
@@ -163,11 +166,20 @@ export function MobileSourceControlFileList({
       busyAction,
       moveFiles,
       openDiffForFile,
+      readDiffAhead,
       resolveConflict,
       setDiscardTarget,
       stagingFailure
     }),
-    [busyAction, moveFiles, openDiffForFile, resolveConflict, setDiscardTarget, stagingFailure]
+    [
+      busyAction,
+      moveFiles,
+      openDiffForFile,
+      readDiffAhead,
+      resolveConflict,
+      setDiscardTarget,
+      stagingFailure
+    ]
   )
   const movingSections = useFileRowMoves(sections, fileEntryKey, animateMoves)
   return (
@@ -241,7 +253,6 @@ const FileListRow = memo(function FileListRow({
 
 // Loading or failure under "On this branch", where its rows would be.
 function BranchCompareState({ state }: { state: FileListState }) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { branchCompareState, branchCompareResult } = state
@@ -252,17 +263,27 @@ function BranchCompareState({ state }: { state: FileListState }) {
         ? (branchCompareResult.summary.errorMessage ??
           t('sourceControl.fileRows.committedUnavailable', 'Committed changes unavailable.'))
         : null
-  if (branchCompareState.kind !== 'loading' && message === null) {
-    return null
+  if (branchCompareState.kind === 'loading') {
+    return (
+      <WaitSpinner style={styles.branchStateRow}>
+        <Text style={[styles.branchStateWords, styles.branchStateText]}>
+          {message ?? t('sourceControl.fileRows.loadingCommitted', 'Loading committed changes...')}
+        </Text>
+      </WaitSpinner>
+    )
   }
-  return (
+  return message === null ? null : (
     <View style={styles.branchStateRow}>
-      {branchCompareState.kind === 'loading' ? (
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      ) : null}
-      <Text style={styles.branchStateText}>
-        {message ?? t('sourceControl.fileRows.loadingCommitted', 'Loading committed changes...')}
-      </Text>
+      <View style={styles.branchStateWords}>
+        <SourceControlErrorText
+          error={message}
+          failed={t(
+            'sourceControl.fileRows.committedUnavailable',
+            'Committed changes unavailable.'
+          )}
+          style={styles.branchStateText}
+        />
+      </View>
     </View>
   )
 }
