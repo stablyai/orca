@@ -343,6 +343,10 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         ? null
         : await findLostCreatedTerminal(scope, { error, sentAt, openBefore, isCurrent })
       if (made) {
+        if (!isCurrent()) {
+          return sourceOutcome('accepted')
+        }
+        options?.onTerminalTab?.(made.id)
         if (tabSwitchSeqRef.current === switchSeq) {
           scope.selection.switchSessionTabRef.current?.(made)
         }
