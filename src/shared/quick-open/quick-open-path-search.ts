@@ -257,6 +257,14 @@ function scoreQuickOpenFile(
   if (exactPath === file.lowerPath) {
     return QUICK_OPEN_EXACT_PATH_SCORE
   }
+  // Why: a typed multiword filename (`Release Notes.md`) must beat fuzzy hits like release-v1-notes.md.
+  if (
+    exactPath !== undefined &&
+    exactPath === file.lowerFilename &&
+    !file.lowerPath.endsWith('/')
+  ) {
+    return QUICK_OPEN_EXACT_PATH_SCORE + 1
+  }
   let score = 0
   for (const { text: term, withoutSeparators, insideScore } of terms) {
     const endBonus = pathEndBonus(term, file.lowerPath)
