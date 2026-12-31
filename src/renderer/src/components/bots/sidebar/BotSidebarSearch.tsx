@@ -257,6 +257,14 @@ function BotSidebarSearchPanel({
     return input ? holdSidebarBotsHeightForSearch(input) : undefined
   }, [])
   useBotSearchViewport(inputRef, searching)
+  // A result that stops matching while focused would drop focus, and with it the arrows and Esc.
+  const focusedResult = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    if (focusedResult.current && !focusedResult.current.isConnected) {
+      focusedResult.current = null
+      inputRef.current?.focus()
+    }
+  }, [result])
   // Before paint: the host hides the list and fills the box in the same frame as the first keystroke,
   // so a no-match line never shows at the top and then moves to the middle.
   useLayoutEffect(() => {
@@ -369,6 +377,12 @@ function BotSidebarSearchPanel({
             // Results start at the top as a list; a no-match line sits in the middle of the held box.
             empty && 'grow justify-center-safe'
           )}
+          onFocus={({ target }) => {
+            focusedResult.current = target.hasAttribute('data-bot-search-result') ? target : null
+          }}
+          onBlur={() => {
+            focusedResult.current = null
+          }}
         >
           {result.matches.map((match) => (
             <BotSearchResultRow
