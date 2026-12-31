@@ -419,6 +419,9 @@ it('continues only current Antigravity stops once on newer room for the same sav
     deps.sessions = loaded
     controller = new StructuredAgentSessionUsageLimitContinue(deps)
     read('a', now)
+    stop('undated')
+    now += 1_000
+    cuts.set('undated', { turnItemId: 'undated', turnEndedAt: now, chain: 0, fence: 1 })
     await pass()
     await pass()
     expect(sent.sort()).toEqual(['chat', 'second'])

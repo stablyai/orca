@@ -9,7 +9,13 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 
 /** A move to another saved account in the same home; `limitedUntil` when that account is still out;
  *  `renewed` when an early reset freed the same account, so its live agent stays. */
-export type UsageLimitSavedAccountMove = { account: string; limitedUntil?: number; renewed?: true }
+export type UsageLimitSavedAccountMove = {
+  account: string
+  limitedUntil?: number
+  renewed?: true
+  /** Freed by a reading alone: only the chat's own first continue may use it. */
+  earlyTry?: true
+}
 
 export class UsageLimitSavedAccountResets {
   private readonly resets = new Map<string, LocalCooldown>()
@@ -92,7 +98,9 @@ export class UsageLimitSavedAccountResets {
       }
     }
     if (hit === selected) {
-      return noted && until === undefined ? { account: selected, renewed: true } : null
+      return noted && until === undefined
+        ? { account: selected, renewed: true, earlyTry: true }
+        : null
     }
     return until !== undefined && until > now
       ? { account: selected, limitedUntil: until }

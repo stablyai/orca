@@ -1,3 +1,6 @@
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
+import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -586,3 +589,89 @@ it('refuses a continue when startup proves a new launch before the journal accep
   expect(store.getRecord(SESSION)?.launchedAccount?.fence).toBe(fence)
   expect(await journal.reads.submission(attempted!)).toBeUndefined()
 }, 90_000)
+
+it.each(['off', 'cancelled', 'enabled'])(
+  'holds Antigravity mail until Continue succeeds (auto-continue %s)',
+  async (mode) => {
+    let clock = NOW
+    const resetsAt = NOW + 4 * 86_400_000
+    const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
+    const current = await createQueuedMessageTestRig({
+      now: () => clock,
+      accountKey: () => 'a',
+      acquiredAccountHome: () => home,
+      attach: {
+        provider: 'antigravity',
+        agent: 'antigravity',
+        accountHome: home,
+        providerHandle: undefined
+      },
+      hostDeps: {
+        agents: structuredAgentsDeclaringNothing([
+          acpStructuredAgentDefinition(acpLaunchSpecFor('antigravity')!)
+        ]),
+        launchAccountHome: async () => home
+      },
+      usageLimitAutoContinue: {
+        isEnabled: () => mode !== 'off',
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        launchAccountId: () => 'a',
+        automaticSwitchAdapters: new Map([
+          [
+            'antigravity',
+            {
+              provider: 'antigravity',
+              label: 'Antigravity',
+              after: () => Infinity,
+              idle: () => true,
+              stateKey: () => '',
+              switch: async () => undefined,
+              targetHold: () => (clock === NOW ? resetsAt : undefined)
+            }
+          ]
+        ])
+      }
+    })
+    onTestFinished(() => current.dispose())
+    const { host, store } = current
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
+    await appendUsageLimitedTurn(journal, { fence: fence(), resetsAt })
+    const cut = (await journal.reads.usageLimitCut())!
+    const controller = host.usageLimitContinue
+    if (mode === 'cancelled') {
+      await controller.cancel({ sessionId: SESSION, turnItemId: cut.turnItemId, resetsAt })
+    }
+    const mail = await current.send('waiting mail', 'queue-if-active', {
+      internal: true,
+      from: { kind: 'agent', senders: [], orchestration: null }
+    }).result
+    if (!mail.ok || !('queued' in mail.value)) {
+      throw new Error('Expected waiting mail')
+    }
+    const card = mail.value.queued.messageId
+    clock += 120_000
+    await controller.tick()
+    const state = controller.readState(SESSION, cut)
+    expect.soft(state?.continueAt ?? state?.resetsAt).toBe(resetsAt)
+    clock += 30_000
+    await controller.tick()
+    expect(journal.queuedMessages.releasedMailTurn).toBeUndefined()
+    expect(await current.handoff(card)).toBeUndefined()
+    const pending = await journal.reads.pendingSubmissions()
+    if (mode !== 'enabled') {
+      expect(pending).toEqual([])
+      return
+    }
+    expect(pending).toHaveLength(1)
+    const id = pending[0]!.clientMessageId
+    await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+    await completeContinue({ current, journal, fence }, id, clock)
+    await eventually(async () => expect((await current.handoff(card))?.handedOverAt).toBeDefined())
+  }
+)

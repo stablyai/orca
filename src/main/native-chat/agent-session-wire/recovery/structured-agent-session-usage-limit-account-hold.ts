@@ -147,7 +147,8 @@ export class UsageLimitAccountHolds {
         selected = auto?.launchAccountId?.(record)
         const hold = record.provider === 'antigravity' ? adapter?.targetHold : undefined
         savedMove =
-          movedTo || (hitAccount === selected && limited.chain !== 0)
+          movedTo ||
+          (hitAccount === selected && (limited.chain !== 0 || limited.resetsAt === undefined))
             ? null
             : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
         const payer = hit.route === 'system' ? null : hitAccountId
@@ -262,7 +263,8 @@ export class UsageLimitAccountHolds {
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
   verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
-    const move = this.movedSince.get(id)
+    const known = this.movedSince.get(id)
+    const move = known?.earlyTry && limited.chain !== 0 ? undefined : known
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(move, limited, now)
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
     const provider = this.providers.get(id)
