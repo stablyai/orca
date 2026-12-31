@@ -61,7 +61,8 @@ async function watchKeyDefault(
           null
         )
       : null
-    return readRecord(answer, 'result')?.value !== true
+    // No answer means that the page kept the key from the listener, so it is the page's own.
+    return readRecord(answer, 'result')?.value === false
   }
 }
 
