@@ -1,11 +1,11 @@
 // Create from a shared link: the reviewed content, kept in main under the review's id, or nothing. The
 // link must still serve the reviewed version. The bot is made the normal way first, so its record is the
 // handle any failure after it deletes it by; then its home gets the reviewed files and paused schedules.
-import { mascotAvatar } from '../../../shared/bot-avatar'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotPackagePlan, BotPackageV1 } from '../../../shared/bots/sharing/bot-package'
-import type { BotCreateParams } from '../../../shared/rpc-contract/bots-params'
-import type { BotController } from '../bot-controller'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import type { BotPackagePlan, BotPackageV1 } from '#shared/bots/sharing/bot-package'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
+import type { BotController } from '../core/bot-controller'
 import {
   applyBotPackage,
   type BotPackageApplyDeps,

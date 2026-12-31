@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../../shared/bots/bot-chat-tree'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { BotChatTreeChat, BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { chat, clickText, fixtureFor, HOUR, NOW, worker } from './rows/bot-sidebar-entry-fixture'
 
 const BOT_HOME = 'fw-builder'

@@ -1,25 +1,25 @@
 // COMPAT(session-tabs-clients): v1.4.280 clients' tab gestures, as recorded, through the code main runs for them; remove with session.tabs.
 import { describe, expect, it } from 'vitest'
 import samples from '../../../../shared/workspace-layout/wire-samples/old-client-requests/v1.4.280.json'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { RuntimeMobileSessionClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { CloseTab } from '../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
-import { TerminalCreateParams } from '../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { CloseTab } from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { TerminalCreateParams } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import {
   asLoaded,
   build,
   testContext,
   WS
-} from '../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
-import { projectSessionTabs } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
-import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/commands/workspace-layout-command.test-fixture'
+import { projectSessionTabs } from '#shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import { BLANK_BROWSER_TAB_STATE } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
 import {
   admitPaneToSession,
   type TerminalPaneAdmission
@@ -148,6 +148,7 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
           return applied
         },
         stop: async () => ({ stopped: false }),
+        whileClosing: (_ptyIds, close) => close(),
         remoteSessionIdOf: () => undefined
       },
       {
@@ -172,13 +173,17 @@ async function create(model: WorkspaceLayoutModel, name: Sample) {
   let session = saveWorkspaceLayout(asLoaded(model))
   let written = false
   const store = {
-    admitTerminalPane: async (admission: TerminalPaneAdmission) => {
-      const change = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, admission)
-      written = change.session !== null
-      session = change.session ?? session
-      return change.value
-    },
-    withdrawTerminalPane: async () => null
+    parts: {
+      ptyBindings: {
+        admitTerminalPane: async (admission: TerminalPaneAdmission) => {
+          const change = admitPaneToSession(LOCAL_EXECUTION_HOST_ID, session, admission)
+          written = change.session !== null
+          session = change.session ?? session
+          return change.value
+        },
+        withdrawTerminalPane: async () => null
+      }
+    }
   }
   let reply: string
   try {

@@ -1,9 +1,9 @@
 import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-agent-session-input-admission'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structured-agent-session-input-admission'
 
 /** What Orca put ahead of the person's own message: whole leading blocks, or the leading
@@ -74,6 +74,10 @@ export function unbindLiveBatchTurn(journal: AgentSessionJournal, id: string) {
   if (bound?.size === 0) {
     liveBatchTurns.delete(journal)
   }
+}
+
+export function hasLiveBatchTurn(journal: AgentSessionJournal, id: string): boolean {
+  return liveBatchTurns.get(journal)?.has(id) ?? false
 }
 
 const pickedSteers = new WeakMap<AgentSessionJournal, Set<string>>()

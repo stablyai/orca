@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import { REMOTE_OWNED_WIRE_VERSION } from '../../../../../shared/orchestration/remote-owned-wire'
+import { REMOTE_OWNED_WIRE_VERSION } from '#shared/orchestration/remote-owned-wire'
 
 /**
  * A Run here whose coordinator is a paired Orca, keyed by the conversation its queue goes home
@@ -46,6 +46,7 @@ CREATE VIEW peer_run_dispatch_state AS
 SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS peer_run_id,
   json_object(
     'id', d.id, 'taskId', d.task_id, 'status', d.status, 'workerState', w.state,
+    'dispatchedAt', d.dispatched_at, 'completedAt', d.completed_at,
     'lastFailure', d.last_failure, 'agent', json_extract(w.start_options, '$.agent'),
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
     'followUpOf', d.follow_up_of_dispatch_id
@@ -93,6 +94,7 @@ export function peerRunDispatchStateStatements(
   removed: string,
   progress = false
 ): [string, string] {
+  // An empty note is a cleared one; every home reads it as none.
   // A newer note replaces the pending snapshot at a new sequence, past any concurrent pull.
   const id = progress ? `'${PROGRESS_ID_PREFIX}' || dispatch_id` : `'state_' || ${SEQUENCE}`
   return queueItemStatements(
@@ -104,7 +106,8 @@ export function peerRunDispatchStateStatements(
          'correctedUnobservedPrompt', json('${corrected}'),
          'removed', ${removed}${
            progress
-             ? ", 'progress', json_object('note', NEW.progress_note, 'updatedAt', NEW.progress_updated_at)"
+             ? `, 'progress', json_object('note', coalesce(NEW.progress_note, ''),
+                'updatedAt', coalesce(NEW.progress_updated_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')))`
              : ''
          }
        ) AS payload
@@ -199,7 +202,6 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
       CREATE TRIGGER trg_peer_run_dispatch_progress
       AFTER UPDATE OF progress_note, progress_updated_at ON dispatch_contexts
       WHEN NEW.status = 'dispatched'
-        AND NEW.progress_note IS NOT NULL AND NEW.progress_updated_at IS NOT NULL
         AND (NEW.progress_note IS NOT OLD.progress_note OR NEW.progress_updated_at IS NOT OLD.progress_updated_at)
         AND EXISTS (SELECT 1 FROM peer_runs WHERE run_id = NEW.run_id AND state = 'open')
       ${trigger(peerRunDispatchStateStatements('NEW.id', false, 'NULL', true))}

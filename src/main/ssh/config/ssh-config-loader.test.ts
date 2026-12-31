@@ -252,6 +252,45 @@ describe('ssh config proxy opt-out', () => {
   })
 })
 
+describe('ssh config removed hosts', () => {
+  it('names every removed host, past the list limit and whatever the search', () => {
+    const hosts = Array.from({ length: 140 }, (_, index) => ({ host: `web${index}` }))
+    const result = searchSshConfigHosts(
+      hosts,
+      [{ configHost: 'web130', label: 'web130' }],
+      'web1',
+      ['web2', 'WEB120', 'web130', 'gone']
+    )
+
+    expect(result.removedAliases).toEqual(['web2', 'web120'])
+    expect(searchSshConfigHosts(hosts, [], '', ['web120']).hosts).toHaveLength(100)
+  })
+})
+
+describe('ssh config host search', () => {
+  it('folds Turkish casing, typographic quotes, final sigma and decomposed accents', () => {
+    const hosts = parseSshConfig(
+      [
+        'Host İstanbul-prod',
+        '  HostName prod.example.com',
+        'Host alex',
+        '  HostName Alex’s-MacBook.local',
+        'Host greek',
+        '  User ς-user',
+        'Host cafe',
+        '  HostName Cafe\u0301.example.com'
+      ].join('\n')
+    )
+    const matches = (query: string) =>
+      searchSshConfigHosts(hosts, [], query).hosts.map((summary) => summary.alias)
+
+    expect(matches('istanbul')).toEqual(['İstanbul-prod'])
+    expect(matches("alex's")).toEqual(['alex'])
+    expect(matches('σ-user')).toEqual(['greek'])
+    expect(matches('café')).toEqual(['cafe'])
+  })
+})
+
 describe('ssh config repeated Host aliases', () => {
   it('merges every block naming an alias into one entry, first value winning', () => {
     const hosts = parseSshConfig(

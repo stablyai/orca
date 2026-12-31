@@ -5,7 +5,7 @@ import type { GitHubRepoExecution } from '../repositories/github-api-repository'
 import {
   assertGitHubImage,
   GitHubImageValidationError
-} from '../../../shared/github/attachments/image-attachment'
+} from '#shared/github/attachments/image-attachment'
 
 export async function uploadGitHubImage(args: {
   fileName: string

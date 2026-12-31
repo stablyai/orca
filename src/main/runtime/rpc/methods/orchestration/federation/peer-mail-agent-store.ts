@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { PeerMailDeliverParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { PeerMailDeliverParams } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routing'
@@ -44,7 +44,7 @@ export async function storePeerMailForAgent<R>(
   landedAgain: () => R | null | Promise<R | null>,
   received?: (to: string, takenByWaiter: boolean) => R | Promise<R>
 ): Promise<R | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { to } = params
   const terminalRecipient = await prepareSessionRecipient(runtime, to)
   // Read again after the wait: a copy of this delivery may have landed meanwhile.
@@ -60,7 +60,11 @@ export async function storePeerMailForAgent<R>(
     ...(params.noSenderToRefuse ? { noSenderToRefuse: true } : {})
   })
   if (!recipient.ok) {
-    if (params.dropIfRunMissing && to.startsWith('run:') && !db.getRun(to.slice('run:'.length))) {
+    if (
+      params.dropIfRunMissing &&
+      to.startsWith('run:') &&
+      !db.runs.getRun(to.slice('run:'.length))
+    ) {
       console.warn(
         `[orchestration] Dropped ${params.messageId} for ${to}: that Run no longer exists`
       )
@@ -79,7 +83,7 @@ export async function storePeerMailForAgent<R>(
     : { to: resolveOrchestrationParty(to, db).address, runId: undefined }
   // A chat that led a Run may have taken part through that Run's mailbox.
   const tookPartByRun = () =>
-    db.getRunMailboxOwnerIdsForHandle(mailbox.to).some((id) => params.admits?.(`run:${id}`))
+    db.runs.getRunMailboxOwnerIdsForHandle(mailbox.to).some((id) => params.admits?.(`run:${id}`))
   if (
     params.admits &&
     !params.admits(mailbox.to) &&
@@ -99,8 +103,8 @@ export async function storePeerMailForAgent<R>(
   // direct peerMailDeliver calls still refuse permanently unreadable terminals before insert.
   const messageType = params.type ?? 'status'
   const takenByWaiter = params.noSenderToRefuse
-    ? runtime.hasMessageWaiterFor(mailbox.to, messageType)
-    : admitQueuedTerminalDelivery(runtime, db, mailbox.to, messageType, false)
+    ? runtime.parts.mail.hasMessageWaiterFor(mailbox.to, messageType)
+    : admitQueuedTerminalDelivery(runtime.parts.mail, db, mailbox.to, messageType, false)
   const stored = db.peerMail.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,
@@ -121,7 +125,7 @@ export async function storePeerMailForAgent<R>(
     }
   })
   if (!stored.duplicate) {
-    runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
+    runtime.parts.mail.notifyMessageArrived(stored.message.to_handle, stored.message.type)
   }
   return received ? received(mailbox.to, takenByWaiter) : null
 }

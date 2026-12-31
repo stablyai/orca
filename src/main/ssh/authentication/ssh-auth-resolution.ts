@@ -9,7 +9,7 @@ import {
   isOpenSshConfigBackedTarget,
   targetIdentityFiles
 } from '../system-transport/system-ssh-args'
-import { readSshIdentityFileSync } from './ssh-identity-file-read'
+import { readSshIdentityFile, readSshIdentityFileSync } from './ssh-identity-file-read'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 
 // ssh2 discovers no keys itself; probe regular/FIDO2 default paths for users without agents.
@@ -225,6 +225,25 @@ export function resolveUnencryptedExplicitPrivateKeys(
   return resolveExplicitPrivateKeys(target, resolved, skipped).filter((key) =>
     isUnencryptedPrivateKey(key.contents)
   )
+}
+
+/** Unencrypted identity files an agent dial leaves out because they are on a default path. */
+export async function readHeldBackUnencryptedKeys(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null
+): Promise<PrivateKeyFile[]> {
+  const explicitPaths = resolveExplicitPrivateKeyPaths(target, resolved)
+  const keys: PrivateKeyFile[] = []
+  for (const path of resolveIdentityFilePaths(target, resolved)) {
+    if (explicitPaths.includes(path)) {
+      continue
+    }
+    const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(path))
+    if (contents && isUnencryptedPrivateKey(contents)) {
+      keys.push({ path, contents })
+    }
+  }
+  return keys
 }
 
 export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {

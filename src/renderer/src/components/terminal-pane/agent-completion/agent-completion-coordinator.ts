@@ -1,4 +1,4 @@
-import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import type {
   AgentCompletionCoordinator,
   AgentCompletionCoordinatorOptions,
@@ -265,7 +265,7 @@ export function createAgentCompletionCoordinator(
     establishAgentEvidence,
     recordPaneActivity,
     clearPendingHookDone,
-    clearPendingAuthAttention: notification.clearPendingAuthAttention,
+    leaveQuietAttention: notification.leaveQuietAttention,
     dispatchAttention,
     dispatchCompletion: (source, title, override) =>
       dispatchCompletion(
@@ -294,7 +294,7 @@ export function createAgentCompletionCoordinator(
     processState,
     identityScope,
     clearPendingHookDone,
-    clearPendingAuthAttention: notification.clearPendingAuthAttention,
+    clearQuietAttention: notification.clearQuietAttention,
     dropPendingTitle,
     clearWorkingBoundary,
     incrementGeneration: () => processMonitor.incrementGeneration(),

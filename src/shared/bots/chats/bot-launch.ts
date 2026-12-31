@@ -11,7 +11,10 @@ import {
 } from '../../agent-session/options/agent-session-option-catalog'
 import { isAntigravityLeveledModel } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
-import { confirmsListedEffortAtSend } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  confirmsListedEffortAtSend,
+  requiresLiveEffortOption
+} from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 const ChoiceValue = lazyZodSchema(() =>
   z
@@ -98,6 +101,10 @@ export function optionsModelOffers(
   const dropsEffort = confirmsListedEffortAtSend(agent)
   return Object.fromEntries(
     Object.entries(options).filter(([id, value]) => {
+      // Only a live listing names it, and Claude ignores it on a model without it.
+      if (id === 'ultracode' && agent === 'claude') {
+        return true
+      }
       const kind = offered.find((option) => option.id === id)?.kind
       return (
         kind !== undefined &&
@@ -111,7 +118,8 @@ export function optionsModelOffers(
 }
 
 /** Whether `modelId` may run an option picked for another model. A model the static catalog has no
- *  options for may: its send skips an effort it lacks, except where the send would refuse it.
+ *  options for may: its send skips an effort it lacks, except where the send would refuse it or
+ *  only the model's live menu can name its levels.
  *  A row cannot refuse an option whose choices only the live catalog lists (Codex speed tiers). */
 function modelMayRunOption(
   agent: AgentType,
@@ -122,7 +130,10 @@ function modelMayRunOption(
   const catalog = getAgentSessionOptionLaunchCatalog(agent)
   const row = catalog && modelId !== undefined ? findCatalogModel(catalog, modelId) : undefined
   if (!(row?.options ?? catalog?.unknownModelOptions)?.length) {
-    return !(id === 'effort' && confirmsListedEffortAtSend(agent))
+    return !(
+      id === 'effort' &&
+      (confirmsListedEffortAtSend(agent) || requiresLiveEffortOption(agent))
+    )
   }
   const unlisted = catalog?.unknownModelOptions?.find((option) => option.id === id)?.kind
   if (
@@ -192,6 +203,10 @@ export function botLaunchWithPicks(
     const encoded = encodeStructuredAgentSessionOptionValue(pick.optionId, pick.value)
     if (encoded !== null) {
       options[pick.optionId] = encoded
+      if (pick.optionId === 'effort' && encoded === 'ultracode') {
+        // An older client turns it on as the level, over whatever was set before.
+        delete options.ultracode
+      }
     }
   }
   const next = botLaunchFromChoices({ ...(model ? { model } : {}), options })

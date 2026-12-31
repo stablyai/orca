@@ -1,6 +1,7 @@
 import { resolveAgentStartupPlanInputs } from '../../agent-launch/startup/agent-startup-plan-inputs'
 import { buildAgentStartupPlan } from '../../agent-launch/startup/tui-agent-startup'
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
+import { antigravityTranscriptReferencePrompt } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { buildAiVaultResumeCommand } from './ai-vault-resume-command'
 import type { AiVaultResumeLaunchSettings, AiVaultResumeStartup } from './ai-vault-resume-startup'
 
@@ -44,6 +45,9 @@ export function buildAntigravityReferenceStartup(args: {
       commandOverride: plan.launchCommand
     }),
     ...(plan.env ? { env: plan.env } : {}),
-    launchConfig: plan.launchConfig
+    launchConfig: plan.launchConfig,
+    ...(args.session.filePath
+      ? { prompt: antigravityTranscriptReferencePrompt(args.session.filePath) }
+      : {})
   }
 }

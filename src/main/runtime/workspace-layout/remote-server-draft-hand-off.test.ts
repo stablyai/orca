@@ -1,16 +1,17 @@
 // Which copy of an unsaved text main keeps when a window lets go of it.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import type { WorkspaceShare } from '../../../shared/window-ownership/window-group-claims'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from './remote-server-pure-client-partitions'
@@ -94,9 +95,9 @@ const keptFile = (): PersistedOpenFile | undefined =>
   partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]?.[0]
 
 /** Both windows come back under the keys they had. */
-async function startOrca(): Promise<void> {
+async function startOrca(getLiveWindowKeys = () => [MAIN_WINDOW_KEY, POP_OUT]): Promise<void> {
   partitions = new RemoteServerPureClientPartitions()
-  partitions.initialize(profileDir, { getLiveWindowKeys: () => [MAIN_WINDOW_KEY, POP_OUT] })
+  partitions.initialize(profileDir, { getLiveWindowKeys })
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
 }
@@ -141,6 +142,17 @@ it('forgets a removed text whose file this window still shows, or no window show
   shares = { [MAIN_WINDOW_KEY]: { kind: 'none' } }
   type(MAIN_WINDOW_KEY, 'closed')
   leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBeUndefined()
+})
+
+it('keeps a moved text no tab shows for the window that has the workspace now', () => {
+  showFileIn()
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'none' }, [POP_OUT]: { kind: 'all' } }
+  const moved = { ...file, dirtyDraftContent: 'moved', fromProjectMove: true as const }
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: moved } })
+  leave(MAIN_WINDOW_KEY)
+  expect(keptText()).toBe('moved')
+  saveOrDiscard(POP_OUT)
   expect(keptText()).toBeUndefined()
 })
 
@@ -214,6 +226,18 @@ it('keeps the stored text beside one typed over a clean copy, also once that one
   ])
 })
 
+it('keeps the stored text beside one typed over a clean copy when that one leaves', () => {
+  showFileIn('g-2')
+  type(MAIN_WINDOW_KEY, 'stored')
+  leave(MAIN_WINDOW_KEY)
+  typeOverClean(MAIN_WINDOW_KEY, 'typed')
+  leave(MAIN_WINDOW_KEY)
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'typed',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+})
+
 it('makes no second copy of a text the new window took over before the old one let go', () => {
   showFileIn('g-2')
   typeOverClean(MAIN_WINDOW_KEY, 'moved')
@@ -246,6 +270,85 @@ it.each([
   }
 )
 
+it('keeps both texts when two windows typed on apart from one, and the tab comes back', async () => {
+  for (const typedInMain of ['T main', undefined]) {
+    shares = { [MAIN_WINDOW_KEY]: groups('g-1'), [POP_OUT]: groups('g-2') }
+    showFileIn('g-1', 'g-2')
+    type(MAIN_WINDOW_KEY, 'T')
+    type(POP_OUT, 'T')
+    if (typedInMain) {
+      type(MAIN_WINDOW_KEY, typedInMain)
+    }
+    type(POP_OUT, 'T there')
+    showFileIn('g-1')
+    shares = { [MAIN_WINDOW_KEY]: { kind: 'all' }, [POP_OUT]: { kind: 'none' } }
+    leave(POP_OUT)
+    await restartOrca()
+    expect(keptFile()).toMatchObject({
+      dirtyDraftContent: typedInMain ?? 'T',
+      strandedDrafts: [{ dirtyDraftContent: 'T there' }]
+    })
+    // Main took both over, then saved.
+    type(MAIN_WINDOW_KEY, 'T')
+    saveOrDiscard(MAIN_WINDOW_KEY)
+    expect(keptFile()).toBeUndefined()
+  }
+})
+
+it('still keeps the text typed on elsewhere once the first window sends its own again', () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'T')
+  type(POP_OUT, 'T')
+  type(POP_OUT, 'T there')
+  const resent = { ...file, dirtyDraftContent: 'T', lastKnownDiskSignature: 'changed' }
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: resent } })
+  showFileIn('g-1')
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'all' }, [POP_OUT]: { kind: 'none' } }
+  leave(POP_OUT)
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'T',
+    strandedDrafts: [{ dirtyDraftContent: 'T there' }]
+  })
+})
+
+it('makes no second copy of a text the new window took over after the old one typed on', () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'T')
+  type(POP_OUT, 'T')
+  type(MAIN_WINDOW_KEY, 'T main')
+  showFileIn('g-2')
+  type(POP_OUT, 'T main')
+  leave(MAIN_WINDOW_KEY)
+  type(POP_OUT, 'T main 2')
+  saveOrDiscard(POP_OUT)
+  expect(keptFile()).toBeUndefined()
+})
+
+it('keeps the text of a tab that leaves before the one stored beside it was recovered', () => {
+  const stored = { ...file, dirtyDraftContent: 'stored' }
+  const typed = { ...file, dirtyDraftContent: 'typed', strandedDrafts: [stored] }
+  showFileIn('g-1')
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: typed } })
+  showFileIn('g-2')
+  send(MAIN_WINDOW_KEY, {
+    draftsRemove: [KEY],
+    draftsSet: { [KEY]: { ...stored, startedHere: true } }
+  })
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'stored',
+    strandedDrafts: [{ dirtyDraftContent: 'typed' }]
+  })
+  // The tab comes back with both, and its text then replaces the older one.
+  showFileIn('g-1')
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: typed } })
+  send(MAIN_WINDOW_KEY, { draftsSet: { [KEY]: { ...typed, dirtyDraftContent: 'typed on' } } })
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'typed on',
+    strandedDrafts: [{ dirtyDraftContent: 'stored' }]
+  })
+  expect(keptFile()?.strandedDrafts).toHaveLength(1)
+})
+
 it("does not take a saved session's older text over one a window stored before the first settle", async () => {
   type(POP_OUT, 'newer')
   await restartOrca()
@@ -258,4 +361,211 @@ it("does not take a saved session's older text over one a window stored before t
   }
   expect(keptFile()).toMatchObject({ dirtyDraftContent: 'newer' })
   expect(keptFile()).not.toHaveProperty('strandedDrafts')
+})
+
+it('keeps the text of a window that closed when the file moves on to a third window', async () => {
+  showFileIn('g-1', 'g-2')
+  type(POP_OUT, 'typed there')
+  typeOverClean(MAIN_WINDOW_KEY, 'typed here')
+  // Its only tab goes back, and the window closes before it can tell main.
+  showFileIn('g-1')
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'all' } }
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  const both = {
+    dirtyDraftContent: 'typed here',
+    strandedDrafts: [{ dirtyDraftContent: 'typed there' }]
+  }
+  expect(keptFile()).toMatchObject(both)
+
+  showFileIn('g-2')
+  shares = { [MAIN_WINDOW_KEY]: groups('g-1'), 'third-window': groups('g-2') }
+  send('third-window', { draftsSet: { [KEY]: keptFile()! } })
+  leave(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptFile()).toMatchObject(both)
+})
+
+it("drops a text another window reopened from every waiting copy, but not from a tab's own", async () => {
+  showFileIn('g-1', 'g-2')
+  const waiting = { ...file, dirtyDraftContent: 'reopened' }
+  const inTab = { ...file, dirtyDraftContent: 'in the tab', strandedDrafts: [waiting] }
+  const reopen = (text: string) =>
+    send(MAIN_WINDOW_KEY, {
+      draftsRemove: [KEY],
+      draftsEnded: [KEY],
+      draftsRecovered: { [KEY]: [text] }
+    })
+  send(POP_OUT, { draftsSet: { [KEY]: inTab } })
+  reopen('reopened')
+  // Its page still lists the text when it next types.
+  send(POP_OUT, { draftsSet: { [KEY]: { ...inTab, dirtyDraftContent: 'typed on' } } })
+  await restartOrca()
+  expect(keptFile()).toMatchObject({ dirtyDraftContent: 'typed on' })
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
+
+  type(POP_OUT, 'typed on')
+  reopen('typed on')
+  expect(keptText()).toBe('typed on')
+
+  send(POP_OUT, { draftsSet: { [KEY]: { ...waiting, waiting: true } } })
+  reopen('reopened')
+  send(POP_OUT, { draftsSet: { [KEY]: { ...waiting, isPreview: true, waiting: true } } })
+  await restartOrca()
+  expect(keptFile()).toBeUndefined()
+})
+
+it('saves the removal of the last text also before any window settled on the server', async () => {
+  type(MAIN_WINDOW_KEY, 'typed')
+  await restartOrca()
+  expect(keptText()).toBe('typed')
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  await restartOrca()
+  expect(keptText()).toBeUndefined()
+})
+
+it('keeps the newer text of a window that closes while another still holds an older one', async () => {
+  showFileIn('g-1', 'g-2')
+  let live = [MAIN_WINDOW_KEY, POP_OUT]
+  partitions.dispose()
+  await startOrca(() => live)
+  type(MAIN_WINDOW_KEY, 'v1')
+  type(POP_OUT, 'v2')
+  for (const windowKey of [POP_OUT, MAIN_WINDOW_KEY]) {
+    live = live.filter((key) => key !== windowKey)
+    partitions.onWindowClosed(windowKey, () => undefined)
+  }
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'v1',
+    strandedDrafts: [{ dirtyDraftContent: 'v2' }]
+  })
+})
+
+it.each([false, true])(
+  'keeps both texts when windows close and none is known to be open any more (apart: %s)',
+  async (typedOnApart) => {
+    showFileIn('g-1', 'g-2')
+    let live = [MAIN_WINDOW_KEY, POP_OUT]
+    partitions.dispose()
+    await startOrca(() => live)
+    if (typedOnApart) {
+      type(MAIN_WINDOW_KEY, 'T')
+      type(POP_OUT, 'T')
+    }
+    type(MAIN_WINDOW_KEY, 'main text')
+    type(POP_OUT, 'second text')
+    live = []
+    for (const windowKey of [POP_OUT, MAIN_WINDOW_KEY]) {
+      partitions.onWindowClosed(windowKey, () => undefined)
+    }
+    await restartOrca()
+    const texts = [keptFile(), ...(keptFile()?.strandedDrafts ?? [])]
+    expect(texts.map((text) => text?.dirtyDraftContent).sort()).toEqual([
+      'main text',
+      'second text'
+    ])
+  }
+)
+
+it('keeps the text of a window that closes while a move, later undone, carries the same text', async () => {
+  partitions.dispose()
+  let isUndone = false
+  partitions = new RemoteServerPureClientPartitions()
+  partitions.initialize(profileDir, {
+    getLiveWindowKeys: () => [MAIN_WINDOW_KEY],
+    readMovedDrafts: () => (isUndone ? 'put-back' : null)
+  })
+  await partitions.ready()
+  partitions.onPureClientActivated(ENV)
+  showFileIn('g-2')
+  type(POP_OUT, 'typed')
+  partitions.overlay.stageMovedDrafts(ENV, {
+    migrationId: 'move-1',
+    drafts: { [WS]: [{ ...file, dirtyDraftContent: 'typed' }] },
+    isMovedWorkspace: () => true
+  })
+  partitions.overlay.releaseClosedWindow(POP_OUT)
+  isUndone = true
+  expect(keptText()).toBe('typed')
+})
+
+it('makes no second copy when a window closes whose text another one has or typed on', () => {
+  showFileIn('g-1', 'g-2')
+  type(MAIN_WINDOW_KEY, 'T')
+  type(POP_OUT, 'T')
+  type(MAIN_WINDOW_KEY, 'T main')
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  type(MAIN_WINDOW_KEY, 'T main 2')
+  expect(keptFile()).not.toHaveProperty('strandedDrafts')
+
+  type(POP_OUT, 'T main 2')
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  saveOrDiscard(MAIN_WINDOW_KEY)
+  expect(keptFile()).toBeUndefined()
+})
+
+it('stops leaving a reopened text out once the page let go of the file, and spares an open tab', async () => {
+  showFileIn('g-1', 'g-2')
+  const waiting = { ...file, dirtyDraftContent: 'abc', waiting: true as const }
+  const reopen = () =>
+    send(MAIN_WINDOW_KEY, {
+      draftsRemove: [KEY],
+      draftsEnded: [KEY],
+      draftsRecovered: { [KEY]: ['abc'] }
+    })
+  send(POP_OUT, { draftsSet: { [KEY]: waiting } })
+  reopen()
+  type(POP_OUT, 'abc')
+  await restartOrca()
+  expect(keptText()).toBe('abc')
+
+  send(POP_OUT, { draftsSet: { [KEY]: waiting } })
+  reopen()
+  expect(keptText()).toBeUndefined()
+  saveOrDiscard(POP_OUT)
+  send(POP_OUT, { draftsSet: { [KEY]: waiting } })
+  await restartOrca()
+  expect(keptText()).toBe('abc')
+})
+
+it('stops leaving a reopened text out once its window closed: one opened later typed it anew', async () => {
+  showFileIn('g-1', 'g-2')
+  const waiting = { ...file, dirtyDraftContent: 'abc', waiting: true as const }
+  send(POP_OUT, { draftsSet: { [KEY]: waiting } })
+  send(MAIN_WINDOW_KEY, {
+    draftsRemove: [KEY],
+    draftsEnded: [KEY],
+    draftsRecovered: { [KEY]: ['abc'] }
+  })
+  expect(keptText()).toBeUndefined()
+  partitions.onWindowClosed(POP_OUT, () => undefined)
+  send(POP_OUT, { draftsSet: { [KEY]: waiting } })
+  await restartOrca()
+  expect(keptText()).toBe('abc')
+})
+
+it('keeps an independent text across a backend restart before the server supplies any layout', async () => {
+  partitions.dispose()
+  partitions = new RemoteServerPureClientPartitions()
+  const path = join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME)
+  mkdirSync(path) // Force the first save to retry the startup read.
+  partitions.overlay.setDesktopRun('run')
+  partitions.initialize(profileDir)
+  await partitions.ready()
+  expect(() => type(MAIN_WINDOW_KEY, 'unowned')).toThrow()
+  typeOverClean(MAIN_WINDOW_KEY, 'typed while offline')
+  rmdirSync(path)
+  const first = partitions.overlay.afterPatch()
+  try {
+    typeOverClean(MAIN_WINDOW_KEY, 'typed while offline')
+    await partitions.overlay.afterPatch()
+    const stored = JSON.parse(readFileSync(path, 'utf8'))
+    expect(stored.servers[ENV].byWindow[MAIN_WINDOW_KEY].drafts[KEY].dirtyDraftContent).toBe(
+      'typed while offline'
+    )
+  } finally {
+    await first
+  }
+  await restartOrca()
+  expect(keptText()).toBe('typed while offline')
 })

@@ -22,11 +22,11 @@ import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
-import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
+import { botLinearWorkspaces, type Bot } from '#shared/bot-types'
+import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { botErrorMessage } from '../bot-presentation'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   ConnectWaiting,
   ConnectorMoreLink,

@@ -1,6 +1,7 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import { getGitErrorText } from '../commands/git-error-text'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
+import { readTextMergeDriverArgs } from './git-text-merge-drivers'
 
 // One merge can take half a second in a large repository; past this many the branch is kept.
 const MAX_REPEAT_MERGES = 12
@@ -8,7 +9,7 @@ const MAX_PROOF_CHARS = 512 * 1024
 const MAX_BRANCH_COMMITS = 200
 
 type BranchCommit = { parents: string[]; files: string[] }
-export type BranchHistory = { commits: Map<string, BranchCommit>; mergeCount: number }
+type BranchHistory = { commits: Map<string, BranchCommit>; mergeCount: number }
 
 /** Every commit in `targetOid..branchOid`, children first; null when unreadable or too many. */
 async function readBranchCommits(
@@ -143,15 +144,24 @@ async function listRepeatEditMerges(
     .map(({ merges }) => merges)
 }
 
-// An undo can vanish from the net patch. Merging from just before it makes the undo visible.
-export async function repeatEditsLanded(
-  runGit: GitBranchCleanupExec,
-  targetOid: string,
-  branchOid: string,
-  capabilities: GitCapabilityCache,
-  mergeCount: number,
+type RepeatEditCheck = {
+  runGit: GitBranchCleanupExec
+  targetOid: string
+  branchOid: string
+  capabilities: GitCapabilityCache
+  mergeCount: number
   history?: BranchHistory
-): Promise<boolean> {
+}
+
+// An undo can vanish from the net patch. Merging from just before it makes the undo visible.
+export async function repeatEditsLanded({
+  runGit,
+  targetOid,
+  branchOid,
+  capabilities,
+  mergeCount,
+  history
+}: RepeatEditCheck): Promise<boolean> {
   // --diff-merges=remerge also replays each branch-only merge.
   const budget = MAX_REPEAT_MERGES - mergeCount
   if (budget < 0) {
@@ -179,13 +189,17 @@ export async function repeatEditsLanded(
     const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...choices]
     const stdout = await capabilities.runWithFallback<string | null>(
       'merge-tree-stdin-base',
-      async () =>
-        (
-          await runGit(['merge-tree', '--write-tree', '--stdin', '--no-messages'], {
-            stdin: `${merges.join('\n')}\n`,
-            discardWrittenObjects: true
-          })
-        ).stdout,
+      async () => {
+        const args = [
+          ...(await readTextMergeDriverArgs(runGit)),
+          'merge-tree',
+          '--write-tree',
+          '--stdin',
+          '--no-messages'
+        ]
+        const stdin = `${merges.join('\n')}\n`
+        return (await runGit(args, { stdin, discardWrittenObjects: true })).stdout
+      },
       () => Promise.resolve(null),
       (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
     )

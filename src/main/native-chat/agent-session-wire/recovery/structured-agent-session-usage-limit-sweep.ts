@@ -1,5 +1,5 @@
 import type { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import * as disp from './structured-agent-session-usage-limit-disposition'
 import type { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
@@ -36,7 +36,8 @@ export function resolveUsageLimitReadState(args: {
   const record = deps.host.store.getRecord(id)
   return disp.resolvePublishedUsageLimitState({
     cut,
-    hold: holds.verdict(id, cut, now),
+    // Keep the stored reset on published state: the one unnamed early try never frees queued sends.
+    hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now),
     cancel: record?.usageLimitContinueCancel,
     attempt: attempts.get(id),
     isEligible: () => eligible(id, cut),
@@ -59,11 +60,19 @@ export async function updateUsageLimitCancel(args: {
   await deps.serialize(input.sessionId, async () => {
     const read = activeCut(input.sessionId, await cold.read(input.sessionId, true))
     const cut = read && holds.withSwitchReset(input.sessionId, read)
-    const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
-    if (!cut || (identity(cut) !== identity(input) && !switched)) {
+    const matches = allowSwitch
+      ? Boolean(
+          cut &&
+          (identity(cut) === identity(input) ||
+            (cut.resetFromSwitch && cut.turnItemId === input.turnItemId))
+        )
+      : Boolean(cut && disp.cancelsCut(input, cut))
+    if (!cut || !matches) {
       return
     }
-    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
+    const resetsAt =
+      !allowSwitch && (cut.resetsAt === undefined || cut.resetFromSwitch) ? 0 : input.resetsAt
+    await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt })
     if (allowSwitch) {
       const provider = deps.host.store.getRecord(input.sessionId)?.provider
       deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
@@ -105,8 +114,6 @@ export function retainUsageLimitShown(args: {
   return shown
 }
 
-export type UsageLimitCutDisposition = disp.UsageLimitCutDisposition
-
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
@@ -138,7 +145,8 @@ export async function runUsageLimitContinueSweep(args: {
   const automatic = deps.accountSwitch?.begin(
     (id, cut) => continuable(id, cut) && holds.movedAndDue(id, cut, deps.now()),
     attributionCurrent,
-    scopedIds
+    scopedIds,
+    (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
   for (const id of candidates) {
@@ -155,10 +163,11 @@ export async function runUsageLimitContinueSweep(args: {
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       args.noteLimitReached?.(id, read)
-      if (!deps.accountSwitch?.wasSwitched(id, read) && !automatic?.collect(id, read)) {
-        deps.accountSwitch?.limits.attempt(id, read, deps.now(), 'not_eligible')
+      const candidate = !deps.accountSwitch?.wasSwitched(id, read) && automatic?.collect(id, read)
+      const childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
+      if (candidate) {
+        candidate.childWorkActive = childWorkActive
       }
-      await holds.attribute(id, deps.host, read, deps.now())
       if (deps.accountSwitch?.isSwitchedPending(id, read) && !attributionCurrent(id)) {
         resetContinue?.report(id, 'switch_pending')
         continue
@@ -166,7 +175,9 @@ export async function runUsageLimitContinueSweep(args: {
     }
     args.noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
-    if (!cut || attempts.get(id)?.identity !== attemptIdentity(cut)) {
+    // A pending targeted send temporarily hides its cut until the journal settles it.
+    const prior = attempts.get(id)
+    if (cut ? prior?.identity !== attemptIdentity(cut) : !prior?.targeted) {
       attempts.delete(id)
     }
     const attempt = attempts.get(id)
@@ -258,7 +269,7 @@ export async function runUsageLimitContinueSweep(args: {
       continue
     }
     const now = deps.now()
-    const readiness = holds.readiness(id, cut, now, retryAt)
+    const readiness = holds.readiness(id, cut, now, { retryAt })
     if (readiness === 'ready') {
       due.push({ kind: 'continue', id, cut, at: attempt?.at ?? 0 })
     } else {
@@ -278,6 +289,17 @@ export async function runUsageLimitContinueSweep(args: {
   } else {
     await publishScheduled()
   }
+  const sendCtx = { deps, holds, cold, attempts, eligible }
+  const sendContinue = (id: string, cut: send.UsageLimitContinueSendCut) => {
+    const binding = holds.attributionBinding(id)
+    let early: 'named' | 'unnamed' | undefined
+    try {
+      early = holds.verdict(id, cut, deps.now()).early
+    } catch {}
+    const onResetGate = (g: Parameters<NativeChatResetContinueTracker['report']>[1]) =>
+      resetContinue?.report(id, g, holds.attributionBinding(id) === binding ? early : undefined)
+    return send.sendSwitchedUsageLimitContinue({ ...sendCtx, id, cut, onResetGate })
+  }
   await send.sendDueUsageLimitContinues({
     due,
     deps,
@@ -285,19 +307,7 @@ export async function runUsageLimitContinueSweep(args: {
     onDeferred: (entry, reason) =>
       entry.kind === 'continue' && resetContinue?.report(entry.id, reason),
     send: (id, _cut, entry) =>
-      entry.kind === 'mail'
-        ? entry.wake()
-        : (entry.send?.() ??
-          send.sendSwitchedUsageLimitContinue({
-            deps,
-            holds,
-            cold,
-            attempts,
-            eligible,
-            id,
-            cut: entry.cut,
-            onResetGate: (g) => resetContinue?.report(id, g)
-          }))
+      entry.kind === 'mail' ? entry.wake() : (entry.send?.() ?? sendContinue(id, entry.cut))
   })
   resetContinue?.finishPass(scopedIds)
   return movedAny ? 'moved' : stale ? 'stale' : undefined

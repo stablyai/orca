@@ -1,9 +1,6 @@
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { locateForeignSqliteReaderEntry } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import {
   recordLongJournalReadSnapshot,
@@ -25,6 +22,7 @@ import type {
 const DISCOVER_TIMEOUT_MS = 30_000
 const PARSE_TIMEOUT_MS = 15_000
 const CAPTURE_TIMEOUT_MS = 30_000
+const HOLDS_CHATS_TIMEOUT_MS = 15_000
 const IDLE_TEARDOWN_MS = 30_000
 const MAX_CONSECUTIVE_DEATHS = 3
 
@@ -65,6 +63,7 @@ export class OrcaJournalSqliteWorkerClient {
   async discover(args: {
     dbPath: string
     folderWorkspacePathsById?: Readonly<Record<string, string>>
+    taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
     issues: AiVaultScanIssue[]
     signal?: AbortSignal
   }): Promise<OrcaJournalDiscoveryRow[]> {
@@ -76,6 +75,9 @@ export class OrcaJournalSqliteWorkerClient {
           dbPath: args.dbPath,
           ...(args.folderWorkspacePathsById
             ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
+            : {}),
+          ...(args.taskFolderRootsByWorkspaceId
+            ? { taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId }
             : {})
         }),
         DISCOVER_TIMEOUT_MS,
@@ -108,6 +110,7 @@ export class OrcaJournalSqliteWorkerClient {
     platform: NodeJS.Platform
     fullFirstUserPrompt?: boolean
     folderWorkspacePathsById?: Readonly<Record<string, string>>
+    taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
     signal?: AbortSignal
   }): Promise<AiVaultSession | null> {
     const response = await this.dispatch(
@@ -120,6 +123,9 @@ export class OrcaJournalSqliteWorkerClient {
         ...(args.fullFirstUserPrompt ? { fullFirstUserPrompt: true } : {}),
         ...(args.folderWorkspacePathsById
           ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
+          : {}),
+        ...(args.taskFolderRootsByWorkspaceId
+          ? { taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId }
           : {})
       }),
       PARSE_TIMEOUT_MS,
@@ -136,6 +142,7 @@ export class OrcaJournalSqliteWorkerClient {
     orcaSessionId: string
     platform: NodeJS.Platform
     folderWorkspacePathsById?: Readonly<Record<string, string>>
+    taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
     resume?: OrcaJournalCaptureResume
     signal?: AbortSignal
   }): Promise<OrcaJournalCaptureValue> {
@@ -149,6 +156,9 @@ export class OrcaJournalSqliteWorkerClient {
         ...(args.folderWorkspacePathsById
           ? { folderWorkspacePathsById: args.folderWorkspacePathsById }
           : {}),
+        ...(args.taskFolderRootsByWorkspaceId
+          ? { taskFolderRootsByWorkspaceId: args.taskFolderRootsByWorkspaceId }
+          : {}),
         ...(args.resume ? { resume: args.resume } : {})
       }),
       CAPTURE_TIMEOUT_MS,
@@ -158,6 +168,19 @@ export class OrcaJournalSqliteWorkerClient {
       throw new Error('Unexpected Orca journal capture response.')
     }
     return parseOrcaJournalCaptureValue(response.value)
+  }
+
+  /** Rejects when the database can't be read or the worker can't answer; neither means empty. */
+  async holdsChats(dbPath: string, signal?: AbortSignal): Promise<boolean> {
+    const response = await this.dispatch(
+      (id) => ({ id, kind: 'orcaJournalHoldsChats', dbPath }),
+      HOLDS_CHATS_TIMEOUT_MS,
+      signal
+    )
+    if (response.kind !== 'orcaJournalHoldsChats') {
+      throw new Error('Unexpected Orca journal chats response.')
+    }
+    return response.value
   }
 
   dispose(): void {
@@ -233,6 +256,7 @@ function reportMissingBundleOnce(message: string): void {
 export async function discoverOrcaJournalRowsViaWorker(args: {
   dbPath: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   issues: AiVaultScanIssue[]
   signal?: AbortSignal
 }): Promise<OrcaJournalDiscoveryRow[]> {
@@ -245,6 +269,7 @@ export async function parseOrcaJournalSessionViaWorker(args: {
   platform: NodeJS.Platform
   fullFirstUserPrompt?: boolean
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   signal?: AbortSignal
 }): Promise<AiVaultSession | null> {
   return (await getOrcaJournalSqliteClient()).parse(args)
@@ -255,6 +280,7 @@ export async function captureOrcaJournalSessionViaWorker(args: {
   orcaSessionId: string
   platform: NodeJS.Platform
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   resume?: OrcaJournalCaptureResume
   signal?: AbortSignal
 }): Promise<OrcaJournalCaptureValue> {

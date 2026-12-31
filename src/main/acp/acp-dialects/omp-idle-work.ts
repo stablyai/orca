@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 
@@ -42,6 +42,8 @@ const statusEventSchema = lazyZodSchema(() => z.looseObject({ op: z.string().opt
 export const ompAsyncInputSchema = lazyZodSchema(() => z.looseObject({ async: z.literal(true) }))
 const filteredWaitInputSchema = lazyZodSchema(() => z.looseObject({ ids: z.unknown().optional() }))
 
+type IdleWork = { open: string[]; settled: string[] }
+
 function hasWaitJobFilter(input: unknown): boolean {
   const parsed = filteredWaitInputSchema.safeParse(input)
   if (!parsed.success) {
@@ -82,8 +84,7 @@ function recordDaemonState(
   rawDaemon: unknown,
   fallbackId: string | undefined,
   allowOpen: boolean,
-  open: string[],
-  settled: string[]
+  { open, settled }: IdleWork
 ): void {
   const parsed = daemonSnapshotSchema.safeParse(rawDaemon)
   const name = parsed.success ? (parsed.data.name ?? parsed.data.key) : undefined
@@ -102,8 +103,7 @@ function recordDaemonState(
 function applyCoordinationDetails(
   source: Record<string, unknown>,
   options: { allowWaitClear: boolean; completed: boolean; input: unknown },
-  open: string[],
-  settled: string[]
+  { open, settled }: IdleWork
 ): readonly string[] | undefined {
   const op =
     source.op === 'wait' || source.op === 'cancel' || source.op === 'jobs' ? source.op : undefined
@@ -168,6 +168,85 @@ export function ompToolBackgroundState(update: ToolCallUpdate): 'running' | 'set
   return state !== undefined && TERMINAL_ASYNC_STATES.has(state) ? 'settled' : 'running'
 }
 
+type AsyncDetails = z.infer<typeof asyncDetailsSchema>
+
+function recordAsyncCall(
+  async: AsyncDetails,
+  toolCallId: string,
+  progress: unknown,
+  { open, settled }: IdleWork
+): void {
+  const callKey = `async:call:${toolCallId}`
+  const jobKey = async.jobId ? `async:job:${async.jobId}` : undefined
+  if (async.state !== undefined && TERMINAL_ASYNC_STATES.has(async.state)) {
+    settled.push(callKey)
+    if (jobKey) {
+      settled.push(jobKey)
+    }
+    return
+  }
+  if (jobKey) {
+    open.push(jobKey)
+  }
+  // Batch `task` calls publish only the primary jobId; keep the call key until all spawns settle.
+  if (!jobKey || (Array.isArray(progress) && progress.length > 1)) {
+    open.push(callKey)
+  }
+}
+
+// OMP 19.4.8 drops `write agent://<id>` from ACP, so subagent sessions stay fail-closed.
+function mayHaveLiveAgents(
+  details: Record<string, unknown>,
+  toolName: string,
+  asyncType: string | undefined
+): boolean {
+  const isTask = /^task(?:$|[:\s(])/.test(toolName)
+  const hasTaskResults =
+    Array.isArray(details.results) &&
+    (isTask || typeof details.projectAgentsDir === 'string' || details.projectAgentsDir === null)
+  return (
+    asyncType === 'task' ||
+    hasTaskResults ||
+    (isTask && Array.isArray(details.progress)) ||
+    hasEvalAgentSpawn(details)
+  )
+}
+
+/** The daemon and job in `proc` can only settle work; its jobs and agents lists can also open it. */
+function recordProcDetails(
+  proc: Record<string, unknown>,
+  completed: boolean,
+  input: unknown,
+  work: IdleWork
+): void {
+  applyCoordinationDetails(proc, { allowWaitClear: false, completed, input }, work)
+  recordDaemonState(proc.daemon, undefined, false, work)
+  const job = jobRowSchema.safeParse(proc.job).data
+  if (job?.status && TERMINAL_ASYNC_STATES.has(job.status)) {
+    work.settled.push(`async:job:${job.id}`)
+  }
+  if (proc.op !== 'cancel') {
+    for (const agent of parseRows(proc.agents, agentRowSchema)) {
+      if (agent.live === false) {
+        work.settled.push(`async:agent:${agent.id}`)
+      }
+    }
+  }
+}
+
+function recordOperation(rawOperation: unknown, { open, settled }: IdleWork): void {
+  const operation = operationDetailsSchema.safeParse(rawOperation).data
+  if (!operation) {
+    return
+  }
+  const key = `operation:${operation.operationId}`
+  if (operation.phase !== undefined && TERMINAL_OPERATION_STATES.has(operation.phase)) {
+    settled.push(key)
+  } else {
+    open.push(key)
+  }
+}
+
 // Tracks OMP background jobs, services, and scans so idle stops spare live work and reap idle sessions.
 export function ompToolIdleWork(
   update: ToolCallUpdate,
@@ -176,58 +255,29 @@ export function ompToolIdleWork(
   const details = detailsEnvelopeSchema.safeParse(update.rawOutput).data?.details
   const input = tool?.input ?? update.rawInput
   const toolName = (tool?.name ?? update.name ?? update.title ?? '').toLowerCase()
-  const open: string[] = []
-  const settled: string[] = []
+  const completed = update.status === 'completed'
+  // Unreadable async details still count as running work.
+  const async =
+    details?.async == null ? undefined : (asyncDetailsSchema.safeParse(details.async).data ?? {})
+  const work: IdleWork = { open: [], settled: [] }
   let clearPrefixes: readonly string[] | undefined
-  let asyncType: string | undefined
 
-  if (details?.async != null) {
-    const parsed = asyncDetailsSchema.safeParse(details.async)
-    const state = parsed.success ? parsed.data.state : undefined
-    const jobId = parsed.success ? parsed.data.jobId : undefined
-    asyncType = parsed.success ? parsed.data.type : undefined
-    const callKey = `async:call:${update.toolCallId}`
-    const jobKey = jobId ? `async:job:${jobId}` : undefined
-    if (state !== undefined && TERMINAL_ASYNC_STATES.has(state)) {
-      settled.push(callKey)
-      if (jobKey) {
-        settled.push(jobKey)
-      }
-    } else if (jobKey) {
-      open.push(jobKey)
-      // Batch `task` calls publish only the primary jobId; keep the call key until all spawns settle.
-      if (Array.isArray(details.progress) && details.progress.length > 1) {
-        open.push(callKey)
-      }
-    } else {
-      open.push(callKey)
-    }
-  } else if (update.status === 'completed' && ompAsyncInputSchema.safeParse(input).success) {
-    open.push(`async:call:${update.toolCallId}`)
+  if (async) {
+    recordAsyncCall(async, update.toolCallId, details?.progress, work)
+  } else if (completed && ompAsyncInputSchema.safeParse(input).success) {
+    work.open.push(`async:call:${update.toolCallId}`)
   }
-
   if (details) {
-    // OMP 19.4.8 drops `write agent://<id>` from ACP, so subagent sessions stay fail-closed.
-    const isTask = /^task(?:$|[:\s(])/.test(toolName)
-    const hasTaskResults =
-      Array.isArray(details.results) &&
-      (isTask || typeof details.projectAgentsDir === 'string' || details.projectAgentsDir === null)
-    if (
-      asyncType === 'task' ||
-      hasTaskResults ||
-      (isTask && Array.isArray(details.progress)) ||
-      hasEvalAgentSpawn(details)
-    ) {
-      open.push('agent-registry')
+    if (mayHaveLiveAgents(details, toolName, async?.type)) {
+      work.open.push('agent-registry')
     }
     clearPrefixes = applyCoordinationDetails(
       details,
-      { allowWaitClear: true, completed: update.status === 'completed', input },
-      open,
-      settled
+      { allowWaitClear: true, completed, input },
+      work
     )
     if (details.service != null) {
-      recordDaemonState(details.service, update.toolCallId, true, open, settled)
+      recordDaemonState(details.service, update.toolCallId, true, work)
     }
     if (details.daemon != null) {
       const startsService = details.op === 'start' || details.op === 'restart'
@@ -235,48 +285,17 @@ export function ompToolIdleWork(
         details.daemon,
         startsService ? update.toolCallId : undefined,
         startsService,
-        open,
-        settled
+        work
       )
     }
     const proc = recordSchema.safeParse(details.proc).data
     if (proc) {
-      applyCoordinationDetails(
-        proc,
-        { allowWaitClear: false, completed: update.status === 'completed', input },
-        open,
-        settled
-      )
-      if (proc.daemon != null) {
-        recordDaemonState(proc.daemon, undefined, false, open, settled)
-      }
-      if (proc.job != null) {
-        const job = jobRowSchema.safeParse(proc.job).data
-        if (job?.status && TERMINAL_ASYNC_STATES.has(job.status)) {
-          settled.push(`async:job:${job.id}`)
-        }
-      }
-      if (proc.op !== 'cancel') {
-        for (const agent of parseRows(proc.agents, agentRowSchema)) {
-          if (agent.live === false) {
-            settled.push(`async:agent:${agent.id}`)
-          }
-        }
-      }
+      recordProcDetails(proc, completed, input, work)
     }
-    if (details.operation != null) {
-      const parsed = operationDetailsSchema.safeParse(details.operation)
-      if (parsed.success) {
-        const key = `operation:${parsed.data.operationId}`
-        if (parsed.data.phase !== undefined && TERMINAL_OPERATION_STATES.has(parsed.data.phase)) {
-          settled.push(key)
-        } else {
-          open.push(key)
-        }
-      }
-    }
+    recordOperation(details.operation, work)
   }
 
+  const { open, settled } = work
   if (clearPrefixes === undefined && open.length === 0 && settled.length === 0) {
     return undefined
   }

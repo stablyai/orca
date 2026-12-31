@@ -9,9 +9,9 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
@@ -105,7 +105,7 @@ async function openChat(
       }
       return child
     },
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
   const agents = new StructuredAgentRegistry([

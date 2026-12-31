@@ -1,5 +1,5 @@
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
+import { isGitUsageExitError } from '#shared/git/commands/git-command-failure-text'
 import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { getGitHubApiRepositoryForRemoteUrl } from '../../repositories/github-api-repository-remote-probe'

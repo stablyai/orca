@@ -1,5 +1,5 @@
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 

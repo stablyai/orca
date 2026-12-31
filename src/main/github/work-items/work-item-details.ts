@@ -1,16 +1,16 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../repositories/github-repository-identity'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 
-import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { getPRChecksObservation } from '../client/check/get-pr-checks'
 import type { PRChecksObservation } from '../client/check/pr-checks-last-outcome'
 import { ownerRepoFromPullRequestUrl } from '../client/github-exec-scope'
-import { getPRComments } from '../client/fetch/get-pr-comments'
+import { getAvailablePRComments } from '../client/fetch/get-pr-comments'
 import {
   getWorkItemWithRepository,
   getWorkItemWithExactRepository
@@ -18,7 +18,7 @@ import {
 import { acquire, release } from '../execution/github-operation-slots'
 
 import { resolveGitHubRepoExecution } from '../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { isValidGitHubApiRepository } from '../repositories/github-api-repository-validation'
 import {
   getIssueBodyAndComments,
@@ -236,7 +236,7 @@ export async function getWorkItemDetails(
           : { ...rendered, ...metadata, body: rendered.body }
       })
       const headPinned = detailContext.then(({ metadata }) => metadata ?? detailMetadata)
-      const [context, metadata, files, comments] = await Promise.all([
+      const [context, metadata, files, commentsRead] = await Promise.all([
         detailContext,
         detailMetadata,
         // Read fresh paths after pinning the head. Approval rechecks that same head before sending.
@@ -248,7 +248,7 @@ export async function getWorkItemDetails(
           )
         ),
         resolvedRepository
-          ? getPRComments(
+          ? getAvailablePRComments(
               repoPath,
               item.number,
               // An explicit refresh must not join or reuse a read that started before it.
@@ -256,7 +256,7 @@ export async function getWorkItemDetails(
               connectionId,
               ...localGitOptionArgs(localGitOptions)
             )
-          : Promise.resolve([])
+          : { comments: [] }
       ])
       const { viewedStates, participants, standingVerdicts, viewerReview } = context
 
@@ -266,7 +266,7 @@ export async function getWorkItemDetails(
           getMentionParticipants(
             repoPath,
             item,
-            comments,
+            commentsRead.comments,
             participants,
             resolvedRepository,
             connectionId,
@@ -302,7 +302,7 @@ export async function getWorkItemDetails(
         body: metadata.body,
         bodyUnavailable: metadata.bodyUnavailable,
         bodyImageUrls: metadata.bodyImageUrls,
-        comments,
+        ...commentsRead,
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,

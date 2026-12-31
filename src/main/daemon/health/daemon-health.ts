@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { OrcadDaemonHealthVerdict } from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+import type { OrcadDaemonHealthVerdict } from '#shared/remote-runtime/orcad-distribution/orcad-health-types'
 import { existsSync, readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
-import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import { ptySpawnHealthPlatformCoverage } from './daemon-health-identity'
-import { daemonSocketDirIsTrusted } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  daemonSocketConnectPath,
+  daemonSocketDirIsTrusted
+} from '../endpoint/publication/daemon-socket-endpoint-path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type {
   DaemonEndpointIdentity,
@@ -19,7 +22,7 @@ import type {
 const HEALTH_CHECK_TIMEOUT_MS = 3_000
 const RESOLVER_HEALTH_CHECK_TIMEOUT_MS = 3_000
 // SIGSTOP also blocks listSessions; inject failure so e2e can test preserving live sessions reliably.
-export const E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV = 'ORCA_E2E_FORCE_DAEMON_HEALTH_UNREACHABLE'
+const E2E_FORCE_DAEMON_HEALTH_UNREACHABLE_ENV = 'ORCA_E2E_FORCE_DAEMON_HEALTH_UNREACHABLE'
 
 // Rejected means handshake refusal or malformed reply; unreachable includes live but slow daemons.
 export type DaemonHealth = OrcadDaemonHealthVerdict
@@ -169,7 +172,7 @@ export function checkDaemonHealthWithCoverage(
       settle({ verdict: 'unreachable', coverage: fallbackCoverage })
       return
     }
-    sock = connect({ path: socketPath })
+    sock = connect({ path: daemonSocketConnectPath(socketPath) })
     sock.on('error', onError)
     sock.on('close', onError)
     sock.on('connect', onConnect)
@@ -185,10 +188,6 @@ export async function checkDaemonHealth(
   onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ): Promise<DaemonHealth> {
   return (await checkDaemonHealthWithCoverage(socketPath, tokenPath, onLiveOwnerObserved)).verdict
-}
-
-export async function healthCheckDaemon(socketPath: string, tokenPath: string): Promise<boolean> {
-  return (await checkDaemonHealth(socketPath, tokenPath)) === 'healthy'
 }
 
 function isSystemResolverHealth(value: unknown): value is SystemResolverHealth {

@@ -4,7 +4,7 @@ import {
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { joinPath, getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -14,15 +14,16 @@ import type { RuntimeTerminalPathResolution } from '../../../../../shared/termin
 import { resolveWslRepoWorktreeBasePath } from '../../../../../shared/file-access/wsl-paths'
 import {
   isQuickOpenAbsolutePath,
+  quickOpenPathText,
   type QuickOpenQueryTarget
 } from '../../../../../shared/quick-open/quick-open-query-target'
-import { hostAbsentRefusal } from '../../terminal-pane/host-files/host-file-refusal'
+import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
 import { hostSavesGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 
 export async function openQuickOpenFile(
@@ -31,7 +32,15 @@ export async function openQuickOpenFile(
   root: string,
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
-  assertInteractionCurrent: () => void = () => {}
+  assertInteractionCurrent: () => void = () => {},
+  {
+    onOpened,
+    targetGroupId
+  }: {
+    /** Runs in the open's own tick, so a dialog drops its focus trap before the editor takes focus. */
+    onOpened?: () => void
+    targetGroupId?: string
+  } = {}
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -54,7 +63,8 @@ export async function openQuickOpenFile(
   let filePath = isAbsolute ? resolvePastedPath(selectedPath) : joinPath(root, selectedPath)
   let relativePath = getRelativePathInsideRoot(filePath, root) ?? filePath
   const context = { ...route, worktreeId, worktreePath: root }
-  const literalQuery = rawQuery?.trim().replace(/\\/g, '/')
+  const typedPath = rawQuery && quickOpenPathText(rawQuery)
+  const literalQuery = typedPath?.replace(/\\/g, '/')
   const normalizedSelection = selectedPath.replace(/\\/g, '/')
   let literalSelected = Boolean(
     literalQuery &&
@@ -65,9 +75,9 @@ export async function openQuickOpenFile(
         rankQuickOpenFiles(literalQuery, prepareQuickOpenFiles([normalizedSelection]), 1).length >
           0))
   )
-  if (isAbsolute && rawQuery && rawQuery.trim() !== selectedPath && target.kind !== 'environment') {
+  if (isAbsolute && typedPath && typedPath !== selectedPath && target.kind !== 'environment') {
     try {
-      const literalPath = resolvePastedPath(rawQuery.trim())
+      const literalPath = resolvePastedPath(typedPath)
       const literalStats = await statUserOpenedPath(context, literalPath)
       assertCurrent()
       if (literalStats.isDirectory) {
@@ -88,10 +98,11 @@ export async function openQuickOpenFile(
   let grantReadOnly = false
   if (target.kind === 'environment' && isAbsolute) {
     let literal: RuntimeTerminalPathResolution | undefined
-    if (rawQuery && rawQuery.trim() !== selectedPath) {
+    if (typedPath && typedPath !== selectedPath) {
       literal = await callRuntimeRpc(target, 'files.resolveTerminalPath', {
         worktree: toRuntimeWorktreeSelector(worktreeId),
-        pathText: rawQuery.trim()
+        pathText: typedPath,
+        forSave: false
       })
       assertCurrent()
       literalSelected = literal.exists
@@ -101,7 +112,8 @@ export async function openQuickOpenFile(
         ? literal
         : await callRuntimeRpc(target, 'files.resolveTerminalPath', {
             worktree: toRuntimeWorktreeSelector(worktreeId),
-            pathText: filePath
+            pathText: filePath,
+            forSave: false
           })
     assertCurrent()
     if (resolved.openTarget?.kind === 'absolute-file') {
@@ -160,11 +172,16 @@ export async function openQuickOpenFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+    {
+      targetGroupId,
+      focusEditor: true,
+      requireSelectionForResult: !literalSelected && navigation.line !== undefined
+    }
   )
+  onOpened?.()
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
-    assertCurrent()
+    guard.assertCurrent()
     if (!fileId) {
       return
     }

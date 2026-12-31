@@ -7,7 +7,11 @@ import {
 import type { PublicKnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateStatus } from '../../updater/update-status-types'
-import { runRemoteServerUpdate } from './remote-server-update-coordinator'
+import { updaterCodedMessage } from '../../updater/updater-failure-copy'
+import {
+  inspectRemoteServerUpdate,
+  runRemoteServerUpdate
+} from './remote-server-update-coordinator'
 import type {
   RemoteServerUpdateEntry,
   RemoteServerUpdateTiming,
@@ -208,5 +212,36 @@ describe('stale Retry runtimeId fencing', () => {
     })
     expect(ac.phase).toBe('updated')
     expect(accepted.transport.getUpdaterStatus).not.toHaveBeenCalled()
+  })
+
+  it('surfaces releaseNotReady from host checks as failed rather than current', async () => {
+    const releaseNotReady = snapshot({
+      state: 'error',
+      ...updaterCodedMessage('releaseNotReady'),
+      retryable: true,
+      userInitiated: true
+    })
+    const { transport } = createClockedTransport({
+      check: vi.fn(async () => snapshot({ state: 'checking', userInitiated: true })),
+      getUpdaterStatus: vi.fn(async () => releaseNotReady)
+    })
+
+    const inspected = await inspectRemoteServerUpdate(
+      ENVIRONMENT,
+      '2.1.0',
+      transport,
+      { targetTag: 'v2.1.0' },
+      FULL_BUDGET
+    )
+    expect(inspected).toMatchObject({
+      phase: 'failed',
+      error: "A newer release isn't available for this device yet. Check again later."
+    })
+
+    const downloaded = await downloadRemoteServerUpdate(BASE_ENTRY, transport, noop, opts)
+    expect(downloaded).toMatchObject({
+      phase: 'failed',
+      error: "A newer release isn't available for this device yet. Check again later."
+    })
   })
 })

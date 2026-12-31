@@ -6,7 +6,7 @@ import { browserSessionRegistry } from '../../sessions/profiles/browser-session-
 import { localBrowserProfileIdForSession } from '../../sessions/profiles/browser-session-local-profile'
 import { localSshBrowserPartitionForSession } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { browserRouteSessionRegistry } from '../../routing/sessions/browser-route-session-runtime'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** The cookie jar a page uses, as far as the suggestion's memory is concerned. */
 export type SignInImportJar = {

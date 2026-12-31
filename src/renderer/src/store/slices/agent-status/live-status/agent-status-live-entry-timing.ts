@@ -1,8 +1,8 @@
 import {
   pickHostTurnEnd,
   type AgentStatusEntry
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { sameAgentStatusSessionOwner } from '../../../../../../shared/agent-status/identity/agent-status-terminal-owner'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { sameAgentStatusSessionOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
 import type {
   AgentStatusMetadata,
   AgentStatusRouting,

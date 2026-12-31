@@ -1,19 +1,19 @@
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { Repo, WorktreeVisibilityDefaults } from '../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { Repo, WorktreeVisibilityDefaults } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { isLegacyRepoForExternalWorktreeVisibility } from '#shared/worktree/visibility/external-worktree-visibility'
 import {
   buildKnownOrcaWorkspaceLayouts,
   classifyWorktreeOwnership
-} from '../../../../shared/worktree/visibility/ownership'
+} from '#shared/worktree/visibility/ownership'
 import {
   createWorktreeVisibilitySourceMatcher,
   resolveCustomWorktreeVisibilitySources
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+} from '#shared/worktree/visibility/visibility-sources'
+import { WORKTREE_META_PERSISTED_DEFAULTS } from '#shared/worktree/metadata/meta-persisted-defaults'
+import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
 import { Store } from '../../loading-store/store'
 import { exportRequestOf } from '../execution/wsl-move-driver-plan-export'
 import { planWslMove } from './wsl-move-delta-plan'
@@ -114,8 +114,8 @@ function moved(options: {
   })
   expect(blockers).toEqual([])
   const host = storeWith({ external: 'hide' })
-  host.stageOrcadMigrationCatalog(manifest, { now })
-  host.commitStagedOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.stageOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(manifest, { now })
   const hostPath = `/home/dev/${worktree.replaceAll('\\', '/')}`
   return {
     here: isListed(desktop, path),
@@ -240,15 +240,15 @@ async function listedOnceItsDriveIsBack(options: {
     exportRequestOf(
       {
         plan: planned.plan,
-        host: { environmentId: 'wsl:Ubuntu' }
+        host: { environmentId: 'wsl:Ubuntu', capabilities: [] }
       },
       'm1',
       now()
     )
   )
   const host = storeWith({ external: 'hide' })
-  host.stageOrcadMigrationCatalog(manifest, { now })
-  host.commitStagedOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.stageOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(manifest, { now })
   return isListed(host, '/mnt/c/trees/fix')
 }
 

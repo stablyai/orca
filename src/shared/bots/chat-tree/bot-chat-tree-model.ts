@@ -18,7 +18,7 @@ import {
   type BotChatHostFacts,
   type BotChatHostTree
 } from './bot-chat-tree-homes'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import {
   botDispatchWorkspaceChatsByHost,
   botWorkspaceChats,
@@ -83,7 +83,7 @@ export type BotChatTreeExtra = {
 /** Where a chat's finished list resumes: just past the last worker shown. */
 export type BotChatTreeCursor = { at: number; key: string }
 
-export type BotChatTreePage = { chatId: string; after?: BotChatTreeCursor }
+type BotChatTreePage = { chatId: string; after?: BotChatTreeCursor }
 
 /** A Dispatch under the chat it shows in. */
 export type BotChatTreePlaced = {
@@ -219,7 +219,7 @@ export function botChatTreeDispatchWorker(
       // Its Task's title, when the worker record could not be read.
       title: dispatch.title ? clipActivityTitle(dispatch.title) : '',
       state: dispatch.settled ? (dispatch.failed ? 'failed' : 'done') : 'running',
-      startedAt: dispatch.at,
+      startedAt: dispatch.startedAt ?? dispatch.at,
       ...(dispatch.settled ? { settledAt: dispatch.at } : {}),
       ...(dispatch.settled && dispatch.undated ? { settledUndated: true as const } : {}),
       ...(dispatch.worktreeId && !dispatch.serverEnvironmentId
@@ -283,7 +283,7 @@ export function buildBotChatTree(input: {
   extras?: readonly BotChatTreeExtra[]
   /** Workspaces under the bot that no Dispatch places, such as ones moved in by hand. */
   homeWorkspaceIds?: readonly string[]
-  /** Workspaces created directly from a bot chat without a Dispatch, mapped to that chat's root id. */
+  /** Workspaces a bot chat created or took over without a Dispatch, mapped to that chat's root id. */
   workspaceOriginChats?: Readonly<Record<string, string>>
   page?: BotChatTreePage
 }): BotChatHostTree {

@@ -1,7 +1,7 @@
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
@@ -21,6 +21,7 @@ export type ClaudeTranscriptTail = {
   rewound: boolean
   /** The read budget ran out before the chain reached the saved leaf: older rows were not read. */
   partial?: true
+  leafMessageId?: string
 }
 
 /** The rows written after `leafUuid`, or null when its row is not within the budget. */
@@ -101,6 +102,9 @@ export async function readClaudeTranscriptTail(input: {
             }
             const id = entry.type === 'assistant' && claudeRecord(entry.message)?.id
             if (typeof id === 'string' && id) {
+              if (entry === row) {
+                tail.leafMessageId = id
+              }
               ids.observe(entry)
               firstTurn.set(id, firstTurn.get(id) ?? turn)
               if (ids.has(id) || firstTurn.get(id) !== turn) {
@@ -121,10 +125,12 @@ export async function readClaudeTranscriptTail(input: {
       const through = seen.through ? parentOf(seen.through) : ''
       const leaf = input.throughMessage === undefined ? input.leafUuid : through
       const tail = mainChain(newestFirst.slice(0, NEWEST_CHAIN_MAX_ROWS).toReversed(), leaf)
-      // Past the budget a chain that stops short was cut, not rewound.
-      return tail.rewound || !tail.rows.length
-        ? { rows: tail.rows, rewound: false, partial: true }
-        : tail
+      const oldest = tail.rows[0]
+      if (oldest && !tail.rewound) {
+        return tail
+      }
+      // Past the budget a chain that names an unread parent was cut; one that ends at a root was rewound.
+      return { rows: tail.rows, rewound: !!oldest && parentOf(oldest) === '', partial: true }
     }
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []

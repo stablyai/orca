@@ -1,10 +1,10 @@
 // One host's usage-limit stops, derived once per feed and refreshed only when a session's stop facts change.
 import type { AgentSessionStatusSummary } from '../../agent-session/agent-session-wire'
 import type { AgentSessionStatusSnapshot } from '../../agent-session/view/agent-session-status-snapshot-fold'
-import { usageLimitStops, type NamedUsageLimitStop } from '../bot-usage-limit-stop'
+import { usageLimitStops, type NamedUsageLimitStop } from '../core/bot-usage-limit-stop'
 
 /** A host's status feed, the desktop's or the phone's. */
-export type UsageLimitStopFeed = {
+type UsageLimitStopFeed = {
   getSnapshot: () => AgentSessionStatusSnapshot
   /** `change`: the sessions an update touched; null or absent when it doesn't say. */
   subscribe: (listener: (change?: ReadonlySet<string> | null) => void) => () => void

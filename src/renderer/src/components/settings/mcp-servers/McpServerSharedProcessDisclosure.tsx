@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   setMcpServerSharedProcess,
   type McpServerView

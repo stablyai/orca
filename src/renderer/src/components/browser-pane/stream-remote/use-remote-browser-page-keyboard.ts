@@ -14,11 +14,11 @@ import {
   getClipboardEventText,
   getNativeClipboardChordCommand
 } from '@/components/terminal-pane/clipboard/terminal-clipboard-event-paste'
-import { iterateBrowserTextInsertionChunks } from '../../../../../shared/browser/automation/browser-text-insertion-chunks'
-import { assertClipboardTextWithinLimitWithYield } from '../../../../../shared/clipboard/clipboard-text'
+import { iterateBrowserTextInsertionChunks } from '#shared/browser/automation/browser-text-insertion-chunks'
+import { assertClipboardTextWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
 import { useAppStore } from '@/store'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import {
   getRemoteBrowserKeyboardShortcut,
   getRemoteBrowserKeypressKey,
@@ -29,9 +29,9 @@ import {
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
-} from './remote-browser-stream-errors'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-errors'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import { buildRemoteExecCommandExpression } from './remote-browser-clipboard-command'
 import {
   runRemoteClipboardCommand,

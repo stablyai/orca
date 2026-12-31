@@ -4,7 +4,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type {
   RuntimeTerminalProjection,
   RuntimeTerminalRead
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeProviderSnapshotReadOptions } from './provider-snapshot-read-options'
 import {
   buildVisibleSnapshotReadFallback,
@@ -13,7 +13,7 @@ import {
 } from './tail/terminal-tail-read'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
 import { buildPreview } from './tail/terminal-tail-state'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { projectAnsiSnapshot } from './terminal-snapshot-projection'
 import {
   projectTerminalTailLines,
@@ -22,7 +22,7 @@ import {
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 
-export type PaintedTerminalReadsHost = Pick<
+type PaintedTerminalReadsHost = Pick<
   TerminalScreensHost,
   'getModel' | 'getLifecycleGeneration' | 'isCurrentGeneration' | 'getOutputSequence' | 'getSize'
 > & {
@@ -162,6 +162,7 @@ export class PaintedTerminalReads {
     const generation = this.host.getLifecycleGeneration(ptyId)
     await state.writeChain
     if (
+      state.emulator.hasWriteGap ||
       this.host.getModel(ptyId) !== state ||
       this.host.getLifecycleGeneration(ptyId) !== generation
     ) {

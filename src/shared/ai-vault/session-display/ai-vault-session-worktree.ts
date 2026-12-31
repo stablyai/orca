@@ -2,6 +2,7 @@
 
 import { normalizeExecutionHostId } from '../../execution-host/execution-host'
 import { normalizeRuntimePathSeparators } from '../../file-access/cross-platform-path'
+import { isFloatingWorkspaceId } from '../../workspace/identity/floating-workspace-worktree'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import { matchAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
 import {
@@ -76,11 +77,13 @@ function resolveWorktreeInfoFromCandidates(
   const hostCandidates = candidates.filter(
     (candidate) => !sessionHostId || candidate.hostId === sessionHostId
   )
-  // A live recorded workspace beats cwd because folder workspaces can share one path.
+  // A live recorded workspace beats cwd because folder workspaces can share one path, and a floating
+  // terminal can run an agent in any folder.
+  const recordedWorkspaceId =
+    session.structuredSession?.workspaceId ??
+    (isFloatingWorkspaceId(paneOwnerWorkspaceId) ? paneOwnerWorkspaceId : undefined)
   const recorded = hostCandidates.find(
-    (candidate) =>
-      candidate.worktree.id === session.structuredSession?.workspaceId &&
-      !candidate.worktree.isArchived
+    (candidate) => candidate.worktree.id === recordedWorkspaceId && !candidate.worktree.isArchived
   )
   if (recorded) {
     return worktreeInfoFromCandidate(recorded)
@@ -137,7 +140,7 @@ function worktreeInfoFromCandidate(
   }
 }
 
-export function extractWorktreePathFromSessionTitle(title: string): string | null {
+function extractWorktreePathFromSessionTitle(title: string): string | null {
   const trimmed = title.trim()
   if (!trimmed) {
     return null
@@ -150,21 +153,6 @@ export function extractWorktreePathFromSessionTitle(title: string): string | nul
 
   const inlineMatch = trimmed.match(/\bWorktree:\s*(.+)$/i)
   return inlineMatch?.[1]?.trim() ?? null
-}
-
-export function resolveAiVaultSessionWorktreeDisplay(args: {
-  session: AiVaultSession
-  repos?: readonly AiVaultSessionOwnerRepo[]
-  worktrees: readonly AiVaultSessionOwnerWorkspace[]
-  activeWorktreeId: string | null
-}): AiVaultSessionWorktreeInfo | null {
-  return withAiVaultCurrentWorktreeStatus(
-    resolveWorktreeDisplayFromCandidates(
-      args.session,
-      buildAiVaultWorktreeCandidates(args.worktrees, args.repos ?? [])
-    ),
-    args.activeWorktreeId
-  )
 }
 
 function resolveWorktreeDisplayFromCandidates(

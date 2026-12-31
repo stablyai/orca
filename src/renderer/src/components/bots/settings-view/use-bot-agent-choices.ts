@@ -3,18 +3,15 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import {
   UNRESOLVED_OWNER_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import { isBotAgent, type BotAgent } from '../../../../../shared/bot-types'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import { useAgentMenuObservation } from '../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import type {
   AgentMenuRowsTarget,
   NewTabAgentMenuModel
 } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import {
-  botAgentChoices,
-  readyBotDefaultAgent
-} from '../../../../../shared/bots/settings/bot-agent-choices'
+import { botAgentChoices, readyBotDefaultAgent } from '#shared/bots/settings/bot-agent-choices'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 
 export type BotAgentMenu = {

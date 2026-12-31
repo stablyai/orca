@@ -12,8 +12,8 @@ import { filterPathsToRunningWslDistrosAsync } from '../../wsl/filesystem/wsl-ru
 import type { AiVaultScanOptions } from '../session-scanner-types'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
-import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
-import { antigravitySessionSlotRoots } from '../../antigravity/antigravity-session-slot-lookup'
+import { antigravityChatBrainDir } from '../../antigravity/chat/antigravity-chat-home'
+import { antigravitySessionSlotRoots } from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
@@ -36,10 +36,12 @@ type LocalAiVaultScanRoots = Required<
     | 'claudeProfileProjectsDirs'
     | 'opencodeAccountDataDirs'
     | 'devinAccountCliDirs'
+    | 'museAccountSessionsDirs'
     | 'antigravityChatBrainDir'
     | 'antigravitySessionSlotsDirs'
     | 'orcaJournalDbPath'
     | 'folderWorkspacePathsById'
+    | 'taskFolderRootsByWorkspaceId'
   >
 
 /** Resolve fresh WSL roots for both listing and indexing; distros can start or stop between scans. */
@@ -93,12 +95,19 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       claudeProfileProjectsDirs: claudeProfileHistoryDirs('projects'),
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       devinAccountCliDirs,
+      museAccountSessionsDirs: managedMuseSessionsDirectories(),
       // The chat host's state root, as structured-session-account-home resolves it.
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
       ...(getAiVaultSessionSources().getFolderWorkspacePathsById
         ? { folderWorkspacePathsById: getAiVaultSessionSources().getFolderWorkspacePathsById!() }
+        : {}),
+      ...(getAiVaultSessionSources().getTaskFolderRootsByWorkspaceId
+        ? {
+            taskFolderRootsByWorkspaceId:
+              getAiVaultSessionSources().getTaskFolderRootsByWorkspaceId!()
+          }
         : {}),
       wslOpenCodeReaders: await prepareOpenCodeWslReaders(wsl.homes, [
         ...[defaultDevinCliDirectory(), ...devinAccountCliDirs].map((dir) =>
@@ -119,6 +128,17 @@ function managedDevinCliDirectories(): string[] {
       .map((env) => join(env.XDG_DATA_HOME, 'devin', 'cli'))
   } catch (error) {
     console.warn('[ai-vault] Could not read Devin managed accounts:', error)
+    return []
+  }
+}
+
+function managedMuseSessionsDirectories(): string[] {
+  try {
+    return getManagedDataAccountService()
+      .transcriptEnvironments('muse')
+      .map((env) => join(env.XDG_DATA_HOME, 'muse', 'sessions'))
+  } catch (error) {
+    console.warn('[ai-vault] Could not read Muse managed accounts:', error)
     return []
   }
 }
