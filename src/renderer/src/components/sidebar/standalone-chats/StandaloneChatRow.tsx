@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef, useState } from 'react'
+import React, { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   Archive,
   ArchiveRestore,
@@ -40,8 +40,11 @@ import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   resolveStandaloneChatActionTarget,
-  type StandaloneSidebarChat
-} from './standalone-sidebar-chats'
+  shouldRestoreRowFocusAfterRename,
+  standaloneChatOpenActionKind,
+  type InlineRenameExitReason
+} from './standalone-chat-routing'
+import type { StandaloneSidebarChat } from './standalone-sidebar-chats'
 import type { StandaloneSidebarChatActions } from './use-standalone-chat-actions'
 
 function useStandaloneChatHostLabel(
@@ -101,9 +104,9 @@ function StandaloneChatMenuItems({
     <>
       <Item onSelect={() => void actions.openChat(chat)}>
         <SquareArrowOutUpRight className="size-3.5" />
-        {chat.isOpen
-          ? t('sidebar.standaloneChats.open', 'Open')
-          : t('sidebar.standaloneChats.reopen', 'Reopen')}
+        {standaloneChatOpenActionKind(chat) === 'reopen'
+          ? t('sidebar.standaloneChats.reopen', 'Reopen')
+          : t('sidebar.standaloneChats.open', 'Open')}
       </Item>
       <Item onSelect={onStartRename}>
         <Pencil className="size-3.5" />
@@ -144,8 +147,8 @@ function StandaloneChatInlineRename({
   onCancel
 }: {
   initialTitle: string
-  onCommit: (nextTitle: string) => void
-  onCancel: () => void
+  onCommit: (nextTitle: string, reason: InlineRenameExitReason) => void
+  onCancel: (reason: InlineRenameExitReason) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState(initialTitle)
@@ -161,20 +164,20 @@ function StandaloneChatInlineRename({
     input.select()
   }, [])
 
-  const submit = (): void => {
+  const submit = (reason: InlineRenameExitReason): void => {
     if (finishedRef.current) {
       return
     }
     finishedRef.current = true
-    onCommit(draft)
+    onCommit(draft, reason)
   }
 
-  const cancel = (): void => {
+  const cancel = (reason: InlineRenameExitReason): void => {
     if (finishedRef.current) {
       return
     }
     finishedRef.current = true
-    onCancel()
+    onCancel(reason)
   }
 
   return (
@@ -185,16 +188,16 @@ function StandaloneChatInlineRename({
       value={draft}
       aria-label={t('sidebar.standaloneChats.renameInputLabel', 'Rename chat')}
       onChange={(event) => setDraft(event.target.value)}
-      onBlur={submit}
+      onBlur={() => submit('blur')}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
           event.preventDefault()
           event.stopPropagation()
-          submit()
+          submit('enter')
         } else if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
-          cancel()
+          cancel('escape')
         }
       }}
     />
@@ -214,6 +217,16 @@ export const StandaloneChatRow = memo(function StandaloneChatRow({
   const locale = useIntlLocale()
   const [renaming, setRenaming] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const rowButtonRef = useRef<HTMLButtonElement>(null)
+  const restoreRowFocusRef = useRef(false)
+
+  useLayoutEffect(() => {
+    if (renaming || !restoreRowFocusRef.current) {
+      return
+    }
+    restoreRowFocusRef.current = false
+    rowButtonRef.current?.focus({ preventScroll: true })
+  }, [renaming])
   const showHostLabel = showHostContext || chat.hostId !== LOCAL_EXECUTION_HOST_ID
   const hostLabel = useStandaloneChatHostLabel(chat.hostId, showHostLabel)
   const showTime = chat.lastActivityAt > 0
@@ -234,9 +247,15 @@ export const StandaloneChatRow = memo(function StandaloneChatRow({
 
   const rowAriaLabel = [chat.title, hostLabel, statusText].filter(Boolean).join(', ')
 
-  const commitRename = (nextTitle: string): void => {
+  const commitRename = (nextTitle: string, reason: InlineRenameExitReason): void => {
+    restoreRowFocusRef.current = shouldRestoreRowFocusAfterRename(reason)
     setRenaming(false)
     void actions.renameChat(chat, nextTitle)
+  }
+
+  const cancelRename = (reason: InlineRenameExitReason): void => {
+    restoreRowFocusRef.current = shouldRestoreRowFocusAfterRename(reason)
+    setRenaming(false)
   }
 
   return (
@@ -255,6 +274,7 @@ export const StandaloneChatRow = memo(function StandaloneChatRow({
           {/* Full-row button stays a sibling of the trailing menu button so interactive controls never nest. */}
           {!renaming ? (
             <button
+              ref={rowButtonRef}
               type="button"
               aria-current={chat.isActive ? 'page' : undefined}
               aria-label={rowAriaLabel}
@@ -289,7 +309,7 @@ export const StandaloneChatRow = memo(function StandaloneChatRow({
                 <StandaloneChatInlineRename
                   initialTitle={chat.title}
                   onCommit={commitRename}
-                  onCancel={() => setRenaming(false)}
+                  onCancel={cancelRename}
                 />
               ) : (
                 <div className="flex min-w-0 items-center gap-1">

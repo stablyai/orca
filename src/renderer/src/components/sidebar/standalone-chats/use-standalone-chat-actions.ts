@@ -4,26 +4,23 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useDeleteOrcaChat } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
-import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
 } from '@/lib/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
-import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/folder-workspace-activation'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filtering'
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { startThread } from '../threads/start-thread'
-import { deleteFolderWorkspaceUnlessUnsaved } from '../workspace-actions/deletion/folder-workspace-delete'
+import { deleteStandaloneChatFolder } from './standalone-chat-delete'
+import { createStandaloneChatOpenDeps, executeStandaloneChatOpen } from './standalone-chat-open'
 import {
   resolveNewStandaloneChatHostId,
-  resolveStandaloneChatActionTarget,
-  type StandaloneSidebarChat
-} from './standalone-sidebar-chats'
+  resolveStandaloneChatActionTarget
+} from './standalone-chat-routing'
+import type { StandaloneSidebarChat } from './standalone-sidebar-chats'
 
 export type StandaloneSidebarChatActions = {
   readonly creating: boolean
@@ -49,47 +46,6 @@ function clearActiveIfArchivedChat(
     (!current.activeWorkspaceExecutionHostId || current.activeWorkspaceExecutionHostId === hostId)
   ) {
     appStoreActions.setActiveWorktree(null)
-  }
-}
-
-async function openStandaloneChat(
-  chat: StandaloneSidebarChat,
-  onOpenChat: () => void,
-  t: Translate
-): Promise<void> {
-  const target = resolveStandaloneChatActionTarget(chat)
-  onOpenChat()
-  if (chat.isArchived && target.canArchive) {
-    const restored = await appStoreActions.updateFolderWorkspace(
-      target.folderWorkspaceId,
-      { isArchived: false },
-      { executionHostId: target.hostId }
-    )
-    if (!restored) {
-      toast.error(t('sidebar.standaloneChats.unarchiveError', 'Could not restore this chat.'))
-      return
-    }
-  }
-  const outcome = activateAndRevealFolderWorkspaceWithOutcome(target.folderWorkspaceId, {
-    executionHostId: target.hostId,
-    revealInSidebar: false
-  })
-  if (!('opened' in outcome)) {
-    if (!outcome.refused.failureNotified) {
-      toast.error(t('sidebar.standaloneChats.openError', 'Could not open this chat.'))
-    }
-    return
-  }
-  if (target.tabId && target.sessionId) {
-    activateStructuredAgentSessionTab({
-      worktreeId: target.workspaceKey,
-      tabId: target.tabId,
-      sessionId: target.sessionId,
-      target: structuredAgentSessionTargetForHost(target.hostId) ?? undefined
-    })
-  }
-  if (chat.unread && chat.paneKey) {
-    appStoreActions.acknowledgeAgents([chat.paneKey], undefined, 'explicit')
   }
 }
 
@@ -208,33 +164,7 @@ async function deleteStandaloneChat({
     await deleteOrcaChat({ hostId: target.hostId, sessionId: target.sessionId })
     return
   }
-  if (!useAppStore.getState().settings?.skipDeleteThreadConfirm) {
-    const confirmed = await confirm({
-      title: t('sidebar.standaloneChats.deleteTitle', 'Delete chat “{{title}}”?', {
-        title: chat.title
-      }),
-      description: t(
-        'sidebar.standaloneChats.deleteDescription',
-        'Closes open tabs and removes this standalone chat from the sidebar.'
-      ),
-      confirmLabel: t('common.delete', 'Delete'),
-      confirmVariant: 'destructive',
-      dontAskAgain: {
-        onConfirmed: () => persistConfirmationSkipPreference('skipDeleteThreadConfirm')
-      }
-    })
-    if (!confirmed) {
-      return
-    }
-  }
-  const deleted = await deleteFolderWorkspaceUnlessUnsaved(
-    useAppStore.getState,
-    target.folderWorkspaceId,
-    target.hostId
-  )
-  if (deleted === false) {
-    toast.error(t('sidebar.standaloneChats.deleteError', 'Could not delete this chat.'))
-  }
+  await deleteStandaloneChatFolder({ chat, confirm, t })
 }
 
 export function useStandaloneChatActions({
@@ -251,25 +181,38 @@ export function useStandaloneChatActions({
   const deleteOrcaChat = useDeleteOrcaChat()
   const [creating, setCreating] = useState(false)
   const createAbortRef = useRef<AbortController | null>(null)
+  const reopenAbortRef = useRef<AbortController | null>(null)
   const profileId = useAppStoreKey('activeOrcaProfileId')
 
   useEffect(
     () => () => {
       createAbortRef.current?.abort()
       createAbortRef.current = null
+      reopenAbortRef.current?.abort()
+      reopenAbortRef.current = null
     },
     [profileId]
   )
 
   const openChat = useCallback(
-    (chat: StandaloneSidebarChat) => openStandaloneChat(chat, onOpenChat, t),
-    [onOpenChat, t]
+    (chat: StandaloneSidebarChat) => {
+      reopenAbortRef.current?.abort()
+      return executeStandaloneChatOpen({
+        chat,
+        onOpenChat,
+        confirm,
+        t,
+        deps: createStandaloneChatOpenDeps(reopenAbortRef)
+      })
+    },
+    [confirm, onOpenChat, t]
   )
 
   const createChat = useCallback(async (): Promise<void> => {
     if (createAbortRef.current) {
       return
     }
+    reopenAbortRef.current?.abort()
     const controller = new AbortController()
     createAbortRef.current = controller
     setCreating(true)

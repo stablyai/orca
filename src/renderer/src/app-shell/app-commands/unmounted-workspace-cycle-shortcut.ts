@@ -128,7 +128,9 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
         return
       }
       event.preventDefault()
-      if (target.focusWindowKey) {
+      if (target.open) {
+        target.open()
+      } else if (target.focusWindowKey) {
         void focusWindowByKey(target.focusWindowKey)
       } else {
         activateAndRevealWorkspace(target.id, {

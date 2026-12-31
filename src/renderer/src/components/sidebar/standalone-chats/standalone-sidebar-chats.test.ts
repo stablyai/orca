@@ -9,14 +9,18 @@ import {
 } from '#shared/folder-workspaces/thread-home'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { listsThreadHomes, SHARED_THREAD_HOME_NAME } from '../worktree-list/listing/no-project-rows'
+import type { SavedThread } from '../threads/thread-record'
 import {
-  createStandaloneSidebarChatsSelector,
   resolveNewStandaloneChatHostId,
   resolveStandaloneChatActionTarget,
-  selectStandaloneSidebarChats,
   showsStandaloneChatsSection,
+  standaloneChatOpenActionKind
+} from './standalone-chat-routing'
+import {
+  createStandaloneSidebarChatsSelector,
+  selectStandaloneSidebarChats,
   summarizeStandaloneSidebarChats
 } from './standalone-sidebar-chats'
 
@@ -444,6 +448,7 @@ describe('standalone sidebar chats partitioning and selection', () => {
       workspaceKey: remoteKey,
       tabId: 'tab-sess-remote-folder',
       sessionId: 'sess-remote-folder',
+      reopenableThread: null,
       canArchive: true,
       canPin: true
     })
@@ -536,5 +541,206 @@ describe('standalone sidebar chats partitioning and selection', () => {
         threadsSectionShown: true
       })
     ).toBe(false)
+  })
+
+  it('keeps legacy shared Home chat timestamps specific to each chat when folder clocks advance', () => {
+    const sharedHome = makeFolderWorkspace({
+      id: 'legacy-home-clocks',
+      projectGroupId: THREAD_HOME_GROUP,
+      name: SHARED_THREAD_HOME_NAME,
+      folderPath: '/profile/threads/home',
+      lastActivityAt: 10_000,
+      updatedAt: 10_000,
+      createdAt: 50
+    })
+    const homeKey = folderWorkspaceKey(sharedHome.id)
+    const tabA = makeChatTab(homeKey, 'sess-a', { label: 'Quiet chat', createdAt: 100 })
+    const tabB = makeChatTab(homeKey, 'sess-b', { label: 'Busy chat', createdAt: 10_000 })
+
+    const result = selectStandaloneSidebarChats({
+      folders: [sharedHome],
+      unifiedTabsByWorktree: {
+        [homeKey]: [tabA, tabB]
+      },
+      agentStatusByPaneKey: new Map([
+        [
+          chatPaneKey('sess-a'),
+          makeStatus(chatPaneKey('sess-a'), { state: 'done', updatedAt: 100, stateStartedAt: 100 })
+        ],
+        [
+          chatPaneKey('sess-b'),
+          makeStatus(chatPaneKey('sess-b'), {
+            state: 'done',
+            updatedAt: 10_000,
+            stateStartedAt: 10_000
+          })
+        ]
+      ]),
+      untitledLabel: 'New chat'
+    })
+
+    const rowA = result.chats.find((chat) => chat.sessionId === 'sess-a')
+    const rowB = result.chats.find((chat) => chat.sessionId === 'sess-b')
+    expect(rowA?.lastActivityAt).toBe(100)
+    expect(rowB?.lastActivityAt).toBe(10_000)
+  })
+
+  it('reads the active structured-chat tab from unified tab groups for shared Home and multi-chat folders', () => {
+    const sharedHome = makeFolderWorkspace({
+      id: 'legacy-home-groups',
+      projectGroupId: THREAD_HOME_GROUP,
+      name: SHARED_THREAD_HOME_NAME,
+      folderPath: '/profile/threads/home',
+      lastActivityAt: 400
+    })
+    const multiChatFolder = makeFolderWorkspace({
+      id: '40000000-0000-4000-8000-000000000001',
+      projectGroupId: THREAD_HOME_GROUP,
+      name: 'Multi chat thread',
+      folderPath: '/profile/threads/40000000-0000-4000-8000-000000000001',
+      lastActivityAt: 500
+    })
+    const homeKey = folderWorkspaceKey(sharedHome.id)
+    const folderKey = folderWorkspaceKey(multiChatFolder.id)
+    const homeGroups: TabGroup[] = [
+      {
+        id: 'group-home',
+        worktreeId: homeKey,
+        activeTabId: 'tab-home-b',
+        tabOrder: ['tab-home-a', 'tab-home-b']
+      }
+    ]
+    const folderGroups: TabGroup[] = [
+      {
+        id: 'group-folder',
+        worktreeId: folderKey,
+        activeTabId: 'tab-folder-older-front',
+        tabOrder: ['tab-folder-older-front', 'tab-folder-newer-back']
+      }
+    ]
+
+    const result = selectStandaloneSidebarChats({
+      folders: [sharedHome, multiChatFolder],
+      unifiedTabsByWorktree: {
+        [homeKey]: [
+          makeChatTab(homeKey, 'home-a', {
+            id: 'tab-home-a',
+            groupId: 'group-home',
+            createdAt: 300
+          }),
+          makeChatTab(homeKey, 'home-b', {
+            id: 'tab-home-b',
+            groupId: 'group-home',
+            createdAt: 200
+          })
+        ],
+        [folderKey]: [
+          makeChatTab(folderKey, 'folder-older-front', {
+            id: 'tab-folder-older-front',
+            groupId: 'group-folder',
+            createdAt: 100
+          }),
+          makeChatTab(folderKey, 'folder-newer-back', {
+            id: 'tab-folder-newer-back',
+            groupId: 'group-folder',
+            createdAt: 900
+          })
+        ]
+      },
+      groupsByWorktree: {
+        [homeKey]: homeGroups,
+        [folderKey]: folderGroups
+      },
+      activeGroupIdByWorktree: {
+        [homeKey]: 'group-home',
+        [folderKey]: 'group-folder'
+      },
+      activeWorkspaceKey: homeKey,
+      activeWorkspaceExecutionHostId: 'local',
+      activeTabId: null,
+      untitledLabel: 'New chat'
+    })
+
+    const homeRowA = result.chats.find((chat) => chat.sessionId === 'home-a')
+    const homeRowB = result.chats.find((chat) => chat.sessionId === 'home-b')
+    const folderRow = result.chats.find((chat) => chat.folderWorkspaceId === multiChatFolder.id)
+    expect(homeRowA?.isActive).toBe(false)
+    expect(homeRowB?.isActive).toBe(true)
+    expect(folderRow?.tabId).toBe('tab-folder-older-front')
+    expect(folderRow?.sessionId).toBe('folder-older-front')
+  })
+
+  it('attaches host-scoped resumable saved thread records to closed chats and distinguishes Open vs Reopen labels', () => {
+    const folderId = '50000000-0000-4000-8000-000000000001'
+    const localClosed = makeFolderWorkspace({
+      id: folderId,
+      projectGroupId: THREAD_HOME_GROUP,
+      name: 'Local closed chat',
+      folderPath: `/local/threads/${folderId}`,
+      executionHostId: 'local',
+      lastActivityAt: 300
+    })
+    const remoteClosed = makeFolderWorkspace({
+      id: folderId,
+      projectGroupId: THREAD_HOME_GROUP,
+      name: 'Remote closed chat',
+      folderPath: `/remote/threads/${folderId}`,
+      executionHostId: REMOTE_HOST,
+      lastActivityAt: 400
+    })
+    const emptyClosed = makeFolderWorkspace({
+      id: '50000000-0000-4000-8000-000000000002',
+      projectGroupId: THREAD_HOME_GROUP,
+      name: 'Folder without history',
+      folderPath: '/local/threads/50000000-0000-4000-8000-000000000002',
+      executionHostId: 'local',
+      lastActivityAt: 200
+    })
+    const sharedKey = folderWorkspaceKey(folderId)
+    const remoteSaved: SavedThread = {
+      key: `saved-remote-${folderId}`,
+      host: REMOTE_HOST,
+      workspace: sharedKey,
+      agent: 'claude',
+      title: 'Remote closed chat',
+      at: 400,
+      chat: 'sess-remote-saved',
+      provider: null,
+      pane: chatPaneKey('sess-remote-saved')
+    }
+
+    const result = selectStandaloneSidebarChats({
+      folders: [localClosed, remoteClosed, emptyClosed],
+      unifiedTabsByWorktree: {},
+      savedThreadsByWorkspaceHost: new Map([[`${REMOTE_HOST}|${sharedKey}`, remoteSaved]]),
+      recentlyClosedChatTabsByWorktree: {
+        [sharedKey]: [
+          {
+            sessionId: 'sess-local-recent',
+            executionHostId: 'local',
+            agent: 'codex'
+          }
+        ]
+      },
+      untitledLabel: 'New chat'
+    })
+
+    const remoteRow = result.chats.find((chat) => chat.hostId === REMOTE_HOST)
+    const localRow = result.chats.find(
+      (chat) => chat.hostId === 'local' && chat.folderWorkspaceId === folderId
+    )
+    const emptyRow = result.chats.find((chat) => chat.folderWorkspaceId === emptyClosed.id)
+
+    expect(remoteRow?.reopenableThread).toEqual(remoteSaved)
+    expect(remoteRow ? standaloneChatOpenActionKind(remoteRow) : null).toBe('reopen')
+    expect(localRow?.reopenableThread).toMatchObject({
+      host: 'local',
+      workspace: sharedKey,
+      chat: 'sess-local-recent',
+      agent: 'codex'
+    })
+    expect(localRow ? standaloneChatOpenActionKind(localRow) : null).toBe('reopen')
+    expect(emptyRow?.reopenableThread).toBeNull()
+    expect(emptyRow ? standaloneChatOpenActionKind(emptyRow) : null).toBe('open')
   })
 })

@@ -11,6 +11,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { STANDALONE_CHATS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
+import { usePublishStandaloneChatShortcutTargets } from './standalone-chat-shortcuts'
 import type { StandaloneSidebarChatsSummary } from './standalone-sidebar-chats'
 import { StandaloneChatRow } from './StandaloneChatRow'
 import { useStandaloneSidebarChats } from './use-standalone-sidebar-chats'
@@ -82,6 +83,13 @@ const SidebarStandaloneChatsSectionBody = memo(function SidebarStandaloneChatsSe
 
   const hasArchived = archivedChats.length > 0
   const showArchivedList = hasArchived && archivedOpen
+  usePublishStandaloneChatShortcutTargets({
+    chats,
+    archivedChats,
+    collapsed,
+    showArchivedList,
+    openChat: actions.openChat
+  })
 
   return (
     <section
