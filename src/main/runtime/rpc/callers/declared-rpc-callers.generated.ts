@@ -617,6 +617,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'browser.network': CALLERS_17,
   'browser.openUrl': CALLERS_11,
   'browser.pagePromptAnswer': CALLERS_21,
+  'browser.passwordLogin': CALLERS_0,
+  'browser.passwordLogins': CALLERS_0,
   'browser.pdf': CALLERS_17,
   'browser.profileClearCookies': CALLERS_0,
   'browser.profileClearDefaultCookies': CALLERS_0,
