@@ -91,6 +91,8 @@ it('still reads display math after prose', () => {
   expect(openAndSave('The value $x$$$\ny\n$$\n\n## H\n\n$$\nz\n$$').saved).toBe(
     'The value $x$\n\n$$\ny\n$$\n\n## H\n\n$$\nz\n$$'
   )
+  // A saved `$$` line above the formula would reopen as an empty formula.
+  expect(openAndSave('$$$$\nx\n$$').saved).toBe('$\n$\n\n$$\nx\n$$')
 })
 
 it.each([

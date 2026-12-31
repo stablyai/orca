@@ -19,11 +19,17 @@ function findLineStart(source: string, position: number): number | undefined {
 function findBlockMathStart(source: string, isInlineCode = (_position: number) => false): number {
   let position = source.indexOf('$$')
   while (position !== -1) {
+    const runStart = position
+    while (source[position + 2] === '$') {
+      position++
+    }
+    // Text saved as `$$` before a formula reopens as an empty one, so cut a longer run dollar by dollar.
+    const cut = position - runStart > 1 || runStart === 0 ? runStart : position
     const close = source.indexOf('$', position + 2)
     if (close === -1) {
       return -1
     }
-    if (close > position + 2 && source[close + 1] === '$') {
+    if (source[close + 1] === '$') {
       const lineStart = findLineStart(source, position)
       if (lineStart !== undefined) {
         return lineStart
@@ -35,16 +41,16 @@ function findBlockMathStart(source: string, isInlineCode = (_position: number) =
         (findLineStart(source, close) !== undefined ||
           (openerInCode && /^[ \t]*\n/.test(source.slice(position + 2, close))))
       ) {
-        return position
+        return cut
       }
       if (
         !openerInCode &&
         (!closerInCode || QUOTE_IN_BRACES.test(source.slice(position + 2, close)))
       ) {
-        return position
+        return cut
       }
     }
-    position = source.indexOf('$$', close === position + 2 ? position + 1 : position + 2)
+    position = source.indexOf('$$', position + 2)
   }
   return -1
 }
