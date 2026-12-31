@@ -175,9 +175,12 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     setCreating(true)
     setCreateError('')
     const agentLabel = options?.agentLabel
-    const endPendingTab = sourceFork
-      ? null
-      : showPendingTerminal(scope, clientMutationId, agent, agentLabel)
+    const endPendingTab = showPendingTerminal(
+      scope,
+      clientMutationId,
+      agent ?? sourceFork?.agent,
+      agentLabel
+    )
     triggerSelection()
 
     try {
@@ -395,7 +398,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         )
         releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       }
-      endPendingTab?.()
+      endPendingTab()
     }
   }
 
