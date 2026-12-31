@@ -31,7 +31,8 @@ export type AcpChildSessionObserver = {
 }
 
 export type AcpChildSessionObserverFactory = (input: {
-  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
+  launch: Pick<AcpStructuredLaunch, 'args' | 'env'> &
+    Partial<Pick<AcpStructuredLaunch, 'backgroundTaskStop'>>
   providerSessionId: string
   emit: (method: string, params: unknown) => void
   now: () => number
@@ -40,5 +41,7 @@ export type AcpChildSessionObserverFactory = (input: {
   /** True when attaching to an existing provider session (including kept-agent restores). */
   reopening?: boolean
   isParentTurnOpen?: () => boolean
+  /** Running task IDs restated across a kept-agent restart that need pre-EOF log reconciliation. */
+  carriedBackgroundTaskIds?: () => readonly string[]
   onBackgroundCommandsStopped?: (stoppedAt: number) => void
 }) => AcpChildSessionObserver | null

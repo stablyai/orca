@@ -1,4 +1,5 @@
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import type { AcpBackgroundTaskStopBridge } from '../launch/acp-instructions'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -22,6 +23,8 @@ export type AcpStructuredSession = {
   cwd: string
   /** This chat's own inline visuals scratch folder on the agent's host, when visuals are enabled. */
   visualsScratchFolder?: string
+  /** Per-launch host-side stop bridge for background tasks when ACP has no kill RPC route. */
+  backgroundTaskStop?: AcpBackgroundTaskStopBridge
   /** This host's sealed `ORCA_CLI_COMMAND` path for the child process, when resolved. */
   orcaCliCommand?: string
   /** The child process's `PATHEXT` value on Windows, when present. */

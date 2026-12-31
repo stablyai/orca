@@ -20,6 +20,7 @@ export type AcpStructuredChild = Pick<
   | 'spec'
   | 'cwd'
   | 'visualsScratchFolder'
+  | 'backgroundTaskStop'
   | 'orcaCliCommand'
   | 'windowsPathext'
   | 'hasActiveWorkerDispatch'
@@ -73,14 +74,28 @@ export function readWindowsPathext(env: Readonly<Record<string, string>>): strin
 }
 
 export function acpSpawnedChildFields(
-  launch: { visualsScratchFolder?: string; backgroundCompactionApplied?: boolean },
-  kept: unknown
-): Pick<AcpStructuredChild, 'visualsScratchFolder' | 'backgroundCompactionApplied'> {
+  launch: {
+    visualsScratchFolder?: string
+    backgroundCompactionApplied?: boolean
+    backgroundTaskStop?: AcpStructuredChild['backgroundTaskStop']
+  },
+  kept: { bridgeDir?: string } | null | undefined,
+  spec?: Pick<AcpStructuredSession['spec'], 'restoreBackgroundTaskStop'>
+): Pick<
+  AcpStructuredChild,
+  'visualsScratchFolder' | 'backgroundCompactionApplied' | 'backgroundTaskStop'
+> {
+  const backgroundTaskStop = kept
+    ? kept.bridgeDir && spec?.restoreBackgroundTaskStop
+      ? spec.restoreBackgroundTaskStop(kept.bridgeDir)
+      : undefined
+    : launch.backgroundTaskStop
   return {
     ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
     ...(!kept && launch.backgroundCompactionApplied !== undefined
       ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }
-      : {})
+      : {}),
+    ...(backgroundTaskStop ? { backgroundTaskStop } : {})
   }
 }
 

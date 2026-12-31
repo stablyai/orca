@@ -40,6 +40,7 @@ export type DshDecodedTranscriptEvent =
       kind: 'tool-call'
       recordId: string
       callId: string
+      scopedCallId: string
       name: string
       input: string
       timestamp: number | null
@@ -49,10 +50,39 @@ export type DshDecodedTranscriptEvent =
       kind: 'tool-result'
       recordId: string
       callId: string
+      scopedCallId: string
       output: string
       isError: boolean
       timestamp: number | null
       message: NativeChatMessage
+    }
+  | {
+      kind: 'job-registered'
+      recordId: string
+      jobId: string
+      jobKind: string | null
+      label: string | null
+      startedAt: number | null
+      callId: string | null
+      timestamp: number | null
+    }
+  | {
+      kind: 'job-settled'
+      recordId: string
+      jobId: string
+      jobKind: string | null
+      label: string | null
+      status: string
+      detail: string | null
+      startedAt: number | null
+      finishedAt: number | null
+      timestamp: number | null
+    }
+  | {
+      kind: 'job-notice'
+      recordId: string
+      text: string
+      timestamp: number | null
     }
 
 const finiteNumber = (value: unknown): number | null =>
@@ -214,11 +244,19 @@ export function decodeDshTranscriptEvent(
   if (type === 'user/message') {
     // Exclude synthetic context/instructions/skill injections; count only direct user prompts.
     const sourceKind = extractString(asRecord(data.source)?.kind)
-    if (sourceKind !== null && sourceKind !== 'user') {
-      return null
-    }
     const text = blockText(extractTextPartsFromDshContent(data.content, true).join('\n'))
     if (!text) {
+      return null
+    }
+    if (sourceKind === 'tool-jobs') {
+      return {
+        kind: 'job-notice',
+        recordId: dshRecordId(record, data, fallbackId),
+        text,
+        timestamp
+      }
+    }
+    if (sourceKind !== null && sourceKind !== 'user') {
       return null
     }
     const recordId = dshRecordId(record, data, fallbackId)
@@ -228,6 +266,44 @@ export function decodeDshTranscriptEvent(
       text,
       timestamp,
       message: makeTranscriptMessage(recordId, 'user', timestamp, [{ type: 'text', text }])
+    }
+  }
+
+  if (type === 'job/registered') {
+    const jobId = extractString(data.jobId)
+    if (!jobId) {
+      return null
+    }
+    const toolCall = asRecord(data.toolCall)
+    return {
+      kind: 'job-registered',
+      recordId: dshRecordId(record, data, `dsh-job-registered-${jobId}`),
+      jobId,
+      jobKind: extractString(data.kind),
+      label: extractString(data.label),
+      startedAt: finiteNumber(data.startedAt),
+      callId: extractString(toolCall?.callId),
+      timestamp
+    }
+  }
+
+  if (type === 'job/settled') {
+    const jobId = extractString(data.jobId)
+    const status = extractString(data.status)
+    if (!jobId || !status) {
+      return null
+    }
+    return {
+      kind: 'job-settled',
+      recordId: dshRecordId(record, data, `dsh-job-settled-${jobId}`),
+      jobId,
+      jobKind: extractString(data.kind),
+      label: extractString(data.label),
+      status,
+      detail: extractString(data.detail),
+      startedAt: finiteNumber(data.startedAt),
+      finishedAt: finiteNumber(data.finishedAt),
+      timestamp
     }
   }
 
@@ -262,17 +338,19 @@ export function decodeDshTranscriptEvent(
     if (!callId || !name) {
       return null
     }
+    const scopedCallId = stepCallId(data, callId)
     const input = typeof data.arguments === 'string' ? data.arguments : ''
     const recordId = dshRecordId(record, data, `dsh-call-${callId}`)
     return {
       kind: 'tool-call',
       recordId,
       callId,
+      scopedCallId,
       name,
       input,
       timestamp,
       message: makeTranscriptMessage(recordId, 'assistant', timestamp, [
-        { type: 'tool-call', callId: stepCallId(data, callId), name, input }
+        { type: 'tool-call', callId: scopedCallId, name, input }
       ])
     }
   }
@@ -283,6 +361,7 @@ export function decodeDshTranscriptEvent(
     if (!msg || !callId) {
       return null
     }
+    const scopedCallId = stepCallId(data, callId)
     const output = toolResultOutput(msg.content)
     const isError = msg.isError === true
     const recordId = dshRecordId(record, data, `dsh-result-${callId}`)
@@ -290,11 +369,12 @@ export function decodeDshTranscriptEvent(
       kind: 'tool-result',
       recordId,
       callId,
+      scopedCallId,
       output,
       isError,
       timestamp,
       message: makeTranscriptMessage(recordId, 'tool', timestamp, [
-        { type: 'tool-result', callId: stepCallId(data, callId), output, isError }
+        { type: 'tool-result', callId: scopedCallId, output, isError }
       ])
     }
   }
@@ -312,6 +392,9 @@ export function decodeDshTranscriptLine(
     !event ||
     event.kind === 'header' ||
     event.kind === 'title' ||
+    event.kind === 'job-registered' ||
+    event.kind === 'job-settled' ||
+    event.kind === 'job-notice' ||
     event.message.blocks.length === 0
   ) {
     return null
