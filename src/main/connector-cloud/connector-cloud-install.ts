@@ -172,7 +172,8 @@ export function createConnectorCloud({
           ids,
           features,
           (botId) => purposes.of(botId),
-          (botId) => google.works(botId)
+          (botId) => google.works(botId),
+          (botId) => runtime.parts.bots.records.shareRoles.teamOf(botId)?.orgId
         )
     }
   }
