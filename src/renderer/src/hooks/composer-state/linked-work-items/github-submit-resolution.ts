@@ -60,7 +60,8 @@ export function useGitHubSubmitResolution(
     setPushTarget,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
+  const { branchAutoNameRef, createMultiple, lastAutoNameRef, smartSourceSelectionRef } =
+    groups.asyncComposerState
 
   const resolvePendingSmartGitHubSubmit =
     useCallback(async (): Promise<PendingSmartGitHubSubmitResolution> => {
@@ -220,7 +221,11 @@ export function useGitHubSubmitResolution(
             ...smartGitHubMetadata,
             kind: 'metadata-only'
           }
-      if (smartSourceSelectionRef.current !== submitSelection) {
+      // With "Create more" the form already waits for the next workspace.
+      if (
+        (createMultiple && !isProjectGroupTarget) ||
+        smartSourceSelectionRef.current !== submitSelection
+      ) {
         return resolution
       }
       // Create can beat debounced field commit; apply the resolved item now so the form shows its title.
@@ -256,6 +261,7 @@ export function useGitHubSubmitResolution(
       return resolution
     }, [
       baseBranch,
+      createMultiple,
       folderSourceRepos,
       isProjectGroupTarget,
       linkedWorkItem,

@@ -26629,7 +26629,8 @@
       "dropTooManyPaths": "Has soltado demasiadas rutas.",
       "dropPathsTooLarge": "La lista de rutas soltadas es demasiado grande.",
       "fileOwnerResolveFailed": "No se pudo resolver el propietario del archivo.",
-      "redoDeleteKeptChanges": "Se conservó '{{name}}' al rehacer porque cambió después de restaurarlo al deshacer."
+      "redoDeleteKeptChanges": "Se conservó '{{name}}' al rehacer porque cambió después de restaurarlo al deshacer.",
+      "namedWorkspaceNotCreated": "No se creó «{{name}}»."
     },
     "agentNotes": {
       "customCliUnavailable": "Tus notas siguen siendo editables. Elige un agente integrado si hay uno disponible.",

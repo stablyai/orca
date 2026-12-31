@@ -61,6 +61,24 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
   }
 }
 
+/** Says which workspace it was, once the form holds the next one's name. */
+export function nameFailedWorkspace(
+  name: string,
+  error?: WorkspaceCreateErrorDisplay
+): WorkspaceCreateErrorDisplay {
+  const failed = translate(
+    'components.toastFallbacks.namedWorkspaceNotCreated',
+    '“{{name}}” was not created.',
+    { name }
+  )
+  if (!error) {
+    return { title: failed, message: failed }
+  }
+  return error.help
+    ? { ...error, title: `${failed} ${error.title}` }
+    : { title: failed, message: `${failed} ${error.message}` }
+}
+
 export function getWorkspaceCreateErrorToastMessage(error: WorkspaceCreateErrorDisplay): string {
   return error.help ? error.title : error.message
 }

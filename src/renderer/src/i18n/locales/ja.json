@@ -26272,7 +26272,8 @@
       "dropTooManyPaths": "ドロップされたパスが多すぎます。",
       "dropPathsTooLarge": "ドロップされたパスのリストが大きすぎます。",
       "fileOwnerResolveFailed": "ファイルの所有者を解決できませんでした。",
-      "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。"
+      "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。",
+      "namedWorkspaceNotCreated": "「{{name}}」は作成されませんでした。"
     },
     "agentNotes": {
       "customCliUnavailable": "メモは引き続き編集できます。可能であれば組み込みの Agent を選択してください。",

@@ -27597,7 +27597,8 @@
       "dropTooManyPaths": "Die abgelegten Elemente enthalten zu viele Pfade.",
       "dropPathsTooLarge": "Die Liste der abgelegten Pfade ist zu groß.",
       "fileOwnerResolveFailed": "Der Eigentümer der Datei konnte nicht ermittelt werden.",
-      "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten."
+      "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten.",
+      "namedWorkspaceNotCreated": "„{{name}}“ wurde nicht erstellt."
     },
     "agentNotes": {
       "customCliUnavailable": "Deine Notizen bleiben bearbeitbar. Wähle, falls verfügbar, einen integrierten Agenten.",

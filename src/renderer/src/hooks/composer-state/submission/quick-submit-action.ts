@@ -7,6 +7,7 @@ import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import {
   formatWorkspaceCreateError,
+  nameFailedWorkspace,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
@@ -29,6 +30,7 @@ export function useQuickSubmitAction(
     | 'githubSubmitResolution'
     | 'branchStartPointActions'
     | 'folderSubmitOrchestration'
+    | 'multipleCreateReset'
     | 'quickCreationExecution'
   >
 ) {
@@ -51,6 +53,7 @@ export function useQuickSubmitAction(
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { showProjectRequiredError } = groups.branchStartPointActions
   const { submitFolderTarget } = groups.folderSubmitOrchestration
+  const { returnSentTexts, takeSentTexts } = groups.multipleCreateReset
   const { executeQuickCreation } = groups.quickCreationExecution
 
   const submitQuick = useCallback(
@@ -139,6 +142,7 @@ export function useQuickSubmitAction(
       const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
 
       setCreating(true)
+      takeSentTexts()
       const startPageDraft = options.startPageDraft
       const handoff = scheduleComposerCreateHandoff({
         stagingRequest: {
@@ -199,7 +203,10 @@ export function useQuickSubmitAction(
         if (isSubmissionCancelled()) {
           return
         }
-        const formattedError = formatWorkspaceCreateError(error)
+        const createError = formatWorkspaceCreateError(error)
+        const formattedError = returnSentTexts()
+          ? createError
+          : nameFailedWorkspace(workspaceNameSeed, createError)
         if (handoff.fail(getWorkspaceCreateErrorToastMessage(formattedError))) {
           return
         }
@@ -207,6 +214,10 @@ export function useQuickSubmitAction(
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
         handoff.dispose()
+        // Stopped without an error, such as for the setup choice.
+        if (!returnSentTexts()) {
+          setCreateError(nameFailedWorkspace(workspaceNameSeed))
+        }
         setCreating(false)
       }
     },
@@ -226,6 +237,7 @@ export function useQuickSubmitAction(
       repoId,
       needsChoice,
       resolvePendingSmartGitHubSubmit,
+      returnSentTexts,
       selectedRepo,
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
@@ -237,7 +249,8 @@ export function useQuickSubmitAction(
       showProjectRequiredError,
       sourceIntentBlocksCreate,
       sparseError,
-      submitFolderTarget
+      submitFolderTarget,
+      takeSentTexts
     ]
   )
 

@@ -15,6 +15,7 @@ export function useQuickSubmitSourcePreparation(
     | 'disabledTuiAgents'
     | 'asyncComposerState'
     | 'derivedComposerState'
+    | 'multipleCreateReset'
   >
 ) {
   const { linkedWorkItem, name } = groups.sourceContextState
@@ -22,6 +23,7 @@ export function useQuickSubmitSourcePreparation(
     groups.workspaceIdentityState
   const { disabledTuiAgents } = groups
   const { lastAutoNameRef } = groups.asyncComposerState
+  const { sentTextsRef } = groups.multipleCreateReset
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState
 
@@ -57,7 +59,7 @@ export function useQuickSubmitSourcePreparation(
 
       const nameIsAutoManaged = !isExplicitWorkspaceNameInput({
         name,
-        lastAutoName: lastAutoNameRef.current,
+        lastAutoName: sentTextsRef.current?.autoName ?? lastAutoNameRef.current,
         lookupTextIsQuery: !linkedWorkItem && smartGitHubResolution.kind !== 'none'
       })
 
@@ -143,7 +145,8 @@ export function useQuickSubmitSourcePreparation(
       parsedLinkedIssueNumber,
       pushTarget,
       compareBaseRef,
-      lastAutoNameRef
+      lastAutoNameRef,
+      sentTextsRef
     ]
   )
 

@@ -28961,7 +28961,8 @@
       "dropTooManyPaths": "Os itens soltos contêm caminhos demais.",
       "dropPathsTooLarge": "A lista de caminhos dos itens soltos é grande demais.",
       "fileOwnerResolveFailed": "Falha ao resolver o dono do arquivo.",
-      "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer."
+      "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer.",
+      "namedWorkspaceNotCreated": "“{{name}}” não foi criado."
     },
     "agentNotes": {
       "customCliUnavailable": "Suas notas continuam editáveis. Escolha um agente integrado, se disponível.",

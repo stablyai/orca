@@ -271,7 +271,10 @@ function useComposerLaunch(
   const busy = cardProps.creating || page.handingOver || submission.waiting
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
   // After "Create more" the form is empty, though it differs from what the dialog opened with.
-  const losesDraft = typed && hasComposerModalUnsavedDraft(cardProps, {}, pickerDraft)
+  // While one is being made its texts are out of the form, but closing would still lose them.
+  const losesDraft =
+    (cardProps.creating && cardProps.createMultiple === true) ||
+    (typed && hasComposerModalUnsavedDraft(cardProps, {}, pickerDraft))
   useEffect(() => onUnsavedDraftChange?.(losesDraft), [losesDraft, onUnsavedDraftChange])
   return {
     agent,

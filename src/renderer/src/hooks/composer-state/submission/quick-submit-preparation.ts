@@ -23,6 +23,7 @@ export function useQuickSubmitPreparation(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'setupScript'
+    | 'multipleCreateReset'
     | 'quickSubmitSourcePreparation'
   >
 ) {
@@ -39,6 +40,7 @@ export function useQuickSubmitPreparation(
   } = groups.workspaceIdentityState
   const { branchAutoNameRef, stopForSetupChoice } = groups.asyncComposerState
   const { needsChoice, needsRecheck, recheck, resolvedSetupDecision } = groups.setupScript
+  const { sentTextsRef } = groups.multipleCreateReset
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
   const prepareQuickSubmit = useCallback(
@@ -138,7 +140,7 @@ export function useQuickSubmitPreparation(
 
       const effectiveBranchNameOverride = resolveComposerBranchNameOverrideForCreate({
         branchNameOverride: submitBranchNameOverride,
-        branchAutoName: branchAutoNameRef.current,
+        branchAutoName: sentTextsRef.current?.branchAutoName ?? branchAutoNameRef.current,
         workspaceName,
         preserveWorkspaceNameEdits:
           smartGitHubResolution.kind === 'pr-start-point' || branchNameOverridePreservesNameEdits,
@@ -235,7 +237,8 @@ export function useQuickSubmitPreparation(
       stopForSetupChoice,
       settings,
       branchListNamesBranch,
-      branchAutoNameRef
+      branchAutoNameRef,
+      sentTextsRef
     ]
   )
 

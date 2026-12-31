@@ -27599,7 +27599,8 @@
       "baseBranchLookupFailedHelp": "Try again, or select a base branch in Create From.",
       "dropTooManyPaths": "Drop contains too many paths.",
       "dropPathsTooLarge": "Drop path list is too large.",
-      "fileOwnerResolveFailed": "Failed to resolve file owner."
+      "fileOwnerResolveFailed": "Failed to resolve file owner.",
+      "namedWorkspaceNotCreated": "“{{name}}” was not created."
     },
     "agentNotes": {
       "customCliUnavailable": "Your notes are still editable. Choose a built-in agent if available.",

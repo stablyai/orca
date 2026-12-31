@@ -26253,7 +26253,8 @@
       "dropTooManyPaths": "拖放内容包含的路径过多",
       "dropPathsTooLarge": "拖放路径列表过大",
       "fileOwnerResolveFailed": "解析文件所属主机失败",
-      "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留"
+      "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留",
+      "namedWorkspaceNotCreated": "未创建“{{name}}”。"
     },
     "agentNotes": {
       "customCliUnavailable": "备注仍可编辑。如可用，请选择内置智能体",
