@@ -262,7 +262,7 @@ it('starts downloads at once behind stalled chat pictures and never gives pictur
   ])
 })
 
-it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the 8-slot bot-open lane without delaying terminal attach or history', async () => {
+it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the bot-open read budget without delaying bot items, terminal attach, or history', async () => {
   const pool = new RuntimeRpcCallQueuePool()
   const ordinaryGates = Array.from({ length: 8 }, deferred)
   const extraBotListGates = Array.from({ length: 6 }, deferred)
@@ -302,17 +302,24 @@ it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the 8-sl
       botsListStarted: true
     })
 
-    // 6 more bots.list refreshes fill the existing 8-slot bot-open lane; a 9th queues FIFO behind them.
-    const extraBotLists = extraBotListGates.map((gate) =>
-      pool.enqueue('env-1', 'bots.list', () => gate.promise)
+    // Up to 3 refreshing windows + 1 chat open fill the 4-slot read budget; further refreshes queue FIFO.
+    const extraStarted = [false, false, false, false, false, false]
+    const extraBotLists = extraBotListGates.map((gate, index) =>
+      pool.enqueue('env-1', 'bots.list', () => {
+        extraStarted[index] = true
+        return gate.promise
+      })
     )
-    let botShow9Started = false
-    const botShow9 = pool.enqueue('env-1', 'bots.items.owner.show', async () => {
-      botShow9Started = true
-    })
-    expect(botShow9Started).toBe(false)
+    expect(extraStarted).toEqual([true, true, false, false, false, false])
 
-    // Even with all 8 bot-open slots saturated and 6 histories in flight, terminal attach and history start at once.
+    // Half the 8-slot bot-open lane stays free, so opening a bot item starts at once behind 7 refreshes + 1 chat.
+    let botShowStarted = false
+    const botShow = pool.enqueue('env-1', 'bots.items.owner.show', async () => {
+      botShowStarted = true
+    })
+    expect(botShowStarted).toBe(true)
+
+    // With bot-open saturated and 6 histories in flight, terminal attach and history start at once.
     const historyCalls = historyGates.map((gate) =>
       pool.enqueue('env-1', 'agentSession.history', () => gate.promise)
     )
@@ -331,7 +338,7 @@ it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the 8-sl
 
     chatOpenGate.resolve()
     await chatOpen
-    expect(botShow9Started).toBe(true)
+    expect(extraStarted[2]).toBe(true)
 
     ordinaryGates[0].resolve()
     await ordinaryCalls[0]
@@ -343,7 +350,7 @@ it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the 8-sl
       ordinary9,
       botsList,
       ...extraBotLists,
-      botShow9,
+      botShow,
       ...historyCalls,
       terminalResolve,
       history7

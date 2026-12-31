@@ -26,7 +26,7 @@ export function isBotOpenRuntimeMethod(method: string): boolean {
   return method === 'bots.items.owner.show' || method === 'bots.chat.open' || method === 'bots.list'
 }
 
-export type LimitedRead = 'preview' | 'cloud' | undefined
+export type LimitedRead = 'preview' | 'cloud' | 'bot' | undefined
 
 export function limitedRead(method: string): LimitedRead {
   switch (method) {
@@ -35,6 +35,9 @@ export function limitedRead(method: string): LimitedRead {
     case 'bots.discord.state':
     case 'bots.linear.state':
       return 'cloud'
+    case 'bots.chat.open':
+    case 'bots.list':
+      return 'bot'
     case 'files.readPreview':
     case 'files.readDocPreview':
     case 'files.readTerminalArtifact':
