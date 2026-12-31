@@ -15,12 +15,12 @@ import { cn } from '@/lib/class-names'
 import { basename } from '@/lib/path'
 import { useTranslate } from '@/i18n/use-translate'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
-import { jiraImageReference } from '../../../../../../shared/jira/jira-attachment-image'
-import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import {
   createNativeChatFileHref,
   routeNativeChatHref
-} from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   NativeChatMarkdownImageOwnerContext,
   nativeChatTranscriptFileLinkContext,
@@ -44,7 +44,7 @@ import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import { useFirstLoadScrollHold } from './use-first-load-scroll-hold'
 import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
-import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image-link-context'
 import { NativeChatMovedImageGate } from './NativeChatMovedImageGate'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'

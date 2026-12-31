@@ -1,8 +1,8 @@
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import { movedDistroFolder, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
 import type { TerminalModes } from '../../protocol/terminal-modes'
-import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import type { TerminalHistoryLogContents } from '../storage/terminal-history-log'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
@@ -40,6 +40,8 @@ export type ColdRestoreDetection =
       sessionId: string
       restoreInfo: ColdRestoreInfo
       hasUnreadableRecovery: boolean
+      /** Only the end of the log is missing; `restoreInfo` holds everything before it. */
+      isOnlyCutShort?: true
       couldNotRead?: true
       /** No snapshot recorded a folder, so `restoreInfo.cwd` is where the session started. */
       cwdFromSpawn?: true
@@ -50,6 +52,7 @@ export type ColdRestoreDetection =
 export type IncrementalLogRestore = {
   restoreInfo: ColdRestoreInfo | null
   readFailed: boolean
+  isOnlyCutShort?: true
   couldNotRead?: true
   cwdFromSpawn?: true
   /** A continuation took over the replay, so no restore info was serialized. */
@@ -192,6 +195,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
         lastReadSeq: lastWholeBatchSeq(log) ?? checkpoint?.pendingOutputSeq
       },
       readFailed: log.truncatedTail,
+      ...(log.endsInRecordStart ? { isOnlyCutShort: true } : {}),
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
   } catch (error) {

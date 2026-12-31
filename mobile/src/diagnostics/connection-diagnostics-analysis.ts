@@ -1,4 +1,4 @@
-import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import { translate, type Translate } from '../i18n/mobile-i18n'
 import type {
   ConnectionLogEntry,

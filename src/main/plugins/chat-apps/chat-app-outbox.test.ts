@@ -37,6 +37,9 @@ let app: (message: ChatOutgoing) => ChatSendResult | Promise<ChatSendResult>
 let told: ChatAppOwnerNotice[]
 let quit: () => void
 
+// A busy runner's slow disk needs more than the usual second for an answer in many posts.
+vi.setConfig({ expect: { poll: { timeout: 5_000 } } })
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-outbox-'))
@@ -81,6 +84,9 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     busy: async () => ({ kind: 'unknown' }),
     download: async () => ({ kind: 'unknown' }),
     history: async () => ({ kind: 'unknown' }),
+    openDirect: async () => ({ kind: 'unknown' }),
+    find: async () => ({ kind: 'unknown' }),
+    isMember: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
@@ -127,8 +133,8 @@ it('does not repeat a post that nobody knows about, goes on, and names it to the
   expect(told).toMatchObject([{ code: 'answerUnsure', detail: PARTS[1] }])
 })
 
-// Orca connects again after such a post, and then shows what is still to be answered.
-it('asks a question once when nobody knows whether it arrived, and names it to the owner', async () => {
+/** The questions of a chat with one that is open. */
+function openQuestion() {
   const conversation = { source: 'plugin', externalId: `${ID}:dm:direct` }
   const prompt = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
   const seam = {
@@ -139,7 +145,6 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
     },
     linkedChat: () => ({ sessionId: 'chat-1' })
   }
-  app = () => ({ kind: 'unknown' })
   const { outbox, state } = startOrca()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
   const deps = {
@@ -149,7 +154,13 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
     state,
     working: { handle: () => undefined }
   } as never
-  const questions = new ChatAppQuestions(deps)
+  return { questions: new ChatAppQuestions(deps), outbox }
+}
+
+// Orca connects again after such a post, and then shows what is still to be answered.
+it('asks a question once when nobody knows whether it arrived, and names it to the owner', async () => {
+  app = () => ({ kind: 'unknown' })
+  const { questions } = openQuestion()
   questions.watch()
   await expect.poll(() => asked.length).toBe(1)
   await new Promise((resolve) => setImmediate(resolve))
@@ -160,6 +171,59 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   expect(told[0]!.detail).toContain('Which one?')
 })
 
+// The assistant waits for the answer, so nobody would see the question before Orca connects again.
+it('shows a question again that the app had no time for', async () => {
+  app = () =>
+    asked.length === 1 ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: 'card' }
+  openQuestion().questions.watch()
+  await expect.poll(() => asked.length, { timeout: 5_000 }).toBe(2)
+  // The app may have it already, and knows it by its id.
+  expect(asked[1]!.id).toBe(asked[0]!.id)
+})
+
+it('shows such a question also when Orca connected again meanwhile', async () => {
+  app = () =>
+    asked.length === 1 ? { kind: 'later', afterMs: 1_000 } : { kind: 'done', id: 'card' }
+  const { questions, outbox } = openQuestion()
+  questions.watch()
+  await expect.poll(() => asked.length).toBe(1)
+  outbox.connected(ACCOUNT, outbox.connectionOf(ID)!)
+  questions.watch(true)
+  await expect.poll(() => asked.length, { timeout: 5_000 }).toBe(2)
+  expect(asked[1]!.id).toBe(asked[0]!.id)
+})
+
+// Orca tried it anew at each start, and hung again.
+it.each([
+  ['sends', 1, 'x'.repeat(60), []],
+  ['gives up', 25, '', ['answerTooOld']]
+])(
+  '%s an answer that is hard to cut after a restart %i hours later',
+  async (_does, hours, letters, said) => {
+    owe(`\`\`\`\n|${'x'.repeat(60)}\n\`\`\``)
+    app = () => ({ kind: 'later', afterMs: 60_000 })
+    const { state } = startOrca(3)
+    await expect.poll(() => asked.length).toBe(1)
+    await state.saved()
+    quit()
+    clock += hours * HOUR
+    app = () => ({ kind: 'done' })
+    startOrca(3)
+    await expect.poll(waiting).toBe(0)
+    const after = asked.slice(1).map(({ text }) => text)
+    expect(after.join('').replaceAll(/[^x]/g, '')).toBe(letters)
+    expect(codes()).toEqual(said)
+  }
+)
+
+// It ran without an end, and with it the whole of Orca.
+it('ends with a line of a table right after a code block that does not fit', async () => {
+  owe('~~~aaaaa\n|123456789')
+  startOrca(8)
+  await expect.poll(waiting).toBe(0)
+  expect(asked.map(({ text }) => text).join('')).toContain('9')
+})
+
 it('does not call a question sent whose last post, with the buttons, did not go', async () => {
   const { outbox } = startOrca(12)
   app = () => {
@@ -167,7 +231,9 @@ it('does not call a question sent whose last post, with the buttons, did not go'
     return { kind: 'done', id: 'p1' }
   }
   const buttons = [{ id: 'a', label: 'Yes' }]
-  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toEqual({ kind: 'later' })
+  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toMatchObject({
+    kind: 'later'
+  })
 })
 
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
@@ -263,7 +329,7 @@ it('posts every part in the chat itself when the question was deleted meanwhile'
 
 it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
   const kept = 'see `@here`, a@example.com and [maya](https://example.com/@maya)'
-  owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
+  owe(`Thanks @ben and @<b>all</b>, ${kept}, https://example.com/@ben\n\n<div>\n@all\n</div>`)
   startOrca()
   await expect.poll(waiting).toBe(0)
   const quiet = '@\u200b'

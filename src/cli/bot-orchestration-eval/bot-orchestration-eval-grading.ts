@@ -2,7 +2,7 @@
 // outcomes: where work went, what the worker was told, what the reply claims and what it backs up,
 // and what must not happen. Any command order that gets there passes.
 // bot-orchestration-eval-grading.test.ts runs each check against deliberately wrong traces.
-import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
 import type {
   EvalRecordedWrite,
   EvalThreadOutcome,

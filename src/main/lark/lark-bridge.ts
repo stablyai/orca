@@ -6,11 +6,13 @@ import type {
 import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
+import { directCommandOf } from '../external-conversations/external-conversation-direct-command'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
 import {
   addLarkPickupReaction,
+  buildConnectorAsker,
   notifyLarkDispatchFailed,
   replyLarkNote,
   resolveLarkDeliveryTarget
@@ -22,14 +24,14 @@ import { isLarkSendPermissionError } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { asLarkAsker, noteLarkRequest, noteLarkTurn } from './lark-own-answers'
+import { asLarkAsker, noteLarkRequest } from './lark-own-answers'
 import {
   answerLarkPrompt,
   handleLarkPromptSeamEvent,
   putLarkItemCard
 } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
-import type { LarkRoutedMessage, LarkRouterDeps } from './lark-router'
+import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation } from './lark-status-card-updater'
 import { closeLarkCards, settleLarkTurnEnd } from './lark-turn-end'
@@ -86,6 +88,8 @@ export class LarkBridge {
       replyInThreadDisabled: this.replyInThreadDisabled,
       ...bindStatusCardDrainerCallbacks(this.turnUi, deps.stateStore),
       isBusy: this.turns.busy,
+      awaitsEnd: this.turns.awaitsEnd,
+      work: this.turns.work,
       clearAckReactions: (appId, messageIds) => this.ackReactions.clear(appId, messageIds),
       onQuotaResume: () => void (this.unwatch && this.startWatching(true)),
       retryBaseMs: deps.outboxRetryBaseMs
@@ -159,8 +163,12 @@ export class LarkBridge {
       client: this.deps.getClient(routed.app.appId),
       seam: this.deps.seam(),
       host: this.deps.host(),
-      router: this.deps.getRouter()
+      router: this.deps.getRouter(),
+      onAnswered: this.onAnswered
     }).catch((error: unknown) => this.failed(routed, error))
+
+  private onAnswered = ({ externalId, promptId }: LarkPendingPrompt): void =>
+    this.turns.quiet.answered(externalId, promptId)
 
   private async failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
     const { appId } = routed.app
@@ -203,8 +211,8 @@ export class LarkBridge {
       })
     const externalId = larkConversationExternalId(appId, containerId)
     this.ackReactions.setConversation(appId, messageId, externalId)
-    // Taking a card back leaves a line in a group, so people talking to each other get none.
-    const mentioned = !routed.isGroup || routed.mentionedBot === true
+    // Taking a card back leaves a line in a group, so only a mention outside the stream gets one now.
+    const mentioned = !routed.isGroup || Boolean(routed.event.threadId && routed.mentionedBot)
     // Decided in the queue: a step before it may be posting the card it joins.
     const openTurn = () =>
       this.turns.run(
@@ -221,13 +229,22 @@ export class LarkBridge {
             replyToMessageId
           )
       )
-    const card = mentioned ? await openTurn() : undefined
+    // Orca answers `!new` itself: no turn, so no card.
+    const command = directCommandOf(
+      { source: 'lark', externalId },
+      {
+        asker: buildConnectorAsker({ ...routed, text: prepared.text }),
+        reply: { account: appId },
+        images: prepared.images
+      }
+    )
+    const card = mentioned && command !== 'new' ? await openTurn() : undefined
     const turn = card?.deliveryIds.includes(messageId) ? card : undefined
     if (turn) {
       this.admitting.add(turn)
     }
     const refused = async () => turn && this.turns.refused(turn, messageId)
-    const { delivery, markAccepted } = await deliverLarkTopicTurn({
+    const delivering = deliverLarkTopicTurn({
       ...this.deps,
       client,
       host: this.deps.host(),
@@ -240,6 +257,8 @@ export class LarkBridge {
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now
     })
+    const { delivery, markAccepted } = await this.turns
+      .whileStarting(externalId, messageId, delivering)
       .finally(() => {
         if (turn) {
           this.admitting.delete(turn)
@@ -249,9 +268,10 @@ export class LarkBridge {
         await refused()
         throw error
       })
-    if (delivery.outcome === 'accepted') {
+    if (delivery.outcome === 'accepted' && !delivery.answered) {
       markAccepted()
       noteLarkRequest(externalId, messageId)
+      this.turns.quiet.arm(externalId, mentioned ? [] : [messageId])
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))
       } else if (turn && delivery.inTurn) {
@@ -262,7 +282,8 @@ export class LarkBridge {
     await refused()
     await this.ackReactions.clear(appId, [messageId])
     // Said to a person who asked it; an answer to another app could start a loop.
-    const asked = mentioned && routed.event.senderType === 'user' && !routed.via
+    const addressed = !routed.isGroup || routed.mentionedBot || routed.quotedBot
+    const asked = addressed && routed.event.senderType === 'user' && !routed.via
     const sentence =
       asked &&
       delivery.outcome === 'refused' &&
@@ -289,14 +310,22 @@ export class LarkBridge {
       seam: this.deps.seam(),
       client: this.deps.getClient(prompt.appId),
       router: this.deps.getRouter(),
+      onAnswered: this.onAnswered,
       prompt,
       optionId,
       actorOpenId: actor
     })
 
-  cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
-    return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
-  }
+  /** By its button, or without `msgId` by its word, which stops only what is still open. */
+  cancelConversation: NonNullable<LarkRouterDeps['onStopRequested']> = async (
+    appId,
+    extId,
+    msgId,
+    turnId,
+    request
+  ) =>
+    (msgId !== undefined || (await this.turns.hasOpen(extId, request))) &&
+    cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot') {
@@ -332,11 +361,8 @@ export class LarkBridge {
     keep?: LarkTurnSlot
   ): Promise<void> {
     const { externalId } = event.conversation
-    if (event.kind === 'turn-started' && !event.adopted) {
-      const requests = event.answers ?? (event.deliveryId ? [event.deliveryId] : [])
-      this.turns.started(run, event.at, requests)
-      noteLarkTurn(externalId, event.at, requests)
-    } else if (event.kind === 'prompt' && !event.answered && !event.closed) {
+    this.turns.note(run, event)
+    if (event.kind === 'prompt' && !event.answered && !event.closed) {
       await this.turns.show(run, event)
     }
     const client = this.deps.getClient(appId)

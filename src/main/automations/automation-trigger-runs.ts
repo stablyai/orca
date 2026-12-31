@@ -11,7 +11,7 @@ import {
   automationRunFailure,
   type AutomationRunFailure
 } from '../../shared/automations/history/automation-run-failure-copy'
-import { onceClaimed, onceHasRetryableStartFailure } from '../../shared/automation-once'
+import { onceClaimed, onceHasRetryableStartFailure, waitMadeAt } from '../../shared/automation-once'
 import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 
@@ -230,7 +230,8 @@ export async function runForEvent(
   if (gate && 'skip' in gate) {
     return await ctx.inLane(automationId, async () => {
       const automation = matchingAutomation(ctx.store, automationId, event)
-      const claimed = automation?.once && onceClaimed(ctx.store.listAutomationRuns(automationId))
+      const claimed =
+        automation?.once && onceClaimed(automation, ctx.store.listAutomationRuns(automationId))
       return automation && !claimed && !eventRun(ctx.store, automationId, event)
         ? await recordMissedRun({
             runs: ctx.runs,
@@ -261,7 +262,8 @@ async function admitEvent(
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
-  const folded = seen ?? (await ctx.runs.foldEvent(automationId, event))
+  // A wait here has no live run of its own; one from its old schedule must not take its event.
+  const folded = seen ?? (automation.once ? null : await ctx.runs.foldEvent(automationId, event))
   if (folded) {
     return { run: folded }
   }
@@ -295,7 +297,7 @@ async function admitEvent(
   return { run, launch: { automation, target } }
 }
 
-/** A source's late resend from before the automation existed starts nothing. */
+/** A source's late resend from before the automation existed or became a wait starts nothing. */
 function matchingAutomation(
   store: Pick<Store, 'listAutomations'>,
   automationId: string,
@@ -303,7 +305,7 @@ function matchingAutomation(
 ): Automation | null {
   const automation = store.listAutomations().find((entry) => entry.id === automationId)
   return automation?.enabled &&
-    event.occurredAt >= automation.createdAt &&
+    event.occurredAt >= waitMadeAt(automation) &&
     automation.on?.some((trigger) => trigger.id === event.triggerId)
     ? automation
     : null
@@ -320,7 +322,9 @@ export function takingAutomation(
     return automation
   }
   const runs = store.listAutomationRuns(automationId)
-  return onceClaimed(runs) || onceHasRetryableStartFailure(runs) ? null : automation
+  return onceClaimed(automation, runs) || onceHasRetryableStartFailure(automation, runs)
+    ? null
+    : automation
 }
 
 /** The run the source event already reached, if any. */

@@ -2,7 +2,7 @@ import { endProviderRelayPooledRunPart } from '../../../provider-relay/provider-
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { PooledRelayKeep } from '../../../provider-relay/provider-relay-pooled-keep'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
 import type { CodexSharedLeaseRelay } from './codex-shared-lease-host'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
@@ -39,7 +39,7 @@ const FORGETTABLE_ON_HAND_BACK = [
 ]
 
 /** What the keep side reads of its server. */
-export type CodexKeptServer = {
+type CodexKeptServer = {
   readonly leases: Set<CodexSharedServerLease>
   readonly router: CodexSharedServerRouter
   readonly physicalConnection: CodexAppServerConnection | null

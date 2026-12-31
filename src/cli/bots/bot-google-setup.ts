@@ -2,18 +2,18 @@
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   currentGoogleSetupStep,
   googleSetupAwaitsPath,
   GOOGLE_SETUP_STEPS,
   type GoogleSetupRun
-} from '../../shared/google/google-setup-run'
+} from '#shared/google/google-setup-run'
 import {
   googleSetupActionsLine,
   googleSetupBlockerLine,
   type GoogleSetupBlocker
-} from '../../shared/google/google-setup-blocker'
+} from '#shared/google/google-setup-blocker'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,

@@ -3,9 +3,9 @@ import { containsCursorVisibilityToggle } from './terminal-cursor-restore'
 /** Track DEC 2026 across renderer coalescing and main/relay drops; an open latch freezes xterm repaint until its 1s flush. */
 export const SYNCHRONIZED_OUTPUT_START_SEQUENCE = '\x1b[?2026h'
 export const SYNCHRONIZED_OUTPUT_END_SEQUENCE = '\x1b[?2026l'
-export const SYNCHRONIZED_OUTPUT_MARKER_TAIL_CHARS = SYNCHRONIZED_OUTPUT_START_SEQUENCE.length - 1
+const SYNCHRONIZED_OUTPUT_MARKER_TAIL_CHARS = SYNCHRONIZED_OUTPUT_START_SEQUENCE.length - 1
 
-export type SynchronizedOutputScan = {
+type SynchronizedOutputScan = {
   /** A start marker landed inside THIS chunk. */
   started: boolean
   /** An end marker landed inside THIS chunk. */

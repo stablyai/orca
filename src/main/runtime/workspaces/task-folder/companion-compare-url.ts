@@ -1,5 +1,5 @@
-import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
-import { getPublicForgeProviderForHost } from '../../../../shared/git/remotes/public-forge-host'
+import { normalizeForgeWebHost } from '#shared/git/remotes/git-remote-host-alias'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import {
   getGlabHostWebLocation,
   isCachedGlabHost,

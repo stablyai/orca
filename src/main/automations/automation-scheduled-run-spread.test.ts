@@ -185,12 +185,12 @@ describe('runOnceDue expiry without a deadline', () => {
     const { ctx, runs, expire, dispatched } = waitContext(automation)
     const expiryAt = DTSTART + 7 * DAY
 
-    await runOnceDue(ctx, automation.id, expiryAt - 1)
+    await runOnceDue(ctx, automation, expiryAt - 1)
     expect(runs).toHaveLength(0)
     expect(expire).not.toHaveBeenCalled()
 
-    await runOnceDue(ctx, automation.id, expiryAt)
-    await runOnceDue(ctx, automation.id, expiryAt + 60_000)
+    await runOnceDue(ctx, automation, expiryAt)
+    await runOnceDue(ctx, automation, expiryAt + 60_000)
 
     expect(expire).not.toHaveBeenCalled()
     expect(dispatched).toHaveLength(1)
@@ -211,7 +211,7 @@ describe('runOnceDue expiry without a deadline', () => {
     } as const
 
     expect(takingAutomation(ctx.store, automation.id, event)).toBe(automation)
-    await runOnceDue(ctx, automation.id, event.occurredAt)
+    await runOnceDue(ctx, automation, event.occurredAt)
 
     expect(takingAutomation(ctx.store, automation.id, event)).toBeNull()
   })
@@ -235,7 +235,7 @@ describe('runOnceDue expiry without a deadline', () => {
     } as const
 
     expect(takingAutomation(ctx.store, automation.id, event)).toBe(automation)
-    await runOnceDue(ctx, automation.id, event.occurredAt)
+    await runOnceDue(ctx, automation, event.occurredAt)
     expect(runs.map((run) => [run.trigger, run.status])).toEqual([['scheduled', 'pending']])
 
     expect(await runForEvent(ctx, automation.id, event, { inTurn: null })).toMatchObject({
@@ -243,7 +243,7 @@ describe('runOnceDue expiry without a deadline', () => {
       status: 'completed'
     })
     Object.assign(runs[0], { status: 'dispatch_failed', retryableStartFailure: true })
-    expect(onceStartRetryState(runs, event.occurredAt + WAIT_EXPIRY_MS)).toEqual({
+    expect(onceStartRetryState(automation, runs, event.occurredAt + WAIT_EXPIRY_MS)).toEqual({
       kind: 'claimed'
     })
   })

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { LocalBaseRefRefreshResult } from '../../../../../../shared/worktree/base-refs/base-ref-drift-types'
+import type { LocalBaseRefRefreshResult } from '#shared/worktree/base-refs/base-ref-drift-types'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
 
 const LONG_PATH =

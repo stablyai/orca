@@ -94,7 +94,8 @@ export class UsageLimitAccountHolds {
     host: AttributionHost,
     limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
     now = Date.now()
-  ): Promise<void> {
+  ): Promise<boolean | undefined> {
+    let childWorkActive = false
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record,
@@ -156,6 +157,7 @@ export class UsageLimitAccountHolds {
             ? home
             : movedTo
         if (movedTo && !savedMove?.renewed && (await this.cutAgentHasOpenWork(id, limited))) {
+          childWorkActive = true
           home = hit.home ?? home
           movedTo = null
           savedMove = null
@@ -197,6 +199,7 @@ export class UsageLimitAccountHolds {
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
+    return childWorkActive
   }
 
   attributionBinding = (id: string) => this.bindings.get(id)
@@ -342,14 +345,14 @@ export class UsageLimitAccountHolds {
     id: string,
     cut: UsageLimitHoldCut & Pick<HostUsageLimitCut, 'signedOut'>,
     now: number,
-    notBefore = 0
+    sweep?: { retryAt: number }
   ) {
     return accountHoldReadiness({
       hold: this.verdict(id, cut, now),
       record: this.holds.get(id),
       scope: this.scopes.get(id),
       now,
-      notBefore,
+      sweep,
       movedFree:
         this.isMoved?.(id, cutRefForMovedCheck(cut)) === true &&
         isFreeMove(this.movedSince.get(id), cut)

@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { isPluginSourceModulePath } from '#shared/plugins/frames/plugin-frame-source-modules'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
-import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
+import { parsePluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { pluginAppRoot } from './plugin-test-runner'
 
 /** Plugin-relative folder `orca plugin types` owns; dev hashing and loading skip it. */
@@ -93,6 +94,14 @@ export async function writePluginTypeFiles(pluginDir: string): Promise<string[]>
   for (const [dir, text] of Object.entries(typings)) {
     await mkdir(join(pluginDir, '.orca', 'types', dir), { recursive: true })
     files[`${PLUGIN_TYPES_DIR}/${dir}/index.d.ts`] = GENERATED_NOTE + text
+  }
+  if (PLUGIN_CHAT_APPS_ENABLED) {
+    // Not packaged, so no release has it.
+    const guide = join(defaultTypingsRoot(), 'types', 'orca-chat.md')
+    files[`${PLUGIN_TYPES_DIR}/orca-chat/README.md`] = (await readFile(guide, 'utf8')).replace(
+      'FIRST_ORCA',
+      PLUGIN_CHAT_APPS_SINCE
+    )
   }
   files[`${PLUGIN_TYPES_DIR}/tsconfig.json`] = `${JSON.stringify(TYPES_TSCONFIG, null, 2)}\n`
   for (const [file, content] of Object.entries(files)) {
