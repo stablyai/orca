@@ -54,6 +54,9 @@ export async function nativeChatVisualPreviewResponse(
           { ...takeDocPreviewReadIntent(grant, params.src, signal), signal }
         )
         if (!response.ok) {
+          if (params.literalAmpersands && response.error.code === 'invalid_argument') {
+            return { ok: false, error: response.error.code }
+          }
           return isMethodMissing(response.error, HOSTS_BEFORE.v1_4_292)
             ? 'unsupported'
             : 'unreachable'
