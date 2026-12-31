@@ -66,6 +66,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   let sawIssueScope = false
   let sawPRScope = false
   let sawPrOnlyFilter = false
+  let sawIssueOnlyFilter = false
   for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
     if (grouped || raw.startsWith('"') || raw.startsWith("'") || isQuotedLabelList(raw)) {
       freeTextTokens.push(raw)
@@ -144,6 +145,8 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
     }
 
     sawPrOnlyFilter ||= PR_ONLY_FILTER.test(normalized)
+    // Why: `linked:pr` finds issues that a pull request closes, so only issues can match it.
+    sawIssueOnlyFilter ||= normalized === 'linked:pr'
     // Preserve unknown qualifiers/exact-phrase quoting for GitHub search semantics.
     freeTextTokens.push(raw)
   }
@@ -161,6 +164,15 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
       !freeTextTokens.includes('NOT'))
   ) {
     query.scope = 'pr'
+  } else if (
+    sawIssueOnlyFilter &&
+    query.scope === 'all' &&
+    !sawIssueScope &&
+    !sawPRScope &&
+    !freeTextTokens.includes('OR') &&
+    !freeTextTokens.includes('NOT')
+  ) {
+    query.scope = 'issue'
   }
   query.freeText = freeTextTokens.join(' ').trim()
   return query
