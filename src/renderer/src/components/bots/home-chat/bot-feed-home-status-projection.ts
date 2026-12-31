@@ -137,7 +137,7 @@ export function homeFeedTurns(entries: readonly AgentStatusEntry[]): HomeFeedTur
   }
 }
 
-/** Ignores what a running turn keeps updating: only how a turn stands, and when it ended. */
+/** Ignores what a running turn keeps updating: only how a turn stands, and when it began or ended. */
 export function sameHomeFeedTurns(left: HomeFeedTurns | undefined, right: HomeFeedTurns): boolean {
   return (
     left !== undefined &&
@@ -150,6 +150,7 @@ export function sameHomeFeedTurns(left: HomeFeedTurns | undefined, right: HomeFe
         a.state === b.state &&
         a.sessionBoundary === b.sessionBoundary &&
         agentVerdictDisplayMark(a) === agentVerdictDisplayMark(b) &&
+        a.mainAgent?.stateStartedAt === b.mainAgent?.stateStartedAt &&
         (b.state !== 'done' || a.stateStartedAt === b.stateStartedAt)
       )
     })
