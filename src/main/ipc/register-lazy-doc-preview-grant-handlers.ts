@@ -5,7 +5,7 @@ import {
   DOC_PREVIEW_MINT_GRANT_CHANNEL,
   DOC_PREVIEW_NETWORK_BLOCKED_CHANNEL,
   DOC_PREVIEW_REVOKE_GRANT_CHANNEL
-} from '../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 

@@ -6,7 +6,7 @@
 import { memo, useCallback, useContext, useId, useLayoutEffect, useMemo, useState } from 'react'
 import { Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { nativeChatBotFoldDisclosureKey } from '../disclosure/native-chat-disclosure-keys'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
@@ -26,7 +26,7 @@ import {
 import {
   nativeChatBotUpdateLine,
   type NativeChatBotUpdateMark
-} from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+} from '#shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import {
   useNativeChatCalmFoldHead,
   type NativeChatBotFoldMark

@@ -1,6 +1,6 @@
 // What an item opens over the bot panel: a row's long-press menu hanging from the row (the desktop's
 // hover ✓ and ⋯), then the sheets its steps open: the status picker, Move to for a selection, Waiting with what it waits on, Stale's Cancel all, and
-// Snooze. Cancel, like every other move, happens at once.
+// Snooze.
 import { useState, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import {
@@ -18,8 +18,8 @@ import {
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../src/shared/bots/items/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+} from '#shared/bots/items/bot-items'
+import { botItemStatusName } from '#shared/bots/items/bot-item-status-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -28,8 +28,8 @@ import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { BOTS_ITEM_WAITING_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import {
   MobileBotItemSnoozeSheets,
@@ -91,7 +91,7 @@ export function MobileBotItemSheets({
   /** Long-press → Select starts multi-select with this row checked. */
   onSelect: ((item: BotItem) => void) | null
   onOpenChat: (item: BotItem) => void
-  /** Resolves true once the host took the change. */
+  /** Resolves true once the host took the change, or at once for a close, which its toast can undo. */
   move: (items: readonly BotItem[], to: BotItemStatus, reason?: string) => Promise<boolean>
   /** Snoozes until a time, or brings back with null; resolves true once the host took it. */
   snooze: (items: readonly BotItem[], until: number | null) => Promise<boolean>
@@ -152,8 +152,9 @@ export function MobileBotItemSheets({
       ? [
           {
             id: 'cancel',
-            label: t('bots.items.menu.cancelShort', 'Cancel'),
+            label: t('bots.items.menu.cancelItem', 'Cancel item'),
             icon: CircleSlash,
+            destructive: true,
             onPress: () => void move([row], 'canceled')
           }
         ]

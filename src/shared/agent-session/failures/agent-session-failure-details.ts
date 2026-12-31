@@ -4,7 +4,7 @@ import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Which of Orca's checks an image failed. A new one needs a sentence before it compiles. */
-export const AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS = [
+const AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS = [
   'empty',
   'tooLarge',
   'tooMany',

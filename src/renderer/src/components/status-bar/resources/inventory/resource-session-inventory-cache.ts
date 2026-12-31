@@ -2,12 +2,12 @@ import {
   ptySessionIdentity,
   type PtyListedSession,
   type PtySessionLifecycle
-} from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+} from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import {
   isOutdatedSessionListing,
   isResourceViewInactive
-} from '../../../../../../shared/diagnostics/resource-view-admission'
-import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/diagnostics/resource-view-admission'
+import { isProvenProcessExit } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   type DaemonSessionInventory,
   type ListedIncarnations,

@@ -4,11 +4,11 @@ import type {
   BundledSkillOp,
   BundledSkillOutcome,
   BundledSkillPlan
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import { summarizeBundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-plan'
+import { summarizeBundledSkillPlan } from '#shared/skills/bundled/bundled-skill-summary'
 import { SkillUpdateRow } from './SkillUpdateRow'
 import { useIntlLocale } from '@/i18n/use-translate'
-import type { BuiltInUiLanguage } from '../../../../../shared/i18n/ui-language'
+import type { BuiltInUiLanguage } from '#shared/i18n/ui-language'
 import { pinFixtureLanguage, waitForFixtureLanguage } from '../skill-fixture-language'
 import {
   skillBackupLocation,

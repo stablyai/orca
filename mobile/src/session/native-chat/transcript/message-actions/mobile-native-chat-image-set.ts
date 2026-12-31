@@ -1,5 +1,5 @@
 import type { MobileNativeChatViewedImage } from './mobile-native-chat-row-overlays'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type Entry = { image: MobileNativeChatViewedImage; node: () => unknown }
 type Ordered = { compareDocumentPosition: (other: unknown) => number }
@@ -41,7 +41,7 @@ function sameOccurrence(a: MobileNativeChatViewedImage, b: MobileNativeChatViewe
   return a.slot?.row !== undefined && a.slot.row === b.slot?.row && a.slot.source === b.slot.source
 }
 
-export type MobileNativeChatImagePlace = {
+type MobileNativeChatImagePlace = {
   /** The image as its thumbnail has it now: a host image open while still being read gains its bytes here. */
   current: MobileNativeChatViewedImage
   previous: MobileNativeChatViewedImage | null

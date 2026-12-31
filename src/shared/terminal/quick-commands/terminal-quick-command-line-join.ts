@@ -16,6 +16,7 @@ const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
+const ENDS_WITH_WINDOWS_CONTINUATION_RE = /(?<!`)(?:``)*[ \t]`$/
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
@@ -473,13 +474,39 @@ function splitOutsideQuotes(script: string): string[] {
   return lines
 }
 
+/** PowerShell continues at a backtick after an unescaped blank, but in quotes the backtick is text.
+ * The next indent goes too: a typed Tab completes. */
+function joinWindowsContinuations(lines: string[]): string {
+  const openSyntax = findWindowsOpenSyntax(lines)
+  // A here-string's body is text, quotes included. Its opener leaves a quote open; 'user@' closes one.
+  if (lines.some((line, index) => /@['"]$/.test(line) && QUOTES.has(openSyntax[index]))) {
+    return lines.join('\n')
+  }
+  // After --% a backtick is text too.
+  const continues = lines.map(
+    (line, index) =>
+      index < lines.length - 1 &&
+      ENDS_WITH_WINDOWS_CONTINUATION_RE.test(line) &&
+      !QUOTES.has(openSyntax[index]) &&
+      !/(?:^|\s)--%\s/.test(line)
+  )
+  return lines
+    .map((line, index) => {
+      const text = continues[index - 1] ? line.trimStart() : line
+      return continues[index] ? text.slice(0, -1) : `${text}\n`
+    })
+    .join('')
+    .slice(0, -1)
+}
+
 /** One line that runs the same commands as the saved ones. Pass `keepQuotedLineBreaks` only for a
  * bracketed paste: typed as keys, a break can run the text and a tab can complete a file name. */
 export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined,
   shellFamily?: AgentStartupShell,
-  keepQuotedLineBreaks = false
+  keepQuotedLineBreaks = false,
+  keepsBacktickBreaks = false
 ): string {
   // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
   // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
@@ -492,7 +519,11 @@ export function joinShellLines(
         .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) =>
           comment ? '' : match
         )
-  const continuedScript = isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script
+  const continuedScript = isPosixHost
+    ? script.replace(LINE_CONTINUATION_RE, '$1')
+    : isPowerShell && !keepsBacktickBreaks
+      ? joinWindowsContinuations(script.split('\n'))
+      : script
   const lines = (
     isPosixHost && keepQuotedLineBreaks
       ? splitOutsideQuotes(continuedScript)
@@ -530,6 +561,7 @@ export function joinShellLines(
       const rejectsSemicolon =
         ENDS_WITH_OPERATOR_RE.test(line) ||
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
+        (isPosixHost && openSyntax[index] === '(' && /[<>]\($/.test(line)) ||
         (!QUOTES.has(openSyntax[index]) && ENDS_WITH_KEYWORD_BLOCK_OPENER_RE.test(line)) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
         openSyntax[index] === 'array' ||

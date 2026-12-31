@@ -271,7 +271,6 @@ it('recovers an Antigravity hold early only when the demand pool window recovers
       record: undefined,
       scope: undefined,
       now,
-      notBefore: 0,
       movedFree: false
     })
   ).toBe('reading_spent')

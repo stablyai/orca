@@ -9,7 +9,7 @@ import {
   SESSION_TAB_CLOSE_CANCELED_ERROR,
   SESSION_TAB_CLOSE_PINNED_ERROR,
   SESSION_TAB_NOT_FOUND_ERROR
-} from '../../../../shared/workspace-layout/client-views/session-tab-close'
+} from '#shared/workspace-layout/client-views/session-tab-close'
 import {
   closeTrackedTopologyStores,
   openTopologyStore

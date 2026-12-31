@@ -9,7 +9,7 @@ export type AgentLaunchPickerPlacement = {
 }
 
 /** Picks the side from the field's position alone, so async pane content cannot flip it between opens. */
-export function agentLaunchPickerPlacement(
+function agentLaunchPickerPlacement(
   trigger: Pick<DOMRect, 'top' | 'bottom'>,
   viewportHeight: number,
   gap: number,

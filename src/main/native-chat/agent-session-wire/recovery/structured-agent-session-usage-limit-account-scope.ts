@@ -30,14 +30,14 @@ export type UsageLimitAccountScope = {
 }
 
 /** What attributing a chat to an account reads from the host. */
-export type UsageLimitAccountAttributionHost = Pick<
+type UsageLimitAccountAttributionHost = Pick<
   StructuredAgentSessionHostDeps,
   'launchAccountHome' | 'usageLimitAutoContinue'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 /** What a chat's attribution was computed under: the sources' witness and the launch the record
  *  named. A send binds to both. */
-export type UsageLimitAttributionBinding = {
+type UsageLimitAttributionBinding = {
   witness: string | undefined
   launchFence: number | undefined
   runtimeFence: number | undefined

@@ -2,8 +2,8 @@ import { assertLiveInputTurn } from '../../native-chat/agent-session-wire/provid
 import * as sharedPool from '../shared-server/acp-shared-server-pool'
 import { startAcpStructuredSession } from './start/acp-structured-start'
 
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 
 import type * as adapterTypes from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -366,9 +366,17 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
 
   // A released or closed session's start has no reader left for its ending.
-  closeSession = (sessionId: string): Promise<boolean> => {
+  closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observe, options) => {
     this.children.endings.retire(sessionId)
-    return this.children.close(sessionId)
+    const connection =
+      this.children.sessions.get(sessionId)?.connection ??
+      this.children.starts.failedConnection(sessionId)
+    return this.children.close(sessionId).finally(() => {
+      const result = options?.forMove && connection?.lastCloseResult
+      if (result) {
+        observe?.({ root: result.root, workload: result.tree ?? 'unverifiable' })
+      }
+    })
   }
   disposeSession = this.closeSession
   releaseAcquisition = (input: { sessionId: string }) => this.closeSession(input.sessionId)
