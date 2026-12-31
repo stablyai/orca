@@ -87,7 +87,7 @@ export function handHelperMailToRun(
 }
 
 // Keep the transferred IDs as the outer loop even if this Run has an indexed unread inbox.
-export const COMMITTED_HAND_BACK_TYPES_SQL = `SELECT DISTINCT m.type
+const COMMITTED_HAND_BACK_TYPES_SQL = `SELECT DISTINCT m.type
   FROM json_each(?1) AS transferred CROSS JOIN messages m ON m.id = transferred.value
   WHERE m.to_handle = ?2 AND m.read = 0 AND m.delivery_contract = 'current_delivery'
     AND (m.type <> 'question' OR EXISTS (

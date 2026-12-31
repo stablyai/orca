@@ -10,7 +10,7 @@ import {
   type SetStateAction
 } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'

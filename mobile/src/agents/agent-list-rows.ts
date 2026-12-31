@@ -2,9 +2,9 @@ import {
   AGENT_LIST_STATUS_RANK,
   agentListStatusNeedsYou,
   type AgentListVerdict
-} from '../../../src/shared/agent-status/presentation/agent-list-status'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/agent-status/presentation/agent-list-status'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
   agentDotState,
