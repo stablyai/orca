@@ -3890,19 +3890,6 @@
           "disk": "disk"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Keep local network access in terminals",
-        "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
-        "copy": "Without this, terminals on this Mac can lose your local network (“No route to host”) after Orca updates or its terminal service crashes. Turning it on or off applies after you restart the terminal service. That ends running sessions; quitting Orca isn’t enough.",
-        "restartBanner": "Restart the terminal service to apply the change. This ends running sessions.",
-        "restart": "Restart terminals",
-        "kw": {
-          "localNetwork": "local network",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Unified sidebar",
         "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",
@@ -23822,6 +23809,7 @@
         "waitForWorkerTask": "Try again after that task ends.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
         "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
+        "botPaused": "This bot is paused.",
         "queueTooLarge": "Too much text is waiting in the queue.",
         "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
         "messageTooLarge": "It is over the 256 KB limit for one message.",
