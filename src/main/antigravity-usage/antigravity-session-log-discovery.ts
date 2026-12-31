@@ -178,34 +178,82 @@ export async function resolveAntigravityConversationCwds(
         ) {
           continue
         }
-        const idList = [...ids]
-        for (let offset = 0; offset < idList.length; offset += ID_QUERY_CHUNK) {
-          const chunk = idList.slice(offset, offset + ID_QUERY_CHUNK)
-          const placeholders = chunk.map(() => '?').join(', ')
-          const rows = db
-            .prepare(
-              `SELECT conversation_id, workspace_uris FROM ${SUMMARY_TABLE} WHERE conversation_id IN (${placeholders})`
-            )
-            .all(...chunk)
-          for (const row of rows) {
-            if (typeof row !== 'object' || row === null) {
-              continue
+        const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
+        const selectColumns = hasParent
+          ? 'conversation_id, workspace_uris, parent_conversation_id'
+          : 'conversation_id, workspace_uris'
+        const parentById = new Map<string, string>()
+        const visited = new Set<string>()
+        let frontier = [...ids].filter((id) => !cwdByConversationId.has(id))
+
+        for (let hop = 0; hop <= 16 && frontier.length > 0; hop++) {
+          const nextFrontier = new Set<string>()
+          for (let offset = 0; offset < frontier.length; offset += ID_QUERY_CHUNK) {
+            const chunk = frontier.slice(offset, offset + ID_QUERY_CHUNK)
+            for (const id of chunk) {
+              visited.add(id)
             }
-            const conversationId =
-              'conversation_id' in row && typeof row.conversation_id === 'string'
-                ? row.conversation_id
-                : null
-            if (!conversationId || cwdByConversationId.has(conversationId)) {
-              continue
+            const placeholders = chunk.map(() => '?').join(', ')
+            const rows = db
+              .prepare(
+                `SELECT ${selectColumns} FROM ${SUMMARY_TABLE} WHERE conversation_id IN (${placeholders})`
+              )
+              .all(...chunk)
+            for (const row of rows) {
+              if (typeof row !== 'object' || row === null) {
+                continue
+              }
+              const conversationId =
+                'conversation_id' in row && typeof row.conversation_id === 'string'
+                  ? row.conversation_id
+                  : null
+              if (!conversationId || cwdByConversationId.has(conversationId)) {
+                continue
+              }
+              const rawUris =
+                'workspace_uris' in row && typeof row.workspace_uris === 'string'
+                  ? row.workspace_uris
+                  : null
+              const workspacePath = parseWorkspaceUriPath(rawUris)
+              if (workspacePath) {
+                cwdByConversationId.set(conversationId, workspacePath)
+                continue
+              }
+              if (
+                hasParent &&
+                'parent_conversation_id' in row &&
+                typeof row.parent_conversation_id === 'string' &&
+                row.parent_conversation_id &&
+                !parentById.has(conversationId)
+              ) {
+                parentById.set(conversationId, row.parent_conversation_id)
+                if (
+                  !cwdByConversationId.has(row.parent_conversation_id) &&
+                  !visited.has(row.parent_conversation_id)
+                ) {
+                  nextFrontier.add(row.parent_conversation_id)
+                }
+              }
             }
-            const rawUris =
-              'workspace_uris' in row && typeof row.workspace_uris === 'string'
-                ? row.workspace_uris
-                : null
-            const workspacePath = parseWorkspaceUriPath(rawUris)
-            if (workspacePath) {
-              cwdByConversationId.set(conversationId, workspacePath)
+          }
+          frontier = [...nextFrontier]
+        }
+
+        // Propagate resolved ancestor workspace_uris down to child conversations.
+        for (const childId of ids) {
+          if (cwdByConversationId.has(childId)) {
+            continue
+          }
+          let cursor: string | undefined = parentById.get(childId)
+          const chainVisited = new Set<string>([childId])
+          while (cursor && !chainVisited.has(cursor)) {
+            const resolved = cwdByConversationId.get(cursor)
+            if (resolved) {
+              cwdByConversationId.set(childId, resolved)
+              break
             }
+            chainVisited.add(cursor)
+            cursor = parentById.get(cursor)
           }
         }
       } finally {

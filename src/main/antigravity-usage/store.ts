@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type {
   AntigravityUsageBreakdownKind,
@@ -54,7 +55,8 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
       dataPresenceKey: 'hasAnyAntigravityData',
       scan: (worktrees, sourceCache) =>
         antigravityUsageProvider.scan(worktrees, sourceCache, [
-          join(host.userDataPath, 'agy-sessions')
+          join(host.userDataPath, 'agy-sessions'),
+          join(homedir(), '.gemini', 'sessions')
         ]),
       splitCacheFile: splitUsageCacheFileViaWorker
     })
