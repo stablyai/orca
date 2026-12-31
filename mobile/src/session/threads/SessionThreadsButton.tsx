@@ -6,7 +6,7 @@ import { HOME_TAB_ICONS } from '../../home/tabs/home-tab-icons'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useNavRailRoomOverKeyboard } from '../../layout/nav-rail'
 import { useOpenHomeTab } from '../../navigation/home-tab-request'
-import { holdSessionLeave } from '../session-leave-guard'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useSessionThreads } from './use-session-threads'
 
 const HomeThreadsIcon = HOME_TAB_ICONS.agents
@@ -17,11 +17,14 @@ const ThreadsIcon = ({ color = '' }: { color?: string }) => (
 /** The side strip's lowest button in a session: the other threads, counting those that need you. */
 export function SessionThreadsButton({
   hostId,
-  openPaneKey
+  openPaneKey,
+  onLeave
 }: {
   hostId: string
   /** The thread on screen, which asks for itself. */
   openPaneKey: string | undefined
+  /** Asks about unsaved notes first. */
+  onLeave: MobileSessionGroups['markdownActions']['requestLeaveSession']
 }) {
   const t = useMobileTranslation()
   const threads = useSessionThreads(hostId)
@@ -45,11 +48,7 @@ export function SessionThreadsButton({
         icon={ThreadsIcon}
         badge={<CountBadge count={needYou} />}
         accessibilityLabel={needYou > 0 ? `${label}, ${needYouLabel}` : label}
-        onPress={() => {
-          if (!holdSessionLeave()) {
-            openHomeTab('agents')
-          }
-        }}
+        onPress={() => onLeave(undefined, () => openHomeTab('agents'))}
       />
     </NavRailButton>
   )

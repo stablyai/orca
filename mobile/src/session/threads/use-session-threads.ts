@@ -24,7 +24,8 @@ const FIRST_READ_DELAY_MS = 1000
 
 /**
  * This computer's threads while a session shows: those that wait on the user first, then failed, working,
- * done. Read as the host list is, since on a phone no host list is up to keep it current.
+ * done. Read as the host list is, since on a phone no host list is up to keep it current. Only what runs on
+ * the computer itself: those on its WSL and servers are on Home.
  */
 export function useSessionThreads(hostId: string): readonly AgentListRow[] {
   const { client, state } = useHostClient(hostId)

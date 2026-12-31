@@ -1,5 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useContext, useRef, useSyncExternalStore } from 'react'
+import { useContext, useRef, useState, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
@@ -215,7 +215,9 @@ export function MobileSessionHeader({
   const titleRef = useRef<HostInstance>(null)
   // A bot's home trades ⋯ for its Items; in the side strip both fit, elsewhere the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
-  const openMenu = () => {
+  const [menuUnderTitle, setMenuUnderTitle] = useState(false)
+  const openMenu = (underTitle = false) => {
+    setMenuUnderTitle(underTitle)
     controller.terminalWebview.stopTerminalScroll()
     controller.terminalSend.dismissSoftwareKeyboard()
     const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
@@ -312,7 +314,7 @@ export function MobileSessionHeader({
         isForkedChatTab(titled.tab) ? mobileForkAccessibleName(titled.title, t) : titled.title,
         ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
       ].join(', ')}
-      onPress={active ? press(openMenu) : undefined}
+      onPress={active ? press(() => openMenu(true)) : undefined}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
       swipe={active ? swipe : undefined}
@@ -365,7 +367,7 @@ export function MobileSessionHeader({
           accessibilityLabel={t('session.header.moreActions', 'More session actions')}
           icon={MoreHorizontal}
           disabled={pendingTab !== null}
-          onPress={press(openMenu)}
+          onPress={press(() => openMenu())}
         />
       ) : null}
       {showsTabs ? (
@@ -380,6 +382,8 @@ export function MobileSessionHeader({
       ) : null}
     </>
   )
+  // Over the keyboard the side strip has no ⋯ to open from.
+  const underTitle = inRail ? menuUnderTitle : botItems !== null
   return (
     <View ref={topChrome.ref} style={barStyles.overChat} onLayout={topChrome.onLayout}>
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
@@ -406,6 +410,7 @@ export function MobileSessionHeader({
               <SessionThreadsButton
                 hostId={hostId}
                 openPaneKey={sessionTabPaneKey(activeSessionTab)}
+                onLeave={controller.markdownActions.requestLeaveSession}
               />
             ) : null}
             {showRefreshLine ? <NavBarRefreshLine /> : null}
@@ -415,8 +420,8 @@ export function MobileSessionHeader({
       <MobileSessionHeaderMoreMenu
         controller={controller}
         tabs={tabs}
-        anchorRef={botItems && !inRail ? titleRef : moreRef}
-        align={botItems && !inRail ? 'center' : 'end'}
+        anchorRef={underTitle ? titleRef : moreRef}
+        align={underTitle ? 'center' : 'end'}
         onShowTabs={showsTabs ? undefined : sidebar.toggle}
       />
     </View>
