@@ -11,6 +11,7 @@ import { isRuntimeEnvironmentRemovalBlocked } from './runtime-environment-host-d
 import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
 import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
+import { dismissWslHostRefusalUnlessKept } from '@/runtime/hosts/wsl/wsl-host-refusal-toast'
 import { warnWslHostServerStop } from '../../../sidebar/host-lifecycle/wsl-host-removal'
 
 type RuntimeEnvironmentMutationActionParams = {
@@ -169,10 +170,11 @@ export function useRuntimeEnvironmentMutationActions({
                 throw error
               }
             })
+      dismissWslHostRefusalUnlessKept(environment.id, removal?.serverStop)
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
       // A WSL host whose Remove couldn't prove its server stopped says so instead of "Removed".
-      if (mountedRef.current && !warnWslHostServerStop(removal?.serverStop)) {
+      if (mountedRef.current && !warnWslHostServerStop(environment.id, removal?.serverStop)) {
         toast.success(
           t('auto.components.settings.RuntimeEnvironmentsPane.b5b5114cb0', 'Removed {{value0}}.', {
             value0: environment.name

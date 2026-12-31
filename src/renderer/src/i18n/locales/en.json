@@ -209,9 +209,14 @@
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "guestUnanswered": "The distro is running but didn’t answer Orca’s check.",
         "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
+        "restartChatsRunning_one": "Nothing was ended: this host still has {{count}} running chat. Close it first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
+        "restartChatsRunning_other": "Nothing was ended: this host still has {{count}} running chats. Close them first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
+        "restartCountUnanswered": "Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.",
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
         "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
+        "removeChatsRunning_one": "Orca didn’t remove the host and ended nothing: it still has {{count}} running chat. Close the chat, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
+        "removeChatsRunning_other": "Orca didn’t remove the host and ended nothing: it still has {{count}} running chats. Close the chats, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
         "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
         "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
@@ -10465,6 +10470,7 @@
           "workspacesFailed": "Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.",
           "advanced": "Advanced",
           "alsoForgetLocalHint": "Clears them from Orca only. Remote files, worktrees, and branches are left untouched.",
+          "wslHostEndsRunningChats": "Running chats end with the server. If a chat has to be closed first, Orca ends nothing and tells you. Chat history stays in the distro; add it again to see its chats.",
           "wslHostEndsTerminalsUnlessShared": "Removes {{value0}} from Orca. Unless another Orca that’s open on this computer is using it, this also ends its open terminals and stops Orca’s server in that distro. Files in the distro are untouched.",
           "hostKeepsWorkspaces_one": "Removes {{host}} and its credentials from this computer. Its {{count}} workspace stays in Orca — remote files are not touched.",
           "hostKeepsWorkspaces_other": "Removes {{host}} and its credentials from this computer. Its {{count}} workspaces stay in Orca — remote files are not touched.",
@@ -16498,7 +16504,7 @@
           "restartAsWslHost": {
             "button": "Restart as WSL host",
             "title": "Restart as WSL host?",
-            "description": "Ends every terminal and agent on {{host}}, including ones an SSH host opened, then restarts Orca’s server as a WSL host.",
+            "closeChatsFirst": "Ends every terminal on {{host}}, including ones an SSH host opened, then restarts Orca’s server as a WSL host. Close running chats first: a running chat is ended too, or keeps the server from restarting.",
             "cancel": "Cancel",
             "action": "End terminals and restart"
           },
@@ -31745,6 +31751,7 @@
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
     "webhooksOff": "Won’t run: Orca Cloud doesn’t support webhooks yet",
     "webhooksOffScheduled": "Runs on its schedule only: Orca Cloud doesn’t support webhooks yet",
+    "omittedRules": "Won’t run on these events: its host has more event rules than Orca Cloud allows. Pause or remove unused rules to make room.",
     "openConnectors": "Open connectors",
     "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back.",
     "editor": {
@@ -36541,7 +36548,8 @@
       "notItsOwn": "Its folder stays, because something else may use it.",
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats."
+      "agentCopies_other": "{{agents}} keep their own copies of the chats.",
+      "copiesLeft": "Some chats may still be in {{agents}}."
     }
   },
   "plugins": {
@@ -37581,6 +37589,7 @@
     "reopenError": "Could not reopen thread",
     "new": "New thread",
     "newChat": "New chat",
+    "newChatIn": "New chat in {{project}}",
     "options": "Thread options",
     "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
     "optionsActiveFilters_other": "Thread options ({{count}} filters active)",

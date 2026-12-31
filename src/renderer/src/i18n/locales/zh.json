@@ -15195,7 +15195,6 @@
           "restartAsWslHost": {
             "button": "作为 WSL 主机重启",
             "title": "要作为 WSL 主机重启吗？",
-            "description": "结束 {{host}} 上的所有终端和智能体（包括 SSH 主机打开的），然后将 Orca 的服务器作为 WSL 主机重启",
             "cancel": "取消",
             "action": "结束终端并重启"
           },
@@ -36477,7 +36476,8 @@
       "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
-      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
     }
   },
   "speechModelUpdate": {
@@ -37634,6 +37634,7 @@
     "limited": "受限",
     "unconfirmed": "未确认",
     "newChat": "新对话",
+    "newChatIn": "在 {{project}} 中新建对话",
     "options": "对话选项",
     "optionsActiveFilters_one": "对话选项（已启用 {{count}} 个筛选条件）",
     "optionsActiveFilters_other": "对话选项（已启用 {{count}} 个筛选条件）",
