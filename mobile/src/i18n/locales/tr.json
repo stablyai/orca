@@ -10143,7 +10143,6 @@
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
-      "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
     "newAgentChatUnavailable": "Kullanılamıyor",

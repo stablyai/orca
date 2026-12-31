@@ -10547,7 +10547,6 @@
       "backToBots": "К ботам",
       "newChat": "Новый чат",
       "yourChats": "Ваши чаты",
-      "backLabel": "Боты",
       "reconnecting": "Переподключение к компьютеру {{owner}}…"
     },
     "newAgentChatUnavailable": "Недоступно",
