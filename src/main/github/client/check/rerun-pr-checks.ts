@@ -3,6 +3,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import { resolveRerunCheckTarget } from '#shared/github/checks/rerun-check-target'
 import type {
   GitHubRerunPRCheckInput,
@@ -42,20 +43,27 @@ export async function rerunPRChecks(
       return codeHostFailure('github.repoUnresolved')
     }
 
+    const expected = normalizePRCheckHeadSha(options.headSha)
     const checks = await getPRChecks(
       repoPath,
       prNumber,
-      options.headSha,
+      expected,
       ownerRepo,
       { noCache: true },
       connectionId,
       localGitOptions
     )
-    const candidates = options.failedOnly
-      ? checks.filter((check) =>
-          ['failure', 'cancelled', 'timed_out'].includes(check.conclusion ?? '')
-        )
-      : checks
+    const candidates = checks.filter((check) => {
+      const observed = normalizePRCheckHeadSha(check.observedHeadSha)
+      // The gh pr checks fallback has no commit to compare.
+      if (expected && observed && observed !== expected) {
+        return false
+      }
+      return (
+        !options.failedOnly ||
+        ['failure', 'cancelled', 'timed_out'].includes(check.conclusion ?? '')
+      )
+    })
     const workflowRunIds = new Set(
       candidates
         .map((check) => check.workflowRunId ?? parseActionsRunId(check.url))

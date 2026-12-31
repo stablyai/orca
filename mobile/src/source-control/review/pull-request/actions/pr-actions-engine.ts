@@ -294,14 +294,14 @@ export class PrActionsEngine {
     }
   }
 
-  async rerunFailingChecks(): Promise<void> {
+  async rerunFailingChecks(headSha: string | undefined): Promise<void> {
     const cfg = this.cfg
     const identity = this.identity
     this.begin({ kind: 'rerun' })
     try {
       const outcome = await cfg.mutations.rerunChecks({
         prNumber: cfg.prNumber,
-        headSha: cfg.headSha,
+        headSha,
         failedOnly: true,
         prRepo: cfg.prRepo
       })

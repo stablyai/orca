@@ -43,7 +43,6 @@ type Params = {
   reviewsSupported: boolean
   /** Re-reads the parts of the PR a write changed; a failed read keeps the shown PR. */
   rereadPr: (slices: readonly PrSlice[]) => Promise<void>
-  headSha: string | null
   /** The Changes body shows git workflow failures; elsewhere the bar has to. */
   showWorkflowErrors: boolean
   /** Opens the PR tab's Merge sheet, which picks the method, instead of confirming the default. */
@@ -67,7 +66,6 @@ export function useMobileSourceControlNextStep({
   prState,
   reviewsSupported,
   rereadPr,
-  headSha,
   showWorkflowErrors,
   onMerge
 }: Params) {
@@ -90,7 +88,6 @@ export function useMobileSourceControlNextStep({
     connState,
     worktreeId,
     prNumber,
-    headSha,
     prRepo,
     gitlabProject,
     checks: readyPr?.checks,

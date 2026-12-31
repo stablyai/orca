@@ -1,6 +1,7 @@
 import { PRCheckEmptyDetails } from '@/components/github/pr-check-empty-details'
 import { PRChecksTabLoading } from '@/components/github/pr-check-tab-loading'
 import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import { getPRCheckRerunHeadSha } from '#shared/github/checks/pr-check-head'
 import { usePRCheckRefreshOwner } from '@/lib/work-items/github/use-pr-check-refresh-owner'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -179,7 +180,7 @@ export function ChecksTab({
           onOwnerUpdated,
           itemNumber: checkOwner.number,
           itemRepoId: checkOwner.repoId,
-          headSha: checkOwner.headSha,
+          headSha: getPRCheckRerunHeadSha(list, checkOwner.headSha),
           prRepo,
           mountedRef,
           committedChecksContextOwnerRef,
@@ -197,6 +198,7 @@ export function ChecksTab({
     [
       canUseChecksRepoContext,
       checkOwner,
+      list,
       mountedRef,
       onChecksUpdated,
       onOwnerUpdated,
