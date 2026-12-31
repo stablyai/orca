@@ -6,10 +6,6 @@ import {
   MobileNativeChatInBotChatContext
 } from './mobile-native-chat-bot-identity'
 import { waitHostRead } from '#shared/automations/automation-chat-row'
-import {
-  MobilePausedBotSendHoldContext,
-  useMobilePausedBotSendHold
-} from './use-mobile-paused-bot-send-hold'
 import { useMobileBotChatIdentity } from './use-mobile-bot-chat-identity'
 import {
   MobileSlackMirrorContext,
@@ -30,7 +26,6 @@ export function MobileSessionBotIdentity({
   const tab = controller.selection.activeSessionTab
   const chatSessionId = tab?.type === 'agent-session' ? (tab.sessionId ?? null) : null
   const turnBot = useMobileBotChatIdentity(routeBot, client, connState, chatSessionId)
-  const sendHeld = useMobilePausedBotSendHold(routeBot, client, chatSessionId, turnBot !== null)
   const activity = routeBot?.activity ?? null
   const turnBotId = turnBot?.botId ?? null
   const waits = useMemo(
@@ -52,9 +47,7 @@ export function MobileSessionBotIdentity({
       <MobileNativeChatBotIdentityContext.Provider value={turnBot}>
         <MobileNativeChatBotWaitsContext.Provider value={waits}>
           <MobileSlackMirrorContext.Provider value={slackMirror}>
-            <MobilePausedBotSendHoldContext.Provider value={sendHeld}>
-              {children}
-            </MobilePausedBotSendHoldContext.Provider>
+            {children}
             <MobileSlackMirrorSheet
               mirror={slackMirror}
               open={sheetOpen && slackMirror !== null}

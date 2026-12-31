@@ -23,6 +23,7 @@ import {
   type MobileSessionConnectionBannerController
 } from './MobileSessionConnectionBanner'
 import { MobileSessionPausedBotBanner } from './MobileSessionPausedBotBanner'
+import { MobileBotPausedContext, useMobilePausedBot } from './native-chat/use-mobile-paused-bot'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -68,6 +69,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { hostId, worktreeId } = controller.route
+  const pausedBot = useMobilePausedBot(controller)
   const { worktreeName } = controller.workspace
   const { activePanel, setActivePanel, sessionContentRowWidth, canDockPanel } =
     controller.screenLayout
@@ -140,10 +142,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
             />
           </View>
         ) : null}
-        <MobileSessionPausedBotBanner
-          controller={controller}
-          hidden={connectionIssue || !controller.nativeChat.showNativeChat}
-        />
+        <MobileSessionPausedBotBanner controller={controller} routeBot={pausedBot} />
         <MobileSessionColumnContext.Provider value={columnRef}>
           <MobileDictationLiveContext.Provider value={dictationLive}>
             <SessionPageStage
@@ -153,10 +152,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
               opening={opening !== null}
             >
               <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-                <MobileSessionActiveContent
-                  controller={controller}
-                  onTerminalHeightChange={setTerminalHeight}
-                />
+                <MobileBotPausedContext.Provider value={pausedBot !== null}>
+                  <MobileSessionActiveContent
+                    controller={controller}
+                    onTerminalHeightChange={setTerminalHeight}
+                  />
+                </MobileBotPausedContext.Provider>
               </MobileSessionDockOverlapContext.Provider>
               {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
               <MobileSessionCommandDock
