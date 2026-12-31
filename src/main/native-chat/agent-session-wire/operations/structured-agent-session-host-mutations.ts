@@ -297,7 +297,14 @@ export async function changeStructuredAgentSessionThreadGoal(
         context,
         caller,
         params.envelope,
-        threadGoalPlan({ ...params, signal: selection.signal }),
+        {
+          ...plan,
+          run: (ctx) => {
+            // Asked again: a pause can land while the agent starts.
+            prepareThreadGoalAgent(context, params, ctx.agent)
+            return threadGoalPlan({ ...params, signal: selection.signal }).run(ctx)
+          }
+        },
         openWithReadyStructuredAgentSessionChild(context, params.envelope, selection)
       ),
     {
