@@ -85,6 +85,7 @@ export function pushLiveOutput(
     if (!rest) {
       return
     }
+    output.noteImageEscape(image.openEscape, image.seq)
     const escape = output.openEscapeAt(Math.max(reader.settledSeq, image.seq))
     if (escape !== image.openEscape) {
       state.outputBatcher.push(CANCEL + escape)
@@ -356,6 +357,7 @@ async function publishSnapshot(
     state.unreadOutput.release()
   } else {
     state.firstImage = { seq: snapshotOutputSeq, openEscape: escapeTail, numbering }
+    state.unreadOutput.output.noteImageEscape(escapeTail, snapshotOutputSeq)
     // What was dropped behind the image goes with it.
     pushReplacedOutput(state, initialOutputOverflowed ? Infinity : snapshotOutputSeq)
   }

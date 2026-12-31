@@ -102,6 +102,7 @@ export function continueBehindImage(
   stream.recoveryImage = image
   stream.owesImage = false
   stream.openEscape = standIns.length > 0 ? '' : (pendingEscapeTailAnsi ?? '')
+  stream.unreadOutput?.output.noteImageEscape(pendingEscapeTailAnsi ?? '', image.seq)
   standIns.push(...takeStandIns(connection, stream, image.seq))
   const next = retained.find(({ seq }) => seq !== undefined)
   const escape = next && takeEscapeBefore(stream, next)
@@ -227,12 +228,14 @@ function takeEscapeBefore(
   stream: TerminalMultiplexStream,
   { seq, displayLength }: TerminalOutputFrameChunk
 ): TerminalOutputFrameChunk | null {
-  const { openEscape, unreadOutput } = stream
+  const { openEscape, unreadOutput, recoveryImage } = stream
   if (openEscape === undefined || !unreadOutput || seq === undefined) {
     return null
   }
   stream.openEscape = undefined
   const { output, reader } = unreadOutput
+  // The image can have been ahead of the output.
+  output.noteImageEscape(openEscape, recoveryImage?.seq ?? Infinity)
   const escape = output.openEscapeAt(Math.max(reader.settledSeq, seq - displayLength))
   if (escape === openEscape) {
     return null
