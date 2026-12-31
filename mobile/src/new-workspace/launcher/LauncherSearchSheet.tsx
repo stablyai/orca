@@ -12,7 +12,6 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { launcherStylesSheet } from './launcher-styles'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../components/list/SearchScroll'
 
@@ -102,7 +101,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
           </NavBarButtonGroup>
         </NavBarButtonOnSheetContext>
       </View>
-      <RisenSheetRows style={styles.results}>
+      <View style={styles.results}>
         <FlatList
           ref={list}
           data={items}
@@ -135,7 +134,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
           }
         />
         <SearchScroll query={query} list={list} />
-      </RisenSheetRows>
+      </View>
     </View>
   )
 }

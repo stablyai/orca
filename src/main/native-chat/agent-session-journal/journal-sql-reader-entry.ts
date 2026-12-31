@@ -9,7 +9,11 @@ import Database from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { journalSqlSourceFailure } from './journal-sql-failure'
 import { journalSqlStorageFailure } from './sql-writer/journal-sql-full-disk'
-import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
+import type {
+  JournalSqlReaderClose,
+  JournalSqlReaderRequest,
+  JournalSqlReaderReply
+} from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
 import { readJournalSqlDatabase } from './chat-reads/journal-sql-database-read'
 import { readJournalSqlFindTexts, readJournalSqlPoint } from './journal-sql-point-read'
@@ -122,9 +126,14 @@ try {
   port.close()
 }
 let pendingCount = 0
-port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
-  pendingCount += 1
+port.on('message', (message: JournalSqlReaderRequest | JournalSqlReaderClose) => {
   idleShrink.clear()
+  if ('type' in message) {
+    void requests.then(closeReader)
+    return
+  }
+  const { id, operation } = message
+  pendingCount += 1
   requests = requests
     .then(() => handle(id, operation))
     .catch(() => {})
@@ -316,14 +325,8 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       }
     }
     if (retire) {
-      idleShrink.clear()
       reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
-      closeOriginal()
-      try {
-        db?.close()
-      } catch {}
-      db = undefined
-      port.close()
+      closeReader()
       return
     }
     const failed =
@@ -332,6 +335,16 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         : journalSqlStorageFailure(error, databaseDirectory)
     reply({ type: 'failed', id, error: failed })
   }
+}
+
+function closeReader(): void {
+  idleShrink.clear()
+  closeOriginal()
+  try {
+    db?.close()
+  } catch {}
+  db = undefined
+  port.close()
 }
 
 function closeOriginal(): void {

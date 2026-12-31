@@ -37888,9 +37888,13 @@
     "description": "Choose a workspace on the same host."
   },
   "pullRequestSidebar": {
+    "changes": "Changes",
     "checksPassed": "{{count}} passed",
+    "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
+    "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
     "openOnProvider": "Open on {{provider}}",
     "retry": "Retry",

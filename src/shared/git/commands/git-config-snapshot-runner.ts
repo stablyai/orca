@@ -7,7 +7,7 @@ export async function readGitConfigSnapshot(runGit: GitCommandRunner): Promise<G
 }
 
 // Mirror config --get exit 1 for absent keys; empty success changes caller behavior.
-class GitConfigSnapshotKeyNotFoundError extends Error {
+export class GitConfigSnapshotKeyNotFoundError extends Error {
   constructor(key: string) {
     super(`git config --get found no value for '${key}'`)
     this.name = 'GitConfigSnapshotKeyNotFoundError'

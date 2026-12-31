@@ -690,7 +690,8 @@ describe('rich markdown links around inline HTML', () => {
 
 describe('rich markdown underline', () => {
   it('keeps saved underlines and reads no underline between the pluses of other text', () => {
-    const source = '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`)'
+    const source =
+      '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`), un++believ++able C++14 and C++draft [C++17](https://a.b), i++, j++'
     const editor = new Editor({
       element: null,
       extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
@@ -699,7 +700,11 @@ describe('rich markdown underline', () => {
     })
     try {
       expect(editor.getMarkdown()).toBe(source)
-      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual(['<u>under </u>', '<u>bold</u>'])
+      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual([
+        '<u>under </u>',
+        '<u>bold</u>',
+        '<u>believ</u>'
+      ])
     } finally {
       editor.destroy()
     }
