@@ -26125,6 +26125,7 @@
         "removed": "Account removed",
         "sendWith": "Send with {{account}}",
         "signInOnHost": "Sign in to {{account}} on {{host}}.",
+        "signedOutOnHost": "{{account}} is signed out on {{host}}.",
         "continueWith": "Continue with {{account}}"
       }
     },

@@ -8,7 +8,8 @@ export type ClaudeAccountMovePrompt = {
   id: string
   accountLabel: string
   count: number
-  liveCount: number
+  /** Those at work, which moving interrupts. */
+  workingCount: number
   terminalCount: number
   answer: (move: boolean) => void
 }

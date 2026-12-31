@@ -27440,6 +27440,7 @@
         "removed": "Conta removida",
         "sendWith": "Enviar com {{account}}",
         "signInOnHost": "Entre em {{account}} em {{host}}.",
+        "signedOutOnHost": "{{account}} está desconectado em {{host}}.",
         "continueWith": "Continuar com {{account}}"
       }
     },

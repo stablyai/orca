@@ -26111,6 +26111,7 @@
         "removed": "Hesap kaldırıldı",
         "sendWith": "{{account}} ile gönder",
         "signInOnHost": "{{host}} üzerinde {{account}} hesabında oturum açın.",
+        "signedOutOnHost": "{{host}} üzerinde {{account}} oturumu kapalı.",
         "continueWith": "{{account}} ile devam et"
       }
     },

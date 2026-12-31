@@ -94,12 +94,11 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     if (!active || !userItemId || (counted && batch.asked?.get(id) !== active.item.itemId)) {
       return
     }
-    return {
-      itemId: active.item.itemId,
-      turnId: active.turnId,
-      userItemId,
-      ...prompts.movePrompts(work)
+    const asks = prompts.movePrompts(work)
+    if (counted && !batch.warned && !asks.promptIds.length) {
+      return
     }
+    return { itemId: active.item.itemId, turnId: active.turnId, userItemId, ...asks }
   }
   const pinStopped = async (
     id: string,
@@ -223,6 +222,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     return {
       key,
       live: !!writer && !finishes,
+      working: !!writer && !!turn && !turn.promptIds.length,
       turn: turn?.itemId,
       run: async () => {
         if (!open() || keyFor(id) !== key || host.moveSession(id) !== session) {

@@ -56,10 +56,10 @@ export default function AccountMoveDialog({
 }
 
 function moveConsequence(
-  { count, liveCount, terminalCount }: ClaudeAccountMovePrompt,
+  { count, workingCount, terminalCount }: ClaudeAccountMovePrompt,
   t: Translate
 ): string | null {
-  if (liveCount === 0) {
+  if (workingCount === 0) {
     return terminalCount > 0
       ? t('accounts.moveSessions.unsentLost', 'Unsent text in terminals will be lost.')
       : null

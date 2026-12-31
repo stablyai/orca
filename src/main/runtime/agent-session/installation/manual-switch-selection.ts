@@ -110,6 +110,8 @@ export function capturePick(runtime: Runtime, provider: Provider, accountId: str
 type Row = {
   key: string
   live: boolean
+  /** At work now, so moving interrupts it. */
+  working?: boolean
   limitTurn?: string
   /** The turn this move would interrupt. */
   turn?: string
@@ -123,6 +125,8 @@ export type Batch = {
   rows: Map<string, Inspect>
   /** The turns the question said it would interrupt, by session. */
   asked?: ReadonlyMap<string, string>
+  /** Whether the question said that work would be interrupted. */
+  warned?: boolean
   running?: (keys: Map<string, string>) => boolean
   /** Whether a session that did not move is still open on another account. */
   stayed?: (id: string) => boolean
