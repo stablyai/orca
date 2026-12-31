@@ -24,7 +24,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
-const FRAME_ANSWER_TIMEOUT_MS = 2_000
+const FRAME_STEP_TIMEOUT_MS = 2_000
 
 export class CdpWsProxy {
   private httpServer: Server | null = null
@@ -103,13 +103,24 @@ export class CdpWsProxy {
   async announceFrames(signal?: AbortSignal): Promise<void> {
     // The helper waits for every frame it knows, so one that hangs would hold up each snapshot.
     const probes = this.otherSiteFrames().map((frame) => frame.executeJavaScript('0'))
-    const answers = withTimeout(Promise.allSettled(probes), FRAME_ANSWER_TIMEOUT_MS, null)
+    const answers = withTimeout(Promise.allSettled(probes), FRAME_STEP_TIMEOUT_MS, null)
     if (!(await waitForPromiseWithSignal(answers, signal))) {
       return
     }
-    for (const autoAttach of [false, true]) {
-      const params = { autoAttach, flatten: true, waitForDebuggerOnStart: false }
-      await this.debuggerChannel.sendDebuggerCommand('Target.setAutoAttach', params)
+    // A blocked page or stale debugger may never answer.
+    const reattached = withTimeout(this.reattachFrames(), FRAME_STEP_TIMEOUT_MS, undefined)
+    await waitForPromiseWithSignal(reattached, signal)
+  }
+
+  /** Runs to the end even when the caller stops waiting, so auto-attach is not left off. */
+  private async reattachFrames(): Promise<void> {
+    const params = { flatten: true, waitForDebuggerOnStart: false }
+    const send = (autoAttach: boolean): Promise<unknown> =>
+      this.debuggerChannel.sendDebuggerCommand('Target.setAutoAttach', { ...params, autoAttach })
+    try {
+      await send(false)
+    } finally {
+      await send(true)
     }
   }
 
