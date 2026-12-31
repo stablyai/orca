@@ -1736,7 +1736,7 @@
         "needsAuth_other": "{{count}} 件サインインが必要",
         "failed": "失敗: {{count}}"
       },
-      "pasteHint": "ブラウザーが読み込めないページに移動したら、そのアドレスをコピーしてここに貼り付けてください。",
+      "pasteHint": "ブラウザが読み込めないページに移動したら、そのアドレスをコピーしてここに貼り付けてください。",
       "manage": "MCP サーバーを管理",
       "stillFailing": "再接続後も失敗しています。",
       "needsNewerOrca": "ここで MCP サーバーを管理するには、{{host}} の Orca を更新してください。",
@@ -4302,8 +4302,8 @@
     },
     "prViewPanel": {
       "branchUnavailable": "現在のブランチを取得できません。",
-      "hostUnsupportedPanel": "アプリ内でのレビュー詳細は現在 GitHub と GitLab のリモートに対応しています。「変更点」からレビューを作成し、ブラウザーで開いてください。",
-      "supportedRemoteRequired": "このタブでレビュー詳細を表示するには GitHub または GitLab のリモートが必要です。その他の対応ホストでは、「変更点」からレビューを作成してブラウザーで開いてください。"
+      "hostUnsupportedPanel": "アプリ内でのレビュー詳細は現在 GitHub と GitLab のリモートに対応しています。「変更点」からレビューを作成し、ブラウザで開いてください。",
+      "supportedRemoteRequired": "このタブでレビュー詳細を表示するには GitHub または GitLab のリモートが必要です。その他の対応ホストでは、「変更点」からレビューを作成してブラウザで開いてください。"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "ユーザーの読み込みに失敗しました",
@@ -10678,7 +10678,7 @@
   "markdown": {
     "remoteImage": {
       "load": "画像を読み込む",
-      "openInBrowser": "ブラウザーで開く",
+      "openInBrowser": "ブラウザで開く",
       "copied": "URL をコピーしました",
       "copyUrl": "画像の URL をコピー"
     }
