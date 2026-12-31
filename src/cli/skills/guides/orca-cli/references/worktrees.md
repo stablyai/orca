@@ -43,7 +43,7 @@ The first makes a child here of a parent on a server, the second a child on a se
 
 ## Projects
 
-Check `ORCA repo list --json` on the target server or look up the project ID with `ORCA project list --json` and check its paths with `project setups`. Reuse an existing checkout. If Orca doesn't know about it yet, use `repo add`. Only use `project setup-clone` to clone and register a missing checkout.
+Find the checkout with `ORCA repo list --json`, or take the ID from `ORCA project list --json` and check its paths with `project setups`. If the checkout exists on disk but Orca doesn't list it, register it with `repo add`. Only use `project setup-clone` when the target host has no checkout.
 
 ```text
 ORCA project setups --project <id> --host <host> --json
@@ -57,7 +57,8 @@ ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
 ```
 
 - For `setup-clone`, match the project ID to the URL (for example, `github:stablyai/orca` for `https://github.com/stablyai/orca.git`). Orca creates the repo folder inside `--destination`.
-- Use `--host local` for a local clone. For a paired server, use `--host runtime:<environment-id>` and an absolute parent path on that server. For SSH targets, clone through the desktop app.
+- For a paired server, add `--environment <server>` to `repo list`, `project list` and `repo add`. Give `repo add` the absolute path on that server.
+- For `project setups` and `project setup-clone`, use `--host local` locally or `--host runtime:<environment-id>` for a paired server. On a paired server, `--destination` must be an absolute path there. For SSH targets, clone through the desktop app.
 - `--kind folder` is for a folder that is not a Git repository, or that holds several.
 - `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back. On a paired server both apply to everyone connected to it.
 - `--external-worktree-visibility` shows or hides worktrees that Orca did not make; a worktree's own setting still wins. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.
