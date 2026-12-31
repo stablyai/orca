@@ -235,7 +235,9 @@ export class DaemonPtySpawnResult {
       historySeedSegments = restoreInfo ? getRecoveredHistorySeedSegments(restoreInfo) : null
     }
 
-    const wasAlreadyManaged = sessions.active.has(sessionId)
+    // Without a writer (files locked at an earlier attach) output may be missing from the files.
+    const wasAlreadyManaged =
+      sessions.active.has(sessionId) && historyManager?.hasWriter(sessionId) !== false
     sessions.active.add(sessionId)
     const providerSequence = providerSequenceFromCreateOrAttach(result)
 
