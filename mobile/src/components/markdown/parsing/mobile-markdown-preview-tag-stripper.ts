@@ -223,8 +223,21 @@ function closingMarkupTagNames(value: string): Set<string> {
   return names
 }
 
+// Why: without a gap, adjacent cells <td>12</td><td>3</td> read as 123.
+const tableTagGaps = new Map([
+  ['td', ' '],
+  ['th', ' '],
+  ['tr', '\n']
+])
+
 export function stripMobileMarkdownMarkupTags(value: string): string {
   let output = ''
+  // Why: reading the end of `output` itself flattens the whole string each time.
+  let lastChar = ''
+  const append = (text: string): void => {
+    output += text
+    lastChar = text.at(-1) ?? lastChar
+  }
   let cursor = 0
   const closingTagNames = closingMarkupTagNames(value)
   while (cursor < value.length) {
@@ -232,12 +245,12 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
     if (start === -1) {
       return output + value.slice(cursor)
     }
-    output += value.slice(cursor, start)
+    append(value.slice(cursor, start))
 
     const isClosing = value[start + 1] === '/'
     const nameStart = start + (isClosing ? 2 : 1)
     if (!isMarkupNameStart(value[nameStart] ?? '')) {
-      output += '<'
+      append('<')
       cursor = start + 1
       continue
     }
@@ -263,7 +276,7 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
         !knownMarkupTagNames.has(lowerName) &&
         !closingTagNames.has(lowerName)
       if (isNestedGeneric && nestedStart !== -1) {
-        output += value.slice(start, nestedStart)
+        append(value.slice(start, nestedStart))
         cursor = nestedStart
         continue
       }
@@ -317,14 +330,9 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
       isGenericDefault ||
       isUnpairedPlaceholder
     ) {
-      output += value.slice(start, end + 1)
-    } else if (!isClosing && /\S$/.test(output)) {
-      // Why: without a gap, adjacent cells <td>12</td><td>3</td> read as 123.
-      if (lowerName === 'td' || lowerName === 'th') {
-        output += ' '
-      } else if (lowerName === 'tr') {
-        output += '\n'
-      }
+      append(value.slice(start, end + 1))
+    } else if (!isClosing && /\S/.test(lastChar)) {
+      append(tableTagGaps.get(lowerName) ?? '')
     }
     cursor = end + 1
   }
