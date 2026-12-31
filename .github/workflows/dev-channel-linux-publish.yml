@@ -75,34 +75,29 @@ jobs:
             fi
           done
 
+      # Its own folder: checkout empties the one it uses.
+      - name: Checkout the publication wait
+        if: inputs.wait_for_mac_job != ''
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .workflow-tools
+          sparse-checkout: config/scripts/release/publication/github-refusals.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Wait for successful macOS publication
         if: inputs.wait_for_mac_job != ''
         uses: actions/github-script@v8
         env:
           MAC_JOB: ${{ inputs.wait_for_mac_job }}
         with:
-          retries: 3
           script: |
-            const hourly = process.env.CHANNEL === 'hourly'
-            const deadline = Date.now() + (hourly ? 25 : 150) * 60_000
-            while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
-              const mac = jobs.find(job => job.name === process.env.MAC_JOB)
-              if (mac?.status === 'completed') {
-                // The hourly job can fail pruning old releases after making this tag live.
-                const published = hourly
-                  ? ['success', 'failure'].includes(mac.conclusion) && mac.steps?.some(
-                      s => s.name === 'Publish the verified release' && s.conclusion === 'success'
-                    )
-                  : mac.conclusion === 'success'
-                if (!published) throw new Error('macOS publication did not succeed')
-                return
-              }
-              await new Promise(resolve => setTimeout(resolve, 15_000))
-            }
-            throw new Error('Timed out waiting for macOS publication')
+            const { waitForMacPublication } = await import(
+              `${process.env.GITHUB_WORKSPACE}/.workflow-tools/config/scripts/release/publication/github-refusals.mjs`
+            )
+            const { MAC_JOB: macJob, CHANNEL: channel } = process.env
+            await waitForMacPublication({ github, context, core }, { macJob, channel })
 
       - name: Mint dev channel repo token
         id: app_token
