@@ -17,6 +17,9 @@ import {
   type RecipeVmWakeIntent
 } from '#shared/remote-runtime/recipe-vm-wake'
 import { getRecipeVmWaker } from '../../workspaces/sleep/recipe-vm-waker-registry'
+import { hasLostRecipeVmSshContact } from '../../../ephemeral-vm/recipe-vm-lost-contact'
+import { isSshUserDisconnected } from '../../../ssh/connection/ssh-user-disconnect'
+import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import { latestRecipeVmWake } from '../../../ephemeral-vm/recipe-vm-wake-pairings'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -31,9 +34,22 @@ type RecipeVmEnvironment = Pick<KnownRuntimeEnvironment, 'id' | 'source' | 'orca
 function recipeVmOf(
   userDataPath: string,
   environment: RecipeVmEnvironment
-): { workspaceId: string; recordSuspended: boolean } | null {
+): { workspaceId: string; recordSuspended: boolean; needsWakeOnOpen: () => boolean } | null {
   const vm = findEnvironmentEphemeralVmRuntime(userDataPath, environment)
-  return vm ? { workspaceId: vm.workspaceId, recordSuspended: isEphemeralVmSuspended(vm) } : null
+  if (!vm) {
+    return null
+  }
+  const recordSuspended = isEphemeralVmSuspended(vm)
+  return {
+    workspaceId: vm.workspaceId,
+    recordSuspended,
+    // Only an open may recover a VM the provider stopped while its record still says running.
+    needsWakeOnOpen: () =>
+      recordSuspended ||
+      hasLostRecipeVmSshContact(vm, (targetId) =>
+        isSshUserDisconnected(targetId) ? undefined : getRegisteredSshState(targetId)?.status
+      )
+  }
 }
 
 /** Where the recipe VM behind a phone link's server stands, for a request that opens a workspace
@@ -54,7 +70,7 @@ export async function recipeVmServerState(
   if (!vm || !waker) {
     return 'up'
   }
-  const state = waker.state(vm.workspaceId, vm.recordSuspended)
+  const state = waker.state(vm.workspaceId, vm.needsWakeOnOpen())
   if (state === 'up') {
     waker.noteOpened(vm.workspaceId)
   }
@@ -95,7 +111,7 @@ export async function prepareRecipeVm(
     }
     const wakeBefore = latestRecipeVmWake(environment.id)
     const disconnectsBefore = runtimeEnvironmentManualDisconnectCount(environment.id)
-    const opening = await waker.holdOpen(vm.workspaceId, vm.recordSuspended, holdMs, signal)
+    const opening = await waker.holdOpen(vm.workspaceId, vm.needsWakeOnOpen(), holdMs, signal)
     if (opening !== 'up') {
       throw refusal(opening)
     }

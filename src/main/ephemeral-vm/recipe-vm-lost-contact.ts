@@ -14,6 +14,18 @@ type RecipeVmContactEvidence = {
   isServerContactLost: (environmentId: string) => boolean
 }
 
+export function hasLostRecipeVmSshContact(
+  runtime: Pick<EphemeralVmRuntimeRecord, 'status' | 'connectionMode' | 'sshTargetId'>,
+  readSshStatus: RecipeVmContactEvidence['readSshStatus']
+): boolean {
+  return (
+    runtime.connectionMode === 'ssh' &&
+    RECOVERABLE_STATUSES.has(runtime.status) &&
+    runtime.sshTargetId !== undefined &&
+    readSshStatus(runtime.sshTargetId) === 'reconnection-failed'
+  )
+}
+
 /**
  * A VM recorded as up whose host Orca gave up reaching, so the provider likely stopped or
  * reclaimed it on its own (#34089). The recipe's resume is then what brings it back.
@@ -30,17 +42,12 @@ export function isRecipeVmLostContact(
   >,
   evidence: RecipeVmContactEvidence
 ): boolean {
-  if (!RECOVERABLE_STATUSES.has(runtime.status)) {
-    return false
-  }
   if (runtime.connectionMode === 'ssh') {
-    return (
-      runtime.sshTargetId !== undefined &&
-      evidence.readSshStatus(runtime.sshTargetId) === 'reconnection-failed'
-    )
+    return hasLostRecipeVmSshContact(runtime, evidence.readSshStatus)
   }
   return (
     runtime.connectionMode === 'orca-server' &&
+    RECOVERABLE_STATUSES.has(runtime.status) &&
     runtime.runtimeEnvironmentId !== undefined &&
     evidence.isServerContactLost(runtime.runtimeEnvironmentId)
   )
