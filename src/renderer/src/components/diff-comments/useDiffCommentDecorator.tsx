@@ -311,6 +311,8 @@ export function useDiffCommentDecorator({
         if (pendingScrollRef.current !== commentId) {
           return
         }
+        // Lay the card out at the line read below, in case its code moved since.
+        editor.changeViewZones((accessor) => accessor.layoutZone(entry.zoneId))
         const top = editor.getTopForLineNumber(entry.delegate.afterLineNumber, true)
         const editorHeight = editor.getLayoutInfo().height
         editor.setScrollTop(Math.max(0, top - editorHeight / 2))
@@ -322,7 +324,7 @@ export function useDiffCommentDecorator({
 
     const renderCard = (root: Root, comment: DecoratedDiffComment, line: number): void => {
       renderDiffCommentZoneCard(root, comment, {
-        moved: line !== comment.lineNumber,
+        line,
         owner: commentOwner,
         worktreeId,
         filePath,
@@ -370,9 +372,17 @@ export function useDiffCommentDecorator({
         const delegate: NoteZoneDelegate = {
           // Monaco reads this again when wrapping or folding changes, and the code may have moved.
           get afterLineNumber() {
-            return findNoteLine(c)
+            const line = findNoteLine(c)
+            const entry = zones.get(commentId)
+            // Monaco may have carried the card here with an edit, and then reports no new layout.
+            if (entry && entry.shownLine !== line) {
+              entry.showAtLine?.(line)
+            }
+            return line
           },
           ordinal: NOTE_ZONE_ORDINAL,
+          // Before or inside folded lines Monaco would hide the note without a hint.
+          showInHiddenAreas: true,
           heightInPx,
           domNode: dom,
           suppressMouseDown: false,
@@ -399,10 +409,9 @@ export function useDiffCommentDecorator({
           delegate,
           root,
           disposeMouseDownStopper,
-          lastRenderSignature: getRenderSignature(c, formatCommentPrompt),
+          lastRenderSignature: '',
           laidOut: false
         })
-        renderCard(root, c, delegate.afterLineNumber)
       }
 
       for (const c of relevantComments) {
@@ -410,12 +419,16 @@ export function useDiffCommentDecorator({
         if (!entry) {
           continue
         }
+        entry.showAtLine = (line) => {
+          entry.shownLine = line
+          renderCard(entry.root, c, line)
+        }
         const renderSignature = getRenderSignature(c, formatCommentPrompt)
         if (entry.lastRenderSignature === renderSignature) {
           continue
         }
         entry.lastRenderSignature = renderSignature
-        renderCard(entry.root, c, entry.delegate.afterLineNumber)
+        entry.showAtLine(findNoteLine(c))
       }
     })
 

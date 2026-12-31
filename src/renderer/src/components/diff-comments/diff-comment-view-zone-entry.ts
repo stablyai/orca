@@ -18,6 +18,8 @@ export type ZoneEntry = {
   root: Root
   disposeMouseDownStopper: () => void
   lastRenderSignature: string
+  shownLine?: number
+  showAtLine?: (line: number) => void
   // Use the first onDomNodeTop as the layout signal for scroll-to-note instead of polling.
   laidOut: boolean
 }
