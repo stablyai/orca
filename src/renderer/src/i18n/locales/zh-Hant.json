@@ -324,6 +324,7 @@
       "pr": "PR/MR"
     },
     "wslHostOffer": {
+      "foldersNotAdded_one": "未新增 {{count}} 個 WSL 資料夾",
       "title": "將 {{distro}} 作為主機執行（建議）",
       "why": "Git、檔案和終端機將在 Linux 中原生執行，而不是透過 Windows 檔案共用。",
       "accept": "作為主機執行",
@@ -1253,6 +1254,16 @@
       "copyFailed": "無法複製文字"
     },
     "richMarkdown": {
+      "page": {
+        "titlePlaceholder": "未命名頁面",
+        "starterTodo": "待辦清單",
+        "starterTracker": "專案追蹤",
+        "starterWeekly": "每週更新",
+        "starterFeedback": "回饋追蹤",
+        "moreTemplates": "更多範本",
+        "templateReadError": "無法讀取範本。",
+        "templatesDescription": "選擇要插入的 Markdown 範本。"
+      },
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
       "openAnyway": "仍要開啟",
       "tableCellCheckbox": {
@@ -31037,6 +31048,7 @@
       "many": "已移至 {{distro}} 主機的 {{n}} 個自動化仍處於關閉狀態。Orca 會持續要求主機將其重新開啟。"
     },
     "refusal": {
+      "tooLargeProjects_one": "此專案的已儲存狀態過大，無法一次移動（{{size}}，上限 {{limit}}）。",
       "previewFailed": "Orca 無法檢查這些專案。請再試一次。",
       "startFailed": "Orca 與此次移動失去聯繫。請重新開啟此對話方塊查看目前進度。",
       "unavailable": "此視窗無法將專案移至 WSL 主機。",
@@ -31150,6 +31162,8 @@
       "title": "重新載入以完成移動"
     },
     "orchestrator": {
+      "unlistedWorkspaces_one": "Git 已不再列出此工作區，因此 {{distro}} 主機不會顯示：{{names}}。其資料夾仍在該發行版中。",
+      "autoMovedPartNoticeNext_one": "下次你離開時，Orca 會嘗試移動其餘的專案。",
       "chatNotOpened": "Orca 無法開啟該聊天。請重新檢查以重新整理。",
       "showChat": "顯示聊天",
       "showTerminal": "顯示終端機",
@@ -37553,6 +37567,7 @@
     "showMore": "顯示更多",
     "moreInHistory": "工作階段歷史記錄中還有 {{count}} 則",
     "snooze": {
+      "forHours_one": "{{count}} 小時",
       "until": "延後到",
       "time": "時間",
       "pickLater": "請選擇比現在晚的時間",
@@ -37627,6 +37642,8 @@
     },
     "filesAndMore": "{{names}} 以及另外 {{more}} 個",
     "card": {
+      "onWindowsGit_one": "此專案有一個工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它。Orca 可以在你的 Windows 磁碟機上重新建立它。舊資料夾會留在磁碟上；Orca 不會刪除其中的任何內容。",
+      "text_one": "此專案有一個工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它。Orca 可以在你的 Windows 磁碟機上重新建立它，並將此專案切換到 Git for Windows。舊資料夾會留在磁碟上；Orca 不會刪除其中的任何內容。",
       "text": "此專案有 {{count}} 個工作區位於 {{distro}} 中，Git for Windows 無法在那裡使用它們。Orca 可以在你的 Windows 磁碟機上重新建立它們，並將此專案切換到 Git for Windows。舊資料夾會留在磁碟上；Orca 不會刪除其中的任何內容。",
       "togetherOnly": "它們必須一起移動，而下列工作區尚無法移動：",
       "move": "移至 Windows…",
@@ -37643,6 +37660,8 @@
     },
     "failed": "Orca 無法移動這些工作區。",
     "confirm": {
+      "closedChats_one": "一個已關閉的聊天會保留在歷史記錄中，但你可能無法在新資料夾中繼續它：{{names}}",
+      "title_one": "要將一個工作區移至 Windows 嗎？",
       "title": "要將 {{count}} 個工作區移至 Windows 嗎？",
       "what": "Orca 會在新資料夾中重新建立這些工作區、將此專案切換到 Git for Windows，然後重新啟動。",
       "noBranch": "沒有分支，位於 {{commit}}",
@@ -37667,6 +37686,7 @@
       "onDrive": "這些工作區會留在原位並切換到 Git for Windows：{{paths}}。WSL 終端機中的 Git 只會在與專案位於相同磁碟機的工作區中繼續運作。"
     },
     "notice": {
+      "moved_one": "一個工作區現在位於你的 Windows 磁碟機上，且此專案使用 Git for Windows。",
       "copied": "已複製路徑",
       "copyFailed": "無法複製路徑",
       "moved": "{{count}} 個工作區現在位於你的 Windows 磁碟機上，且此專案使用 Git for Windows。",
@@ -37835,6 +37855,8 @@
     "chooseDraftHost": "傳送前，請為此草稿選擇主機。",
     "hostUnavailable": "此主機無法使用。請選擇其他主機。",
     "hostUpdate": {
+      "disconnects_one": "該主機上的 Orca 會重新啟動，{{count}} 個已開啟的終端機可能會短暫中斷連線。",
+      "firstDisconnects_one": "可能會中斷 {{host}} 上 {{count}} 個終端機的連線",
       "updateAndSend": "更新並傳送",
       "updateAndStart": "更新並開始",
       "retry": "重試更新",
