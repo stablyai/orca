@@ -49,7 +49,7 @@ async function watchKeyDefault(
     send('Runtime.evaluate', {
       // awaitPromise takes only a native promise, which an async function returns even if the page replaced Promise.
       expression:
-        '(async () => await new Promise((resolve) => addEventListener("keydown", (event) => { const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(event.defaultPrevented); channel.port2.postMessage(0) }, { capture: true, once: true })))()',
+        '(async () => await new Promise((resolve) => addEventListener("keydown", function seen(event) { if (!event.isTrusted) return; removeEventListener("keydown", seen, true); const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(event.defaultPrevented); channel.port2.postMessage(0) }, true)))()',
       ...(contextId ? { contextId } : {})
     }),
     null
