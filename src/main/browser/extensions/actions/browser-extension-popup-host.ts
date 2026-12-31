@@ -72,7 +72,7 @@ export function consumeBrowserExtensionPopupToggle(
   )
 }
 
-export type BrowserExtensionPopupOptions = {
+type BrowserExtensionPopupOptions = {
   session: Electron.Session
   profileId: string
   extensionId: string

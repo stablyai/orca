@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import {
   CircleAlert,
   CircleCheck,
@@ -24,6 +24,7 @@ import { PrMarkdown } from '../PrMarkdown'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prTabStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
 
@@ -74,7 +75,7 @@ const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
 export function PrGateIcon({ row }: { row: PrGateRow }) {
   const colors = useMobileColors()
   if (row.tone === 'loading') {
-    return <ActivityIndicator size="small" color={colors.textSecondary} />
+    return <WaitSpinner />
   }
   const Icon =
     row.tone === 'waiting' && row.key === 'threads'

@@ -1,9 +1,9 @@
-import type { JiraIssue, JiraSite } from '../../../../../src/shared/jira/jira-types'
+import type { JiraIssue, JiraSite } from '#shared/jira/jira-types'
 import {
   getMatchingJiraSites,
   isResolvedJiraIssueMatch,
   parseJiraIssueUrl
-} from '../../../../../src/shared/jira/jira-issue-url'
+} from '#shared/jira/jira-issue-url'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { jiraIssueRead } from './mobile-jira-operations'
 

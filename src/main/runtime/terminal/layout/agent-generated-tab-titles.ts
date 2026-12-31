@@ -25,7 +25,7 @@ type GeneratedTitleTarget = {
   tab: GeneratedTitleTab
 }
 
-export type AgentGeneratedTabTitlesHost = {
+type AgentGeneratedTabTitlesHost = {
   getStore: () => Pick<RuntimeStore, 'getSettings' | 'getWorkspaceSession'> | null
   getTerminalWorktreeIdForPaneKey: (paneKey: string) => string | null
   getWorkspaceSessionHostIdsForTab: (

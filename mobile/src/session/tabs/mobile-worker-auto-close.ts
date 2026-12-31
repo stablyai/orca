@@ -10,7 +10,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useRouteShown } from '../../navigation/route-shown'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '../../../../src/shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   pollWorkerAutoClose,
   publishWorkerAutoClose,
@@ -20,8 +20,9 @@ import {
   subscribeWorkerAutoClose,
   workerAutoClosePollIntervalMs,
   type WorkerAutoCloseState
-} from '../../../../src/shared/orchestration/workers/worker-auto-close'
+} from '#shared/orchestration/workers/worker-auto-close'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export type MobileWorkerSubject = { terminal: string } | { sessionId: string }
 
@@ -93,7 +94,8 @@ function showIfUnsent(
   t: ReturnType<typeof useMobileTranslation>
 ): void {
   if (!isRpcDeliveryUnknown(error)) {
-    showToast(
+    failToast(
+      showToast,
       t('session.workerAutoClose.changeFailed', "Couldn't change auto-close. Try again."),
       2400
     )

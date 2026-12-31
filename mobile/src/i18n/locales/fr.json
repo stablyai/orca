@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Utiliser l'authentification de l'agent",
-      "connecting": "Connexion à l'hôte…",
       "connectingTo": "Connexion à {{name}}…",
       "default": "Valeur par défaut du système",
       "fableWindow": "Fable",
@@ -189,7 +188,6 @@
       "skipped_other": "{{count}} transcripts ignorés",
       "title": "Historique des agents",
       "unknownHostPlatform": "Impossible de déterminer la plateforme de l'hôte.",
-      "waitingForHost": "En attente de l'hôte…",
       "workspace": "Espace de travail"
     },
     "resumeTarget": {
@@ -212,8 +210,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Impossible de joindre l'hôte",
-      "loadFailed": "Impossible de charger les discussions d'agent",
-      "waitingForHost": "En attente de l'hôte…"
+      "loadFailed": "Impossible de charger les discussions d'agent"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Historique des agents",
@@ -282,9 +279,7 @@
       "pairThisComputer": "Appairer avec cet ordinateur ?",
       "onlyYourOwn": "N’appairez qu’avec un ordinateur de confiance.",
       "pairNamedServer": "Appairer avec {{server}} ?",
-      "connecting": "Connexion…",
       "pairButton": "Appairer",
-      "pairingFailed": "Échec de l'appairage : {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Empreinte de clé"
     },
@@ -293,7 +288,6 @@
       "invalidPairingCode": "Code d'appairage invalide — copiez-le depuis votre ordinateur et collez-le à nouveau.",
       "invalidQrCode": "QR code Orca invalide",
       "openSettings": "Ouvrir les paramètres",
-      "pairingFailed": "Échec de l'appairage : {{error}}",
       "pasteCodeMessage": "Copiez le code affiché sous le QR code sur votre ordinateur.",
       "pasteCodePlaceholder": "orca://pair?code=... ou collez le code",
       "pasteCodeTitle": "Coller le code d'appairage",
@@ -306,7 +300,8 @@
       "allowCamera": "Autoriser la caméra",
       "pointAtCode": "Visez le code dans Orca sur votre ordinateur",
       "scanCode": "Scanner le code",
-      "downloadCodeScanned": "C’est le code de téléchargement. Scannez le code d’appairage dans Paramètres → Mobile sur votre ordinateur."
+      "downloadCodeScanned": "C’est le code de téléchargement. Scannez le code d’appairage dans Paramètres → Mobile sur votre ordinateur.",
+      "nothingToPaste": "Rien à coller. Copiez d’abord le code."
     },
     "terminalSettings": {
       "leaveAppHeading": "Lorsque vous quittez l'application",
@@ -364,8 +359,10 @@
       "predictiveEchoStyle": "Style du texte prédit"
     },
     "pairing": {
-      "connectTimedOut": "Votre ordinateur n’a pas répondu en {{seconds}} secondes.",
-      "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur."
+      "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur.",
+      "noAnswer": "Votre ordinateur n’a pas répondu. Vérifiez qu’il n’est pas en veille et qu’Orca est ouvert, puis réessayez.",
+      "looking": "Recherche de votre ordinateur…",
+      "stillTrying": "Toujours en cours. Gardez Orca ouvert sur votre ordinateur."
     }
   },
   "appMove": {
@@ -2039,7 +2036,8 @@
     "offline": {
       "waitingFor": "En attente de {{host}}",
       "waiting": "En attente de votre ordinateur",
-      "reconnect": "Reconnecter"
+      "reconnect": "Reconnecter",
+      "nothingChanged": "Impossible de joindre votre ordinateur. Rien n’a été modifié."
     },
     "noMatch": {
       "title": "Aucun résultat",
@@ -2064,8 +2062,8 @@
     "save": "Enregistrer",
     "settings": "Paramètres",
     "unknown": "Inconnu",
-    "waitingForHost": "En attente de l'hôte…",
-    "connectingToHost": "Connexion à l'hôte…",
+    "waitingForHost": "En attente de votre ordinateur…",
+    "connectingToHost": "Connexion à votre ordinateur…",
     "loading": "Chargement…",
     "listSeparator": ", ",
     "listAnd": "{{head}} et {{last}}",
@@ -2534,6 +2532,10 @@
       "tryAgain": "Réessayer",
       "home": "Accueil"
     },
+    "rowBoundary": {
+      "item": "Impossible d’afficher cet élément",
+      "message": "Impossible d’afficher ce message"
+    },
     "pullDownMenu": {
       "close": "Fermer le menu"
     },
@@ -2899,8 +2901,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copier le rapport",
-      "noEvents": "Aucun événement de connexion pour le moment. Les événements s'affichent lorsque l'application tente de se connecter à cet hôte.",
-      "noHosts": "Aucun hôte appairé.",
+      "noEvents": "Aucun événement de connexion pour le moment. Ils s’affichent lorsque l’application tente de se connecter à cet ordinateur.",
+      "noHosts": "Aucun ordinateur appairé pour l’instant.",
       "status": {
         "connecting": "Connexion",
         "handshaking": "Sécurisation de la connexion",
@@ -2914,9 +2916,11 @@
       "connectionLog": "Journal de connexion",
       "pickComputer": "Journal de connexion de {{name}}, choisir un ordinateur",
       "more": "Plus d'actions",
-      "retrySending": "Réessayer l'envoi",
+      "sendFailed": "Impossible d’envoyer le rapport",
+      "copied": "Rapport copié",
+      "copyFailed": "Impossible de copier le rapport",
       "sending": "Envoi…",
-      "sent": "Diagnostics envoyés",
+      "sent": "Rapport envoyé à Orca",
       "stateWithAttempt": "{{state}} · tentative {{attempts}}"
     },
     "mobileWebBundleProbeRow": {
@@ -2929,15 +2933,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Récupérer le paquet web mobile",
       "fetching": "Récupération du paquet…",
-      "host": "Hôte",
-      "unknownHost": "hôte inconnu"
+      "host": "Ordinateur",
+      "unknownHost": "ordinateur inconnu"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Mises à jour des espaces de travail"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "Vérifiez que les paramètres système autorisent les notifications Orca et que le mode Concentration ou Ne pas déranger est désactivé.",
-      "checkTailnet": "Vérifiez que l'ordinateur n'est pas en veille et apparaît connecté à votre tailnet.",
+      "checkTailnet": "Vérifiez que l’ordinateur n’est pas en veille et apparaît connecté à votre tailnet.",
       "disableVpn": "Désactivez ce VPN ou activez le routage fractionné / « Autoriser le LAN ».",
       "notificationsIssue": "Les notifications n'arrivent pas",
       "wifiIssue": "Pas sur le même Wi-Fi",
@@ -2947,19 +2951,20 @@
       "vpnIssue": "Un autre VPN est activé",
       "firewallIssue": "Le port {{port}} est bloqué",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Les adresses d'hôte comme 100.x.x.x ou *.ts.net passent par Tailscale — laissez-le ACTIVÉ.",
+      "keepTailscaleOn": "Les adresses comme 100.x.x.x ou *.ts.net passent par Tailscale. Laissez-le activé.",
       "macosFirewall": "macOS : Réglages Système → Réseau → Pare-feu — autorisez Orca.",
       "notificationNetwork": "Essayez les données mobiles ou un autre réseau Wi-Fi. Si les alertes arrivent après ce changement, votre réseau retarde peut-être leur réception.",
       "openDesktop": "Orca doit être ouvert sur votre ordinateur pour accepter les connexions.",
       "pairAfterUpdate": "Après une mise à jour, vous devrez peut-être refaire l'appairage via un QR code.",
       "reconnectWifi": "Essayez de reconnecter les deux appareils au WiFi.",
+      "getRelay": "Pour utiliser Relay, connectez-vous à Orca sur votre ordinateur, puis refaites l’appairage.",
       "restartBothApps": "Redémarrez les deux applications si les dépassements de délai persistent.",
       "restartDesktop": "Essayez de redémarrer Orca — le serveur compagnon démarre au lancement.",
       "restartTailscale": "Sous iOS/Android, le tunnel peut se bloquer sans avertissement : désactivez puis réactivez Tailscale dans l'application Tailscale.",
-      "restrictedNetwork": "Les réseaux d'entreprise ou d'établissement scolaire peuvent bloquer le P2P — essayez un point d'accès personnel.",
-      "retryHost": "Revenez à la liste des hôtes et touchez votre hôte pour réessayer.",
-      "sameNetwork": "Les deux appareils doivent être sur le même LAN (sauf s'ils sont connectés via Tailscale).",
-      "sameSubnet": "Ethernet et le WiFi doivent utiliser le même sous-réseau.",
+      "restrictedNetwork": "Les réseaux d’entreprise et d’école peuvent bloquer les connexions directes. Essayez un point d’accès personnel.",
+      "retryHost": "Revenez à vos ordinateurs et touchez-en un pour réessayer.",
+      "relayAnywhere": "Avec Orca Relay, le même Wi-Fi n’est pas nécessaire. Il se connecte de partout.",
+      "sameNetwork": "Sans Relay, votre téléphone et votre ordinateur doivent être sur le même réseau, ou tous deux sur Tailscale.",
       "updateTailscale": "Mettez à jour l'application Tailscale — les versions récentes corrigent des bugs de reconnexion.",
       "vpnRouting": "Les VPN autres que Tailscale peuvent acheminer le trafic local via un serveur distant.",
       "wifiSignal": "Vérifiez la puissance du signal WiFi sur votre téléphone.",
@@ -2978,16 +2983,15 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Connecté",
-      "hostDataFailed": "Impossible de lire les données des hôtes",
+      "hostDataFailed": "Impossible de lire les données de vos ordinateurs",
       "hostTestFailed": "Test impossible",
       "hosts": "Ordinateurs",
       "internet": "Internet",
       "noConnection": "Aucune connexion",
       "noPairedHosts": "Aucun — scannez un QR code pour appairer",
       "pairedCount": "Appairages : {{count}}",
-      "pairedHosts": "Hôtes appairés",
+      "pairedHosts": "Ordinateurs appairés",
       "platform": "Plateforme",
-      "reachable": "Accessible à l'adresse {{endpoint}}",
       "unexpectedResponse": "Réponse inattendue"
     },
     "webShellUpdateFailureCopy": {
@@ -3391,7 +3395,8 @@
     },
     "emptyState": {
       "connectComputer": "Connectez votre ordinateur",
-      "openSettingsMobile": "Ouvrez Orca sur votre ordinateur, puis Paramètres → Mobile."
+      "openSettingsMobile": "Ouvrez Orca sur votre ordinateur, puis Paramètres → Mobile.",
+      "getOrca": "Pas encore Orca sur votre ordinateur ? Téléchargez-le sur orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Connectez {{desktop}} pour afficher et exécuter des automatisations.",
@@ -3440,6 +3445,12 @@
       "more": "Plus",
       "activity": "Activité",
       "sessions": "Discussions"
+    },
+    "tabBar": {
+      "workspaces": "Espaces",
+      "activity": "Activité",
+      "automations": "Routines",
+      "artifacts": "Artefacts"
     },
     "usage": {
       "active": "Actif",
@@ -3595,7 +3606,8 @@
       "save": "Enregistrer",
       "removeComputer": "Supprimer l'hôte",
       "updateStepsDesktop": "Sur l'ordinateur, ouvrez Orca et recherchez des mises à jour.",
-      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
+      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici.",
+      "discardMessage": "Vos modifications du nom ou de l’adresse de cet ordinateur ne sont pas enregistrées."
     },
     "updates": {
       "cliFailedTitle": "Échec de la mise à jour de {{product}}",
@@ -3924,7 +3936,9 @@
       "projectUnavailableOnHost": "Le projet de cet élément n'est pas disponible sur cet hôte.",
       "searchFailed": "Échec de la recherche",
       "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création.",
-      "jiraLinkFailed": "Impossible de charger ce lien Jira. Effacez le contenu du champ et collez de nouveau le lien."
+      "jiraLinkFailed": "Impossible de charger ce lien Jira. Effacez le contenu du champ et collez de nouveau le lien.",
+      "noBase": "La branche de départ est introuvable. Choisissez-en une autre et réessayez.",
+      "noGitAccess": "Votre ordinateur n’a pas pu se connecter au serveur Git de ce projet."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hôtes configurés"
@@ -3934,7 +3948,7 @@
       "taskUnconfirmed": "Orca n’a pas pu confirmer l’envoi de la tâche. Vérifiez l’espace de travail avant de la renvoyer.",
       "draftSaveFailed": "Impossible d’enregistrer les modifications du brouillon. Vérifiez l’espace de travail avant de renvoyer le message.",
       "draftKept": "Rouvrez « Nouvel espace de travail » pour retrouver votre brouillon.",
-      "promptNeedsUpdate": "Mettez à jour Orca sur cet ordinateur pour envoyer une tâche au démarrage.",
+      "promptNeedsNewerOrca": "Démarrer avec une tâche nécessite une version plus récente.",
       "taskNotSent": "La tâche n’a pas été envoyée. Rouvrez « Nouvel espace de travail » pour retrouver votre brouillon.",
       "newWorkspace": "Nouvel espace de travail",
       "messageBot": "Écrivez à {{name}}",
@@ -3981,8 +3995,7 @@
       "noProject": "Aucun projet",
       "noProjectNeedsNewerOrca": "Démarrer sans projet nécessite une version plus récente.",
       "noProjectNeedsUpdate": "Mettre à jour Orca",
-      "startWithoutProject": "Démarrer sans projet",
-      "updateForNoProject": "Mettez à jour Orca sur cet ordinateur pour démarrer sans projet."
+      "startWithoutProject": "Démarrer sans projet"
     }
   },
   "notifications": {
@@ -4918,7 +4931,6 @@
     "quickCommandRow": {
       "copyCommand": "Copier {{label}}",
       "copyFailed": "Impossible de copier",
-      "deleteCommand": "Supprimer {{label}}",
       "editCommand": "Modifier {{label}}",
       "nothingToCopy": "Rien à copier",
       "runCommand": "Exécuter {{label}}"
@@ -5011,8 +5023,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Effacer le terminal",
       "rename": "Renommer",
-      "switchToDesktop": "Passer en mode ordinateur",
-      "switchToPhone": "Passer en mode téléphone"
+      "useDesktopWidth": "Utiliser la largeur bureau",
+      "fitToPhone": "Adapter au téléphone"
     },
     "terminalLiveInputStatus": {
       "listening": "Écoute en cours",
@@ -5141,9 +5153,6 @@
     },
     "usePrCommentActions": {
       "actionFailed": "Échec de l'action sur le commentaire"
-    },
-    "usePrTitleAction": {
-      "disconnected": "Aucune connexion à l'ordinateur."
     },
     "useQuickCommands": {
       "loadFailed": "Échec du chargement des commandes rapides",
@@ -5391,9 +5400,8 @@
       "stopWorking": "{{title}} travaille encore. Fermer l’onglet l’arrêtera.",
       "stopConfirm": "Arrêter et fermer",
       "olderCount": "Plus anciens : {{count}}",
-      "closeFinished_many": "Fermer {{count}} onglets terminés",
-      "closeFinished_one": "Fermer {{count}} onglet terminé",
-      "closeFinished_other": "Fermer {{count}} onglets terminés",
+      "closeFinished": "Fermer les terminés",
+      "tabs": "Onglets",
       "closeFinishedTitle_many": "Fermer {{count}} onglets terminés ?",
       "closeFinishedTitle_one": "Fermer {{count}} onglet terminé ?",
       "closeFinishedTitle_other": "Fermer {{count}} onglets terminés ?"
@@ -5865,7 +5873,6 @@
       "commitMessageDisabled": "Message de commit désactivé. Aucun fichier indexé.",
       "commitMessagePlaceholder": "Message de commit",
       "generateMessage": "Générer le message de commit avec l'IA",
-      "reconnectingToComputer": "Reconnexion…",
       "noChanges": "Aucune modification",
       "regenerateHint": "Effacez le message pour le régénérer.",
       "stageAllNeedsNewerOrca": "Indexer toutes les modifications nécessite une version plus récente. Rien n’a été indexé."
@@ -6233,7 +6240,7 @@
       "agentCannotGenerateBranchName": "L’agent « {{agent}} » ne prend pas en charge les noms de branches de l’IA du contrôle de code source. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
       "agentCannotGenerateChatName": "L’agent « {{agent}} » ne prend pas en charge les noms des chats. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
       "noModelForAgent": "Aucun modèle n’est disponible pour {{label}}.",
-      "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git → Messages de commit par IA.",
+      "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git et revue → Valeurs par défaut de l'IA du contrôle de code source.",
       "planAgentUnsupported": "L’agent « {{agent}} » ne prend pas en charge les messages de commit générés par IA.",
       "planModelUnavailable": "Le modèle « {{model}} » n’est pas disponible pour {{label}}.",
       "planModelWithoutThinking": "Le modèle « {{model}} » ne prend pas en charge les niveaux d’effort de réflexion.",
@@ -6339,7 +6346,25 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Certains fichiers ne sont pas listés, des conflits peuvent donc subsister. Vérifiez sur votre ordinateur.",
       "pausedToResolve": "{{operation}} · {{count}} à résoudre",
-      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer."
+      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer.",
+      "fetching": "Fetch en cours…",
+      "pulling": "Pull en cours…",
+      "pushing": "Push en cours…",
+      "syncing": "Synchronisation…",
+      "switchingTo": "Passage à {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "La branche a changé sur votre ordinateur.",
+      "stageFailed": "Impossible d’indexer {{name}}.",
+      "stageSomeFailed": "Impossible d’indexer certains fichiers.",
+      "unstageFailed": "Impossible de désindexer {{name}}.",
+      "unstageSomeFailed": "Impossible de désindexer certains fichiers."
+    },
+    "gitErrors": {
+      "busy": "Git est occupé sur votre ordinateur. Réessayez dans un instant.",
+      "changesInTheWay": "Certaines de vos modifications bloquent l’opération. Commitez-les ou abandonnez-les d’abord.",
+      "pullFirst": "Le dépôt distant a des commits plus récents. Faites d’abord un pull.",
+      "remoteUnreachable": "Votre ordinateur n’a pas pu joindre le dépôt distant. Réessayez."
     },
     "fileList": {
       "stageAll": "Tout indexer",
@@ -6652,7 +6677,6 @@
       "viewNumber": "Vue n° {{number}}",
       "viewOrder": "Ordre de la vue"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} commentaires",
       "comments_one": "{{count}} commentaire",
@@ -6686,13 +6710,11 @@
       "cloneTo": "Cloner sur {{host}}",
       "chooseItsFolder": "Choisir son dossier…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Description",
       "noDescription": "Aucune description.",
       "title": "Titre"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tous les dépôts",
       "upstreamSource": "Upstream · {{slug}}",
@@ -7265,7 +7287,6 @@
       "notSet": "Non défini",
       "catchUpHours": "Sous {{count}} heures",
       "catchUpMinutes": "Sous {{count}} minutes",
-      "offlineSaved": "Hors ligne. Affichage des automatisations enregistrées.",
       "noAutomations": "Aucune automatisation pour l’instant",
       "noAutomationsHint": "Planifiez le travail d’un agent sur cet ordinateur.",
       "runNoLongerRetained": "Cette exécution ne figure plus dans l’historique de l’hôte.",
@@ -7282,7 +7303,8 @@
       "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici",
       "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente.",
       "once": "Une fois",
-      "automationGone": "Cette automatisation n’existe plus"
+      "automationGone": "Cette automatisation n’existe plus",
+      "runsWhenBack": "Les exécutions s’afficheront au retour de {{host}}"
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",
@@ -8040,7 +8062,6 @@
       "replyToValue": "Répondre à {{value0}}",
       "create": "Créer",
       "removingDefault": "Si vous retirez {{name}}, le réglage « Réponses » passera à « Sur mention uniquement ».",
-      "loadEarlierMessages": "Charger les messages précédents",
       "memberRemoved": "Membre retiré",
       "composerPlaceholder": "Écrivez au groupe, @ pour mentionner un bot",
       "repliesValue": "Réponses : {{value0}}",
@@ -10991,7 +11012,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Impossible de vérifier le partage d’artefacts. Réessayez pour vérifier cet ordinateur.",
     "openError": "Impossible d’ouvrir le lien",
     "back": "Retour aux artefacts",
     "phone": "Utiliser la mise en page pour téléphone",

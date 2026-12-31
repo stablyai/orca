@@ -1,19 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  Text,
-  View,
-  type TextInputInstance
-} from 'react-native'
+import { FlatList, Pressable, Text, View, type TextInputInstance } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   isBlockingJiraUrlIntent,
   type SmartWorkspaceSourceRow as SourceRow,
   type SmartNameMode
-} from '../../../../../src/shared/new-workspace/smart-workspace-source-results'
+} from '#shared/new-workspace/smart-workspace-source-results'
 import {
   MR_STATE_FILTER_OPTIONS,
   resolveAvailableSmartModes,
@@ -39,6 +32,9 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { runAfterInteractions } from '../../../platform/after-interactions'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { RisenSheetRows } from '../../../components/bottom-drawer/second-tap-guard'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
+import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../../components/list/SearchScroll'
 
 // Delay focus like MobileSearchField: native autoFocus may not raise keyboard during drawer animation.
 const SOURCE_INPUT_FOCUS_DELAY_MS = 120
@@ -110,6 +106,7 @@ export function SmartWorkspaceSourceDrawer({
   // Its own text: a search is not a workspace name until it is chosen as one.
   const [query, setQuery] = useState('')
   const inputRef = useSourceSearchFocus(visible)
+  const list = useRef<FlatList<(typeof rows)[number]>>(null)
   // Reseed only on open so a recreated availability object cannot reset the picked mode.
   const [wasVisible, setWasVisible] = useState(visible)
   if (wasVisible !== visible) {
@@ -134,6 +131,7 @@ export function SmartWorkspaceSourceDrawer({
 
   const {
     rows: results,
+    rowsPending,
     loading,
     error,
     needsGitHubRemote,
@@ -338,19 +336,18 @@ export function SmartWorkspaceSourceDrawer({
           ) : null}
 
           <FlatList
+            ref={list}
             data={rows}
             keyExtractor={(row) => row.value}
             style={[styles.list, rows.length === 0 && styles.listEmpty]}
             contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="none"
+            {...dragDismissesKeyboard()}
             nestedScrollEnabled
             ItemSeparatorComponent={SourceRowSeparator}
             ListFooterComponent={
               loading ? (
-                <View style={styles.loading}>
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                </View>
+                <WaitSpinner style={styles.loading} />
               ) : showEmpty ? (
                 <Text style={styles.empty}>
                   {emptyHint ||
@@ -368,6 +365,12 @@ export function SmartWorkspaceSourceDrawer({
             renderItem={({ item }) => (
               <SmartWorkspaceSourceRow row={item} onPress={() => handleSelectRow(item)} />
             )}
+          />
+          <SearchScroll
+            key={`${effectiveMode} ${mrStateFilter}`}
+            query={query}
+            list={list}
+            rowsPending={rowsPending}
           />
         </RisenSheetRows>
 

@@ -8,15 +8,18 @@ import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
 import { useDurableDraftField } from '../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useMobileGitRequests } from './git/use-mobile-git-requests'
+import { withStagingMoves } from './changes/staging-moves'
+import { useStagingQueue } from './changes/use-staging-queue'
 import { useMobileSourceControlLoaders } from './changes/use-mobile-source-control-loaders'
 import { useStoppedSyncUpstream } from './changes/use-stopped-sync-upstream'
+import { useReviewDiffReadAhead } from './review/diff-loading/use-review-diff-read-ahead'
 import { useMobileSourceControlOpeners } from './panel/use-mobile-source-control-openers'
 import type { MobileSourceControlPrimaryActionArgs } from './workflows/mobile-source-control-primary-action'
 import { useMobileSourceControlSections } from './changes/mobile-source-control-sections'
 import { useMobileSourceControlRunners } from './workflows/use-mobile-source-control-runners'
 import { useMobileSourceControlCreatePrAction } from './review/creation/use-mobile-source-control-create-pr-action'
 import { useKeyboardOcclusion as useMobileSourceControlKeyboardLift } from '../platform/keyboard/keyboard-occlusion'
-import type { RuntimeGitLocalBranches } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   buildMobileBranchCompareSection,
   canOpenMobileBranchCompareDiff
@@ -36,6 +39,7 @@ import {
   formatBranchLabel,
   type MobileBranchEntryView
 } from './changes/mobile-source-control-screen-state'
+import { useActionError } from '../query/offline-refusal'
 
 type MobileSourceControlStateParams = {
   hostId: string
@@ -66,7 +70,17 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [workflowError, setWorkflowError] = useActionError(connState === 'connected')
+  const staging = useStagingQueue(hostId, client, worktreeId)
+  const { clearFailure: clearStagingFailure } = staging
+  const setActionError = useCallback(
+    (next: string | null) => {
+      setWorkflowError(next)
+      clearStagingFailure()
+    },
+    [clearStagingFailure, setWorkflowError]
+  )
+  const dismissActionError = useCallback(() => setActionError(null), [setActionError])
   const keyboardLift = useMobileSourceControlKeyboardLift()
   const busyActionRef = useRef<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
@@ -83,7 +97,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     connState,
     statusIdentityKey,
     worktreeId,
-    setActionError,
+    // A refused file's error waits to be seen: only a new action clears it.
+    setActionError: setWorkflowError,
     onStatusLoadSuccess: clearCommitFailureRecovery
   })
   const { screenState, branchCompareState, mountedRef, setRootRef, loadStatus, settings } = loaders
@@ -97,8 +112,16 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   })
 
   const { router, openDiffForFile } = useMobileSourceControlOpeners({ hostId, worktreeId, name })
+  const readDiffAhead = useReviewDiffReadAhead(hostId, client, connState, worktreeId)
 
-  const status = screenState.kind === 'ready' ? screenState.status : null
+  const readStatus = screenState.kind === 'ready' ? screenState.status : null
+  const status = useMemo(
+    () =>
+      readStatus && staging.moves.length > 0
+        ? { ...readStatus, entries: withStagingMoves(readStatus.entries, staging.moves) }
+        : readStatus,
+    [readStatus, staging.moves]
+  )
   // Kept apart from `status`: Create PR prepares from the plain status and must not act on this.
   const { heldUpstreamStatus, heldUpstreamPending, keepStoppedSync } = useStoppedSyncUpstream({
     hostId,
@@ -168,8 +191,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     commitMessage,
     stagedEntries: stagedEntriesForRecovery,
     generatingMessage,
-    stageablePaths,
-    unstageablePaths,
+    staging,
     router,
     sendGitRequest,
     sendCommitRequest,
@@ -179,6 +201,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     busyActionRef,
     setBusyAction,
     setActionError,
+    setWorkflowError,
     setCommitMessage,
     setGeneratingMessage,
     setShowActionSheet,
@@ -242,6 +265,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     worktreeLabel:
       status && !(status.readError && !status.branch && !status.head) ? branchLabel : worktreeLabel,
     screenState,
+    rowsReadAt: loaders.rowsReadAt,
     branchCompareState,
     busyAction,
     commitMessage,
@@ -260,7 +284,10 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     setDiscardTarget,
     showActionSheet,
     setShowActionSheet,
-    actionError,
+    actionError: workflowError ?? staging.failureText,
+    actionErrorLead: workflowError === null ? staging.failureLead : null,
+    dismissActionError,
+    stagingFailure: staging.failure,
     commitFailureRecovery,
     commitFailureRecoveryAction,
     keyboardLift,
@@ -288,6 +315,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     baseReview: loaders.baseReview,
     refreshing: loaders.refreshing,
     openDiffForFile,
+    readDiffAhead,
     ...runners
   }
 }

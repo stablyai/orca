@@ -61,6 +61,7 @@ import { ManageOnDesktopHint, useAccountsScreenSignIn } from './sign-in/use-acco
 import { useAccountManageSheet } from './manage/use-account-manage-sheet'
 import { useSelectProviderAccount } from './use-select-provider-account'
 import { AccountManageFooter } from './manage/AccountManageFooter'
+import { LoadedContent } from '../components/motion/LoadedContent'
 
 type AccountsNotice = { title: string; message: string }
 
@@ -418,29 +419,31 @@ export function MobileAccountsScreen() {
             onRetry={() => void refresh()}
           />
         ) : (
-          <EarlierUsageContext value={earlier}>
-            <HostOfflineBanner hostName={hostName} state={offlineBanner} />
-            {renderProviderSection('claude')}
-            {renderProviderSection('codex')}
-            <AccountManageFooter
-              hint={manage.available}
-              automaticSwitching={accounts.orderState?.automaticSwitching ?? null}
-            />
-            <ProviderAccountSections
-              client={client}
-              live={live}
-              snapshot={snapshot}
-              now={now}
-              reloadKey={providerAccountsReload}
-              busyAccountId={busyAccountId}
-              switchBlocked={busyAccountId !== null || resettingCodex || !live}
-              onBusyAccountId={setBusyAccountId}
-              onSwitched={showSwitched}
-              onNotice={setNotice}
-              onToast={showToast}
-            />
-            {signIn.supported ? null : <ManageOnDesktopHint />}
-          </EarlierUsageContext>
+          <LoadedContent>
+            <EarlierUsageContext value={earlier}>
+              <HostOfflineBanner hostName={hostName} state={offlineBanner} />
+              {renderProviderSection('claude')}
+              {renderProviderSection('codex')}
+              <AccountManageFooter
+                hint={manage.available}
+                automaticSwitching={accounts.orderState?.automaticSwitching ?? null}
+              />
+              <ProviderAccountSections
+                client={client}
+                live={live}
+                snapshot={snapshot}
+                now={now}
+                reloadKey={providerAccountsReload}
+                busyAccountId={busyAccountId}
+                switchBlocked={busyAccountId !== null || resettingCodex || !live}
+                onBusyAccountId={setBusyAccountId}
+                onSwitched={showSwitched}
+                onNotice={setNotice}
+                onToast={showToast}
+              />
+              {signIn.supported ? null : <ManageOnDesktopHint />}
+            </EarlierUsageContext>
+          </LoadedContent>
         )}
       </ScrollView>
       {signIn.overlay}

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { mobileMarkdownImageSources } from '../blocks/mobile-markdown-image-placement'
 import { parseMobileMarkdownTree } from './mobile-markdown-tree'
 

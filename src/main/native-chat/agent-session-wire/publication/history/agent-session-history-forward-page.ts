@@ -17,7 +17,7 @@ export type JournalChangesSince =
   | Exclude<JournalReadSince, { ok: true }>
   | { ok: true; rows: JournalOutcomeReadRow[]; through: number; cursor: AgentJournalCursor }
 
-export type JournalForwardHistorySource = {
+type JournalForwardHistorySource = {
   readSince: (cursor: AgentJournalCursor, limit?: number) => JournalChangesSince
   reset: (
     reset: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
