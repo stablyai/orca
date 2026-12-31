@@ -75,17 +75,9 @@ export function BottomDrawer({
   onClose,
   onAfterClose,
   question,
-  children: content,
+  children,
   ...drawerProps
 }: Props) {
-  const children = question ?? content
-  // A closing sheet leaves as it was: its parent has often cleared what the children draw.
-  const shown = useRef(children)
-  useLayoutEffect(() => {
-    if (visible) {
-      shown.current = children
-    }
-  })
   // Closed drawers render nothing to avoid Reanimated/Gesture setup in hot paths even when parent mounts them.
   return (
     <KeyedBottomDrawer
@@ -95,8 +87,7 @@ export function BottomDrawer({
       onClose={onClose}
       onAfterClose={onAfterClose}
     >
-      {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
-      {() => (visible ? children : shown.current)}
+      {() => question ?? children}
     </KeyedBottomDrawer>
   )
 }

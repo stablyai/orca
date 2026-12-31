@@ -11,6 +11,11 @@ import {
   stripMarkdownCode
 } from '../../markdown/render-mode/markdown-rich-mode'
 import { ORDERED_LIST_MARKER_PATTERN } from '../lists/rich-markdown-ordered-list-lines'
+import {
+  areJoinableLists,
+  isNumberedList,
+  withNumberedTasksAsText
+} from '../lists/rich-markdown-ordered-task-list'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
@@ -81,7 +86,21 @@ function createRichMarkdownSourcePaste(codec: RichMarkdownEditorCodec) {
         return isMarkdownFile && !intoFile ? view.pasteText(text) : false
       }
       // Without the uiEvent meta, paste rules leave the parsed text alone (an escaped \*, say).
-      view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true))
+      const { tr } = view.state
+      const { $from } = tr.selection
+      const firstItem = slice.content.firstChild?.firstChild
+      tr.replaceSelection(slice)
+      // The first pasted task fills the item at the cursor, which would keep its own tick.
+      if (
+        slice.openStart > 2 &&
+        firstItem?.type.name === 'taskItem' &&
+        $from.depth > 2 &&
+        $from.index(-1) === 0 &&
+        $from.node(-1).type === firstItem.type
+      ) {
+        tr.setNodeAttribute($from.before(-1), 'checked', firstItem.attrs.checked)
+      }
+      view.dispatch(tr.scrollIntoView().setMeta('paste', true))
       return true
     }
   }
@@ -264,7 +283,13 @@ function parsePastedMarkdown(
     if (!hasValidContent(document)) {
       return null
     }
-    content = document.content
+    // In a plain numbered list, tasks continue the list with their markers as text.
+    const joinsPlainList =
+      $from.parentOffset === 0 &&
+      $from.depth > 2 &&
+      $from.node(-2).type === schema.nodes.orderedList &&
+      isNumberedList(document.firstChild)
+    content = (joinsPlainList ? withNumberedTasksAsText(document) : document).content
   } catch {
     // The parser recurses per nesting level, so thousands of `> ` overflow the stack.
     return null
@@ -298,8 +323,13 @@ function canStartAt($from: ResolvedPos, block: Node | null): boolean {
     return true
   }
   const index = $from.index(-1)
+  const item = $from.node(-1)
+  // Below a task's own text, a pasted task needs an item of its own to keep its tick.
+  if (index > 0 && item.type.name === 'taskItem' && block.firstChild?.type === item.type) {
+    return false
+  }
   return (
-    $from.node(-1).canReplaceWith(index, index + 1, block.type) ||
-    ($from.depth > 2 && $from.node(-2).type === block.type)
+    item.canReplaceWith(index, index + 1, block.type) ||
+    ($from.depth > 2 && areJoinableLists($from.node(-2), block))
   )
 }

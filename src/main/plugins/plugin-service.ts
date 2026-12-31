@@ -329,6 +329,10 @@ export class PluginService {
     return plugin !== null && this.installed.isRemoving(plugin)
   }
 
+  setRemovalListener(listener: (() => void) | undefined): void {
+    this.installed.onRemovalChanged = listener
+  }
+
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 

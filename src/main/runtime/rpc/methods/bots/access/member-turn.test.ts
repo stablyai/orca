@@ -21,13 +21,18 @@ import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { memberTurnRefuses } from './member-turn'
+import { AUTOMATION_METHODS } from '../../automations/automations'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
 import {
+  caller,
   journals,
   message,
   RANGER_CHAT,
   RANGER_THREAD,
-  setupBotMail
+  serveLiveChats,
+  setupBotMail,
+  WORKER
 } from '../../orchestration/messaging/bot-recipient.test-fixture'
 
 vi.mock('../../../../../bots/chats/bot-session-tabs', async (original) => ({
@@ -182,6 +187,7 @@ beforeEach(async () => {
   }
 })
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
   h.cleanup()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -429,4 +435,93 @@ it('tells the bot who writes once, holds a turn a Member joins to their rule, an
   // After a restart the agent hears it again, and the owner still gets the turn back.
   lines.forget(RANGER_THREAD)
   expect(await says({ origin: 'restart-continuation' })).toContain('a Member writes here')
+})
+
+/** A worker the owner's chat starts in a turn this message opened, in a chat of its own outside any bot. */
+async function startWorker(opener: Record<string, unknown>) {
+  serveLiveChats()
+  journals[RANGER_THREAD] = [message('m1', opener)]
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const { id: runId } = db.runs.createRun({
+    objective: 'Ranger run',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: caller(RANGER_THREAD).orcaSessionId
+  })
+  const { id: task } = db.tasks.createTask({ runId, spec: 'read the guide' })
+  await h.call(
+    'orchestration.dispatch',
+    { task, to: `orca_session_id:${WORKER}`, from: `orca_session_id:${RANGER_THREAD}` },
+    { runtime, orchestrationCaller: caller(RANGER_THREAD) }
+  )
+}
+
+it('holds a worker to the turn that started it, and mail to whom it is for', async () => {
+  await startWorker(typed('lea'))
+  expect(await run('bots.memory.forget', WORKER)).toEqual(REFUSED)
+  expect(await refusedAutomation('automation.create', WORKER, {})).toBe(true)
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  expect(await refusedAutomation('automation.create', WORKER, { bot })).toBe(false)
+  // Its report, after the owner wrote last.
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(`orca_session_id:${WORKER}`)!
+  const { id: messageId } = db.messages.insertMessage({
+    from: `orca_session_id:${WORKER}`,
+    to: `orca_session_id:${RANGER_THREAD}`,
+    subject: 'done',
+    type: 'worker_done',
+    payload: JSON.stringify({ dispatchId: dispatch.id }),
+    runId: dispatch.run_id
+  })
+  const mailed = message('m3', {
+    from: { orchestration: { message: 'mail-notice', messages: [{ messageId }] } }
+  })
+  for (const before of [[], [message('m2', typed())]]) {
+    journals[RANGER_THREAD] = [...before, mailed]
+    expect(await run('bots.memory.forget')).toEqual(REFUSED)
+    expect((await withHome(RANGER_THREAD)).home).toBe('lea')
+  }
+})
+
+it.each<[string, Record<string, unknown>, RegExp | null]>([
+  ['the owner', typed(), null],
+  ['an Admin', typed('ben'), null],
+  ['a Member', typed('lea'), /Only an Admin can do this/],
+  ['someone who may only ask', slack('U_DANA'), /can add a check command/]
+])('takes a check command for an automation of no bot from %s, or not', async (_, by, refusal) => {
+  const create = vi
+    .spyOn(runtime.parts.commands.automations, 'create')
+    .mockRejectedValue(new Error('reached the store'))
+  const make = async (chat: string, fields: object) => {
+    const reply = await new RpcDispatcher({ runtime, methods: AUTOMATION_METHODS }).dispatch(
+      {
+        id: 'r',
+        authToken: 't',
+        method: 'automation.create',
+        params: {
+          name: 'Digest',
+          prompt: 'Read the guide',
+          agentId: 'claude',
+          workspaceMode: 'existing',
+          rrule: 'FREQ=DAILY',
+          dtstart: 1,
+          callerSessionId: chat,
+          ...fields
+        }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+    return reply.ok ? '' : reply.error.message
+  }
+  await startWorker(by)
+  for (const chat of [RANGER_THREAD, WORKER]) {
+    create.mockClear()
+    const said = await make(chat, { precheck: { command: 'true', timeoutSeconds: 1 } })
+    expect(said, chat).toMatch(refusal ?? /reached the store/)
+    expect(create).toHaveBeenCalledTimes(refusal ? 0 : 1)
+  }
+  // Without one, whoever may only ask still makes it.
+  if ('asker' in by) {
+    expect(await make(WORKER, {})).toMatch(/reached the store/)
+  }
 })

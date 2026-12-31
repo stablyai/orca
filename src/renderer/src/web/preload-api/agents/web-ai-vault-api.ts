@@ -36,6 +36,7 @@ import {
   readRuntimeAiVaultDeleteSessionResponse,
   runtimeAiVaultDeleteSessionParams
 } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
 import { translate } from '@/i18n/i18n'
@@ -123,7 +124,17 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
         copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
         undefined,
         beforeSend
-      )
+      ).catch((error: unknown) => {
+        // An older server doesn't know the question; the row stands as it is.
+        if (
+          'chatFolder' in args &&
+          error instanceof RuntimeRpcCallError &&
+          error.code === 'invalid_argument'
+        ) {
+          return { useRealCodexHome: false }
+        }
+        throw error
+      })
     },
     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.
     prepareSessionHandoff: async (args: AiVaultSessionHandoffArgs) => {

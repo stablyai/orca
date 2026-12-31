@@ -39,7 +39,8 @@ const isPanePasteTargetMounted = (
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane,
   transport: PtyTransport | undefined,
-  ptyId: string | null
+  ptyId: string | null,
+  mayBeUnconnected?: boolean
 ): boolean => {
   return isTerminalPanePasteTargetCurrent({
     manager: context.managerRef.current,
@@ -47,6 +48,7 @@ const isPanePasteTargetMounted = (
     paneId: pane.id,
     leafId: pane.leafId,
     transport,
+    mayBeUnconnected,
     ptyId
   })
 }
@@ -60,7 +62,8 @@ const executeTerminalPaneMenuPasteText = async (
 ): Promise<boolean> => {
   const transport = context.paneTransportsRef.current.get(pane.id)
   const ptyId = transport?.getPtyId() ?? null
-  const isTargetMounted = (): boolean => isPanePasteTargetMounted(context, pane, transport, ptyId)
+  const isTargetMounted = (mayBeUnconnected?: boolean): boolean =>
+    isPanePasteTargetMounted(context, pane, transport, ptyId, mayBeUnconnected)
   const execution = await pasteTextIntoTerminalPane({
     pane,
     text,

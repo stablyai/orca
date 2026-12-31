@@ -4,6 +4,8 @@ import Foundation
 struct KeyCharacters: Codable {
   let unmodified: String?
   let shifted: String?
+  let command: String?
+  let commandShifted: String?
 }
 
 struct KeyboardLayoutSnapshot: Codable {
@@ -75,13 +77,14 @@ func readStableSnapshot() -> KeyboardLayoutSnapshot? {
     if let bytes = CFDataGetBytePtr(data) {
       let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
       for (code, keyCode) in domKeyCodes {
+        func character(_ modifiers: Int) -> String? {
+          translatedCharacter(layout: layout, keyCode: keyCode, modifiers: UInt32(modifiers >> 8))
+        }
         keyCharacters[code] = KeyCharacters(
-          unmodified: translatedCharacter(layout: layout, keyCode: keyCode, modifiers: 0),
-          shifted: translatedCharacter(
-            layout: layout,
-            keyCode: keyCode,
-            modifiers: UInt32(shiftKey >> 8)
-          )
+          unmodified: character(0),
+          shifted: character(shiftKey),
+          command: character(cmdKey),
+          commandShifted: character(cmdKey | shiftKey)
         )
       }
     }

@@ -56,11 +56,12 @@ export class DaemonServerLifecycle {
     params: { socketPath: string; tokenPath: string; pidPath?: string },
     handleConnection: (socket: Socket) => void
   ): Promise<void> {
-    if (this.options.endpoint.isPublishedAt(params)) {
-      return
-    }
+    // Checked first: the endpoint counts as published before the old address is cleaned up.
     if (this.rebindInFlight) {
       throw new Error('Daemon endpoint rebind already in progress')
+    }
+    if (this.options.endpoint.isPublishedAt(params)) {
+      return
     }
     this.rebindInFlight = true
     const { cleanupOldArtifacts, restorePrevious } = this.options.endpoint.rebindTarget(params)
@@ -68,7 +69,7 @@ export class DaemonServerLifecycle {
     try {
       this.server = await this.listenAndPublish(handleConnection)
       this.options.endpoint.startOwnershipWatch()
-      cleanupOldArtifacts()
+      await cleanupOldArtifacts()
       previousServer?.close()
     } catch (error) {
       restorePrevious()
