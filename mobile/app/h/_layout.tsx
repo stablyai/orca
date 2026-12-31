@@ -5,6 +5,7 @@ import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { StackSideArea, useStackSideInsets } from '../../src/layout/screen-side-area'
+import { OutsideNavRail } from '../../src/layout/nav-rail-scope'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
   HOST_SIDEBAR_DEFAULT_WIDTH,
@@ -200,12 +201,14 @@ export default function HostGroupLayout() {
                   <AgentSpinnerActiveContext value={sidebarVisible}>
                     {/* Android ignores a GestureDetector that has no root above it. */}
                     <GestureHandlerRootView>
-                      <HostScreen
-                        embedded
-                        hostId={hostId}
-                        hidden={!sidebarVisible}
-                        onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-                      />
+                      <OutsideNavRail>
+                        <HostScreen
+                          embedded
+                          hostId={hostId}
+                          hidden={!sidebarVisible}
+                          onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                        />
+                      </OutsideNavRail>
                     </GestureHandlerRootView>
                   </AgentSpinnerActiveContext>
                 </RouteShownContext>
