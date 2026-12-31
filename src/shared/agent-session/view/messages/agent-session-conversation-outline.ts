@@ -117,7 +117,17 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
     if (isNativeChatDirectiveLine(raw)) {
       continue
     }
-    const text = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
+    const withoutBullet = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
+    const withoutChecklist = withoutBullet.replace(/^\[[ xX]\]\s+/, '')
+    const text = withoutChecklist.startsWith('|')
+      ? withoutChecklist
+          .replace(/^\|\s*/, '')
+          .replace(/\s*\|$/, '')
+          .split('|')
+          .map((cell) => cell.trim())
+          .filter(Boolean)
+          .join(' ')
+      : withoutChecklist
     if (!/[\p{L}\p{N}]/u.test(text)) {
       continue
     }
