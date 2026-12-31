@@ -21,6 +21,7 @@ import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-sess
 import type { AgentBrowserSessions } from '../session-lifecycle/agent-browser-sessions'
 import type { AgentPageInterceptRoutes } from '../session-lifecycle/agent-page-intercept-routes'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
+import { isPageImplied } from '../session-routing/implied-page'
 import type { AgentPageTargets } from '../session-routing/agent-page-targets'
 import type { RegisteredBrowserPages } from '../session-routing/registered-browser-pages'
 import type { SnapshotRefPages } from '../session-routing/snapshot-ref-pages'
@@ -96,7 +97,11 @@ export class AgentPageCommands {
       browserPageId,
       options.requireScopedTarget
     )
-    this.host.refPages.assertElementTargets(pageId, options, Boolean(browserPageId))
+    this.host.refPages.assertElementTargets(
+      pageId,
+      options,
+      Boolean(browserPageId) && !isPageImplied()
+    )
     // Fail before queueing: the turn ahead may be a command waiting on this very dialog.
     assertNoJavaScriptDialog(webContentsId, pageId, assertNotRevoked)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${pageId}`
