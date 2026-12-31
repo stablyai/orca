@@ -118,6 +118,11 @@ export const InboxParams = lazyZodSchema(() =>
     limit: OptionalFiniteNumber,
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
+    // Never widen an explicitly empty selector to every mailbox.
+    worktree: z
+      .string()
+      .refine((value) => value.trim().length > 0, 'Missing --worktree')
+      .optional(),
     // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
     run: OptionalString,
     // Only worker questions no one has answered yet, even ones check already returned.

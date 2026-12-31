@@ -5111,6 +5111,8 @@ const ORCHESTRATION_MARKDOWN = [
   "- Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`",
   "  shows mail `check` already handled; add `--pending-questions` for worker",
   "  questions no one has answered.",
+  "- Only know the workspace? `ORCA orchestration inbox --worktree <id|path>`",
+  "  shows mail to and from its known terminals and worker Dispatches.",
   "",
   "Finished workers close on their own unless `worker-list` gives one a `next`; follow",
   "it. Kept-open workers, including new-workspace ones, stay open for the user.",

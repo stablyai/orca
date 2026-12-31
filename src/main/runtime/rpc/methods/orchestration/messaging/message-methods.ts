@@ -1,4 +1,7 @@
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { resolveWorktreeHostRouting } from '../../../../workspaces/catalog/worktree-launch-host-repo'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -37,6 +40,33 @@ function assertRoleMailboxExists(db: OrchestrationDb, mailbox: string): void {
   }
 }
 
+async function resolveInboxWorktree(runtime: OrcaRuntimeService, selector: string) {
+  const workspace = await runtime.parts.catalog.resolveWorkspaceSelector(selector, {
+    matchFolders: true
+  })
+  const route = resolveWorktreeHostRouting(runtime.parts.catalog.listRepos(), workspace)
+  if (route.kind !== 'resolved') {
+    throw new Error('worktree_execution_host_unresolved')
+  }
+  // The default terminal list is capped. Mail can belong to any pane in this workspace.
+  const { terminals } = await runtime.parts.queries.listTerminals(
+    `id:${workspace.id}`,
+    Number.MAX_SAFE_INTEGER,
+    { includeVisualLayouts: false }
+  )
+  return {
+    worktreeId: workspace.id,
+    hostId: route.hostId,
+    terminalHandles: terminals
+      .filter(
+        (terminal) =>
+          terminal.executionHostId === route.hostId &&
+          worktreeIdsEqual(terminal.worktreeId, workspace.id)
+      )
+      .map((terminal) => terminal.handle)
+  }
+}
+
 export const ORCHESTRATION_MESSAGE_METHODS = [
   ORCHESTRATION_REPLY_METHOD,
   defineOrchestrationMethod({
@@ -58,6 +88,9 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       // Return empty for stale/unknown handles because historical mail outlives handle deletion.
       const party = params.terminal ? resolveOrchestrationParty(params.terminal, db) : undefined
       const mailbox = party?.address
+      const worktree = params.worktree
+        ? await resolveInboxWorktree(runtime, params.worktree)
+        : undefined
       const messages: InboxReplyMessage[] = []
       let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
       let page: InboxReplyPage
@@ -68,6 +101,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           {
             mailbox,
             runId: params.run,
+            worktree,
             pendingQuestions: params.pendingQuestions,
             limit,
             beforeSequence: messages.at(-1)?.sequence
@@ -82,7 +116,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       }
       // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
       let otherMailboxes: string[] = []
-      if (party && messages.length === 0 && !params.pendingQuestions) {
+      if (party && messages.length === 0 && !params.pendingQuestions && !worktree) {
         const paneKey =
           (party.terminalHandle
             ? runtime.parts.records.getTerminalPaneKey(party.terminalHandle)
@@ -100,6 +134,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       return {
         messages,
         count: messages.length,
+        ...(worktree ? { worktreeId: worktree.worktreeId } : {}),
         ...(otherMailboxes.length ? { otherMailboxes } : {})
       }
     }
