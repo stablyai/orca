@@ -14,6 +14,7 @@ import {
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
+import { CountBadge } from '../components/feedback/CountBadge'
 import { useRefreshHint } from '../query/refresh-hint'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
@@ -343,7 +344,7 @@ export function MobileSessionHeader({
       {botItems ? (
         <NavBarButton
           icon={botItems.needsYou > 0 && !inRail ? ItemsNeedYouIcon : ItemsIcon}
-          badge={inRail ? botItems.needsYou : 0}
+          badge={inRail ? <CountBadge count={botItems.needsYou} /> : undefined}
           active={activePanel === 'items'}
           accessibilityLabel={
             botItems.needsYou > 0

@@ -148,7 +148,9 @@ export function sideRailLayout(
       ? ['top', 'keys']
       : has('send') || has('stop')
         ? ['top', 'stop', 'add', 'send']
-        : ['top', 'actions', 'main']
+        : fits(height, DENSE) < 3
+          ? ['top']
+          : ['top', 'actions', 'main']
   const typing = short && !has('keys') && slots.includes('send')
   const roomy = typing
     ? fits(height, ROOMY) >= slots.filter((slot) => slot === 'top' || has(slot)).length

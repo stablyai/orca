@@ -13,16 +13,19 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 // held tracks this phone’s in-flight Stop request, not the host’s stopping status.
 export function MobileNativeChatStopButton({
   onStop,
-  held
+  held,
+  recording = false
 }: {
   onStop?: () => void
   held: boolean
+  /** Dictation is on, whose own stop is the red one. */
+  recording?: boolean
 }): React.JSX.Element {
   const styles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const inRail = useRailButtonStyle()
-  const markColor = inRail ? colors.statusRed : colors.textPrimary
+  const markColor = inRail && !recording ? colors.statusRed : colors.textPrimary
   return (
     <MobilePendingButton
       label={

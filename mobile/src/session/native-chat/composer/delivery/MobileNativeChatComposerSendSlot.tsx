@@ -84,7 +84,11 @@ export function MobileNativeChatComposerSendSlot({
   const control = stopping ? 'stop' : mic !== null && micHoldsSlot && !rail.message ? null : 'send'
   const stopButton = stop && (
     // Only this phone's own request holds Stop: a repeat is how a stuck stop escalates.
-    <MobileNativeChatStopButton onStop={guardStop(stop.onStop)} held={stop.held} />
+    <MobileNativeChatStopButton
+      onStop={guardStop(stop.onStop)}
+      held={stop.held}
+      recording={micLive}
+    />
   )
   return (
     <View

@@ -1,4 +1,5 @@
 import { rowNeedsYou } from '../../agents/agent-list-rows'
+import { CountBadge } from '../../components/feedback/CountBadge'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { NavRailButton } from '../../components/nav-bar/NavRailButton'
 import { HOME_TAB_ICONS } from '../../home/tabs/home-tab-icons'
@@ -42,7 +43,7 @@ export function SessionThreadsButton({
     <NavRailButton slot="main">
       <NavBarButton
         icon={ThreadsIcon}
-        badge={needYou}
+        badge={<CountBadge count={needYou} />}
         accessibilityLabel={needYou > 0 ? `${label}, ${needYouLabel}` : label}
         onPress={() => {
           if (!holdSessionLeave()) {
