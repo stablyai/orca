@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { regenerateStructuredAgentSessionName } from '@/runtime/native-chat/naming/structured-agent-session-name-regeneration'
+import { regenerateStructuredAgentSessionNameOutcome } from '@/runtime/native-chat/naming/structured-agent-session-name-regeneration'
 import {
   clearLegacyStructuredChatCustomLabel,
   restoreLegacyStructuredChatCustomLabel
@@ -97,9 +97,11 @@ export function useRegenerateTabTitle(args: {
           return
         }
       }
-      const accepted = await regenerateStructuredAgentSessionName(target, sessionId)
-      if (!accepted) {
+      const outcome = await regenerateStructuredAgentSessionNameOutcome(target, sessionId)
+      if (outcome !== 'accepted') {
+        // Restore only on explicit host refusal; on transport error the host may still be regenerating.
         if (
+          outcome === 'refused' &&
           storedCustomLabel &&
           !wasUserNamed &&
           feed?.getNamingSnapshot().get(sessionId)?.conversationNameSource !== 'user'
