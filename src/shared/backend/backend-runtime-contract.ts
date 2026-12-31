@@ -372,7 +372,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
           kind: z.literal('status'),
           status: z.enum(MOBILE_RELAY_STATUSES),
           cellUrl: z.string().optional(),
-          clockOffsetMs: z.number().optional()
+          clockOffsetMs: z.number().optional(),
+          reason: z.string().optional()
         }),
         z.object({
           kind: z.literal('pairing'),
