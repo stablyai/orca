@@ -46,7 +46,7 @@ const StatusIndicator = React.memo(function StatusIndicator({
         className={cn('inline-flex h-3 w-3 shrink-0 items-center justify-center', className)}
         {...rest}
       >
-        <AgentWorkingSpinner size={8} />
+        <AgentWorkingSpinner size={10} />
       </span>
     )
   } else if (status === 'monitoring') {
