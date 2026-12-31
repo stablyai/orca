@@ -106,6 +106,30 @@ it.each([
   [`${FILE_FRAME}on.tsx#L10 and then text that goes on in another row`, 40, 10, 1, { line: 10 }],
   [`${FILE_FRAME}app.py", line 339 see /tmp/very/lo/n.ts line 12 x`, 40, 28, 2, { line: 12 }],
   [`${FILE_FRAME}app.py", line 339, in create_12345678`, 40, 10, 1, { line: 339 }],
+  // The line itself is split over soft-wrapped rows, inside the number or at a space.
+  [
+    `${FILE_FRAME.replace('src', 'lib/sources/abc')}app.py", line 339, in create`,
+    32,
+    10,
+    1,
+    { line: 339 }
+  ],
+  [
+    `${FILE_FRAME.replace('src', 'lib/source')}app.py", line 339, in create`,
+    30,
+    10,
+    1,
+    { line: 339 }
+  ],
+  // A number that a hard wrap may have cut is no line; a shorter row ends with the whole number.
+  [
+    '  File "/home/dev/projects/lib/\r\n  sources/long/app.py", line 33\r\n  9, in create',
+    50,
+    10,
+    1,
+    { line: null }
+  ],
+  [`${FILE_FRAME}\r\n  app.py", line 33\r\n  12 passed`, 50, 10, 1, { line: 33 }],
   // A compact JSON number is a value, not a line.
   ['{"/home/dev/projects/longer/abcdef/src/app.ts":95}', 40, 10, 1, { line: null }],
   [

@@ -1,5 +1,4 @@
 import { hasPathSeparator, ROOTED_PATH_START_PATTERN } from './terminal-file-link-detection-ranges'
-import type { TerminalLinkBufferLine } from './terminal-link-buffer'
 
 export type HardWrappedPathFragmentRow = {
   text: string
@@ -22,7 +21,6 @@ const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
   'u'
 )
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
-const NOT_A_LINE_AFTER_PATH_PATTERN = /^(?:["']:\d|\]?[([])/
 
 export function isHardWrappedPathFragment(text: string): boolean {
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
@@ -104,7 +102,7 @@ export function isClosedPathWrapper(text: string): boolean {
   return true
 }
 
-function sliceHardWrappedPathFragmentRow(
+export function sliceHardWrappedPathFragmentRow(
   row: HardWrappedPathFragmentRow,
   startIndex: number,
   endIndex: number
@@ -149,19 +147,4 @@ export function getHardWrappedPathPrefix(
   return endIndex > offset && isHardWrappedPathContinuation(fragmentText.slice(0, endIndex))
     ? sliceHardWrappedPathFragmentRow(row, 0, endIndex - offset)
     : null
-}
-
-/** Extends a closing row's path prefix over the text after it, where tools print the line (`", line 12`, `#L10`). */
-export function withHardWrappedRowRest(
-  row: HardWrappedPathFragmentRow,
-  prefix: HardWrappedPathFragmentRow,
-  nextLine: TerminalLinkBufferLine | undefined
-): HardWrappedPathFragmentRow {
-  // Why: a compact JSON value (`{"src/a.ts":95}`), a Markdown target (`[src/a.ts](url)`) or a tag (`src/a.ts[error]`) would read as a line or more path.
-  if (NOT_A_LINE_AFTER_PATH_PATTERN.test(row.text.slice(prefix.text.length))) {
-    return prefix
-  }
-  // Why: the soft-wrapped next row may continue the last number (`line 33` + `9`).
-  const end = nextLine?.isWrapped ? row.text.search(/\d*$/) : row.text.length
-  return end > prefix.text.length ? sliceHardWrappedPathFragmentRow(row, 0, end) : prefix
 }
