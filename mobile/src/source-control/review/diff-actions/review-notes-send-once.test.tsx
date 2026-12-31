@@ -34,11 +34,11 @@ const note = (id: string): DiffComment => ({
   createdAt: 1
 })
 
-const readyState = (): ReviewScreenState => ({
+const readyState = (comments: DiffComment[]): ReviewScreenState => ({
   kind: 'ready',
   status: { entries: [] },
   branchCompare: null,
-  comments: [note('first'), note('second')],
+  comments,
   reviewState: { version: 1, files: {} }
 })
 const ACCEPTED: RpcResponse = { id: 'r', ok: true, result: { send: { accepted: true } } }
@@ -59,12 +59,14 @@ function renderSendActions({
   readAgentStatus,
   hostCapabilities = readAgentStatus ? ['terminal.agent-status-no-retry.v1'] : [],
   save = async () => {},
-  trackScreenState = false
+  trackScreenState = false,
+  comments = [note('first'), note('second')]
 }: {
   readAgentStatus?: () => RpcResponse
   hostCapabilities?: readonly string[]
   save?: () => Promise<void>
   trackScreenState?: boolean
+  comments?: DiffComment[]
 } = {}) {
   const host = createFakeRpcClient()
   const client: RpcClient = {
@@ -80,7 +82,7 @@ function renderSendActions({
   function Screen() {
     const [, setActionError] = useState<string | null>(null)
     const [, dispatch] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
-    const [screenState, setScreenState] = useState(readyState)
+    const [screenState, setScreenState] = useState(() => readyState(comments))
     edit = (id, body) =>
       setScreenState((prev) =>
         prev.kind === 'ready'
@@ -161,6 +163,19 @@ it('sends each note once while a send waits, and lets a failed one go again', as
     void send('t1', [note('first'), note('second')])
   })
   expect(sent()).toEqual([FIRST, SECOND, FIRST])
+})
+
+it('never types the noted code, which a shell would run, and still marks the note sent', async () => {
+  const noted = { ...note('first'), selectedText: 'cd .\ntouch EXECUTED' }
+  const { client, saved, send } = renderSendActions({ comments: [noted] })
+  await act(async () => {
+    void send('t1', [noted])
+  })
+  expect(client.requests[0].args[1]).toMatchObject({
+    text: 'File: a.ts\nLine: 1\nUser comment: "first"'
+  })
+  await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved.map(sentIds)).toEqual([['first']])
 })
 
 it('types nothing and keeps the note unsent until the agent’s question is answered', async () => {

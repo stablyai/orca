@@ -326,18 +326,18 @@ function QueuedMessageCardContents({
                 interrupts ? (
                   <CircleStop
                     size={QUEUE_ICON_SIZE}
-                    color={lit ? colors.bgBase : colors.textPrimary}
+                    color={lit ? colors.onAccent : colors.textPrimary}
                     strokeWidth={2}
                   />
                 ) : (
                   <Send
                     size={QUEUE_ICON_SIZE}
-                    color={lit ? colors.bgBase : colors.textPrimary}
+                    color={lit ? colors.onAccent : colors.textPrimary}
                     strokeWidth={2}
                   />
                 )
               }
-              spinnerColor={lit ? colors.bgBase : colors.textPrimary}
+              spinnerColor={lit ? colors.onAccent : colors.textPrimary}
               pending={busyControl === 'send'}
               disabled={busy || steerHeld}
               onPress={onSend}

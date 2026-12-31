@@ -52,6 +52,7 @@ import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-ch
 import type { MobileNativeChatComposerProps as Props } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
+import { useKeyboardLeaving } from '../../../platform/keyboard/keyboard-leaving'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
@@ -116,7 +117,10 @@ export function MobileNativeChatComposer({
   const groupRef = useRef<HostInstance>(null)
   // This composer's ✕, which its own held mic may be released over.
   const cancelRef = useRef<HostInstance>(null)
-  const { focused, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
+  const { focused: holdsFocus, fieldFocusProps } = useMobileComposerFocus(draftScopeKey)
+  const keyboardLeaving = useKeyboardLeaving()
+  // The box folds with the keyboard, not when the field lets go of the focus after it.
+  const focused = holdsFocus && !keyboardLeaving
   const pickerState = useMobileNativeChatPickerPresentation(
     sessionOptions?.controller.optionPickerRequest
   )

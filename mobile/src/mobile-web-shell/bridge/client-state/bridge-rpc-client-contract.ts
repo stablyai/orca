@@ -22,6 +22,8 @@ export type BridgeRpcClientOptions = {
   frameOverheadBytes?: number
   /** This document was loaded ahead of its screen, which will show `pathname`. */
   onParked?: (pathname: string) => void
+  /** Back was pressed; runs before the page acts on it. */
+  onBack?: () => void
 }
 
 export type BridgeRpcClient = RpcClient &

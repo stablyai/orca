@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { defineRpcOperation, runRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { useRpcClientContext } from '../transport/connection/client-context'
+import { hostScopeKey } from '../query/host-query-key'
 
 const availability = defineRpcOperation({
   name: 'artifacts.mobile-availability',
@@ -40,12 +41,8 @@ export function useArtifactHosts(
   let clients: ReturnType<typeof getClients> | undefined
   const results = useQueries({
     queries: hosts.map(({ id }) => ({
-      queryKey: [
-        'artifact-visibility',
-        id,
-        context.getClientId(id),
-        context.getLastConnectedAt(id)
-      ],
+      // In the computer's scope, so a reconnect asks again (host-connection-invalidation) and keeps the last answer.
+      queryKey: [...hostScopeKey(id), 'artifact-visibility'],
       enabled,
       gcTime: 0,
       staleTime: Infinity,
@@ -92,13 +89,9 @@ export function useArtifactHosts(
       isCurrent: (id) => matches(id, getClients().get(id))
     }
   }
-  const listing = getClients()
   return {
-    // Keeps a connected computer's last answer while asking again, or after a failed ask, so the row stays put.
-    listed: hosts.some(
-      ({ id }, index) =>
-        results[index]?.data?.enabled && listing.get(id)?.getState() === 'connected'
-    ),
+    // Keeps a listed computer's last answer while asking again, or after a failed ask, so the row stays put.
+    listed: results.some((result) => result.data?.enabled),
     // Wait for all computers before choosing one.
     offer: available(results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>

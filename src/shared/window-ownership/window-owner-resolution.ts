@@ -14,7 +14,7 @@ import {
   type WorkspaceWindowClaim
 } from './window-claims'
 
-type OwnershipWorkspaceRow = {
+export type OwnershipWorkspaceRow = {
   readonly id: string
   readonly hostId?: ExecutionHostId
   readonly repoId?: string

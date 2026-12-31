@@ -37,7 +37,7 @@ export function codexAnimationsAtUniformFps(fps: number): Record<string, SpriteA
   )
 }
 
-type CustomPetSprite = NonNullable<CustomPet['sprite']>
+export type CustomPetSprite = NonNullable<CustomPet['sprite']>
 
 /** Match the complete legacy 192x208, 8-wide, flat-8fps, idle-default nine-animation fingerprint without durations; avoid retiming hand-authored lookalikes. Own durations opt out. Ignore row count/sheet height so 11-row v2 sheets still upgrade. */
 function isLegacyCodexSprite(sprite: CustomPetSprite): boolean {
