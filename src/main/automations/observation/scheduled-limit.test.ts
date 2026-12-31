@@ -331,8 +331,26 @@ it('does not count a usage failure without auto-continue as a followed limit', a
 })
 
 const HOUR = 3_600_000
-const settledOrOpen = <T>(p: Promise<T>, ms = 400) =>
-  Promise.race([p, new Promise<'open'>((resolve) => setTimeout(() => resolve('open'), ms))])
+const settledOrOpen = async <T>(p: Promise<T>): Promise<T | 'open'> => {
+  await new Promise((resolve) => setImmediate(resolve))
+  return Promise.race([p, 'open' as const])
+}
+
+function trackDispositionChecks(host: Awaited<ReturnType<typeof setup>>['host']) {
+  let completed = 0
+  const original = host.usageLimitContinue.disposition.bind(host.usageLimitContinue)
+  vi.spyOn(host.usageLimitContinue, 'disposition').mockImplementation(async (...args) => {
+    const result = await original(...args)
+    completed += 1
+    return result
+  })
+  return {
+    awaitOpen: async <T>(p: Promise<T>, minCompleted = 1): Promise<T | 'open'> => {
+      await eventually(() => expect(completed).toBeGreaterThanOrEqual(minCompleted))
+      return settledOrOpen(p)
+    }
+  }
+}
 
 it.each([
   'overdue',
@@ -352,6 +370,7 @@ it.each([
   })
   t.host.deps.chatPaused = () => paused
   try {
+    const checks = trackDispositionChecks(t.host)
     let wakes = 0
     const stopWake = t.host.usageLimitContinue.onDispositionChange(() => {
       wakes += 1
@@ -370,7 +389,7 @@ it.each([
     await t.host.usageLimitContinue.tick()
     // Unchanged waits must not wake listeners on every pass.
     expect(wakes).toBe(wakesAfterFirstPass)
-    expect(await settledOrOpen(end)).toBe('open')
+    expect(await checks.awaitOpen(end, signedOut ? 2 : 1)).toBe('open')
 
     // oxlint-disable-next-line typescript/no-explicit-any -- test fault injection on continue send dep
     const deps = (t.host.usageLimitContinue as any).deps
@@ -385,10 +404,12 @@ it.each([
       if (reason === 'overdue while asleep') {
         asleep = true
         await t.host.usageLimitContinue.tick()
+        expect(wakes).toBe(wakesAfterFirstPass)
         expect(await settledOrOpen(end)).toBe('open')
       } else if (reason === 'overdue while paused') {
         paused = true
         await t.host.usageLimitContinue.tick()
+        expect(wakes).toBe(wakesAfterFirstPass)
         expect(await settledOrOpen(end)).toBe('open')
       }
       t.clock(NOW + HOUR + 24 * HOUR + 60_000)
@@ -406,7 +427,7 @@ it.each([
       t.clock(NOW + HOUR + 60_000)
       await t.host.usageLimitContinue.tick()
     }
-    expect(await settledOrOpen(end, 1000)).toMatchObject({
+    expect(await end).toMatchObject({
       outcome: 'failure',
       followedLimit: 'wait'
     })
@@ -422,13 +443,15 @@ it.each([
 it('rejoins a wait after restart, sends one continue, and returns its answer', async () => {
   const t = await setup(0)
   try {
+    const beforeChecks = trackDispositionChecks(t.host)
     const first = t.bot()
     await t.turn(t.id, 'a', 'limit', NOW + 500)
     await t.host.usageLimitContinue.tick()
-    expect(await settledOrOpen(first)).toBe('open')
+    expect(await beforeChecks.awaitOpen(first)).toBe('open')
 
     await t.rig.crashRestartHostFromDisk()
     const { host } = t.rig
+    const afterChecks = trackDispositionChecks(host)
     host.deps.launchAccountHome = async () => ({
       variable: 'CLAUDE_CONFIG_DIR' as const,
       path: '/A'
@@ -439,7 +462,7 @@ it('rejoins a wait after restart, sends one continue, and returns its answer', a
       followsLimit: host
     }).next({ ...t.send })
     await host.usageLimitContinue.tick()
-    expect(await settledOrOpen(afterRestart)).toBe('open')
+    expect(await afterChecks.awaitOpen(afterRestart)).toBe('open')
 
     t.clock(NOW + HOUR + 60_000)
     const before = t.rig.dispatch.mock.calls.length
@@ -533,10 +556,11 @@ it('skips later slots while a run waits at a limit, also for new-chat schedules 
 })
 
 it('starts a new run for an event during a limit wait instead of folding into the waiting run', async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
   const t = await setup(0)
   try {
     setStructuredAgentSessionHost(t.host)
-    const now = Date.now()
+    const now = NOW
     const automation = {
       id: 'auto-ev',
       name: 'PR watch',
@@ -630,7 +654,7 @@ it('starts a new run for an event during a limit wait instead of folding into th
       event: 'comment' as const,
       key,
       subject: 'PR#42',
-      occurredAt: Date.now()
+      occurredAt: NOW
     })
     // While actively working (not waiting at a limit), the event still folds.
     const folded = await runForEvent(ctx as never, 'auto-ev', ev('ev-2'))
@@ -658,12 +682,14 @@ it('starts a new run for an event during a limit wait instead of folding into th
   } finally {
     setStructuredAgentSessionHost(null)
     await t.rig.dispose()
+    vi.useRealTimers()
   }
 })
 
 it('sends no owner notice when the wait begins and pushes to phone if the waited run later fails', async () => {
   const t = await setup(0)
   try {
+    const checks = trackDispositionChecks(t.host)
     const bot = makeTestBot({ id: 'bot-1', name: 'Ada', chatSessionId: 'home-1' })
     const automation = {
       id: 'auto-1',
@@ -709,7 +735,7 @@ it('sends no owner notice when the wait begins and pushes to phone if the waited
     })
     await t.turn(t.id, 'a', 'limit', NOW + 500)
     await t.host.usageLimitContinue.tick()
-    expect(await settledOrOpen(watched)).toBe('open')
+    expect(await checks.awaitOpen(watched)).toBe('open')
     expect(notices).toEqual([])
 
     // Giving up later fails the run once and re-enables phone push on the failure notice.
