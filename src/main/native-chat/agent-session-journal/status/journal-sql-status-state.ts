@@ -137,7 +137,9 @@ export function readJournalSqlStatusState(
     state.submissionsRevision
   )
   const turnFailure =
-    turnOutcome === 'failure' ? readJournalSqlTurnFailure(state, floor, request) : undefined
+    turnOutcome === 'failure'
+      ? readJournalSqlTurnFailure(state, floor, request, requests.latestTurn)
+      : undefined
   const repeatedRefusal =
     turnFailure &&
     request?.kind === 'refused-send' &&

@@ -1,10 +1,16 @@
 import { expect, it } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionAttentionAssistantMessage,
   type AgentSessionAttentionEdge
 } from '#shared/agent-session/view/agent-session-attention'
 import type { AgentChildWorkLivenessCandidate } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
+import { buildNotificationOptions } from '../../../notifications/notification-options'
+import { createStructuredAttentionMobileDelivery } from '../../../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import Database from '../../../sqlite/sync-database'
 import { StructuredAgentSessionTurnCompletionFeed } from '../../agent-session-wire/observations/structured-agent-session-turn-completion-feed'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -435,6 +441,319 @@ it('previews the last answer, not the progress note of a turn that ended quietly
     expect(state.summary.lastAssistantMessage).toBe('PR merged')
     expect(state.quietAnswer).toBe(true)
     close()
+  } finally {
+    db.close()
+  }
+})
+
+it('carries a failed turn status reason to desktop and phone notifications while keeping switch-held limits silent', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.exec(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',0,1)`)
+    let sequence = 0
+    let holdSwitch = false
+    const write = (
+      itemId: string,
+      body: AgentJournalItemBody,
+      options?: { turnItemId?: string; subagent?: true }
+    ): void =>
+      runJournalTransaction(db, () => {
+        sequence += 1
+        writeJournalDomainCurrentItem(db, target, {
+          item: {
+            itemId,
+            sequence,
+            revision: 1,
+            observedAt: sequence,
+            turnScope: options?.turnItemId
+              ? { kind: 'turn', turnItemId: options.turnItemId }
+              : { kind: 'thread' },
+            ...(options?.subagent ? { agentId: 'sub-1', producerKind: 'agent' as const } : {}),
+            body
+          },
+          hidden: false,
+          ownerFence: 1
+        })
+      })
+    const readState = () =>
+      readJournalSqlStatusState(
+        new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+        1
+      )
+    const edges: Extract<AgentSessionAttentionEdge, { type: 'completion' }>[] = []
+    const phoneEvents: MobileNotificationDispatchEvent[] = []
+    const mobile = createStructuredAttentionMobileDelivery({
+      readNotificationSettings: () => ({
+        enabled: true,
+        agentTaskComplete: true,
+        agentNeedsInput: true,
+        terminalBell: false,
+        suppressWhenFocused: false,
+        customSoundId: 'system',
+        customSoundPath: null,
+        customSoundVolume: 100,
+        mutedNotificationSourceIds: [],
+        notifyHiddenWorkspaces: true,
+        dockUnreadBadge: false
+      }),
+      readWorkspaceLabels: () => ({ worktreeLabel: 'Fern' }),
+      isMuted: () => false,
+      readOrchestration: () => undefined,
+      dispatch: (event) => phoneEvents.push(event),
+      reconcile: () => {}
+    })
+    const feed = new StructuredAgentSessionTurnCompletionFeed({
+      sessions: new Map([
+        [
+          'chat',
+          {
+            journal: { cursor: () => ({ epoch: 'epoch', sequence }), isClosed: false },
+            params: {
+              location: {
+                executionHostId: 'local',
+                workspaceId: 'workspace',
+                workspaceKind: 'git-worktree',
+                wslDistro: null
+              }
+            }
+          }
+        ]
+      ]),
+      now: () => 1,
+      reobserve: () => {},
+      readStatusState: async () => readState(),
+      readChildWork: () => undefined,
+      switchHoldsEnd: () => holdSwitch
+    })
+    feed.subscribe({
+      id: 'alerts',
+      emit: (event) => {
+        if (event.type === 'completion') {
+          edges.push(event)
+        }
+      }
+    })
+    const observe = (usageLimitCut?: { turnItemId: string; chain: number }) =>
+      feed.observeProjection('chat', {
+        epoch: 'epoch',
+        sequence,
+        state: readState(),
+        ...(usageLimitCut ? { usageLimitCut } : {})
+      })
+    const desktopBody = (
+      edge: Extract<AgentSessionAttentionEdge, { type: 'completion' }>,
+      agentType: 'claude' | 'codex'
+    ) =>
+      buildNotificationOptions({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        worktreeLabel: 'Fern',
+        agentType,
+        agentState: 'done',
+        agentTurnOutcome: 'failure',
+        ...(edge.completion.failure ? { agentFailure: edge.completion.failure } : {})
+      }).body
+
+    // Baseline an initial settled turn so later transitions are live edges.
+    write('user-0', message('user', 'Warm up'))
+    write('turn-0', turn('turn-0', 'user-0'))
+    observe()
+
+    // Claude 5-hour session limit with a known reset: status lands before turn settlement.
+    const sessionReset = Date.now() + 5 * 60_000
+    const claudeLimit = agentSessionFailureFact('usageLimitReached', {
+      usageLimit: {
+        blockers: [{ provider: 'claude', scope: '5h', resetsAt: sessionReset }]
+      }
+    })
+    write('user-1', message('user', 'Water the ferns'))
+    write('turn-1', runningTurn('turn-1', 'user-1'))
+    observe()
+    write(
+      'limit-1',
+      {
+        kind: 'status',
+        tone: 'warning',
+        ...agentSessionFailureWords(claudeLimit, { agentName: 'Claude', surface: 'row' })
+      },
+      { turnItemId: 'turn-1' }
+    )
+    write('turn-1', {
+      kind: 'turn',
+      turnId: 'turn-1',
+      userItemId: 'user-1',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 10
+    })
+    observe()
+    expect(edges).toHaveLength(1)
+    expect(edges[0]!.completion.failure).toEqual(claudeLimit)
+    const expectedClaudeBody = `Claude hit its session limit. It resets at ${formatUsageLimitResetClock(sessionReset)}.`
+    expect(desktopBody(edges[0]!, 'claude')).toBe(expectedClaudeBody)
+    mobile.deliver(edges[0]!, {
+      sessionId: 'chat',
+      workspaceId: 'workspace',
+      agent: 'claude',
+      status: 'idle',
+      latestPrompt: 'Water the ferns',
+      updatedAt: 10
+    })
+    expect(phoneEvents.at(-1)?.body).toBe(expectedClaudeBody)
+
+    // Codex weekly limit, skipping a prior providerRetrying status row and a child status row.
+    const weeklyReset = Date.now() + 3 * 24 * 60 * 60_000
+    const codexLimit = agentSessionFailureFact('usageLimitReached', {
+      usageLimit: {
+        blockers: [{ provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: weeklyReset }]
+      }
+    })
+    write('user-2', message('user', 'Check weekly'))
+    write('turn-2', runningTurn('turn-2', 'user-2'))
+    observe()
+    write(
+      'retry-2',
+      {
+        kind: 'status',
+        tone: 'warning',
+        ...agentSessionFailureWords(agentSessionFailureFact('providerRetrying'), {
+          agentName: 'Codex',
+          surface: 'row'
+        })
+      },
+      { turnItemId: 'turn-2' }
+    )
+    write(
+      'limit-2',
+      {
+        kind: 'status',
+        tone: 'warning',
+        ...agentSessionFailureWords(codexLimit, { agentName: 'Codex', surface: 'row' })
+      },
+      { turnItemId: 'turn-2' }
+    )
+    write(
+      'sub-fail-2',
+      {
+        kind: 'status',
+        tone: 'error',
+        ...agentSessionFailureWords(agentSessionFailureFact('providerUnavailable'), {
+          agentName: 'Codex',
+          surface: 'row'
+        })
+      },
+      { turnItemId: 'turn-2', subagent: true }
+    )
+    write('turn-2', {
+      kind: 'turn',
+      turnId: 'turn-2',
+      userItemId: 'user-2',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 20
+    })
+    observe()
+    expect(edges).toHaveLength(2)
+    expect(desktopBody(edges[1]!, 'codex')).toBe(
+      `Codex hit its weekly limit. It resets at ${formatUsageLimitResetClock(weeklyReset)}.`
+    )
+
+    // Non-limit failure survives a subsequent failed /compact command turn.
+    const unavailable = agentSessionFailureFact('providerUnavailable')
+    write('user-3', message('user', 'Run task'))
+    write('turn-3', runningTurn('turn-3', 'user-3'))
+    observe()
+    write(
+      'fail-3',
+      {
+        kind: 'status',
+        tone: 'error',
+        ...agentSessionFailureWords(unavailable, { agentName: 'Claude', surface: 'row' })
+      },
+      { turnItemId: 'turn-3' }
+    )
+    write('turn-3', {
+      kind: 'turn',
+      turnId: 'turn-3',
+      userItemId: 'user-3',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 30
+    })
+    write('compact-u', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: '/compact' }],
+      command: { name: 'compact' }
+    })
+    write('compact-t', {
+      kind: 'turn',
+      turnId: 'compact:1',
+      userItemId: 'compact-u',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 31
+    })
+    write(
+      'compact-fail',
+      {
+        kind: 'status',
+        tone: 'error',
+        ...agentSessionFailureWords(agentSessionFailureFact('compactionFailed'), {
+          agentName: 'Claude',
+          surface: 'row'
+        })
+      },
+      { turnItemId: 'compact-t' }
+    )
+    observe()
+    expect(edges).toHaveLength(3)
+    expect(edges[2]!.completion.failure).toEqual(unavailable)
+    expect(desktopBody(edges[2]!, 'claude')).toBe(
+      "Claude couldn't respond because the service is busy. Pick another model, or wait a little and send again."
+    )
+
+    // A later self-started failed turn with no status row does not inherit turn-3's failure.
+    write('turn-4', {
+      kind: 'turn',
+      turnId: 'turn-4',
+      userItemId: 'turn-4',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 40
+    })
+    observe()
+    expect(edges).toHaveLength(4)
+    expect(edges[3]!.completion.failure).toBeUndefined()
+    expect(desktopBody(edges[3]!, 'claude')).toBe('Claude failed.')
+
+    // A usage-limit turn held for an automatic switch stays silent.
+    holdSwitch = true
+    write('user-5', message('user', 'Switch me'))
+    write('turn-5', runningTurn('turn-5', 'user-5'))
+    observe()
+    write(
+      'limit-5',
+      {
+        kind: 'status',
+        tone: 'warning',
+        ...agentSessionFailureWords(claudeLimit, { agentName: 'Claude', surface: 'row' })
+      },
+      { turnItemId: 'turn-5' }
+    )
+    write('turn-5', {
+      kind: 'turn',
+      turnId: 'turn-5',
+      userItemId: 'user-5',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 50
+    })
+    observe({ turnItemId: 'turn-5', chain: 0 })
+    expect(edges).toHaveLength(4)
+    feed.clear()
   } finally {
     db.close()
   }

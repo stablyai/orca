@@ -40,6 +40,7 @@ type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
+  latestTurn?: { itemId: string; ordinal: number }
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
@@ -265,6 +266,7 @@ export function readJournalSqlRequestStatus(
       ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
       : {}),
     latestRequest,
+    ...(latestTurnOrdinal ? { latestTurn: latestTurnOrdinal } : {}),
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
     ...(resolved.quietFallback ? { quietFallback: resolved.quietFallback } : {}),
@@ -280,7 +282,8 @@ export function readJournalSqlRequestStatus(
 export function readJournalSqlTurnFailure(
   state: JournalSqlStatusContext,
   floor: number,
-  latestRequest: StructuredAgentSessionLatestRequest | null
+  latestRequest: StructuredAgentSessionLatestRequest | null,
+  latestTurn?: { itemId: string; ordinal: number }
 ): AgentSessionFailureFact | undefined {
   if (latestRequest?.kind === 'refused-send') {
     const submission = state
@@ -292,14 +295,21 @@ export function readJournalSqlTurnFailure(
       )
     return readAgentSessionFailureFact(submission?.rejection)
   }
-  for (const { item } of newestCandidates(
-    state.select({ kind: 'users', floor }),
-    state.failedItems(floor)
-  )) {
-    const body = state.displayed(item.itemId)?.body
-    if (body?.kind === 'message' && body.role === 'user') {
-      return undefined
+  const user = state.select({ kind: 'users', floor })[Symbol.iterator]().next().value?.position
+  const statuses = state.select({ kind: 'statuses', floor, afterOrdinal: user?.ordinal })
+  for (const { item, position } of statuses) {
+    if (user && compareJournalStatusPositions(position, user) <= 0) {
+      continue
     }
+    const displayed = state.displayed(item.itemId)
+    const scoped = displayed?.turnScope?.kind === 'turn' ? displayed.turnScope.turnItemId : null
+    if (latestTurn && scoped && scoped !== latestTurn.itemId) {
+      if (position.ordinal < latestTurn.ordinal) {
+        break
+      }
+      continue
+    }
+    const body = displayed?.body
     if (body?.kind === 'status' && body.failure && body.failure.kind !== 'providerRetrying') {
       return readAgentSessionFailureFact(body.failure)
     }
