@@ -465,6 +465,12 @@
     "antigravityChatToCli": "Bate-papo → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
+    },
+    "oldFolder": {
+      "title": "Retomar na pasta original?",
+      "description": "Este chat foi executado em {{folder}}. O espaço de trabalho dele pode ter sido movido para uma unidade do Windows desde então. Nesse caso, um agente iniciado lá alterará arquivos que você não vê no seu espaço de trabalho.",
+      "handOff": "Para continuar no seu espaço de trabalho, use “{{action}}”.",
+      "confirm": "Retomar na pasta original"
     }
   },
   "checksPanel": {

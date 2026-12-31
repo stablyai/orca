@@ -23,6 +23,8 @@ export const ptyStreamAndSerializationApi = {
       steadyState?: boolean
       jobMembershipOnly?: boolean
       foregroundOnly?: boolean
+      /** A person is closing this terminal, so the check waits for a restarting backend. */
+      closing?: boolean
     }
   ): Promise<TerminalProcessInspection> =>
     ipcRenderer.invoke('pty:inspectProcess', { id, ...options }),
