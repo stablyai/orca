@@ -130,6 +130,22 @@ it.each([
     { line: null }
   ],
   [`${FILE_FRAME}\r\n  app.py", line 33\r\n  12 passed`, 50, 10, 1, { line: 33 }],
+  [
+    '  File "/home/dev/projects/long/\r\n  src/components/a/b/app.py", line 33\r\n  9, in create',
+    30,
+    10,
+    1,
+    { line: null }
+  ],
+  // A whole `#L10` is not cut by a row that starts with a digit.
+  [
+    '1. /home/dev/projects/longer-repo-name/packages/server/src/components/deep/handler.ts#L10\r\n2. next',
+    80,
+    10,
+    1,
+    { line: 10 }
+  ],
+  ['/home/dev/projects/long/\r\nsrc/component/app.ts#L10\r\n12 passed', 60, 10, 1, { line: 10 }],
   // A compact JSON number is a value, not a line.
   ['{"/home/dev/projects/longer/abcdef/src/app.ts":95}', 40, 10, 1, { line: null }],
   [

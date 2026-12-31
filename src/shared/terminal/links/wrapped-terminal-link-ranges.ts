@@ -1,4 +1,5 @@
 import { GIT_NUMSTAT_PREFIX } from './terminal-git-brace-rename-links'
+import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectQuotedSpacedPathRanges } from './terminal-spaced-path-candidates'
 import {
   canStartHardWrappedPath,
@@ -38,6 +39,7 @@ export type WrappedLogicalLine = {
 const MAX_SOFT_WRAPPED_LINK_ROWS = 200
 const MAX_SOFT_WRAPPED_LINK_CHARS = 20_000
 const NOT_A_LINE_AFTER_PATH_PATTERN = /^(?:["']:\d|\]?[([])/
+const WHOLE_LINE_HASH_PATTERN = new RegExp(`^(?:${TERMINAL_LINE_HASH_FRAGMENT})$`, 'u')
 const PATH_OPEN_QUOTE_PATTERN = /["'“‘]/
 
 function translateLineWithCells(
@@ -128,19 +130,25 @@ function closingRowsWithLine(
     ]
   }
   const text = rows.map((row) => row.text).join('')
+  const textAfterPath = text.slice(prefix.text.length)
   // Why: a compact JSON value (`{"src/a.ts":95}`), a Markdown target (`[src/a.ts](url)`) or a tag (`src/a.ts[error]`) would read as a line or more path.
-  if (NOT_A_LINE_AFTER_PATH_PATTERN.test(text.slice(prefix.text.length))) {
+  if (NOT_A_LINE_AFTER_PATH_PATTERN.test(textAfterPath)) {
     return [prefix]
   }
   const nextLine = buffer.getLine(closing.y + rows.length)
   const [lastRow] = rows.slice(-1)
-  // Why: the next row may continue the last number (`line 33` + `9`); a row that ends before the path's rows holds the whole number.
-  const mayCutNumber =
-    nextLine?.isWrapped ||
-    (nextLine &&
-      (lastRow.isWrapped || printedEndColumn(lastRow) >= printedEndColumn(previousRow)) &&
-      /^\s*\d/.test(nextLine.translateToString(true)))
-  let remaining = mayCutNumber ? text.search(/\d*$/) : text.length
+  let remaining = text.length
+  if (nextLine?.isWrapped) {
+    remaining = text.search(/\d*$/)
+  } else if (
+    // Why: a hard wrap may cut the last number (`line 33` + `9`), but not a whole `#L10` or a row that ends before the path's rows.
+    nextLine &&
+    !WHOLE_LINE_HASH_PATTERN.test(textAfterPath.trimEnd()) &&
+    (lastRow.isWrapped || printedEndColumn(lastRow) >= printedEndColumn(previousRow)) &&
+    /^\s*\d/.test(nextLine.translateToString(true))
+  ) {
+    remaining = text.trimEnd().search(/\d*$/)
+  }
   const kept: HardWrappedPathFragmentRow[] = []
   for (const row of rows) {
     if (remaining > 0) {
