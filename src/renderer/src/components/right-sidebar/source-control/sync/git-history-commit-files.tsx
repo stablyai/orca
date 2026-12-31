@@ -15,7 +15,7 @@ import {
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeFileNode
-} from '../../../../../../shared/source-control/listing/source-control-tree'
+} from '#shared/source-control/listing/source-control-tree'
 import { SourceControlBranchTreeDirectoryRow } from '../listing/tree-directory-rows'
 import {
   SOURCE_CONTROL_TREE_FILE_PADDING_PX,
