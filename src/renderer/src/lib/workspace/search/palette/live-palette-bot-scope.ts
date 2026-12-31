@@ -1,5 +1,5 @@
 /** The open palette's bot scope; null while no palette is showing. */
-export type LivePaletteBotScope = { scoped: boolean; narrowToBots: () => void }
+type LivePaletteBotScope = { scoped: boolean; narrowToBots: () => void }
 
 // Outside modalData, where a write would restart the palette session and drop what was typed.
 let live: LivePaletteBotScope | null = null

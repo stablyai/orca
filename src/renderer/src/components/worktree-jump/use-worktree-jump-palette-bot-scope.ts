@@ -4,7 +4,7 @@ import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktre
 import { advanceBotPaletteGeneration } from '@/components/bots/sidebar/reveal-bot-sidebar-row'
 import { openBotTemplates } from '@/components/bots/templates/bot-templates-open'
 import { skipPaletteExitAnimation } from './selection/worktree-jump-palette-exit-animation'
-import { publishLivePaletteBotScope } from './state/live-palette-bot-scope'
+import { publishLivePaletteBotScope } from '@/lib/workspace/search/palette/live-palette-bot-scope'
 import type { BotScopeActionItem } from './worktree-jump-palette-model'
 import type { WorktreeJumpPaletteLocalState } from './state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteSelectionLifecycle } from './selection/use-worktree-jump-palette-selection-lifecycle'
