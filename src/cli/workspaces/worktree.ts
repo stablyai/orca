@@ -7,7 +7,11 @@ import {
 import { cliCaller } from '../automations/automation-caller-chat'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
-import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
+import {
+  fetchRemovalAtRiskFiles,
+  listRemovalIgnoredFiles,
+  refuseRemovalWithHiddenEdits
+} from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
@@ -278,9 +282,22 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
     const force = flags.get('force') === true
-    if (!force) {
-      await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
+    // --force waives the refusal, never blocks on naming: a scan hiccup keeps removal working.
+    const atRisk = force
+      ? await fetchRemovalAtRiskFiles(client, worktree, resolved.result.worktree).catch(() => null)
+      : await fetchRemovalAtRiskFiles(client, worktree, resolved.result.worktree)
+    if (!force && atRisk) {
+      await refuseRemovalWithHiddenEdits(client, worktree, atRisk)
     }
+    const ignoredFilesRemoved = atRisk
+      ? await listRemovalIgnoredFiles(client, worktree, atRisk).catch(() => ({
+          names: [],
+          found: 0,
+          total: atRisk.count,
+          sampled: 0,
+          complete: false
+        }))
+      : { names: [], found: 0, total: 0, sampled: 0, complete: true }
     const result = await requestWorktreeRemoval(
       client,
       {
@@ -297,6 +314,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printWorktreeRemovalOutcome(result, json)
+    printWorktreeRemovalOutcome(result, json, ignoredFilesRemoved)
   }
 }

@@ -210,11 +210,37 @@ it('keeps a workspace holding an edit git status hides until the edit is gone', 
     await expect(runRm(`id:${target.id}`)).rejects.toThrow(refusal)
     expect(existsSync(config)).toBe(true)
 
-    // Ignored files alone never block.
+    // Ignored files alone never block, but the removal must name them: they existed only here.
     git('-C', target.path, 'update-index', '--no-skip-worktree', 'config.json', 'large.bin')
     git('-C', target.path, 'checkout', '-q', '--', '.')
-    expect((await runRm(`id:${target.id}`)).result.removed).toBe(true)
+    const ignoredOnly = await runRm(`id:${target.id}`)
+    expect(ignoredOnly.result.removed).toBe(true)
+    expect(ignoredOnly.result.ignoredFilesRemoved).toContain('.env')
     expect(existsSync(target.path)).toBe(false)
+
+    // --force deletes the same kinds of files silently except for the ignored ones it names.
+    const forced = addWorktree('hidden-force')
+    const forcedConfig = join(forced.path, 'config.json')
+    await writeFile(forcedConfig, '{}')
+    git('-C', forced.path, 'add', '.')
+    git(
+      '-C',
+      forced.path,
+      '-c',
+      'user.name=T',
+      '-c',
+      'user.email=t@e.invalid',
+      'commit',
+      '-qm',
+      'c'
+    )
+    git('-C', forced.path, 'update-index', '--skip-worktree', 'config.json')
+    await writeFile(forcedConfig, '{"mine":true}')
+    await writeFile(join(forced.path, '.env'), 'TOKEN=only-here')
+    const forcedResult = await runRm(`id:${forced.id}`, true)
+    expect(forcedResult.result.removed).toBe(true)
+    expect(forcedResult.result.ignoredFilesRemoved).toContain('.env')
+    expect(existsSync(forced.path)).toBe(false)
 
     // A checkout deleted by hand, or left without its .git, fails the same scan and must stay
     // removable. Inside the project, Git answers for the enclosing repository instead.
