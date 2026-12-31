@@ -3,11 +3,14 @@ import {
   buildCustomCliStartupPlan,
   customCliExpectedProcess,
   normalizeCustomCliAgents,
+  resolveCustomCliAgentSelector,
+  toPublicCustomCliTerminal,
   type CustomCliAgentConfig
 } from './custom-cli-agents'
 import { resumeRecordFromStatus } from '../agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { syncCustomCliProcessConfigs } from '../agent-status/process/custom-cli-process-registry'
 import { buildAgentResumeStartupPlan } from './startup/tui-agent-resume-startup'
+import { buildSleepingAgentLaunchConfig } from '../agent-session/lifecycle/resume/sleeping-agent-launch-config'
 
 describe('normalizeCustomCliAgents', () => {
   it('drops "Copy as path" quotes from a Windows command path and keeps other quotes', () => {
@@ -267,5 +270,80 @@ describe('buildCustomCliStartupPlan', () => {
       'codepuppy'
     )
     expect(customCliExpectedProcess({ ...base, expectedProcess: 'MyAgent.cmd' })).toBe('myagent')
+  })
+})
+
+describe('resolveCustomCliAgentSelector', () => {
+  const entry = (id: string, name: string): CustomCliAgentConfig => ({
+    id,
+    name,
+    command: `${id}-cmd`,
+    args: []
+  })
+
+  it('prefers exact id over a colliding agent name and matches unique names case-insensitively', () => {
+    const entries = [
+      entry('alpha', 'Team Wrapper'),
+      entry('team', 'alpha'),
+      entry('gamma', 'Gamma Runner')
+    ]
+    expect(resolveCustomCliAgentSelector(entries, 'alpha')).toEqual({
+      ok: true,
+      entry: entry('alpha', 'Team Wrapper')
+    })
+    expect(resolveCustomCliAgentSelector(entries, 'team')).toEqual({
+      ok: true,
+      entry: entry('team', 'alpha')
+    })
+    expect(resolveCustomCliAgentSelector(entries, '  gamma runner ')).toEqual({
+      ok: true,
+      entry: entry('gamma', 'Gamma Runner')
+    })
+  })
+
+  it('refuses ambiguous duplicate names and unknown selectors with explicit errors', () => {
+    const duplicateNames = [entry('alpha', 'Shared Name'), entry('beta', 'shared name')]
+    const ambiguous = resolveCustomCliAgentSelector(duplicateNames, 'Shared Name')
+    expect(ambiguous.ok).toBe(false)
+    if (!ambiguous.ok) {
+      expect(ambiguous.error).toContain('ambiguous')
+      expect(ambiguous.error).toContain('alpha, beta')
+    }
+
+    const missing = resolveCustomCliAgentSelector(duplicateNames, 'claud')
+    expect(missing.ok).toBe(false)
+    if (!missing.ok) {
+      expect(missing.error).toContain('Unknown custom CLI agent "claud"')
+      expect(missing.error).toContain('not a built-in agent id')
+    }
+  })
+})
+
+describe('toPublicCustomCliTerminal', () => {
+  it('never includes preset env from launchConfig or host-only fields in launch replies', () => {
+    const result = toPublicCustomCliTerminal({
+      handle: 'term-1',
+      worktreeId: 'wt-1',
+      title: 'Wrapper',
+      tabId: 'tab-1',
+      ptyId: 'pty-1',
+      warning: 'cwd fallback',
+      savedStartupCwd: '/private/host/saved',
+      processId: 4242,
+      launchConfig: buildSleepingAgentLaunchConfig({
+        agentCommand: 'wrapper',
+        agentArgs: '--flag',
+        agentEnv: { SECRET_TOKEN: 'must-not-leak' }
+      })
+    })
+    expect(result).toEqual({
+      handle: 'term-1',
+      worktreeId: 'wt-1',
+      title: 'Wrapper',
+      tabId: 'tab-1',
+      ptyId: 'pty-1',
+      warning: 'cwd fallback'
+    })
+    expect(JSON.stringify(result)).not.toContain('must-not-leak')
   })
 })

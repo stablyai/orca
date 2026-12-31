@@ -22,7 +22,11 @@ import {
   onWslHostsNewWorkChanged,
   wslHostsAcceptNewWork
 } from '../../wsl/host-lifecycle/wsl-host-gate'
-import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
+import {
+  forwardWslDistroStarts,
+  receiveWslDistroStart,
+  recheckDeferredWslWork
+} from '../../wsl/discovery/wsl-distro-start-relay'
 
 /** Forwards window focus and Windows-only WSL launch signals to the backend. */
 export function forwardFocusAndWslSignalsToBackend(
@@ -79,10 +83,13 @@ export function forwardFocusAndWslSignalsToBackend(
   })
   const stopMoves = onWslMoveAutoMoveChanged(sync)
   const stopPolicy = onWslHostsNewWorkChanged(sync)
-  const stopConnection = backend.onConnectionStateChanged(() => {
+  const stopConnection = backend.onConnectionStateChanged(({ connected }) => {
     // A cancelled quit can defer recovery until the next connection.
     if (!isQuitting()) {
       releaseLostCoreMoves()
+      if (connected) {
+        recheckDeferredWslWork()
+      }
     }
     sync()
   })
@@ -91,8 +98,8 @@ export function forwardFocusAndWslSignalsToBackend(
     painted = true
     sync()
   }, 15_000)
-  const stopLaunch = onWslDistroLaunchSignal((distro) =>
-    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
+  const stopLaunch = forwardWslDistroStarts((distro, kind) =>
+    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro, kind])
   )
   return () => {
     app.off('browser-window-focus', onFocus)
@@ -118,6 +125,10 @@ export function routeWslHostSend(
   }
   if (parsed.channel === 'wslMove:stayedWorkspaces') {
     sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return true
+  }
+  if (parsed.channel === BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL) {
+    receiveWslDistroStart(parsed.args[0], parsed.args[1])
     return true
   }
   if (parsed.channel === WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL) {

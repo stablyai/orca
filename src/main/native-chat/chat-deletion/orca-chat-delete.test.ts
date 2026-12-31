@@ -28,6 +28,7 @@ const deletingRuntime = () =>
       events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
       orchestration: { getExistingOrchestrationDb: () => null },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      threads: { dropDeletedChats: () => {} },
       chats: { chatTabPeople: () => [] },
       tabClose: { closeChatTabs: async () => ({ hostList: true }) }
     }
