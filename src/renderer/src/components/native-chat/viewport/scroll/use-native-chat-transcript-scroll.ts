@@ -10,6 +10,7 @@ import {
   geometryOf,
   hasMeasurableViewport,
   isNearBottom,
+  isUpwardReaderScroll,
   NATIVE_CHAT_FOLLOW_REARM_PX,
   nextFollowingEnd,
   shouldShowJumpToLatest,
@@ -40,6 +41,7 @@ export function useNativeChatTranscriptScroll({
   takePendingApplicationGeometry,
   reconcileReaderScroll,
   onLeaveEnd,
+  onScrollUp,
   onReturnToEnd,
   onToggleResumesFollowing,
   transcriptKey
@@ -118,6 +120,11 @@ export function useNativeChatTranscriptScroll({
     leaveEnd()
   }, [clearForwardedScroll, leaveEnd])
 
+  const readerPagesOlder = useCallback(() => {
+    onScrollUp?.()
+    readerLeavesEnd()
+  }, [onScrollUp, readerLeavesEnd])
+
   const followTo = useCallback(
     (offset?: number) => {
       holdNativeChatFreeSpace(scrollRef.current, contentRef.current, true)
@@ -161,6 +168,7 @@ export function useNativeChatTranscriptScroll({
       observeForwardedMovement(geometry, programmatic)
       const wasFollowing = followingRef.current
       const settling = isAlignPending()
+      const scrolledUp = !programmatic && !settling && isUpwardReaderScroll(previous, geometry)
       followingRef.current = nextFollowingEnd({
         following: wasFollowing,
         programmatic,
@@ -169,6 +177,9 @@ export function useNativeChatTranscriptScroll({
         previousDistanceFromEnd: previousDistanceFromEndRef.current,
         settling
       })
+      if (scrolledUp) {
+        onScrollUp?.()
+      }
       if (wasFollowing && !followingRef.current) {
         clearForwardedScroll()
         onLeaveEnd?.()
@@ -195,6 +206,7 @@ export function useNativeChatTranscriptScroll({
       isAlignPending,
       observeForwardedMovement,
       onLeaveEnd,
+      onScrollUp,
       onReturnToEnd,
       readerReturn,
       reconcileReaderScroll,
@@ -337,6 +349,7 @@ export function useNativeChatTranscriptScroll({
     repinIfFollowing,
     scrollMessageToTop,
     readerLeavesEnd,
+    readerPagesOlder,
     holdPlace: () => {
       holdPlace()
       return () => {

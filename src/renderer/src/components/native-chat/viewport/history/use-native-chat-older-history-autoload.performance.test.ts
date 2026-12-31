@@ -23,6 +23,7 @@ import {
   useNativeChatOlderHistoryAutoload
 } from './use-native-chat-older-history-autoload'
 import { useNativeChatReaderScrollInput } from '../scroll/native-chat-reader-scroll-input'
+import { useNativeChatTranscriptScroll } from '../scroll/use-native-chat-transcript-scroll'
 
 type BeforeRead = { direction: 'before'; cursor: { sequence: number }; limit: number }
 type Deliver = (event: AgentSessionSubscribeEvent) => void
@@ -137,17 +138,22 @@ function holdOlderReads(live: number): () => void {
   return () => reads.splice(0).forEach(({ read, resolve }) => resolve(beforePage(read, live)))
 }
 
+const setBox = <T extends HTMLElement>(el: T, h: number, s: number, t = 0): T =>
+  Object.defineProperties(el, {
+    clientHeight: { value: h, configurable: true },
+    scrollHeight: { value: s, configurable: true },
+    scrollTop: { value: t, writable: true, configurable: true }
+  })
+
 /** The transcript's own history hooks over a real read owner. */
 function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; sourceKey?: string }) {
-  const root = document.createElement('div')
-  Object.defineProperty(root, 'clientHeight', { value: 900, configurable: true })
-  Object.defineProperty(root, 'scrollHeight', { value: 900, configurable: true })
+  const root = setBox(document.createElement('div'), 900, 900)
+  const content = document.createElement('div')
   const sentinel = document.createElement('div')
   const work = { commits: 0 }
-  const initialProps: { isVisible: boolean; sourceKey?: string } = {
-    isVisible: true,
-    sourceKey: options?.sourceKey ?? 'chat'
-  }
+  const noop = () => {}
+  const no = () => false
+  const initialProps: { isVisible: boolean; sourceKey?: string } = { isVisible: true }
   const { result, rerender } = renderHook(
     ({
       isVisible,
@@ -156,7 +162,8 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
       isVisible: boolean
       sourceKey?: string
     }) => {
-      const scrollRef = useRef<HTMLElement | null>(root)
+      const scrollRef = useRef<HTMLDivElement | null>(root)
+      const contentRef = useRef<HTMLDivElement | null>(content)
       const { state, ...snapshot } = useSyncExternalStore(owner.subscribe, owner.getSnapshot)
       const catchUp = nativeChatCatchUp({
         readCurrent: snapshot.current,
@@ -172,7 +179,24 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
         trimHistory: owner.trimHistory,
         initialHistoryAutoLoad: snapshot.initialHistoryAutoLoad
       })
-      const homeRestManual = Boolean(options?.manualAtRest && !retention.browsing)
+      const scroll = useNativeChatTranscriptScroll({
+        scrollRef,
+        contentRef,
+        itemCount: state.items.length,
+        isWorking: false,
+        showsTailRow: false,
+        isVisible,
+        alignToViewportTop: no,
+        isAlignPending: no,
+        scrollToEnd: noop,
+        restoreScrollOffset: noop,
+        consumeProgrammaticScroll: no,
+        reconcileReaderScroll: noop,
+        onLeaveEnd: retention.leaveEnd,
+        onScrollUp: retention.pageOlder,
+        transcriptKey: sourceKey
+      })
+      const homeRestManual = Boolean(options?.manualAtRest && !retention.pagingOlder)
       const history = useNativeChatOlderHistoryAutoload({
         scrollRef,
         historyKey: `${sourceKey}:${snapshot.olderHistoryGeneration}`,
@@ -181,7 +205,7 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
         autoLoad: retention.autoLoadHistory,
         manualAtRest: homeRestManual,
         catchUp: retention.autoLoadCatchUp,
-        onManualLoad: retention.leaveEnd,
+        onManualLoad: scroll.readerPagesOlder,
         loadingEarlier: snapshot.loadingOlder,
         loadEarlier: owner.loadOlder
       })
@@ -191,11 +215,11 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
             gesture,
             homeRestManual,
             state.hasOlder,
-            retention.leaveEnd,
+            scroll.readerPagesOlder,
             retention.askForOlder
           ),
-        onLeaveEnd: retention.leaveEnd,
-        onScrollGesture: () => {}
+        onLeaveEnd: scroll.readerLeavesEnd,
+        onScrollGesture: noop
       })
       const jump = useNativeChatHistoryJump({
         step: () => (state.items.some(({ itemId }) => itemId === JUMP_ROW) ? 'landed' : 'page'),
@@ -212,7 +236,7 @@ function showTranscript(owner: Owner, options?: { manualAtRest?: boolean; source
       useEffect(() => {
         work.commits++
       })
-      return { history, jump, retention, readerInput }
+      return { history, jump, retention, readerInput, scroll }
     },
     { initialProps }
   )
@@ -458,102 +482,94 @@ describe('older history on return to a chat', () => {
     owner.activate(EFFECTS)
     stream().deliver(missedRows(totalRows + 1, totalRows + 1))
     await settle(settleMs)
-    return { owner, oldest, answerOlderReads, ...view }
+    const [content, nested, child] = ['div', 'div', 'span'].map((t) => document.createElement(t))
+    nested!.style.overflowY = 'auto'
+    setBox(nested!, 100, 400, 40).appendChild(child!)
+    view.root.append(content!, nested!)
+    document.body.appendChild(view.root)
+    const dispose = () => {
+      view.root.remove()
+      cleanup()
+      resetStructuredAgentSessionReadOwnersForTests()
+    }
+    return { owner, oldest, answerOlderReads, content: content!, child: child!, dispose, ...view }
   }
 
-  it('latches automatic before reads off at rest on an exposed retained Home page across 300/3k/30k rows, while explicit intent still pages', async () => {
+  it('latches automatic before reads off at rest and across disclosure readerLeavesEnd on Home across 300/3k/30k rows, while genuine upward intent and manual load still page', async () => {
     for (const totalRows of [300, 3_000, 30_000]) {
-      const { owner, oldest, answerOlderReads, result, rerender } = await openHomeAtRest(
-        totalRows,
-        2000
-      )
-      const stateOf = () => [
-        result.current.retention.browsing,
-        result.current.history.isAutoLoadEnabled
-      ]
-      expect([host.history.mock.calls.length, ...stateOf()]).toEqual([0, false, false])
-
-      act(() => result.current.retention.leaveEnd())
+      const h = await openHomeAtRest(totalRows, 2000)
+      const st = () => {
+        const { retention: r, history: y } = h.result.current
+        return [r.browsing, r.pagingOlder, y.isAutoLoadEnabled]
+      }
+      expect([host.history.mock.calls.length, ...st()]).toEqual([0, false, false, false])
+      act(() => h.result.current.scroll.readerLeavesEnd())
       await settle(0)
-      expect([host.history.mock.calls.length, ...stateOf()]).toEqual([1, true, true])
-      answerOlderReads()
+      expect([host.history.mock.calls.length, ...st()]).toEqual([0, true, false, false])
+      act(() => h.result.current.history.loadEarlierManually())
       await settle(0)
-      expect(oldestRow(owner)).toBeLessThan(oldest)
-
-      rerender({ isVisible: true, sourceKey: 'other-chat' })
-      expect(stateOf()).toEqual([false, false])
-      cleanup()
-      resetStructuredAgentSessionReadOwnersForTests()
+      expect([host.history.mock.calls.length, ...st()]).toEqual([1, true, true, true])
+      h.answerOlderReads()
+      await settle(0)
+      expect(oldestRow(h.owner)).toBeLessThan(h.oldest)
+      act(() => h.result.current.scroll.readerLeavesEnd())
+      expect(st()).toEqual([true, true, true])
+      h.rerender({ isVisible: true, sourceKey: 'other-chat' })
+      expect(st()).toEqual([false, false, false])
+      h.dispose()
     }
-  })
-
-  it('requires real upward transcript intent (not directionless, downward, or nested-scroller touch) to load older history on an exposed Home page', async () => {
-    const asEvent = <T>(event: unknown): T =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal synthetic React event fields read by nativeChatReaderScrollInputHandlers.
-      event as T
-    const setupHome = async () => {
-      const { result, root } = await openHomeAtRest(300)
-      const [content, nested, child] = ['div', 'div', 'span'].map((t) => document.createElement(t))
-      nested!.style.overflowY = 'auto'
-      Object.defineProperties(nested!, {
-        clientHeight: { value: 100, configurable: true },
-        scrollHeight: { value: 400, configurable: true },
-        scrollTop: { value: 40, configurable: true }
-      })
-      nested!.appendChild(child!)
-      root.append(content!, nested!)
-      document.body.appendChild(root)
-      return { root, content: content!, child: child!, result }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal synthetic React event fields read by nativeChatReaderScrollInputHandlers.
+    const ev = <T>(e: unknown) => e as T
+    type Home = Awaited<ReturnType<typeof openHomeAtRest>>
+    const sp = (c: Home) => c.result.current.readerInput.scrollerProps
+    const touch = (c: Home, target: EventTarget, y?: number) => {
+      const touches = y === undefined ? [] : [{ clientY: y }]
+      return ev<React.TouchEvent<HTMLDivElement>>({ target, currentTarget: c.root, touches })
     }
-    const dispose = (root: HTMLElement) => {
-      root.remove()
-      cleanup()
-      resetStructuredAgentSessionReadOwnersForTests()
+    const drag = (c: Home, t: EventTarget, y0: number, y1: number) => {
+      sp(c).onTouchStart?.(touch(c, t, y0))
+      sp(c).onTouchMove?.(touch(c, t, y1))
+      sp(c).onTouchEnd?.(touch(c, t))
     }
-    const touch = (target: EventTarget, currentTarget: HTMLDivElement, y?: number) =>
-      asEvent<React.TouchEvent<HTMLDivElement>>({
-        target,
-        currentTarget,
-        touches: y === undefined ? [] : [{ clientY: y }]
-      })
-
-    const c1 = await setupHome()
-    const props = () => c1.result.current.readerInput.scrollerProps
-    const drag = (target: EventTarget, y0: number, y1: number) => {
-      props().onTouchStart?.(touch(target, c1.root, y0))
-      props().onTouchMove?.(touch(target, c1.root, y1))
-      props().onTouchEnd?.(touch(target, c1.root))
-    }
+    const c1 = await openHomeAtRest(300)
     act(() => {
-      props().onTouchMove?.(touch(c1.content, c1.root, 200))
-      drag(c1.content, 240, 200)
-      drag(c1.child, 200, 250)
+      c1.result.current.scroll.readerLeavesEnd()
+      sp(c1).onPointerDown?.(ev({ target: c1.root, currentTarget: c1.root }))
+      sp(c1).onTouchMove?.(touch(c1, c1.content, 200))
+      drag(c1, c1.content, 240, 200)
+      drag(c1, c1.child, 200, 250)
     })
     await settle(100)
-    expect([host.history.mock.calls.length, c1.result.current.retention.browsing]).toEqual([
-      0,
-      false
-    ])
-    act(() => drag(c1.content, 200, 250))
+    const r1 = c1.result.current.retention
+    expect([host.history.mock.calls.length, r1.browsing, r1.pagingOlder]).toEqual([0, true, false])
+    act(() => drag(c1, c1.content, 200, 250))
     await settle(0)
     expect(host.history).toHaveBeenCalledTimes(1)
-    dispose(c1.root)
+    c1.dispose()
 
-    for (const fire of [
-      (c: Awaited<ReturnType<typeof setupHome>>) =>
-        c.result.current.readerInput.scrollerProps.onWheel?.(
-          asEvent({ target: c.content, currentTarget: c.root, deltaY: -40 })
+    const fireAll: ((c: Home) => void)[] = [
+      (c) => sp(c).onWheel?.(ev({ target: c.content, currentTarget: c.root, deltaY: -40 })),
+      (c) =>
+        sp(c).onKeyDown?.(
+          ev({ target: c.content, currentTarget: c.root, key: 'ArrowUp', nativeEvent: {} })
         ),
-      (c: Awaited<ReturnType<typeof setupHome>>) =>
-        c.result.current.readerInput.scrollerProps.onKeyDown?.(
-          asEvent({ target: c.content, currentTarget: c.root, key: 'ArrowUp', nativeEvent: {} })
-        )
-    ]) {
-      const c = await setupHome()
+      (c) => {
+        const s = ev<React.UIEvent<HTMLDivElement>>({ nativeEvent: new Event('scroll') })
+        setBox(c.root, 900, 1200, 300)
+        c.result.current.scroll.onScroll(s)
+        c.root.scrollTop = 100
+        c.result.current.scroll.onScroll(s)
+      }
+    ]
+    for (const fire of fireAll) {
+      const c = await openHomeAtRest(300)
+      act(() => c.result.current.scroll.readerLeavesEnd())
+      await settle(0)
+      expect(host.history).not.toHaveBeenCalled()
       act(() => fire(c))
       await settle(0)
       expect(host.history).toHaveBeenCalledTimes(1)
-      dispose(c.root)
+      c.dispose()
     }
   })
 })

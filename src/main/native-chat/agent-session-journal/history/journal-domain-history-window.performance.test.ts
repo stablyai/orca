@@ -241,33 +241,25 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
       const db = buildToolHeavyJournal(totalRows / 10, 7, 32)
       try {
         const io = { sqlCalls: 0, rowsScanned: 0 }
-        const wrapped = new WeakSet<object>()
+        const seen = new WeakSet<object>()
         const origPrepare = db.prepare.bind(db)
+        const wrap =
+          <A extends unknown[], R>(fn: (...a: A) => R, rows: (r: R) => number) =>
+          (...a: A) => {
+            const out = fn(...a)
+            return ((io.sqlCalls++, (io.rowsScanned += rows(out))), out)
+          }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy wraps prepare with identical signature.
         db.prepare = ((sql: string) => {
           const stmt = origPrepare(sql)
-          if (wrapped.has(stmt)) {
+          if (seen.has(stmt)) {
             return stmt
           }
-          wrapped.add(stmt)
-          const [all, get, iter] = [
-            stmt.all.bind(stmt),
-            stmt.get.bind(stmt),
-            stmt.iterate.bind(stmt)
-          ]
-          stmt.all = (...a: Parameters<typeof all>) => {
-            const out = all(...a)
-            io.sqlCalls++
-            io.rowsScanned += out.length
-            return out
-          }
-          stmt.get = (...a: Parameters<typeof get>) => {
-            const out = get(...a)
-            io.sqlCalls++
-            io.rowsScanned += Number(out !== undefined)
-            return out
-          }
-          stmt.iterate = function* (...a: Parameters<typeof iter>) {
+          seen.add(stmt)
+          stmt.all = wrap(stmt.all.bind(stmt), (r) => r.length)
+          stmt.get = wrap(stmt.get.bind(stmt), (r) => Number(r !== undefined))
+          const iter = stmt.iterate.bind(stmt)
+          stmt.iterate = function* (...a) {
             io.sqlCalls++
             for (const row of iter(...a)) {
               io.rowsScanned++
@@ -283,26 +275,16 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
         })
         expect(res.ok).toBe(true)
         const items = res.ok ? res.page.items : []
-        const oldestTurnId =
-          items[0]?.turnScope?.kind === 'turn' ? items[0].turnScope.turnItemId : undefined
-        return {
-          shape: [
-            totalRows,
-            items.length,
-            items.filter((i) => i.body.kind === 'turn').length,
-            oldestTurnId === undefined || items.some((i) => i.itemId === oldestTurnId)
-          ],
-          io
-        }
+        const s0 = items[0]?.turnScope
+        const hasTurn = s0?.kind !== 'turn' || items.some((i) => i.itemId === s0.turnItemId)
+        const turns = items.filter((i) => i.body.kind === 'turn').length
+        return { shape: [totalRows, items.length, turns, hasTurn], io }
       } finally {
         db.close()
       }
     })
-    expect(stats.map((s) => s.shape)).toEqual([
-      [300, 99, 10, true],
-      [3_000, 99, 10, true],
-      [30_000, 99, 10, true]
-    ])
+    const expected = [300, 3_000, 30_000].map((n) => [n, 99, 10, true])
+    expect(stats.map((s) => s.shape)).toEqual(expected)
     expect([stats[1]!.io, stats[2]!.io]).toEqual([stats[0]!.io, stats[0]!.io])
   })
 })

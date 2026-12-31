@@ -35,7 +35,7 @@ export function handleNativeChatOlderHistoryGesture(
   gesture: ReaderGesture | undefined,
   homeRestManual: boolean,
   showOlderHistory: boolean,
-  readerLeavesEnd: () => void,
+  requestOlderHistory: () => void,
   askForOlder: () => void
 ): void {
   const direction = gesture ? readerGestureDirection(gesture) : 1
@@ -43,7 +43,7 @@ export function handleNativeChatOlderHistoryGesture(
     return
   }
   if (homeRestManual && showOlderHistory) {
-    readerLeavesEnd()
+    requestOlderHistory()
   }
   askForOlder()
 }

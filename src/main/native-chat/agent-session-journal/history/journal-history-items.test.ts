@@ -371,43 +371,40 @@ describe('initial client tail sizing and boundary turn preservation', () => {
   const limit = AGENT_SESSION_INITIAL_HISTORY_LIMIT
   const maxOwn = AGENT_SESSION_HYDRATE_MAX_OWN_ROWS
   const budget = INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES
-  const tools = (prefix: string, turnId: string, count: number, bytes = 16): Row[] =>
-    Array.from({ length: count }, (_, i) => ({
-      itemId: `${prefix}-${i}`,
-      turnScope: inTurn(turnId),
+  const mk = <T>(n: number, fn: (i: number) => T) => Array.from({ length: n }, (_, i) => fn(i))
+  const out = { head: 'x'.repeat(16), byteLength: 16, digest: 'd', truncated: false }
+  const tools = (p: string, tid: string, n: number): Row[] =>
+    mk(n, (i) => ({
+      itemId: `${p}-${i}`,
+      turnScope: inTurn(tid),
       body: {
         kind: 'tool-call',
         name: 'Bash',
-        input: { cmd: `${prefix}-${i}` },
+        input: { cmd: `${p}-${i}` },
         state: 'completed',
-        output: { head: 'x'.repeat(bytes), byteLength: bytes, digest: 'd', truncated: false }
+        output: out
       }
     }))
-  const turnsOf = (prefix: string, count: number, toolsPerTurn = 0, replyBytes = 32) =>
-    Array.from({ length: count }, (_, t) => [
-      user(`${prefix}u-${t}`),
-      turn(`${prefix}t-${t}`, `${prefix}u-${t}`),
-      ...tools(`${prefix}tool-${t}`, `${prefix}t-${t}`, toolsPerTurn),
-      reply(`${prefix}r-${t}`, inTurn(`${prefix}t-${t}`), replyBytes)
+  const turnsOf = (p: string, n: number, tc = 0, rb = 32) =>
+    mk(n, (t) => [
+      user(`${p}u-${t}`),
+      turn(`${p}t-${t}`, `${p}u-${t}`),
+      ...tools(`${p}tool-${t}`, `${p}t-${t}`, tc),
+      reply(`${p}r-${t}`, inTurn(`${p}t-${t}`), rb)
     ]).flat()
-  const pageRead = (
-    db: Database.Database,
-    extra: Partial<Parameters<typeof readJournalDomainHistoryPage>[1]> = {}
-  ) =>
+  const pageRead = (db: Database.Database, extra: object = {}) =>
     readJournalDomainHistoryPage(db, {
       sessionId: target.sessionId,
       direction: 'tail',
       limit,
       ...extra
     })
+  type TailPage = Extract<ReturnType<typeof readJournalDomainHistoryPage>, { ok: true }>['page']
   const withTail = (
-    rows: readonly Row[],
-    fn: (
-      db: Database.Database,
-      page: Extract<ReturnType<typeof readJournalDomainHistoryPage>, { ok: true }>['page']
-    ) => void
+    input: readonly Row[] | Database.Database,
+    fn: (db: Database.Database, p: TailPage) => void
   ) => {
-    const db = openDb(rows)
+    const db = input instanceof Database ? input : openDb(input)
     try {
       const res = pageRead(db)
       expect(res.ok).toBe(true)
@@ -418,25 +415,25 @@ describe('initial client tail sizing and boundary turn preservation', () => {
       db.close()
     }
   }
+  const has = (items: readonly AgentJournalRenderItem[], id: string) =>
+    items.some((i) => i.itemId === id)
 
   it('reuses hydrate turn targeting only on initial every-agent client tail with explicit initial limit', () => {
     withTail(turnsOf('', 12, 10, 8), (db, page) => {
-      expect([
-        page.direction,
-        page.items.length > limit,
-        page.items.filter((i) => i.body.kind === 'turn').length
-      ]).toEqual(['tail', true, 10])
-      for (const extra of [
-        { reader: { form: 'bounded' as const } },
-        { scope: 'own-agent' as const },
+      const turns = page.items.filter((i) => i.body.kind === 'turn').length
+      expect([page.direction, page.items.length > limit, turns]).toEqual(['tail', true, 10])
+      const cases = [
+        { reader: { form: 'bounded' } },
+        { scope: 'own-agent' },
         { rowReplay: true },
         { limit: 40 },
         { limit: undefined },
-        { direction: 'before' as const, cursor: page.window.nextCursor }
-      ]) {
+        { direction: 'before', cursor: page.window.nextCursor }
+      ]
+      for (const extra of cases) {
         const res = pageRead(db, extra)
         expect(res.ok && res.page.items.length <= limit).toBe(true)
-        if (extra.direction === 'before') {
+        if ('direction' in extra) {
           expect(res.ok && res.page.direction).toBe('before')
         }
       }
@@ -447,37 +444,28 @@ describe('initial client tail sizing and boundary turn preservation', () => {
     withTail(
       [user('u-b'), turn('t-b', 'u-b'), ...tools('b-tool', 't-b', 15), ...turnsOf('', 10, 4)],
       (_db, { items, hasOlder }) =>
-        expect([items[0]?.itemId, items.some((i) => i.itemId === 'b-tool-0'), hasOlder]).toEqual([
-          't-b',
-          true,
-          true
-        ])
+        expect([items[0]?.itemId, has(items, 'b-tool-0'), hasOlder]).toEqual(['t-b', true, true])
     )
     withTail(
       [...tools('orphan', 't-missing', 10), ...turnsOf('', 10), ...tools('pad', 't-9', 40)],
-      (_db, { items }) =>
-        expect(items.length >= limit && !items.some((i) => i.itemId === 't-missing')).toBe(true)
+      (_db, { items }) => expect(items.length >= limit && !has(items, 't-missing')).toBe(true)
     )
     withTail(
       [user('u-h'), turn('t-h', 'u-h'), ...tools('huge', 't-h', maxOwn + 10), ...turnsOf('', 10)],
-      (_db, { items }) =>
-        expect(!items.some((i) => i.itemId === 't-h') && items.length <= maxOwn).toBe(true)
+      (_db, { items }) => expect(!has(items, 't-h') && items.length <= maxOwn).toBe(true)
     )
-    const heavyBytes = Math.floor(budget / 6)
-    withTail(
-      [
-        user('u-hv'),
-        turn('t-hv', 'u-hv'),
-        ...Array.from({ length: 10 }, (_, i) => reply(`heavy-${i}`, inTurn('t-hv'), heavyBytes)),
-        ...turnsOf('b', 10),
-        ...tools('bpad', 'bt-9', 42)
-      ],
-      (_db, { items }) =>
-        expect(
-          Buffer.byteLength(JSON.stringify(items), 'utf8') <= budget + 8_192 &&
-            !items.some((i) => i.itemId === 't-hv')
-        ).toBe(true)
-    )
+    const heavy = mk(10, (i) => reply(`heavy-${i}`, inTurn('t-hv'), Math.floor(budget / 6)))
+    const heavyRows = [
+      user('u-hv'),
+      turn('t-hv', 'u-hv'),
+      ...heavy,
+      ...turnsOf('b', 10),
+      ...tools('bp', 'bt-9', 42)
+    ]
+    withTail(heavyRows, (_db, { items }) => {
+      const fits = Buffer.byteLength(JSON.stringify(items), 'utf8') <= budget + 8_192
+      expect(fits && !has(items, 't-hv')).toBe(true)
+    })
   })
 
   it('caps subagent group closure at AGENT_SESSION_HYDRATE_MAX_OWN_ROWS on initial tail and preserves before cursor', () => {
@@ -496,56 +484,28 @@ describe('initial client tail sizing and boundary turn preservation', () => {
       items.filter(
         (i) => i.body.kind !== 'message' || !i.body.blocks.some((b) => b.type === 'subagent')
       ).length
+    const lead = [user('u-span'), turn('t-span', 'u-span'), sub('sa-a', 'agent-a', 'A')]
     withTail(
-      [
-        user('u-span'),
-        turn('t-span', 'u-span'),
-        sub('sa-a', 'agent-a', 'A'),
-        ...Array.from({ length: 600 }, (_, i) => reply(`m-${i + 1}`, span, 4)),
-        sub('sa-b', 'agent-b', 'B')
-      ],
+      [...lead, ...mk(600, (i) => reply(`m-${i + 1}`, span, 4)), sub('sa-b', 'agent-b', 'B')],
       (db, { items, hasOlder, window }) => {
         expect(ownOf(items)).toBeLessThanOrEqual(maxOwn)
-        expect([hasOlder, items.some((i) => i.itemId === 'sa-a'), items.at(-1)?.itemId]).toEqual([
-          true,
-          false,
-          'sa-b'
-        ])
-        const before = pageRead(db, { direction: 'before', cursor: window.nextCursor })
-        expect(before.ok && before.page.items.at(-1)?.sequence === items[0]!.sequence - 1).toBe(
-          true
-        )
+        expect([hasOlder, has(items, 'sa-a'), items.at(-1)?.itemId]).toEqual([true, false, 'sa-b'])
+        const b = pageRead(db, { direction: 'before', cursor: window.nextCursor })
+        expect(b.ok && b.page.items.at(-1)?.sequence === items[0]!.sequence - 1).toBe(true)
       }
     )
-
-    const seqDb = openSequencedDb([
-      { ...user('u-span'), sequence: 1 },
-      { ...turn('t-span', 'u-span'), sequence: 2 },
-      { ...sub('sa-a', 'agent-a', 'A'), sequence: 3 },
-      ...Array.from({ length: 99 }, (_, i) => ({ ...reply(`old-${i}`, span, 4), sequence: 4 + i })),
+    const seqRows = [
+      ...lead.map((r, i) => ({ ...r, sequence: i + 1 })),
+      ...mk(99, (i) => ({ ...reply(`old-${i}`, span, 4), sequence: 4 + i })),
       { ...reply('pair-0', span, 4), sequence: 103, sequenceIndex: 0 },
       { ...reply('pair-1', span, 4), sequence: 103, sequenceIndex: 1 },
-      ...Array.from({ length: 499 }, (_, i) => ({
-        ...reply(`n-${i}`, span, 4),
-        sequence: 104 + i
-      })),
+      ...mk(499, (i) => ({ ...reply(`n-${i}`, span, 4), sequence: 104 + i })),
       { ...sub('sa-b', 'agent-b', 'B'), sequence: 603 }
-    ])
-    try {
-      const tail = pageRead(seqDb)
-      expect(tail.ok).toBe(true)
-      if (!tail.ok) {
-        return
-      }
-      const { items, window, hasOlder } = tail.page
+    ]
+    withTail(openSequencedDb(seqRows), (db, { items, window, hasOlder }) => {
       expect([ownOf(items), window.nextCursor?.sequence, hasOlder]).toEqual([499, 104, true])
-      const before = pageRead(seqDb, { direction: 'before', cursor: window.nextCursor })
-      expect(before.ok && before.page.items.slice(-2).map((i) => i.itemId)).toEqual([
-        'pair-0',
-        'pair-1'
-      ])
-    } finally {
-      seqDb.close()
-    }
+      const b = pageRead(db, { direction: 'before', cursor: window.nextCursor })
+      expect(b.ok && b.page.items.slice(-2).map((i) => i.itemId)).toEqual(['pair-0', 'pair-1'])
+    })
   })
 })

@@ -23,6 +23,7 @@ export type NativeChatTranscriptScrollOptions = {
   takePendingApplicationGeometry?: () => ScrollGeometry | null
   reconcileReaderScroll: (isTakingOver: boolean) => void
   onLeaveEnd?: () => void
+  onScrollUp?: () => void
   onReturnToEnd?: (reason?: 'send') => void
   /** A turn toggle or shrinking content, not the reader's own movement, brought back the end. */
   onToggleResumesFollowing?: () => void
@@ -42,6 +43,8 @@ export type NativeChatTranscriptScroll = {
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   /** A reader gesture left the end: the only thing besides a row jump that stops following. */
   readerLeavesEnd: () => void
+  /** Explicit older-history paging intent: leaves the end and marks upward paging. */
+  readerPagesOlder: () => void
   /** Stops following without browsing older history; the result follows again if the end is still there. */
   holdPlace: () => () => void
   isFollowingEnd: () => boolean

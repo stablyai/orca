@@ -58,23 +58,23 @@ type FollowIntent = {
   settling: boolean
 }
 
+export const isUpwardReaderScroll = (
+  previous: ScrollGeometry | null,
+  geometry: ScrollGeometry
+): boolean =>
+  previous !== null &&
+  previous.scrollHeight === geometry.scrollHeight &&
+  previous.clientHeight === geometry.clientHeight &&
+  geometry.scrollTop < previous.scrollTop &&
+  !isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+
 /** Upward non-programmatic scrolls with unchanged extent detach; detached views rearm while closing on the tail. */
 export function nextFollowingEnd(intent: FollowIntent): boolean {
   if (intent.programmatic || intent.settling) {
     return intent.following
   }
   if (intent.following) {
-    const { previous, geometry } = intent
-    if (
-      previous &&
-      previous.scrollHeight === geometry.scrollHeight &&
-      previous.clientHeight === geometry.clientHeight &&
-      geometry.scrollTop < previous.scrollTop &&
-      !isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
-    ) {
-      return false
-    }
-    return true
+    return !isUpwardReaderScroll(intent.previous, intent.geometry)
   }
   if (distanceFromBottom(intent.geometry) > intent.previousDistanceFromEnd) {
     return false

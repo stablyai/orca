@@ -29,7 +29,7 @@ export function useNativeChatHistoryRetention({
   })
   const [history, setHistory] = useState<{
     sourceKey: string
-    mode: 'initial' | 'browsing' | 'resumed' | 'live'
+    mode: 'initial' | 'browsing' | 'paging' | 'resumed' | 'live'
   }>({ sourceKey, mode: 'initial' })
   const intent = useRef(history)
   // Scrolling up during this catch-up asks for older rows; a position kept from before it does not.
@@ -68,19 +68,33 @@ export function useNativeChatHistoryRetention({
       [retainHistory, sourceKey]
     )
   )
-  const leaveEnd = useCallback(() => {
-    cancelTrim()
-    transition('browsing')
-    if (release.current == null) {
-      release.current = retainHistory?.() ?? null
-    }
-  }, [retainHistory, cancelTrim, transition])
+  const retain = useCallback(
+    (mode: 'browsing' | 'paging') => {
+      cancelTrim()
+      if (
+        mode === 'paging' ||
+        intent.current.sourceKey !== sourceKey ||
+        intent.current.mode !== 'paging'
+      ) {
+        transition(mode)
+      }
+      if (release.current == null) {
+        release.current = retainHistory?.() ?? null
+      }
+    },
+    [retainHistory, cancelTrim, sourceKey, transition]
+  )
+  const leaveEnd = useCallback(() => retain('browsing'), [retain])
+  const pageOlder = useCallback(() => {
+    retain('paging')
+    askForOlder()
+  }, [retain, askForOlder])
   /** A turn toggle brought back the end: stop auto-loading, but hold loaded rows until the reader's own return or send. */
   const resumeLive = useCallback(() => transition('resumed'), [transition])
   const returnToEnd = useCallback(
     (reason?: 'send') => {
       const current = intent.current
-      const browsed = current.mode === 'browsing' || current.mode === 'resumed'
+      const browsed = current.mode !== 'initial' && current.mode !== 'live'
       if (reason === 'send' && (current.sourceKey !== sourceKey || !browsed)) {
         return
       }
@@ -100,9 +114,12 @@ export function useNativeChatHistoryRetention({
     },
     [retainHistory, trimHistory, protectSelection, deferTrim, sourceKey, transition]
   )
-  const browsing = history.sourceKey === sourceKey && history.mode === 'browsing'
+  const mode = history.sourceKey === sourceKey ? history.mode : 'initial'
+  const pagingOlder = mode === 'paging'
+  const browsing = mode === 'browsing' || pagingOlder
   return {
     leaveEnd,
+    pageOlder,
     resumeLive,
     returnToEnd,
     askForOlder,
@@ -110,10 +127,8 @@ export function useNativeChatHistoryRetention({
     /** What automatic paging still waits for. */
     autoLoadCatchUp: askedSource === sourceKey ? null : catchUp,
     browsing,
+    pagingOlder,
     reading: selecting || browsing,
-    autoLoadHistory:
-      history.sourceKey === sourceKey && history.mode !== 'initial'
-        ? browsing
-        : initialHistoryAutoLoad
+    autoLoadHistory: mode !== 'initial' ? browsing : initialHistoryAutoLoad
   }
 }

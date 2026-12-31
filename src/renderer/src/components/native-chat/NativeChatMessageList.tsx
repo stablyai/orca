@@ -286,6 +286,7 @@ export function NativeChatMessageList({
     takePendingApplicationGeometry: transcriptWindow.takePendingApplicationGeometry,
     reconcileReaderScroll: transcriptWindow.reconcileReaderScroll,
     onLeaveEnd: historyRetention.leaveEnd,
+    onScrollUp: historyRetention.pageOlder,
     onReturnToEnd: historyRetention.returnToEnd,
     onToggleResumesFollowing: historyRetention.resumeLive,
     transcriptKey
@@ -303,7 +304,7 @@ export function NativeChatMessageList({
     botHome,
     session,
     scope,
-    isVisible && slots.length > 0 && !historyRetention.browsing
+    isVisible && slots.length > 0 && !historyRetention.pagingOlder
   )
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
@@ -314,7 +315,7 @@ export function NativeChatMessageList({
     manualAtRest: homeRestManual,
     pausesFill: historyRetention.selecting,
     catchUp: historyRetention.autoLoadCatchUp,
-    onManualLoad: readerLeavesEnd,
+    onManualLoad: transcriptScroll.readerPagesOlder,
     loadingEarlier: paging,
     loadEarlier
   })
@@ -369,11 +370,11 @@ export function NativeChatMessageList({
         gesture,
         homeRestManual,
         showOlderHistory,
-        readerLeavesEnd,
+        transcriptScroll.readerPagesOlder,
         askForOlder
       )
     },
-    [navigation, transcriptScroll, askForOlder, homeRestManual, showOlderHistory, readerLeavesEnd]
+    [navigation, transcriptScroll, askForOlder, homeRestManual, showOlderHistory]
   )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
