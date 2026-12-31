@@ -213,8 +213,12 @@ export class SharedBotHeldSends {
   /** The host started the new chat `newChatId` as `sessionId`: its held messages land there, and
    *  that chat's later messages wait behind them. */
   started(entry: SharedBotHostEntry, newChatId: string, sessionId: string): void {
-    const current = this.deps.store.get(entry.shareId) ?? entry
-    if (!current.held.some((held) => sharedBotHeldChatId(held) === newChatId)) {
+    const current = this.deps.store.get(entry.shareId)
+    if (
+      !current ||
+      current.deviceKey.publicKeyB64 !== entry.deviceKey.publicKeyB64 ||
+      !current.held.some((held) => sharedBotHeldChatId(held) === newChatId)
+    ) {
       return
     }
     this.deps.store.put({
@@ -283,7 +287,10 @@ export class SharedBotHeldSends {
       })
     }
     if (result.kind === 'held') {
-      const current = this.deps.store.get(entry.shareId) ?? entry
+      const current = this.deps.store.get(entry.shareId)
+      if (!current || current.deviceKey.publicKeyB64 !== entry.deviceKey.publicKeyB64) {
+        return null
+      }
       this.deps.store.put({
         ...current,
         held: [
