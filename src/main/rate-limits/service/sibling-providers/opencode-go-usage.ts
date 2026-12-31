@@ -111,6 +111,7 @@ export class OpenCodeGoUsage {
         .then(({ fetchOpenCodeGoUsage }) =>
           fetchOpenCodeGoUsage({
             settingsApiKey: openCodeGoConfig.apiKey,
+            isAgentEnabled: openCodeGoConfig.isAgentEnabled,
             onApiKeyResolved: (resolution) => {
               if (
                 opencodeGeneration !== this.generation.current ||

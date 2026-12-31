@@ -36,6 +36,7 @@ import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProvi
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
+import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileNativeChatAgentNotice } from './status/mobile-native-chat-agent-presence-copy'
@@ -83,6 +84,7 @@ export type MobileNativeChatOverlayProps = {
   /** Opens a host terminal tab in this chat's workspace running `command`. */
   onRunInTerminal: (command: string) => void
   hostOutage?: MobileNativeChatHostOutage | null
+  agentInstall?: MobileAgentInstall | null
 }
 
 export function MobileNativeChatOverlayContent({
@@ -116,6 +118,7 @@ export function MobileNativeChatOverlayContent({
   linkOpenMode,
   onRunInTerminal,
   hostOutage = null,
+  agentInstall = null,
   onOpenAccounts,
   accountSignIn,
   onToast
@@ -372,6 +375,7 @@ export function MobileNativeChatOverlayContent({
                       hostOutage={hostOutage}
                       agentNotice={agentNotice}
                       agentExited={controller.nativeChatAgentPresence?.presence.exit != null}
+                      agentInstall={agentInstall}
                       sendErrorMessage={
                         continueFailed
                           ? t(

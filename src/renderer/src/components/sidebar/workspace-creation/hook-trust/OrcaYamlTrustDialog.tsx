@@ -135,6 +135,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
         surface="security"
         className="max-w-md sm:max-w-md"
         showCloseButton={false}
+        initialFocus="dialog"
         onCloseAutoFocus={() => returnFocusFromBody(composerField)}
       >
         <DialogHeader>
@@ -195,7 +196,6 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           {(!hideRunOnce || versionOnly) && (
             <Button
               variant={repoWideTrust ? 'secondary' : 'default'}
-              autoFocus={!repoWideTrust}
               onClick={() => resolveAndClose('run')}
             >
               {versionOnly
@@ -205,7 +205,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
           )}
           {/* Why: repo-wide trust is ignored for a repo id on several hosts. */}
           {repoWideTrust && (
-            <Button autoFocus onClick={() => resolveAndClose('trust')}>
+            <Button onClick={() => resolveAndClose('trust')}>
               {t('worktree.setupTrust.alwaysTrust', 'Always trust')}
             </Button>
           )}

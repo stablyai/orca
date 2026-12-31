@@ -42,7 +42,8 @@ export const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRes
   account_preparation_failed: 'failed',
   busy: 'held_elsewhere',
   stop_failed: 'failed',
-  create_failed: 'failed'
+  create_failed: 'failed',
+  unsent_input: 'failed'
 }
 
 export type PaneAgentClientRestartsHost = {

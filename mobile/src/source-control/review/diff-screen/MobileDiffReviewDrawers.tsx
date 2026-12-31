@@ -14,10 +14,13 @@ import { reviewSheetKey, type ReviewSheet } from '../diff-actions/mobile-diff-re
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { TextField } from '../../../components/composer-input/TextField'
+import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import type { MobileReviewNotesTarget } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { hostOs } from '../../../platform/host-os'
 import { MobileDiffReviewFilesSheet } from './MobileDiffReviewFilesSheet'
@@ -110,7 +113,7 @@ function ReviewSheetContent({
     case 'completion':
       return <CompletionContent controller={controller} />
     case 'range':
-      return <MobileDiffReviewRangeSheet controller={controller} range={sheet} />
+      return <MobileDiffReviewRangeSheet key={sheet.noteId} controller={controller} range={sheet} />
     case 'files':
       return (
         <MobileDiffReviewFilesSheet
@@ -158,28 +161,43 @@ function useSendActions(
   only: readonly string[] | undefined
 ) {
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   // New Agent Thread on a computer too old to start one from a phone says so as the shared line.
   const hostUpdateLine = useHostUpdateToast().message
   return useMemo<ActionSheetAction[]>(() => {
     const comments = only
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
       : controller.unsentComments
-    const terminalActions =
-      load.kind === 'ready' || load.kind === 'error'
-        ? load.terminals.map((terminal) => ({
-            id: `terminal:${terminal.terminal}`,
-            label: t('components.diffReviewDrawers.terminalLabel', '{{title}} ({{id}})', {
-              title: terminal.title || t('components.diffReviewDrawers.terminal', 'Terminal'),
-              id: terminal.terminal.slice(0, 6)
-            }),
-            icon: Send,
-            disabled: comments.length === 0,
-            skipAutoClose: true,
-            onPress: () => void controller.sendPromptToTerminal(terminal.terminal, comments)
-          }))
-        : []
+    const targets = load.kind === 'ready' || load.kind === 'error' ? load.targets : []
+    const titles = targets.map(
+      (target) =>
+        target.title ||
+        ('sessionId' in target
+          ? t('session.terminalTabAgent.chat', 'Chat')
+          : t('components.diffReviewDrawers.terminal', 'Terminal'))
+    )
+    // Only rows that share a title need the short id to tell them apart.
+    const shortId = (target: MobileReviewNotesTarget) =>
+      ('sessionId' in target ? target.sessionId : target.terminal.replace(/^term_/, '')).slice(0, 6)
+    const targetActions = targets.map((target, index) => ({
+      id: target.id,
+      label: titles[index],
+      status:
+        titles.indexOf(titles[index]) === titles.lastIndexOf(titles[index])
+          ? undefined
+          : shortId(target),
+      renderIcon: () =>
+        target.agent ? (
+          <MobileAgentIcon agentId={target.agent} size={22} />
+        ) : (
+          <Send size={22} strokeWidth={1.8} color={colors.textPrimary} />
+        ),
+      disabled: comments.length === 0,
+      skipAutoClose: true,
+      onPress: () => void controller.sendNotes(target, comments)
+    }))
     return [
-      ...terminalActions,
+      ...targetActions,
       {
         id: 'newAgentSession',
         label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Thread'),
@@ -209,7 +227,7 @@ function useSendActions(
         onPress: () => void controller.copyNotes(only ? comments : undefined)
       }
     ]
-  }, [controller, hostUpdateLine, load, only, t])
+  }, [colors, controller, hostUpdateLine, load, only, t])
 }
 
 function NoteComposerContent({
@@ -237,9 +255,9 @@ function NoteComposerContent({
             ? t('components.diffReviewDrawers.editNote', 'Edit note')
             : t('components.diffReviewDrawers.fileNote', 'File note')
         }
-        {...(controller.currentItem
-          ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
-          : {})}
+        subtitle={getRuntimePathBasename(
+          composer.mode === 'edit' ? composer.comment.filePath : composer.item.filePath
+        )}
         leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onCancel }}
         trailing={{
           label: t('common.save', 'Save'),
