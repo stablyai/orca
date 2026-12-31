@@ -33626,7 +33626,8 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "承認が必要"
+      "permissionNeeded": "承認が必要",
+      "deleteDescriptionNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。"
     },
     "items": {
       "view": {
@@ -36268,12 +36269,31 @@
       "deleteCount_other": "{{count}} 件のボットを削除…",
       "deleteTitle_one": "{{count}} 件のボットを削除しますか？",
       "deleteTitle_other": "{{count}} 件のボットを削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともにディスクに残ります：{{names}}。",
       "deleteConfirm_one": "{{count}} 件のボットを削除",
       "deleteConfirm_other": "{{count}} 件のボットを削除",
       "andMore": "{{names}} 他 {{count}} 件",
       "muteCount": "通知をミュート（{{count}} 件）",
-      "unmuteCount": "通知のミュートを解除（{{count}} 件）"
+      "unmuteCount": "通知のミュートを解除（{{count}} 件）",
+      "trash": "ファイルはゴミ箱に移動します。",
+      "recycleBin": "ファイルはごみ箱に移動します。",
+      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "deleted": "削除済み: {{names}}。",
+      "notDeleted": "未削除: {{names}}。",
+      "unclear_other": "{{names}} が削除されたことを確認できませんでした。",
+      "unclear_one": "{{names}} が削除されたことを確認できませんでした。",
+      "chats_one": "このボットとすべてのチャットが完全に削除されます。",
+      "chats_other": "これら {{count}} 件のボットとすべてのチャットが完全に削除されます。",
+      "chatsShared_one": "このボットと、全員のこのボットとのチャットが完全に削除されます。",
+      "chatsShared_other": "これら {{count}} 件のボットと、全員のボットとのチャットが完全に削除されます。",
+      "botsOnly_one": "このボットが完全に削除されます。",
+      "botsOnly_other": "これら {{count}} 件のボットが完全に削除されます。",
+      "bothBins": "ファイルはゴミ箱に移動します。",
+      "filesStay": "ファイルは今の場所に残ります。",
+      "someFilesStay": "一部のファイルは今の場所に残ります。",
+      "olderStay": "チャットとファイルは残ります。",
+      "olderExcept": "Orca が古いコンピューターを除き、チャットも削除されます。",
+      "changed": "変更があったため、これらのボットはまだ削除されていません。",
+      "olderExceptShared": "Orca が古いコンピューターを除き、全員のボットとのチャットも削除されます。"
     },
     "sideChats": "サイドチャット",
     "imessage": {
@@ -36588,6 +36608,18 @@
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
       "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
+    },
+    "delete": {
+      "chats": "{{name}} とそのすべてのチャットが完全に削除されます。",
+      "chatsShared": "{{name}} と、全員とのチャットが完全に削除されます。",
+      "trash": "ファイルはゴミ箱に移動します。",
+      "recycleBin": "ファイルはごみ箱に移動します。",
+      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "inUse": "中にプロジェクトまたはワークスペースがあるため、フォルダーは残ります。",
+      "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
+      "changed": "変更があったため、{{name}} はまだ削除されていません。",
+      "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
     }
   },
   "speechModelUpdate": {
