@@ -58,6 +58,7 @@ function LocalWorkspaceDirectorySetting({
   const draftValueRef = useRef(value)
   // The saved directory can change while the native picker is open.
   const savedValueRef = useRef(value)
+  const pendingSavesRef = useRef(0)
   const skipNextBlurCommitRef = useRef(false)
 
   useEffect(() => {
@@ -76,9 +77,11 @@ function LocalWorkspaceDirectorySetting({
     const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
     // Main saves blank as the default; when that is already the saved value, nothing else refills the field.
     setDraft(next.trim() ? next : savedValueRef.current)
-    if (next === savedValueRef.current) {
+    // During a slower save the saved value is a newer choice too, so it must be sent.
+    if (next === savedValueRef.current && pendingSavesRef.current === 0) {
       return
     }
+    pendingSavesRef.current += 1
     try {
       await appStoreActions.updateSettingsOrThrow({ workspaceDir: next })
     } catch {
@@ -86,6 +89,8 @@ function LocalWorkspaceDirectorySetting({
         setDraft(savedValueRef.current)
       }
       toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t))
+    } finally {
+      pendingSavesRef.current -= 1
     }
   }
 
@@ -103,7 +108,7 @@ function LocalWorkspaceDirectorySetting({
 
   useSaveBeforeWindowClose(draftValue, async (automatic) => {
     // Saving creates directories, so an automatic reload must not save a half-typed path.
-    if (automatic || draftValueRef.current === value) {
+    if (automatic) {
       return
     }
     await commitDraftValue()
@@ -169,6 +174,9 @@ function LocalWorkspaceDirectorySetting({
               }
               skipNextBlurCommitRef.current = true
               resetDraftValue()
+              if (pendingSavesRef.current > 0) {
+                void commitDraftValue()
+              }
               e.currentTarget.blur()
             }
           }}
