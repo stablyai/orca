@@ -10,12 +10,12 @@ import {
   resumeEphemeralVmWorkspace,
   suspendEphemeralVmWorkspace
 } from '@/lib/workspace/activation/sidebar-worktree-activation'
-import type { EphemeralVmRuntimeStatus } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { EphemeralVmRuntimeStatus } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 
-export type WorkspaceVmLifecycleAction = 'suspend' | 'resume' | 'waking' | null
+type WorkspaceVmLifecycleAction = 'suspend' | 'resume' | 'waking' | null
 
 /** Which lifecycle entry a VM-backed workspace's menu offers; null hides the entry. */
-export function getWorkspaceVmLifecycleAction(
+function getWorkspaceVmLifecycleAction(
   status: EphemeralVmRuntimeStatus | undefined,
   waking: boolean,
   canSuspend = true
@@ -47,7 +47,7 @@ export function getWorkspaceVmLifecycleAction(
  * then suspends the VM. With active children, this workspace sleeps with them (even idle), so
  * its VM suspends once their sessions have stopped.
  */
-export function getVmSuspendRoute(args: {
+function getVmSuspendRoute(args: {
   hasActiveDescendants: boolean
   hasSleepableActivity: boolean
 }): 'sleep-subtree' | 'sleep' | 'suspend' {

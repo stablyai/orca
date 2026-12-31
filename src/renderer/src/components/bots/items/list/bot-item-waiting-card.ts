@@ -1,9 +1,12 @@
 // Derived hover-card copy for Waiting rows with an active linked wait/automation.
 import type { Translate } from '@/i18n/use-translate'
-import type { AutomationLabelTrigger } from '../../../../../../shared/automations/automation-wait-label'
-import type { BotItem, BotItemLinkView } from '../../../../../../shared/bots/items/bot-items'
+import {
+  stripLeadingWaitPrefix,
+  type AutomationLabelTrigger
+} from '#shared/automations/automation-wait-label'
+import type { BotItem, BotItemLinkView } from '#shared/bots/items/bot-items'
 
-export type BotItemAutomationLink = Extract<BotItemLinkView, { kind: 'automation' }>
+type BotItemAutomationLink = Extract<BotItemLinkView, { kind: 'automation' }>
 
 export type BotItemWaitingCard = {
   heading: string
@@ -72,7 +75,7 @@ function githubTriggerSubject(event: string, t: Translate): string {
   }
 }
 
-export function waitingTriggerSubject(trigger: AutomationLabelTrigger, t: Translate): string {
+function waitingTriggerSubject(trigger: AutomationLabelTrigger, t: Translate): string {
   switch (trigger.source) {
     case 'github':
       return githubTriggerSubject(trigger.event, t)
@@ -111,10 +114,12 @@ export function botItemWaitingCard(
     return null
   }
   const firstTrigger = link.on?.[0]
+  const trimmedName = link.name?.trim()
   const what = firstTrigger
     ? waitingTriggerSubject(firstTrigger, t)
     : link.on === undefined && link.wakesAt === undefined
-      ? link.name?.trim() || t('bots.items.row.waitingOn.automation', 'automation')
+      ? (trimmedName ? stripLeadingWaitPrefix(trimmedName) : '') ||
+        t('bots.items.row.waitingOn.automation', 'automation')
       : null
   const base = what
     ? t('bots.items.row.waitingOnEvent', 'Waiting on {{what}}', { what })

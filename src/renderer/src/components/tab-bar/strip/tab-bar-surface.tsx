@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { getDropIndicatorClasses } from './drop-indicator'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
 import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigation'
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
@@ -19,8 +20,8 @@ import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
 import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import {
   LazyTabBarNewTabMenuContent,
@@ -186,6 +187,13 @@ export function renderTabBarSurface(
                 />
               ) : null}
             </div>
+            {strip.edgeDropIndicator ? (
+              <div
+                aria-hidden
+                // Inset by the bar's own outward offset, so it lands just inside the strip's edge.
+                className={`pointer-events-none absolute inset-x-[calc(var(--tab-strip-gap)/2_+_2px)] inset-y-0 my-auto h-pill ${getDropIndicatorClasses(strip.edgeDropIndicator)}`}
+              />
+            ) : null}
             <TabStripScrollIndicator
               hasOverflow={tabStripOverflowState.hasOverflow}
               scrollContainerRef={tabStripRef}

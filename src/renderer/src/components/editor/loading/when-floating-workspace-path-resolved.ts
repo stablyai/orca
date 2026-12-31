@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 
 // Why: a floating read owned before its directory lands is judged stale when it does and dropped, leaving "Loading...".
 export function whenFloatingWorkspacePathResolved(worktreeId: string | undefined): Promise<void> {

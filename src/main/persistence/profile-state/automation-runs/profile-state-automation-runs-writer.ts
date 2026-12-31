@@ -25,7 +25,7 @@ import type {
 } from './profile-state-automation-runs-patch-apply'
 import type { ProfileStateDomainPatching } from '../documents/profile-state-split-domain-writes'
 
-export type AutomationRunsReplacementPreparation = {
+type AutomationRunsReplacementPreparation = {
   kind?: 'replacement'
   changed: boolean
   incoming: ParsedAutomationRunsReplacement

@@ -18,7 +18,7 @@ type WorktreeBaseWatcherEvent = {
   path: string
 }
 
-export type WorktreeBaseChangeClass = {
+type WorktreeBaseChangeClass = {
   structureRepoIds: string[]
   gitStatusRepoIds: string[]
   // Head moves refresh status plus head identity; index churn must stay status-only.

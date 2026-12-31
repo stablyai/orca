@@ -11,6 +11,7 @@ import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 export function useTaskPageLinearListProjection(
   groups: Pick<
     TaskPageGroups,
+    | 'accountScope'
     | 'linearIssueList'
     | 'linearView'
     | 'linearProject'
@@ -24,10 +25,14 @@ export function useTaskPageLinearListProjection(
     setLinearIssuePage,
     setLinearIssueLoadingTargetPage,
     appliedLinearSearch,
+    linearError,
+    linearErrorIsPartial,
     linearListLoadedWhole
   } = groups.linearIssueList
+  const { selectedLinearWorkspaceId } = groups.accountScope
   const { linearMode, linearOrderBy } = groups.linearView
   const {
+    linearProjectIssuesError,
     selectedLinearProject,
     linearProjectTab,
     setLinearProjectIssueLimit,
@@ -36,6 +41,7 @@ export function useTaskPageLinearListProjection(
   } = groups.linearProject
   const {
     selectedLinearCustomView,
+    linearCustomViewContentsError,
     setLinearCustomViewIssueLimit,
     setLinearCustomViewIssuePage,
     setLinearCustomViewIssueLoadingTargetPage
@@ -90,11 +96,20 @@ export function useTaskPageLinearListProjection(
   const pendingUnloadedPage =
     activeLinearIssueLoadingTargetPage !== null &&
     activeLinearIssueLoadingTargetPage >= loadedLinearIssuePages
+  // In 'all', the error can be one workspace's, which must not stop paging the others.
+  const activeLinearIssueReadFailed =
+    selectedLinearWorkspaceId !== 'all'
+      ? activeLinearIssueError !== null
+      : selectedLinearProject && linearProjectTab === 'issues'
+        ? linearProjectIssuesError !== null
+        : selectedLinearCustomView?.model === 'issue'
+          ? linearCustomViewContentsError !== null
+          : linearError !== null && !linearErrorIsPartial
   const linearIssueTotalPages =
     orderedLinearIssues.length === 0
       ? 1
       : loadedLinearIssuePages +
-        (pendingUnloadedPage || (activeLinearIssueCanRequestMore && !activeLinearIssueError)
+        (pendingUnloadedPage || (activeLinearIssueCanRequestMore && !activeLinearIssueReadFailed)
           ? 1
           : 0)
   const visibleLinearIssuePage = Math.min(
@@ -187,7 +202,9 @@ export function useTaskPageLinearListProjection(
     ]
   )
   const showLinearEmptyFilteredLoadMore =
-    orderedLinearIssues.length === 0 && !activeLinearIssueError && activeLinearIssueCanRequestMore
+    orderedLinearIssues.length === 0 &&
+    !activeLinearIssueReadFailed &&
+    activeLinearIssueCanRequestMore
   const handleLinearEmptyFilteredLoadMore = useCallback(() => {
     setActiveLinearIssueLoadingTargetPage(null)
     ensureActiveLinearIssueLimit(activeLinearIssueLimit + LINEAR_ITEM_LIMIT)
@@ -200,7 +217,7 @@ export function useTaskPageLinearListProjection(
       page: activeLinearIssueLoadingTargetPage,
       loadedPages: loadedLinearIssuePages,
       canRequestMore: activeLinearIssueCanRequestMore,
-      hasError: activeLinearIssueError !== null
+      hasError: activeLinearIssueReadFailed
     })
     if (settledPage !== null) {
       setActiveLinearIssuePage(settledPage)
@@ -212,7 +229,7 @@ export function useTaskPageLinearListProjection(
     ensureActiveLinearIssueLimit(activeLinearIssueLimit + LINEAR_ITEM_LIMIT)
   }, [
     activeLinearIssueCanRequestMore,
-    activeLinearIssueError,
+    activeLinearIssueReadFailed,
     activeLinearIssueLimit,
     activeLinearIssueLoading,
     activeLinearIssueLoadingTargetPage,

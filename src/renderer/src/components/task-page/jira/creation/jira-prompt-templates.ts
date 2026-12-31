@@ -1,5 +1,5 @@
 import { jiraPromptMarkdown } from '#shared/jira/jira-table-code'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

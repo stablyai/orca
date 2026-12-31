@@ -12,7 +12,7 @@ import type { BrowserPageContextMenuState } from '../../describe-page/browser-pa
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { openLinkInNewBrowserTab } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { normalizeExternalBrowserUrl } from '../../../../../../shared/browser/navigation/browser-url'
+import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import { getRemoteRoutedOpenableExternalUrl } from '../../describe-page/browser-page-url-display'
 import {
   BrowserPageContextMenuItems,

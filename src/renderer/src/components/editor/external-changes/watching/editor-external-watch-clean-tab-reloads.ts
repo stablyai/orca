@@ -1,7 +1,7 @@
 import { getOpenFilesForExternalFileChange } from '@/lib/editor/autosave/editor-autosave'
 import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   scheduleDebouncedEditorExternalReload,
   scheduleSelfWriteAwareEditorExternalReload,

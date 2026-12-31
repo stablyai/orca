@@ -1,4 +1,4 @@
-export type MobileNativeChatTerminalStreamAction = 'pause' | 'resume' | 'rearm' | 'none'
+type MobileNativeChatTerminalStreamAction = 'pause' | 'resume' | 'rearm' | 'none'
 
 export function resolveMobileNativeChatTerminalStreamAction(args: {
   showNativeChat: boolean

@@ -1,10 +1,7 @@
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  GitStatusResult,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitStatusResult, GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import { branchName } from '@/lib/source-control/branches/branch-name'
 import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/git-status-refresh-ordering'
 import { historyHoldsSentCommit, sentCommitIsDone, type SentCommit } from '../commit/sent-commit'

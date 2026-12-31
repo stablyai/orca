@@ -2,7 +2,7 @@ import type { List, ListItem, Parent } from 'mdast'
 import {
   keepTypedListItemNumber,
   type ListItemNumberStore
-} from '../../../../../src/shared/markdown/chat-list-item-numbers'
+} from '#shared/markdown/chat-list-item-numbers'
 import type { MathEnv } from '../math/mobile-markdown-math'
 
 const TASK_MARKER = /^\[([ xX])\](?:\s+|$)/

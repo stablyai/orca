@@ -5,13 +5,13 @@ import type { DeviceStoreTable } from './device-store-seal'
 
 export type DeviceStoreWriteOp = { readonly key: string; readonly value: string | null }
 
-export type DeviceStoreRefusal = 'too-large' | 'over-cap' | 'unavailable'
+type DeviceStoreRefusal = 'too-large' | 'over-cap' | 'unavailable'
 
 export type DeviceStoreWriteResult =
   | { readonly written: true }
   | { readonly written: false; readonly refusal: DeviceStoreRefusal }
 
-export type DeviceStoreReadResult =
+type DeviceStoreReadResult =
   | { readonly status: 'ok'; readonly values: readonly (string | null)[] }
   | { readonly status: 'unavailable' }
 

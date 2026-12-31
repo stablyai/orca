@@ -2,8 +2,8 @@ import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { Translate } from '@/i18n/use-translate'
 import { createPendingProviderSnapshot } from '../composition/status-bar-provider-visibility'
 import {

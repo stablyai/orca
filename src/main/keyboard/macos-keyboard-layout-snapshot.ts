@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type {
   KeyboardLayoutKeyCharacters,
   KeyboardLayoutSnapshot
-} from '../../shared/keybindings/keyboard-layout-snapshot'
+} from '#shared/keybindings/keyboard-layout-snapshot'
 
 const HELPER_EXECUTABLE = 'orca-keyboard-layout'
 const HELPER_TIMEOUT_MS = 1000
@@ -56,7 +56,9 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
     const characters = value as Record<string, unknown>
     keyCharacters[code] = {
       unmodified: optionalString(characters.unmodified),
-      shifted: optionalString(characters.shifted)
+      shifted: optionalString(characters.shifted),
+      command: optionalString(characters.command),
+      commandShifted: optionalString(characters.commandShifted)
     }
   }
   return {

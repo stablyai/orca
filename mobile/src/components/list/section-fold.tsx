@@ -8,6 +8,7 @@ import {
   type ReactNode
 } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
+import { noteRowsMoving } from '../../platform/repeat-tap'
 import { cssTransition, MotionView } from '../motion/css-transition'
 import {
   REDUCED_MOTION_DISMISS_FADE_MS,
@@ -140,18 +141,29 @@ const REDUCED_FOLD = cssTransition(['opacity'], foldMs(true), SHEET_CURVE)
 export function FoldRow({
   phase,
   reduced,
+  gone = false,
+  watched = false,
+  room,
+  onOpens,
   children
 }: {
   phase: FoldPhase
   reduced: boolean
+  /** It has left its list and is only drawn until it can fold. */
+  gone?: boolean
+  /** Its content changes while it stands or is shut: it folds from the height on screen and opens to
+   *  the one it has by then. */
+  watched?: boolean
+  /** The most it may take (0 until known), so a scroll view inside still scrolls. */
+  room?: number
+  /** The height it is opening to, as soon as it is known. */
+  onOpens?: (height: number) => void
   children: ReactNode
 }) {
   const contentRef = useRef<HostInstance>(null)
   const [natural, setNatural] = useState(0)
   // Unframed ("free"), the row is a plain box; it takes a clipped height only while it moves.
-  const [frame, setFrame] = useState<'free' | 'open' | 'shut'>(
-    phase === 'unfolding' ? 'shut' : 'free'
-  )
+  const [frame, setFrame] = useState<'free' | 'open' | 'shut'>(phase === 'shown' ? 'free' : 'shut')
   if (phase === 'folding' && frame === 'free') {
     setFrame('open')
   }
@@ -184,41 +196,52 @@ export function FoldRow({
         return
       }
       // The starting height has to be drawn once for the transition to run from it.
-      const start = requestAnimationFrame(() => setFrame(target))
+      const start = requestAnimationFrame(() => {
+        noteRowsMoving(foldMs(reduced))
+        setFrame(target)
+      })
       return () => cancelAnimationFrame(start)
     }
-    if (target === 'open') {
-      const settle = setTimeout(() => {
-        setFrame('free')
-        setNatural(0)
-      }, foldHoldMs(reduced))
-      return () => clearTimeout(settle)
+    if (target === 'shut' && !watched) {
+      return
     }
-    return undefined
-  }, [frame, target, measured, reduced])
+    const settle = setTimeout(() => {
+      if (target === 'open') {
+        setFrame('free')
+      }
+      if (target === 'shut' || !watched) {
+        setNatural(0)
+      }
+    }, foldHoldMs(reduced))
+    return () => clearTimeout(settle)
+  }, [frame, target, measured, reduced, watched])
   const shut = frame === 'shut'
+  const fits = room !== undefined
+  const height = room ? Math.min(natural, room) : natural
   // Runs off the JS thread, which is busy mounting the section's rows just as they start to move.
   const frameStyle = framed
     ? [
         styles.clip,
         measured ? (reduced ? REDUCED_FOLD : FOLD) : null,
         { opacity: shut ? 0 : 1 },
-        reduced || (!shut && natural === 0) ? null : { height: shut ? 0 : natural }
+        reduced || (!shut && natural === 0) ? null : { height: shut ? 0 : height }
       ]
     : null
-  const folding = phase === 'folding'
+  const inert = gone || phase === 'folding'
   return (
     <MotionView
-      style={frameStyle}
-      pointerEvents={folding ? 'none' : 'auto'}
-      accessibilityElementsHidden={folding}
-      importantForAccessibility={folding ? 'no-hide-descendants' : 'auto'}
-      aria-hidden={folding}
+      style={fits ? [styles.fits, frameStyle] : frameStyle}
+      pointerEvents={inert ? 'none' : undefined}
+      accessibilityElementsHidden={inert}
+      importantForAccessibility={inert ? 'no-hide-descendants' : 'auto'}
+      aria-hidden={inert}
     >
       <View
         ref={contentRef}
         collapsable={false}
-        style={
+        style={[
+          fits && styles.fits,
+          framed && room ? { maxHeight: room } : null,
           !framed || reduced
             ? undefined
             : natural === 0
@@ -228,14 +251,16 @@ export function FoldRow({
                 : undefined
               : // Back in flow at its own height: the frame's height can land a frame before or after
                 // React's, and a row between the two then keeps its size instead of blinking shut.
-                { minHeight: natural }
-        }
+                { minHeight: height }
+        ]}
         onLayout={
-          framed && !reduced
-            ? (event) => {
-                const height = event.nativeEvent.layout.height
-                if (height > 0 && height !== natural) {
-                  setNatural(height)
+          watched || (framed && !reduced)
+            ? ({ nativeEvent: { layout } }) => {
+                if (layout.height > 0 && layout.height !== natural) {
+                  setNatural(layout.height)
+                  if (framed && target === 'open') {
+                    onOpens?.(layout.height)
+                  }
                 }
               }
             : undefined
@@ -272,5 +297,6 @@ export function FoldFooter({
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
+  fits: { flexShrink: 1, minHeight: 0 },
   measured: { position: 'absolute', top: 0, left: 0, right: 0 }
 })

@@ -1,9 +1,9 @@
-import { isRemoteSshEditorCommand } from '../../../../../shared/editor/launch/remote-ssh-editor-launcher'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isRemoteSshEditorCommand } from '#shared/editor/launch/remote-ssh-editor-launcher'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { getWindowsPathAccess } from './windows-path-access'
 import type { WorkspaceEditorSshHost } from './workspace-editor-ssh-target'
 
-export type ExternalEditorOpenCapability =
+type ExternalEditorOpenCapability =
   | {
       allowed: true
       remote: boolean

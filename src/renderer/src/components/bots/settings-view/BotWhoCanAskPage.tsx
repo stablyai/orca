@@ -8,8 +8,8 @@ import type {
   BotPluginAccount,
   BotTeamsLink,
   BotTelegramLink
-} from '../../../../../shared/bot-types'
-import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
+} from '#shared/bot-types'
+import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import { BotNoConnectors } from '../../settings/bots/BotConnectorsSection'
 import { type BotConnectorEntry, useBotConnectorEntries } from '../connectors/bot-connector-entries'
 import { botConnectorTitleText } from '../connectors/bot-connector-titles'

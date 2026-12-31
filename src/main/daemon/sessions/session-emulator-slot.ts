@@ -29,7 +29,7 @@ type EmulatorSlotState =
   | { kind: 'suspended'; checkpoint: SuspendedEmulatorCheckpoint }
   | { kind: 'disposed' }
 
-export type SessionEmulatorSlotOptions = {
+type SessionEmulatorSlotOptions = {
   emulator?: HeadlessEmulator
   initialCheckpoint?: SuspendedEmulatorCheckpoint
   recreateOptions: EmulatorRecreateOptions

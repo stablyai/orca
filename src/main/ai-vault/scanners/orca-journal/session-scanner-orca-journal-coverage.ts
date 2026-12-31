@@ -5,7 +5,7 @@ import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cu
 import type { SessionFileDiscovery } from '../../session-scanner-types'
 import { antigravityConversationIdFromTranscriptPath } from '../antigravity/session-scanner-antigravity-paths'
 
-export type NativePathIndex = {
+type NativePathIndex = {
   hashIds: Set<string>
   segments: Set<string>
   basenames: string[]
