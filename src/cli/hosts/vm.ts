@@ -72,8 +72,7 @@ function doctorRecipe(repoPath: string, recipeId: string): DoctorResult {
         {
           id: 'orca_yaml.parse',
           status: 'fail',
-          message: 'orca.yaml could not be parsed.',
-          remediation: 'Check orca.yaml for YAML syntax or file size issues.'
+          message: 'orca.yaml could not be parsed.'
         }
       ]
     }
