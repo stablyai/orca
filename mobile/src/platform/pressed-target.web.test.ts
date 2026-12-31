@@ -79,13 +79,14 @@ it('allows nothing the finger met before it had been in sight for a moment', () 
     finger('click', allow)
   }
 
-  vi.advanceTimersByTime(2_000)
+  vi.advanceTimersByTime(1_000)
   onTop = allow
-  vi.advanceTimersByTime(300)
+  document.dispatchEvent(new Event('visibilitychange'))
+  vi.advanceTimersByTime(380)
   tap()
   expect(answered).toEqual([])
 
-  vi.advanceTimersByTime(700)
+  vi.advanceTimersByTime(20)
   tap()
   expect(answered).toEqual(['git push --force'])
 })

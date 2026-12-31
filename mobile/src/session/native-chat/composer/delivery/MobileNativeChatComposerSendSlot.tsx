@@ -91,7 +91,11 @@ export function MobileNativeChatComposerSendSlot({
         <MobileNativeChatSteerPreviewButton
           preview={steerChord.preview}
           interrupts={steerHead?.interrupts === true}
-          onPress={steerChord.runPreview}
+          onPress={() => {
+            if (wasBack()) {
+              steerChord.runPreview()
+            }
+          }}
         />
       ) : control ? (
         <ControlSwap swapKey={control}>

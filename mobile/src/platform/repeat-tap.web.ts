@@ -39,14 +39,19 @@ const isTouchIgnored = (): boolean => ignored !== null
 
 /** As a finger lifts: how to handle its press should the browser send no click for it. */
 export function pressWithoutClick(): ((press: () => void) => void) | null {
-  const landed = down?.at ?? null
-  return isTouchIgnored()
-    ? null
-    : (press) => {
-        landedAt = landed
-        press()
-        landedAt = null
-      }
+  const touch = down
+  if (touch === null || isTouchIgnored()) {
+    return null
+  }
+  return (press) => {
+    // Its click can have come by now and been ignored, or a sheet come over it.
+    if ((down === touch && isTouchIgnored()) || isUnread(touch.control, touch.at)) {
+      return
+    }
+    landedAt = touch.at
+    press()
+    landedAt = null
+  }
 }
 
 /** What the last tap set moving comes to rest under the finger in `ms`: a double tap lasts at least until then. */

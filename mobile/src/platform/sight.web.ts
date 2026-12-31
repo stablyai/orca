@@ -15,8 +15,10 @@ const sights = new Map<Element, Sight>()
 let timer: ReturnType<typeof setTimeout> | undefined
 let edges: IntersectionObserver | undefined
 
-function isInSight(element: Element, { left, top, width, height }: DOMRect): boolean {
-  const x = left + width / 2
+function isInSight(element: Element, box: DOMRect): boolean {
+  const x = box.left + box.width / 2
+  const top = Math.max(0, box.top)
+  const height = Math.min(window.innerHeight, box.bottom) - top
   return SPOTS.some((down) => {
     const y = top + height * down
     const first = document.elementFromPoint(x, y)

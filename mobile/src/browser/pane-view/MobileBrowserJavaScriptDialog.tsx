@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { useReadBeforePress } from '../../components/bottom-drawer/second-tap-guard'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
@@ -94,24 +93,23 @@ function JavaScriptPromptContent({
   // Return answers too, and the next prompt takes the field at once.
   const wasRead = useReadBeforePress()
   return (
-    <ReadFirst>
-      <TextInputSheetContent
-        title={title}
-        message={dialog.message}
-        value={typedText ?? dialog.defaultPromptText}
-        onChangeText={setTypedText}
-        submitLabel={t('common.ok', 'OK')}
-        allowEmpty
-        selectTextOnFocus
-        error={dialog.error}
-        busy={dialog.pending !== undefined}
-        onSubmit={() => {
-          if (wasRead()) {
-            onAccept(typedText ?? undefined)
-          }
-        }}
-        onCancel={onCancel}
-      />
-    </ReadFirst>
+    <TextInputSheetContent
+      title={title}
+      message={dialog.message}
+      value={typedText ?? dialog.defaultPromptText}
+      onChangeText={setTypedText}
+      submitLabel={t('common.ok', 'OK')}
+      allowEmpty
+      readFirst
+      selectTextOnFocus
+      error={dialog.error}
+      busy={dialog.pending !== undefined}
+      onSubmit={() => {
+        if (wasRead()) {
+          onAccept(typedText ?? undefined)
+        }
+      }}
+      onCancel={onCancel}
+    />
   )
 }

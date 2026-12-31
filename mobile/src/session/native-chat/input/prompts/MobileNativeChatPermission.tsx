@@ -289,15 +289,18 @@ function MobileNativeChatPermissionImpl({
           {decline.hint}
           {!decline.typed &&
           (stackedOptions.length > 0 || (permission.options.length === 0 && onAnswerInTerminal)) ? (
-            <ReadFirst style={styles.options}>
-              {stackedOptions.map((option, index) =>
-                renderChoice(option, {
-                  opensUrl:
-                    url !== null &&
-                    structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID,
-                  primary: index === 0 && !permission.neutralOptions && !option.declines
-                })
-              )}
+            <View style={styles.options}>
+              {/* Each its own: one can still lie below what the card shows. */}
+              {stackedOptions.map((option, index) => (
+                <ReadFirst key={`${option.send}:${option.label}`}>
+                  {renderChoice(option, {
+                    opensUrl:
+                      url !== null &&
+                      structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID,
+                    primary: index === 0 && !permission.neutralOptions && !option.declines
+                  })}
+                </ReadFirst>
+              ))}
               {permission.options.length === 0 && onAnswerInTerminal ? (
                 <Pressable
                   key="terminal"
@@ -310,7 +313,7 @@ function MobileNativeChatPermissionImpl({
                   </Text>
                 </Pressable>
               ) : null}
-            </ReadFirst>
+            </View>
           ) : null}
         </ScrollView>
       )}
