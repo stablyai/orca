@@ -6,7 +6,7 @@ import { PYTHON_PACKAGE_INIT_PATH } from './import-candidate-paths'
 import { resolveImportTargetPath } from './import-path-resolver'
 import { resolveGrammarForFile } from './language-grammar-registry'
 import type { ModuleQualifier } from './module-qualifier'
-import { scanSameFileDefinitions } from './navigation-worker-client'
+import { findCommonJsExport, scanSameFileDefinitions } from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { isOversizedOrMinifiedSource } from './tree-sitter-runtime'
@@ -84,12 +84,8 @@ async function resolveRequiredMember(
   if (!file || file.isBinary || signal?.aborted || isOversizedOrMinifiedSource(file.content)) {
     return []
   }
-  // Private helpers in a required module do not define its public members.
-  const { sites } = await scanSameFileDefinitions('javascript', file.content, symbolName, 1, 1, {
-    moduleScopeOnly: true
-  })
-  return withLineContent(
-    sites.filter((site) => site.isCommonJsExport),
-    file.content
-  ).map((site) => ({ ...target, ...site }))
+  const site = await findCommonJsExport(file.content, symbolName)
+  return site && !signal?.aborted
+    ? [{ ...target, ...withLineContent([site], file.content)[0] }]
+    : []
 }

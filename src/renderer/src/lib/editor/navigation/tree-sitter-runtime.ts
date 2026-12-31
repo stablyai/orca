@@ -226,7 +226,7 @@ export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
   symbolName: string,
-  cursor?: { grammarId: TreeSitterGrammarId; lineNumber: number; keepCommonJsExports?: boolean }
+  cursor?: { grammarId: TreeSitterGrammarId; lineNumber: number }
 ): { definitionNodes: Node[]; importNodes: Node[]; localFunctions?: Node[] } | null {
   const seenDefinitions = new Set<number>()
   const seenImports = new Set<number>()
@@ -280,9 +280,6 @@ export function collectSymbolCaptures(
     )
   ) {
     return { definitionNodes: unconditional, importNodes }
-  }
-  if (cursor?.keepCommonJsExports) {
-    return { definitionNodes, importNodes }
   }
   // An export of a module-level name (`exports.save = wrap(save)`) is not a second definition of it.
   const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
