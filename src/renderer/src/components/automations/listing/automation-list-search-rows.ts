@@ -1,5 +1,6 @@
 import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
 import type { Automation } from '#shared/automations/automation-definition'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { Repo } from '#shared/repository/repo-types'
 import { toComposedSearchQuery } from '#shared/quick-open/quick-open-path-search'
 import type { AutomationListRow } from './automation-list-row-identity'
@@ -117,7 +118,7 @@ export function matchAutomationListSearchRowKeys(
   activeQuery: string
 ): string[] {
   // Why: project paths and workspace names macOS stores decomposed (NFD) must match a composed query.
-  const query = toComposedSearchQuery(activeQuery)
+  const query = toComposedSearchQuery(foldSearchText(activeQuery))
   const keys: string[] = []
   for (const row of rows) {
     if (automationListSearchIndexMatches(row.index, query)) {

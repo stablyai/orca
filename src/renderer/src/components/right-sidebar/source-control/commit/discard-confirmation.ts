@@ -1,4 +1,4 @@
-import { basename } from '@/lib/path'
+import { getGitPathDisplay } from '@/lib/path'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiscardAllArea } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
@@ -24,7 +24,7 @@ export function getDiscardEntryConfirmationCopy(
   entry: Pick<GitStatusEntry, 'area' | 'path' | 'status'>,
   t: Translate = translate
 ): DiscardConfirmationCopy {
-  const name = basename(entry.path)
+  const name = getGitPathDisplay(entry.path).fileName
 
   if (discardDeletesEntryFile(entry)) {
     return {

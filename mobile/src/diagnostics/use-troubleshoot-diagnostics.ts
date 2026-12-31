@@ -83,17 +83,24 @@ export function useTroubleshootDiagnostics() {
     if (signal.aborted) {
       return
     }
-    await Promise.all([
-      checkInternet(signal, t).then((outcome) => settle(INTERNET_CHECK, outcome)),
-      ...computers.map((computer) =>
-        checkComputer(clients, computer, signal, t)
-          .catch(() => ({
-            status: 'warn' as const,
+    const computersChecked = Promise.all(
+      computers.map(async (computer) => {
+        const outcome = await checkComputer(clients, computer, signal, t).catch(
+          (): CheckOutcome => ({
+            status: 'warn',
             detail: t('diagnostics.useTroubleshootDiagnostics.hostTestFailed', 'Could not test')
-          }))
-          .then((outcome) => settle(computer.id, outcome))
-      )
-    ])
+          })
+        )
+        settle(computer.id, outcome)
+        return outcome.overInternet === true
+      })
+    )
+    const internetChecked = checkInternet(signal, t).then(async (outcome) => {
+      // The address it asks is blocked in some countries; a computer that answers over the internet settles it.
+      const works = outcome.status !== 'pass' && (await computersChecked).includes(true)
+      settle(INTERNET_CHECK, works ? internetWorks(t) : outcome)
+    })
+    await Promise.all([computersChecked, internetChecked])
     if (!signal.aborted) {
       setDiagnosticStatus('done')
     }
@@ -158,6 +165,11 @@ function describePaired(count: number, t: Translate): CheckOutcome {
       }
 }
 
+const internetWorks = (t: Translate): CheckOutcome => ({
+  status: 'pass',
+  detail: t('diagnostics.useTroubleshootDiagnostics.connected', 'Connected')
+})
+
 async function checkInternet(signal: AbortSignal, t: Translate): Promise<CheckOutcome> {
   const timeout = startDiagnosticFetchTimeout(5000)
   signal.addEventListener('abort', timeout.dispose)
@@ -166,10 +178,7 @@ async function checkInternet(signal: AbortSignal, t: Translate): Promise<CheckOu
       signal: timeout.signal
     })
     return ok
-      ? {
-          status: 'pass',
-          detail: t('diagnostics.useTroubleshootDiagnostics.connected', 'Connected')
-        }
+      ? internetWorks(t)
       : {
           status: 'warn',
           detail: t(

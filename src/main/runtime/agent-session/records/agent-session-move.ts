@@ -1,3 +1,4 @@
+import { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
@@ -12,7 +13,7 @@ import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecyc
 
 export type ChatMoveCommand =
   | { action: 'decision' | 'cancel'; identity: ChatMoveIdentity }
-  | { action: 'lock'; identity: ChatMoveIdentity; proof: string; label: string }
+  | { action: 'lock'; identity: ChatMoveIdentity; proof: string; label: string; cut?: ChatMoveCut }
   | { action: 'finish' | 'release'; identity: ChatMoveIdentity }
   | { action: 'point'; identity: ChatMoveIdentity; target: ChatMoveIdentity; label: string }
 
@@ -22,6 +23,7 @@ const SavedMove = lazyZodSchema(() =>
   ChatMoveIdentity.extend({
     label: z.string().min(1).max(512),
     state: z.enum(['locked', 'moved']),
+    cut: ChatMoveCut.optional(),
     minimumNextFence: z.number().int().nonnegative().optional()
   })
 )

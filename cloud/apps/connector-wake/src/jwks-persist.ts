@@ -24,7 +24,6 @@ function edgeCache(): Cache | null {
 }
 
 // jose's own check: a set it would refuse (e.g. {"keys":[null]}) must never replace the last good one.
-// Same gap in relay-edge/src/jwks-persist.ts.
 function isKeySet(value: unknown): value is JSONWebKeySet {
   if (
     typeof value !== 'object' ||

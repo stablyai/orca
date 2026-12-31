@@ -1,10 +1,11 @@
-import { hashKey, type QueryClient } from '@tanstack/react-query'
+import { hashKey, replaceEqualDeep, type QueryClient } from '@tanstack/react-query'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { askableRead } from '../../query/askable-reads'
-import { defineHostQuery, readHostQueryLive } from '../../query/host-query'
+import { defineHostQuery, prefetchHostQuery, readHostQueryLive } from '../../query/host-query'
 import { hostQueryKey, type HostQueryParams } from '../../query/host-query-key'
 import { holdsRestoredHostQueryData } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { setScreenReadAhead } from '../../query/screen-read-ahead'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
 import {
   readJiraConnectionProbeReply,
@@ -57,6 +58,10 @@ export type TaskHydration = {
   glabInstalled: boolean
   linearConnected: boolean
   linearWorkspaceId?: string | null
+  /** Still connected, but the saved login is refused or unreadable. */
+  linearNeedsReconnect?: boolean
+  /** The teams its Linear lists were read for, which name those lists before the teams are read again. */
+  linearTeamIds?: string[]
 }
 
 export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration>({
@@ -87,9 +92,14 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
       ghMissing: preflight.accepted && preflight.value?.gh?.installed === false,
       glabInstalled: preflight.accepted && preflight.value?.glab?.installed === true,
       linearConnected,
-      linearWorkspaceId
+      linearWorkspaceId,
+      linearNeedsReconnect: linearConnected && Boolean(linear.value?.credentialError)
     }
   },
+  keepCached: (read, kept) =>
+    kept?.linearTeamIds && kept.linearWorkspaceId === read.linearWorkspaceId
+      ? { ...read, linearTeamIds: kept.linearTeamIds }
+      : read,
   gcTime: 10 * 60_000,
   retry: false
 })
@@ -121,16 +131,46 @@ export function readKeptTaskHydration(
   }
 }
 
-export function readTaskHydration(queryClient: QueryClient, hostId: string, client: RpcClient) {
-  return readHostQueryLive(
+// The connection each computer's read ahead went out on, by when it connected.
+const aheadConnections = new Map<string, number | null>()
+
+setScreenReadAhead('tasks', async (queryClient, host) => {
+  aheadConnections.set(host.hostId, host.client.getLastConnectedAt())
+  await prefetchHostQuery(queryClient, taskHydrationQuery, host, TASKS_TARGET, NO_INPUT)
+  await prefetchHostQuery(queryClient, taskJiraStatusQuery, host, TASKS_TARGET, NO_INPUT)
+})
+
+type LinearReconnectMark = Pick<TaskHydration, 'linearNeedsReconnect'>
+
+const liveReconnectMarks = new WeakMap<QueryClient, Map<string, LinearReconnectMark>>()
+
+export async function readTaskHydration(
+  queryClient: QueryClient,
+  hostId: string,
+  client: RpcClient
+): Promise<TaskHydration> {
+  const isAhead = aheadConnections.get(hostId) === client.getLastConnectedAt()
+  aheadConnections.delete(hostId)
+  const markBefore = liveReconnectMarks.get(queryClient)?.get(hostId)
+  const hydration = await readHostQueryLive(
     queryClient,
     taskHydrationQuery,
     { hostId, client },
     TASKS_TARGET,
     NO_INPUT,
-    // Each connection reads its own; a read still out belongs to the previous one.
-    { replace: true }
+    // Each connection reads its own; unless it was sent ahead on this one, a read still out belongs to the previous one.
+    { replace: !isAhead }
   )
+  const mark = liveReconnectMarks.get(queryClient)?.get(hostId)
+  if (!mark || mark === markBefore) {
+    return hydration
+  }
+  // An account read that landed meanwhile is newer than this batch.
+  queryClient.setQueryData<TaskHydration>(
+    hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
+    (kept) => kept && replaceEqualDeep(kept, { ...kept, ...mark })
+  )
+  return { ...hydration, ...mark }
 }
 
 export function readTaskJiraStatus(queryClient: QueryClient, hostId: string, client: RpcClient) {
@@ -166,16 +206,24 @@ export function patchTaskHydration(
   )
 }
 
-/** Keeps the cached hydration's Linear workspace in sync with live status reads without bumping write guards. */
-export function syncTaskHydrationLinearWorkspace(
+/** Keeps the cached hydration's Linear account and its teams in sync with live reads without bumping write guards. */
+export function syncTaskHydrationLinear(
   queryClient: QueryClient,
   hostId: string,
-  linearWorkspaceId: string | null
+  linear: Pick<TaskHydration, 'linearWorkspaceId' | 'linearTeamIds' | 'linearNeedsReconnect'>
 ): void {
+  if (linear.linearNeedsReconnect !== undefined) {
+    const marks = liveReconnectMarks.get(queryClient) ?? new Map<string, LinearReconnectMark>()
+    liveReconnectMarks.set(queryClient, marks)
+    marks.set(hostId, { linearNeedsReconnect: linear.linearNeedsReconnect })
+  }
   queryClient.setQueryData<TaskHydration>(
     hostQueryKey(hostId, taskHydrationQuery.family, TASKS_TARGET, NO_INPUT),
-    (kept) =>
-      kept && kept.linearWorkspaceId !== linearWorkspaceId ? { ...kept, linearWorkspaceId } : kept
+    (kept) => {
+      const sameTeams = linear.linearWorkspaceId === kept?.linearWorkspaceId
+      const linearTeamIds = linear.linearTeamIds ?? (sameTeams ? kept?.linearTeamIds : undefined)
+      return kept && replaceEqualDeep(kept, { ...kept, ...linear, linearTeamIds })
+    }
   )
 }
 

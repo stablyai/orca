@@ -112,6 +112,10 @@ export class BrowserRpcRouting {
     return resolved ?? page
   }
 
+  async workspaceIdOf(selector: string): Promise<string> {
+    return (await this.host.resolveWorkspace(selector)).id
+  }
+
   routeToClientPages(
     method: string,
     params: unknown,

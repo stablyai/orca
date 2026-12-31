@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,
@@ -87,7 +88,8 @@ export function createBackendDesktopCapabilities(
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
   heavyWorkers?: { handle(params: unknown): string | null },
-  browserControl?: () => BackendPortRpc
+  browserControl?: () => BackendPortRpc,
+  speech?: (params: unknown) => Promise<number | null>
 ): (
   method: string,
   params: unknown,
@@ -98,6 +100,9 @@ export function createBackendDesktopCapabilities(
     beginSavedProxyWaitForBackendRun()
   }
   return async (method, params, signal, connection) => {
+    if (method === 'speech.process' && speech) {
+      return speech(params)
+    }
     if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
       return heavyWorkers.handle(params)
     }
@@ -260,6 +265,7 @@ export async function stopBackendUtilityChild(args: {
   exited: Promise<void>
   isCurrentChild: (child: UtilityProcess) => boolean
   deadlineMs: number
+  reason: AgentSessionResumeTrigger
 }): Promise<void> {
   if (!args.child) {
     return
@@ -280,7 +286,7 @@ export async function stopBackendUtilityChild(args: {
   deadline.unref?.()
   let postedStop = false
   try {
-    child.postMessage({ type: 'stop' })
+    child.postMessage({ type: 'stop', reason: args.reason })
     postedStop = true
   } catch {}
   // Keep control and owner-watch open after explicit stop so backend shutdown cleanups can finish cleanly.

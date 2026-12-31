@@ -116,7 +116,7 @@ export function BotAutomationEditor(props: {
     if (!client) {
       return
     }
-    let active = true
+    const reading = new AbortController()
     void runningBotAutomationSave(textKey)
       .then(() =>
         Promise.all([
@@ -128,7 +128,7 @@ export function BotAutomationEditor(props: {
         ])
       )
       .then(([reply]) => {
-        if (active) {
+        if (!reading.signal.aborted) {
           const { automation } = automationShowRead.interpret(reply)
           // A new connection re-reads it; the edits and the record they are measured from both stay,
           // so a save sends only what was edited here.
@@ -139,14 +139,19 @@ export function BotAutomationEditor(props: {
         }
       })
       .catch((failure: unknown) => {
-        if (active) {
+        if (!reading.signal.aborted) {
           setError(automationErrorMessage(failure, translate))
         }
       })
-    void readBotAgentChoices(client).then((choices) => active && setAgents(choices))
-    return () => {
-      active = false
-    }
+    void readBotAgentChoices(client, reading.signal).then(
+      (choices) => {
+        if (!reading.signal.aborted) {
+          setAgents(choices)
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [client, automationId, expectedOwner, textKey, reload])
 
   const listed = error ? undefined : props.sheet?.listed
@@ -250,6 +255,7 @@ export function BotAutomationEditor(props: {
         ? {
             leading: {
               label: t('automations.mobile.cancel', 'Cancel'),
+              symbol: 'close',
               onPress: back,
               disabled: busy
             }
@@ -263,6 +269,7 @@ export function BotAutomationEditor(props: {
           })}
       trailing={{
         label: t('common.save', 'Save'),
+        symbol: 'check',
         onPress: () => void save(),
         disabled: disabled || !changed || !draft?.name.trim(),
         busy

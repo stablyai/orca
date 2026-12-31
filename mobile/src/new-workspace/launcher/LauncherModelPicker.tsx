@@ -17,7 +17,6 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-agent-selection'
 import { LauncherSearchSheet } from './LauncherSearchSheet'
 import { launcherStylesSheet } from './launcher-styles'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import {
   LauncherPickerHome,
   LauncherPickerOption,
@@ -153,10 +152,10 @@ export function LauncherModelPicker(props: {
           {...(page === 'home'
             ? {}
             : { onBack: { label: t('common.back', 'Back'), onPress: goHome } })}
-          trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
+          trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
         />
         <View style={styles.pageTop} />
-        <RisenSheetRows style={searchesModels && styles.results}>
+        <View style={searchesModels && styles.results}>
           {page === 'home' ? (
             <LauncherPickerHome
               title={titles.agent}
@@ -218,7 +217,7 @@ export function LauncherModelPicker(props: {
               onInvokeAction={goHome}
             />
           )}
-        </RisenSheetRows>
+        </View>
       </BottomDrawer>
       <LauncherSearchSheet
         visible={visible && searching}

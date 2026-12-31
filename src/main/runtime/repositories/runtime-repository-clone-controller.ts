@@ -6,7 +6,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { getGitCloneFailureMessage } from '#shared/git/remotes/git-clone-failure-message'
 import type { CloneTargetArgs, CloneTargetCheck } from '#shared/git/clone/clone-target-check'
 import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
@@ -41,12 +41,14 @@ function findRegistrationCandidateAt(
   store: RuntimeStore,
   pathKeys: string[],
   getClonePathComparisonKey: (repoPath: string) => string,
-  executionHostId?: ExecutionHostId | null
+  executionHostId?: ExecutionHostId | null,
+  kind?: 'git'
 ): Repo | undefined {
   return store
     .getRepos()
     .find(
       (repo) =>
+        (!kind || getRepoKind(repo) === kind) &&
         pathKeys.includes(getClonePathComparisonKey(repo.path)) &&
         runtimeRepoIsRegistrationCandidate(repo, executionHostId)
     )
@@ -113,12 +115,12 @@ export class RuntimeRepositoryCloneController {
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const [{ cloneUrlFromForgePage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
+    const [{ cloneUrlFromPaste, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
       await Promise.all([
         import('../../git/repositories/cloning/repo-clone-path'),
         import('../../git/repositories/cloning/clone-path-lock')
       ])
-    const trimmedUrl = cloneUrlFromForgePage(url.trim())
+    const trimmedUrl = await cloneUrlFromPaste(url.trim(), trimmedDestination)
     const requestedClonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,
@@ -189,8 +191,14 @@ export class RuntimeRepositoryCloneController {
       import('../../repository-icons/repo-icon-autodetect')
     ])
     let savedPathKeys = await getSavedProjectPathKeys(typedClonePath)
-    const findSaved = (): Repo | undefined =>
-      findRegistrationCandidateAt(store, savedPathKeys, getClonePathComparisonKey, executionHostId)
+    const findSaved = (kind?: 'git'): Repo | undefined =>
+      findRegistrationCandidateAt(
+        store,
+        savedPathKeys,
+        getClonePathComparisonKey,
+        executionHostId,
+        kind
+      )
     const reused = await reuseSavedCloneTarget(findSaved, trimmedUrl, LOCAL_EXECUTION_HOST_ID)
     cancellation?.signal.throwIfAborted()
     if (reused) {
@@ -291,6 +299,11 @@ export class RuntimeRepositoryCloneController {
       kind: 'git',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // Another add of the same project can finish during detection.
+    const lateWinner = findSaved('git')
+    if (lateWinner) {
+      return this.finalizeRegisteredRepo(store, lateWinner)
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,

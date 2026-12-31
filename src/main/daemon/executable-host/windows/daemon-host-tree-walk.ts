@@ -13,7 +13,7 @@ export type TreeEntry = {
   filter?: (sourcePath: string) => boolean
 }
 
-export type TreeListing = { files: TreeEntry[]; dirs: TreeEntry[] }
+type TreeListing = { files: TreeEntry[]; dirs: TreeEntry[] }
 
 function accepted(entry: TreeEntry): boolean {
   return !entry.filter || entry.filter(entry.sourcePath)

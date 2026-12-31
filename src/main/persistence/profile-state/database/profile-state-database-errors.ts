@@ -1,6 +1,6 @@
 import { isSqliteReadOnly } from '../../../sqlite/sqlite-read-failure'
 
-export type ProfileStateDatabaseOpenErrorCode =
+type ProfileStateDatabaseOpenErrorCode =
   | 'unreadable'
   | 'identity-mismatch'
   | 'invalid-profile-id'

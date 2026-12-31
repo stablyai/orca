@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import { randomUUID } from 'node:crypto'
@@ -17,6 +18,7 @@ import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { backendMessagePort, type BackendNativePort } from './backend-message-port'
+import { acceptSpeechExit, acceptSpeechPort } from './backend-speech-worker'
 import { createBackendChildIpcParent, type BackendParentChannel } from './backend-ipc-port'
 import { createDesktopBackendEnvironment } from './node-service-environment'
 import { BackendDocumentPeers } from './backend-document-peers'
@@ -104,7 +106,7 @@ const bootstrapDeadline =
 
 const DOCUMENT_STOP_DRAIN_DEADLINE_MS = 1_500
 
-function stop(): Promise<void> {
+function stop(reason: AgentSessionResumeTrigger = 'quit'): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
@@ -115,7 +117,7 @@ function stop(): Promise<void> {
         : documents.closeAll()
       abort.abort(new Error('Backend is stopping.'))
       await startup?.catch(() => {})
-      await Promise.all([lifetime.stop(), draining])
+      await Promise.all([lifetime.stop(reason), draining])
       parent!.postMessage({ type: 'stopped', incarnation })
       clearTimeout(deadline)
       process.exit(0)
@@ -309,6 +311,7 @@ parent.on('message', (event) => {
     type?: unknown
     config?: unknown
     id?: unknown
+    code?: unknown
     error?: unknown
     document?: unknown
     reason?: unknown
@@ -317,13 +320,32 @@ parent.on('message', (event) => {
   for (const extra of surplus) {
     extra.close()
   }
+  if (
+    message?.type === 'speech-exit' &&
+    typeof message.id === 'number' &&
+    typeof message.code === 'number'
+  ) {
+    port?.close()
+    acceptSpeechExit(message.id, message.code)
+    return
+  }
+  if (
+    message?.type === 'speech-worker' &&
+    typeof message.id === 'number' &&
+    port &&
+    process.parentPort
+  ) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron parent messages carry native ports, never the Bun bridge.
+    acceptSpeechPort(message.id, port as Electron.MessagePortMain)
+    return
+  }
   if (message?.type === 'heavy-worker' && typeof message.id === 'number' && acceptWorker) {
     acceptWorker(message.id, port, typeof message.error === 'string' ? message.error : undefined)
     return
   }
   if (message?.type === 'stop') {
     port?.close()
-    void stop()
+    void stop(message.reason === 'update' ? 'update' : 'quit')
     return
   }
   if (message?.type === 'bootstrap' && port && !stopping) {
