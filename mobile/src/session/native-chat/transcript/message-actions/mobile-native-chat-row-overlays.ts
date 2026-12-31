@@ -1,4 +1,4 @@
-import { createContext } from 'react'
+import { createContext, type RefObject } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
 
@@ -42,6 +42,8 @@ type MobileNativeChatRowOverlays = {
   openLinkInOrca?: (url: string) => void
   /** Whether the chat's composer is shown and editable, so Select text may quote into its draft. */
   reportComposerPresent?: (present: boolean) => void
+  /** Only an explicit Quote should move the caret past an appended passage. */
+  focusAfterQuote?: RefObject<(() => void) | null>
 }
 
 export const MobileNativeChatRowOverlaysContext = createContext<MobileNativeChatRowOverlays>({

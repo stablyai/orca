@@ -88,6 +88,7 @@ export function MobileNativeChatRowOverlaysHost({
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
   // Absent until a shown composer slot reports in, so no view state can quote into a hidden draft.
   const [composerPresent, setComposerPresent] = useState(false)
+  const focusAfterQuote = useRef<(() => void) | null>(null)
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
   useLayoutEffect(() => {
@@ -116,7 +117,8 @@ export function MobileNativeChatRowOverlaysHost({
       imageSource,
       routeLink,
       openLinkInOrca: onOpenUrlInOrca,
-      reportComposerPresent: setComposerPresent
+      reportComposerPresent: setComposerPresent,
+      focusAfterQuote
     }),
     [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
   )

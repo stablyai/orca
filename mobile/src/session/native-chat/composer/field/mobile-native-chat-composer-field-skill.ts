@@ -11,6 +11,8 @@ export type MobileNativeChatComposerFieldProps = Omit<
 > & {
   value: string
   skillToken: string | null
+  /** Chat drafts display Markdown in place. Item comments share the field. */
+  styleMarkdown?: boolean
   onKeyboardSubmit?: () => void
   /** Accepts an active ghost prompt suggestion from a hardware keyboard (Tab / ArrowRight). */
   onAcceptSuggestion?: () => void
