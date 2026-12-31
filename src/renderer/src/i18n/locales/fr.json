@@ -16229,7 +16229,6 @@
           "restartAsWslHost": {
             "button": "Redémarrer en tant qu'hôte WSL",
             "title": "Redémarrer en tant qu'hôte WSL ?",
-            "description": "Ferme tous les terminaux et agents sur {{host}}, y compris ceux ouverts par un hôte SSH, puis redémarre le serveur d'Orca en tant qu'hôte WSL.",
             "cancel": "Annuler",
             "action": "Fermer les terminaux et redémarrer"
           },

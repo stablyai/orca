@@ -12974,7 +12974,6 @@
           "restartAsWslHost": {
             "button": "Reiniciar como host WSL",
             "title": "Reiniciar como host WSL?",
-            "description": "Encerra todos os terminais e agentes em {{host}}, incluindo os abertos por um host SSH, e depois reinicia o servidor do Orca como host WSL.",
             "cancel": "Cancelar",
             "action": "Encerrar terminais e reiniciar"
           },

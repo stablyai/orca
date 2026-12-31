@@ -15195,7 +15195,6 @@
           "restartAsWslHost": {
             "button": "作为 WSL 主机重启",
             "title": "要作为 WSL 主机重启吗？",
-            "description": "结束 {{host}} 上的所有终端和智能体（包括 SSH 主机打开的），然后将 Orca 的服务器作为 WSL 主机重启",
             "cancel": "取消",
             "action": "结束终端并重启"
           },
