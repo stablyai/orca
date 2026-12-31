@@ -46,6 +46,12 @@ export function deferUntilWslDistroRunning(
   }
 }
 
+export function hasDeferredWslWork(distro?: string): boolean {
+  return distro === undefined
+    ? [...deferredTasksByDistro.values()].some((tasks) => tasks.size > 0)
+    : Boolean(deferredTasksByDistro.get(distroKey(distro))?.size)
+}
+
 /** Whether any distro has deferred work under one of these key prefixes; spawns nothing. */
 export function hasWslDistroWorkDeferred(keyPrefixes: readonly string[]): boolean {
   return [...deferredTasksByDistro.values()].some((tasks) =>

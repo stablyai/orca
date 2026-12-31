@@ -7263,7 +7263,7 @@
           "4f8368c272": "仅 Orca 工作树",
           "cfe2282ffa": "未知",
           "7765a4c3e1": "不适用",
-          "2d41fd45c6": "• 上次扫描错误：{{value0}}",
+          "2d41fd45c6": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -7312,7 +7312,7 @@
           "4fe8820098": "所有本地 Codex 使用情况",
           "201766b754": "仅 Orca 工作树",
           "bf6cf2d4dd": "未知",
-          "8a6655f7a2": "• 上次扫描错误：{{value0}}",
+          "8a6655f7a2": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -7353,7 +7353,7 @@
           "144a6050e9": "所有本地 OpenCode 使用情况",
           "e04c58327c": "仅 Orca 工作树",
           "362231082f": "未知",
-          "6cc7782458": "• 上次扫描错误：{{value0}}",
+          "6cc7782458": " • 上次扫描错误：{{value0}}",
           "rangeLast7Days": "过去 7 天",
           "rangeLast30Days": "过去 30 天",
           "rangeLast90Days": "过去 90 天",
@@ -18235,6 +18235,14 @@
           "pairedDescription": "重新配对之前，它无法连接。",
           "removed": "手机已移除",
           "notRemoved": "无法移除手机"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca 无法连接 Relay 服务。请检查网络连接或 DNS，或使用局域网",
+          "timeout": "Relay 服务未及时响应。请检查网络连接，或使用局域网",
+          "proxy": "Orca 无法应用你的代理设置，因此未连接 Relay。请检查代理设置，或使用局域网",
+          "serverError": "Relay 服务返回错误（HTTP {{status}}）。请稍后重试，或使用局域网",
+          "connectionClosed": "Orca 与 Relay 服务的连接已关闭。请稍后重试，或使用局域网",
+          "unknown": "Orca Relay 当前未连接。请稍后重试，或使用局域网"
         }
       },
       "gitlab": {
@@ -22580,7 +22588,6 @@
         "codeLanguagePick": "代码块语言",
         "retryUpload": "重试上传",
         "uploadFailed": "上传失败",
-        "uploadingLabel": "正在上传",
         "waitingForUpload": "正在等待上传完成…",
         "pasteSaving": "正在保存粘贴的文本…",
         "preparingDrop": "正在准备拖放的文件…",
@@ -24663,6 +24670,7 @@
         "continuesOn": "在 {{computer}} 上继续",
         "connect": "连接",
         "tryAgain": "重试",
+        "continueInCopy": "在副本中继续",
         "keepHere": "留在这里",
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
@@ -27749,6 +27757,16 @@
         "insert": "插入",
         "codeBlock": "代码块",
         "math": "数学公式"
+      },
+      "page": {
+        "titlePlaceholder": "未命名页面",
+        "starterTodo": "待办清单",
+        "starterTracker": "项目跟踪",
+        "starterWeekly": "每周更新",
+        "starterFeedback": "反馈跟踪",
+        "moreTemplates": "更多模板",
+        "templateReadError": "无法读取模板。",
+        "templatesDescription": "选择要插入的 Markdown 模板。"
       }
     },
     "fileLoad": {

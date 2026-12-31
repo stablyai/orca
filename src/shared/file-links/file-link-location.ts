@@ -23,6 +23,10 @@ export function parseLineColumn(
   return { line, column: line === null ? null : parsePosition(columnDigits) }
 }
 
+export function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
+  return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
+}
+
 /**
  * Where a file link's fragment starts, or -1. Agents leave a `#` in a name as it is (`/src/C#/App.cs`),
  * so one with more of a path after it, or nothing, counts only right after a file name.

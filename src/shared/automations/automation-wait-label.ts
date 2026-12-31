@@ -5,6 +5,17 @@ import type { CopyTranslate } from '../i18n/english-translate'
 export type AutomationLabelTrigger = { source: string; event: string; subject?: string }
 
 const PR_SUBJECT = /^[\w.-]+\/[\w.-]+#([1-9]\d*)$/
+const LEADING_WAIT_PREFIX = /^wait(?:ing)?\s+(?:for|on)(?:\s*:\s*|\s+[-–—](?:\s+|$)|\s+)/i
+
+/** Drops a redundant leading "Wait for " / "Waiting on " before a "Waiting for {{label}}" wrapper. */
+export function stripLeadingWaitPrefix(label: string): string {
+  const trimmed = label.trim()
+  if (!trimmed) {
+    return label
+  }
+  const stripped = trimmed.replace(LEADING_WAIT_PREFIX, '').trim()
+  return stripped || trimmed
+}
 
 /** The one PR every trigger listens on, when the name is still the watch's default "PR owner/repo#n". */
 function watchedPr(name: string, on: readonly AutomationLabelTrigger[] | undefined): string | null {
@@ -23,7 +34,8 @@ function watchedPr(name: string, on: readonly AutomationLabelTrigger[] | undefin
 type AutomationLabelForm = 'chip' | 'activity'
 
 /** A PR watch kept at its default name reads "Watching PR #48061" as a chip and "on PR #48061" in
- *  Activity ("Wait on PR #48061 woke …"); any other keeps its stored name, unchanged. */
+ *  Activity ("Wait on PR #48061 woke …"); any other keeps its stored name as a chip and strips a
+ *  redundant leading "Wait for/on" prefix in Activity. */
 export function automationWaitLabel(
   automation: { name: string; on?: readonly AutomationLabelTrigger[] },
   t: CopyTranslate,
@@ -31,7 +43,7 @@ export function automationWaitLabel(
 ): string {
   const number = watchedPr(automation.name, automation.on)
   if (!number) {
-    return automation.name
+    return form === 'activity' ? stripLeadingWaitPrefix(automation.name) : automation.name
   }
   return form === 'chip'
     ? t('bots.items.link.watchingPr', 'Watching PR #{{number}}', { number })
