@@ -6333,6 +6333,7 @@
             "paneColumnLabel": "새 분할"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "복제되지 않았습니다. 이 탭은 다른 브라우저 프로필을 사용하며, 서버는 이 컴퓨터에서 기본 프로필로만 페이지를 열 수 있습니다.",
             "duplicateBrowserTabFailed": "페어링된 런타임에서 관리되는 브라우저 탭을 복제하지 못했습니다."
           }
         },

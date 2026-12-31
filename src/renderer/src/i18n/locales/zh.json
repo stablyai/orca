@@ -6333,6 +6333,7 @@
             "paneColumnLabel": "新建拆分"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "未复制：此标签页使用其他浏览器配置文件，而其服务器只能在此计算机上以默认配置文件打开页面。",
             "duplicateBrowserTabFailed": "配对的运行时无法复制受管理的浏览器标签页"
           }
         },

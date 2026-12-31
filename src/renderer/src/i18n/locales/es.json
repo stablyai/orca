@@ -6438,6 +6438,7 @@
             "paneColumnLabel": "Nueva división"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "No se duplicó: esta pestaña usa otro perfil de navegador y su servidor solo puede abrir páginas en este equipo con el perfil predeterminado.",
             "duplicateBrowserTabFailed": "El entorno de ejecución emparejado no pudo duplicar la pestaña del navegador administrado."
           }
         },

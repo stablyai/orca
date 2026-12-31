@@ -6332,6 +6332,7 @@
             "paneColumnLabel": "新規分割"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "複製されませんでした。このタブは別のブラウザプロファイルを使用しており、サーバーがこのコンピューターでページを開けるのはデフォルトプロファイルのみです。",
             "duplicateBrowserTabFailed": "ペアリングされたランタイムで管理対象のブラウザタブを複製できませんでした。"
           }
         },

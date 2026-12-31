@@ -10,7 +10,7 @@ import { openMobileEmulatorTab } from '@/lib/simulator/launch/open-mobile-emulat
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import {
   buildDuplicatedBrowserTabOptions,
-  resolveDuplicatedRemoteBrowserProfileId
+  duplicateRemoteBrowserTab
 } from '@/lib/browser/workspace/duplicate-browser-tab-options'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -172,11 +172,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         runtimeEnvironmentId &&
         browserWorkspaceHasRemoteOwner(state, source.id, runtimeEnvironmentId)
       ) {
-        void createWebRuntimeSessionBrowserTab({
-          worktreeId: activeWorktreeId,
-          environmentId: runtimeEnvironmentId,
-          url: source.url,
-          profileId: resolveDuplicatedRemoteBrowserProfileId(state, source),
+        void duplicateRemoteBrowserTab(source, runtimeEnvironmentId, {
           clientAfterTabId: sourceUnifiedTabId
         }).catch(showClientCreationActionError)
         return

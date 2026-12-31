@@ -1,7 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { openNewTerminalTabInWorkspace } from '../../../store/terminals/tabs/creation/terminal-active-workspace-creation'
-import { createWebRuntimeSessionBrowserTab } from '../../../runtime/browser/creation/web-runtime-browser-creation'
 import { openTabBarEntry } from '../../tab-bar/create-entry/tab-create-entry-action'
 import type { TabCreateEntryArgs } from '../../tab-bar/create-entry/tab-create-entry-action'
 import { openMobileEmulatorTab } from '@/lib/simulator/launch/open-mobile-emulator-tab'
@@ -11,12 +10,11 @@ import {
 } from '@/lib/simulator/tabs/ensure-simulator-tab'
 import {
   buildDuplicatedBrowserTabOptions,
-  resolveDuplicatedRemoteBrowserProfileId
+  duplicateRemoteBrowserTab
 } from '@/lib/browser/workspace/duplicate-browser-tab-options'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
-import { useTranslate } from '@/i18n/use-translate'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
 import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -30,7 +28,6 @@ export function useTabGroupCreationCommands({
   worktreeId: string
   worktreeState: Pick<TabGroupWorktreeSnapshot, 'mobileEmulatorEnabled'>
 }) {
-  const t = useTranslate()
   const createBrowserTab = appStoreActions.createBrowserTab
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
@@ -77,25 +74,13 @@ export function useTabGroupCreationCommands({
         if (
           !source.docLocation &&
           browserAvailability.provider === 'paired-runtime' &&
+          runtimeEnvironmentId &&
           browserWorkspaceHasRemoteOwner(state, source.id, runtimeEnvironmentId)
         ) {
-          const created = await createWebRuntimeSessionBrowserTab({
-            worktreeId,
-            environmentId: runtimeEnvironmentId,
-            url: source.url,
-            profileId: resolveDuplicatedRemoteBrowserProfileId(state, source),
+          return duplicateRemoteBrowserTab(source, runtimeEnvironmentId, {
             targetGroupId: groupId,
             clientAfterTabId: sourceUnifiedTabId
           })
-          if (created) {
-            return
-          }
-          throw new Error(
-            t(
-              'auto.components.tab.group.useTabGroupCreationCommands.duplicateBrowserTabFailed',
-              'The paired runtime could not duplicate the managed browser tab.'
-            )
-          )
         }
         // Why no targetGroupId: a source-following duplicate joins the source's live group.
         createBrowserTab(worktreeId, source.url, {

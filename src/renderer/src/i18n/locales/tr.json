@@ -7655,6 +7655,7 @@
             "paneColumnLabel": "Yeni bölüm"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "Çoğaltılmadı: Bu sekme başka bir tarayıcı profili kullanıyor ve sunucusu bu bilgisayarda sayfaları yalnızca varsayılan profilde açabiliyor.",
             "duplicateBrowserTabFailed": "Eşleştirilmiş çalışma zamanında yönetilen tarayıcı sekmesi çoğaltılamadı."
           }
         },

@@ -21867,6 +21867,7 @@
             "paneColumnLabel": "Nova divisão"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "Não duplicada: esta aba usa outro perfil do navegador, e o servidor só pode abrir páginas neste computador no perfil padrão.",
             "duplicateBrowserTabFailed": "O runtime pareado não conseguiu duplicar a aba do navegador gerenciado."
           }
         }

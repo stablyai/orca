@@ -7669,6 +7669,7 @@
             "paneColumnLabel": "New split"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "Not duplicated: this tab uses another browser profile, and its server can open pages on this computer only in the Default profile.",
             "duplicateBrowserTabFailed": "The paired runtime could not duplicate the managed browser tab."
           }
         },

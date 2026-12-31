@@ -7655,6 +7655,7 @@
             "paneColumnLabel": "Neuer Teilbereich"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "Nicht dupliziert: Dieser Tab verwendet ein anderes Browserprofil, und sein Server kann Seiten auf diesem Computer nur im Standardprofil öffnen.",
             "duplicateBrowserTabFailed": "Die gekoppelte Laufzeitumgebung konnte den verwalteten Browser-Tab nicht duplizieren."
           }
         },

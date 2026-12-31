@@ -7222,6 +7222,7 @@
             "paneColumnLabel": "Nouvelle scission"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "Non dupliqué : cet onglet utilise un autre profil de navigateur, et son serveur ne peut ouvrir des pages sur cet ordinateur qu’avec le profil par défaut.",
             "duplicateBrowserTabFailed": "L’environnement d’exécution associé n’a pas pu dupliquer l’onglet du navigateur géré."
           }
         },

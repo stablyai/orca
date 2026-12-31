@@ -7654,6 +7654,7 @@
             "paneColumnLabel": "新增分割"
           },
           "useTabGroupCreationCommands": {
+            "duplicateBrowserTabDefaultOnly": "未複製：此分頁使用其他瀏覽器設定檔，而其伺服器只能在此電腦上以預設設定檔開啟頁面。",
             "duplicateBrowserTabFailed": "配對的執行環境無法複製受管理的瀏覽器分頁。"
           }
         },
