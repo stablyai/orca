@@ -28,11 +28,9 @@ export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[
 // CommonMark's ASCII punctuation: the characters a backslash escapes.
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
 const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
+const AMPERSAND_REFERENCE = /&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);/g
 // Decode in one pass so an escaped ampersand cannot start a character reference.
-const LINK_ESCAPE = new RegExp(
-  `${ESCAPED_PUNCTUATION.source}|&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);`,
-  'g'
-)
+const LINK_ESCAPE = new RegExp(`${ESCAPED_PUNCTUATION.source}|${AMPERSAND_REFERENCE.source}`, 'g')
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
 const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
 // A path such as `app/[[...slug]]/page.tsx` nests two deep.
@@ -51,7 +49,9 @@ const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\
 const LITERAL_STAR = String.raw`(?<=/)\*(?=/|\.[\w{])|(?<=\d)\*(?=\d)`
 const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?!${LITERAL_STAR})(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}|${LITERAL_STAR}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
 const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
-const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
+// A web address in angle brackets links to itself.
+const AUTOLINK = String.raw`<[hH][tT]{2}[pP][sS]?:\/\/[^\s<>]+>`
+const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}|${AUTOLINK}`, 'gsu')
 
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
 function endsInsideCode(
@@ -127,6 +127,13 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       const padded = code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)
       text += padded ? code.slice(1, -1) : code
       spans.push({ start, end: offset + text.length, code: true })
+      continue
+    }
+    if (whole.startsWith('<')) {
+      // Backslashes are literal in an autolink; only an ampersand reference is decoded.
+      const address = line.slice(match.index + 1, last - 1).replace(AMPERSAND_REFERENCE, '&')
+      text += address
+      spans.push({ start, end: offset + text.length, link: address })
       continue
     }
     if (link && linkText !== undefined) {
