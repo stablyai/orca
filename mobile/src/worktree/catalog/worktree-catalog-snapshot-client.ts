@@ -47,6 +47,17 @@ export function isWorktreeCatalogRow(row: unknown): row is Worktree {
 
 const isText = (value: unknown): boolean => value == null || typeof value === 'string'
 
+const AGENT_TEXTS = [
+  'agentType',
+  'conversationName',
+  'displayName',
+  'taskTitle',
+  'prompt',
+  'toolName',
+  'toolInput',
+  'lastAssistantMessage'
+] as const
+
 /** Lists build every row before drawing any, so an agent missing its key would take them all down. */
 function isReadableAgent(agent: unknown): boolean {
   if (!isRecord(agent)) {
@@ -55,9 +66,8 @@ function isReadableAgent(agent: unknown): boolean {
   const { thread } = agent
   return (
     typeof agent.paneKey === 'string' &&
-    isText(agent.agentType) &&
-    isText(agent.conversationName) &&
-    (!isRecord(thread) || (typeof thread.id === 'string' && isText(thread.title)))
+    AGENT_TEXTS.every((key) => isText(agent[key])) &&
+    (thread == null || (isRecord(thread) && typeof thread.id === 'string' && isText(thread.title)))
   )
 }
 
