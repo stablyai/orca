@@ -169,22 +169,23 @@ function useSendActions(
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
       : controller.unsentComments
     const targets = load.kind === 'ready' || load.kind === 'error' ? load.targets : []
-    const chatTitle = (title: string) => title || t('session.terminalTabAgent.chat', 'Chat')
-    const chatTitles = targets.flatMap((target) =>
-      'sessionId' in target ? [chatTitle(target.title)] : []
+    const titles = targets.map(
+      (target) =>
+        target.title ||
+        ('sessionId' in target
+          ? t('session.terminalTabAgent.chat', 'Chat')
+          : t('components.diffReviewDrawers.terminal', 'Terminal'))
     )
-    const targetRow = (target: MobileReviewNotesTarget) => {
-      if (!('sessionId' in target)) {
-        const title = target.title || t('components.diffReviewDrawers.terminal', 'Terminal')
-        return { label: title, status: target.terminal.slice(0, 6) }
-      }
-      const title = chatTitle(target.title)
-      const shared = chatTitles.filter((other) => other === title).length > 1
-      return { label: title, status: shared ? target.sessionId.slice(0, 6) : undefined }
-    }
-    const targetActions = targets.map((target) => ({
+    // Only rows that share a title need the short id to tell them apart.
+    const shortId = (target: MobileReviewNotesTarget) =>
+      ('sessionId' in target ? target.sessionId : target.terminal.replace(/^term_/, '')).slice(0, 6)
+    const targetActions = targets.map((target, index) => ({
       id: target.id,
-      ...targetRow(target),
+      label: titles[index],
+      status:
+        titles.indexOf(titles[index]) === titles.lastIndexOf(titles[index])
+          ? undefined
+          : shortId(target),
       renderIcon: () =>
         target.agent ? (
           <MobileAgentIcon agentId={target.agent} size={22} />
