@@ -25533,7 +25533,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "可用的环境变量",
-        "saveFailed": "{{name}} 的钩子设置可能尚未保存。请检查后重试。"
+        "saveFailed": "{{name}} 的钩子设置可能尚未保存。请检查后重试。",
+        "savedLater": "{{name}} 中之后的一次保存已成功。之前未能保存的文本仍可复制。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "批准",

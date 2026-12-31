@@ -25528,7 +25528,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "사용 가능한 환경 변수",
-        "saveFailed": "{{name}}의 훅 설정이 저장되지 않았을 수 있습니다. 설정을 확인한 후 다시 시도하세요."
+        "saveFailed": "{{name}}의 훅 설정이 저장되지 않았을 수 있습니다. 설정을 확인한 후 다시 시도하세요.",
+        "savedLater": "{{name}}에서 이후 저장이 완료되었습니다. 이전에 저장하지 못한 텍스트는 아직 복사할 수 있습니다."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "승인",
