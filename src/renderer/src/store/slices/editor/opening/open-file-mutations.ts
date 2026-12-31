@@ -54,24 +54,20 @@ function keepEditedTabsHere(
     workspaces = (flagged && placed.workspacesByEntityId.get(fileId)) || []
   }
   const replacements: [string, Tab[]][] = []
+  const endsHere = (tab: Tab): boolean =>
+    tab.entityId === fileId &&
+    Boolean(tab.isPreview || tab.serverEntityId) &&
+    isEditorTabContentType(tab.contentType)
   for (const worktreeId of workspaces) {
     const tabs = s.unifiedTabsByWorktree[worktreeId] ?? []
-    let bucketChanged = false
-    const nextTabs = tabs.map((tab) => {
-      if (
-        tab.entityId !== fileId ||
-        !isEditorTabContentType(tab.contentType) ||
-        !(tab.isPreview || tab.serverEntityId) ||
-        // Main's frame ends a preview main owns.
-        !endsPreviewHere(s, worktreeId)
-      ) {
-        return tab
-      }
-      bucketChanged = true
-      return omitStoredFields(tab, ['isPreview', 'serverEntityId'])
-    })
-    if (bucketChanged) {
-      replacements.push([worktreeId, nextTabs])
+    // Main's frame ends a preview main owns.
+    if (endsPreviewHere(s, worktreeId) && tabs.some(endsHere)) {
+      replacements.push([
+        worktreeId,
+        tabs.map((tab) =>
+          endsHere(tab) ? omitStoredFields(tab, ['isPreview', 'serverEntityId']) : tab
+        )
+      ])
     }
   }
   return replacements.length > 0
