@@ -12,6 +12,7 @@ type RemoteFileBrowserEntryListProps = {
   loading: boolean
   error: string | null
   entries: DirEntry[]
+  projectFolderCount?: number
   displayEntries: readonly DirEntry[]
   activeIndex: number
   listboxId: string
@@ -27,6 +28,7 @@ export function RemoteFileBrowserEntryList({
   loading,
   error,
   entries,
+  projectFolderCount = 0,
   displayEntries,
   activeIndex,
   listboxId,
@@ -68,6 +70,17 @@ export function RemoteFileBrowserEntryList({
         aria-label={t('auto.components.sidebar.RemoteFileBrowser.entriesLabel', 'Folder entries')}
         className="h-[240px] overflow-y-auto scrollbar-sleek"
       >
+        {projectFolderCount > 0 && (
+          <div
+            role="presentation"
+            className="px-3 py-1.5 text-xs font-medium text-muted-foreground"
+          >
+            {t(
+              'auto.components.sidebar.RemoteFileBrowserEntryList.projectFolders',
+              'Project folders'
+            )}
+          </div>
+        )}
         {loading ? (
           <div className="flex items-center justify-center h-full">
             <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
@@ -89,7 +102,7 @@ export function RemoteFileBrowserEntryList({
               )}
             </p>
           </div>
-        ) : !isPreviewActive && entries.length === 0 ? (
+        ) : !isPreviewActive && entries.length === 0 && projectFolderCount === 0 ? (
           <div className="flex items-center justify-center h-full">
             <p className="text-xs text-muted-foreground">
               {t('auto.components.sidebar.RemoteFileBrowser.51001182e3', 'Empty directory')}
@@ -107,7 +120,7 @@ export function RemoteFileBrowserEntryList({
             const isActive = index === activeIndex
             return (
               <button
-                key={entry.name}
+                key={`${index < projectFolderCount ? 'project' : 'entry'}:${entry.name}`}
                 id={`${listboxId}-${index}`}
                 role="option"
                 aria-selected={isActive}
@@ -124,6 +137,7 @@ export function RemoteFileBrowserEntryList({
                 className={cn(
                   // Why `jump-palette-item`: flat accent is invisible as a keyboard cursor on light dialogs.
                   'jump-palette-item w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left transition-colors cursor-pointer',
+                  index === projectFolderCount - 1 && 'border-b border-border',
                   'hover:bg-accent/60'
                 )}
               >

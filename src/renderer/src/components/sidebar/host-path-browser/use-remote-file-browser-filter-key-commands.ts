@@ -22,7 +22,7 @@ type RemoteFileBrowserFilterKeyCommandsArgs = {
   displayEntries: readonly DirEntry[]
   activeIndex: number
   moveHighlight: (index: number) => void
-  listParentPath: string
+  entryPath: (entry: DirEntry) => string
   preview: PreviewState | null
   previewMatchesInput: (raw: string) => boolean
   discardPreview: () => void
@@ -45,7 +45,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
   displayEntries,
   activeIndex,
   moveHighlight,
-  listParentPath,
+  entryPath,
   preview,
   previewMatchesInput,
   discardPreview,
@@ -121,7 +121,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
         if (highlighted) {
           e.preventDefault()
           if (highlighted.isDirectory) {
-            navigate(joinHostBrowsePath(listParentPath, highlighted.name, pathFlavor))
+            navigate(entryPath(highlighted))
           } else {
             triggerFileHint()
           }
@@ -188,7 +188,7 @@ export function useRemoteFileBrowserFilterKeyCommands({
       displayEntries,
       activeIndex,
       moveHighlight,
-      listParentPath,
+      entryPath,
       preview,
       previewMatchesInput,
       openTypedPath,

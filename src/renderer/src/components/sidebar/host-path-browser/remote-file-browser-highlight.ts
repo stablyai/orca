@@ -3,13 +3,16 @@ import { decideEnterAction, type DirEntry } from './remote-file-browser-entry-ac
 /** -1 means no row: Enter then acts on the typed path, not a listed entry. */
 export function initialRemoteFileBrowserHighlight(
   entries: readonly DirEntry[],
-  typedPathIsTarget: boolean
+  typedPathIsTarget: boolean,
+  projectFolderCount = 0
 ): number {
   if (entries.length === 0 || typedPathIsTarget) {
     return -1
   }
   const action = decideEnterAction([...entries])
-  return action.type === 'navigate' ? entries.findIndex((entry) => entry.name === action.name) : 0
+  const index =
+    action.type === 'navigate' ? entries.findIndex((entry) => entry.name === action.name) : 0
+  return projectFolderCount + index
 }
 
 export function stepRemoteFileBrowserHighlight(

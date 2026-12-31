@@ -1,4 +1,6 @@
 import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { remoteProjectFolders } from './remote-file-browser-project-folders'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -186,7 +188,29 @@ export function RemoteFileBrowser({
     [preview]
   )
   // Why: while a listing loads only the spinner renders, so the prior rows can't be targeted.
-  const displayEntries = loading ? NO_ENTRIES : (previewFilteredEntries ?? filteredEntries)
+  const listing = loading ? NO_ENTRIES : (previewFilteredEntries ?? filteredEntries)
+  const repos = useAppStoreKey('repos')
+  const projectFolders = useMemo(
+    () =>
+      loading || error || preview || filter !== ''
+        ? NO_ENTRIES
+        : remoteProjectFolders(repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor),
+    [
+      loading,
+      error,
+      preview,
+      filter,
+      repos,
+      runtimeEnvironmentId,
+      targetId,
+      resolvedPath,
+      pathFlavor
+    ]
+  )
+  const displayEntries = useMemo(
+    () => (projectFolders.length ? [...projectFolders, ...listing] : listing),
+    [projectFolders, listing]
+  )
   // Why: a resolving preview keeps its prior rows on screen, but they are no longer targetable.
   const activeIndex = preview?.loading
     ? -1
@@ -194,7 +218,11 @@ export function RemoteFileBrowser({
         highlight.preview === preview &&
         highlight.filter === filter
       ? highlight.index
-      : initialRemoteFileBrowserHighlight(displayEntries, preview !== null && preview.filter === '')
+      : initialRemoteFileBrowserHighlight(
+          listing,
+          preview !== null && preview.filter === '',
+          projectFolders.length
+        )
   const moveHighlight = useCallback(
     (index: number) => setHighlight({ entries: displayEntries, preview, filter, index }),
     [displayEntries, preview, filter]
@@ -217,6 +245,13 @@ export function RemoteFileBrowser({
 
   // Preview rows resolve against their preview path rather than the committed directory.
   const listParentPath = preview?.resolvedPath ?? resolvedPath
+  const entryPath = useCallback(
+    (entry: DirEntry) =>
+      projectFolders.includes(entry)
+        ? entry.name
+        : joinHostBrowsePath(listParentPath, entry.name, pathFlavor),
+    [projectFolders, listParentPath, pathFlavor]
+  )
 
   const handleRowClick = useCallback(
     (entry: DirEntry) => {
@@ -230,13 +265,13 @@ export function RemoteFileBrowser({
       clickTimerRef.current = setTimeout(() => {
         clickTimerRef.current = null
         if (entry.isDirectory) {
-          navigate(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
+          navigate(entryPath(entry))
         } else {
           triggerFileHint()
         }
       }, 220)
     },
-    [navigate, triggerFileHint, listParentPath, preview?.loading, pathFlavor]
+    [navigate, triggerFileHint, entryPath, preview?.loading]
   )
 
   const handleRowDoubleClick = useCallback(
@@ -248,9 +283,9 @@ export function RemoteFileBrowser({
         clearTimeout(clickTimerRef.current)
         clickTimerRef.current = null
       }
-      onSelect(joinHostBrowsePath(listParentPath, entry.name, pathFlavor))
+      onSelect(entryPath(entry))
     },
-    [listParentPath, onSelect, preview?.loading, pathFlavor]
+    [entryPath, onSelect, preview?.loading]
   )
 
   const handleFilterKeyDown = useRemoteFileBrowserFilterKeyCommands({
@@ -261,7 +296,7 @@ export function RemoteFileBrowser({
     displayEntries,
     activeIndex,
     moveHighlight,
-    listParentPath,
+    entryPath,
     preview,
     previewMatchesInput,
     discardPreview,
@@ -340,6 +375,7 @@ export function RemoteFileBrowser({
         error={error}
         entries={entries}
         displayEntries={displayEntries}
+        projectFolderCount={projectFolders.length}
         activeIndex={activeIndex}
         listboxId={listboxId}
         filter={filter}
