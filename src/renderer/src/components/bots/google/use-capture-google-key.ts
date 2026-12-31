@@ -6,7 +6,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
-} from '../../native-chat/pane/ownership/native-chat-view-memory'
+} from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 
 /** Where the key file arrives from while the key step is open. Orca's own browser needs no watch:
  *  main takes the key as that page downloads it. */

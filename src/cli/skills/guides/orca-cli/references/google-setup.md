@@ -100,7 +100,7 @@ When you resume, after a restart, a switch, or your owner finishing a step, read
 
 ## When something's off
 
-- Read `ORCA bot google-setup show`. When the setup waits on your owner, it says why ("Waiting on your owner: …") and lists the buttons on their card ("Your owner's card shows: …"). Tell them in one line what's true now and which button to press, in exactly those words. Never name a button `show` doesn't list, except Import a key file while client is active or waits on them.
+- Read `ORCA bot google-setup show`. When the setup waits on your owner, it says why ("Waiting on your owner: …") and lists the buttons on their card ("Your owner's card shows: …"). Tell them in one line what's true now and which button to press, in exactly those words. Never name a button `show` doesn't list, except Import a key file while the setup is running, client is your owner's step and `show` doesn't list Make a new key.
 - The key download was missed: Download JSON was clicked, but `show` still prints the `Key:` line. If a line "The key download didn't reach Orca: …" came, it says why and your owner's card already offers the fix. Otherwise run `step client --status done` once: it's refused, and the card then offers it. Don't download again or look for the file. Read `show`, tell your owner "The key didn't reach Orca", and name the buttons it lists (Make a new key, Import a key file).
 - Your owner's recovery buttons reach you as card answers:
   - `redo, client` (Make a new key): Google shows a key only once, so make a new Desktop client. In do-it-for-me you create it; in the other paths it's their step.
