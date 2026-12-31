@@ -5,6 +5,7 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { useBotLatestStatuses } from '../use-bot-latest-status'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotPairedServerAsk } from '@/lib/bot-catalog'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
@@ -20,7 +21,6 @@ import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
 import { foldBotStatus } from '#shared/bots/sidebar/bot-row-status'
-import { botSearchStatuses } from '#shared/bots/sidebar/bot-search-status'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import {
   botPurposeSnippet,
@@ -275,12 +275,11 @@ function BotResultPicture({
   const { bot, home } = entry
   const offline = useBotHostOffline(bot.hostId)
   const latest = useBotLatestStatuses(useMemo(() => [entry], [entry])).get(entry.id)!
-  const status = foldBotStatus(latest.status, bot.paused)
-  const failed = botSearchStatuses({
-    ...latest,
-    paused: bot.paused,
-    hostDown: Boolean(offline)
-  }).includes('failed')
+  const pairedServerAsk = useBotPairedServerAsk(bot)
+  // As the bot's row: a paired server's prompt waits in its Home chat.
+  const status =
+    pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(latest.status, bot.paused)
+  const failed = latest.failed && status === 'active' && !offline
   const badge = {
     status: failed ? 'failed' : offline || status === 'inactive' ? null : status,
     sleeping: useBotAvatarBadgeSleeping(folderWorkspaceKey(home.id), status, bot.hostId)

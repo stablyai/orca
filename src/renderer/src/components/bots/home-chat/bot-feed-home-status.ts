@@ -1,7 +1,11 @@
 // React hooks reading live session-status feed entries for bots whose homes live in another window.
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { botHostTarget, type BotRef } from '@/lib/bot-hosts'
-import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { shallow } from '@/store/shallow'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
@@ -162,6 +166,45 @@ export function useMovedGroupStatus(
     [feed, group]
   )
   return useSyncExternalStore(subscribe, read, () => null)
+}
+
+/** The dots of the groups among `groups` that another window holds, by entry id. */
+export function useMovedGroupStatuses(
+  groups: readonly { id: string; group: BotGroup }[]
+): ReadonlyMap<string, ReturnType<typeof botGroupStatus>> {
+  const ownership = useWindowOwnershipSnapshot()
+  const moved = useMemo(
+    () =>
+      groups.flatMap(({ id, group }) => {
+        const feed = movedRoomFeed(group, ownership)
+        return feed ? [{ id, group, feed }] : []
+      }),
+    [groups, ownership]
+  )
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const stops = moved.map(({ group, feed }) =>
+        subscribeRoomFeed(feed, botGroupRoomMembers(group).flat(), listener)
+      )
+      return () => stops.forEach((stop) => stop())
+    },
+    [moved]
+  )
+  const read = useMemo(() => {
+    let last: ReturnType<typeof botGroupStatus>[] = []
+    return () => {
+      const next = moved.map(({ group, feed }) => botGroupFeedStatus(group, feed.getSnapshot()))
+      if (!shallow(last, next)) {
+        last = next
+      }
+      return last
+    }
+  }, [moved])
+  const statuses = useSyncExternalStore(subscribe, read, read)
+  return useMemo(
+    () => new Map(moved.map(({ id }, index) => [id, statuses[index] ?? null])),
+    [moved, statuses]
+  )
 }
 
 /** Reads a single session's live `AgentStatusState` from its host's status feed only while `enabled` is true. */

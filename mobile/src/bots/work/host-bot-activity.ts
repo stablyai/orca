@@ -4,9 +4,11 @@ import {
   type BotPreviewSignal
 } from '#shared/bots/sidebar/bot-collapsed-preview'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import { botLatestTurnFailed, restsOnFailedTurn } from '#shared/bots/sidebar/bot-search-status'
+import { botLatestTurn, restsOnFailedTurn } from '#shared/bots/sidebar/bot-search-status'
 import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import { getWorktreeDotStatus } from '../../worktree/workspace-list/workspace-list-ordering'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileBotRowFacts } from '../host-bot-row-facts'
 
 /** A listed bot's Agent Activity rank: what it shows the owner, Needs you items counted, and nothing
@@ -17,7 +19,8 @@ export function hostBotActivity({
   offline,
   rows,
   own,
-  workerStatuses,
+  workers,
+  pairedServerAsk,
   agents
 }: {
   preview: BotPreviewFacts
@@ -29,17 +32,19 @@ export function hostBotActivity({
   rows: readonly { row: { isActive?: boolean } }[]
   /** Its home's own status, without its workers'. */
   own: WorktreeStatus
-  workerStatuses: readonly WorktreeStatus[]
+  workers: readonly Worktree[]
+  /** A paired server's prompt waits in its Home chat. */
+  pairedServerAsk: boolean
   agents: readonly RuntimeWorktreeAgentRow[]
 }): { signal: BotPreviewSignal; asleep: boolean; failed: boolean } {
-  const itemsNeedYou = (line.itemsNeedingYou ?? 0) > 0
+  const itemsNeedYou = pairedServerAsk || (line.itemsNeedingYou ?? 0) > 0
   const signal = offline
     ? null
     : botPreviewSignal(itemsNeedYou ? { ...preview, attention: true } : preview)
   const open = rows.some(({ row }) => row.isActive)
   const homeKey = line.chatSessionId ? chatPaneKey(line.chatSessionId) : null
   const others = new Set([...line.links, ...(line.chats ?? [])].map(({ paneKey }) => paneKey))
-  const failed = botLatestTurnFailed(
+  const { failed } = botLatestTurn(
     agents.find((row) => row.paneKey === homeKey),
     agents.filter((row) => others.has(row.paneKey)),
     line.chatStartedAt
@@ -55,7 +60,13 @@ export function hostBotActivity({
         failed,
         hostDown: Boolean(offline),
         itemsNeedYou,
-        workerStatuses
+        // A workspace's dot is failed while another of its agents still works.
+        workerStatuses: [
+          ...workers.map(getWorktreeDotStatus),
+          ...[...agents, ...workers.flatMap((worker) => worker.agents ?? [])].map(({ state }) =>
+            state === 'working' ? 'working' : 'inactive'
+          )
+        ]
       })
   }
 }

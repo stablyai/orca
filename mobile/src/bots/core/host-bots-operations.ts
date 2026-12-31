@@ -123,6 +123,8 @@ export const botsListRead = bindDeferredRpcOperation(
           waits: z.unknown().optional(),
           // Each bot's visible Needs you count; hosts before items on phones send none.
           needsYou: z.unknown().optional(),
+          // The bots showing a paired server's prompt; older hosts don't say.
+          pairedServerAskBotIds: z.array(z.string()).optional().catch(undefined),
           // When to refresh the counts, including when a snoozed item comes back.
           needsYouStaleInMs: z.number().optional().catch(undefined),
           // The host's Orca Cloud link; absent from an older host, and a newer value reads as absent.
@@ -142,6 +144,9 @@ export const botsListRead = bindDeferredRpcOperation(
           folders: normalizeBotFolderMirror(listing.botSidebarFolders),
           waits: botWaitsSchema.catch({}).parse(listing.waits ?? {}),
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
+          ...(listing.pairedServerAskBotIds
+            ? { pairedServerAskBotIds: listing.pairedServerAskBotIds }
+            : {}),
           connectorStatus: listing.connectorStatus,
           threadReplies: listing.threadReplies === true,
           ...(listing.teams === undefined ? {} : { teams: listing.teams }),

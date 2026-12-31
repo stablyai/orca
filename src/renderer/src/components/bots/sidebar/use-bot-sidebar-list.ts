@@ -26,6 +26,8 @@ import {
   useBotSidebarArrangement,
   type BotHomeWorkerInput
 } from './ordering/use-bot-sidebar-arrangement'
+import { lineHoldsActive } from '../hosts/bot-window-shortcut-targets'
+import { useBotLineageChildren } from '../work/use-bot-worker-statuses'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
 import { useBotLatestStatuses } from './use-bot-latest-status'
 import { restsOnFailedTurn } from '#shared/bots/sidebar/bot-search-status'
@@ -79,7 +81,11 @@ export function useBotSidebarList(
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
   const hideFailed = useAppStoreKey('botSidebarView', (s) => s.hideFailedBots) && !tabScoped
-  const latestStatuses = useBotLatestStatuses(hideFailed ? savedRows : noRows)
+  const latestStatuses = useBotLatestStatuses(
+    hideFailed ? savedRows : noRows,
+    homeWorkersByHostIdentity
+  )
+  const lineageChildren = useBotLineageChildren(hideFailed || hideSleeping)
   const pending = usePublishedPendingBots(hideSleeping)
   const pins = useBotPins(foldersEnabled)
   const pinKeys = askSet(pins.keys)
@@ -97,10 +103,14 @@ export function useBotSidebarList(
     if (asks?.length) {
       permissions.set(botRefKey(fact.bot), asks)
     }
-    const { workers, workerStatuses } = homeWorkersByHostIdentity.get(home) ?? {}
+    const { workers } = homeWorkersByHostIdentity.get(home) ?? {}
     const open =
       botWorkspaceId === folderWorkspaceKey(fact.home.id) ||
-      workers?.some((w) => w.id === activeWorkspaceId) === true
+      workers?.some(
+        (worker) =>
+          worker.id === activeWorkspaceId ||
+          lineHoldsActive(worker, lineageChildren, { worktreeId: activeWorkspaceId, hostId: null })
+      ) === true
     const latest = latestStatuses.get(key)
     if (
       !open &&
@@ -109,8 +119,7 @@ export function useBotSidebarList(
         ...latest,
         paused: fact.bot.paused,
         hostDown: Boolean(fact.hostDown),
-        itemsNeedYou: fact.itemsNeedYou,
-        workerStatuses: workerStatuses ?? []
+        itemsNeedYou: fact.itemsNeedYou
       })
     ) {
       failedIds.add(key)

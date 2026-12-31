@@ -66,7 +66,7 @@ const liveOutputs = new WeakMap<
 >()
 
 export function selectLiveAgentStatusEntriesForWorktree(
-  state: WorktreeAgentRowsState,
+  state: Pick<WorktreeAgentRowsState, 'agentStatusByPaneKey'>,
   worktreeId: string
 ): AgentStatusEntry[] {
   const projection = state.agentStatusByPaneKey.projection

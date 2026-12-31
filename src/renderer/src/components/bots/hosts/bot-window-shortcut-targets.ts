@@ -69,7 +69,7 @@ export function buildBotWindowShortcutTargets(
 
 export function lineHoldsActive(
   line: Worktree,
-  childrenByParent: ReadonlyMap<string, Worktree[]>,
+  childrenByParent: ReadonlyMap<string, readonly Worktree[]>,
   active: { worktreeId: string | null; hostId: ExecutionHostId | null }
 ): boolean {
   if (!childrenByParent.size) {

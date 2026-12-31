@@ -148,7 +148,15 @@ export async function readKeptComputerBots(
         }
         const answers = parsed.data.answers.map((entry): KeptComputerAnswer =>
           entry.answer.kind === 'bots'
-            ? { ...entry, answer: { ...entry.answer, waits: {}, needsYou: {} } }
+            ? {
+                ...entry,
+                answer: {
+                  ...entry.answer,
+                  waits: {},
+                  needsYou: {},
+                  pairedServerAskBotIds: undefined
+                }
+              }
             : { ...entry, answer: entry.answer }
         )
         const groupsByKey =

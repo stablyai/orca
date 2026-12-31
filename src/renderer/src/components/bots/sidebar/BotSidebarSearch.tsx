@@ -257,7 +257,7 @@ function BotSidebarSearchPanel({
     return input ? holdSidebarBotsHeightForSearch(input) : undefined
   }, [])
   useBotSearchViewport(inputRef, searching)
-  // A result that stops matching while focused would drop focus, and with it the arrows and Esc.
+  // A result or button that goes away while focused would drop focus, and with it the arrows and Esc.
   const focusedResult = useRef<Element | null>(null)
   useLayoutEffect(() => {
     if (focusedResult.current && !focusedResult.current.isConnected) {
@@ -378,7 +378,7 @@ function BotSidebarSearchPanel({
             empty && 'grow justify-center-safe'
           )}
           onFocus={({ target }) => {
-            focusedResult.current = target.hasAttribute('data-bot-search-result') ? target : null
+            focusedResult.current = target
           }}
           onBlur={() => {
             focusedResult.current = null

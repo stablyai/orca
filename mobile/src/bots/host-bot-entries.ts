@@ -286,8 +286,9 @@ export function drawHostBotEntries(
           offline,
           rows: [drawnHome, ...lines],
           own,
-          workerStatuses: workspaceStatuses,
-          agents: home.row.agents ?? []
+          workers: statusWorkers,
+          pairedServerAsk: listing.pairedServerAskBotIds?.includes(bot.id) === true,
+          agents: readersRows(home.row.agents ?? [], othersWork)
         }),
         // Other people's work never moves it up the list.
         activityAt: activityAt([home.row, ...statusWorkers])
