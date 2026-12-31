@@ -59,6 +59,19 @@ export function failureToastText(
   return mayBeDone ? [outcomeUnknownText(), { description: subject }] : [title, { description }]
 }
 
+/** For calls that run no Git hook, where only Orca itself can have written the whole sentence. */
+export const uncodedFailureToastText = (
+  title: string,
+  description: string | undefined,
+  subject?: string
+): [title: string, words: { description?: string }] =>
+  failureToastText(
+    description !== undefined && unwrapIpcErrorMessage(description) === outcomeUnknownText(),
+    title,
+    description,
+    subject
+  )
+
 export function unwrapIpcErrorMessage(
   message: string,
   t: Translate = translate
