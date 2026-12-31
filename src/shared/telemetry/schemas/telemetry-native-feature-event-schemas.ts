@@ -108,7 +108,7 @@ const modelCatalogRelistSchema = lazyZodSchema(() =>
         'cli_missing',
         'command_not_runnable',
         'wait_expired',
-        'interrupted',
+        'unfinished',
         'failed'
       ])
     })

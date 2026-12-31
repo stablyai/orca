@@ -133,13 +133,16 @@ export function createAgentModelCatalogService(
         params.deadline ??
         params.operation?.deadline ??
         Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
+      const hasHeldFailure = () => {
+        const fp = memoryBinding(params)?.fingerprint
+        return !!fp && deps.store.hasActiveFailure(fp)
+      }
+      const trackRelist = Boolean(waits && params.relist && hasHeldFailure())
       let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
       let aborted = false
       const done = (answer: AgentSessionModelCatalogResult) => {
-        if (waits && params.relist) {
-          const fp = bindings.get(requestKey(params))?.fingerprint
-          const failed = !!fp && deps.store.hasActiveFailure(fp)
-          const outcome = relistOutcome(answer, !!interrupted || aborted, failed)
+        if (trackRelist) {
+          const outcome = relistOutcome(answer, !!interrupted || aborted, hasHeldFailure())
           track('model_catalog_relist', { agent_kind: tuiAgentToAgentKind(params.agent), outcome })
         }
         return answer
@@ -264,10 +267,10 @@ const UNAVAILABLE_OUTCOME = {
 function relistOutcome(answer: AgentSessionModelCatalogResult, stopped: boolean, failed: boolean) {
   return answer.waitExpired
     ? 'wait_expired'
-    : answer.unavailable
-      ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
-      : stopped || (answer.origin === 'unknown' && answer.listingInProgress)
-        ? 'interrupted'
+    : stopped || answer.listingInProgress
+      ? 'unfinished'
+      : answer.unavailable
+        ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
         : failed || answer.origin === 'unknown'
           ? 'failed'
           : 'succeeded'

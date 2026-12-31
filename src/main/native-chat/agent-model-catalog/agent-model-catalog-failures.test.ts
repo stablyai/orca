@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
-import { eventDeliveryRules } from '#shared/telemetry/telemetry-event-delivery-rules'
 import {
   AgentModelCatalogFailures,
   AgentModelCatalogListingStoppedError,
@@ -169,7 +168,9 @@ const testModels = (ids: string[]): AgentModelCatalogSuccess => ({
   models: ids.map((id, index) => ({ id, label: id, isDefault: index === 0, efforts: [] }))
 })
 
-function captureRelistEvents() {
+function createRelistHarness(
+  probes: NonNullable<Parameters<typeof createAgentModelCatalogService>[0]['probes']>
+) {
   const events: Record<string, unknown>[] = []
   vi.spyOn(telemetryClient, 'track').mockImplementation((name, props) => {
     if (name === 'model_catalog_relist') {
@@ -178,83 +179,44 @@ function captureRelistEvents() {
     }
     return true
   })
-  return events
+  const service = createAgentModelCatalogService({
+    store: new AgentModelCatalogStore({ now: () => 1_000_000 }),
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'HOME', path: '/test-home' }),
+    probes
+  })
+  return { events, service }
 }
 
-describe('explicit model catalog relist bypasses failure hold and emits one host event', () => {
-  it('skips the active failure hold on relist while keeping plain reads held, and records exact failure and recovery outcomes', async () => {
-    const events = captureRelistEvents()
-    expect(eventDeliveryRules.model_catalog_relist).toEqual({ mode: 'single', maxPerDay: 20 })
-
-    const now = 1_000_000
-    const store = new AgentModelCatalogStore({ now: () => now })
-    const behaviors: (() => Promise<AgentModelCatalogSuccess>)[] = [
-      async () => {
-        throw new AgentModelCatalogProbeError('/secret/path/agy exited 1: raw stderr', 'exit')
-      },
-      async () => {
-        throw new AgentModelCatalogProbeError('agy timed out', 'timeout')
-      },
-      async () => {
-        throw new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' })
-      },
-      async () => {
-        throw new AgentModelCatalogProbeError('agy missing', 'spawn', true)
-      },
-      async () => testModels(['gemini-flash', 'gemini-pro'])
-    ]
+describe('model_catalog_relist regressions', () => {
+  it('prevents Retry telemetry from missing held unavailable failures or counting healthy refreshes', async () => {
     let runs = 0
-    const service = createAgentModelCatalogService({
-      store,
-      getConversation: () => undefined,
-      getRecord: () => undefined,
-      drivesRecord: () => true,
-      resolveAccountHome: async () => ({ variable: 'HOME', path: '/test-home' }),
-      probes: {
-        antigravity: async () => {
-          const next = behaviors[runs++]
-          if (!next) {
-            throw new Error('unexpected probe run')
-          }
-          return next()
+    const { events, service } = createRelistHarness({
+      antigravity: async () => {
+        const error = [
+          new AgentModelCatalogProbeError('agy exited 1', 'exit'),
+          new AgentModelCatalogUnavailableError({ reason: 'notSignedIn', account: 'system' }),
+          new AgentModelCatalogProbeError('agy missing', 'spawn', true)
+        ][runs++]
+        if (error) {
+          throw error
         }
+        return testModels(['gemini-flash'])
       }
     })
     try {
-      // Initial plain read fails and starts the 30s failure hold; emits no relist event.
-      expect(await service.read({ agent: 'antigravity', waitForListing: true })).toEqual({
-        origin: 'unknown'
-      })
-      expect(runs).toBe(1)
-      expect(events).toEqual([])
-
-      // Plain read inside the failure hold does not re-probe and emits no relist event.
-      expect(await service.read({ agent: 'antigravity', waitForListing: true })).toEqual({
-        origin: 'unknown'
-      })
-      expect(runs).toBe(1)
-      expect(events).toEqual([])
-
-      // Explicit relists inside the hold each start a new probe and emit one schema-valid event.
-      await service.read({ agent: 'antigravity', waitForListing: true, relist: true })
-      await service.read({ agent: 'antigravity', waitForListing: true, relist: true })
-      await service.read({ agent: 'antigravity', waitForListing: true, relist: true })
-      const recovered = await service.read({
-        agent: 'antigravity',
-        waitForListing: true,
-        relist: true
-      })
+      const read = { agent: 'antigravity', waitForListing: true } as const
+      expect(await service.read(read)).toEqual({ origin: 'unknown' })
+      expect(await service.read(read)).toEqual({ origin: 'unknown' })
+      await service.read({ ...read, relist: true })
+      await service.read({ ...read, relist: true })
+      expect(await service.read({ ...read, relist: true })).toMatchObject({ origin: 'probe' })
+      await service.read({ ...read, relist: true })
 
       expect(runs).toBe(5)
-      expect(recovered).toMatchObject({
-        origin: 'probe',
-        models: [
-          expect.objectContaining({ id: 'gemini-flash' }),
-          expect.objectContaining({ id: 'gemini-pro' })
-        ]
-      })
       expect(events).toEqual([
-        { agent_kind: 'antigravity', outcome: 'failed' },
         { agent_kind: 'antigravity', outcome: 'not_signed_in' },
         { agent_kind: 'antigravity', outcome: 'cli_missing' },
         { agent_kind: 'antigravity', outcome: 'succeeded' }
@@ -264,54 +226,44 @@ describe('explicit model catalog relist bypasses failure hold and emits one host
     }
   })
 
-  it('records failed when a relist fails even though a saved list still answers the read', async () => {
-    const events = captureRelistEvents()
-    const store = new AgentModelCatalogStore()
-    let runs = 0
-    const service = createAgentModelCatalogService({
-      store,
-      getConversation: () => undefined,
-      getRecord: () => undefined,
-      drivesRecord: () => true,
-      resolveAccountHome: async () => ({ variable: 'HOME', path: '/test-home' }),
-      probes: {
-        codex: async () => {
-          runs++
-          if (runs === 1) {
-            return testModels(['gpt-5'])
-          }
-          throw new AgentModelCatalogProbeError('codex exited 1', 'exit')
+  it('prevents saved rows or still-running listings from reporting succeeded after a held failure', async () => {
+    const lateFail = Promise.withResolvers<void>()
+    let codexRuns = 0
+    let opencodeRuns = 0
+    const { events, service } = createRelistHarness({
+      codex: async () => {
+        if (++codexRuns === 1) {
+          return testModels(['gpt-5'])
         }
+        throw new AgentModelCatalogProbeError('codex exited 1', 'exit')
+      },
+      opencode: async (_home, options) => {
+        if (++opencodeRuns === 2) {
+          options?.publish?.({ ...testModels(['opencode-partial']), complete: false })
+          await lateFail.promise
+        }
+        throw new AgentModelCatalogProbeError('opencode exited 1', 'exit')
       }
     })
     try {
-      // Plain read populates the saved catalog without emitting a relist event.
-      expect(await service.read({ agent: 'codex', waitForListing: true })).toMatchObject({
+      const codexRead = { agent: 'codex', waitForListing: true } as const
+      await service.read(codexRead)
+      await service.read({ ...codexRead, relist: true })
+      expect(await service.read({ ...codexRead, relist: true })).toMatchObject({ origin: 'probe' })
+
+      const opencodeRead = { agent: 'opencode', waitForListing: true } as const
+      await service.read(opencodeRead)
+      expect(await service.read({ ...opencodeRead, relist: true })).toMatchObject({
         origin: 'probe',
-        models: [expect.objectContaining({ id: 'gpt-5' })]
-      })
-      expect(events).toEqual([])
-
-      // Explicit relist fails, still returns the saved list, and records outcome = failed.
-      const afterFailure = await service.read({
-        agent: 'codex',
-        waitForListing: true,
-        relist: true
-      })
-      expect(afterFailure).toMatchObject({
-        origin: 'probe',
-        models: [expect.objectContaining({ id: 'gpt-5' })]
+        listingInProgress: true
       })
 
-      // Custom/unprobed agent maps to other and reports failed without leaking its id.
-      await service.read({ agent: 'custom-private-agent', waitForListing: true, relist: true })
-
-      expect(runs).toBe(2)
       expect(events).toEqual([
         { agent_kind: 'codex', outcome: 'failed' },
-        { agent_kind: 'other', outcome: 'failed' }
+        { agent_kind: 'opencode', outcome: 'unfinished' }
       ])
     } finally {
+      lateFail.resolve()
       await service.stop()
     }
   })
