@@ -221,7 +221,7 @@ const NEW_BUTTON_KEYS: ReadonlySet<string> = new Set([
   'lockProject'
 ])
 
-function targetHostId({ initialWorkspaceTarget }: Record<string, unknown>): unknown {
+export function targetHostId({ initialWorkspaceTarget }: Record<string, unknown>): unknown {
   return isPlainRecord(initialWorkspaceTarget) ? initialWorkspaceTarget.hostId : undefined
 }
 

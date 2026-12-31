@@ -15,8 +15,12 @@ import {
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getRepoRowIdentity, isSameRepoTarget } from '@/store/repos/repo-host-identity'
-import { currentStartPage, shownStartPage } from '@/store/slices/ui/start-page-state'
+import {
+  findRepoForHost,
+  getRepoRowIdentity,
+  isSameRepoTarget
+} from '@/store/repos/repo-host-identity'
+import { currentStartPage, shownStartPage, targetHostId } from '@/store/slices/ui/start-page-state'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
@@ -41,12 +45,18 @@ export function promptForSetupGuideProject(openModal: (modal: 'add-repo') => voi
 }
 
 /** The project chosen on the start page behind the guide, else the active one, else the first. */
-function readSetupGuideGitRepo(): Repo | null {
-  const { repos, activeRepoId, startPages } = useAppStore.getState()
+function readSetupGuideGitRepo(gitRepos: readonly Repo[]): Repo | null {
+  const { activeRepoId, settings, startPages } = useAppStore.getState()
   const page = shownStartPage(startPages)
-  const repoId = (page && currentStartPage(page).draft.repoId) ?? activeRepoId
-  const gitRepos = repos.filter(isGitRepoKind)
-  return gitRepos.find((entry) => entry.id === repoId) ?? gitRepos[0] ?? null
+  const draft = page && currentStartPage(page).draft
+  const hostId = draft && targetHostId(draft.resume)
+  const chosen =
+    draft?.repoId &&
+    findRepoForHost(gitRepos, draft.repoId, {
+      hostId: typeof hostId === 'string' ? hostId : null,
+      settings
+    })
+  return chosen || (gitRepos.find((entry) => entry.id === activeRepoId) ?? gitRepos[0] ?? null)
 }
 
 export function AddReposAction(): React.JSX.Element {
@@ -73,7 +83,7 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
       size="sm"
       className="w-fit gap-2"
       onClick={() => {
-        const repo = readSetupGuideGitRepo()
+        const repo = readSetupGuideGitRepo(useAppStore.getState().repos.filter(isGitRepoKind))
         if (!repo) {
           promptForSetupGuideProject(openModal)
           return
@@ -104,12 +114,10 @@ export function SetupScriptAction(): React.JSX.Element {
   const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
   const updateRepo = appStoreActions.updateRepo
   const gitRepos = useMemo(() => repos.filter(isGitRepoKind), [repos])
-  const [chosenRow, setChosenRow] = useState(() => {
-    const initial = readSetupGuideGitRepo()
-    return initial ? getRepoRowIdentity(initial) : null
-  })
-  const repo =
-    gitRepos.find((entry) => getRepoRowIdentity(entry) === chosenRow) ?? gitRepos[0] ?? null
+  // Projects can still be loading when the guide opens.
+  const defaultRepo = useMemo(() => readSetupGuideGitRepo(gitRepos), [gitRepos])
+  const [chosenRow, setChosenRow] = useState<string | null>(null)
+  const repo = gitRepos.find((entry) => getRepoRowIdentity(entry) === chosenRow) ?? defaultRepo
   const canConfigure = repo !== null
   const [setupScript, setSetupScript] = useState('')
 
