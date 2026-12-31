@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
-import type { JiraComment, JiraIssue, JiraPriority } from '../../../../../../shared/jira/jira-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { JiraComment, JiraIssue, JiraPriority } from '#shared/jira/jira-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   jiraGetIssueForTarget,
   jiraListPrioritiesForTarget

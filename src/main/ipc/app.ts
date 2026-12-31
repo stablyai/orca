@@ -1,6 +1,6 @@
 import { dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
-import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
+import { registerFloatingWorkspaceReads } from '../backend/backend-desktop-groups-ipc-registration'
 import {
   announceRuntimeRelaunch,
   relaunchApp,
@@ -59,7 +59,7 @@ async function pickFloatingMarkdownDocument(
 
 async function pickFloatingWorkspaceDirectory(
   event: IpcMainInvokeEvent,
-  store: Store
+  trustDirectory: (path: string) => Promise<void>
 ): Promise<string | null> {
   const parentWindow = resolveSenderWindow(event.sender)
   const options = {
@@ -74,9 +74,7 @@ async function pickFloatingWorkspaceDirectory(
   }
   const selectedDir = result.filePaths[0]
   // Only picker-approved paths may become the floating terminal cwd.
-  const { trustFloatingWorkspaceDirectory } =
-    await import('../workspaces/paths/floating-workspace-directory')
-  await trustFloatingWorkspaceDirectory(store, selectedDir)
+  await trustDirectory(selectedDir)
   return selectedDir
 }
 
@@ -148,24 +146,20 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     setTimeout(quitProcess, 150)
   })
 
-  ipcMain.handle(
-    'app:getFloatingTerminalCwd',
-    async (_event, args?: FloatingTerminalCwdRequest) => {
-      const { resolveFloatingTerminalCwd } =
-        await import('../workspaces/paths/floating-workspace-directory')
-      return resolveFloatingTerminalCwd(store, args)
-    }
-  )
-
-  ipcMain.handle('app:getFloatingMarkdownDirectory', async () => {
-    const { ensureDefaultFloatingWorkspacePath } =
+  registerFloatingWorkspaceReads(store, ipcMain)
+  registerFloatingWorkspacePickers(async (path) => {
+    const { trustFloatingWorkspaceDirectory } =
       await import('../workspaces/paths/floating-workspace-directory')
-    return ensureDefaultFloatingWorkspacePath()
+    await trustFloatingWorkspaceDirectory(store, path)
   })
+}
 
+export function registerFloatingWorkspacePickers(
+  trustDirectory: (path: string) => Promise<void>
+): void {
   ipcMain.handle('app:pickFloatingMarkdownDocument', (event) => pickFloatingMarkdownDocument(event))
 
   ipcMain.handle('app:pickFloatingWorkspaceDirectory', (event) =>
-    pickFloatingWorkspaceDirectory(event, store)
+    pickFloatingWorkspaceDirectory(event, trustDirectory)
   )
 }

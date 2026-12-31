@@ -1,21 +1,21 @@
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import {
-  sanitizeRepoUpdate,
-  type RepoUpdate
-} from '../../../shared/rpc-contract/projects/repo-update'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { sanitizeRepoUpdate, type RepoUpdate } from '#shared/rpc-contract/projects/repo-update'
 import { findRepoRowForHostScopedWrite } from '../../persistence/tracking-repos/repo-update-operations'
-import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import {
+  applyHookSettingsChange,
+  takeHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 import {
   type ExecutionHostId,
   getRepoExecutionHostId,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -43,7 +43,7 @@ export function registerRepoUpdateHandler(
       if (isWslMoveSourceHost(args.hostId)) {
         assertWslMoveProjectWritable(store, { repoId: args.repoId })
       }
-      const { setupAgentStartupPolicy, ...updates } = sanitizeRepoUpdate(args.updates)
+      const { change, rest: updates } = takeHookSettingsChange(sanitizeRepoUpdate(args.updates))
       const hostId = args.hostId ? normalizeExecutionHostId(args.hostId) : null
       if (args.hostId && !hostId) {
         return null
@@ -59,7 +59,7 @@ export function registerRepoUpdateHandler(
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }
-        if (!setupAgentStartupPolicy) {
+        if (!change) {
           return store.updateRepo(target, { ...updates, ...proven })
         }
         // The lookup the write uses: a miss in any other would replace the row's scripts with defaults.
@@ -71,9 +71,9 @@ export function registerRepoUpdateHandler(
         if (!saved) {
           return null
         }
-        const hookSettings = buildSetupAgentStartupHookSettings(
+        const hookSettings = applyHookSettingsChange(
           updates.hookSettings ?? saved.hookSettings,
-          setupAgentStartupPolicy
+          change
         )
         return store.updateRepo(target, { ...updates, hookSettings, ...proven })
       }

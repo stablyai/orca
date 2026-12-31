@@ -42,12 +42,13 @@ import {
 
 /** Simple controls save immediately; arguments and templates stay drafts until Save. */
 export function useRepositorySourceControlAiGlobalUx({
-  repoId,
+  repo,
   persistedRepoAi,
   settings,
   source,
   updateRepo
 }: UseRepositorySourceControlAiGlobalUxArgs) {
+  const repoId = repo.id
   const mountedRef = useMountedRef()
   const persistedSerialized = useMemo(() => JSON.stringify(persistedRepoAi), [persistedRepoAi])
   const persistedRef = useRef(persistedRepoAi)
@@ -121,7 +122,9 @@ export function useRepositorySourceControlAiGlobalUx({
   }
 
   const beginWrite = (): string => {
-    setSaveError(null)
+    if (mountedRef.current) {
+      setSaveError(null)
+    }
     pendingWritesRef.current += 1
     return repoIdRef.current
   }
@@ -156,11 +159,18 @@ export function useRepositorySourceControlAiGlobalUx({
   }
 
   const commitCustomCommand = async (value: string | undefined): Promise<void> => {
-    setCustomCommandDraft(value ?? '')
-    // Unchanged blur must not enter the persistence queue.
+    if (mountedRef.current) {
+      setCustomCommandDraft(value ?? '')
+    }
+    // Unchanged blur must not enter the persistence queue, unless a queued write may still change it.
     const next = withRepoAiCustomCommand(persistedRef.current, value)
-    if (JSON.stringify(next) === JSON.stringify(persistedRef.current)) {
-      setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
+    if (
+      pendingWritesRef.current === 0 &&
+      JSON.stringify(next) === JSON.stringify(persistedRef.current)
+    ) {
+      if (mountedRef.current) {
+        setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
+      }
       return
     }
     const repoIdForWrite = beginWrite()
@@ -255,20 +265,14 @@ export function useRepositorySourceControlAiGlobalUx({
         if (!hasOwnActionOverride(next.actionOverrides, actionId)) {
           next = withRepoAiActionMode(next, settings, actionId, 'override')
         }
-        return withRepoAiActionRecipeText(next, settings, actionId, draft, repoIdForWrite)
+        return withRepoAiActionRecipeText(next, settings, actionId, draft, repo)
       })
       if (repoIdRef.current !== repoIdForWrite || !mountedRef.current || !ok) {
         return
       }
       // Built outside a state updater: replaying the menu edits reads the store's current settings.
       commitImmediate(
-        withRepoAiActionRecipeText(
-          immediateRepoAiRef.current,
-          settings,
-          actionId,
-          draft,
-          repoIdForWrite
-        )
+        withRepoAiActionRecipeText(immediateRepoAiRef.current, settings, actionId, draft, repo)
       )
       setActionTextDrafts((current) =>
         clearActionTextDraftIfUnchanged(current, actionId, actionTextDrafts[actionId] ?? draft)

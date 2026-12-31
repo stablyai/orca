@@ -73,6 +73,21 @@ it('preserves GFM table cells, literal pipes and inline code on read-back', asyn
   )
 })
 
+it.each(['| --- | --- |', ':--- | ---:'])(
+  'keeps a literal %s line in a paragraph so the last field stays visible',
+  async (separator) => {
+    const content = [
+      { type: 'text', text: 'Job | Status' },
+      { type: 'hardBreak' },
+      { type: 'text', text: separator },
+      { type: 'hardBreak' },
+      { type: 'text', text: 'Publish | Failed | Do not deploy' }
+    ]
+    const doc = { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] }
+    expect(await markdownToAdf(adfToMarkdownText(doc))).toEqual(doc)
+  }
+)
+
 it('round-trips Jira table code while preserving standard GFM escapes', async () => {
   const linked = {
     type: 'text',

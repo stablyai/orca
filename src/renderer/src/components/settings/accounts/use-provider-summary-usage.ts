@@ -1,5 +1,5 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameRateLimitTarget } from './use-accounts-pane-roster'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 

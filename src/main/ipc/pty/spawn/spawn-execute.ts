@@ -24,7 +24,7 @@ import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-
 import { matchEarlyAttachOutput } from './early-attach-output'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { attachViewWithoutOwner } from '../pane/attach-only-view'
+import { attachViewWithoutOwner } from '../../../pty/delivery/attach-only-view'
 import {
   LocalPtyHostShuttingDownError,
   LocalPtyProviderChangedError
@@ -37,7 +37,10 @@ import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { CheckoutIdentityChangedError } from '../../../runtime/orchestration/workers/checkout-identity'
 import { assertExpectedCheckoutMeta } from '../../../runtime/terminal/stop/project-terminal-spawn-admission'
+import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
+import { forwardLaunchEnvToWsl } from '../../../pty/host-env/terminal-project-env'
+import { spawnAdmittedStart } from './spawn-admitted-start'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -139,6 +142,21 @@ export async function executePtySpawn(
       }
       facts.beforeProviderSpawn?.()
       ctx.applyTeamRules?.(ctx.spawnOptions)
+      if (
+        !facts.attachOnlyView &&
+        ctx.spawnOptions.attachOnly !== true &&
+        process.platform === 'win32' &&
+        !args.connectionId &&
+        args.env &&
+        ctx.spawnOptions.env &&
+        (Boolean(ctx.expectedWslDistro) ||
+          isWslTerminalSpawn(ctx.spawnOptions.shellOverride, ctx.spawnOptions.cwd))
+      ) {
+        forwardLaunchEnvToWsl(args.env, ctx.spawnOptions.env, {
+          agent: args.launchAgent,
+          agentEnv: args.launchConfig?.agentEnv
+        })
+      }
       ctx.providerReached = true
     }
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
@@ -166,7 +184,7 @@ export async function executePtySpawn(
               throw new SavedResumeFreshRefusal(refusal)
             }
             validateDispatch()
-            providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+            providerResult = await spawnAdmittedStart(ctx)
             ctx.rejectedRegistrationCandidate = providerResult
             // Lower-owner success proves physical commit even when registration observes an early exit.
             facts.reportPtySpawnCommitted?.()
@@ -204,7 +222,7 @@ export async function executePtySpawn(
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure
         validateDispatch()
-        providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+        providerResult = await spawnAdmittedStart(ctx)
         facts.reportPtySpawnCommitted?.()
         ctx.stablePaneOwner = null
       }
@@ -231,7 +249,7 @@ export async function executePtySpawn(
       ctx.providerSpawnRequested = true
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
-        : await ctx.provider.spawn(ctx.spawnOptions)
+        : await spawnAdmittedStart(ctx)
       facts.reportPtySpawnCommitted?.()
       ctx.stablePaneOwner = null
       ctx.rejectedRegistrationCandidate = ctx.result

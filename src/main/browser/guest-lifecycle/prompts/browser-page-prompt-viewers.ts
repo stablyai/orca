@@ -1,12 +1,12 @@
 import type {
   BrowserPagePromptRequest,
   BrowserStreamedPagePromptKind
-} from '../../../../shared/browser/prompts/browser-page-prompt'
+} from '#shared/browser/prompts/browser-page-prompt'
 
 type StreamedPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 
 /** A device streaming a server page; only a device shown a prompt may answer it. */
-export type BrowserPagePromptViewer = {
+type BrowserPagePromptViewer = {
   pairedDeviceId: string
   /** Teammates on a shared agent never receive or answer owner-only prompts like cookie imports. */
   ownerOnlyAllowed?: boolean

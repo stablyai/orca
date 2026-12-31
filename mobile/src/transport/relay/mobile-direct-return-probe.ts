@@ -1,4 +1,4 @@
-import { classifyRemotePairingHostname } from '../../../../src/shared/remote-runtime/pairing/remote-pairing-address'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import { openAuthenticatedDirectEndpoint } from './mobile-direct-endpoint-probe'
 import type { MobileEndpointHysteresis } from '../connection/mobile-endpoint-hysteresis'
 import { isDirectMeaningfullyFaster, sampleRoundTripMs } from './mobile-direct-path-latency'
@@ -89,9 +89,10 @@ export class DirectReturnProbe {
     }
   }
 
-  // Backgrounding: no scheduled probe, and samples taken before it no longer count as consecutive.
+  // Backgrounding: a dial frozen by the OS would only time out and arm the failure cooldown, so drop it uncounted.
   pause(): void {
     this.clear()
+    this.abort()
     this.hooks.hysteresis.resetStreak()
   }
 

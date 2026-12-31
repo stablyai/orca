@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatAddedAgo } from '../../../../../shared/plugins/catalog/plugin-added-at'
+import { formatAddedAgo } from '#shared/plugins/catalog/plugin-added-at'
 import { usePluginInstallCountsStore } from '@/store/plugins/installation/plugin-install-counts'
 import { Button } from '../../ui/button'
 import { PluginListGroup } from '../list/PluginListGroup'

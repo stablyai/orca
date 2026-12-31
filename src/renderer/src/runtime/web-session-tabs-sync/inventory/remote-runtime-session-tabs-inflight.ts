@@ -2,9 +2,9 @@ import {
   captureBrowserInitializationDelivery,
   recordBrowserInitializationReceipt
 } from '../tab-projection/browser-initialization-presentation'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { abortSignalReason } from '../../../../../shared/concurrency/abort-signal-reason'
-import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import type { RuntimeEnvironmentRegistration } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
   createSharedRuntimeRpcAdmission,

@@ -1,33 +1,28 @@
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 export type ManagedDataProvider = 'opencode' | 'devin' | 'muse'
-
-export function managedDataBusyId(provider: ManagedDataProvider, accountId: string | null): string {
-  return `data:${provider}:${accountId ?? 'default'}`
-}
 
 // Selection only; profiles are added and removed on desktop.
 export function ManagedDataAccountSection({
   provider,
   snapshot,
-  busyAccountId,
+  picked,
   switchBlocked,
   onSelect
 }: {
   provider: ManagedDataProvider
   snapshot: AccountsSnapshot
-  busyAccountId: string | null
+  /** The profile tapped last, while it is being switched to; null is the default. */
+  picked: string | null | undefined
   switchBlocked: boolean
   onSelect: (provider: ManagedDataProvider, accountId: string | null) => void
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const state = snapshot[provider]
   if (!state || state.accounts.length === 0) {
     return null
@@ -46,6 +41,8 @@ export function ManagedDataAccountSection({
         undefined
     }))
   ]
+  // The tapped profile takes the tick at once, and gives it back if the switch fails.
+  const tickedId = picked === undefined ? state.activeAccountId : picked
   return (
     <View>
       <SectionHeader
@@ -54,17 +51,12 @@ export function ManagedDataAccountSection({
       />
       <ListGroup>
         {rows.map((row) => {
-          const selected = state.activeAccountId === row.id
+          const selected = tickedId === row.id
           return (
             <ListRow
               key={row.id ?? 'default'}
               title={row.title}
               subtitle={row.subtitle}
-              accessory={
-                busyAccountId === managedDataBusyId(provider, row.id) ? (
-                  <ActivityIndicator size="small" color={colors.textSecondary} />
-                ) : undefined
-              }
               selected={selected}
               onPress={switchBlocked || selected ? undefined : () => onSelect(provider, row.id)}
             />

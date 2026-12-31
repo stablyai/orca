@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ExternalLink, Folder, GitBranch, Globe, Trash2 } from 'lucide-react'
 import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
-import type { ProjectMember } from '../../../../../../shared/project/project-types'
+import type { ProjectMember } from '#shared/project/project-types'
 import { getProjectRemoteDisplay } from '@/components/repo/project-peek/project-remote-display'
 import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -44,6 +44,18 @@ function formatDisplayPath(fullPath: string): string {
   return fullPath
 }
 
+// A dotless host can be just an SSH alias. Use only a known web origin, even
+// when the alias looks like a provider or the repository has no owner segment.
+function explicitRemoteUrl(identity: GitRemoteIdentity, slug: string): string | null {
+  const address = (identity.webOrigin ?? identity.remoteUrl).trim()
+  const url = /^https?:\/\//i.test(address) ? URL.parse(address) : null
+  if (!url) {
+    return null
+  }
+  url.pathname = `/${slug}`
+  return url.origin + url.pathname
+}
+
 function recognizeGitRemote(
   remoteIdentity: GitRemoteIdentity | undefined
 ): RecognizedRemote | null {
@@ -61,7 +73,7 @@ function recognizeGitRemote(
   const url = host.includes('.')
     ? (getProjectRemoteDisplay({ gitRemoteIdentity: remoteIdentity })?.webUrl ??
       `https://${trimmed}`)
-    : null
+    : explicitRemoteUrl(remoteIdentity, slug)
 
   if (host === 'github.com' || host.endsWith('.github.com')) {
     return { providerLabel: 'GitHub', repoSlug: slug, url }

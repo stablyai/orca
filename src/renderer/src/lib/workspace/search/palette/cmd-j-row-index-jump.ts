@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const listeners = createListenerSet()
 // The shortcut can arrive before the lazy palette mounts. Only that opening can consume it.

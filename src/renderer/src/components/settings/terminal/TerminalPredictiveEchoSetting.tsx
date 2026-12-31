@@ -2,22 +2,22 @@ import React, { useId, useMemo, useRef, useState } from 'react'
 import { Label } from '../../ui/label'
 import { RotateCcw } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   clearHostSettingOverride,
   getHostSettingOverride,
   setHostSettingOverride
-} from '../../../../../shared/execution-host/host-setting-overrides'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/execution-host/host-setting-overrides'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
-} from '../../../../../shared/terminal/predictive-echo/contracts'
+} from '#shared/terminal/predictive-echo/contracts'
 import {
   normalizePredictiveEchoMode,
   normalizePredictiveEchoStyle,
   resolveEffectivePredictiveEchoMode
-} from '../../../../../shared/terminal/predictive-echo/settings'
+} from '#shared/terminal/predictive-echo/settings'
 import { Button } from '../../ui/button'
 import { HostCombobox } from '../../host-picker/HostCombobox'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'

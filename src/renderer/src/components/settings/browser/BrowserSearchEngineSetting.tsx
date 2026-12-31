@@ -1,9 +1,6 @@
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
-import {
-  SEARCH_ENGINE_LABELS,
-  type SearchEngine
-} from '../../../../../shared/browser/navigation/browser-url'
+import { SEARCH_ENGINE_LABELS, type SearchEngine } from '#shared/browser/navigation/browser-url'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getBrowserPaneSettingKeywords } from './browser-pane-search'
 import { KagiSessionLinkForm } from './KagiSessionLinkForm'

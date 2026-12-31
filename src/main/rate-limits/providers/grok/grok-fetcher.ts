@@ -1,8 +1,8 @@
-import { getMainHttpClient } from '../../../network/http-client'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import {
@@ -13,6 +13,8 @@ import {
 } from './grok-auth'
 import {
   billingUsageResult,
+  grokLoginIdentity,
+  grokSignInExpiredResult,
   grokUsageResult as result,
   parseGrokResetDescription as parseResetDescription,
   resolveGrokBillingConfig as resolveBillingConfig,
@@ -20,11 +22,7 @@ import {
   type GrokBillingResponse,
   type GrokMoneyVal
 } from './grok-usage-result'
-import {
-  fetchGrokCliUsage,
-  refreshGrokCliSession,
-  type GrokCliCommandOptions
-} from './grok-cli-usage'
+import { fetchGrokCliUsage, type GrokCliCommandOptions } from './grok-cli-usage'
 
 // xAI requires the billing endpoint/headers used by Grok CLI.
 const GROK_CLI_PROXY_BASE =
@@ -181,7 +179,7 @@ async function fetchBillingData(
   session: GrokAuthSession,
   signal?: AbortSignal
 ): Promise<GrokBillingFetchOutcome> {
-  const res = await getMainHttpClient().fetch(url, {
+  const res = await getRateLimitHttpClient().fetch(url, {
     headers: grokRequestHeaders(session),
     signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
   })
@@ -227,7 +225,6 @@ async function fetchMonthlyUsageFallback(
 export async function fetchGrokRateLimits(
   options: GrokCliCommandOptions & {
     authReadResult?: GrokAuthReadResult
-    onBeforeAuthReread?: () => Promise<void>
   } = {}
 ): Promise<ProviderRateLimits> {
   const readResult = options.authReadResult ?? (await readGrokAuthSessionAsync())
@@ -237,8 +234,10 @@ export async function fetchGrokRateLimits(
   if (readResult.status === 'error') {
     return result('error', readResult.error)
   }
-  let session = readResult.session
-  const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
+  const session = readResult.session
+  let planRefused = false
+  const fresh = isGrokAccessTokenFresh(session, readResult.cursorIssued)
+  const cursorSession = readResult.cursorIssued && fresh ? session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
     if (cliUsage.kind === 'ok') {
@@ -247,40 +246,19 @@ export async function fetchGrokRateLimits(
     if (cliUsage.kind === 'error') {
       return result('error', cliUsage.message, { source: 'cli' })
     }
+    planRefused = cliUsage.reason === 'plan'
     if (readResult.cursorIssued) {
       return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
         unsupportedUsage: true
       })
     }
   }
-  if (!isGrokAccessTokenFresh(session)) {
-    // Ask Grok CLI to silently refresh its expired xAI token once before surfacing delegated-refresh guidance (#36679).
-    const refreshedCli = await refreshGrokCliSession(session, options)
-    if (options.signal?.aborted) {
-      return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
-    }
-    if (refreshedCli) {
-      await options.onBeforeAuthReread?.()
-      if (options.signal?.aborted) {
-        return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
-      }
-      const refreshed = await readGrokAuthSessionAsync()
-      if (
-        refreshed.status === 'ok' &&
-        !refreshed.cursorIssued &&
-        isGrokAccessTokenFresh(refreshed.session)
-      ) {
-        session = refreshed.session
-      }
-    }
-  }
-  if (!isGrokAccessTokenFresh(session)) {
-    // Missing auth returned earlier; this stored session refreshes on next Grok use, so do not request login (#8497).
-    return result(
-      'error',
-      'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
-      { failureKind: 'delegated-refresh-required', source: 'oauth' }
-    )
+  if (!fresh) {
+    return grokSignInExpiredResult({
+      source: 'oauth',
+      loginIdentity: grokLoginIdentity(session),
+      ...(planRefused && { grokPlanRefused: true })
+    })
   }
 
   try {

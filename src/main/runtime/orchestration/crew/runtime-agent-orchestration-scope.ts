@@ -1,7 +1,7 @@
 import type { OrchestrationProjectionReads } from './orchestration-projection-view'
 import type { RuntimeAgentOrchestrationDependencies } from './runtime-agent-orchestration-projection'
 import { createCanonicalSessionPaneResolver } from '../addressing/session-lineage/structured-session-lineage'
-import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 
 export function createOrchestrationProjectionScope(
   db: OrchestrationProjectionReads | null,

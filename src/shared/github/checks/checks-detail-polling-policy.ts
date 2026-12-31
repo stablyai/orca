@@ -8,7 +8,7 @@ import {
   type PRAutoRefreshCadence
 } from '../../source-control/hosted-review/review-refresh-policy'
 
-export function detailedChecksStatus(checks: readonly PRCheckDetail[]): CheckStatus | undefined {
+function detailedChecksStatus(checks: readonly PRCheckDetail[]): CheckStatus | undefined {
   if (checks.length === 0) {
     return undefined
   }

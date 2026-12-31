@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { OrcadManagedStopRequestSchema } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { OrcadManagedStopRequestSchema } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   ORCAD_INSTALL_MODEL,
   remoteInstallDirName,

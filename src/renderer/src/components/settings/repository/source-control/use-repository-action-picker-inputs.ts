@@ -4,21 +4,21 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { sourceControlRepoAgentRows } from '@/lib/source-control/ai/source-control-agent-picker'
 import { canSaveSourceControlActionSurface } from '../../source-control/SourceControlActionAgentPicker'
-import { SOURCE_CONTROL_ACTION_IDS } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { SOURCE_CONTROL_ACTION_IDS } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { invalidateAgentPickerDrafts } from '../../../agent/agent-launch-picker-drafts'
 import { useSourceControlActionAgentInventory } from '../../source-control/use-source-control-action-agent'
 import { readNativeDetectedAgents } from '@/store/slices/agent-inventory/local-detected-agent-store-state'
 import type { RepositorySourceControlAiActionRowsProps } from './repository-source-control-ai-action-rows-props'
 
 export function useRepositoryActionPickerInputs(props: RepositorySourceControlAiActionRowsProps) {
-  const { repoId } = props
+  const { repo } = props
+  const repoId = repo.id
   const draftScopes = useMemo(
     () => new Map(SOURCE_CONTROL_ACTION_IDS.map((id) => [id, { repoId }])),
     [repoId]
   )
   useEffect(() => () => draftScopes.forEach(invalidateAgentPickerDrafts), [draftScopes])
   useSourceControlActionAgentInventory()
-  const repo = useAppStoreKey('repos', (repos) => repos.find((repo) => repo.id === repoId) ?? null)
   const rows = sourceControlRepoAgentRows(repo)
   const observation = useAgentMenuObservation(rows.target, true, rows.detectionTarget)
   const canSaveSurface = canSaveSourceControlActionSurface(rows.target)

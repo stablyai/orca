@@ -1,5 +1,5 @@
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isBrowserPageOfAnotherHost } from '../identity/mirror-row-ownership'
 import type { MirroredBrowserTab, WebSessionTabsSyncState } from '../state'
 

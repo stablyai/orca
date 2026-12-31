@@ -3,8 +3,8 @@
 import {
   sameJson,
   sameJsonExcluding
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   linkOf,
   markFullResync,
@@ -30,7 +30,7 @@ const WINDOW_TERMINAL_TAB_FIELDS = [
 
 const WINDOW_TERMINAL_TAB_FIELD_SET = new Set<string>(WINDOW_TERMINAL_TAB_FIELDS)
 
-export function mergeTerminalRow(
+function mergeTerminalRow(
   existing: TerminalTab | undefined,
   built: TerminalTab,
   newRowFields: (tabId: string) => Partial<TerminalTab> | null
