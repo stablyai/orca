@@ -57,7 +57,10 @@ function findRecipeRemovalOwner(
   return owner?.runtimeEnvironmentId ? owner : undefined
 }
 
-/** Only for a caller that asked to destroy the environment (`destroyHost`); every other removal takes the ordinary path. */
+/**
+ * Only a caller that asked for the environment's destroy (`destroyHost`) is routed here; every
+ * other removal of the same workspace keeps today's path, so no existing client changes behavior.
+ */
 export function ownsRecipeWorkspaceRemoval(
   userDataPath: string,
   params: RecipeWorkspaceRemoveParams

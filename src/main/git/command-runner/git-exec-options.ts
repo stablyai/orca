@@ -1,4 +1,4 @@
-// Bound output: V8 cannot build a string past its maximum length.
+// Keeps git output far below V8's maximum string length, past which building the string throws.
 export const DEFAULT_GIT_MAX_BUFFER = 10 * 1024 * 1024
 
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'

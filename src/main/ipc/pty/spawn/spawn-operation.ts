@@ -203,7 +203,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     if (outcome.kind === 'committed' && !ctx.result.isReattach) {
       plugins.publish?.(ctx.result.id)
     }
-    // Only after the awaited commit, and never for a process that exited meanwhile.
+    // After the commit: hidden-terminal delivery needs the PTY's owner recorded. Never for a process that already exited.
     if (outcome.kind !== 'registration-exited') {
       adapter.onCommitted?.()
     }

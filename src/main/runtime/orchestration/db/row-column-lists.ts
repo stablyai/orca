@@ -13,7 +13,7 @@ import type {
 } from './orchestration-records'
 import type { WorkerTerminalResourceRow } from '../terminal-authority/release/worker-terminal-ownership'
 
-// Explicit projections enable SyncDatabase caching; the types below fail when a list misses a column of its row.
+// Explicit projections enable SyncDatabase caching; type-checking fails if a list misses a column of its row type.
 
 export const RUN_COLUMNS = [
   'id',

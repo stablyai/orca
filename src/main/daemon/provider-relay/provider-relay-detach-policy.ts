@@ -109,7 +109,7 @@ function readOpen(value: unknown): Record<string, string[][]> | null | undefined
   return open
 }
 
-/** Untrusted wire input; anything malformed sets no policy, so the agent keeps running. */
+/** Untrusted wire input; null when malformed, so the detached agent is never stopped for being idle. */
 export function readProviderRelayDetachPolicy(value: unknown): ProviderRelayDetachPolicy | null {
   const policy = jsonObject(value)
   if (!policy) {

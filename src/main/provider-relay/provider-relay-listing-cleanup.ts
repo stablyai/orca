@@ -34,8 +34,8 @@ async function closeUnsupportedRelay(
 
 /**
  * A relay someone else is attached to belongs to another running app. One this build can't
- * reattach (left by a newer build on this build's daemon) is ended, so its chat never gets a second
- * agent beside the kept one. A newer Orca's own daemon keeps it instead: its chat's run gate finds
+ * reattach (left by a newer build on this build's daemon) is ended, so its chat can start a fresh
+ * agent and never has two at once. A newer Orca's own daemon keeps it instead: its chat's run gate finds
  * it kept and refuses with the update message.
  */
 export async function keepListedProviderRelays(

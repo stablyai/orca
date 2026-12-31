@@ -39,7 +39,7 @@ async function discoveredForClients(
   })
 }
 
-/** The plugin list paired clients see; kept out of `ipc/plugins/`, so the runtime never loads `ipcMain`. */
+/** The plugin list paired clients see; kept out of `ipc/plugins/`, so the runtime can use it without `ipcMain`. */
 export async function listPluginsForClients(
   pluginService: PluginService
 ): Promise<PluginHostListEntry[]> {

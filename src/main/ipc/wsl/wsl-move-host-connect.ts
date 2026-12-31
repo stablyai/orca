@@ -21,7 +21,6 @@ export async function wslHostRemovalPending(
     userDataPath,
     defaultWslOrcadEnvironmentId(distro)
   )
-  // Records written by older builds have no such field.
   return !!record && 'pendingStop' in record && !!record.pendingStop
 }
 
