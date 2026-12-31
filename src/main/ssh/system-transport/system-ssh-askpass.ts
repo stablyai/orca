@@ -50,7 +50,7 @@ export type CreateSystemSshAskpassBridgeOptions = {
     userAskpass?: UserAskpassRequest
   ) => Promise<string | null | undefined>
   /** The host refused the user's helper after sign-in, so later commands must not run it again. */
-  onUserAskpassRefused?: () => void
+  onUserAskpassRefused?: (prompt: string, answer: string) => void
   onInteractionStart?: () => void
   onInteractionComplete?: () => void
   execPath?: string
@@ -194,7 +194,7 @@ export async function createSystemSshAskpassBridge(
     }
     if (helperAnswered && promptWindow.isRefusedAnswer(admitted, answer)) {
       cancelled = true
-      options.onUserAskpassRefused?.()
+      options.onUserAskpassRefused?.(prompt, answer)
       writeJsonReply(socket, { ok: false })
       return
     }

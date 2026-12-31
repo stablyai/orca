@@ -2,6 +2,12 @@ import type { ClientChannel } from 'ssh2'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
+import {
+  digestAskpassAnswer,
+  forgetRefusedAskpassAnswer,
+  isRefusedAskpassAnswer,
+  recordRefusedAskpassAnswer
+} from '../authentication/refused-askpass-answers'
 import { recordSshSignInAwaited } from '../authentication/ssh-credential-decline'
 import type { SshSignIn } from '../authentication/ssh-sign-in'
 import {
@@ -55,7 +61,8 @@ export class SystemSshSession {
   private gssapiOnly = false
   private sshPath: string | null = null
   private askpassBridge: SystemSshAskpassBridge | null = null
-  private userAskpassAnswers = 0
+  /** Digests of the user's helper answers that the current probe sent. */
+  private probeAnswers = new Set<string>()
 
   constructor(private readonly host: SystemSshSessionHost) {
     this.loopback = new SystemSshLoopback({
@@ -152,6 +159,7 @@ export class SystemSshSession {
     this.gssapiOnly = gssapiOnly
     this.sshPath = sshPath
 
+    let withheld: { digest: string; answer: string } | null = null
     const askpassBridge =
       !gssapiOnly && signIn.canPrompt
         ? await createSystemSshAskpassBridge({
@@ -165,12 +173,29 @@ export class SystemSshSession {
                 abandoned,
                 userAskpass
               )
-              if (userAskpass && typeof answer === 'string') {
-                this.userAskpassAnswers += 1
+              if (!userAskpass) {
+                // The user typed what the helper said, so the host judges that answer again.
+                if (withheld?.answer === answer) {
+                  this.probeAnswers.add(withheld.digest)
+                }
+                return answer
               }
+              withheld = null
+              if (typeof answer !== 'string') {
+                return answer
+              }
+              const digest = digestAskpassAnswer(userAskpass.prompt, answer)
+              if (isRefusedAskpassAnswer(target.id, digest)) {
+                withheld = { digest, answer }
+                return undefined
+              }
+              this.probeAnswers.add(digest)
               return answer
             },
-            onUserAskpassRefused: () => recordSshSignInAwaited(target.id)
+            onUserAskpassRefused: (prompt, answer) => {
+              recordRefusedAskpassAnswer(target.id, digestAskpassAnswer(prompt, answer))
+              recordSshSignInAwaited(target.id)
+            }
           }).catch((err: unknown) => {
             console.warn('[ssh] Failed to start SSH_ASKPASS bridge:', err)
             return null
@@ -284,7 +309,8 @@ export class SystemSshSession {
     this.inUse = true
     this.host.onTakeover()
 
-    const answersBefore = this.userAskpassAnswers
+    const probeAnswers = new Set<string>()
+    this.probeAnswers = probeAnswers
     let interacted = false
     let extendProbeTimeout: (() => void) | null = null
     const askpassBridge = this.askpassBridge
@@ -313,6 +339,7 @@ export class SystemSshSession {
         isCurrentAttempt: () => attempts.isCurrent(connectGeneration),
         onConnected: () => {
           askpassBridge?.markConnected()
+          probeAnswers.forEach((digest) => forgetRefusedAskpassAnswer(target.id, digest))
           this.host.onConnected()
           this.loopback.start(connectGeneration, this.resolvedConfig, this.buildArgsOptions())
         },
@@ -332,10 +359,14 @@ export class SystemSshSession {
         this.resolvedConfig = null
         this.sshPath = null
         if (
-          this.userAskpassAnswers !== answersBefore &&
+          probeAnswers.size > 0 &&
           err instanceof Error &&
           (isAuthError(err) || isPassphraseError(err) || isClosedProxyProbeError(err))
         ) {
+          // A cancelled dialog ends the probe before the host has judged the helper's answers.
+          if (!askpassBridge?.wasCancelled()) {
+            probeAnswers.forEach((digest) => recordRefusedAskpassAnswer(target.id, digest))
+          }
           recordSshSignInAwaited(target.id, signIn.promptSignal)
         }
       }
