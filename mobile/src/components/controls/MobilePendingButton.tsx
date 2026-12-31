@@ -7,6 +7,7 @@ import {
   type Insets,
   type StyleProp,
   type TextStyle,
+  type ViewProps,
   type ViewStyle
 } from 'react-native'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -31,6 +32,8 @@ export function MobilePendingButton({
   disabled = false,
   onPress,
   onLongPress,
+  onPointerDown,
+  onPointerUp,
   style,
   labelStyle,
   numberOfLines = 1,
@@ -53,6 +56,9 @@ export function MobilePendingButton({
   disabled?: boolean
   onPress: () => void
   onLongPress?: () => void
+  /** From `useTapAfterFlick`. */
+  onPointerDown?: ViewProps['onPointerDown']
+  onPointerUp?: ViewProps['onPointerUp']
   style: StyleProp<ViewStyle>
   labelStyle?: StyleProp<TextStyle>
   /** 0 lets a long label wrap inside the button. */
@@ -98,6 +104,8 @@ export function MobilePendingButton({
             }
           : undefined
       }
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
       hitSlop={hitSlop}
       testID={testID}
       style={(pressed) => [
