@@ -2111,7 +2111,6 @@
       "newEnvironment": "Değer",
       "removeEnvironment": "Kaldır",
       "environmentUnclosedQuote": "Ortamı kaydetmek için tırnak işaretini kapatın.",
-      "environmentStrayWord": "Her değişkeni NAME=value biçiminde yazın. Boşluk içeren değerleri tırnak içine alın.",
       "updateHost": "Ajan başlatma ayarlarını düzenlemek için bu sunucuyu güncelleyin.",
       "readFailed": "Ajan ayarları okunamadı. Ana makine bağlantısını kontrol edip tekrar deneyin.",
       "saveFailed": "Ajan ayarları kaydedilemedi. Ana makine bağlantısını kontrol edip tekrar deneyin.",

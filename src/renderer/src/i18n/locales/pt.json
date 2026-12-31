@@ -3175,7 +3175,6 @@
       "newEnvironment": "Valor",
       "removeEnvironment": "Remover",
       "environmentUnclosedQuote": "Feche a aspa para salvar o ambiente.",
-      "environmentStrayWord": "Escreva cada variável como NAME=value. Coloque entre aspas os valores com espaços.",
       "updateHost": "Atualize este servidor para editar as configurações de inicialização dos agentes.",
       "readFailed": "Não foi possível ler as configurações dos agentes. Verifique a conexão com o host e tente novamente.",
       "saveFailed": "Não foi possível salvar as configurações dos agentes. Verifique a conexão com o host e tente novamente.",

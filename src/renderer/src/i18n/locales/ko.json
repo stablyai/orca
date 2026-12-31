@@ -778,7 +778,6 @@
       "newEnvironment": "값",
       "removeEnvironment": "삭제",
       "environmentUnclosedQuote": "환경을 저장하려면 따옴표를 닫으세요.",
-      "environmentStrayWord": "각 변수를 NAME=value 형식으로 작성하세요. 공백이 있는 값은 따옴표로 묶으세요.",
       "updateHost": "에이전트 실행 설정을 편집하려면 이 서버를 업데이트하세요.",
       "readFailed": "에이전트 설정을 읽을 수 없습니다. 호스트 연결을 확인하고 다시 시도하세요.",
       "saveFailed": "에이전트 설정을 저장할 수 없습니다. 호스트 연결을 확인하고 다시 시도하세요.",

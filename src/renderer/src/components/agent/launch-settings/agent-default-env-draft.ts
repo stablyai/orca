@@ -37,12 +37,13 @@ export function parseAgentDefaultEnvDraft(value: string): AgentDefaultEnvDraftPa
   }
 
   const env: Record<string, string> = {}
+  let inComment = false
   for (const pair of tokenized.tokens) {
     const separatorIndex = pair.indexOf('=')
     if (separatorIndex <= 0) {
-      // Pasted shell lines start with `export` or `set` (`SET` in cmd); dropping any other word
-      // would lose what was typed.
-      if (/^(?:export|set)$/i.test(pair)) {
+      inComment ||= pair.startsWith('#')
+      // Only shell prefixes and `# notes` are safe to drop; any other word is lost input.
+      if (inComment || /^(?:export|set|env)$/i.test(pair)) {
         continue
       }
       return { env: {}, invalidReason: 'stray-word' }
