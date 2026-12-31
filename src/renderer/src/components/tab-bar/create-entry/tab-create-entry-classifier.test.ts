@@ -293,4 +293,24 @@ describe('tab create entry file locations', () => {
       query: '"/etc/passwd" vs "/etc/shadow"'
     })
   })
+
+  it('opens an http(s) URL pasted with quotes or brackets and keeps any other quoted text', () => {
+    const first = (query: string) => {
+      const [option] = getTabEntryOptions(query, EMPTY_FILES)
+      return option.classification
+    }
+
+    for (const [query, url] of [
+      ['"https://example.com/docs"', 'https://example.com/docs'],
+      ["'http://localhost:3000'", 'http://localhost:3000/'],
+      ['<https://example.com/a?b=1>', 'https://example.com/a?b=1'],
+      ['(https://example.com/x)', 'https://example.com/x'],
+      ['(https://example.com/Foo_(bar))', 'https://example.com/Foo_(bar)'],
+      ['https://example.com/Foo_(bar)', 'https://example.com/Foo_(bar)']
+    ]) {
+      expect(first(query)).toEqual({ kind: 'explicit-url', url })
+    }
+    expect(first('"hello world"')).toMatchObject({ kind: 'search', query: '"hello world"' })
+    expect(first('"src/new.ts"')).toEqual({ kind: 'new-file', relativePath: '"src/new.ts"' })
+  })
 })

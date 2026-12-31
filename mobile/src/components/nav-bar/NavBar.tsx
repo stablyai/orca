@@ -104,6 +104,8 @@ type NavBarProps = {
   center?: ReactNode
   /** At most two NavBarButtons; anything more belongs in the ⋯ menu. */
   trailing?: ReactNode
+  /** Keeps `trailing` in the bar where the side strip holds other keys, as over a terminal. */
+  trailingInBar?: boolean
   /** The page's one main button, e.g. New: last of the trailing ones, and the last in the side strip. */
   create?: ReactNode
   /** A switcher or filter row under the title; it shares the bar's band, so the list slides under both. */
@@ -126,6 +128,7 @@ export function NavBar({
   subtitle,
   center,
   trailing: others,
+  trailingInBar = false,
   create,
   accessory,
   style,
@@ -172,7 +175,7 @@ export function NavBar({
               <NavRailSlot slot="top">
                 <NavBarButtonGroup rail>{leading}</NavBarButtonGroup>
               </NavRailSlot>
-              {trailing ? (
+              {trailing && !trailingInBar ? (
                 <NavRailSlot slot="actions">
                   <NavBarButtonGroup rail>{trailing}</NavBarButtonGroup>
                 </NavRailSlot>
@@ -223,8 +226,8 @@ export function NavBar({
               </>
             )}
           </View>
-          {inRail ? null : (
-            <View style={[styles.side, narrow, styles.trailing]}>
+          {inRail && !trailingInBar ? null : (
+            <View style={[inRail ? styles.sideBesideRail : [styles.side, narrow], styles.trailing]}>
               <NavBarButtonGroup>{trailing}</NavBarButtonGroup>
             </View>
           )}
@@ -413,6 +416,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  sideBesideRail: { flexDirection: 'row', alignItems: 'center' },
   sideNarrow: { minWidth: NAV_BAR_BUTTON_SIZE },
   trailing: {
     justifyContent: 'flex-end'
