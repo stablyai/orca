@@ -115,6 +115,7 @@ function sameNamingNote(
     a.agent === b.agent &&
     a.movedTo?.state === b.movedTo?.state &&
     a.movedTo?.sessionId === b.movedTo?.sessionId &&
+    a.movedFrom === b.movedFrom &&
     a.unused === b.unused &&
     'forkedFrom' in a === 'forkedFrom' in b &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom)

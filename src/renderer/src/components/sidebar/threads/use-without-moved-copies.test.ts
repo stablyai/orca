@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AgentSessionStatusEvent } from '#shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionConversationName,
+  AgentSessionStatusEvent
+} from '#shared/agent-session/agent-session-wire'
+import { applyAgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { runtimeEnvironmentStatusFromSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
@@ -282,4 +286,20 @@ it('does not activate a local status feed when no other computer is paired', asy
 
   expect(subscribeStatus).not.toHaveBeenCalled()
   expect(result.current).toBe(history)
+})
+
+it('accepts a movedFrom-only naming update after host upgrade', () => {
+  const names = new Map<string, AgentSessionConversationName>()
+  const send = (note: AgentSessionConversationName) =>
+    applyAgentSessionConversationNames(names, {
+      type: 'snapshot',
+      sessions: [],
+      namingActiveSessionIds: [],
+      conversationNames: [note]
+    })
+  send({ sessionId: 'dest', conversationName: 'Chat' })
+  expect(send({ sessionId: 'dest', conversationName: 'Chat', movedFrom: 'old-src' })).toHaveLength(
+    1
+  )
+  expect(names.get('dest')?.movedFrom).toBe('old-src')
 })

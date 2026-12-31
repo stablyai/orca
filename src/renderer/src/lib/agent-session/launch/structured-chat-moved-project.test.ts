@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import {
+  checkChatDraftMoveSettled,
   installNativeChatComposerDraftBroadcast,
   isChatDraftMoveSettled,
   nativeChatComposerDraftWriteSettled,
@@ -541,56 +542,100 @@ it('does not append a spared source draft into destination from an already-open 
   } finally {
     peer.close()
   }
-  expect(disk.drafts.get(OLD_DRAFT)?.text).toBe('competing')
-  expect(disk.drafts.get(newScope)?.text).toBe('first')
+  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
+    'competing',
+    'first'
+  ])
+  const reload = async (keys: readonly string[]) => {
+    clearNativeChatComposerDraftsForTests()
+    setNativeChatComposerDraftStorageForTests(disk)
+    const { loadAll } = disk
+    disk.loadAll = async () => new Map(keys.map((k) => [k, disk.drafts.get(k)]))
+    await nativeChatComposerDraftsLoaded()
+    disk.loadAll = loadAll
+    showNewChat()
+  }
 
-  // Simulate already-open Window B: hydrated before Window A moved (no receipt loaded) with "competing" on source and "first" adopted on destination.
-  clearNativeChatComposerDraftsForTests()
-  setNativeChatComposerDraftStorageForTests(disk)
-  const originalLoadAll = disk.loadAll
-  disk.loadAll = async () =>
-    new Map([
-      [OLD_DRAFT, disk.drafts.get(OLD_DRAFT)],
-      [newScope, disk.drafts.get(newScope)]
-    ])
-  await nativeChatComposerDraftsLoaded()
-  disk.loadAll = originalLoadAll
-  showNewChat()
-
-  // Even if Window B missed the broadcast receipt and opens destination, it must spare source and leave destination as "first".
+  // Already-open Window B (missed broadcast receipt) spares source and keeps destination "first".
+  await reload([OLD_DRAFT, newScope])
   await moveChatDraft(destination, 'old-chat')
   await nativeChatComposerDraftWritesSettled()
-  expect(disk.drafts.get(OLD_DRAFT)?.text).toBe('competing')
-  expect(disk.drafts.get(newScope)?.text).toBe('first')
-  expect(draftOf('old-chat')).toBe('competing')
-  expect(draftOf('new')).toBe('first')
+  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
+    'competing',
+    'first'
+  ])
+  expect([draftOf('old-chat'), draftOf('new')]).toEqual(['competing', 'first'])
   expect(isChatDraftMoveSettled(OLD_DRAFT, newScope)).toBe(true)
 
-  // Genuine destination edits in Window B are preserved while source remains separate.
+  // Genuine destination edits in Window B stay separate from source.
   updateNativeChatComposerDraft(newScope, { text: 'first and genuine' }, 'immediate')
   await nativeChatComposerDraftWritesSettled()
-  expect(disk.drafts.get(OLD_DRAFT)?.text).toBe('competing')
-  expect(disk.drafts.get(newScope)?.text).toBe('first and genuine')
+  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
+    'competing',
+    'first and genuine'
+  ])
 
-  // A second already-open window that receives Window A's broadcast immediately treats the move as settled.
-  clearNativeChatComposerDraftsForTests()
-  setNativeChatComposerDraftStorageForTests(disk)
-  disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 12 })
-  disk.loadAll = async () => new Map([[OLD_DRAFT, disk.drafts.get(OLD_DRAFT)]])
-  await nativeChatComposerDraftsLoaded()
-  disk.loadAll = originalLoadAll
+  // Broadcast marks the move settled immediately in another already-open window.
+  disk.drafts.set(newScope, { text: 'first', images: [{ id: 'a', path: '/a.png' }], savedAt: 12 })
+  await reload([OLD_DRAFT])
   const sender = new BroadcastChannel('orca-native-chat-composer-drafts')
   try {
-    for (const message of broadcasts) {
-      sender.postMessage(message)
-    }
+    broadcasts.forEach((m) => sender.postMessage(m))
     await vi.waitFor(() => expect(isChatDraftMoveSettled(OLD_DRAFT, newScope)).toBe(true))
   } finally {
     sender.close()
   }
-  showNewChat()
+  await moveChatDraft(destination, 'old-chat')
+  await nativeChatComposerDraftWritesSettled()
+  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
+    'competing',
+    'first'
+  ])
+
+  // Dirty local edit before move preserves committed destination, its images, and the local edit.
+  const imgB = { id: 'b', path: '/b.png' }
+  await reload([OLD_DRAFT])
+  updateNativeChatComposerDraft(newScope, { text: 'local edit', images: [imgB] }, 'deferred')
   await moveChatDraft(destination, 'old-chat')
   await nativeChatComposerDraftWritesSettled()
   expect(disk.drafts.get(OLD_DRAFT)?.text).toBe('competing')
-  expect(disk.drafts.get(newScope)?.text).toBe('first')
+  expect(disk.drafts.get(newScope)).toMatchObject({
+    text: 'first\n\nlocal edit',
+    images: [{ id: 'a', path: '/a.png' }, imgB]
+  })
+  expect(draftOf('new')).toBe('first\n\nlocal edit')
+
+  // Pending move edited before settlement drops competing addition and reconciles disk + memory.
+  disk.drafts.set(newScope, { text: 'first', images: [], savedAt: 20 })
+  await reload([OLD_DRAFT])
+  const { update } = disk
+  const queue: (() => Promise<void>)[] = []
+  disk.update = (...a) => new Promise((r) => queue.push(async () => r(await update(...a))))
+  const pending = moveChatDraft(destination, 'old-chat')
+  await vi.waitFor(() => expect(queue).toHaveLength(1))
+  updateNativeChatComposerDraft(newScope, { text: `${draftOf('new')} + genuine` }, 'immediate')
+  for (const commit of queue) {
+    await commit()
+  }
+  await pending
+  await nativeChatComposerDraftWritesSettled()
+  expect([disk.drafts.get(OLD_DRAFT)?.text, disk.drafts.get(newScope)?.text]).toEqual([
+    'competing',
+    'first\n\n+ genuine'
+  ])
+  expect([draftOf('old-chat'), draftOf('new')]).toEqual(['competing', 'first\n\n+ genuine'])
+
+  // Failed settlement read during broadcast does not wipe an in-memory destination draft.
+  disk.update = async () => {
+    const ch = new BroadcastChannel('orca-native-chat-composer-drafts')
+    ch.postMessage({ scopeKey: newScope, settled: [`chat-move-old-chat:${newScope}`] })
+    await vi.waitFor(() => expect(isChatDraftMoveSettled(OLD_DRAFT, newScope)).toBe(true))
+    ch.close()
+    throw new Error('read failed')
+  }
+  await reload([OLD_DRAFT])
+  updateNativeChatComposerDraft(newScope, { text: 'keep me' }, 'immediate')
+  await nativeChatComposerDraftWritesSettled()
+  expect(await checkChatDraftMoveSettled(OLD_DRAFT, newScope)).toBe(true)
+  expect(draftOf('new')).toBe('keep me')
 })
