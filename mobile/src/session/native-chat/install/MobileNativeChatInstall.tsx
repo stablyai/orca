@@ -23,6 +23,7 @@ export function MobileNativeChatInstallHero({ install }: { install: MobileAgentI
       iconElement={<InstallTile install={install} large />}
       title={card.title}
       message={card.detail}
+      liveRegion="polite"
     >
       <View style={styles.heroActions}>
         {card.working ? <LoadingSpinner size={16} color={colors.textPrimary} /> : null}
@@ -51,9 +52,11 @@ export function MobileNativeChatInstallStrip({
   return (
     <View style={styles.strip}>
       <InstallTile install={install} large={false} />
-      <View style={styles.stripText} accessibilityLiveRegion="polite">
-        <Text style={styles.stripTitle}>{card.stripTitle}</Text>
-        {card.stripDetail ? <Text style={styles.stripDetail}>{card.stripDetail}</Text> : null}
+      <View style={styles.stripText}>
+        <View accessibilityLiveRegion="polite" aria-live="polite">
+          <Text style={styles.stripTitle}>{card.stripTitle}</Text>
+          {card.stripDetail ? <Text style={styles.stripDetail}>{card.stripDetail}</Text> : null}
+        </View>
         <InstallProgress install={install} />
       </View>
       {card.working ? <LoadingSpinner size={16} color={colors.textPrimary} /> : null}

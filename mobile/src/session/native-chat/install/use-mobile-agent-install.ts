@@ -15,7 +15,9 @@ import {
 } from '#shared/terminal/pty/lifecycle/agent-installer-progress'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useAppActive } from '../../../hooks/use-now'
+import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useRouteShown } from '../../../navigation/route-shown'
 import { triggerError } from '../../../platform/haptics/haptics'
 import { terminalProcessInspect } from '../../../terminal/host-operations/mobile-terminal-operations'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
@@ -38,7 +40,7 @@ import {
   mobileTerminalInstallCard,
   type MobileAgentInstallCard
 } from './mobile-agent-install-card'
-import { useMobileManagedInstall } from './use-mobile-managed-install'
+import { useMobileManagedInstall, type MobileManagedInstall } from './use-mobile-managed-install'
 
 export type MobileAgentInstall = {
   agent: string
@@ -67,24 +69,99 @@ const managedInstallWrite = (method: 'managedRuntime.install' | 'managedRuntime.
 const managedInstall = managedInstallWrite('managedRuntime.install')
 const managedCancel = managedInstallWrite('managedRuntime.cancel')
 
+async function runManagedInstallAction(
+  client: RpcClient,
+  agent: string,
+  kind: string | undefined,
+  operationId: string | undefined
+): Promise<void> {
+  if (kind === 'cancel' && operationId) {
+    managedCancel.interpret(await managedCancel.request(client, { agent, operationId }))
+    return
+  }
+  managedInstall.interpret(await managedInstall.request(client, { agent }))
+}
+
+function managedInstallResult(input: {
+  agent: string
+  name: string
+  managedState: MobileManagedInstall
+  client: RpcClient
+  busy: boolean
+  setBusy: (value: boolean) => void
+  onError: (message: string) => void
+  t: Translate
+}): MobileAgentInstall | null {
+  const { agent, name, managedState, client, busy, setBusy, onError, t } = input
+  const card = mobileManagedInstallCard(name, managedState, t)
+  if (!card) {
+    return null
+  }
+  const operationId = managedState.operation?.id
+  return {
+    agent,
+    card,
+    busy,
+    act: () => {
+      setBusy(true)
+      void runManagedInstallAction(client, agent, card.action?.kind, operationId)
+        .catch((error: unknown) => {
+          triggerError()
+          onError(
+            error instanceof Error
+              ? error.message
+              : t('chat.install.failed', 'Installation failed. Try again.')
+          )
+        })
+        .finally(() => setBusy(false))
+    }
+  }
+}
+
 /** Asks the host again which agents it has; its next availability frame carries the answer. */
 async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise<boolean> {
   const feed = mobileStructuredAgentAvailabilityFeed(client)
-  const reply = await preflightRefreshAgentsRead.request(client, { worktreeId })
-  preflightRefreshAgentsRead.interpret(reply)
   const before = feed.getSnapshot()
-  return new Promise((resolve) => {
-    const done = (answered: boolean): void => {
-      clearTimeout(timer)
-      stop()
-      resolve(answered)
+  let seen = false
+  let settled = false
+  let resolveWait: ((answered: boolean) => void) | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let stop: (() => void) | null = null
+  const finish = (answered: boolean): void => {
+    if (settled) {
+      return
     }
-    const timer = setTimeout(() => done(false), PUBLISH_TIMEOUT_MS)
-    const stop = feed.subscribe(() => {
-      if (feed.getSnapshot() !== before) {
-        done(true)
+    settled = true
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    stop?.()
+    stop = null
+    resolveWait?.(answered)
+  }
+  stop = feed.subscribe(() => {
+    if (feed.getSnapshot() !== before) {
+      seen = true
+      if (resolveWait) {
+        finish(true)
       }
-    })
+    }
+  })
+  try {
+    const reply = await preflightRefreshAgentsRead.request(client, { worktreeId })
+    preflightRefreshAgentsRead.interpret(reply)
+  } catch (error) {
+    finish(false)
+    throw error
+  }
+  if (seen || feed.getSnapshot() !== before) {
+    finish(true)
+    return true
+  }
+  return new Promise((resolve) => {
+    resolveWait = resolve
+    timer = setTimeout(() => finish(false), PUBLISH_TIMEOUT_MS)
   })
 }
 
@@ -97,6 +174,9 @@ export function useMobileAgentInstall(
   const { worktreeId } = controller.route
   const chat = controller.nativeChat.nativeChatController
   const shown = chat.showNativeChat && chat.nativeChatStructured
+  const routeShown = useRouteShown()
+  const appActive = useAppActive()
+  const watching = appActive && routeShown && shown
   // A pick for the next message counts before the chat's own agent.
   const agent = chat.nativeChatPickedTargetSelection?.agent ?? chat.nativeChatAgent ?? ''
   const name = tuiAgentDisplayName(agent) ?? agent
@@ -116,7 +196,11 @@ export function useMobileAgentInstall(
   const absent = program === 'missing' || program === 'installable'
   const registered = useMobileRegisteredAgent(client, absent, agent)
   const managed = registered?.managedRuntime === true
-  const managedState = useMobileManagedInstall(client, agent, absent && managed && installs)
+  const managedState = useMobileManagedInstall(
+    client,
+    agent,
+    watching && absent && managed && installs
+  )
   const missing =
     program === 'missing' &&
     registered !== undefined &&
@@ -199,13 +283,12 @@ export function useMobileAgentInstall(
     }
   })
   const installing = install?.phase === 'running'
-  const watching = useAppActive() && shown
   const polling = watching && actionable && installing
   useEffect(() => {
-    if (watching) {
+    if (watching && actionable) {
       look()
     }
-  }, [watching, agent])
+  }, [watching, agent, actionable])
   useEffect(() => {
     if (!polling) {
       return
@@ -215,36 +298,16 @@ export function useMobileAgentInstall(
   }, [polling])
 
   if (managedState && client) {
-    const card = mobileManagedInstallCard(name, managedState, t)
-    const operationId = managedState.operation?.id
-    return (
-      card && {
-        agent,
-        card,
-        busy,
-        act: () => {
-          setBusy(true)
-          void (
-            card.action?.kind === 'cancel' && operationId
-              ? managedCancel
-                  .request(client, { agent, operationId })
-                  .then((reply) => managedCancel.interpret(reply))
-              : managedInstall
-                  .request(client, { agent })
-                  .then((reply) => managedInstall.interpret(reply))
-          )
-            .catch((error: unknown) => {
-              triggerError()
-              controller.feedback.showToast(
-                error instanceof Error
-                  ? error.message
-                  : t('chat.install.failed', 'Installation failed. Try again.')
-              )
-            })
-            .finally(() => setBusy(false))
-        }
-      }
-    )
+    return managedInstallResult({
+      agent,
+      name,
+      managedState,
+      client,
+      busy,
+      setBusy,
+      onError: controller.feedback.showToast,
+      t
+    })
   }
   if (!actionable) {
     return null

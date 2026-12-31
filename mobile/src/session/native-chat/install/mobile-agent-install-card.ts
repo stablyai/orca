@@ -104,10 +104,10 @@ export function mobileTerminalInstallCard(
 /** For an agent Orca downloads itself; null once the host can run it. */
 export function mobileManagedInstallCard(
   agent: string,
-  state: MobileManagedInstall,
+  state: MobileManagedInstall | null,
   t: Translate
 ): MobileAgentInstallCard | null {
-  if (state.source !== null) {
+  if (!state || state.source !== null) {
     return null
   }
   const { operation } = state

@@ -65,6 +65,7 @@ export function mobileManagedInstallFeed(client: RpcClient, agent: string): Mana
   }
   const close = (): void => {
     generation += 1
+    state = null
     const stop = release
     release = null
     stop?.()
@@ -83,6 +84,10 @@ export function mobileManagedInstallFeed(client: RpcClient, agent: string): Mana
         // The next visit asks again.
         generation += 1
         release = null
+        if (state !== null) {
+          state = null
+          notify()
+        }
         queueMicrotask(() => stop())
       }
     })
