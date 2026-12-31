@@ -308,6 +308,7 @@ export function BotGroupMembersDialog({
         <BotGroupAnnouncementSection
           group={group}
           hostTakesAnnouncement={hostTakesAnnouncement}
+          saving={saving}
           value={announcement}
           onChange={setAnnouncement}
         />
@@ -441,18 +442,20 @@ function useGroupAnnouncementCapability(group: BotGroup | undefined): boolean {
 function BotGroupAnnouncementSection({
   group,
   hostTakesAnnouncement,
+  saving,
   value,
   onChange
 }: {
   group: BotGroup
   hostTakesAnnouncement: boolean
+  saving: boolean
   value: string
   onChange: (value: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostLabel = useBotComputerLabel(group.hostId)
   return hostTakesAnnouncement ? (
-    <BotGroupAnnouncementField value={value} onChange={onChange} />
+    <BotGroupAnnouncementField value={value} disabled={saving} onChange={onChange} />
   ) : (
     <p className="text-xs text-muted-foreground">
       {t('bots.new.hostUpdate', 'Update Orca on {{host}}', {
@@ -464,9 +467,11 @@ function BotGroupAnnouncementSection({
 
 function BotGroupAnnouncementField({
   value,
+  disabled,
   onChange
 }: {
   value: string
+  disabled: boolean
   onChange: (value: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -485,6 +490,7 @@ function BotGroupAnnouncementField({
         rows={5}
         value={value}
         maxLength={BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />
     </div>
