@@ -17,9 +17,9 @@ import {
   type GoogleAuthEntry
 } from './gemini-oauth-sources'
 import {
-  buildRateLimitBucket,
-  deduplicateBuckets,
-  deriveSessionSummary
+  buildRateLimitBuckets,
+  deriveSessionSummary,
+  type GeminiQuotaBucket
 } from './gemini-bucket-formatting'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 
@@ -28,9 +28,8 @@ const RETRIEVE_QUOTA_URL = 'https://cloudcode-pa.googleapis.com/v1internal:retri
 const QuotaBucketSchema = lazyZodSchema(() =>
   z.object({ remainingFraction: z.number().finite(), resetTime: z.string(), modelId: z.string() })
 )
-type QuotaBucket = z.infer<typeof QuotaBucketSchema>
 
-function parseQuotaResponse(data: unknown): QuotaBucket[] {
+function parseQuotaResponse(data: unknown): GeminiQuotaBucket[] {
   let rawBuckets: unknown[] = []
   if (Array.isArray(data)) {
     rawBuckets = data
@@ -78,9 +77,7 @@ async function fetchQuota(
       }
     }
     const data: unknown = await res.json()
-    const buckets = deduplicateBuckets(
-      parseQuotaResponse(data).map((b) => ({ ...buildRateLimitBucket(b), modelId: b.modelId }))
-    )
+    const buckets = buildRateLimitBuckets(parseQuotaResponse(data))
     return {
       provider: 'gemini',
       session: deriveSessionSummary(buckets),
