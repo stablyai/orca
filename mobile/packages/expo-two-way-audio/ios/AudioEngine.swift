@@ -19,6 +19,14 @@ class AudioEngine {
     private var pendingEngineChange: EngineChange?
     private var rebuildOnStart: EngineChange?
     private static let stopping = DispatchGroup()
+    private static let sessionOwnerLock = NSLock()
+    private static var sessionOwnerCounter: UInt64 = 0
+    private static var currentSessionOwner: UInt64 {
+        sessionOwnerLock.lock()
+        defer { sessionOwnerLock.unlock() }
+        return sessionOwnerCounter
+    }
+    private var sessionOwner: UInt64 = 0
 
     public var onMicDataCallback: ((Data) -> Void)?
     public var onInputVolumeCallback: ((Float) -> Void)?
@@ -112,6 +120,10 @@ class AudioEngine {
 
         guard activate, !isTornDown else { return }
         try session.setActive(true)
+        Self.sessionOwnerLock.lock()
+        Self.sessionOwnerCounter &+= 1
+        sessionOwner = Self.sessionOwnerCounter
+        Self.sessionOwnerLock.unlock()
     }
 
     private func removeInputTap() {
@@ -274,14 +286,21 @@ class AudioEngine {
     }
 
     private func deactivateSession(attempt: Int = 0) {
+        let session = AVAudioSession.sharedInstance()
+        let owner = sessionOwner
         do {
-            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            try session.setActive(false, options: .notifyOthersOnDeactivation)
+            // A record-only category can hide the output route (including CarPlay) on the next
+            // dictation, so restore a playback category once the session is inactive.
+            try? session.setCategory(.playback, mode: .default)
         } catch {
             print("Could not set the audio session to inactive: \(error)")
-            guard attempt == 0, !isTornDown else { return }
+            guard attempt == 0 else { return }
             // A route change can keep the session busy briefly; retry once after it settles.
+            // Only the engine that still owns the shared session may deactivate it.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
                 guard let self, !self.isRecording else { return }
+                guard owner != 0, owner == Self.currentSessionOwner else { return }
                 self.deactivateSession(attempt: attempt + 1)
             }
         }
