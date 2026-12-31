@@ -158,6 +158,7 @@ const TABLE_END = /^(?:$|>|#{1,6}\s|(?:[-*+]|\d+[.)])(?:\s|$)|([-*_])[ \t]*(?:\1
 
 const QUOTE_MARKS = /^(?:>\s?)+/
 const QUOTED_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/
+const QUOTED_ITEM_MARKS = /^(?:\s*(?:[-*+]|\d{1,9}[.)])\s)+/
 const QUOTED_BLOCK = /^\s*(?:#{1,6}\s|[-*+]\s|1[.)]\s|\|)/
 
 /** Tells the lines of a quote that stand alone from those that wrap the line above. */
@@ -177,8 +178,8 @@ function createQuotedLines() {
       }
       const quoted = line.replace(QUOTE_MARKS, '')
       const wasInCode = fence.insideFence
-      // Code under a quoted list item is indented.
-      fence.consume(quoted.trim())
+      // Code in a quoted list item is indented, or opens right after the item's marker.
+      fence.consume((wasInCode ? quoted : quoted.replace(QUOTED_ITEM_MARKS, '')).trim())
       if (wasInCode) {
         return undefined
       }

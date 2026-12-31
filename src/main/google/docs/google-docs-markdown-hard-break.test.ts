@@ -74,4 +74,14 @@ it('keeps quoted list items and paragraphs apart, but still joins wrapped quotes
       { start: 78, end: 83, bold: true }
     ]
   })
+  // A fence can open on the item's own line.
+  expect(
+    await markdownToDocText('> - ```sh\n>   # install\n>   npm i\n>   ```\n> - next\n\n**After**')
+  ).toMatchObject({
+    text: '- sh   # install   npm i   \n- next\nAfter',
+    spans: [
+      { start: 2, end: 27, code: true },
+      { start: 35, end: 40, bold: true }
+    ]
+  })
 })
