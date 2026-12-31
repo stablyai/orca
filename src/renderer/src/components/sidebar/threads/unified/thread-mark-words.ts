@@ -1,13 +1,17 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { ThreadMark } from './thread-mark'
 
-/** A mark in one or two words; active states and unread dots need none. */
+/** A mark in one or two words; background monitoring and unread dots stay icon-only. */
 export function threadMarkWords(
   mark: ThreadMark,
   t: Translate
 ): [words: string, className: string] | null {
   switch (mark) {
     case 'working':
+      return [
+        t('auto.components.activity.ActivityPrototypePage.state.working', 'Working'),
+        'text-agent-working-text'
+      ]
     case 'monitoring':
     case 'done':
     case 'unread':

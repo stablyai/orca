@@ -42,7 +42,7 @@ export function ThreadMarkGlyph({
         aria-label={agentStateLabel('working', t)}
         className="flex size-3.5 items-center justify-center"
       >
-        <AgentWorkingSpinner size={11} />
+        <AgentWorkingSpinner size={14} />
       </span>
     )
   }
