@@ -185,7 +185,11 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
 /** `choices`: how the bot works, the host's default included (`botWorkChoices`). */
 export type BotRulesOwner = Pick<Bot, 'name'> &
   BotChatAppLinks &
-  BotWakeConnectionOwner & { choices: BotWorkChoices }
+  BotWakeConnectionOwner & {
+    choices: BotWorkChoices
+    /** Whether the cloud hands a bot's post in Teams to the bots it names. */
+    teamsBotsHear?: boolean
+  }
 
 export function buildBotPreamble(
   input: {
@@ -276,7 +280,8 @@ export function botRulesBlock(
       slackLine: WHO_YOU_ACT_AS_SLACK,
       afterSlackLines: WHO_YOU_ACT_AS_AFTER_SLACK,
       slackLeaveThreadRule: SLACK_LEAVE_THREAD_RULE,
-      slackGuideLine: SLACK_GUIDE_LINE
+      slackGuideLine: SLACK_GUIDE_LINE,
+      teamsBotsHear: bot?.teamsBotsHear === true
     }
   )
 }

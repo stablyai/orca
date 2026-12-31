@@ -22,6 +22,8 @@ type WorkspaceChatRecordsHost = {
   openRecords(): Promise<AgentSessionRecordStore>
   /** A workspace's row on this machine, else the one its id alone names. */
   findLocalWorktree(worktreeId: string): ResolvedWorktree | null
+  /** The folder a chat of any workspace starts in, a folder workspace's too. */
+  folderOf(workspaceId: string): Promise<string | null>
   targetOf(worktree: ResolvedWorktree): FileTarget
   migrateTabSelections(worktreeIds: readonly (readonly [string, string])[]): void
 }
@@ -161,11 +163,13 @@ export class WorkspaceChatRecords {
     }
     const saved = store.getRecord(sessionId)
     if (saved?.launchDirectory === undefined) {
-      const source = this.host.findLocalWorktree(fromWorkspaceId)
+      const source =
+        this.host.findLocalWorktree(fromWorkspaceId)?.path ??
+        (await this.host.folderOf(fromWorkspaceId))
       if (!source) {
         return 'elsewhere'
       }
-      await store.pinLaunchDirectory(sessionId, source.path)
+      await store.pinLaunchDirectory(sessionId, source)
     }
     onWriting?.()
     const updated = await store.rekeyWorkspaceLocations([

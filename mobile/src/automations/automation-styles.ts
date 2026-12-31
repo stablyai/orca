@@ -9,8 +9,7 @@ export const automationStylesSheet = themedStyleSheet((colors) => ({
   // On the page's text edge, as the groups under it are.
   tabs: {
     marginHorizontal: layout.screenInset,
-    marginTop: spacing.sm,
-    backgroundColor: colors.bgPanel
+    marginTop: spacing.sm
   },
   // Settings-style pages: sections carry their own spacing, as SettingsScreen's do.
   grouped: {
@@ -31,10 +30,10 @@ export const automationStylesSheet = themedStyleSheet((colors) => ({
   input: {
     paddingVertical: spacing.md,
     paddingHorizontal: LIST_ROW_PADDING - 1,
-    borderRadius: radii.control,
+    borderRadius: radii.group,
     backgroundColor: colors.translucentFill,
     fontSize: COMPOSER_TEXT_SIZE,
-    minHeight: 44
+    minHeight: 52
   },
   multiline: { minHeight: 120, textAlignVertical: 'top' },
   placeField: { marginTop: spacing.sm },
