@@ -125,13 +125,19 @@ export async function earlierRunWaitsInChat(
     const card = await queuedMessages.get(messageId)
     if (card?.state === 'waiting') {
       const { store, usageLimitAutoContinue: auto } = host.deps
-      const pauses = (await queuedMessages.pauses()).filter(
-        (pause) =>
-          !isUsageLimitChatOpen(store, sessionId) ||
-          usageLimitAsleep(auto, store.getRecord(sessionId)) ||
-          (!failureHoldsMail(pause) && !(pause.released && !pause.eventsRun))
+      const pauses = await queuedMessages.pauses()
+      const awake =
+        isUsageLimitChatOpen(store, sessionId) &&
+        !usageLimitAsleep(auto, store.getRecord(sessionId))
+      const limits = pauses.filter(
+        (pause) => awake && (failureHoldsMail(pause) || (pause.released && !pause.eventsRun))
       )
-      return card.holdReason === null && !queuePauseHolding(pauses, card)
+      const limit = queuePauseHolding(limits, card)
+      // A restart during the limit wait adds its own pause, which does not end that wait.
+      const others = pauses.filter(
+        (pause) => pause !== limit && !(limit && pause.reason === 'restarted')
+      )
+      return card.holdReason === null && !queuePauseHolding(others, card)
     }
     const sentAs = card?.consumedAs ?? messageId
     const rows = await host.reads.automationRun(sessionId, messageId, [sentAs])

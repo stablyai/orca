@@ -172,25 +172,31 @@ const hitLimit = (chat: QueuedMessageTestRig, sendId: string) =>
   })
 
 // Skipping behind a held queue would end the automation for good: only its next run gets it going.
-it.each(['failed turn', 'Stop'])('never counts a run a %s holds as waiting', async (end) => {
-  rig = await createQueuedMessageTestRig()
-  setStructuredAgentSessionHost(rig.host)
-  const ahead = await rig.workingSend()
-  await sendRunPrompt(rig)
-  expect(await nextSlotSkipped()).toBe(true)
-  if (end === 'Stop') {
-    await rig.stop()
-  } else {
-    await appendFailedTurn(
-      rig.journal(),
-      { fence: 1, name: `failed-${ahead}`, userItemId: agentJournalSubmissionKey(ahead) },
-      agentSessionFailureFact('providerExited')
-    )
-    await rig.settleAccepted(ahead, 'failed')
+it.each(['failed turn', 'Stop', 'restart'])(
+  'never counts a run a %s holds as waiting',
+  async (end) => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    setStructuredAgentSessionHost(rig.host)
+    const ahead = await rig.workingSend()
+    await sendRunPrompt(rig)
+    expect(await nextSlotSkipped()).toBe(true)
+    if (end === 'Stop') {
+      await rig.stop()
+    } else if (end === 'restart') {
+      await restartAgain(rig)
+      await rig.host.tabs.setSessionTabVisibility(SESSION, true)
+    } else {
+      await appendFailedTurn(
+        rig.journal(),
+        { fence: 1, name: `failed-${ahead}`, userItemId: agentJournalSubmissionKey(ahead) },
+        agentSessionFailureFact('providerExited')
+      )
+      await rig.settleAccepted(ahead, 'failed')
+    }
+    expect(await rig.drafts()).toMatchObject([{ messageId, state: 'waiting' }])
+    expect(await nextSlotSkipped()).toBe(false)
   }
-  expect(await rig.drafts()).toMatchObject([{ messageId, state: 'waiting' }])
-  expect(await nextSlotSkipped()).toBe(false)
-})
+)
 
 // Another turn's limit taken for the run's own would lose a daily job.
 it("skips a slot for the run's own usage limit, never for a later message's", async () => {

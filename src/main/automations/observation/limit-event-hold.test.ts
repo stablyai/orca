@@ -428,6 +428,37 @@ it('skips later chat-schedule slots while an earlier slot card is held only by a
   }
 })
 
+it('keeps skipping schedule slots behind a limit across two crashes and a reopened tab, but not after a Stop', async () => {
+  const t = await limitedBotChat()
+  try {
+    await t.complete(t.host, t.id, 'a', 'limit', NOW + 500)
+    const asks = await queueSlot((await t.host.conversation(SESSION)).journal, 'run-slot-crash')
+    const journal = async () => (await t.rig.host.conversation(SESSION)).journal
+    const reasons = async () =>
+      (await (await journal()).queuedMessages.pauses()).map((pause) => pause.reason)
+    for (const _crash of [1, 2]) {
+      await t.rig.crashRestartHostFromDisk()
+      t.rig.host.deps.launchAccountHome = async () => t.home
+      setStructuredAgentSessionHost(t.rig.host)
+      await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
+      expect(await reasons()).toEqual(['failed', 'restarted'])
+      expect(await asks()).toBe(true)
+    }
+
+    await t.rig.host.tabs.setSessionTabVisibility(SESSION, false)
+    expect(await asks()).toBe(false)
+    await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
+    expect(await reasons()).toEqual(['failed', 'restarted'])
+    expect(await asks()).toBe(true)
+
+    await (await journal()).appendStopEvent({ reason: 'user-stop' }, t.fence())
+    expect(await asks()).toBe(false)
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+  }
+})
+
 it('keeps automation runs held on a hand-picked account until Continue or the reset', async () => {
   const { current, host, fence, journal, pickB, pass } = await manualPickChat({
     switchingOn: false
