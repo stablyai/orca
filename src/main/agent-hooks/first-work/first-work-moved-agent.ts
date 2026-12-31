@@ -29,7 +29,9 @@ export function isFolderOfOtherWorkspace(
   return (
     !holdsHere &&
     (store.getRepos().some((repo) => holds(repo.path)) ||
-      Object.keys(store.getAllWorktreeMeta?.() ?? {}).some((id) => holds(pathOf(id))) ||
+      Object.entries(store.getAllWorktreeMeta?.() ?? {}).some(
+        ([id, meta]) => holds(pathOf(id)) || holds(meta.taskFolderRoot)
+      ) ||
       (store.getFolderWorkspaces?.() ?? []).some(({ folderPath }) => holds(folderPath)))
   )
 }

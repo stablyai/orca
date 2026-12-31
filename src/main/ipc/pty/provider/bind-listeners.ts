@@ -62,6 +62,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         )
         return
       }
+      if (payload.kind === 'attachScreen') {
+        const screens = session.runtime?.parts.screens
+        if (screens && !screens.headlessTerminals.has(payload.id)) {
+          screens.headlessRetention.attachScreens.set(payload.id, payload.screen)
+        }
+        return
+      }
       if (payload.kind === 'dataGap') {
         providerSnapshotRequiredPtys.add(payload.id)
         // The kept tail may start inside an escape whose head the provider dropped.

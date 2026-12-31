@@ -1,7 +1,6 @@
 // A deleted bot's home folder goes to the Trash: only the folder Orca made for this bot, and only when
 // no project or workspace is inside. Without a Trash it stays, so no folder is ever deleted for good.
 import { lstat, realpath } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
@@ -10,7 +9,6 @@ import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
-import { collapseHomePath } from '#shared/skills/bundled/bundled-skill-locations'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { hostTrash } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -104,8 +102,7 @@ export async function moveBotFolderToTrash(runtime: OrcaRuntimeService, bot: Bot
     }
     console.warn('[bots] could not move a deleted bot folder to the Trash', error)
     throw new BotFailureError(
-      process.platform === 'win32' ? 'deleteRecycleBinFailed' : 'deleteTrashFailed',
-      { path: collapseHomePath(path, homedir()) }
+      process.platform === 'win32' ? 'deleteRecycleBinFailed' : 'deleteTrashFailed'
     )
   }
 }

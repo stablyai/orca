@@ -89,9 +89,16 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const fileLinkContext = imageOwner?.fileLinkContext ?? null
   const imageRuntimeContext = imageOwner?.runtimeContext ?? null
   const provisionalLaunch = useNativeChatProvisionalLaunch(ownerWorktreeId, props.sessionId)
-  const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
-    useNativeChatStructuredSessionController(props, provisionalLaunch)
-  const activeAgent = hostExecution.agent ?? props.agent
+  const {
+    hostExecution,
+    activeAgent,
+    providerSwitchFence,
+    paneKey,
+    composerRef,
+    questionAnswerInputRef,
+    focusComposer,
+    controller
+  } = useNativeChatStructuredSessionController(props, provisionalLaunch)
   const { stagedTargetSelection: staged } = hostExecution
   const switchesAgent = staged ? staged.agent !== activeAgent : undefined
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
@@ -192,6 +199,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     activeAgent,
     fence: controller.fence,
+    providerSwitchFence,
     stagedTargetSelection: hostExecution.stagedTargetSelection,
     worktreeId: ownerWorktreeId ?? undefined,
     transportEnabled: provisionalLaunch.transportEnabled,
@@ -399,7 +407,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     {...{ prompt, promptResponse }}
                     awaitingAuthority={controller.awaitingPromptAuthority}
                     declineReply={{ ...transport, agentLabel }}
-                    onCancel={() => cancelStructuredPrompt(controller, prompt)}
+                    onCancel={() => cancelStructuredPrompt(controller, props.sessionId, prompt)}
                     shouldFocus={
                       !promptsUnanswerable &&
                       !imeHoldsComposer &&

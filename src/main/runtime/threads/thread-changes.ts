@@ -19,6 +19,7 @@ import {
   snoozeBaseline,
   type ThreadRow
 } from '../push/notifications/thread-notification-snoozes'
+import type { DeletedChats } from '../../native-chat/chat-deletion/deleted-chats'
 import type { ThreadClose } from './close-thread-pane'
 import { canReopen } from './closed-thread-list'
 import type { ThreadRecordStore } from './thread-record-store'
@@ -111,6 +112,26 @@ export class ThreadChanges {
     }
   }
 
+  /** Nothing can open a deleted chat again, so no device may go on listing it. */
+  dropDeletedChats(deleted: Pick<DeletedChats, 'hasSession'> | undefined): void {
+    const { store } = this.deps
+    const gone = Object.values(store.records()).filter(
+      ({ chat, choice }) => chat && choice?.state !== 'deleted' && deleted?.hasSession(chat)
+    )
+    if (gone.length > 0) {
+      store.batch(() => {
+        for (const { choice: _choice, last: _last, ...thread } of gone) {
+          this.markDeleted(thread)
+        }
+      })
+    }
+  }
+
+  private markDeleted(thread: ThreadIdentity, turn?: number): void {
+    this.choose(thread, { state: 'deleted', turn })
+    this.endSnooze(thread, undefined, false)
+  }
+
   private async apply(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
     const { store, locate, markRead } = this.deps
     if (request.action === 'undo') {
@@ -141,9 +162,8 @@ export class ThreadChanges {
         if (hasTab && (await this.close(thread, () => true, false)) !== 'closed') {
           refuse('thread_close_failed')
         }
-        this.choose(thread, { state: 'deleted', turn })
+        this.markDeleted(thread, turn)
         this.deps.forgetResumes(thread)
-        this.endSnooze(thread, undefined, false)
         // Nothing takes a delete back: this names no change to undo.
         return { change: randomUUID() }
       case 'reopen':

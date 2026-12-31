@@ -238,6 +238,7 @@ function settleDeletedChat(
   runtime: OrcaRuntimeService,
   records: readonly AgentSessionRecord[]
 ): void {
+  runtime.parts.threads.dropDeletedChats()
   for (const record of records) {
     runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
       record.location,
@@ -353,13 +354,15 @@ const conversationsOf = ({ host, chats }: BotChats) =>
     })
   )
 
-/** The agents that list a conversation of these chats in a history of their own, by whether it goes too. */
-export function agentCopies(chats: BotChats): { go: string[]; stay: string[] } {
-  const agents = [...new Set(conversationsOf(chats).map(({ provider }) => provider))]
-    .filter((agent) => structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length)
+/** The agents that list a conversation of these chats in a history of their own, which stays. */
+export const agentsKeepingCopies = (chats: BotChats): string[] =>
+  [...new Set(conversationsOf(chats).map(({ provider }) => provider))]
+    .filter(
+      (agent) =>
+        !isCopyAgent(agent) &&
+        structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length
+    )
     .sort()
-  return { go: agents.filter(isCopyAgent), stay: agents.filter((agent) => !isCopyAgent(agent)) }
-}
 
 /** Whether no agent of these chats is coming up any more: until then they can't be deleted. */
 export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> {

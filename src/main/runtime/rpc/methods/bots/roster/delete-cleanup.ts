@@ -33,7 +33,7 @@ import {
   planBotFolder
 } from '../../../../../bots/workspaces/bot-home-removal'
 import {
-  agentCopies,
+  agentsKeepingCopies,
   botChatStartsEnded,
   deleteBotChats,
   readBotChats
@@ -227,12 +227,10 @@ export async function readBotDeletePlan(
   ) {
     throw new BotFailureError('deleteWorkerRunning')
   }
-  const { go, stay } = agentCopies(chats)
   return {
     shared: (bot.shares ?? []).some((share) => share.kind === 'account' && botShareUsable(share)),
     folder: await planBotFolder(runtime, bot),
-    agentCopiesGo: go,
-    agentsKeepingCopies: stay,
+    agentsKeepingCopies: agentsKeepingCopies(chats),
     chats: chats.chats.map(({ root }) => root).sort()
   }
 }

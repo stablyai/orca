@@ -91,7 +91,7 @@ export function deleteQuestionText(
   { bot, plan, again }: BotToDelete
 ): string {
   if (plan) {
-    return botDeleteText(t, plan, botAgentNames, again)
+    return botDeleteText(t, bot.name, plan, botAgentNames, again)
   }
   const path =
     homeOf(bot)?.folderPath ??
