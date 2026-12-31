@@ -56,7 +56,7 @@ export function useMobileNativeChatFileSearch(args: {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sequenceRef = useRef(0)
   // The query on its way: asked again meanwhile, it is the same question.
-  const waitingRef = useRef<{ key: string; sequence: number; generation: number } | null>(null)
+  const waitingRef = useRef<{ query: string; sequence: number; generation: number } | null>(null)
   const queryCacheRef = useRef(new Map<string, { paths: string[]; at: number }>())
   const queryCacheGenerationRef = useRef<number | null>(null)
 
@@ -115,7 +115,7 @@ export function useMobileNativeChatFileSearch(args: {
       }
       const waiting = waitingRef.current
       if (
-        waiting?.key === cacheKey &&
+        waiting?.query === normalizedQuery &&
         waiting.sequence === sequenceRef.current &&
         waiting.generation === generation
       ) {
@@ -125,7 +125,7 @@ export function useMobileNativeChatFileSearch(args: {
         clearTimeout(timerRef.current)
       }
       const sequence = ++sequenceRef.current
-      waitingRef.current = { key: cacheKey, sequence, generation }
+      waitingRef.current = { query: normalizedQuery, sequence, generation }
       const lastPaths = cachedEntry?.paths ?? []
       setNativeChatFilePaths(lastPaths)
       timerRef.current = setTimeout(() => {
