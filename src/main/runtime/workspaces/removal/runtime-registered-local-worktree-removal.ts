@@ -82,6 +82,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   force: boolean
   runHooks: boolean
+  /** Hash of the shared archive script the user approved; any other content is refused. */
+  approvedArchiveHash?: string
   /** Explicit waiver for a FAILED archive hook. Never implied by `force` — see #19334. */
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
@@ -115,6 +117,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const canonicalPath = registeredWorktree.path
   const {
     hooks,
+    assertArchiveApproved,
     linkedPaths: initialLinks,
     archiveOnlyInCheckout
   } = await readWorktreeRemovalConfig(repo, canonicalPath)
@@ -150,6 +153,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
+      assertArchiveApproved(args.approvedArchiveHash)
       archiveHookOverride = await runRegisteredArchiveHook({
         registeredWorktree,
         repo,

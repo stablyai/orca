@@ -1,4 +1,5 @@
 import { sleepingPanes } from './manual-switch-sleeping-panes'
+import { AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS } from '#shared/agent-session/lifecycle/resume/agent-session-restart-continue-timeout'
 import { beginProgress, progress, moveFailure } from './manual-switch-progress'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
@@ -141,8 +142,11 @@ async function execute(
             if (!row.run) {
               return tracking.checked('busy')
             }
-            const result = await row.run()
-            tracking.checked(moveFailure(result))
+            const result = await withTimeoutResult(
+              row.run(),
+              AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS + 30_000
+            )
+            tracking.checked(result.ok ? moveFailure(result.value) : 'unconfirmed')
             return
           } finally {
             release()
