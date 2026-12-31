@@ -22,6 +22,7 @@ import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
+import { olderServerMethodFailure, trackServerVersion } from './connection/older-server-method'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   attachDurableMutationRecovery,
@@ -150,6 +151,7 @@ export class RuntimeClient {
     if (this.remoteSelected) {
       const transport = await loadWebSocketTransport()
       let response
+      trackServerVersion(this, this.remoteCompat)
       try {
         response = await this.remoteCompat.send<TResult>({
           transport,
@@ -165,7 +167,7 @@ export class RuntimeClient {
         throw recover(error, null)
       }
       if (response.ok === false) {
-        throw recover(new RuntimeRpcFailureError(response), null)
+        throw recover(olderServerMethodFailure(this, response, method), null)
       }
       if (this.environmentSelector) {
         recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
@@ -255,9 +257,7 @@ export class RuntimeClient {
             ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
             ...(response.result.degradations ? { degradations: response.result.degradations } : {})
           },
-          graph: {
-            state: graphState
-          }
+          graph: { state: graphState }
         },
         _meta: response._meta
       }
