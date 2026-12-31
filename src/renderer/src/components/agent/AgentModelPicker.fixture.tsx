@@ -421,6 +421,8 @@ export const foldedAgent = defineFixture({
   render: () => <Picker />,
   interact: async () => {
     await open()
+    document.querySelector<HTMLElement>('[cmdk-list]')?.scrollTo({ top: 10000 })
+    await settle()
     await hoverRow('Claude agent teams')
   }
 })
