@@ -3,6 +3,7 @@
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { withLocalClock } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
@@ -12,7 +13,7 @@ import type { NamedUsageLimitStop, UsageLimitStop } from '#shared/bots/core/bot-
 export function usageLimitStopMeta(t: Translate, stop: UsageLimitStop, locale: string): string {
   return stop.auto
     ? t('bots.usageLimit.continuesShort', 'Continues {{time}}', {
-        time: formatUsageLimitResetClock(stop.at, undefined, locale)
+        time: formatUsageLimitResetClock(stop.at, undefined, withLocalClock(locale))
       })
     : t('bots.usageLimit.hitShort', 'Hit limit')
 }
@@ -25,13 +26,13 @@ export function usageLimitStopTip(
 ): string {
   if (stop.auto) {
     return t('bots.usageLimit.continuesTip', 'Continues automatically at {{time}}', {
-      time: formatUsageLimitResetClock(stop.at, undefined, locale)
+      time: formatUsageLimitResetClock(stop.at, undefined, withLocalClock(locale))
     })
   }
   const agent = getAgentLabel(stop.agent)
   return t('bots.usageLimit.hitTip', '{{agent}} hit its usage limit · resets {{time}}', {
     agent,
-    time: formatUsageLimitResetClock(stop.at, undefined, locale)
+    time: formatUsageLimitResetClock(stop.at, undefined, withLocalClock(locale))
   })
 }
 
@@ -46,7 +47,7 @@ export function usageLimitStopBadgeTip(
   locale: string
 ): UsageLimitStopBadgeTip {
   // The app's language, not the OS's, so the date reads like the words around it.
-  const time = formatUsageLimitResetClock(stop.at, now, locale)
+  const time = formatUsageLimitResetClock(stop.at, now, withLocalClock(locale))
   return {
     title: t('bots.usageLimit.reachedTitle', 'Usage limit reached'),
     detail: stop.auto

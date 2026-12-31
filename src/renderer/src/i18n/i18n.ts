@@ -188,23 +188,36 @@ export function getUiIntlLocale(): string {
 export const systemHourCycle =
   typeof window === 'undefined' ? undefined : window.api?.platform?.get?.()?.hourCycle
 
+type IntlHourCycle = Intl.ResolvedDateTimeFormatOptions['hourCycle']
+
+/** systemHourCycle, else the clock of this computer's region. */
+const localHourCycle: IntlHourCycle =
+  systemHourCycle ??
+  new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle
+
 const hourCycleLocales = new Map<string, string>()
 
-function withSystemHourCycle(locale: string): string {
-  if (!systemHourCycle) {
+function withHourCycle(locale: string, hourCycle: IntlHourCycle): string {
+  if (!hourCycle) {
     return locale
   }
-  let tagged = hourCycleLocales.get(locale)
+  const key = `${locale}\0${hourCycle}`
+  let tagged = hourCycleLocales.get(key)
   if (tagged === undefined) {
-    tagged = new Intl.Locale(locale, { hourCycle: systemHourCycle }).toString()
-    hourCycleLocales.set(locale, tagged)
+    tagged = new Intl.Locale(locale, { hourCycle }).toString()
+    hourCycleLocales.set(key, tagged)
   }
   return tagged
 }
 
+/** `locale`'s words on this computer's clock, even when only its region sets that clock. */
+export function withLocalClock(locale: string): string {
+  return withHourCycle(locale, localHourCycle)
+}
+
 /** getUiIntlLocale() carrying the system clock choice, for formatting. */
 export function getIntlLocale(): string {
-  return withSystemHourCycle(getUiIntlLocale())
+  return withHourCycle(getUiIntlLocale(), systemHourCycle)
 }
 
 /** getIntlLocale() for values inside `key`'s copy; English when that copy falls back to English. */
@@ -212,7 +225,7 @@ export function getIntlLocaleForCopy(key: string): string {
   const copy = i18n.getResource(i18n.language, 'translation', key)
   return typeof copy === 'string' && copy !== ''
     ? getIntlLocale()
-    : withSystemHourCycle(DEFAULT_UI_LOCALE)
+    : withHourCycle(DEFAULT_UI_LOCALE, systemHourCycle)
 }
 
 export function setRendererPluginLanguagePacks(
