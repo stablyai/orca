@@ -13,7 +13,8 @@ import { MonthCalendar } from '@/components/ui/month-calendar'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
 import { finishCustomSnooze, useCustomSnoozeRequest } from './custom-snooze-request'
-import { customSnoozeLabel, customSnoozeUntil, localTime, nextFullHour } from './snooze-presets'
+import { customSnoozeUntil, localTime } from '#shared/threads/thread-snooze-choices'
+import { customSnoozeLabel, nextFullHour } from './snooze-presets'
 
 /** Open while a snooze menu waits for a date and time. */
 export function CustomSnoozeDialogHost(): React.JSX.Element | null {

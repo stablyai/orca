@@ -3,11 +3,11 @@
 // or poll holds it, so nothing syncs its host's catalog over it. What the paired paths read of it
 // is answered here.
 import { useSyncExternalStore } from 'react'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { teammateViewKeyOf } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   runtimeCompatibilityChecks,
   subscribeRuntimeCompatibilityStatus

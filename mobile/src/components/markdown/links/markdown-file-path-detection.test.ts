@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkNativeChatFilePaths } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
+import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { parseMobileMarkdownTree } from '../parsing/mobile-markdown-tree'
 import { routeMarkdownHref } from './markdown-href-routing'
 import {

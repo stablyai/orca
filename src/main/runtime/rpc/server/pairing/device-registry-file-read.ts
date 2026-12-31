@@ -1,16 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  hardenExistingSecureFile,
-  isUnreadableError
-} from '../../../../../shared/secure-storage/secure-file'
+import { hardenExistingSecureFile, isUnreadableError } from '#shared/secure-storage/secure-file'
 import { corruptRegistryCopyExists } from './device-registry-corruption'
 import { isPairedRemoteClientDevice, type DeviceEntry } from './device-entry'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { normalizeLoadedDeviceRow } from './device-registry-row-validation'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
-import { isFileMissing } from '../../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type DeviceRegistryFileRead = {
   devices: DeviceEntry[]

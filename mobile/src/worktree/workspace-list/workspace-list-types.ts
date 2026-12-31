@@ -32,6 +32,9 @@ export type Worktree = Pick<RuntimeWorktreePsSummary, AlwaysSentHostRowField> &
   Partial<Omit<RuntimeWorktreePsSummary, AlwaysSentHostRowField | 'sidebarStatus'>> & {
     /** Unchecked wire data: a newer host may send a state this build does not know. */
     sidebarStatus?: string
+    /** Only on a row kept on the phone: its second line held an agent's chat, or a bare time, when it was
+     *  last read. It holds that line's height and the row's place until a live read. */
+    keptLine?: 'agent' | 'time'
   }
 
 /** The host context a mixed-host list shows on a row. */

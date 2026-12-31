@@ -59,3 +59,19 @@ export const WSL_HOST_FAILED_STEP_VALUES = [
 ] as const
 
 export type WslHostFailedStep = (typeof WSL_HOST_FAILED_STEP_VALUES)[number]
+
+/** Where the command that got no answer ran: a shared shell, a wsl.exe of its own, or first one, then the other. */
+export const WSL_HOST_HANG_WHERE_VALUES = ['reused_shell', 'own_process', 'both'] as const
+
+/** How late its time limit fired. Anything but `on_time` means the PC slept or Orca was frozen. */
+export const WSL_HOST_HANG_TIMER_VALUES = [
+  'on_time',
+  '5_60s_late',
+  '1_10m_late',
+  'gte_10m_late'
+] as const
+
+export type WslHostHang = {
+  where: (typeof WSL_HOST_HANG_WHERE_VALUES)[number]
+  timer: (typeof WSL_HOST_HANG_TIMER_VALUES)[number]
+}

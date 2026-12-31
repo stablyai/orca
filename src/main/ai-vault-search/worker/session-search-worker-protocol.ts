@@ -7,7 +7,7 @@ import type {
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse
-} from '../../../shared/ai-vault/search/ai-vault-search-types'
+} from '#shared/ai-vault/search/ai-vault-search-types'
 import type { SessionSearchHostScope } from '../session-search-service'
 import type {
   AntigravityColumnUpdate,

@@ -4,9 +4,9 @@ import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
-import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
+import type { BrowserTabCreateRequest } from '#shared/browser/workspaces/browser-tab-create-request'
 import {
   resolveReadyBrowserTargetWindow,
   type BrowserTargetWindowHost

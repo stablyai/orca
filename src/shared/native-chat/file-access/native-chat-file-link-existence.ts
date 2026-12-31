@@ -3,7 +3,7 @@ import type { FileLinkExists } from './native-chat-file-link-tree'
 import { readRecentPathAnswer, writeRecentPathAnswer } from '../../file-links/recent-path-answers'
 
 // Why: a host that could not answer is retried a few times, then waits for the next recheck.
-export const UNVERIFIABLE_RETRY_DELAYS_MS = [2_000, 10_000, 30_000] as const
+const UNVERIFIABLE_RETRY_DELAYS_MS = [2_000, 10_000, 30_000] as const
 // Why: each refresh re-renders the whole message, and a long one's answers come in many batches.
 const REFRESH_COALESCE_MS = 50
 
@@ -15,7 +15,7 @@ export type NativeChatFileLinkSnapshot = {
   peek: FileLinkExists
 }
 
-export type NativeChatFileLinkWatcher = {
+type NativeChatFileLinkWatcher = {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => NativeChatFileLinkSnapshot
 }
@@ -31,12 +31,12 @@ export type NativeChatFileLinkExistence = {
 }
 
 /** What a detected path needs: `linked` without asking, `plain` never asked, or a host answer for `key`. */
-export type NativeChatFileLinkLookup<Target> =
+type NativeChatFileLinkLookup<Target> =
   | { kind: 'linked' }
   | { kind: 'plain' }
   | { kind: 'ask'; key: string; target: Target }
 
-export type NativeChatFileLinkHostAccess<Target> = {
+type NativeChatFileLinkHostAccess<Target> = {
   lookup: (link: ParsedTerminalFileLink) => NativeChatFileLinkLookup<Target>
   /** Rejects when the host cannot answer, so an outage is never taken as a missing file. */
   ask: (target: Target) => Promise<boolean>

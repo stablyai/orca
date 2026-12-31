@@ -2,7 +2,7 @@ import { ArrowUpRight, BookMarked } from 'lucide-react-native'
 import type {
   ConnectorGitHubInstallation,
   gitHubLinkedAccounts
-} from '../../../../src/shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import { ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'

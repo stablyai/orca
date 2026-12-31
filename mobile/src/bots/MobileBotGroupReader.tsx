@@ -5,10 +5,10 @@ import {
   botGroupWokenOperation,
   createBotGroupJournalIndexer,
   type BotGroupLiveReader
-} from '../../../src/shared/bots/groups/bot-group'
-import { botGroupTakesOverOf } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
-import { readAgentJournalTurn } from '../../../src/shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { latestStructuredAgentSessionRequest } from '../../../src/shared/agent-session/requests/structured-agent-session-latest-request'
+} from '#shared/bots/groups/bot-group'
+import { botGroupTakesOverOf } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { latestStructuredAgentSessionRequest } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import { createKeyedUpdateListeners } from '../host-screen/identity/updates/keyed-update-listeners'
 import { useAppActive } from '../hooks/use-now'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'

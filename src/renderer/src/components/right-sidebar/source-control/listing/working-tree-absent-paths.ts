@@ -1,4 +1,4 @@
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 
 /**
  * Paths Git reports missing from the working tree: a working-tree delete (index has the file, disk

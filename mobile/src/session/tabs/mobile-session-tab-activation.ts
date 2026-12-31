@@ -1,4 +1,4 @@
-import type { TabActivationIntent } from '../../../../src/shared/workspace-layout/tab-groups/tab-activation-intent'
+import type { TabActivationIntent } from '#shared/workspace-layout/tab-groups/tab-activation-intent'
 import { LogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { sessionTabActivate } from './mobile-session-tab-write-operations'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'

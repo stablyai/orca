@@ -4,8 +4,8 @@ import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 // Models may pause this long between frames mid-reply.
 const QUIET_MS = 20_000
-// Running calls may be slow commands; past this they continue as background tasks.
-const CALL_QUIET_MS = 120_000
+// Slow commands and unstreamed model steps; past this a running call continues as a background task.
+const SILENT_WORK_QUIET_MS = 120_000
 const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'turn.end', 'session.ended'])
 
 type AcpAgentTurnLane = {
@@ -52,7 +52,9 @@ export class AcpAgentTurnQuiet {
           this.retireLostSession()
         }
       },
-      calls.running ? CALL_QUIET_MS : QUIET_MS
+      calls.running || this.lane.translator.dialect.sendsWholeMessages
+        ? SILENT_WORK_QUIET_MS
+        : QUIET_MS
     )
   }
 

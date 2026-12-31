@@ -53,7 +53,7 @@ type LineagePolicyRow = FolderLineageRow & Pick<Worktree, 'instanceId'>
 
 /** How a reader picks each child's one parent. Desktop and the phone share precedence and folder
  * rules; they differ only in the same-store worktree edge they trust and in old-peer loops. */
-export type WorkspaceLineagePolicy<Row extends LineagePolicyRow> = {
+type WorkspaceLineagePolicy<Row extends LineagePolicyRow> = {
   /** The row's same-store worktree parent, if its edge is valid to this reader. */
   sameStoreParentOf: (row: Row) => Row | undefined
   crossStoreLineage?: CrossStoreLineageView

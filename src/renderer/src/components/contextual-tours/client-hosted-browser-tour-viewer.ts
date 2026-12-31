@@ -1,4 +1,4 @@
-import type { BrowserClientHostViewer } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
 
 // The client host's own viewer decision (main), read once before the tour shows; its copy depends on it.
 let tourViewer: BrowserClientHostViewer | null = null

@@ -24,7 +24,7 @@ import { captureBrowserLinkReveal } from './browser-link-reveal'
 import type { AppState } from '@/store/types'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
-export class BrowserLinkPlacementRefused extends Error {}
+class BrowserLinkPlacementRefused extends Error {}
 
 export function browserLinkCommitIsValid(
   state: AppState,

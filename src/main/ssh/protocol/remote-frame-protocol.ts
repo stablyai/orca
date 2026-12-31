@@ -33,7 +33,7 @@ export type JsonRpcMessage = JsonRpcRequest | JsonRpcResponse | JsonRpcNotificat
 
 const JSON_RPC_PAYLOAD_BYTES = Symbol('jsonRpcPayloadBytes')
 
-export type PreparedJsonRpcPayload = Readonly<{
+type PreparedJsonRpcPayload = Readonly<{
   byteLength: number
   [JSON_RPC_PAYLOAD_BYTES]: Buffer
 }>
@@ -57,7 +57,7 @@ export function encodeJsonRpcFrame(msg: JsonRpcMessage, id: number, ack: number)
   return encodePreparedJsonRpcFrame(prepareJsonRpcPayload(msg), id, ack)
 }
 
-export function prepareJsonRpcPayload(msg: JsonRpcMessage): PreparedJsonRpcPayload {
+function prepareJsonRpcPayload(msg: JsonRpcMessage): PreparedJsonRpcPayload {
   const payload = Buffer.from(JSON.stringify(msg), 'utf-8')
   if (payload.length > MAX_MESSAGE_SIZE) {
     throw new Error(`Message too large: ${payload.length} bytes (max ${MAX_MESSAGE_SIZE})`)
@@ -65,7 +65,7 @@ export function prepareJsonRpcPayload(msg: JsonRpcMessage): PreparedJsonRpcPaylo
   return Object.freeze({ byteLength: payload.length, [JSON_RPC_PAYLOAD_BYTES]: payload })
 }
 
-export function encodePreparedJsonRpcFrame(
+function encodePreparedJsonRpcFrame(
   payload: PreparedJsonRpcPayload,
   id: number,
   ack: number

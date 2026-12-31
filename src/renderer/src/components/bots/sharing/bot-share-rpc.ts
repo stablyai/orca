@@ -1,21 +1,15 @@
 // The owner's share calls: about a bot on its host; links and reviews on the computer named.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from '@/lib/bot-hosts'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  BOT_SHARE_ERRORS,
-  type BotShareErrorCode
-} from '../../../../../shared/bots/sharing/bot-share-errors'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { BOT_SHARE_ERRORS, type BotShareErrorCode } from '#shared/bots/sharing/bot-share-errors'
 import { botShareErrorCode, botShareErrorMessage } from './bot-share-error-copy'
-import type {
-  BotShareCandidateSummary,
-  BotSharePartFile
-} from '../../../../../shared/bots/sharing/bot-package'
-import type { BotOwnedShare } from '../../../../../shared/bots/sharing/bot-share-status'
-import type { BotSharePicks } from '../../../../../shared/bots/sharing/bot-share-picks'
-import type { BotShareOutsidePick } from '../../../../../shared/bots/sharing/bot-share-skill-picks'
-import type { BotShareReview } from '../../../../../shared/bots/sharing/bot-share-received'
-import type { SkillCloudOperation } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+import type { BotShareCandidateSummary, BotSharePartFile } from '#shared/bots/sharing/bot-package'
+import type { BotOwnedShare } from '#shared/bots/sharing/bot-share-status'
+import type { BotSharePicks } from '#shared/bots/sharing/bot-share-picks'
+import type { BotShareOutsidePick } from '#shared/bots/sharing/bot-share-skill-picks'
+import type { BotShareReview } from '#shared/bots/sharing/bot-share-received'
+import type { SkillCloudOperation } from '#shared/skills/sharing/skill-cloud-contract'
 
 /** What the owner ticked; an absent list shares all of that part, except memory (off unless named). */
 export type BotShareSelection = {
@@ -28,7 +22,7 @@ export type BotShareSelection = {
   memory?: string[]
 }
 
-export type BotSharePublished = {
+type BotSharePublished = {
   share: { id: string; url: string; pinnedVersionId: string }
   version: { versionId: string; packageDigest: string }
 }

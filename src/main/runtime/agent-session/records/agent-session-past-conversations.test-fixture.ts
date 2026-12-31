@@ -79,6 +79,7 @@ export const deleteRuntime = {
     events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
     orchestration: { getExistingOrchestrationDb: () => null },
     chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+    threads: { dropDeletedChats: () => {} },
     chats: { chatTabPeople: () => [] }
   }
 } as unknown as OrcaRuntimeService

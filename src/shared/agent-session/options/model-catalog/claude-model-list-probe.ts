@@ -83,7 +83,7 @@ function claudeAliasLabel(
 /** Aliases that run another model in plan mode, so they never stand in for the one the CLI says they resolve to. */
 const PLAN_MODE_ALIASES: ReadonlySet<string> = new Set(['haiku', 'opusplan'])
 
-export type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
+type ClaudeListingRow<T> = { entry: T; id: string; label: string; isDefault: boolean }
 
 /** Rows for every Claude list_models parser: keyed by claudeListedRowId so a pick saves the id the CLI reports after a turn,
  *  then aliases no row is keyed by. The `default` entry marks the row it runs, window ignored, adding one only if none is listed. */
@@ -186,7 +186,7 @@ export function claudeListingRows<
   return rows
 }
 
-export type ClaudeListedModel = {
+type ClaudeListedModel = {
   /** Value the CLI accepts for `--model` and `/model` (e.g. `opus[1m]`). */
   id: string
   /** The CLI's own picker label (e.g. `Opus (1M context)`). */
