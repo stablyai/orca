@@ -2512,7 +2512,7 @@
         "reasonEmpty": "Gönderilecek içerik yoktu.",
         "reasonTooLong": "Mesaj Slack için çok uzun.",
         "reasonFile": "Bir dosya Slack için çok büyük.",
-        "changeFailed": "Slack'e gönderme ayarı değiştirilemedi. Tekrar deneyin.",
+        "changeFailed": "Slack’e gönderme ayarı değiştirilemedi. Yeniden deneyin.",
         "switch": "Bu sohbeti Slack’te paylaş",
         "delete": "Slack’ten sil",
         "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",

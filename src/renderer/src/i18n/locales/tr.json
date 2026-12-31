@@ -25547,7 +25547,7 @@
         "switch": "Bu sohbeti Slack’te paylaş",
         "tooltipOff": "Mesajlarınız Orca’da kalır",
         "tooltipOn": "Mesajlarınız ve {{bot}} botunun yanıtları bu Slack yazışmasına da gönderilir",
-        "changeFailed": "Slack'te paylaşım ayarı değiştirilemedi. Tekrar deneyin."
+        "changeFailed": "Slack’te paylaşım ayarı değiştirilemedi. Yeniden deneyin."
       },
       "typedBy": {
         "anotherComputer": "başka bir bilgisayar",
