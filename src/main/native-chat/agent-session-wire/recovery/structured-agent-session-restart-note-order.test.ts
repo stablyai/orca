@@ -231,6 +231,24 @@ it.each([
   expect(await waiting()).toBeNull()
 })
 
+it('adds no failure when the person stops the request to go on after an update', async () => {
+  const { current, before } = await chatWithRefusedModel()
+  let stopped: ReturnType<typeof current.stop> | undefined
+  current.dispatch.mockImplementationOnce(async () => {
+    stopped = current.stop()
+    return {
+      state: 'rejected',
+      ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' })
+    }
+  })
+  await current.host.restartResume.continueAfterClaudeUpdate(SESSION, updated)
+  expect(await stopped).toMatchObject({ ok: true })
+  const { items, submissions } = await readTestJournalSnapshot(current.journal())
+  expect(submissions.at(-1)?.reason).toBe('provider_cancelled_before_start')
+  expect(await rowTexts(current)).toEqual([...before, 'Cancellation requested.'])
+  expect(agentSessionRefusedModels(items, submissions).waiting).toBeNull()
+})
+
 it('claims nothing after an update when Orca died before handing the request over', async () => {
   const { current, before } = await chatWithRefusedModel()
   const handingOver = Promise.withResolvers<void>()

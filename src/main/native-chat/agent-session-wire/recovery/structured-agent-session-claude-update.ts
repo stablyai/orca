@@ -108,6 +108,7 @@ export async function continueAfterClaudeUpdate(
     const started = await startStructuredAgentSessionContinuation(
       {
         ...continuationDeps(host, async () => true),
+        quietWhenStopped: true,
         send: ({ body }) => send(body),
         note: (id, text, ...rest) =>
           note(id, AGENT_SESSION_UPDATE_NOTES.get(text) ?? text, ...rest),
