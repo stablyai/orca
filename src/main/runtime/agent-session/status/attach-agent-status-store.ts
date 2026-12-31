@@ -47,7 +47,8 @@ export function attachAgentStatusStore(
   const detachHookStatus = subscribe && [
     subscribe((event) => {
       const row = toAgentStatusIpcPayload(event)
-      tabs.agentTabTitles.noteStatus(row)
+      tabs.agentTabTitles.noteStatus(row, event.sessionCleared === true)
+      parts.threads.agentRowChanged(row)
       if (parts.usageLimits.terminalUsageLimit.hasPendingClaude) {
         parts.usageLimits.terminalUsageLimit.observeClaudeStop(event.hookEventName, row)
       }

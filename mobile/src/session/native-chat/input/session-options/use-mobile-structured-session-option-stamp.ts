@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { structuredAgentSessionOptionStamp } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import { structuredAgentSessionOptionStamp } from '#shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
-import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Track other devices’ picks only while the host status feed is enabled.
 export function useMobileStructuredSessionOptionStamp(args: {

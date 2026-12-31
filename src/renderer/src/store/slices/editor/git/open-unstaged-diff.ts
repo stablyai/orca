@@ -1,9 +1,9 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
-import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
-import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
+import type { DiffSource } from '#shared/editor/views/editor-tab-view-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
 import { buildDiffEditorFileId, withDiffContentReloadRequest } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import {

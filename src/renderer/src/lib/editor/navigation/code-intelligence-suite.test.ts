@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { selectRankedCrossFileCandidates } from './definition-candidate-ranking'
 import { buildRelativeImportCandidates, normalizePosixUnderRoot } from './import-candidate-paths'
+import { resolveImportTargetPath } from './import-path-resolver'
 import { clearDefinitionResolutionCache } from './symbol-definition-resolver'
 import { extractDeclarationSnippet, formatHoverMarkdownBlocks } from './symbol-hover-resolver'
 import {
@@ -16,7 +17,7 @@ describe('tsconfig-paths-resolver & path security', () => {
   })
 
   it('parses JSONC paths with longest-prefix precedence, preserves $id routes, and blocks traversal/absolute/null escapes', () => {
-    const jsonc = `{
+    const jsonc = `\uFEFF{
       // Single-line comment
       "compilerOptions": {
         "baseUrl": ".",
@@ -62,6 +63,98 @@ describe('tsconfig-paths-resolver & path security', () => {
       `{ "compilerOptions": { "baseUrl": "../../outside", "paths": { "@/*": ["./src/*"] } } }`
     )
     expect(badBase.config.rules).toEqual([])
+  })
+
+  it('uses the nearest tsconfig only when that file alone defines its paths', async () => {
+    const paths = { '@/*': ['./src/*'] }
+    const configs: Record<string, object> = {
+      '': { compilerOptions: { paths: { ...paths, '#root/*': ['./src/*'] } } },
+      next: { compilerOptions: { paths } },
+      base: {
+        extends: '../base.json',
+        compilerOptions: { baseUrl: './src', paths: { '@/*': ['*'] } }
+      },
+      parent: { extends: '../base.json', compilerOptions: { paths } },
+      package: { extends: '@org/tsconfig', compilerOptions: { paths } },
+      inherited: { extends: '../next/tsconfig.json' },
+      references: { references: [{ path: './app' }], compilerOptions: { paths } },
+      cleared: { compilerOptions: { paths: {} } },
+      absolute: { compilerOptions: { baseUrl: '/repo', paths } },
+      target: { compilerOptions: { paths: { '@/*': ['./src/*', '/repo/src/*'] } } }
+    }
+    const files: Record<string, string> = {}
+    for (const [dir, config] of Object.entries(configs)) {
+      const folder = dir ? `/repo/${dir}` : '/repo'
+      files[`${folder}/tsconfig.json`] = JSON.stringify(config)
+      files[`${folder}/src/a.ts`] = ''
+    }
+    let isHostFailing = false
+    const resolve = async (from: string, specifier = '@/a') =>
+      (
+        await resolveImportTargetPath(
+          '/repo',
+          from,
+          specifier,
+          'ecmascript',
+          async (candidates, options) =>
+            isHostFailing && options?.codedAbsenceOnly
+              ? []
+              : candidates.map((path) => path in files),
+          async (path) => (path in files ? { content: files[path] } : null)
+        )
+      )?.relativePath
+
+    isHostFailing = true
+    expect(await resolve('next/app/page.ts')).toBe('src/a.ts')
+    isHostFailing = false
+    expect(await resolve('next/app/page.ts')).toBe('next/src/a.ts')
+    expect(await resolve('next/app/page.ts', '#root/a')).toBe('src/a.ts')
+    expect(await resolve('base/main.ts')).toBe('base/src/a.ts')
+    const rootDecides = [
+      'parent',
+      'package',
+      'inherited',
+      'references',
+      'cleared',
+      'absolute',
+      'target'
+    ]
+    for (const dir of rootDecides) {
+      expect(await resolve(`${dir}/main.ts`), dir).toBe('src/a.ts')
+    }
+    expect(await resolve('next\\main.ts')).toBe('src/a.ts')
+  })
+
+  it('resolves a specifier that names a folder to its index file only', () => {
+    const indexFiles = ['index.ts', 'index.tsx', 'index.js', 'index.jsx', 'index.d.ts']
+    expect(buildRelativeImportCandidates('test/a.ts', '..', 'ecmascript')).toEqual(indexFiles)
+    expect(buildRelativeImportCandidates('src/a.ts', './foo/', 'ecmascript')).toEqual(
+      indexFiles.map((name) => `src/foo/${name}`)
+    )
+    expect(buildRelativeImportCandidates('test/a.ts', '../..', 'ecmascript')).toEqual([])
+
+    const { config } = parseTsconfigPathsJson(
+      JSON.stringify({
+        compilerOptions: {
+          paths: {
+            '@root': ['./'],
+            '@pages/*': ['.\\src\\*\\'],
+            '@both': ['./src/', './src'],
+            '@via/*': ['${configDir}/src/*/']
+          }
+        }
+      })
+    )
+    expect(buildTsconfigAliasCandidates('@root', config)).toEqual(indexFiles)
+    expect(buildTsconfigAliasCandidates('@via/cart', config)[0]).toBe('src/cart.ts')
+    expect(buildTsconfigAliasCandidates('@via/cart/', config)[0]).toBe('src/cart/index.ts')
+    expect(buildTsconfigAliasCandidates('@pages/cart', config)).toEqual(
+      indexFiles.map((name) => `src/cart/${name}`)
+    )
+    expect(buildTsconfigAliasCandidates('@both', config).slice(0, 6)).toEqual([
+      ...indexFiles.map((name) => `src/${name}`),
+      'src.ts'
+    ])
   })
 })
 

@@ -220,9 +220,15 @@ export function useNativeChatStructuredPaneNotices({
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
   // The install view has the one Install, and once the agent is there none is left to offer.
   const hideRowInstall = installsInTerminal || install.agentFound
+  const backgroundWork = controller.backgroundTasks.holdsWork
   const rowSetup = useMemo(
-    () => ({ ...setup, signInInComposer, ...(hideRowInstall ? { install: null } : {}) }),
-    [setup, signInInComposer, hideRowInstall]
+    () => ({
+      ...setup,
+      signInInComposer,
+      backgroundWork,
+      ...(hideRowInstall ? { install: null } : {})
+    }),
+    [setup, signInInComposer, backgroundWork, hideRowInstall]
   )
   return { setup: rowSetup, notices: shown }
 }

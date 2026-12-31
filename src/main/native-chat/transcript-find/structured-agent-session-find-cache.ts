@@ -1,8 +1,8 @@
 import type { FindFoldMode } from '#shared/locale-lowercase-index'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { unrefTimer } from '../../../shared/timers/unref-timer'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import type {
   JournalFindRow,
   JournalSqlFindReads

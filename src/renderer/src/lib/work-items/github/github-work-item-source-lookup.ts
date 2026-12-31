@@ -8,16 +8,16 @@ import {
   type PRCheckContract
 } from '../../source-control/checks/pr-check-observation-contract'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import { acceptPRCheckObservation } from '../../../../../shared/github/checks/complete-pr-check-owner'
-import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
+import { acceptPRCheckObservation } from '#shared/github/checks/complete-pr-check-owner'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { getWorkItemRepo } from '../work-item-repo-row'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/work-items/work-item-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callGitHubTargetOperation } from './github-work-item-target-request'
 import {
@@ -25,7 +25,7 @@ import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError,
   requireGitHubWorkItemTargetDetails
-} from '../../../../../shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import {
   getGitHubRuntimeRepoId,
   getGitHubSourceRuntimeHost,

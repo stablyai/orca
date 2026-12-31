@@ -1,16 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   agentSessionInstallCommand,
   agentSessionInstallPage
-} from '../../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { isAgentSessionHandleProvider } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   agentInstallerProgress,
   type AgentInstallerProgress
-} from '../../../../../src/shared/terminal/pty/lifecycle/agent-installer-progress'
+} from '#shared/terminal/pty/lifecycle/agent-installer-progress'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useAppActive } from '../../../hooks/use-now'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

@@ -1,4 +1,4 @@
-import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
+import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
 import { clampUtf8Tail } from '../delivery/pty-eager-buffer-clamp'
 import type { PtyDataMeta } from '../delivery/pty-dispatcher'
 

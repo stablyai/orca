@@ -1,8 +1,8 @@
 // Replay grouping uses provider message/turn IDs and preserves source arrival order.
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { NativeChatBlock } from '../../../shared/native-chat/native-chat-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 
 /** What one load may keep for catch-up; a larger history is not caught up at all. */
 const LOAD_HISTORY_MAX_FRAMES = 20_000
@@ -48,7 +48,7 @@ type AcpHistoryUser = {
   eventId?: string
 }
 
-export type AcpHistoryTurn = {
+type AcpHistoryTurn = {
   /** The agent's id for the turn; null when its replay names none. */
   turn: string | null
   /** The execution's root message, in the order its chunks came. */
