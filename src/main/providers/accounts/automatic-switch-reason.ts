@@ -11,7 +11,7 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { sameProviderSoftUsageCaps } from '#shared/settings/soft-usage-caps'
+import { isSoftUsageCapProvider, sameProviderSoftUsageCaps } from '#shared/settings/soft-usage-caps'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
@@ -64,7 +64,11 @@ export function sameAutomaticSwitchSettings(
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
-    sameProviderSoftUsageCaps(latest.softUsageCaps?.[provider], before.softUsageCaps?.[provider]) &&
+    (!isSoftUsageCapProvider(provider) ||
+      sameProviderSoftUsageCaps(
+        latest.softUsageCaps?.[provider],
+        before.softUsageCaps?.[provider]
+      )) &&
     latest.agentDefaultEnv?.[provider] === before.agentDefaultEnv?.[provider] &&
     latest.httpProxyUrl === before.httpProxyUrl &&
     latest.httpProxyBypassRules === before.httpProxyBypassRules

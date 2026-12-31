@@ -12,12 +12,17 @@ import {
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
-import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
+import {
+  readAccountSoftUsageCap,
+  type SoftUsageCapProvider
+} from '#shared/settings/soft-usage-caps'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { hasClaudeNonSubscriptionSettingsEnv, initialSwitchStop } from './account-recovery-history'
 import { MANAGED_ACCOUNT_LANES } from './automatic-switch-adapter'
+import { automaticHostPick } from './host-account-mutation-queue'
+import { manualSoftCapOverrides, type ManualSoftCapOverrideStore } from './manual-soft-cap-override'
 import {
   boundedSwitchAwait,
   SWITCH_BOUNDED_TIMEOUT,
@@ -42,7 +47,7 @@ import { logNoAccountOnce } from './next-account-skip-log'
 const SKIP_DEDUPE_MS = 60_000
 const REREAD_WAIT_MS = 10_000
 
-export type ProactiveSoftCapProvider = OrderedAccountProvider | 'antigravity'
+export type ProactiveSoftCapProvider = SoftUsageCapProvider
 
 type ProactiveSoftCapSwitchResult =
   | { outcome: 'disabled' }
@@ -74,6 +79,7 @@ type ProactiveSoftCapSwitchDeps = {
     beforeCommit: (stillIdle: () => boolean) => void
   ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
   checkAntigravity?: () => Promise<ProactiveSoftCapSwitchResult>
+  manualOverrides?: ManualSoftCapOverrideStore
   now?: () => number
 }
 
@@ -209,15 +215,26 @@ async function prepareProactiveSwitchContext(
   if (!reading || reading.status !== 'ok') {
     return { result: { outcome: 'no-reading' } }
   }
-  if (reading.updatedAt <= after) {
+  const demand = deriveAccountQuotaDemand({ provider })
+  const manual = (deps.manualOverrides ?? manualSoftCapOverrides).resolve({
+    provider,
+    accountId: activeId,
+    floor: after,
+    isManualPick: automaticHostPick(provider, settings) !== activeId,
+    cap: softCap,
+    reading,
+    now,
+    demand
+  })
+  if (manual.beforeFloor) {
     return { result: { outcome: 'before-floor' } }
   }
-  const demand = deriveAccountQuotaDemand({ provider })
   if (
     !hasCrossedSoftUsageCap(reading, softCap, now, {
       staleMs: STALE_THRESHOLD_MS,
       auth: active,
-      demand
+      demand,
+      suppressedSoftCapWindows: manual.suppressedSoftCapWindows
     })
   ) {
     skipCache.delete(provider)

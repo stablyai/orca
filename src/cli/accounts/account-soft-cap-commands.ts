@@ -2,19 +2,17 @@ import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
+  isSoftUsageCapProvider,
   SOFT_USAGE_CAP_MAX_PERCENT,
   SOFT_USAGE_CAP_MIN_PERCENT,
   type AccountSoftUsageCap,
+  type SoftUsageCapProvider,
   type SoftUsageCaps
 } from '../../shared/settings/soft-usage-caps'
-import {
-  AGENT_FLAG_HINT,
-  isAccountAgent,
-  readAccountFlag,
-  readAgentFlag,
-  resolveSavedAgentAccountId,
-  type AccountAgent
-} from './account-selection'
+import { readAccountFlag, readAgentFlag, resolveSavedAgentAccountId } from './account-selection'
+
+const SOFT_CAP_AGENT_HINT =
+  'Soft usage caps are supported only for --agent claude, codex, or antigravity.'
 
 function parseCapPercentFlag(
   flagName: '--session' | '--weekly',
@@ -79,13 +77,21 @@ function formatCapsSnapshot(caps: SoftUsageCaps): string {
   return `Soft usage caps:\n${lines.join('\n')}`
 }
 
-function readOptionalAgentFlag(ctx: HandlerContext): AccountAgent | undefined {
+function readOptionalSoftCapAgentFlag(ctx: HandlerContext): SoftUsageCapProvider | undefined {
   const raw = ctx.flags.get('agent')
   if (raw === undefined) {
     return undefined
   }
-  if (typeof raw !== 'string' || !isAccountAgent(raw)) {
-    throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
+  if (typeof raw !== 'string' || !isSoftUsageCapProvider(raw)) {
+    throw new RuntimeClientError('invalid_argument', SOFT_CAP_AGENT_HINT)
+  }
+  return raw
+}
+
+function readSoftCapAgentFlag(ctx: HandlerContext): SoftUsageCapProvider {
+  const raw = ctx.flags.get('agent')
+  if (typeof raw !== 'string' || !isSoftUsageCapProvider(raw)) {
+    throw new RuntimeClientError('invalid_argument', SOFT_CAP_AGENT_HINT)
   }
   return raw
 }
@@ -97,14 +103,14 @@ export async function manageAccountSoftCap(ctx: HandlerContext): Promise<void> {
   const isMutation = clear || sessionPercent !== undefined || weeklyPercent !== undefined
 
   if (!isMutation) {
-    const provider = readOptionalAgentFlag(ctx)
+    const provider = readOptionalSoftCapAgentFlag(ctx)
     const response = await ctx.client.call(
       'accounts.getSoftUsageCaps',
       provider ? { provider } : {}
     )
     const accountFlag = ctx.flags.get('account')
     if (accountFlag !== undefined) {
-      const agent = readAgentFlag(ctx)
+      const agent = readSoftCapAgentFlag(ctx)
       const query = readAccountFlag(ctx)
       const { id } = await resolveSavedAgentAccountId(
         ctx,
@@ -130,7 +136,7 @@ export async function manageAccountSoftCap(ctx: HandlerContext): Promise<void> {
       'Cannot combine --clear with --session or --weekly.'
     )
   }
-  const agent = readAgentFlag(ctx)
+  const agent = readSoftCapAgentFlag(ctx)
   const query = readAccountFlag(ctx)
   const { id, label } = await resolveSavedAgentAccountId(
     ctx,

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import {
   SOFT_USAGE_CAP_MAX_PERCENT,
   SOFT_USAGE_CAP_MIN_PERCENT,
@@ -16,7 +16,7 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import type { SoftUsageCapTarget } from './accounts-pane-types'
+import type { AccountsPaneSoftUsageCaps, SoftUsageCapTarget } from './accounts-pane-types'
 import { submitSoftUsageCapChange } from './soft-usage-cap-submit'
 
 function parsePercentField(raw: string): { valid: boolean; value: number | undefined } {
@@ -37,11 +37,13 @@ function parsePercentField(raw: string): { valid: boolean; value: number | undef
 function AccountSoftUsageCapForm({
   target,
   saveUnavailable,
+  onSavingChange,
   onClose,
   onSave
 }: {
   target: SoftUsageCapTarget
   saveUnavailable: boolean
+  onSavingChange: (saving: boolean) => void
   onClose: () => void
   onSave: (cap: AccountSoftUsageCap | null) => Promise<void>
 }): React.JSX.Element {
@@ -57,6 +59,13 @@ function AccountSoftUsageCapForm({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const savingRef = useRef(false)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
   const sessionParsed = parsePercentField(sessionInput)
   const weeklyParsed = parsePercentField(weeklyInput)
   const hasExisting =
@@ -81,10 +90,12 @@ function AccountSoftUsageCapForm({
       saveUnavailable,
       unavailableMessage,
       fallbackErrorMessage,
+      isCurrent: () => mountedRef.current,
       isSaving: () => savingRef.current,
       setSaving: (next) => {
         savingRef.current = next
         setSaving(next)
+        onSavingChange(next)
       },
       setSaveError,
       onSave,
@@ -206,6 +217,7 @@ function AccountSoftUsageCapForm({
 export function useSoftUsageCapDialogState(accountOwnerKey: string): {
   target: SoftUsageCapTarget | null
   setTarget: Dispatch<SetStateAction<SoftUsageCapTarget | null>>
+  close: (closingTarget?: SoftUsageCapTarget) => void
 } {
   const [session, setSession] = useState<{ ownerKey: string; target: SoftUsageCapTarget } | null>(
     null
@@ -217,37 +229,61 @@ export function useSoftUsageCapDialogState(accountOwnerKey: string): {
       const resolved = typeof next === 'function' ? next(active) : next
       return resolved ? { ownerKey: accountOwnerKey, target: resolved } : null
     })
-  return { target, setTarget }
+  const close = (closingTarget?: SoftUsageCapTarget): void =>
+    setTarget((current) =>
+      !closingTarget ||
+      (current?.provider === closingTarget.provider && current?.id === closingTarget.id)
+        ? null
+        : current
+    )
+  return { target, setTarget, close }
 }
 
 export function AccountSoftUsageCapDialog({
   target,
-  saveUnavailable = false,
-  onClose,
-  onSave
+  softUsageCaps,
+  onClose
 }: {
   target: SoftUsageCapTarget | null
-  saveUnavailable?: boolean
-  onClose: () => void
-  onSave: (target: SoftUsageCapTarget, cap: AccountSoftUsageCap | null) => Promise<void>
+  softUsageCaps: AccountsPaneSoftUsageCaps | undefined
+  onClose: (closingTarget?: SoftUsageCapTarget) => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const targetKey = target
+    ? `${target.provider}:${target.id}:${target.cap?.sessionPercent ?? ''}:${target.cap?.weeklyPercent ?? ''}`
+    : null
+  const [savingKey, setSavingKey] = useState<string | null>(null)
+  const isBusy = targetKey !== null && savingKey === targetKey
   return (
     <Dialog
       open={target !== null}
       onOpenChange={(open) => {
-        if (!open) {
-          onClose()
+        if (!open && !isBusy) {
+          onClose(target ?? undefined)
         }
       }}
     >
-      <DialogContent className="sm:max-w-sm">
-        {target ? (
+      <DialogContent busy={isBusy} className="sm:max-w-sm">
+        {target && targetKey ? (
           <AccountSoftUsageCapForm
-            key={`${target.provider}:${target.id}:${target.cap?.sessionPercent ?? ''}:${target.cap?.weeklyPercent ?? ''}`}
+            key={targetKey}
             target={target}
-            saveUnavailable={saveUnavailable}
-            onClose={onClose}
-            onSave={(cap) => onSave(target, cap)}
+            saveUnavailable={!softUsageCaps}
+            onSavingChange={(next) =>
+              setSavingKey((current) => (next ? targetKey : current === targetKey ? null : current))
+            }
+            onClose={() => onClose(target)}
+            onSave={async (cap) => {
+              if (!softUsageCaps) {
+                throw new Error(
+                  t(
+                    'accounts.softCap.unavailableError',
+                    'Turn on automatic account switching to save soft usage caps.'
+                  )
+                )
+              }
+              await softUsageCaps.set(target.provider, target.id, cap)
+            }}
           />
         ) : null}
       </DialogContent>

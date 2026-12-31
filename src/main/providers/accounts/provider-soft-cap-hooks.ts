@@ -1,5 +1,8 @@
 import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../../codex-accounts/service'
@@ -11,17 +14,20 @@ import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync
 } from '../../claude-accounts/sign-in/claude-account-folder'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { getAntigravityAccountService } from '../../antigravity/accounts/native-account-host'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../runtime/agent-session/launch/structured-agent-launch-support'
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isWslGuestProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { latestAccountReading } from './next-account-resolution'
+import { manualSoftCapOverrides } from './manual-soft-cap-override'
 import { createProactiveAntigravitySoftCapSwitcher } from './proactive-antigravity-soft-cap-switch'
 import {
   createProactiveSoftCapSwitcher,
   type ProactiveSoftCapProvider
 } from './proactive-soft-cap-switch'
-import { hostSelectionId } from './host-account-mutation-queue'
+import { automaticHostPick, hostSelectionId } from './host-account-mutation-queue'
 
 export async function resolveProviderHostHome(
   provider: OrderedAccountProvider,
@@ -70,6 +76,53 @@ export async function resolveProviderHostHome(
     account?.managedHomePath ??
     (await codexRuntimeHome.resolveSelectedHostAccountCodexHomePathForResumeAsync())
   return path ? { variable: 'CODEX_HOME', path } : null
+}
+
+function createManualSoftCapFloorObserver(store: Store, rateLimits: RateLimitService) {
+  const lastObservedFloors: Record<ProactiveSoftCapProvider, number> = {
+    claude: automaticAccountSwitchAfter(store.getSettings(), 'claude'),
+    codex: automaticAccountSwitchAfter(store.getSettings(), 'codex'),
+    antigravity: automaticAccountSwitchAfter(store.getSettings(), 'antigravity')
+  }
+  const captureProvider = (provider: ProactiveSoftCapProvider): void => {
+    const settings = store.getSettings()
+    if (!isAutomaticSwitchingOn(settings, provider)) {
+      return
+    }
+    const floor = automaticAccountSwitchAfter(settings, provider)
+    if (floor <= lastObservedFloors[provider]) {
+      return
+    }
+    lastObservedFloors[provider] = floor
+    const accountId =
+      provider === 'antigravity'
+        ? AGY_HOST_SELECTION.current()
+        : hostSelectionId(provider, settings)
+    if (
+      !accountId ||
+      (provider !== 'antigravity' && automaticHostPick(provider, settings) === accountId)
+    ) {
+      return
+    }
+    const reading =
+      provider === 'antigravity'
+        ? (rateLimits.cachedAntigravityAccounts().find((entry) => entry.accountId === accountId)
+            ?.rateLimits ?? null)
+        : latestAccountReading(rateLimits.cachedAccountUsage(provider, true), accountId)
+    manualSoftCapOverrides.noteManualPick({
+      provider,
+      accountId,
+      floor,
+      cap: readAccountSoftUsageCap(settings, provider, accountId),
+      reading,
+      now: Date.now()
+    })
+  }
+  return () => {
+    captureProvider('claude')
+    captureProvider('codex')
+    captureProvider('antigravity')
+  }
 }
 
 /** Wires Codex idle-chat release parity and proactive soft-cap switching on usage/settings changes. */
@@ -154,10 +207,14 @@ export function installProviderAccountSoftCapHooks(deps: {
         : codexAccounts.selectHostAccountIfIdle(id, beforeCommit),
     checkAntigravity: () => antigravitySwitcher.check()
   })
+  const captureManualSoftCapFloors = createManualSoftCapFloorObserver(store, rateLimits)
   rateLimits.onUsageRevision(() => {
     void switcher.checkAll()
   })
   store.onSettingsChanged((updates) => {
+    if ('automaticAccountSwitchFloors' in updates) {
+      captureManualSoftCapFloors()
+    }
     if (
       'softUsageCaps' in updates ||
       'automaticAccountSwitching' in updates ||

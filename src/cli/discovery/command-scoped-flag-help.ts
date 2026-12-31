@@ -20,6 +20,7 @@ const SKILLS_FORCE_FLAG_HELP =
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'account cap': {
+    agent: '--agent <id>           Account provider: claude, codex, or antigravity',
     session:
       '--session <1-99|off>  5-hour session soft usage cap percentage (1–99), or off to clear'
   },

@@ -23,7 +23,11 @@ import {
   CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE,
   codexHomePathsEqual
 } from '../../../pty/host-env/codex-home'
-import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
+import {
+  automaticHostPick,
+  hostSelectionId
+} from '../../../providers/accounts/host-account-mutation-queue'
+import { manualSoftCapOverrides } from '../../../providers/accounts/manual-soft-cap-override'
 import type { ManagedRollbackDeps } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -65,21 +69,32 @@ export function isCodexHostAccountBlocked(args: {
     : null
   const cd = effectiveProviderCooldowns(settings, 'codex', observations, now)
   const payers = [hostCooldownPayer('codex', accountId)]
-  // Respect a newer manual-pick floor (or disabled auto-switching) for soft caps while keeping hard limits strict.
-  const applySoftCap =
-    !args.ignoreSoftCap &&
-    isAutomaticSwitchingOn(settings, 'codex') &&
-    (accountId !== hostSelectionId('codex', settings) ||
-      !latest ||
-      latest.updatedAt > automaticAccountSwitchAfter(settings, 'codex'))
-  const softCap = applySoftCap ? readAccountSoftUsageCap(settings, 'codex', accountId) : undefined
+  // Respect manual-pick suppressed windows (and disabled auto-switching) for soft caps while keeping hard limits strict.
+  const rawSoftCap =
+    !args.ignoreSoftCap && isAutomaticSwitchingOn(settings, 'codex')
+      ? readAccountSoftUsageCap(settings, 'codex', accountId)
+      : undefined
+  const manual = manualSoftCapOverrides.resolve({
+    provider: 'codex',
+    accountId,
+    floor: automaticAccountSwitchAfter(settings, 'codex'),
+    isManualPick:
+      accountId !== null &&
+      accountId === hostSelectionId('codex', settings) &&
+      automaticHostPick('codex', settings) !== accountId,
+    cap: rawSoftCap,
+    reading: latest,
+    now,
+    demand: { provider: 'codex', scope: 'all' }
+  })
   const opts = {
     payers,
     cd,
     auth: account,
     staleMs: STALE_THRESHOLD_MS,
     retainStale: !!account,
-    softCap
+    softCap: manual.beforeFloor ? undefined : rawSoftCap,
+    suppressedSoftCapWindows: manual.suppressedSoftCapWindows
   }
   const spent =
     evaluatePayerDemand({ provider: 'codex', scope: 'all' }, latest, now, opts).status === 'spent'

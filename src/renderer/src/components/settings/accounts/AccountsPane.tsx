@@ -454,20 +454,8 @@ export function AccountsPane({
       {renderAccountsRemovalDialogs(model, removeCodexTarget, removeClaudeTarget, t)}
       <AccountSoftUsageCapDialog
         target={softCapDialog.target}
-        saveUnavailable={!automaticSwitching?.softUsageCaps}
-        onClose={() => softCapDialog.setTarget(null)}
-        onSave={async (target, cap) => {
-          const saver = automaticSwitching?.softUsageCaps
-          if (!saver) {
-            throw new Error(
-              t(
-                'accounts.softCap.unavailableError',
-                'Turn on automatic account switching to save soft usage caps.'
-              )
-            )
-          }
-          await saver.set(target.provider, target.id, cap)
-        }}
+        softUsageCaps={automaticSwitching?.softUsageCaps}
+        onClose={softCapDialog.close}
       />
       <CodexResetConfirmation {...resetDialogProps} />
       <AccountDirectory

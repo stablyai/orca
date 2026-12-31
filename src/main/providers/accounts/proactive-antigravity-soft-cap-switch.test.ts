@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { createVaultMutationLock } from '../../antigravity/accounts/native-account-rename'
@@ -7,13 +7,22 @@ import type {
   StoredAntigravityAccount
 } from '../../antigravity/accounts/native-account-store'
 import type { AntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
-import type { AntigravitySelectionGuard } from '../../antigravity/credentials/native-account-selection-commit'
+import {
+  AntigravitySelectionSuperseded,
+  type AntigravitySelectionGuard
+} from '../../antigravity/credentials/native-account-selection-commit'
 import type { AccountSwitchSettings } from './automatic-account-switch'
+import { manualSoftCapOverrides } from './manual-soft-cap-override'
 import { createProactiveAntigravitySoftCapSwitcher } from './proactive-antigravity-soft-cap-switch'
 import { createProactiveSoftCapSwitcher } from './proactive-soft-cap-switch'
 
 const NOW = 1_800_000_000_000
 const HOUR = 60 * 60_000
+
+afterEach(() => {
+  manualSoftCapOverrides.clear()
+  vi.useRealTimers()
+})
 
 function agyReading(
   sessionPercent: number,
@@ -369,7 +378,11 @@ describe('createProactiveAntigravitySoftCapSwitcher', () => {
       hasActiveStreamingTurn: () => false,
       select: async (_service, accountId, guard) => {
         const beforeWrite = await guard.prepare()
-        beforeWrite?.()
+        expect(beforeWrite).toBeTypeOf('function')
+        if (!beforeWrite) {
+          throw new AntigravitySelectionSuperseded()
+        }
+        beforeWrite()
         harness.setSelected(accountId)
         return { activeAccountId: accountId }
       },
@@ -392,5 +405,217 @@ describe('createProactiveAntigravitySoftCapSwitcher', () => {
       toId: 'agy-b'
     })
     expect(harness.getVault().selectedAccountId).toBe('agy-b')
+  })
+
+  it('keeps a manually picked Antigravity account past its post-pick refresh until reset or another window crosses its cap', async () => {
+    const a = makeAccount('agy-a', agyReading(40, 10, NOW - 1_000))
+    const b = makeAccount('agy-b', agyReading(10, 10, NOW - 1_000))
+    const parsed = new Map([
+      [a.account.credentials, a.parsed],
+      [b.account.credentials, b.parsed]
+    ])
+    const harness = createFakeAgyHarness(
+      { selectedAccountId: 'agy-a', accounts: [a.account, b.account] },
+      parsed
+    )
+    let currentNow = NOW
+    let liveReading = agyReading(40, 10, NOW - 1_000)
+    let rev = 1
+    const settings: AccountSwitchSettings = {
+      ...getDefaultSettings('/tmp/orca-agy-test'),
+      automaticAccountSwitching: true,
+      automaticAccountSwitchFloors: { antigravity: NOW },
+      softUsageCaps: { antigravity: { 'agy-a': { sessionPercent: 30, weeklyPercent: 50 } } }
+    }
+    const select = vi.fn(
+      async (_service: unknown, accountId: string, guard: AntigravitySelectionGuard) => {
+        const beforeWrite = await guard.prepare()
+        expect(beforeWrite).toBeTypeOf('function')
+        if (!beforeWrite) {
+          throw new AntigravitySelectionSuperseded()
+        }
+        beforeWrite()
+        harness.setSelected(accountId)
+        return { activeAccountId: accountId }
+      }
+    )
+
+    const switcher = createProactiveAntigravitySoftCapSwitcher({
+      settings: () => settings,
+      rateLimits: () => ({
+        cachedAntigravityAccounts: () => [
+          {
+            accountId: 'agy-a',
+            email: 'agy-a@example.test',
+            active: true,
+            selected: true,
+            rateLimits: liveReading
+          }
+        ],
+        cachedUsageRevision: () => rev
+      }),
+      getService: async () => harness.service,
+      launchEnv: () => ({}),
+      hasActiveStreamingTurn: () => false,
+      select,
+      isSignInHoldingLogin: () => false,
+      verifyPersonalGoogle: async () => true,
+      reserveLoginWrite: () => () => {},
+      now: () => currentNow
+    })
+
+    // Pre-floor reading captures suppressed session window.
+    await expect(switcher.check()).resolves.toEqual({ outcome: 'before-floor' })
+
+    // Post-pick forced refresh with newer updatedAt > floor keeps agy-a selected.
+    currentNow = NOW + 2_000
+    liveReading = agyReading(40, 10, NOW + 1_500)
+    rev += 1
+    await expect(switcher.check()).resolves.toEqual({ outcome: 'under-cap' })
+    expect(harness.getVault().selectedAccountId).toBe('agy-a')
+    expect(select).not.toHaveBeenCalled()
+
+    // Weekly window crossing 50% after manual pick triggers switch to agy-b.
+    currentNow = NOW + 10_000
+    liveReading = agyReading(40, 50, NOW + 9_500)
+    rev += 1
+    await expect(switcher.check()).resolves.toMatchObject({
+      outcome: 'switched',
+      fromId: 'agy-a',
+      toId: 'agy-b'
+    })
+    expect(harness.getVault().selectedAccountId).toBe('agy-b')
+  })
+
+  it('keeps login-write reservation held until a timed-out select settles and rejects late write callbacks after timeout', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const a = makeAccount('agy-a', agyReading(35, 10))
+    const b = makeAccount('agy-b', agyReading(10, 10))
+    const parsed = new Map([
+      [a.account.credentials, a.parsed],
+      [b.account.credentials, b.parsed]
+    ])
+
+    // Case A: reservation acquired before timeout stays held until selectP settles, then releases.
+    const harnessA = createFakeAgyHarness(
+      { selectedAccountId: 'agy-a', accounts: [a.account, b.account] },
+      parsed
+    )
+    const settings: AccountSwitchSettings = {
+      ...getDefaultSettings('/tmp/orca-agy-test'),
+      automaticAccountSwitching: true,
+      softUsageCaps: { antigravity: { 'agy-a': { sessionPercent: 30 } } }
+    }
+    let activeReservations = 0
+    const reserveLoginWrite = () => {
+      if (activeReservations > 0) {
+        return undefined
+      }
+      activeReservations += 1
+      let released = false
+      return () => {
+        if (!released) {
+          released = true
+          activeReservations -= 1
+        }
+      }
+    }
+    const selectADone = Promise.withResolvers<{ activeAccountId: string | null } | undefined>()
+    const acquiredA = Promise.withResolvers<void>()
+    let nowA = NOW
+    const switcherA = createProactiveAntigravitySoftCapSwitcher({
+      settings: () => settings,
+      rateLimits: () => ({
+        cachedAntigravityAccounts: () => [
+          {
+            accountId: 'agy-a',
+            email: 'agy-a@example.test',
+            active: true,
+            selected: true,
+            rateLimits: agyReading(35, 10)
+          }
+        ],
+        cachedUsageRevision: () => 1
+      }),
+      getService: async () => harnessA.service,
+      launchEnv: () => ({}),
+      hasActiveStreamingTurn: () => false,
+      select: async (_service, _accountId, guard) => {
+        const beforeWrite = await guard.prepare()
+        if (!beforeWrite) {
+          throw new AntigravitySelectionSuperseded()
+        }
+        beforeWrite()
+        acquiredA.resolve()
+        return selectADone.promise
+      },
+      isSignInHoldingLogin: () => false,
+      verifyPersonalGoogle: async () => true,
+      reserveLoginWrite,
+      now: () => nowA
+    })
+
+    const attemptA = switcherA.check()
+    await acquiredA.promise
+    expect(activeReservations).toBe(1)
+
+    nowA = NOW + 20_000
+    await vi.advanceTimersByTimeAsync(15_000)
+    await expect(attemptA).resolves.toEqual({ outcome: 'superseded' })
+    // Still held while selectP is publishing/verifying!
+    expect(activeReservations).toBe(1)
+
+    selectADone.resolve({ activeAccountId: 'agy-b' })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(activeReservations).toBe(0)
+
+    // Case B: prepare finished before timeout, late write callback runs AFTER timeout -> rejected, zero leak.
+    const harnessB = createFakeAgyHarness(
+      { selectedAccountId: 'agy-a', accounts: [a.account, b.account] },
+      parsed
+    )
+    const preparedB = Promise.withResolvers<() => void>()
+    const finishB = Promise.withResolvers<{ activeAccountId: string | null } | undefined>()
+    let nowB = NOW
+    const switcherB = createProactiveAntigravitySoftCapSwitcher({
+      settings: () => settings,
+      rateLimits: () => ({
+        cachedAntigravityAccounts: () => [
+          {
+            accountId: 'agy-a',
+            email: 'agy-a@example.test',
+            active: true,
+            selected: true,
+            rateLimits: agyReading(35, 10)
+          }
+        ],
+        cachedUsageRevision: () => 1
+      }),
+      getService: async () => harnessB.service,
+      launchEnv: () => ({}),
+      hasActiveStreamingTurn: () => false,
+      select: async (_service, _accountId, guard) => {
+        const beforeWrite = await guard.prepare()
+        if (!beforeWrite) {
+          throw new AntigravitySelectionSuperseded()
+        }
+        preparedB.resolve(beforeWrite)
+        return finishB.promise
+      },
+      isSignInHoldingLogin: () => false,
+      verifyPersonalGoogle: async () => true,
+      reserveLoginWrite,
+      now: () => nowB
+    })
+
+    const attemptB = switcherB.check()
+    const lateBeforeWrite = await preparedB.promise
+    nowB = NOW + 20_000
+    await vi.advanceTimersByTimeAsync(15_000)
+    await expect(attemptB).resolves.toEqual({ outcome: 'superseded' })
+    expect(() => lateBeforeWrite()).toThrow(AntigravitySelectionSuperseded)
+    expect(activeReservations).toBe(0)
+    finishB.resolve(undefined)
   })
 })

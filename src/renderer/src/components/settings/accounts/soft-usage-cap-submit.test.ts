@@ -129,4 +129,60 @@ describe('submitSoftUsageCapChange', () => {
     expect(saveError).toBeNull()
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('ignores stale save completion or rejection after the originating dialog unmounts or is replaced', async () => {
+    const saveA = Promise.withResolvers<void>()
+    let activeTarget = 'account-a'
+    const onClose = vi.fn()
+    const setSaving = vi.fn()
+    const setSaveError = vi.fn()
+
+    const pendingA = submitSoftUsageCapChange({
+      cap: { sessionPercent: 30 },
+      saveUnavailable: false,
+      unavailableMessage: 'Turn on automatic switching.',
+      fallbackErrorMessage: 'Save failed.',
+      isCurrent: () => activeTarget === 'account-a',
+      isSaving: () => false,
+      setSaving,
+      setSaveError,
+      onSave: () => saveA.promise,
+      onClose
+    })
+
+    // User switches dialog to account B while A is still in flight.
+    activeTarget = 'account-b'
+    setSaving.mockClear()
+    setSaveError.mockClear()
+
+    saveA.resolve()
+    await expect(pendingA).resolves.toBe(false)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(setSaving).not.toHaveBeenCalled()
+    expect(setSaveError).not.toHaveBeenCalled()
+
+    // Rejection from an unmounted/replaced save also leaves B's error/saving state untouched.
+    const saveB = Promise.withResolvers<void>()
+    const pendingB = submitSoftUsageCapChange({
+      cap: { sessionPercent: 40 },
+      saveUnavailable: false,
+      unavailableMessage: 'Turn on automatic switching.',
+      fallbackErrorMessage: 'Save failed.',
+      isCurrent: () => activeTarget === 'account-b',
+      isSaving: () => false,
+      setSaving,
+      setSaveError,
+      onSave: () => saveB.promise,
+      onClose
+    })
+    activeTarget = 'account-c'
+    setSaving.mockClear()
+    setSaveError.mockClear()
+
+    saveB.reject(new Error('late network error'))
+    await expect(pendingB).resolves.toBe(false)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(setSaving).not.toHaveBeenCalled()
+    expect(setSaveError).not.toHaveBeenCalled()
+  })
 })

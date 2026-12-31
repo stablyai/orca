@@ -6,6 +6,7 @@ import {
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { normalizePausedAccounts } from '#shared/settings/paused-accounts'
 import {
+  isSoftUsageCapProvider,
   normalizeSoftUsageCaps,
   readAccountSoftUsageCap,
   withAccountSoftUsageCap,
@@ -40,7 +41,9 @@ export const ACCOUNT_SWITCHING_CONTROL_METHODS = [
       if (!params.provider) {
         return { softUsageCaps: allCaps, pausedAccounts: allPaused }
       }
-      const providerCaps = allCaps[params.provider]
+      const providerCaps = isSoftUsageCapProvider(params.provider)
+        ? allCaps[params.provider]
+        : undefined
       const providerPaused = allPaused[params.provider]
       return {
         softUsageCaps: providerCaps ? { [params.provider]: providerCaps } : {},

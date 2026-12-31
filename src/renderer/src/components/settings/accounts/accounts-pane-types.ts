@@ -17,7 +17,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AutomaticAccountSwitchProvider } from '#shared/settings/host-owned-settings'
-import type { AccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
+import type { AccountSoftUsageCap, SoftUsageCapProvider } from '#shared/settings/soft-usage-caps'
 import type { AccountsPaneOrder } from './accounts-pane-order'
 
 export type AccountsPanePaused = {
@@ -26,16 +26,16 @@ export type AccountsPanePaused = {
 }
 
 export type AccountsPaneSoftUsageCaps = {
-  get: (provider: AutomaticAccountSwitchProvider, id: string) => AccountSoftUsageCap | undefined
+  get: (provider: SoftUsageCapProvider, id: string) => AccountSoftUsageCap | undefined
   set: (
-    provider: AutomaticAccountSwitchProvider,
+    provider: SoftUsageCapProvider,
     id: string,
     cap: AccountSoftUsageCap | null
   ) => Promise<void>
 }
 
 export type SoftUsageCapTarget = {
-  provider: AutomaticAccountSwitchProvider
+  provider: SoftUsageCapProvider
   id: string
   label: string
   cap: AccountSoftUsageCap | undefined

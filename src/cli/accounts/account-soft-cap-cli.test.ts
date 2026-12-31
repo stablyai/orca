@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeClient } from '../runtime/client'
 import { parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { formatCommandHelp } from '../discovery/help'
@@ -69,7 +70,7 @@ describe('orca account cap / pause / unpause CLI handlers', () => {
     return { call, calls }
   }
 
-  function makeClient(call: ReturnType<typeof createMockClient>['call']): RuntimeClient {
+  function makeClient(call: (method: string, params?: unknown) => Promise<unknown>): RuntimeClient {
     return Object.assign(Object.create(null), { call })
   }
 
@@ -200,6 +201,8 @@ describe('orca account cap / pause / unpause CLI handlers', () => {
     expect(capHelp).toMatch(/--session <1-99\|off>.*5-hour/i)
     expect(capHelp).toMatch(/--weekly <1-99\|off>.*Weekly/i)
     expect(capHelp).toMatch(/--clear\s+Remove/i)
+    expect(capHelp).toContain('--agent claude|codex|antigravity')
+    expect(capHelp).not.toContain('opencode')
 
     const computerWithSession = COMPUTER_COMMAND_SPECS.find((spec) =>
       spec.allowedFlags.includes('session')
@@ -207,5 +210,71 @@ describe('orca account cap / pause / unpause CLI handlers', () => {
     expect(formatCommandHelp(computerWithSession)).toContain(
       '--session <id>        Snapshot namespace for a related computer-use workflow'
     )
+  })
+
+  it('rejects unsupported providers on `orca account cap` while allowing all 6 providers on `pause`', async () => {
+    const mock = createMockClient()
+    const client = makeClient(mock.call)
+
+    for (const unsupported of ['opencode', 'devin', 'muse']) {
+      await expect(
+        ACCOUNT_HANDLERS['account cap']({
+          flags: new Map<string, string | boolean>([
+            ['agent', unsupported],
+            ['account', 'acc-1'],
+            ['session', '30']
+          ]),
+          client,
+          cwd: directory,
+          json: true
+        })
+      ).rejects.toThrow(/claude.*codex.*antigravity/i)
+
+      await expect(
+        ACCOUNT_HANDLERS['account cap']({
+          flags: new Map<string, string | boolean>([['agent', unsupported]]),
+          client,
+          cwd: directory,
+          json: true
+        })
+      ).rejects.toThrow(/claude.*codex.*antigravity/i)
+    }
+
+    const opencodeClient = makeClient(
+      vi.fn(async (method: string, params?: unknown) => {
+        if (method === 'status.get') {
+          return { result: { capabilities: [DATA_ACCOUNT_RUNTIME_CAPABILITY] } }
+        }
+        if (method === 'accounts.listData') {
+          return {
+            result: {
+              opencode: { accounts: [{ id: 'oc-1', displayName: 'Work OC' }] }
+            }
+          }
+        }
+        if (method === 'accounts.setPaused') {
+          return {
+            result: {
+              provider: 'opencode',
+              accountId: 'oc-1',
+              paused: true,
+              pausedAccounts: { opencode: ['oc-1'] }
+            }
+          }
+        }
+        throw new Error(`Unexpected RPC method: ${method} ${JSON.stringify(params)}`)
+      })
+    )
+    await expect(
+      ACCOUNT_HANDLERS['account pause']({
+        flags: new Map<string, string | boolean>([
+          ['agent', 'opencode'],
+          ['account', 'oc-1']
+        ]),
+        client: opencodeClient,
+        cwd: directory,
+        json: true
+      })
+    ).resolves.toBeUndefined()
   })
 })

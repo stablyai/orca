@@ -28,7 +28,11 @@ import type {
 } from './antigravity-accounts-params'
 import type { AutomaticAccountSwitchProvider } from '../../agent-accounts/automatic-switch-providers'
 import type { PausedAccounts } from '../../settings/paused-accounts'
-import type { AccountSoftUsageCap, SoftUsageCaps } from '../../settings/soft-usage-caps'
+import type {
+  AccountSoftUsageCap,
+  SoftUsageCapProvider,
+  SoftUsageCaps
+} from '../../settings/soft-usage-caps'
 
 /** What a host's account list holds; a paired reader still allows for an older host's. */
 type AccountsSnapshot = {
@@ -102,7 +106,7 @@ export type AccountRpcResults = {
     pausedAccounts: PausedAccounts
   }
   'accounts.setSoftUsageCap': {
-    provider: AutomaticAccountSwitchProvider
+    provider: SoftUsageCapProvider
     accountId: string
     cap: AccountSoftUsageCap | null
     softUsageCaps: SoftUsageCaps

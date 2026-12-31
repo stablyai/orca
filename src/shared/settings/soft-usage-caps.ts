@@ -1,16 +1,15 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isReservedPrototypeKey } from '../validation/settings-object-guards'
-import {
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  type AutomaticAccountSwitchProvider
-} from '../agent-accounts/automatic-switch-providers'
 
 export const SOFT_USAGE_CAP_MIN_PERCENT = 1
 export const SOFT_USAGE_CAP_MAX_PERCENT = 99
 
-const isAutomaticSwitchProvider = (key: string): key is AutomaticAccountSwitchProvider =>
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.some((provider) => provider === key)
+export const SOFT_USAGE_CAP_PROVIDERS = ['claude', 'codex', 'antigravity'] as const
+export type SoftUsageCapProvider = (typeof SOFT_USAGE_CAP_PROVIDERS)[number]
+
+export const isSoftUsageCapProvider = (key: string): key is SoftUsageCapProvider =>
+  SOFT_USAGE_CAP_PROVIDERS.some((provider) => provider === key)
 
 export type AccountSoftUsageCap = {
   /** Stop using this account once the 5h/session window reaches this percentage (1..99). */
@@ -21,7 +20,7 @@ export type AccountSoftUsageCap = {
 
 type ProviderSoftUsageCaps = Record<string, AccountSoftUsageCap>
 
-export type SoftUsageCaps = Partial<Record<AutomaticAccountSwitchProvider, ProviderSoftUsageCaps>>
+export type SoftUsageCaps = Partial<Record<SoftUsageCapProvider, ProviderSoftUsageCaps>>
 
 export const SoftUsageCapPercentSchema = lazyZodSchema(() =>
   z.number().int().min(SOFT_USAGE_CAP_MIN_PERCENT).max(SOFT_USAGE_CAP_MAX_PERCENT)
@@ -41,11 +40,8 @@ export const SoftUsageCapsSchema = lazyZodSchema(() => {
   return z.object({
     claude: providerCaps,
     codex: providerCaps,
-    antigravity: providerCaps,
-    opencode: providerCaps,
-    devin: providerCaps,
-    muse: providerCaps
-  } satisfies Record<AutomaticAccountSwitchProvider, z.ZodType>)
+    antigravity: providerCaps
+  } satisfies Record<SoftUsageCapProvider, z.ZodType>)
 })
 
 function isValidSoftUsageCapPercent(value: unknown): value is number {
@@ -116,7 +112,7 @@ export function normalizeSoftUsageCaps(
   }
   const result: SoftUsageCaps = {}
   for (const [key, value] of Object.entries(raw)) {
-    if (!isAutomaticSwitchProvider(key)) {
+    if (!isSoftUsageCapProvider(key)) {
       continue
     }
     const allowed =
@@ -133,7 +129,7 @@ export function normalizeSoftUsageCaps(
 
 export function readAccountSoftUsageCap(
   settings: { softUsageCaps?: SoftUsageCaps } | undefined,
-  provider: AutomaticAccountSwitchProvider,
+  provider: SoftUsageCapProvider,
   accountId: string | null | undefined
 ): AccountSoftUsageCap | undefined {
   if (!accountId || isReservedPrototypeKey(accountId)) {

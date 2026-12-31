@@ -158,6 +158,24 @@ describe('accounts soft-cap & pause RPC methods', () => {
       result: { cap: null, softUsageCaps: {} }
     })
 
+    // Unsupported providers (opencode/devin/muse) are rejected by accounts.setSoftUsageCap
+    // while accounts.setPaused continues to accept all 6 automatic-switch providers.
+    for (const unsupported of ['opencode', 'devin', 'muse']) {
+      await expect(
+        dispatch('accounts.setSoftUsageCap', {
+          provider: unsupported,
+          accountId: 'acc-1',
+          sessionPercent: 30
+        })
+      ).resolves.toMatchObject({ ok: false })
+    }
+    await expect(
+      dispatch('accounts.setPaused', { provider: 'opencode', accountId: 'oc-1', paused: true })
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { paused: true, pausedAccounts: { opencode: ['oc-1'] } }
+    })
+
     // Pause and unpause round-trip cleanly.
     await expect(
       dispatch('accounts.setPaused', { provider: 'codex', accountId: 'acc-1', paused: true })

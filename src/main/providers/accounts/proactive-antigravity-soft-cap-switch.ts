@@ -30,6 +30,7 @@ import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { createAgyCandidatePicker } from './automatic-antigravity-quota-cuts'
 import {
   boundedSwitchAwait,
+  onTimedOutSelect,
   SWITCH_BOUNDED_TIMEOUT,
   SWITCH_LOCAL_OP_TIMEOUT_MS
 } from './automatic-switch-onward'
@@ -38,6 +39,7 @@ import {
   type AccountSwitchSettings,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
+import { manualSoftCapOverrides, type ManualSoftCapOverrideStore } from './manual-soft-cap-override'
 
 const SKIP_DEDUPE_MS = 60_000
 const HOST_TARGET = { runtime: 'host' as const, wslDistro: null }
@@ -86,6 +88,7 @@ type ProactiveAntigravityDeps = {
   isSignInHoldingLogin?: () => boolean
   verifyPersonalGoogle?: (homePath: string) => Promise<boolean>
   reserveLoginWrite?: () => (() => void) | undefined
+  manualOverrides?: ManualSoftCapOverrideStore
   now?: () => number
 }
 
@@ -178,14 +181,24 @@ function evaluateAgyProactiveCandidate(
   if (!reading || reading.status !== 'ok' || reading.error !== null) {
     return { result: { outcome: 'no-reading' } }
   }
-  if (reading.updatedAt <= after) {
+  const manual = (deps.manualOverrides ?? manualSoftCapOverrides).resolve({
+    provider: 'antigravity',
+    accountId: snapshot.selectedAccountId,
+    floor: after,
+    isManualPick: after > 0,
+    cap: softCap,
+    reading,
+    now
+  })
+  if (manual.beforeFloor) {
     return { result: { outcome: 'before-floor' } }
   }
   // Match createAgyCandidatePicker freshness so stale readings never trigger a switch to an equally stale backup.
   if (
     !hasCrossedSoftUsageCap(reading, softCap, now, {
       staleMs: STALE_THRESHOLD_MS,
-      retainStale: false
+      retainStale: false,
+      suppressedSoftCapWindows: manual.suppressedSoftCapWindows
     })
   ) {
     skipCache.current = null
@@ -253,51 +266,63 @@ async function commitAgyProactiveSwitch(args: {
   const verifyPersonal = deps.verifyPersonalGoogle ?? agySignsInWithPersonalGoogle
   const reserveWrite = deps.reserveLoginWrite ?? reserveAntigravityAutomaticLoginWrite
   let releaseWrite: (() => void) | undefined
+  let settled = false
+  let timedOut = false
+  let selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined
+  const stillWithinDeadline = () => !timedOut && stillValid() && nowFn() < deadlineAt
   try {
-    const selected = await boundedSwitchAwait(
-      deps.select(service, candidate.accountId, {
-        source: fromId,
-        kind: 'chat',
-        prepare: async () => {
-          if (!stillValid() || !isAgyCredentialSignedIn(chosen.parsed, nowFn())) {
-            return undefined
-          }
-          const personal = await boundedSwitchAwait(
-            verifyPersonal(homePath),
-            deadlineAt,
-            nowFn,
-            new AntigravitySelectionSuperseded()
-          )
-          return () => {
-            if (
-              !personal ||
-              !stillValid() ||
-              !isAgyCredentialSignedIn(chosen.parsed, nowFn()) ||
-              !(releaseWrite = reserveWrite())
-            ) {
-              throw new AntigravitySelectionSuperseded()
-            }
+    selectP = deps.select(service, candidate.accountId, {
+      source: fromId,
+      kind: 'chat',
+      prepare: async () => {
+        if (!stillWithinDeadline() || !isAgyCredentialSignedIn(chosen.parsed, nowFn())) {
+          return undefined
+        }
+        const personal = await boundedSwitchAwait(
+          verifyPersonal(homePath),
+          deadlineAt,
+          nowFn,
+          new AntigravitySelectionSuperseded()
+        )
+        return () => {
+          if (
+            !personal ||
+            !stillWithinDeadline() ||
+            !isAgyCredentialSignedIn(chosen.parsed, nowFn()) ||
+            !(releaseWrite = reserveWrite())
+          ) {
+            throw new AntigravitySelectionSuperseded()
           }
         }
-      }),
-      deadlineAt,
-      nowFn
-    )
+      }
+    })
+    const selected = await boundedSwitchAwait(selectP, deadlineAt, nowFn)
+    settled = true
     if (selected?.activeAccountId !== candidate.accountId) {
       return { outcome: 'superseded' }
     }
     skipCache.current = null
     return { outcome: 'switched', fromId, toId: candidate.accountId, toLabel: candidate.label }
   } catch (error) {
+    if (error === SWITCH_BOUNDED_TIMEOUT) {
+      timedOut = true
+      onTimedOutSelect(selectP, candidate.accountId, () => {
+        releaseWrite?.()
+      })
+      return { outcome: 'superseded' }
+    }
+    settled = true
     if (error instanceof AntigravityAutomaticSelectionBlocked) {
       return { outcome: 'busy' }
     }
-    if (error === SWITCH_BOUNDED_TIMEOUT || error instanceof AntigravitySelectionSuperseded) {
+    if (error instanceof AntigravitySelectionSuperseded) {
       return { outcome: 'superseded' }
     }
     throw error
   } finally {
-    releaseWrite?.()
+    if (settled) {
+      releaseWrite?.()
+    }
   }
 }
 

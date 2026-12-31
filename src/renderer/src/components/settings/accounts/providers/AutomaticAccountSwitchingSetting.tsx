@@ -17,6 +17,7 @@ import {
   readAccountSoftUsageCap,
   withAccountSoftUsageCap,
   type AccountSoftUsageCap,
+  type SoftUsageCapProvider,
   type SoftUsageCaps
 } from '#shared/settings/soft-usage-caps'
 import { useServerSettingValue } from '../../host-scope/use-host-setting'
@@ -38,7 +39,7 @@ const NO_PROVIDER_CHOICES: ProviderChoices = {}
 
 async function persistSoftUsageCap(args: {
   owner: string | null
-  provider: AutomaticAccountSwitchProvider
+  provider: SoftUsageCapProvider
   id: string
   cap: AccountSoftUsageCap | null
   updateFailedMessage: string
@@ -212,11 +213,7 @@ export function useAutomaticAccountSwitching({
       ? {
           get: (provider, id) =>
             readAccountSoftUsageCap({ softUsageCaps: softCapsValue }, provider, id),
-          set: (
-            provider: AutomaticAccountSwitchProvider,
-            id: string,
-            cap: AccountSoftUsageCap | null
-          ) =>
+          set: (provider: SoftUsageCapProvider, id: string, cap: AccountSoftUsageCap | null) =>
             persistSoftUsageCap({
               owner,
               provider,

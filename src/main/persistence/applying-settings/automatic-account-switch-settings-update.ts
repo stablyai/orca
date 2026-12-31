@@ -14,6 +14,7 @@ import {
   type PausedAccounts
 } from '#shared/settings/paused-accounts'
 import {
+  SOFT_USAGE_CAP_PROVIDERS,
   normalizeProviderSoftUsageCaps,
   sameProviderSoftUsageCaps,
   type SoftUsageCaps
@@ -134,7 +135,7 @@ function applyProviderChoices(
   if ('automaticAccountSwitchingByProvider' in updates) {
     const next = { ...current.automaticAccountSwitchingByProvider }
     let changed = false
-    for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    for (const provider of SOFT_USAGE_CAP_PROVIDERS) {
       const enabled = patch?.[provider]
       if (typeof enabled !== 'boolean' || enabled === (next[provider] !== false)) {
         continue
@@ -171,7 +172,7 @@ function applySoftUsageCapsUpdate(
       : undefined
   const next: SoftUsageCaps = { ...current.softUsageCaps }
   let changed = false
-  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+  for (const provider of SOFT_USAGE_CAP_PROVIDERS) {
     let caps = next[provider]
     let touched = false
     if (requestedCaps && provider in requestedCaps) {

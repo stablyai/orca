@@ -21,6 +21,7 @@ import { createAccountRecoveryDeps } from '../../runtime/agent-session/installat
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import { hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
 import { HostAccountMutationQueue } from './host-account-mutation-queue'
+import { manualSoftCapOverrides } from './manual-soft-cap-override'
 import { createProactiveSoftCapSwitcher } from './proactive-soft-cap-switch'
 import { resolveProviderHostHome } from './provider-soft-cap-hooks'
 import type { AccountSwitchSettings } from './automatic-account-switch'
@@ -30,6 +31,7 @@ const HOUR = 60 * 60_000
 
 const cleanupDirs: string[] = []
 afterEach(async () => {
+  manualSoftCapOverrides.clear()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   while (cleanupDirs.length > 0) {
@@ -338,13 +340,13 @@ describe('createProactiveSoftCapSwitcher', () => {
 })
 
 describe('soft-cap manual-pick floor during Codex resume and target hold', () => {
-  it('allows resuming on a manually picked account above its soft cap when the manual floor is newer than the reading', async () => {
+  it('allows resuming on a manually picked account above its soft cap across refreshes until reset or another window crosses', async () => {
     const { settings } = await seedCodexAccounts(['a'])
-    settings.softUsageCaps = { codex: { a: { sessionPercent: 30 } } }
+    settings.softUsageCaps = { codex: { a: { sessionPercent: 30, weeklyPercent: 50 } } }
     settings.automaticAccountSwitchFloors = { codex: NOW }
     const observations = indexAccountUsageObservations(codexReading('a', 35, 10, NOW - 1_000), [])
 
-    // Newer manual-pick floor overrides soft cap on selected account.
+    // Newer manual-pick floor overrides soft cap on selected account and suppresses already-capped session.
     expect(
       isCodexHostAccountBlocked({
         accountId: 'a',
@@ -354,8 +356,8 @@ describe('soft-cap manual-pick floor during Codex resume and target hold', () =>
       })
     ).toBe(false)
 
-    // Reading fresher than manual-pick floor still enforces soft cap.
-    const newerObservations = indexAccountUsageObservations(
+    // Refreshed reading in the same session window stays allowed after manual pick.
+    const sameWindowRefresh = indexAccountUsageObservations(
       codexReading('a', 35, 10, NOW + 1_000),
       []
     )
@@ -363,8 +365,19 @@ describe('soft-cap manual-pick floor during Codex resume and target hold', () =>
       isCodexHostAccountBlocked({
         accountId: 'a',
         settings,
-        observations: newerObservations,
+        observations: sameWindowRefresh,
         now: NOW + 2_000
+      })
+    ).toBe(false)
+
+    // Crossing a different window (weekly) after the manual pick still enforces soft cap.
+    const weeklyCrossed = indexAccountUsageObservations(codexReading('a', 35, 50, NOW + 3_000), [])
+    expect(
+      isCodexHostAccountBlocked({
+        accountId: 'a',
+        settings,
+        observations: weeklyCrossed,
+        now: NOW + 4_000
       })
     ).toBe(true)
 
@@ -655,5 +668,137 @@ describe('soft-cap manual-pick floor during Codex resume and target hold', () =>
     )
     await Promise.resolve()
     expect(checkedProviders).toEqual(['codex', 'antigravity'])
+  })
+
+  it('keeps a manually picked soft-capped account selected across subsequent refreshes until reset or another window crosses its cap', async () => {
+    const { settings } = await seedCodexAccounts(['a', 'b'])
+    const homeA = settings.codexManagedAccounts[0]!.managedHomePath!
+    let currentNow = NOW
+    settings.softUsageCaps = { codex: { a: { sessionPercent: 30, weeklyPercent: 50 } } }
+    settings.automaticAccountSwitchFloors = { codex: NOW }
+    let reading = codexReading('a', 40, 10, NOW - 1_000)
+    let rev = 1
+
+    const select = vi.fn(
+      async (
+        _provider: 'claude' | 'codex',
+        id: string,
+        beforeCommit: (s: () => boolean) => void
+      ) => {
+        beforeCommit(() => true)
+        settings.activeCodexManagedAccountId = id
+        settings.activeCodexManagedAccountIdsByRuntime = {
+          host: id,
+          wsl: {},
+          hostPick: { id, by: 'automatic' }
+        }
+        return { activeAccountId: id }
+      }
+    )
+
+    const switcher = createProactiveSoftCapSwitcher({
+      settings: () => settings,
+      saveState: () => {},
+      rateLimits: () => ({
+        cachedAccountUsage: () =>
+          indexAccountUsageObservations(reading, [
+            { accountId: 'b', rateLimits: codexReading('b', 10, 10, currentNow - 1_000) }
+          ]),
+        cachedUsageRevision: () => rev
+      }),
+      launchEnv: () => ({}),
+      hostLaunchHome: async () => ({ variable: 'CODEX_HOME', path: homeA }),
+      canPrepare: () => true,
+      hasActiveStreamingTurn: () => false,
+      select,
+      now: () => currentNow
+    })
+
+    // Pre-floor reading captures the already-capped session window without switching.
+    await expect(switcher.check('codex')).resolves.toEqual({ outcome: 'before-floor' })
+
+    // Forced post-pick usage refresh arrives with newer updatedAt > floor, same session window at 40%.
+    currentNow = NOW + 2_000
+    reading = codexReading('a', 40, 10, NOW + 1_500)
+    rev += 1
+    await expect(switcher.check('codex')).resolves.toEqual({ outcome: 'under-cap' })
+    expect(settings.activeCodexManagedAccountId).toBe('a')
+    expect(select).not.toHaveBeenCalled()
+
+    // Codex resume eligibility and switchTargetHold also respect the suppressed session window post-refresh.
+    const refreshedObs = indexAccountUsageObservations(reading, [])
+    expect(
+      isCodexHostAccountBlocked({
+        accountId: 'a',
+        settings,
+        observations: refreshedObs,
+        now: currentNow
+      })
+    ).toBe(false)
+    const hold = switchTargetHold(
+      'codex',
+      () => settings,
+      () => ({
+        cachedAccountUsage: () => refreshedObs,
+        cachedAntigravityAccounts: () => [],
+        cachedUsageRevision: () => rev
+      })
+    )
+    expect(hold('a', undefined, currentNow)).toBeUndefined()
+
+    // Weekly window crossing its 50% cap after the manual pick MUST trigger a proactive switch.
+    currentNow = NOW + 10_000
+    reading = codexReading('a', 40, 50, NOW + 9_500)
+    rev += 1
+    await expect(switcher.check('codex')).resolves.toMatchObject({
+      outcome: 'switched',
+      fromId: 'a',
+      toId: 'b'
+    })
+    expect(settings.activeCodexManagedAccountId).toBe('b')
+
+    // Cold-cache manual pick (no cached reading at pick time) captures initial refresh,
+    // keeps A across that window, and switches once the window resets and crosses 30% again.
+    settings.activeCodexManagedAccountId = 'a'
+    settings.activeCodexManagedAccountIdsByRuntime = {
+      host: 'a',
+      wsl: {},
+      hostPick: { id: 'a', by: 'person' }
+    }
+    const secondFloor = NOW + 20_000
+    settings.automaticAccountSwitchFloors = { codex: secondFloor }
+    manualSoftCapOverrides.noteManualPick({
+      provider: 'codex',
+      accountId: 'a',
+      floor: secondFloor,
+      cap: { sessionPercent: 30, weeklyPercent: 50 },
+      reading: null,
+      now: secondFloor
+    })
+    currentNow = secondFloor + 1_000
+    reading = codexReading('a', 40, 10, secondFloor + 500)
+    rev += 1
+    await expect(switcher.check('codex')).resolves.toEqual({ outcome: 'under-cap' })
+    expect(settings.activeCodexManagedAccountId).toBe('a')
+
+    // After the original 5h session window resets (resetsAt = NOW + 2h), crossing 30% again switches to B.
+    const afterReset = NOW + 2 * HOUR + 5_000
+    currentNow = afterReset
+    reading = {
+      ...codexReading('a', 35, 10, afterReset - 500),
+      session: {
+        usedPercent: 35,
+        windowMinutes: 300,
+        resetsAt: afterReset + 5 * HOUR,
+        resetDescription: null
+      }
+    }
+    rev += 1
+    await expect(switcher.check('codex')).resolves.toMatchObject({
+      outcome: 'switched',
+      fromId: 'a',
+      toId: 'b'
+    })
+    expect(settings.activeCodexManagedAccountId).toBe('b')
   })
 })

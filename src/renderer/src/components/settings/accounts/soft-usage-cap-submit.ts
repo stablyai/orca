@@ -6,6 +6,7 @@ export async function submitSoftUsageCapChange(args: {
   saveUnavailable: boolean
   unavailableMessage: string
   fallbackErrorMessage: string
+  isCurrent?: () => boolean
   isSaving: () => boolean
   setSaving: (saving: boolean) => void
   setSaveError: (message: string | null) => void
@@ -23,10 +24,16 @@ export async function submitSoftUsageCapChange(args: {
   args.setSaveError(null)
   try {
     await args.onSave(args.cap)
+    if (args.isCurrent && !args.isCurrent()) {
+      return false
+    }
     args.setSaving(false)
     args.onClose()
     return true
   } catch (error) {
+    if (args.isCurrent && !args.isCurrent()) {
+      return false
+    }
     args.setSaving(false)
     args.setSaveError(errorMessage(error) || args.fallbackErrorMessage)
     return false

@@ -12,9 +12,9 @@ import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'muse', 'antigravity'] as const
-export type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
+type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
-export const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|muse|antigravity.'
+const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|muse|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
@@ -136,7 +136,7 @@ function providerAccounts(ctx: HandlerContext, agent: AccountAgent): ProviderAcc
   }
 }
 
-export function isAccountAgent(value: string): value is AccountAgent {
+function isAccountAgent(value: string): value is AccountAgent {
   return ACCOUNT_AGENTS.some((agent) => agent === value)
 }
 
