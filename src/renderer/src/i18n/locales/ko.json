@@ -37727,6 +37727,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "보내려면 원래 컴퓨터의 채팅으로 다시 전환하거나 bot 멘션을 제거하세요.",
     "searchingFor": "“{{query}}” 검색 중…",
     "chatWith": "{{name}}와 채팅",
     "messageContact": "{{name}}에게 메시지 보내기",

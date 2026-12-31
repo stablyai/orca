@@ -37734,6 +37734,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "若要傳送，請切換回原本電腦上的聊天，或移除對 bot 的提及。",
     "searchingFor": "正在搜尋「{{query}}」…",
     "chatWith": "與 {{name}} 聊天",
     "messageContact": "傳訊息給 {{name}}",
