@@ -1,7 +1,9 @@
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
-  AgentJournalMessageItem
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   claudeMessageBody,
@@ -63,6 +65,29 @@ export function claudeTranscriptAssistantIdentities(
     ? claudeThinkingIdentity(envelope.sessionId, envelope.uuid)
     : claudeMessageIdentity(envelope)
   return { source, frame }
+}
+
+/** The identities an imported reply goes by, the one it is saved under first. */
+export function claudeReplyIdentities(input: {
+  envelope: ClaudeMessageEnvelope
+  row: Record<string, unknown>
+  peek: (key: string) => AgentJournalRenderItem | null
+  reusedIds: ClaudeReusedMessageIds
+  /** The import added this turn's prompt, so the chat holds no part of its replies. */
+  promptAdded: boolean
+}): AgentJournalItemIdentity[] {
+  const { envelope, promptAdded } = input
+  const { source, frame } = claudeTranscriptAssistantIdentities(envelope, input.row)
+  // A saved frame row is this reply's alone; its id's source block can be another reply's.
+  if (!source || input.peek(agentJournalItemKey(frame))) {
+    return [frame]
+  }
+  const block = input.peek(agentJournalItemKey(source))
+  const reused = envelope.messageId !== null && input.reusedIds.has(envelope.messageId)
+  const named = block
+    ? !(reused && promptAdded) && isSavedClaudeReply(block.body, envelope, reused || promptAdded)
+    : !reused
+  return named ? [source, frame] : [frame]
 }
 
 /** Whether a reply saved under a source block can be this row: its whole text or, unless

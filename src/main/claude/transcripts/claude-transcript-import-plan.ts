@@ -29,9 +29,8 @@ import {
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
 import {
-  claudeTranscriptAssistantIdentities,
+  claudeReplyIdentities,
   createClaudeReusedMessageIdObserver,
-  isSavedClaudeReply,
   type ClaudeReusedMessageIds
 } from './claude-reused-message-ids'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
@@ -148,7 +147,7 @@ export function createClaudeTranscriptImportPlan(input: {
   })
   /** The current turn's calls still waiting for a result. */
   const openCalls = new Set<string>()
-  /** The current turn's prompt came from this import, so the chat holds none of its replies. */
+  /** Whether this import added the current turn's prompt. */
   let promptAdded = false
   const idle = (observedAt = workAt) => {
     openCalls.clear()
@@ -193,17 +192,7 @@ export function createClaudeTranscriptImportPlan(input: {
           return
         }
         if (envelope?.role === 'assistant') {
-          const { source, frame: own } = claudeTranscriptAssistantIdentities(envelope, row)
-          const block = source && peek(agentJournalItemKey(source))
-          const reused = envelope.messageId !== null && reusedIds.has(envelope.messageId)
-          // A saved frame row is this reply's alone; its id's source block can be another reply's.
-          const named =
-            !saved(agentJournalItemKey(own)) &&
-            (block
-              ? !(reused && promptAdded) &&
-                isSavedClaudeReply(block.body, envelope, reused || promptAdded)
-              : !reused)
-          matchSource(source && named ? [source, own] : [own])
+          matchSource(claudeReplyIdentities({ envelope, row, peek, reusedIds, promptAdded }))
         }
         if (envelope) {
           // Either ends the turn, even where a call's result was never saved.
