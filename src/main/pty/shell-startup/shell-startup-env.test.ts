@@ -8,6 +8,7 @@ import {
   readBashStartupEnvVar,
   readShellStartupEnvVar
 } from './shell-startup-env'
+import { readShellStartupEnvVarsAsync } from './shell-startup-env-async'
 
 let home: string | undefined
 
@@ -121,6 +122,15 @@ describe('readBashStartupEnvVar', () => {
       ['XDG=~/xdg cmd\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
       ['XDG=~/old\nunset XDG\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
       ['XDG=~/old\n[ -d / ] && XDG=/new\nexport CODEX_HOME=$XDG/codex', '$XDG/codex'],
+      // Heredoc text assigns nothing; a pipeline or background job assigns in a subshell.
+      ...["cat <<'EOF' >/dev/null\nXDG=/no\nEOF", 'XDG=/no | cat', 'XDG=/no &'].map(
+        (lines): [string, string] => [
+          `${lines}\nexport CODEX_HOME=\${XDG:-/a}/codex`,
+          '${XDG:-/a}/codex'
+        ]
+      ),
+      ['cat <<EOF\ntext\nEOF\nXDG=~/new\nexport CODEX_HOME=$XDG/codex', `${dir}/new/codex`],
+      ['XDG=~/xdg && cmd\nexport CODEX_HOME=$XDG/codex', `${dir}/xdg/codex`],
       ['f() {\n  XDG=/fn\n}\nexport CODEX_HOME=${XDG:-/a}/codex', '${XDG:-/a}/codex'],
       ['f() {\n  CODEX_HOME=/fn\n}\nexport CODEX_HOME="${CODEX_HOME:-$HOME/a}"', `${dir}/a`],
       // Code this parser doesn't read may change any variable.
@@ -201,6 +211,28 @@ describe('readShellStartupEnvVar', () => {
         `\${XDG_CONFIG_HOME:-${dir}/.config}/codex`
       )
       expect(read('source ~/.x\n', '')).toBe(`\${XDG_CONFIG_HOME:-${dir}/.config}/codex`)
+      // `-` without a colon keeps a session value that is set but empty.
+      writeFileSync(join(dir, '.zshrc'), 'export CODEX_HOME="${XDG_CONFIG_HOME-$HOME/c}/codex"\n')
+      __resetShellStartupEnvCache()
+      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', '')).toBe('/codex')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'does not build other values from a default that a sourced file may override',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      writeFileSync(
+        join(dir, '.zshrc'),
+        'source ~/.x\nexport XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/c}"\nexport CODEX_HOME="$XDG_CONFIG_HOME/codex"\n'
+      )
+      await expect(
+        readShellStartupEnvVarsAsync(['XDG_CONFIG_HOME', 'CODEX_HOME'], dir, '/bin/zsh', '')
+      ).resolves.toEqual({
+        XDG_CONFIG_HOME: [`${dir}/c`],
+        CODEX_HOME: [`\${XDG_CONFIG_HOME:-${dir}/c}/codex`]
+      })
     }
   )
 

@@ -26,14 +26,18 @@ type StartupVariables = Map<string, string | null | undefined>
 export function startupVariables(home: string, configHome: string | undefined): StartupVariables {
   return new Map([
     ['HOME', home],
-    ['XDG_CONFIG_HOME', configHome || null]
+    ['XDG_CONFIG_HOME', configHome ?? null]
   ])
 }
 
 const SHELL_ASSIGNMENT = /^(export\s+)?([A-Za-z_]\w*)=(.+)$/
 const FISH_ASSIGNMENT = /^set\s+((?:-{1,2}[A-Za-z][\w-]*\s+)+)([A-Za-z_]\w*)\s+(.+)$/
 // `${NAME:-word}` keeps NAME's known value; it is `word` in NAME's own assignment or when NAME is known to be unset.
-const WHOLE_DEFAULT = /^("?)\$\{([A-Za-z_]\w*):?[-=]((?:\$\{\w+\}|[^{}])*)\}\1$/
+const WHOLE_DEFAULT = /^("?)\$\{([A-Za-z_]\w*)(:?)[-=]((?:\$\{\w+\}|[^{}])*)\}\1$/
+
+const HEREDOC_START = /^.*(?<!<)<<-?\s*['"\\]?([A-Za-z_]\w*)/
+// A single `|` or `&` runs the assignments before it in a subshell.
+const RUNS_IN_SUBSHELL = /(?<![|&])(?:\|&?|&)(?![|&])/
 
 // Repeated `X=$X$X` lines would otherwise double a value without limit.
 const MAX_KNOWN_VALUE_LENGTH = 4096
@@ -49,13 +53,20 @@ export function parseAssignedValues(
   const assignment = syntax === 'fish-set' ? FISH_ASSIGNMENT : SHELL_ASSIGNMENT
   const openBlocks: string[] = []
   let continuesLine = false
+  let heredocEnd: string | undefined
 
   for (const rawLine of content.split(/\r?\n/)) {
     const line = stripTrailingComment(rawLine.trim())
     // A function body or a branch may not run; an indented line usually sits in one.
-    const mayNotRun = openBlocks.length > 0 || continuesLine || /^\s/.test(rawLine)
+    const mayNotRun =
+      openBlocks.length > 0 || continuesLine || heredocEnd !== undefined || /^\s/.test(rawLine)
     continuesLine = line.endsWith('\\')
-    trackBlocks(line, syntax, openBlocks)
+    if (heredocEnd === undefined) {
+      trackBlocks(line, syntax, openBlocks)
+      heredocEnd = HEREDOC_START.exec(line)?.[1]
+    } else if (line === heredocEnd) {
+      heredocEnd = undefined
+    }
     const [, prefix, assigned = '', rawValue = ''] = assignment.exec(line) ?? []
     const leading = syntax === 'fish-set' ? undefined : leadingShellWord(rawValue)
     const value = leading?.word ?? rawValue
@@ -72,17 +83,24 @@ export function parseAssignedValues(
 
     const whole = syntax === 'fish-set' ? null : WHOLE_DEFAULT.exec(value)
     const isOwnDefault = names.has(assigned) && whole?.[2] === assigned
-    const expanded =
-      (isOwnDefault ? lastValues.get(assigned) : undefined) ??
-      expandValue(value, whole, isOwnDefault, variables, syntax)
+    const certain = expandValue(value, whole, false, variables, syntax)
+    // Why: an own default is a guess after a sourced file, so later lines must not expand it.
+    const expanded = isOwnDefault
+      ? (lastValues.get(assigned) ?? expandValue(value, whole, true, variables, syntax))
+      : certain
     if (expanded.length > 0 && names.has(assigned) && (prefix || syntax === 'parameter')) {
       lastValues.set(assigned, expanded)
     }
     // A value that isn't one word may hide further commands, e.g. `export A=$(b c); source d`.
-    if (mayNotRun || expanded.length === 0 || !isSingleShellWord(value)) {
+    if (
+      mayNotRun ||
+      certain.length === 0 ||
+      !isSingleShellWord(value) ||
+      RUNS_IN_SUBSHELL.test(leading?.rest ?? '')
+    ) {
       markUncertain(line, variables)
     } else {
-      setVariable(variables, assigned, expanded)
+      setVariable(variables, assigned, certain)
       markUncertain(leading?.rest ?? '', variables)
     }
   }
@@ -163,6 +181,11 @@ function markUncertain(line: string, variables: StartupVariables): void {
   }
 }
 
+/** `:-` also replaces an empty value; `-` only an unset one. */
+function usesDefault(known: string | null | undefined, colon: string | undefined): boolean {
+  return known === null || (known === '' && colon === ':')
+}
+
 function expandValue(
   value: string,
   whole: RegExpExecArray | null,
@@ -170,13 +193,14 @@ function expandValue(
   variables: StartupVariables,
   syntax: StartupFileSyntax
 ): string {
-  const [, quote, name = '', word = ''] = whole ?? []
+  const [, quote, name = '', colon, word = ''] = whole ?? []
   const known = variables.get(name)
-  if (typeof known === 'string') {
+  const takesWord = usesDefault(known, colon)
+  if (typeof known === 'string' && !takesWord) {
     return known
   }
   // Its own default is `word` even for an uncertain variable: there only certain assignments count.
-  if (!whole || (known !== null && !isOwnDefault)) {
+  if (!whole || (!takesWord && !isOwnDefault)) {
     return expandShellWord(value, variables, syntax)
   }
   return quote
@@ -278,8 +302,8 @@ const SHELL_WORD_SEGMENT = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]|[^'"\s\\]+/g
 // Unquoted `\x` is literal `x`; inside double quotes `\` escapes only `$`, `` ` ``, `"` and `\`.
 // Expand in one pass so an escaped `\$HOME` or `\~` never turns back into an expandable one.
 // Only whole values and default words keep expanding a leading `~` inside double quotes.
-// Every token has the same groups: braced name, its default word, bare name, escaped character.
-const VARIABLE = String.raw`\$\{(\w+)(?::?[-=]((?:\$\{\w+\}|[^{}])*))?\}|\$(\w+)`
+// Every token has the same groups: braced name, `:` of its default, default word, bare name, escaped character.
+const VARIABLE = String.raw`\$\{(\w+)(?:(:?)[-=]((?:\$\{\w+\}|[^{}])*))?\}|\$(\w+)`
 const DOUBLE_QUOTED_SEGMENT_TOKEN = new RegExp(`${VARIABLE}|\\\\([$\`"\\\\])`, 'g')
 const DOUBLE_QUOTED_TOKEN = new RegExp(`${DOUBLE_QUOTED_SEGMENT_TOKEN.source}|"|^~(?=$|/)`, 'g')
 const UNQUOTED_SEGMENT_TOKEN = new RegExp(`${VARIABLE}|\\\\([\\s\\S])`, 'g')
@@ -373,7 +397,7 @@ function expandTokens(
 ): string {
   return text.replace(
     token,
-    (match, braced?: string, word?: string, bare?: string, escaped?: string) => {
+    (match, braced?: string, colon?: string, word?: string, bare?: string, escaped?: string) => {
       // Quotes nested in "${NAME:-"word"}" are removed.
       if (match === '"') {
         return ''
@@ -386,14 +410,15 @@ function expandTokens(
       }
       const name = braced ?? bare ?? ''
       const known = variables.get(name)
-      if (typeof known === 'string') {
+      const takesWord = word !== undefined && usesDefault(known, colon)
+      if (typeof known === 'string' && !takesWord) {
         return known
       }
       if (word === undefined) {
         return match
       }
       // Only a variable known to be unset takes its default; any other stays written, with its default word expanded.
-      return known === null
+      return takesWord
         ? expandTokens(word, variables, token, keptEscape)
         : `\${${expandTokens(match.slice(2), variables, token, keptEscape)}`
     }
@@ -477,7 +502,7 @@ function readStartupFilesEnvVar(
     return undefined
   }
 
-  const cacheKey = `${name}\0${home}\0${shell ?? ''}\0${configHome ?? ''}`
+  const cacheKey = `${name}\0${home}\0${shell ?? ''}\0${configHome ?? '\0'}`
   const cached = cache.get(cacheKey)
   if (cache.has(cacheKey)) {
     // Keep frequently used homes warm when historical homes churn.
