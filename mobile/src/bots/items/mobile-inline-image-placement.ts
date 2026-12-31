@@ -4,13 +4,13 @@
 // headings, links or HTML stay inline text, so those attachments must keep their entry in the
 // bottom strip.
 import type { RootContent } from 'mdast'
-import type { BotItemCommentImage } from '../../../../src/shared/bots/items/bot-items'
-import { quoteClaudeInsights } from '../../../../src/shared/markdown/claude-insight-quotes'
+import type { BotItemCommentImage } from '#shared/bots/items/bot-items'
+import { quoteClaudeInsights } from '#shared/markdown/claude-insight-quotes'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
-} from '../../../../src/shared/markdown/markdown-carousel'
-import { matchBotItemCommentImage } from '../../../../src/shared/bots/bot-item-inline-image-match'
+} from '#shared/markdown/markdown-carousel'
+import { matchBotItemCommentImage } from '#shared/bots/bot-item-inline-image-match'
 import { codeFenceClosed } from '../../components/markdown/blocks/mobile-markdown-code-nodes'
 import {
   mobileMarkdownNestedBlocks,

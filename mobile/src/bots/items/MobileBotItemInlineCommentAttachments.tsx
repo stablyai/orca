@@ -10,10 +10,10 @@ import {
   type HostInstance,
   type LayoutChangeEvent
 } from 'react-native'
-import { botItemCommentImages } from '../../../../src/shared/bots/items/bot-items'
-import { matchBotItemCommentImage } from '../../../../src/shared/bots/bot-item-inline-image-match'
-import { botItemCommentFiles } from '../../../../src/shared/bots/items/bot-item-comment-files'
-import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
+import { botItemCommentImages } from '#shared/bots/items/bot-items'
+import { matchBotItemCommentImage } from '#shared/bots/bot-item-inline-image-match'
+import { botItemCommentFiles } from '#shared/bots/items/bot-item-comment-files'
+import { classifyRemoteChatImageUrl } from '#shared/native-chat/media/remote-chat-image-url'
 import type { MarkdownImageRender } from '../../components/markdown/blocks/mobile-markdown-blocks'
 import { MarkdownTableContext } from '../../components/markdown/blocks/MobileMarkdownEdgeFadeScroll'
 import { MobileMarkdownRemoteImage } from '../../components/markdown/blocks/MobileMarkdownRemoteImage'

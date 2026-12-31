@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { BotItemCommentImage } from '../../../../src/shared/bots/items/bot-items'
+import type { BotItemCommentImage } from '#shared/bots/items/bot-items'
 import {
   mobileInlineImageGalleryImages,
   mobileRenderedInlineImagePaths
