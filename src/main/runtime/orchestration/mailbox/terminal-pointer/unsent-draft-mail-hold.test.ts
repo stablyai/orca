@@ -2,6 +2,8 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { rendererSerializerReadiness } from '../../../../ipc/pty/pane/serializer-state'
+import { seedHeadlessTerminalFromSpawnResult } from '../../../../ipc/pty/pane/terminal-spawn-restore'
 import {
   createBoundRun,
   createDatabase,
@@ -113,6 +115,25 @@ it('drops an unused screen before the next process prints ahead of its reply', a
       screens.terminalScreens.caughtUpModel(PTY_ID)?.emulator.getVisibleLines()[0].trimEnd()
     ).toBe('new')
   } finally {
+    db.close()
+  }
+})
+
+it('drops an unused attach screen when the window serializer is ready', async () => {
+  const db = createDatabase('orca-mail-reattach-')
+  try {
+    const { runtime } = await createRuntime(db, { headless: true, launchAgent: 'claude' })
+    const { screens } = runtime.parts
+    const { attachScreens } = screens.headlessRetention
+    const data = claudeComposer('unsent draft')
+    attachScreens.set(PTY_ID, { data, cols: 80, rows: 40, connection: 1 })
+    rendererSerializerReadiness.markReady(PTY_ID)
+
+    seedHeadlessTerminalFromSpawnResult(screens, { id: PTY_ID, isReattach: true, snapshot: data })
+
+    expect(attachScreens.has(PTY_ID)).toBe(false)
+  } finally {
+    rendererSerializerReadiness.clear(PTY_ID)
     db.close()
   }
 })
