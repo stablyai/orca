@@ -134,7 +134,7 @@ export async function execCommandInWslOrThrow(
 const PREFLIGHT_LOCAL_PROBE_LIMIT = 4
 
 export type LocalCommandProbe =
-  | { status: 'available'; binary: string }
+  | { status: 'available'; binary: string; versionOutput: string }
   | { status: 'absent' }
   | { status: 'exec_failed' | 'timeout' | 'limit_reached'; binary: string }
 
@@ -211,12 +211,12 @@ async function probeRunnableLocalCommand(
       ? Math.max(1, Math.floor(remainingMs / (probes.length - index)))
       : remainingMs
     try {
-      await execLocalPreflightCommandOrThrow(binary, ['--version'], {
+      const version = await execLocalPreflightCommandOrThrow(binary, ['--version'], {
         env,
         timeoutMs,
         ...(terminationBarrier || probes.length > 1 ? { terminationBarrier: true } : {})
       })
-      return { status: 'available', binary }
+      return { status: 'available', binary, versionOutput: version.stdout }
     } catch (error) {
       if (probeTimedOut(error)) {
         timedOutBinary = binary
@@ -259,5 +259,31 @@ export async function isCommandAvailable(
   } catch (error) {
     rethrowWslRefusal(error)
     return false
+  }
+}
+
+type WslCommandVersionProbe =
+  | { installed: false }
+  | { installed: true; versionOutput?: string; binary?: string }
+
+/** Resolves the WSL binary path and `--version` output with the same guest PATH the availability check uses. */
+export async function readWslCommandVersion(
+  command: string,
+  wslTarget: WslPreflightTarget
+): Promise<WslCommandVersionProbe> {
+  try {
+    const result = await execCommandInWslOrThrow(
+      wslTarget,
+      `command -v ${quotePosixShell(command)} && ${quotePosixShell(command)} --version`
+    )
+    const lines = result.stdout.trim().split(/\r?\n/)
+    const binary = lines.shift()?.trim() ?? ''
+    const versionOutput = lines.join('\n').trim()
+    return versionOutput
+      ? { installed: true, versionOutput, ...(binary ? { binary } : {}) }
+      : { installed: true }
+  } catch (error) {
+    rethrowWslRefusal(error)
+    return { installed: false }
   }
 }

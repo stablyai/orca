@@ -10,7 +10,7 @@ export const preflightApi = {
     force?: boolean
     wakeWslDistro?: boolean
   }): Promise<{
-    git: { installed: boolean }
+    git: { installed: boolean; version?: string; path?: string }
     gh: { installed: boolean; authenticated: boolean }
     glab?: { installed: boolean; authenticated: boolean }
     bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }

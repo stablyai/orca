@@ -16,7 +16,13 @@ export type ProviderCliStatus = {
 }
 
 export type PreflightStatus = {
-  git: { installed: boolean }
+  git: {
+    installed: boolean
+    /** Absent when Git's `--version` output could not be read or the host predates this field. */
+    version?: string
+    /** The binary the probe ran; absent when an older host does not report it. */
+    path?: string
+  }
   gh: ProviderCliStatus
   /** Absent on payloads predating GitLab support. */
   glab?: ProviderCliStatus
