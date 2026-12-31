@@ -12,6 +12,7 @@ import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useSystemTextScale } from '../../theme/use-system-text-scale'
+import { useTitleLine } from '../../theme/use-title-line'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
@@ -156,6 +157,7 @@ export function ListRow({
   const listRowStyles = useThemedStyles(listRowStylesSheet)
   // Larger text wraps rather than cutting off what fits at the normal size.
   const textScale = useSystemTextScale()
+  const titleLine = useTitleLine()
   const fewestLines = textScale > 1 ? 2 : 1
   const valueLines = Math.max(askedValueLines, fewestLines)
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
@@ -214,7 +216,10 @@ export function ListRow({
     <>
       {leading !== undefined ? (
         <View
-          style={[listRowStyles.leading, leadingAlign === 'firstLine' && listRowStyles.leadingTop]}
+          style={[
+            listRowStyles.leading,
+            leadingAlign === 'firstLine' && [listRowStyles.leadingTop, titleLine]
+          ]}
         >
           {leading}
         </View>
@@ -369,7 +374,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: feedback.disabledOpacity },
   leading: { minWidth: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
-  leadingTop: { alignSelf: 'flex-start', height: type.rowTitle.lineHeight },
+  leadingTop: { alignSelf: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 2 },
   marked: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start' },
   marker: {
