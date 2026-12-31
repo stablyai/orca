@@ -38,6 +38,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     client,
     createBody,
     createNotice,
+    createRepoId,
     createTask,
     createTitle,
     createSource,
@@ -45,6 +46,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     createTargetOptions,
     creatingTask,
     githubRepoSources,
+    keepCreateRepoId,
     loadTasks,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
@@ -91,6 +93,10 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
       t,
       preference === 'origin' ? gitHubOriginSource(sources) : sources?.upstreamCandidate
     )
+  const type = (set: (text: string) => void, text: string) => {
+    set(text)
+    keepCreateRepoId(createRepoId)
+  }
   const close = () => {
     setShowCreateTargetPicker(false)
     setShowCreateTask(false)
@@ -133,7 +139,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             key="title"
             value={createTitle}
             // A title is one line that wraps; Return moves on to the description.
-            onChangeText={(next) => setCreateTitle(next.replace(/\n/g, ' '))}
+            onChangeText={(next) => type(setCreateTitle, next.replace(/\n/g, ' '))}
             placeholder={t('tasks.tasksCreateDrawers.title', 'Title')}
             lines={TITLE_LINES}
             autoFocus
@@ -148,7 +154,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             key="description"
             inputRef={bodyRef}
             value={createBody}
-            onChangeText={setCreateBody}
+            onChangeText={(next) => type(setCreateBody, next)}
             placeholder={t('tasks.tasksCreateDrawers.description', 'Description')}
             style={groupFieldStyles.lines}
           />
@@ -235,9 +241,9 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
     createSource,
     createTargetOptions,
     createTeamsRead,
+    keepCreateRepoId,
     retryCreateTeams,
     selectedCreateTarget,
-    setCreateRepoId,
     setCreateTeamId,
     setShowCreateTargetPicker,
     showCreateTargetPicker,
@@ -273,7 +279,7 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
       }
       onSelect={(value) => {
         if (createSource === 'github' || createSource === 'gitlab') {
-          setCreateRepoId(value)
+          keepCreateRepoId(value)
         } else {
           setCreateTeamId(value)
         }
