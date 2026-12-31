@@ -9,7 +9,11 @@ import {
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
 import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bot-types'
-import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../src/shared/bots/slack-orca-setup'
+import {
+  SLACK_APP_LIMIT,
+  slackOrcaLimit,
+  slackOrcaWorkspace
+} from '../../../../src/shared/bots/slack-orca-setup'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
 type SlackRowFace = {
@@ -61,6 +65,12 @@ export function slackErrorMessage(
     case 'slack_unavailable':
       return t('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
+      if (reason === SLACK_APP_LIMIT) {
+        return t(
+          'bots.slack.errors.appLimit',
+          'This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.'
+        )
+      }
       if (slackOrcaLimit(reason)) {
         return t(
           'bots.slack.errors.orcaLimit',

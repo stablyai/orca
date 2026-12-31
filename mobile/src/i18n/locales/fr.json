@@ -2011,7 +2011,16 @@
       "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
       "website": "Ouvre le site web de {{agent}}.",
       "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
-      "terminalShort": "S’installe dans un terminal"
+      "terminalShort": "S’installe dans un terminal",
+      "downloading": "Téléchargement de {{agent}}",
+      "unpacking": "Décompression de {{agent}}",
+      "checking": "Vérification du téléchargement",
+      "progressOf": "{{done}} sur {{total}} Mo",
+      "failed": "L'installation a échoué. Réessayez.",
+      "unavailable": "{{agent}} n'est pas disponible sur cet hôte.",
+      "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadShort": "Téléchargement de {{size}} Mo"
     }
   },
   "common": {
@@ -7846,8 +7855,8 @@
       "failed": "Impossible de mettre à jour la discussion.",
       "undo": "Annuler",
       "back": "De retour dans votre liste",
-      "deleteClosed": "La discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
-      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+      "deleteClosed": "La discussion sera retirée de votre liste sur tous vos appareils. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste sur tous vos appareils. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
       "pickTime": "Choisir l’heure",
       "snoozeTime": "Heure",
       "pickLater": "Choisissez une heure ultérieure",
@@ -10103,6 +10112,7 @@
         "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "appLimit": "Cet espace de travail Slack a atteint sa limite d’applications. Faites de la place en retirant des applications dans Slack ou passez à un forfait Slack supérieur, puis réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "setup": {
