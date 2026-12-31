@@ -14,13 +14,13 @@ type ReviewBot = {
 }
 
 /** What reading a review's parts needs of it. */
-export type BotShareReviewSource = {
+type BotShareReviewSource = {
   bot: ReviewBot
   files: readonly BotShareReviewFile[]
   flags: BotShareReview['flags']
 }
 
-export type BotShareReviewFile = { path: string; text: string; flags: BotTextFlag[] }
+type BotShareReviewFile = { path: string; text: string; flags: BotTextFlag[] }
 
 /** Where each of the review's flags shows, as the sharer's Share bot places them. */
 export function reviewFlagSpots(

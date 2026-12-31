@@ -39,12 +39,12 @@ export const QUEUE_CARD_AUTOMATION_ID_SQL = `(CASE WHEN json_valid(payload_json)
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
 /** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
 export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.failure.kind') END)='usageLimitReached'`
-export const JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
+const JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
   ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
   WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};`
 
 export const JOURNAL_TURN_WORK_KIND_SQL = `kind IN ('message','tool-call','diff')`
-export const JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_turn_work_position
+const JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_turn_work_position
   ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal)
   WHERE hidden=0 AND turn_item_id IS NOT NULL AND ${JOURNAL_TURN_WORK_KIND_SQL};`
 

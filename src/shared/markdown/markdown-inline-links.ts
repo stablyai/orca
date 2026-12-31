@@ -1,7 +1,11 @@
 // Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
 import {
   isSpacedFileDestination,
-  spacedDestinationReader
+  isWindowsRouteDestination,
+  spacedDestinationReader,
+  windowsFileTailReader,
+  WINDOWS_DRIVE_PREFIX,
+  WINDOWS_ROUTE_GROUP
 } from './markdown-spaced-file-destination'
 
 // Why: brackets in a label pair up at most two deep (`app/[[...slug]]/page.tsx`) and never hold a link,
@@ -17,8 +21,9 @@ const DESTINATION_STOP_RE = /[\s\uE000]/g
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
 const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
-const WINDOWS_ROUTE_GROUP_RE = /\\\([^()<>/\\\s]+\)(?=[\\/])/y
-// Only `\(`/`\)` are undone; other backslashes in hrefs stay literal, as before.
+const WINDOWS_ROUTE_GROUP_RE = new RegExp(WINDOWS_ROUTE_GROUP, 'y')
+// In spaced drive paths `\(draft).pdf` starts a segment, while `a\(1\).pdf` has escaped parentheses.
+const WINDOWS_PAREN_ESCAPE = /\\(?=\)|\([^()\\/]*\\\))/g
 const ESCAPED_PAREN_RE = /\\([()])/g
 
 /** Maps each unescaped `(` to its balanced `)` in one pass. */
@@ -34,7 +39,7 @@ function matchParens(text: string) {
       if (
         open === undefined ||
         text[open - 1] !== ']' ||
-        !/^[A-Za-z]:\\/.test(text.slice(open + 1, open + 4))
+        !WINDOWS_DRIVE_PREFIX.test(text.slice(open + 1, open + 4))
       ) {
         continue
       }
@@ -51,7 +56,7 @@ function matchParens(text: string) {
       }
     }
   }
-  return { closes, routeSeparators }
+  return { closes, routeSeparators, unmatchedOpen: opens[0] }
 }
 
 /** Finds the closing `)` of a CommonMark `<...>` destination; scans each char at most once because `<` stops it. */
@@ -67,13 +72,18 @@ function findAngleDestinationClose(text: string, destStart: number): number | un
 
 function findSpacedFileDestinationClose(text: string, destStart: number): number | undefined {
   const read = spacedDestinationReader()
+  const fileTail = windowsFileTailReader(text, destStart, text.length)
   for (let i = destStart; i < text.length; i += 1) {
     const step = read(text.charCodeAt(i))
     if (step === 'none' || text[i] === '\uE000') {
       return undefined
     }
-    if (step === 'end') {
-      return isSpacedFileDestination(text.slice(destStart, i)) ? i : undefined
+    if (step === 'end' || (step === 'escapedEnd' && !fileTail(i))) {
+      const path = text.slice(destStart, i)
+      return isSpacedFileDestination(path) ||
+        (step === 'escapedEnd' && isWindowsRouteDestination(path))
+        ? i
+        : undefined
     }
   }
   return undefined
@@ -104,7 +114,9 @@ export function replaceInlineLinks(
   if (!text.includes('](')) {
     return text
   }
-  const { closes, routeSeparators } = matchParens(text)
+  const { closes, routeSeparators, unmatchedOpen } = matchParens(text)
+  const routeFolders =
+    options?.allowSpacedFileDestinations && routeSeparators.size > 0 && text.includes('\\)')
   const parts: string[] = []
   let last = 0
   let stop = -1
@@ -126,13 +138,31 @@ export function replaceInlineLinks(
         DESTINATION_STOP_RE.lastIndex = destStart
         stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
       }
-      if (stop < (close ?? text.length)) {
-        if (!options?.allowSpacedFileDestinations || text[stop] !== ' ' || text[stop + 1] === "'") {
+      if (close === undefined || stop < close) {
+        if (
+          !options?.allowSpacedFileDestinations ||
+          (stop < text.length && (text[stop] !== ' ' || text[stop + 1] === "'"))
+        ) {
           continue
         }
         // A trailing Windows separator can hide the closing paren from matchParens.
         close = findSpacedFileDestinationClose(text, destStart)
         isSpaced = close !== undefined
+      } else if (routeFolders && WINDOWS_DRIVE_PREFIX.test(text.slice(destStart, destStart + 3))) {
+        // A sentence's closing parenthesis can hide a route folder's earlier `\)`.
+        const folderEnd = findSpacedFileDestinationClose(text, destStart)
+        if (folderEnd !== undefined && folderEnd < close) {
+          // Keep CommonMark's full filename for an unspaced escape such as `a\)b.tsx`.
+          const tail = text.slice(folderEnd + 1, close)
+          const inProse = unmatchedOpen !== undefined && unmatchedOpen < match.index
+          if (
+            !/^[\p{L}\p{M}\p{N}_.\\/-]+(?:[:#][\w-]+)*$/u.test(tail) ||
+            !/[\p{L}\p{N}]/u.test(tail) ||
+            (inProse && !/[\\/]/.test(tail))
+          ) {
+            close = folderEnd
+          }
+        }
       }
     }
     if (close === undefined || close === destStart) {
@@ -145,7 +175,9 @@ export function replaceInlineLinks(
     const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
     const url =
       isSpaced && /^[A-Za-z]:[\\/]/.test(rawUrl)
-        ? rawUrl
+        ? isWindowsRouteDestination(rawUrl)
+          ? rawUrl.replace(WINDOWS_PAREN_ESCAPE, '')
+          : rawUrl
         : rawUrl.replace(ESCAPED_PAREN_RE, (escaped, paren: string, offset: number) =>
             routeSeparators.has(destStart + offset) ? escaped : paren
           )

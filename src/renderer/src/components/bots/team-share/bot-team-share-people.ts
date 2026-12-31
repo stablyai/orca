@@ -1,15 +1,16 @@
 // What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
-import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
 import {
   BotShareEmailSchema,
+  botShareUnemailed,
   normalizeShareEmail,
   type BotShare
-} from '../../../../../shared/bots/sharing/bot-team-shares'
+} from '#shared/bots/sharing/bot-team-shares'
 
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
-export type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
+type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
 
 export type TeamSharePerson =
   | {
@@ -19,6 +20,8 @@ export type TeamSharePerson =
       email: string
       /** Their answer to the share; unset reads as accepted. */
       answer?: TeamShareAnswer
+      /** Its invite email never went out, so Resend still sends it. */
+      emailed?: false
     }
   | {
       kind: 'invite'
@@ -41,6 +44,11 @@ export function teamSharePersonWaiting(person: TeamSharePerson): boolean {
   return person.kind === 'invite' || (person.answer ?? 'accepted') !== 'accepted'
 }
 
+/** An invite, or an account not in yet whose invite email never went out. */
+export function teamShareResendable(person: TeamSharePerson): boolean {
+  return person.kind === 'invite' || (person.answer === 'pending' && person.emailed === false)
+}
+
 /** Where someone not in yet stands, the same on every list of people. */
 export function teamShareWaitingStatus(
   person: TeamSharePerson,
@@ -49,7 +57,7 @@ export function teamShareWaitingStatus(
   if (person.kind === 'account' && person.answer === 'declined') {
     return t('bots.teamShare.declined', 'Declined')
   }
-  return person.kind === 'invite' && !person.emailed
+  return person.emailed === false
     ? t('bots.teamShare.emailNotSent', 'Email not sent')
     : t('bots.teamShare.invited', 'Invited')
 }
@@ -72,7 +80,8 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
               ? 'declined'
               : share.acceptedAt !== undefined
                 ? 'accepted'
-                : 'pending'
+                : 'pending',
+          ...(botShareUnemailed(share) ? { emailed: false } : {})
         }
       : {
           kind: 'invite',

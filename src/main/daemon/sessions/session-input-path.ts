@@ -1,7 +1,7 @@
 import { SessionInputClosedError, SessionNotFoundError } from '../protocol/daemon-errors'
 import type { Session } from './session'
 import type { SubprocessHandle } from './session-subprocess-handle'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CreateOrAttachOptions } from '../terminal-host/terminal-host-create-contract'
 
 type SessionInputPath = {

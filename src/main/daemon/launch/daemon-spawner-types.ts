@@ -3,7 +3,6 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonReplaceReason } from '#shared/telemetry/daemon-lifecycle-telemetry'
 import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
-import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'
 import type { DaemonRespawnThrottle } from './daemon-respawn-throttle'
 
 export type DaemonConnectionInfo = {
@@ -42,6 +41,18 @@ export type DaemonProcessHandle = {
   releaseAdoptionLease?: () => void
   shutdown(): Promise<void>
 }
+
+type LiveHandoverAttemptResult =
+  | { status: 'handed-over'; handle: DaemonProcessHandle }
+  | { status: 'incumbent-exited' }
+  | { status: 'declined' }
+
+export type SameProtocolHandoverAttemptFn = (options?: {
+  incumbentIdentity?: DaemonEndpointIdentity
+  incumbentPid?: number
+  incumbentClient?: DaemonClient
+  onIncumbentRetiring?: () => void
+}) => Promise<LiveHandoverAttemptResult>
 
 export type OnIncumbentReplacedDetails = {
   /** Target is proven absent (ESRCH, recycled PID) or stayed unverifiable past the dead-endpoint grace; release its guard without retiring crash telemetry. */
@@ -94,6 +105,7 @@ export type DaemonSpawnerOptions = {
 }
 
 export type DaemonLaunchPolicy = {
+  beforeDaemonSpawn?: () => Promise<void>
   isRestartInFlight?: () => boolean
   macosLoginSessionWatch?: boolean
   startupTimeoutMs?: number

@@ -1,13 +1,14 @@
 import { readTaskFolderReview } from '../../../../../source-control/task-folder-review'
 import { defineMethod } from '../../../core'
-import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation-blocking'
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,
   HostedReviewDetectProvider,
-  HostedReviewForBranch
-} from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
+  HostedReviewForBranch,
+  HostedReviewProperties
+} from '#shared/rpc-contract/source-control/hosted-review-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const HOSTED_REVIEW_METHODS = [
@@ -56,6 +57,25 @@ export const HOSTED_REVIEW_METHODS = [
         ...(params.wakeWslDistro === true ? { wakeWslDistro: true } : {})
       })
     }
+  }),
+  defineMethod({
+    name: 'hostedReview.properties',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
+    params: HostedReviewProperties,
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.hostedReviews.getHostedReviewProperties(params)
+  }),
+  // Lazy and separate from the properties read: the picker loads choices only when it opens.
+  defineMethod({
+    name: 'hostedReview.labelCandidates',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
+    params: HostedReviewProperties,
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.hostedReviews.getHostedReviewLabelCandidates(params)
   }),
   defineMethod({
     name: 'hostedReview.getCreationEligibility',

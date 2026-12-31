@@ -50,6 +50,7 @@ export type BackendDocumentPortBrokerDeps = {
   isDesiredRunning: () => boolean
   tracksTerminalWindows?: boolean
   onActivity: () => void
+  openDocument?: (sender: WebContents) => Promise<string>
   onDocumentRetired: (documentId: string, reason: RetirementReason) => void
   acquireReady: (purpose: BackendConnectionPurpose) => {
     ready: Promise<void> | null
@@ -85,8 +86,13 @@ export class BackendDocumentPortBroker {
     return this.documents.has(contentsId)
   }
 
-  retireContents(contentsId: number): void {
-    this.documents.get(contentsId)?.retire()
+  retireContents(contentsId: number, reason?: RetirementReason): void {
+    const current = this.documents.get(contentsId)
+    if (current) {
+      current.retire(reason)
+    } else if (reason === 'closed') {
+      this.closeObservers.get(contentsId)?.(true)
+    }
   }
 
   retireAll(): void {
@@ -134,11 +140,11 @@ export class BackendDocumentPortBroker {
     purpose: unknown
   ): Promise<string> {
     const admitted = this.admitRequest(event, token, purpose)
-    const { sender, senderFrame, role, webContentsId, windowKey, trust } = admitted
+    const { sender, senderFrame, role, kind, windowId, webContentsId, windowKey, trust } = admitted
     this.deps.onActivity()
     const document = this.trackDocument(sender, senderFrame, {
       token: admitted.token,
-      identity: { role, webContentsId, windowKey, trust },
+      identity: { role, kind, windowId, webContentsId, windowKey, trust },
       isRegistered: admitted.isRegistered
     })
     if (!this.deps.isDesiredRunning()) {
@@ -149,7 +155,8 @@ export class BackendDocumentPortBroker {
     if (!ready) {
       throw new Error('Usage is unavailable. Try refreshing the usage view.')
     }
-    await ready
+    const [documentId] = await Promise.all([this.deps.openDocument?.(sender), ready])
+    document.identity.documentId = documentId
     const incarnation = this.deps.getIncarnation()
     if (
       this.documents.get(sender.id) !== document ||

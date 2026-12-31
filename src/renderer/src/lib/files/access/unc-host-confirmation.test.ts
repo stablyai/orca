@@ -4,7 +4,7 @@ import {
   formatUncHostNotAllowedMessage,
   isUncHostAccessCancelledError,
   UncHostAccessCancelledError
-} from '../../../../../shared/file-access/local-file-access'
+} from '#shared/file-access/local-file-access'
 import { clearCancelledUncHostsForTest, withUncHostConfirmation } from './unc-host-confirmation'
 import { shouldRetryFileLoadError } from '@/components/editor/loading/useEditorPanelFileLoadRetry'
 

@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { createWriteStream } from 'node:fs'
 import type { Writable } from 'node:stream'
 import { finished } from 'node:stream/promises'
+import { releaseConnectionLost } from './orcad-release-source'
 
 const MAX_TARBALL_BYTES = 512 * 1024 * 1024
 const DOWNLOAD_STALL_TIMEOUT_MS = 60_000
@@ -48,7 +49,9 @@ export async function streamAndHashDownload(
   const stallTimer =
     inactivityTimeoutMs > 0
       ? setTimeout(() => {
-          controller.abort(new Error(`Release download stalled for ${inactivityTimeoutMs}ms.`))
+          controller.abort(
+            releaseConnectionLost(new Error(`Download stalled for ${inactivityTimeoutMs}ms.`))
+          )
         }, inactivityTimeoutMs)
       : undefined
   let receivedBytes = 0
@@ -58,7 +61,10 @@ export async function streamAndHashDownload(
       throw new Error(`Release archive exceeds maximum size (${MAX_TARBALL_BYTES} bytes).`)
     }
     for (;;) {
-      const { done, value: chunk } = await reader.read()
+      const { done, value: chunk } = await reader.read().catch((error: unknown) => {
+        signal.throwIfAborted()
+        throw releaseConnectionLost(error)
+      })
       signal.throwIfAborted()
       if (done) {
         break

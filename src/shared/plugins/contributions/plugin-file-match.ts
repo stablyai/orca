@@ -12,7 +12,7 @@ export const pluginFileExtensionSchema = lazyZodSchema(() =>
     .regex(/^\.[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*$/, 'must look like .ext')
 )
 
-export const pluginFileNameSchema = lazyZodSchema(() =>
+const pluginFileNameSchema = lazyZodSchema(() =>
   z
     .string()
     .min(1)

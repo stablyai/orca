@@ -3,10 +3,10 @@ import type {
   AgentMessageSender,
   AgentMessageSource,
   OrchestrationMailMessage
-} from '../../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import { nativeChatEventPlan } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
+import { nativeChatEventPlan } from '#shared/native-chat/transcript/events/native-chat-event-plan'
 import { NativeChatWorkersContext } from '../../native-chat-workers-context'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 

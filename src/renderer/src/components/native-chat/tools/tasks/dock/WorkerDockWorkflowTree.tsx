@@ -19,7 +19,7 @@ import type {
   WorkflowRunPhase,
   WorkflowRunState,
   WorkflowRunView
-} from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+} from '#shared/agent-status/presentation/workflow-run-view'
 
 /** The run row's words, beside its progress: where a running run stands, what failed, and how an
  *  ended run ended. `rowState` is what the row itself says when it is not plainly running. */

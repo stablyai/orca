@@ -119,7 +119,7 @@ export type RuntimeBotsDeps = {
     | 'restoredMailRedrive'
   >
   chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
-  commands: Late<RuntimeCommands, 'automation' | 'automations'>
+  commands: Late<RuntimeCommands, 'automationController' | 'automations'>
   workspaceRemoval: Late<WorkspaceRemoval, 'teammateWorkspaceEnding'>
   projects: Late<RuntimeProjects, 'projectGroups' | 'worktreeLineage'>
 }

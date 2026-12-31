@@ -8,7 +8,7 @@ import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-d
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.
 // Keep only the provider parsing and file/commit URL construction needed by source links.
-type HostedRemoteProvider = 'github' | 'gitlab' | 'bitbucket'
+type HostedRemoteProvider = 'github' | 'gitlab' | 'bitbucket' | 'gitea' | 'azure-devops'
 
 export type HostedRemote = {
   host: string
@@ -35,8 +35,10 @@ function providerForHost(host: string): HostedRemoteHost | null {
   if (
     (normalized === 'github.com' ||
       normalized === 'gitlab.com' ||
-      normalized === 'bitbucket.org') &&
-    (provider === 'github' || provider === 'gitlab' || provider === 'bitbucket')
+      normalized === 'bitbucket.org' ||
+      normalized === 'codeberg.org') &&
+    provider &&
+    provider !== 'azure-devops'
   ) {
     return { host: normalized, provider }
   }
@@ -135,6 +137,20 @@ export function buildHostedRemoteFileUrl(
   if (remote.provider === 'gitlab') {
     const rangeSuffix = rangeEnd === undefined ? '' : `-${rangeEnd}`
     return `${baseUrl}/-/blob/${encodedBranch}${filePathSuffix}#L${line}${rangeSuffix}`
+  }
+  const isCommit = /^[\da-f]{40}(?:[\da-f]{24})?$/.test(branch)
+  if (remote.provider === 'azure-devops') {
+    // Azure has no HEAD version; without one it opens the default branch.
+    const version = branch === 'HEAD' ? '' : `&version=${isCommit ? 'GC' : 'GB'}${encodedBranch}`
+    // Azure marks a selection that ends before the first column of the line after it.
+    return `${baseUrl}?path=/${encodedFilePath}${version}&line=${line}&lineEnd=${(rangeEnd ?? line) + 1}&lineStartColumn=1&lineEndColumn=1&_a=contents`
+  }
+  if (remote.provider === 'gitea') {
+    const rangeSuffix = rangeEnd === undefined ? '' : `-L${rangeEnd}`
+    const refKind = isCommit ? 'commit' : 'branch'
+    // As on GitHub, a rendered document has no lines to jump to.
+    const sourceQuery = GITHUB_RENDERED_DOCUMENT.test(relativePath) ? '?display=source' : ''
+    return `${baseUrl}/src/${refKind}/${encodeRemotePath(branch)}${filePathSuffix}${sourceQuery}#L${line}${rangeSuffix}`
   }
   const atQuery = atBranch ? `?at=${encodeURIComponent(atBranch)}` : ''
   return `${baseUrl}/src/${encodedBranch}${filePathSuffix}${atQuery}${encodeBitbucketFileLineFragment(relativePath, line, rangeEnd)}`

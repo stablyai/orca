@@ -17,7 +17,7 @@ export type OpenChatIndexStore = Pick<
   | 'listWorkspaceSessions'
 > & {
   conversationsKeyedBy?: StructuredAgentSessionHost['deps']['store']['conversationsKeyedBy']
-  isSessionUnreadable?: StructuredAgentSessionHost['deps']['store']['isSessionUnreadable']
+  workspaceChatStatus?: StructuredAgentSessionHost['deps']['store']['workspaceChatStatus']
   onRecordsChanged?: StructuredAgentSessionHost['deps']['store']['onRecordsChanged']
 }
 
@@ -25,7 +25,7 @@ export type OpenChatIndexStore = Pick<
 const localWorkspaceConversationKeys: AgentSessionConversationKeys = (inputs) =>
   inputs.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? [inputs.location.workspaceId] : []
 
-export type OpenWorkspaceChatIndex = {
+type OpenWorkspaceChatIndex = {
   collectOpenSessionIds: (
     recordStore: OpenChatIndexStore,
     worktreeId: string,
@@ -193,7 +193,11 @@ export function createOpenWorkspaceChatIndex(signal?: AbortSignal): OpenWorkspac
           localWorkspaceConversationKeys,
           worktreeId
         )) {
-          if (recordStore.isSessionUnreadable?.(conversation.sessionId)) {
+          const status = recordStore.workspaceChatStatus?.(conversation.sessionId, 'retain')
+          if (status === 'absent') {
+            continue
+          }
+          if (status === 'unreadable') {
             return 'unverified'
           }
           if (isUsageLimitChatOpen(recordStore, conversation.sessionId)) {

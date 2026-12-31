@@ -1,6 +1,5 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { useMemo, useState } from 'react'
-import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileRichMarkdownEditor } from '../../components/rich-markdown/MobileRichMarkdownEditor'
 import { markdownReaderStatusText } from './mobile-markdown-reader-status'
@@ -27,9 +26,7 @@ import { useMobileSessionMarkdownFileLinkOpener } from '../markdown/use-mobile-m
 import { loadMarkdownPreviewImage } from '../markdown/mobile-markdown-image-source'
 import {
   getDocumentEditDraftSnapshot,
-  markdownTabDraftKey,
-  saveDocumentEditDraft,
-  type MarkdownDraftLocation
+  markdownTabDraftKey
 } from '../../drafts/document-edit-draft-rows'
 import {
   collectOrphanedMarkdownDrafts,
@@ -40,6 +37,7 @@ import { triggerError } from '../../platform/haptics/haptics'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { LoadedContent } from '../../components/motion/LoadedContent'
 
 type ReadyMarkdownDoc = Extract<MarkdownDocState, { status: 'ready' }>
 
@@ -269,7 +267,8 @@ export function MarkdownReader({
       : editDraft.offer
         ? offerBar(editDraft.offer, t, intlLocale, colors, {
             onDiscard: () => {
-              if (orphaned && !ready?.isDirty && onDiscardOrphanedDraft) {
+              // With an older draft behind the offer the tab stays, showing that one next.
+              if (orphaned && !editDraft.offer?.older && onDiscardOrphanedDraft) {
                 onDiscardOrphanedDraft({
                   tabId: documentId,
                   title: tab.title ?? '',
@@ -283,17 +282,7 @@ export function MarkdownReader({
                 return
               }
               editDraft.discardOffer()
-              if (orphaned && ready?.isDirty) {
-                // Keep live edits durable after dismissing an older offer, since autosave stops while orphaned.
-                persistOrphanedLiveDraft(
-                  draftKey,
-                  ready.localContent,
-                  editDraft.baseHash ?? '',
-                  draftLocation
-                )
-              } else if (!ready?.isDirty) {
-                onDiscardOffer?.()
-              }
+              onDiscardOffer?.()
             },
             onRestore: editDraft.restore,
             onCopy: () => onCopy(editDraft.offer?.content ?? '')
@@ -316,7 +305,7 @@ export function MarkdownReader({
             : null
 
   return (
-    <View style={styles.markdownEditor}>
+    <LoadedContent style={styles.markdownEditor}>
       <MobileRichMarkdownEditor
         key={documentId}
         content={orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent}
@@ -330,17 +319,8 @@ export function MarkdownReader({
         onEditingChange={setEditing}
       />
       <Presence>{bar && !editing ? <MobileMarkdownNoteBar {...bar} /> : null}</Presence>
-    </View>
+    </LoadedContent>
   )
-}
-
-function persistOrphanedLiveDraft(
-  draftKey: string,
-  content: string,
-  baseHash: string,
-  location: MarkdownDraftLocation
-): void {
-  saveDocumentEditDraft(draftKey, { content, baseHash, savedAt: Date.now() }, location)
 }
 
 function noteBar(

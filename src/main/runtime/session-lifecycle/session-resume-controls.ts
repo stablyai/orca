@@ -47,7 +47,8 @@ export function createSessionResumeControls(
       getPaneRows: (paneKey) => host.inputs.getAgentProviderSessionRowsForPane?.(paneKey) ?? [],
       readPaneAgentIdentity: (paneKey, record) => agents.readPaneAgentIdentity(paneKey, record),
       mainHoldsSleptPane: (...pane) => restoredPanes.mainHoldsSleptPane(...pane),
-      resolveLaunchScope: (selector) => catalog.resolveTerminalWorkspaceLaunchScope(selector),
+      resolveLaunchScope: (selector) =>
+        catalog.resolveTerminalWorkspaceLaunchScope(selector, undefined, { reopensPane: true }),
       resolveResumeCommand: (...resume) => launches.resolveMobileSessionResumeCommand(...resume),
       sessionEditsOf: (worktreeId) => {
         const hostId = sessions.sessionHostIdOf(worktreeId)

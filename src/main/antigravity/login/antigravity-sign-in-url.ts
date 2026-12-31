@@ -1,7 +1,9 @@
 // `agy login --no-browser` (and `agy acp --login` on an older agy) prints Google's sign-in link on
 // its own line, then reads the code (or the address of the page Google lands on) from stdin. Only
-// Google's own link back to agy's callback page is shown or opened, and only one line is ever
-// written back.
+// Google's own link back to agy's callback page is shown or opened, and the pasted answer stays on
+// one line so it cannot answer a later plan question.
+
+import { pastedReturnAddress } from '#shared/pasted-return-address'
 
 const MAX_CHARS = 16_384
 const AGY_LOGIN_REDIRECT = 'https://antigravity.google/oauth-callback'
@@ -30,7 +32,7 @@ export function agyLoginLink(line: string): string | null {
 
 /** What may be written to agy as the one line it reads: a code, or the callback page's address. */
 export function agyLoginAnswer(pasted: string): string | null {
-  const answer = pasted.trim()
+  const answer = pastedReturnAddress(pasted, AGY_LOGIN_REDIRECT)
   // One line only: agy reads up to the first newline.
   if (
     !answer ||

@@ -4,9 +4,9 @@ import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
   CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
   leaveThreadCloudFeature
-} from '../../shared/connector-cloud-features'
+} from '#shared/connector-cloud-features'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { takesSharePhones } from './connector-share-phones'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -100,7 +100,8 @@ export function createConnectorCloud({
   const migratePlaces = botPlaceMigrationOnHello(
     {
       list: () => store.listAutomations(),
-      update: (id, patch, unchangedSince) => runtime.updateAutomation(id, patch, { unchangedSince })
+      update: (id, patch, unchangedSince) =>
+        runtime.parts.commands.automations.update(id, patch, { unchangedSince })
     },
     () => runtime.parts.bots.getConnectorCloud()?.refResolver() ?? null
   )
@@ -169,7 +170,7 @@ export function createConnectorCloud({
         )
     }
   }
-  const slackDrain = installRuntimeBotItemSlackDrain(runtime, store)
+  const slackDrain = installRuntimeBotItemSlackDrain(runtime)
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -217,7 +218,7 @@ export function createConnectorCloud({
             automations: store.listAutomations(),
             bots: store.getBots(),
             webhook: (call, event) => webhooks.receive(call, event),
-            run: (id, event) => runtime.runAutomationForEvent(id, event)
+            run: (id, event) => runtime.parts.commands.automations.runForEvent(id, event)
           },
           delivery
         ),
@@ -225,7 +226,8 @@ export function createConnectorCloud({
         turnAutomations(store.listAutomations(), store.getBots(), entries, {
           takes: (id, event) =>
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
-          run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
+          run: (id, event, inTurn) =>
+            runtime.parts.commands.automations.runForEvent(id, event, inTurn)
         }),
       // Connectors off: no seam, so no bot thread to mute.
       threadMute: (delivery, record, carriedBefore) =>
@@ -273,7 +275,6 @@ export function createConnectorCloud({
       },
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
-      itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
       helloAnswered: (answer, webhookEndsTo) => {
         webhooks.helloAnswered(answer, webhookEndsTo)
         migratePlaces()
@@ -301,7 +302,7 @@ export function createConnectorCloud({
         onTeamSharingSwitched(
           () => void Promise.all([purposes.refresh(), google.refresh()]).finally(listener)
         )
-        runtime.onClientEvent(
+        runtime.parts.events.clientEvents.on(
           (event) => {
             if (event.type === 'reposChanged' || event.type === 'automationsChanged') {
               listener()

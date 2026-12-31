@@ -1,4 +1,4 @@
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 /**
  * Unpinned tabs left or right of `itemId` in `displayedOrder`, the order the tab bar draws (a bot's pinned Home first

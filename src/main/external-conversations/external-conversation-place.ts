@@ -1,9 +1,10 @@
 // A conversation's place as people name it, kept on its link so a bot's sidebar row can say where it is.
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
-import { DISCORD_SNOWFLAKE_PATTERN } from '../../shared/connector-bot-discord-contract'
-import { isRefOf } from '../../shared/connector-place-names'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
+import { DISCORD_SNOWFLAKE_PATTERN } from '#shared/connector-bot-discord-contract'
+import { listsTeams } from '#shared/connector-cloud-features'
+import { isRefOf } from '#shared/connector-place-names'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
@@ -68,9 +69,10 @@ export function conversationPlaceLabel(
     case 'imessage':
     case 'lark':
     case 'teams':
-      // Slack & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage and Teams show an icon only.
+      // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
       return null
-    case 'telegram': {
+    case 'telegram':
+    case 'plugin': {
       if (place.kind === 'direct_message') {
         const name = cleanPlaceLabel(asker?.name)
         return name && name !== 'Someone' ? name : null
@@ -93,11 +95,16 @@ export function conversationPlaceLabel(
   }
 }
 
+type CloudNamedSource = 'slack' | 'discord' | 'teams'
+
+const isCloudNamed = (source: ConnectorSource): source is CloudNamedSource =>
+  source === 'slack' || source === 'discord' || source === 'teams'
+
 function needsAsyncLookup(source: ConnectorSource, place: ConnectorAsker['place']): boolean {
   if (source === 'lark') {
     return true
   }
-  return (source === 'slack' || source === 'discord') && isChannelPlace(place)
+  return isCloudNamed(source) && isChannelPlace(place)
 }
 
 /** Named once: uses delivery data first, falling back to an async cached lookup when needed. */
@@ -105,14 +112,14 @@ export async function nameConversationPlace(
   key: ConversationKey,
   place: ConnectorAsker['place'],
   botId: string,
-  namePlace: ConversationPlaceNamer | undefined,
+  namePlace: ConversationPlaceNamer,
   asker?: ConversationPlaceAsker
 ): Promise<string | null> {
   const known = conversationPlaceLabel(key.source, place, asker)
   if (known) {
     return known
   }
-  if (!namePlace || !needsAsyncLookup(key.source, place)) {
+  if (!needsAsyncLookup(key.source, place)) {
     return null
   }
   const looked = await namePlace({ key, botId, place, asker }).catch(() => null)
@@ -198,17 +205,17 @@ export class PlaceNameCache {
   }
 }
 
-/** Caches cloud channel lookups (Slack & Discord) with TTL, in-flight dedup, and 5-minute negative caching. */
+/** Caches cloud channel lookups (Slack, Discord & Teams) with TTL, in-flight dedup, and 5-minute negative caching. */
 export function createCachedCloudPlaceNamer(
   getResolver: () => ConnectorRefResolver | null,
   now: () => number = Date.now
 ): ConversationPlaceNamer {
   const cache = new PlaceNameCache()
   return ({ key, botId, place }) => {
-    if ((key.source !== 'slack' && key.source !== 'discord') || !isChannelPlace(place)) {
+    const { source } = key
+    if (!isCloudNamed(source) || !isChannelPlace(place)) {
       return Promise.resolve(null)
     }
-    const source = key.source
     return cache.resolve(
       `${source}:${botId}:${place.id}`,
       () => {
@@ -236,34 +243,41 @@ export type LarkPlaceNameResolver = (
   senderOpenId?: string
 ) => Promise<string | null>
 
-/** Runtime place namer shared by all connectors: Feishu/Lark via local host, Slack/Discord via cached cloud refs. */
+/** Runtime place namer shared by all connectors: Feishu/Lark via local host, Slack/Discord/Teams via cached cloud refs. */
 export function createRuntimePlaceNamer(runtime: {
   parts: {
     bots: {
-      getConnectorCloud?: () => { refResolver(): ConnectorRefResolver | null } | null
+      getConnectorCloud?: () => {
+        refResolver(): ConnectorRefResolver | null
+        cloudFeatures(): ReadonlySet<string> | null
+      } | null
       larkHost?: { placeNames?: { resolve: LarkPlaceNameResolver } } | null
     }
   }
 }): ConversationPlaceNamer {
-  const cloud = createCachedCloudPlaceNamer(
-    () => runtime.parts.bots.getConnectorCloud?.()?.refResolver() ?? null
-  )
-  return (lookup) =>
-    lookup.key.source === 'lark'
+  const getCloud = () => runtime.parts.bots.getConnectorCloud?.()
+  const cloud = createCachedCloudPlaceNamer(() => getCloud()?.refResolver() ?? null)
+  return (lookup) => {
+    // While Teams is off for the account, nothing of it is sent.
+    if (lookup.key.source === 'teams' && !listsTeams(getCloud()?.cloudFeatures())) {
+      return Promise.resolve(null)
+    }
+    return lookup.key.source === 'lark'
       ? (runtime.parts.bots.larkHost?.placeNames?.resolve(
           lookup.key.externalId,
           lookup.place,
           lookup.asker?.userId
         ) ?? Promise.resolve(null))
       : cloud(lookup)
+  }
 }
 
 /** A bot's conversation keeps where it is, for its sidebar row; looked up once per conversation. */
 export async function nameLinkedPlace(
   deps: {
     store: ExternalConversationLinkStore
-    namePlace?: ConversationPlaceNamer
-    onLinked?: () => void
+    namePlace: ConversationPlaceNamer
+    onLinked: () => void
   },
   key: ConversationKey,
   botId: string,
@@ -276,6 +290,6 @@ export async function nameLinkedPlace(
   }
   const label = await nameConversationPlace(key, place, botId, deps.namePlace, asker)
   if (label && !signal.aborted && writeLinkFact(deps.store, key, { place: label })) {
-    deps.onLinked?.()
+    deps.onLinked()
   }
 }

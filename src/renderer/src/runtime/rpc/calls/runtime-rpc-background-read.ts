@@ -62,8 +62,10 @@ const RELAYED_CATCH_UP_METHODS: ReadonlySet<string> = new Set([
   'projectHostSetup.list',
   'repo.list',
   'settings.get',
+  'settings.getAgentLaunch',
   'ssh.listRemovedTargetLabels',
   'ssh.listTargetSummaries',
+  'status.get',
   'ui.get',
   'worktree.detectedList',
   'worktree.lineageList'

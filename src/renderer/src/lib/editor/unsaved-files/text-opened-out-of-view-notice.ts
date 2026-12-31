@@ -6,10 +6,10 @@ import { useAppStore } from '@/store/index'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { showWorkspaceOfText } from './reopen-from-notice'
 import { listUnsavedFileNames } from './unsaved-file-name-list'
 

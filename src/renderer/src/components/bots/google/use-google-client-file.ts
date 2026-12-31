@@ -2,14 +2,14 @@ import { useState } from 'react'
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
-import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../../../../shared/google/google-client-config'
+import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
 } from '../../native-chat/pane/ownership/native-chat-view-memory'
 
 /** Drag handlers for an element that takes a dropped Google app file. */
-export type GoogleClientFileDropTarget = {
+type GoogleClientFileDropTarget = {
   onDragOver: (event: React.DragEvent) => void
   onDragLeave: (event: React.DragEvent) => void
   onDrop: (event: React.DragEvent) => void

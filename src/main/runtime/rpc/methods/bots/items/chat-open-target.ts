@@ -9,6 +9,7 @@ import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-
 import { botItemChatOpenTarget } from '../../../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
+import type { RuntimeAutomationCommands } from '../../../../integrations/automations/runtime-automation-commands'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
@@ -16,8 +17,9 @@ import { defineMethod } from '../../../core'
 import { botChatMailReach } from '../chats/chat-reach'
 import { resolveItem } from './write-support'
 
-type RunStartedChatSources = Pick<OrcaRuntimeService, 'listAutomationRuns' | 'showAutomation'> & {
+type RunStartedChatSources = {
   parts: {
+    commands: { automations: Pick<RuntimeAutomationCommands, 'listRuns' | 'show'> }
     bots: Pick<RuntimeBotsPart, 'botItems'>
     orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
   }
@@ -30,7 +32,7 @@ function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string
     return true
   }
   // Older chats have no recorded automation.
-  return runtime.listAutomationRuns().some((run) => {
+  return runtime.parts.commands.automations.listRuns().some((run) => {
     if (
       !run.chatSessionId ||
       runtime.parts.bots.botItems.chatRootOf(run.chatSessionId) !== chatId
@@ -38,7 +40,7 @@ function automationRunStartedChat(runtime: RunStartedChatSources, chatId: string
       return false
     }
     try {
-      return runtime.showAutomation(run.automationId).bot?.runsIn === 'new'
+      return runtime.parts.commands.automations.show(run.automationId).bot?.runsIn === 'new'
     } catch {
       return false
     }
