@@ -323,7 +323,7 @@ it('credits the request before nine reports even after another turn opens', asyn
   }
 })
 
-it('keeps the provider-named opener of a late turn ahead of a newer waiting prompt', () => {
+it.each(['provider', 'canonical'])('keeps the late %s opener over a waiting prompt', (form) => {
   const db = chat(16, undefined, [0, 1, 15], 0, 0, 0, 'handover')
   try {
     db.exec('BEGIN IMMEDIATE')
@@ -354,7 +354,10 @@ it('keeps the provider-named opener of a late turn ahead of a newer waiting prom
           turnId: 'late',
           state: 'completed',
           outcome: 'success',
-          userItemId: agentJournalItemKey(providerIdentity)
+          userItemId:
+            form === 'canonical'
+              ? agentJournalSubmissionKey('m1')
+              : agentJournalItemKey(providerIdentity)
         },
         options: { turnScope: { kind: 'thread' }, fence: 1 }
       },

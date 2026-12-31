@@ -12,6 +12,7 @@ import { marginBefore } from './journal-operation-window-turn-ahead'
 import { marginAfter, windowEnd } from './journal-operation-window-end'
 import {
   type Send,
+  type Opener,
   newestTurnsOnly,
   NEWEST_TURN_LIMITS,
   SINGLE_ANCHOR_LIMITS,
@@ -178,7 +179,7 @@ export function readJournalDomainOperationWindow(
   const limits = bounded ? undefined : newestOnly ? NEWEST_TURN_LIMITS : SINGLE_ANCHOR_LIMITS
   let previousStart: number | null = null
   let kept: Send[] = []
-  let earlierSends: Set<Send> | undefined
+  let earlierSends: Set<Opener> | undefined
   // A held send's own rows, and the head it was sent at, are held too: a turn may claim a send by
   // that position. No margin here, so the window never walks back a turn per held send.
   for (; !withoutSends;) {
@@ -219,10 +220,10 @@ export function readJournalDomainOperationWindow(
     previousStart = start
     start = next
   }
-  const late = separate ? distantOpeners(scope, kept, start) : []
-  if (late.length) {
-    kept = [...kept, ...late].toSorted((a, b) => a.ordinal - b.ordinal)
-    earlierSends = new Set([...(earlierSends ?? []), ...late])
+  const late = separate ? distantOpeners(scope, kept, start) : undefined
+  if (late) {
+    kept = [...kept, ...late.sends].toSorted((a, b) => a.ordinal - b.ordinal)
+    earlierSends = new Set([...(earlierSends ?? []), ...late.sends, ...late.items])
   }
   const items = readHeldItems(scope, anchors, start, end, kept, earlierSends)
   const first = scope.db
@@ -261,7 +262,7 @@ function readHeldItems(
   start: number | null,
   end: number | null,
   kept: Send[],
-  earlierSends: Set<Send> | undefined
+  earlierSends: Set<Opener> | undefined
 ): AgentJournalRenderItem[] {
   const earlier = earlierSends && earlierEvidence(scope, earlierSends, start ?? Infinity)
   if (start === null && !earlier) {
@@ -281,7 +282,7 @@ function readHeldItems(
 
 /** Keep distant prompts with turns that name them. Without an echo, only the next root turn
  * can claim a prompt by position. The gap must never make that turn look like a recent one. */
-function earlierEvidence(scope: JournalSqlScope, family: Set<Send>, start: number) {
+function earlierEvidence(scope: JournalSqlScope, family: Set<Opener>, start: number) {
   const items = new Set<string>()
   const positions = new Set<number>()
   for (const send of family) {
@@ -339,11 +340,8 @@ function resolveOperations(
 }
 
 /** Root turn rows that name the send's opener or provider id as theirs. */
-function openedTurnPositions(scope: JournalSqlScope, send: Send): number[] {
-  return [
-    agentJournalSubmissionKey(send.messageId),
-    ...(send.providerItemId ? [send.providerItemId] : [])
-  ]
+function openedTurnPositions(scope: JournalSqlScope, send: Opener): number[] {
+  return [send.itemId, ...(send.providerItemId ? [send.providerItemId] : [])]
     .flatMap((key) =>
       scope.db
         .prepare(`SELECT sequence FROM journal_items INDEXED BY journal_items_opener

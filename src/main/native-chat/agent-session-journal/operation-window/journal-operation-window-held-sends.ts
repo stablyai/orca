@@ -4,6 +4,7 @@ import {
   boundedSends,
   operationSends,
   sendHeads,
+  sendsByItemId,
   type Send
 } from './journal-operation-window-sends'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -81,22 +82,46 @@ export function recentSends(
   return reachesBefore(held, earliest, newest) ? null : sends
 }
 
-/** A late turn may name only a provider id. Its opener need not carry an answering turn. */
-export function distantOpeners(scope: JournalSqlScope, kept: Send[], start: number | null): Send[] {
+/** A late turn may name a submission directly, its provider echo, or an imported user row. */
+export function distantOpeners(scope: JournalSqlScope, kept: Send[], start: number | null) {
   if (start === null || start <= 1) {
-    return []
+    return undefined
   }
-  const named = sendHeads(
-    scope,
-    `AND provider_item_id IN (SELECT opener_item_id FROM journal_items INDEXED BY journal_items_status_turn
-      WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL AND root=1 AND sequence>=?)`,
-    [...scope.prefix, start],
-    'journal_submission_provider_item'
+  const missing = new Set<string>()
+  for (const row of scope.db
+    .prepare(`SELECT opener_item_id FROM journal_items INDEXED BY journal_items_status_turn
+      WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL AND root=1 AND sequence>=?`)
+    .all(...scope.prefix, start)) {
+    if (typeof row.opener_item_id === 'string') {
+      missing.add(row.opener_item_id)
+    }
+  }
+  const forget = (send: Send) => {
+    missing.delete(send.itemId)
+    if (send.providerItemId) {
+      missing.delete(send.providerItemId)
+    }
+  }
+  kept.forEach(forget)
+  if (!missing.size) {
+    return undefined
+  }
+  const sends = sendsByItemId(scope, [...missing]).filter((send) =>
+    send.positions.some((at) => at < start)
   )
-  const held = new Set(kept.map((send) => send.messageId))
-  return named.filter(
-    (send) => !held.has(send.messageId) && send.positions.some((at) => at < start)
-  )
+  sends.forEach(forget)
+  const items = missing.size
+    ? scope.db
+        .prepare(`SELECT item_id,sequence FROM json_each(?) opener CROSS JOIN journal_items ON item_id=opener.value
+      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence<? AND message_role='user'`)
+        .all(JSON.stringify([...missing]), ...scope.prefix, start)
+        .map((row) => ({
+          itemId: String(row.item_id),
+          providerItemId: null,
+          positions: [Number(row.sequence)]
+        }))
+    : []
+  return { sends, items }
 }
 
 export function hasWindowRows(scope: JournalSqlScope, start: number, end: number): boolean {
