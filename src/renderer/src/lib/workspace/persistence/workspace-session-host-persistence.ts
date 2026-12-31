@@ -188,12 +188,12 @@ export function patchWorkspaceSessionByHost(
   return { localWrite, written }
 }
 
-/** Write full snapshots to each owner and force main to disk; request/reply lifecycle receipts represent durability, unlike debounced UI updates. False when main refused this computer's. */
+/** Write full snapshots to each owner and force main to disk; request/reply lifecycle receipts represent durability, unlike debounced UI updates. Returns the hosts whose snapshot main stored. */
 export async function persistWorkspaceSessionByHost(
   api: DurableSessionApi,
   payload: WorkspaceSessionState,
   state: HostPersistenceState
-): Promise<boolean> {
+): Promise<ReadonlySet<ExecutionHostId>> {
   const { snapshots } = buildWorkspaceSessionHostSnapshots(payload, state)
   const stored = await setSnapshots(api, snapshots)
   await api.flush()

@@ -7,7 +7,11 @@ import type {
   WslMoveUnsavedFile,
   WslMoveWindowSave
 } from '#shared/wsl-move/wsl-move-typing-lock'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { unsavedCombinedDiffSections } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
@@ -29,7 +33,10 @@ import {
   persistWorkspaceSessionByHost
 } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
+import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
+import { isPureClientPartitionFrozenHost } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 
 /** Why the window takes no input: main is about to replace this page. Null when it does. */
@@ -58,29 +65,43 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
   flushSync(() => useWslMoveTypingLock.setState({ reason }))
 }
 
-/** `payload`: what the window saves; null when it saves nothing, as after a failed load of its session. */
+/** Which texts the save just made put on disk; absent for a look that saves nothing. */
+type SavedTexts = { hosts: ReadonlySet<ExecutionHostId>; onServers: boolean }
+
+/**
+ * A reload replaces the whole page, so every project's files count, moved or not. One is `inSession`
+ * when its text is saved where its new page reads it. `payload`: what the window saves; null when it
+ * saves nothing, as after a failed load of its session.
+ */
 function unsavedFilesOf(
   payload: WorkspaceSessionState | null,
-  reason: WslMoveTypingLockReason
+  saved?: SavedTexts
 ): WslMoveUnsavedFile[] {
   const state = useAppStore.getState()
-  const routing = reason === 'move' ? null : buildHostSessionRouting(state)
-  const files = filesWithUnsavedEdits(state).flatMap((file) => {
+  const { hostIdByWorktreeId } = buildHostSessionRouting(state)
+  const files = filesWithUnsavedEdits(state).map((file): WslMoveUnsavedFile => {
+    const { worktreeId, relativePath: path } = file
     const fileKey = editorFileKey(file)
-    // Only local writes acknowledge skipped saves. Paired overlays can still be pending.
-    const local =
-      !routing ||
-      (!file.runtimeEnvironmentId &&
-        routing.hostIdByWorktreeId(file.worktreeId) === LOCAL_EXECUTION_HOST_ID)
-    const inSession =
-      file.mode === 'edit' &&
-      local &&
-      (payload?.openFilesByWorktree?.[file.worktreeId] ?? []).some(
-        (row) => row.dirtyDraftContent !== undefined && editorFileKey(row) === fileKey
-      )
-    return inSession && file.runtimeEnvironmentId
-      ? []
-      : [{ worktreeId: file.worktreeId, fileKey, path: file.relativePath, inSession }]
+    const row =
+      file.mode === 'edit'
+        ? payload?.openFilesByWorktree?.[worktreeId]?.find(
+            (entry) => entry.dirtyDraftContent !== undefined && editorFileKey(entry) === fileKey
+          )
+        : undefined
+    const unsaved = { worktreeId, fileKey, path, inSession: row !== undefined }
+    const hostId = hostIdByWorktreeId(worktreeId)
+    if (!row || hostId === LOCAL_EXECUTION_HOST_ID) {
+      return unsaved
+    }
+    if (!file.runtimeEnvironmentId && parseExecutionHostId(hostId)?.kind === 'runtime') {
+      // Opened here before its project moved: only this computer's session has the text.
+      return { ...unsaved, text: row.dirtyDraftContent }
+    }
+    const isSaved =
+      !saved ||
+      saved.hosts.has(hostId) ||
+      (saved.onServers && isPureClientPartitionFrozenHost(hostId))
+    return { ...unsaved, inSession: isSaved, onHost: true }
   })
   const diffs = unsavedCombinedDiffSections().map(({ worktreeId, section }) => {
     const worktree = findKnownWorktreeById(state, worktreeId)
@@ -95,10 +116,24 @@ function unsavedFilesOf(
   return [...files, ...diffs]
 }
 
+/** Main keeps a paired server's texts beside its session; false when one may not be on disk. */
+async function saveServerTexts(state: Pick<AppState, 'openFiles'>): Promise<boolean> {
+  if (!filesWithUnsavedEdits(state).some((file) => file.runtimeEnvironmentId)) {
+    return true
+  }
+  try {
+    const arrived = await flushPureClientDesktopOverlays()
+    await window.api.session.flush({ unsavedTexts: true })
+    return arrived
+  } catch {
+    return false
+  }
+}
+
 async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWindowSave> {
   const opened = useAppStore.getState()
   if (!shouldPersistWorkspaceSession(opened)) {
-    return { saved: reason === 'move', unsavedFiles: unsavedFilesOf(null, reason) }
+    return { saved: reason === 'move', unsavedFiles: unsavedFilesOf(null) }
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
   const fileIds = opened.openFiles.map((file) => file.id)
@@ -110,10 +145,11 @@ async function saveTypedText(reason: WslMoveTypingLockReason): Promise<WslMoveWi
   const chatsSaved = await nativeChatComposerDraftWritesSettled()
   const state = useAppStore.getState()
   const payload = buildWorkspaceSessionPayload(state)
-  const stored = await persistWorkspaceSessionByHost(window.api.session, payload, state)
+  const hosts = await persistWorkspaceSessionByHost(window.api.session, payload, state)
+  const onServers = await saveServerTexts(state)
   return {
-    saved: stored && chatsSaved && framesSaved.every(Boolean),
-    unsavedFiles: unsavedFilesOf(payload, reason)
+    saved: hosts.has(LOCAL_EXECUTION_HOST_ID) && chatsSaved && framesSaved.every(Boolean),
+    unsavedFiles: unsavedFilesOf(payload, { hosts, onServers })
   }
 }
 
@@ -128,8 +164,7 @@ export async function followWslMoveTypingLock(
   if (request.phase === 'check') {
     const state = useAppStore.getState()
     const unsavedFiles = unsavedFilesOf(
-      shouldPersistWorkspaceSession(state) ? buildWorkspaceSessionPayload(state) : null,
-      request.reason
+      shouldPersistWorkspaceSession(state) ? buildWorkspaceSessionPayload(state) : null
     )
     respond({ requestId: request.requestId, saved: true, unsavedFiles })
     return
