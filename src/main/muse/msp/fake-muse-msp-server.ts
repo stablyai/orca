@@ -103,7 +103,8 @@ rl.on('line', (line) => {
           reasoningEffort: 'medium',
           approvalMode: scenario === 'resumed-wrong-session' ? { mode: 'allowAll' } : (resumedMode === 'none' ? null : { effectiveMode: resumedMode })
         },
-        viewCursor: 'cur-resumed-1'
+        viewCursor: 'cur-resumed-1',
+        history: { items: null, mode: 'none', noneReason: 'excluded', snapshot: null }
       });
       return;
     }
@@ -462,7 +463,8 @@ rl.on('line', (line) => {
     case 'session/fork':
       reply(msg.id, {
         session: { sessionId: 'muse-fork-1' },
-        viewCursor: 'cur-fork-1'
+        viewCursor: 'cur-fork-1',
+        history: { items: null, mode: 'none', noneReason: 'excluded', snapshot: null }
       });
       return;
     case 'model/complete':

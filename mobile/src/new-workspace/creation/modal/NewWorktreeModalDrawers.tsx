@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type {
   SmartModeAvailabilityInput,
@@ -15,7 +15,7 @@ import {
   type OrcaHookTrustPrompt
 } from '../../../components/hook-trust/OrcaHookTrustDrawer'
 import { SmartWorkspaceSourceDrawer } from '../../source-selection/presentation/SmartWorkspaceSourceDrawer'
-import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
@@ -31,6 +31,7 @@ export function NewWorktreeModalDrawers(props: {
   /** The picked repo's host's repos: a source can switch repos only within that host. */
   repos: MobileWorkspaceRepo[]
   pasteRepos: PasteRepoCandidate[]
+  linearWorkspaceId: string | null
   jiraSiteId: JiraSiteSelection | null
   jiraSites: readonly JiraSite[]
   sshReady: boolean
@@ -58,6 +59,7 @@ export function NewWorktreeModalDrawers(props: {
         page={props.sourcePage}
         repoId={props.selectedRepo?.id ?? null}
         repos={props.pasteRepos}
+        linearWorkspaceId={props.linearWorkspaceId}
         jiraSiteId={props.jiraSiteId}
         jiraSites={props.jiraSites}
         sshReady={props.sshReady}

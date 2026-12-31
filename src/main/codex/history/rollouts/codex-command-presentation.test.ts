@@ -26,6 +26,24 @@ describe('redactCodexCommand', () => {
     expect(redactCodexCommand(`echo ${key}X`)).toBe(`echo ${key}X`)
   })
 
+  it('redacts GitHub personal access tokens without touching lookalikes', () => {
+    const classic = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_')
+    const fineGrained = ['github', 'pat', '11ABCDEFG0123456789', 'examplevalue'].join('_')
+    expect(redactCodexCommand(`GITHUB_TOKEN=${classic} gh pr list`)).toBe(
+      'GITHUB_TOKEN=[REDACTED_SECRET] gh pr list'
+    )
+    expect(redactCodexCommand(`git clone https://${classic}@github.com/org/repo.git`)).toBe(
+      'git clone https://[REDACTED_SECRET]@github.com/org/repo.git'
+    )
+    expect(redactCodexCommand(`GH_TOKEN=${fineGrained} gh api /user`)).toBe(
+      'GH_TOKEN=[REDACTED_SECRET] gh api /user'
+    )
+    expect(redactCodexCommand(`echo my${classic}`)).toBe(`echo my${classic}`)
+    expect(redactCodexCommand('echo ghp_short123 github_pat_short')).toBe(
+      'echo ghp_short123 github_pat_short'
+    )
+  })
+
   it.each(['cat disk-project-management-tool-2026.md', 'echo sk-proj-short'])(
     'leaves %j as written',
     (command) => {

@@ -8,7 +8,6 @@ import {
   releaseWslMoveRun,
   wslMoveClaimRefusal
 } from '../orchestration/wsl-move-running-moves'
-import { unreadableSleptHistory } from '../terminal-state/wsl-move-slept-scrollback'
 import { wslMoveScopeCounts } from '../manifest-scope/wsl-move-scope-counts'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
@@ -103,18 +102,6 @@ async function previewPrepared(
   if ('outcome' in prepared) {
     return prepared
   }
-  const unreadable = await unreadableSleptHistory(
-    deps,
-    request,
-    migrationId,
-    prepared.scope.workspaceIds
-  )
-  if (unreadable.length > 0) {
-    return refusal('wsl_move_export_incomplete', {
-      exportReason: unreadable[0].exportReason,
-      reasons: unreadable.map(({ text }) => text)
-    })
-  }
   const { plan, host } = prepared
   return {
     outcome: 'ready',
@@ -124,6 +111,7 @@ async function previewPrepared(
     changed: plan.changed,
     heldByHost: plan.heldByHost,
     refused: plan.refused,
+    ...(plan.later?.length ? { later: plan.later } : {}),
     blockers: prepared.blockers,
     mappedDrives: plan.mappedDrives ?? [],
     counts: wslMoveScopeCounts(prepared.exported),

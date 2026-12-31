@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createFakeSpawnedChild } from '../../../shared/__fixtures__/fake-spawned-child'
-import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
-import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
+import { createFakeSpawnedChild } from '#shared/__fixtures__/fake-spawned-child'
+import { planCommitMessageGeneration } from '#shared/source-control/ai/generation/commit-message-plan'
+import { generationArgumentText } from '#shared/source-control/ai/generation/generation-argument'
 import type { SpawnSourceControlAgent } from '../source-control-text-generation-types'
 import { prepareSourceControlReadOnlyPlan } from './source-control-read-only-policy'
 
@@ -254,4 +254,39 @@ describe('prepareSourceControlReadOnlyPlan for Antigravity', () => {
       }).result
     ).rejects.toThrow('The agent cannot apply session-only text task settings')
   })
+})
+
+it('enforces the tool boundary in the DSH plugin used for text generation', async () => {
+  async function allowedTools(toolFree: boolean) {
+    const planned = planCommitMessageGeneration(
+      { agentId: 'dsh', model: 'default', toolFree },
+      'text'
+    )
+    if (!planned.ok) {
+      throw new Error('Unable to plan DSH generation')
+    }
+    const prepared = await prepareSourceControlReadOnlyPlan({
+      agentId: 'dsh',
+      plan: planned.plan,
+      target: { kind: 'local', cwd: process.cwd() },
+      signal: new AbortController().signal,
+      spawnAgent: helpProbeSpawner(''),
+      operation: toolFree ? 'prompt-suggestion' : 'commit-message'
+    }).result
+    const plugin = prepared.taskFiles!.find((file) => file.name.endsWith('.mjs'))!
+    const policy = await import(`data:text/javascript,${encodeURIComponent(plugin.content)}`)
+    let guard!: (tool: { name: string }) => string | undefined
+    policy.apply({
+      tools: {
+        guard(fn: typeof guard) {
+          guard = fn
+        }
+      },
+      provide() {}
+    })
+    return ['read', 'write', 'shell'].filter((name) => guard({ name }) === undefined)
+  }
+
+  expect(await allowedTools(true)).toEqual([])
+  expect(await allowedTools(false)).toEqual(['read'])
 })

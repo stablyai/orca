@@ -32,7 +32,7 @@ type RegisteredFrame = {
   initialSrcdocPending: boolean
 }
 
-export function hostFrameKindForName(name: string): HostFrameKind | null {
+function hostFrameKindForName(name: string): HostFrameKind | null {
   return HOST_FRAME_KINDS.find((entry) => name.startsWith(entry.namePrefix))?.kind ?? null
 }
 

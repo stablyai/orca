@@ -3,14 +3,19 @@ import {
   decodeSavedLocalPtyId,
   PTY_SESSION_ID_SEPARATOR
 } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveLiveTerminal } from './wsl-move-gate-facts'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import { WSL_MOVE_TERMINAL_CENSUS_ID } from './wsl-move-scope-gate'
 import type { WslMovePaneFacts } from './wsl-move-terminal-gate'
 
-const uncheckable = (paneKey: string): WslMovePaneFacts => ({
+export const uncheckableWslMovePane = (
+  paneKey: string,
+  cause: WslMoveUnverifiableReason
+): WslMovePaneFacts => ({
   paneKey,
   foreground: 'unverifiable',
+  cause,
   scrollbackBytes: 0
 })
 
@@ -26,8 +31,10 @@ export function unlistedWslMovePanes(
   paneKeyForPty?: (ptyId: string) => string | null
 ): WslMovePaneFacts[] {
   return live === null
-    ? [uncheckable(WSL_MOVE_TERMINAL_CENSUS_ID)]
-    : unlisted(listed, live).map((id) => uncheckable(paneKeyForPty?.(id) ?? `pty:${id}`))
+    ? [uncheckableWslMovePane(WSL_MOVE_TERMINAL_CENSUS_ID, 'list_silent')]
+    : unlisted(listed, live).map((id) =>
+        uncheckableWslMovePane(paneKeyForPty?.(id) ?? `pty:${id}`, 'unlisted')
+      )
 }
 
 /** The part after the workspace, which would name a folder. */

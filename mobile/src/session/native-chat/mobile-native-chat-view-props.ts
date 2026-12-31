@@ -41,6 +41,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     error?: string
     // Permanent read failure replaces the pane because further chat actions cannot succeed.
     readFailedFinally?: boolean
+    onRetryRead?: () => void
     /** A sent /clear hid the old rows: show a blank list until its divider lands, not the new-chat copy. */
     clearing?: boolean
     agent?: string | null
@@ -76,6 +77,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]
+    onWithdrawPending?: (id: string) => void
     // Retain local preview URIs after authoritative image messages replace optimistic rows.
     imagePreviewsByMessageId?: Record<string, string[]>
     composerScopeKey?: string | null

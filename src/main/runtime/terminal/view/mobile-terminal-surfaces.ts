@@ -14,7 +14,7 @@ import type { PairedRendererTerminals } from '../../session-tabs/restoration/pai
 import type { PtyBackedSessionPublication } from '../../session-tabs/publication/pty-backed-session-publication'
 import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
-export type MobileTerminalSurfacesHost = {
+type MobileTerminalSurfacesHost = {
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   toTabsResult(snapshot: RuntimeMobileSessionTabsSnapshot): RuntimeMobileSessionTabsResult
   getPendingCreate(worktreeId: string, tabId: string): PendingMobileTerminalCreate | undefined

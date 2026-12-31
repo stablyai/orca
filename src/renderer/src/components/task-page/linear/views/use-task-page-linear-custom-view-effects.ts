@@ -10,12 +10,9 @@ import {
 import { useEffect, useEffectEvent } from 'react'
 
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
-import type { LinearCollectionResult } from '../../../../../../shared/linear/workspace-types'
-import type {
-  LinearCustomViewSummary,
-  LinearCustomViewModel
-} from '../../../../../../shared/linear/project-types'
-import { clampLinearIssueListLimit } from '../../../../../../shared/linear/issue-read-limits'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
+import type { LinearCustomViewSummary, LinearCustomViewModel } from '#shared/linear/project-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 export function useTaskPageLinearCustomViewEffects(
   groups: Pick<
     TaskPageGroups,
@@ -243,12 +240,9 @@ export function useTaskPageLinearCustomViewEffects(
     taskSource
   ])
 }
-export const LINEAR_CUSTOM_VIEW_MODELS = [
-  'issue',
-  'project'
-] satisfies readonly LinearCustomViewModel[]
+const LINEAR_CUSTOM_VIEW_MODELS = ['issue', 'project'] satisfies readonly LinearCustomViewModel[]
 
-export function mergeLinearCollectionResults<T>(
+function mergeLinearCollectionResults<T>(
   results: LinearCollectionResult<T>[]
 ): LinearCollectionResult<T> {
   const errors = results.flatMap((result) => result.errors ?? [])

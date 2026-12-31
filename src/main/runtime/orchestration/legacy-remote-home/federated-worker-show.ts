@@ -1,7 +1,7 @@
 import type {
   FleetModelWait,
   OrchestrationFleetWorker
-} from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { exposeDispatchContext } from '../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
 import { OrchestrationError } from '../orchestration-error'
@@ -19,7 +19,7 @@ import { applyFederatedFleetObservations } from './federated-fleet-snapshot'
 import { applyConfirmedFederatedReleaseHomeProjection } from './federated-worker-release'
 
 /** Query host evidence: push-fed fleet snapshots cover only local panes and would fabricate unverifiable for federated workers. */
-export function projectFederatedFleetWorker(args: {
+function projectFederatedFleetWorker(args: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string

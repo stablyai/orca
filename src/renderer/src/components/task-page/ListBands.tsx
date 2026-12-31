@@ -82,6 +82,7 @@ export function TaskPageListBands({
         <RailPageToolbar
           start={views}
           end={controls}
+          fadeOverflow
           endProps={{ 'data-contextual-tour-target': 'tasks-search-presets' }}
         />
       ) : null}

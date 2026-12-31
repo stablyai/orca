@@ -1,16 +1,16 @@
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { encodeNativeChatTranscriptIdentity } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-retention'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { encodeNativeChatTranscriptIdentity } from '#shared/native-chat/transcript/messages/native-chat-transcript-retention'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { decodeDeviceStoreValue } from '../../../../device-store/device-store-value-codec'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   resolveMobileNativeChat,
   type MobileNativeChatTab
 } from '../../conversation/mobile-native-chat-eligibility'
-import { isRecord } from '../../../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 // Bump when a stored shape changes: other versions read as a miss.
 export const STORED_TRANSCRIPT_VERSION = 1

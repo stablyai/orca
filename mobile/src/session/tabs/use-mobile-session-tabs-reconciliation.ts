@@ -5,9 +5,9 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import {
   MobileSessionTabsStreamHealth,
-  type SessionTabsApplyOutcome,
   type SessionTabsStreamSource
 } from './mobile-session-tabs-stream-health'
+import type { MobileSessionTabsStreamHealthOptions } from './mobile-session-tabs-stream-health-types'
 import { PendingTerminalHandleRecoveryBudget } from '../../terminal/session/inventory/pending-terminal-handle-recovery'
 import {
   useMobileTerminalInventoryRecovery,
@@ -59,11 +59,7 @@ type Params<Result, Tab> = {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
-  applySessionTabs: (
-    result: Result,
-    source?: SessionTabsStreamSource,
-    listFence?: number
-  ) => SessionTabsApplyOutcome<Tab>
+  applySessionTabs: MobileSessionTabsStreamHealthOptions<Result, Tab>['apply']
   consumeAcceptedSessionTabs: (
     result: Result,
     effectiveTabs: readonly Tab[],

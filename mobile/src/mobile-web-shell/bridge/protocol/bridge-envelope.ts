@@ -1,19 +1,24 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 import { BridgeInitHostSchema } from './bridge-init-host'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
 import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS } from '../page-lifecycle/bridge-connector-return'
-import { SUPPORTED_UI_LOCALES } from '../../../../../src/shared/i18n/ui-locale'
+import { SUPPORTED_UI_LOCALES } from '#shared/i18n/ui-locale'
 import { RpcEnvelopeFieldsSchema } from '../../../transport/rpc/rpc-envelope-fields'
-import { isRpcResponse } from '../../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
+import { isRpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { BridgeConnectionSnapshotSchema } from './bridge-connection-snapshot'
+import { BridgeAppFactsSchema } from '../app-page/bridge-app-page'
 import { BridgeErrorCaptureSchema } from './bridge-error-capture'
 import { BridgeInitRouteSchema } from './bridge-init-route'
 import { BridgePageRouteGrantsSchema } from './bridge-page-route-grants'
 import { BridgeSafeAreaInsetsSchema } from '../page-geometry/bridge-safe-area-insets'
-import { BridgeKeyboardInsetSchema } from '../page-geometry/bridge-keyboard-inset'
+import {
+  BridgeKeyboardInsetSchema,
+  BridgeKeyboardMotionMsSchema,
+  BridgeKeyboardMoveSchema
+} from '../page-geometry/bridge-keyboard-inset'
 import { BridgePageGeometrySchema } from '../page-geometry/bridge-page-geometry'
 import { BridgeFoldDivisionSchema } from '../page-geometry/bridge-fold-division'
 import { BridgeNotifySchema } from './bridge-notify-envelope'
@@ -23,6 +28,7 @@ import {
   BridgeTerminalKeyIdSchema,
   BridgeTerminalKeyRailSchema
 } from '../native-capabilities/bridge-terminal-key'
+import { BRIDGE_BACK_SWIPE_FRAME_FIELDS } from '../native-capabilities/bridge-back-swipe'
 import { BRIDGE_ID_PATTERN, idSchema, methodSchema, versionSchema } from './bridge-frame-fields'
 import { tryReadBinaryEventMessage } from './bridge-binary-event-reader'
 
@@ -213,7 +219,12 @@ const BridgeHostMessageSchema = z.union([
   // Back names no destination; only the native stack knows what screen lies beneath.
   z.object({ v: versionSchema, type: z.literal(BRIDGE_BACK_FRAME) }),
   // Native booted this page ahead of its screen and keeps its ready for the screen that adopts it.
-  z.object({ v: versionSchema, type: z.literal('parked') }),
+  // `pathname` is the screen it waits for, when only one can open it.
+  z.object({
+    v: versionSchema,
+    type: z.literal('parked'),
+    pathname: z.string().optional().catch(undefined)
+  }),
   // The app is leaving the foreground: save what a hide would save (bridge-app-inactive.ts).
   z.object({ v: versionSchema, type: z.literal(BRIDGE_APP_INACTIVE_FRAME) }),
   // The app came back from the background: answer whether a reload now is safe (bridge-app-resumed.ts).
@@ -226,6 +237,8 @@ const BridgeHostMessageSchema = z.union([
   }),
   // One "Open Orca" connector return link forwarded from the native app to the claiming document.
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_FRAME_FIELDS }),
+  // A step of the left-edge swipe. Sent only to a page granted it, which follows it and goes Back itself.
+  z.object({ v: versionSchema, ...BRIDGE_BACK_SWIPE_FRAME_FIELDS }),
   // One press on the shell's key rail. Sent only to a page granted the rail, which knows the frame.
   z.object({
     v: versionSchema,
@@ -255,8 +268,12 @@ const BridgeHostMessageSchema = z.union([
     route: BridgeInitRouteSchema.optional(),
     safeAreaInsets: BridgeSafeAreaInsetsSchema.optional(),
     keyboardInset: BridgeKeyboardInsetSchema.optional(),
+    keyboardMotionMs: salvagedOptional('keyboardMotionMs', BridgeKeyboardMotionMsSchema).optional(),
+    keyboardMove: salvagedOptional('keyboardMove', BridgeKeyboardMoveSchema).optional(),
     // Older pages strip this key; salvage an unknown future scheme so it cannot invalidate the whole init.
     colorScheme: salvagedOptional('colorScheme', BridgeColorSchemeSchema).optional(),
+    /** The phone's text size, for a page whose WebView does not zoom its own text; absent reads as 1. */
+    fontScale: salvagedOptional('fontScale', z.number().positive()).optional(),
     /** The fold splitting the page on a partially folded device; absent reads as none. Salvaged so a
      *  value this page cannot read drops the field, not `init`. */
     pageGeometry: salvagedOptional('pageGeometry', BridgePageGeometrySchema).optional(),
@@ -267,6 +284,8 @@ const BridgeHostMessageSchema = z.union([
     // Older pages strip this key; a locale this page does not ship is salvaged rather than refusing init.
     uiLocale: salvagedOptional('uiLocale', BridgeUiLocaleSchema).optional(),
     host: BridgeInitHostSchema.optional(),
+    /** Only an app page gets these; it has no `host`. */
+    app: salvagedOptional('app', BridgeAppFactsSchema).optional(),
     // The status the shell's compatibility gate already read; older shells omit it and the page asks.
     // Opaque here: the page's status gate validates it with the reader it already loads.
     hostStatus: salvagedOptional('hostStatus', z.looseObject({})).optional(),

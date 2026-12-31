@@ -154,12 +154,25 @@ it('keyed turn-completion feed and commit cache avoid host-wide visits and repea
     workspaceId: 'w1'
   } as const
   const sessions = new Map([
-    ['target', { journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) }, params: { location } }],
-    ['other', { journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) }, params: { location } }]
+    [
+      'target',
+      {
+        journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }), isClosed: false },
+        params: { location }
+      }
+    ],
+    [
+      'other',
+      {
+        journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }), isClosed: false },
+        params: { location }
+      }
+    ]
   ])
   const feed = new StructuredAgentSessionTurnCompletionFeed({
     sessions,
     now: () => 1_000,
+    reobserve: () => {},
     readStatusState: async () => null,
     readChildWork: () => undefined
   })

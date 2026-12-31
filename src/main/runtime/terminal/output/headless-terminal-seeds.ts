@@ -3,7 +3,7 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import type { HeadlessTerminalRetention } from './headless-terminal-retention'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
 
-export type HeadlessTerminalSeedsHost = {
+type HeadlessTerminalSeedsHost = {
   readonly hydration: Map<string, 'pending' | 'done'>
   /** PTYs whose model holds only part of the terminal, so the provider's own copy counts. */
   readonly providerPreferred: Set<string>

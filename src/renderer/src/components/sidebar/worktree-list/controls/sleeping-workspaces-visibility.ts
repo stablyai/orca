@@ -3,7 +3,7 @@ import {
   isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { findOnScreenActiveWorktreeOption } from '../navigation/mounted-row-reveal'
 import {
   getElementScrollBounds,

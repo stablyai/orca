@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useEffectEvent, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
@@ -13,17 +13,21 @@ const LazyStarNagCardBody = lazyWithRetry(
 
 const openOrcaRepoUrl = (): Promise<void> => window.api.shell.openUrl(ORCA_REPO_URL)
 
-/** Main owns visibility thresholds and GitHub checks. Keep the card until explicit action; nonterminal exits persist a cooldown. */
+/** The reminder service owns visibility thresholds and GitHub checks. Keep the card until explicit action; nonterminal exits persist a cooldown. */
 export function StarNagCard(): React.JSX.Element | null {
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [mode, setMode] = useState<StarNagMode>('gh')
 
-  useEffect(() => {
-    const unsubscribeShow = window.api.starNag.onShow((payload) => {
+  const show = useEffectEvent((payload?: { mode?: StarNagMode }) => {
+    if (!visible) {
       setMode(payload?.mode === 'web' ? 'web' : 'gh')
       setVisible(true)
-    })
+    }
+  })
+
+  useEffect(() => {
+    const unsubscribeShow = window.api.starNag.onShow(show)
     const unsubscribeHide = window.api.starNag.onHide(() => {
       setBusy(false)
       setVisible(false)

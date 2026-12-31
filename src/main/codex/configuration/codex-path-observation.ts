@@ -3,7 +3,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { readAgentStateFileSync } from './agent-state-file-reader'
 
 // Distinguish unreadable from absent before mutations; existsSync collapses both to false.
-export type CodexPathObservation<T> =
+type CodexPathObservation<T> =
   | { kind: 'present'; value: T }
   | { kind: 'absent' }
   | { kind: 'indeterminate'; error: unknown }

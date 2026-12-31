@@ -1,7 +1,7 @@
 import React from 'react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { cn } from '@/lib/class-names'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 
 /** A sidebar card's grey agent logo, a step stronger while its agent works, failed or needs you. */
 export function AgentMarkIcon({

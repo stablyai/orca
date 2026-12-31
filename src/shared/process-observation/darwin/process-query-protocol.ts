@@ -1,9 +1,9 @@
 import type { LibprocProcessRow, LibprocQuery } from './libproc-addon'
 
 export const PROTO_VERSION = 1
-export const HEADER_BYTES = 6
-export const MAX_REQ_PAYLOAD = 64 * 1024
-export const MAX_RESP_PAYLOAD = 32 * 1024 * 1024
+const HEADER_BYTES = 6
+const MAX_REQ_PAYLOAD = 64 * 1024
+const MAX_RESP_PAYLOAD = 32 * 1024 * 1024
 
 export const OP_READ_TABLE = 1
 export const OP_READ_CWD = 2
@@ -24,7 +24,7 @@ const RFLAG_COMMAND_INCOMPLETE = 0x04
 
 const ROW_FIXED_BYTES = 44
 
-export type ProcessQueryErrorKind = 'unavailable' | 'stalled' | 'error'
+type ProcessQueryErrorKind = 'unavailable' | 'stalled' | 'error'
 
 export class ProcessQueryError extends Error {
   readonly kind: ProcessQueryErrorKind

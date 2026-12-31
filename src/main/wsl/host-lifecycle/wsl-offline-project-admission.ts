@@ -7,12 +7,28 @@ import { stat } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
-import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
+import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { WslProjectNeedsHostError } from '#shared/remote-runtime/wsl-hosts/wsl-project-needs-host-refusal'
+import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { resolveCreatePathAlias } from '../../workspaces/creation/worktree-create-in-flight'
-import { bridgeDistroOf, wslBridgeRefusesNewProjects } from './wsl-bridge-offline'
+import {
+  getWorktreePathSettings,
+  hasRepoWorktreeBasePath
+} from '../../workspaces/paths/worktree-logic'
+import type { WorktreePathSettings } from '../../workspaces/paths/worktree-path-settings'
+import {
+  assertWslBridgePathOnline,
+  bridgeDistroOf,
+  wslBridgeRefusesNewProjects
+} from './wsl-bridge-offline'
 
 export type ProjectFolderAdmission = {
   /** The folder to add, clone into or create in; its drive path when it was picked through a distro. */
@@ -22,8 +38,10 @@ export type ProjectFolderAdmission = {
   /** `path` as `folder` is spelled now. */
   respell: (path: string) => string
   /** A project saved through a distro at this drive path; only for a folder picked that way. */
-  savedThroughWsl: (windowsPath: string) => Repo | undefined
+  savedThroughWsl: (windowsPath: string, kind?: RepoKind) => Repo | undefined
 }
+
+type RepoKind = 'git' | 'folder'
 
 type ProjectCatalog = { getRepos(): readonly Repo[] }
 
@@ -42,9 +60,14 @@ function folderKey(path: string): string {
 }
 
 /** Saved under both spellings, the one that still opens wins. */
-function findSavedProject(store: ProjectCatalog, path: string): Repo | undefined {
+function findSavedProject(store: ProjectCatalog, path: string, kind?: RepoKind): Repo | undefined {
   const key = folderKey(path)
-  const saved = store.getRepos().filter((repo) => !isOnSsh(repo) && folderKey(repo.path) === key)
+  const saved = store
+    .getRepos()
+    .filter(
+      (repo) =>
+        (!kind || getRepoKind(repo) === kind) && !isOnSsh(repo) && folderKey(repo.path) === key
+    )
   return saved.find((repo) => !bridgeDistroOf(repo.path)) ?? saved[0]
 }
 
@@ -93,7 +116,7 @@ async function admitNewFolder(
   return {
     folder: drivePath,
     respell: (path) => drivePathOf(path) ?? win32.join(drivePath, win32.relative(folder, path)),
-    savedThroughWsl: (windowsPath) => findSavedProject(store, windowsPath)
+    savedThroughWsl: (windowsPath, kind) => findSavedProject(store, windowsPath, kind)
   }
 }
 
@@ -128,7 +151,7 @@ export async function admitProjectFolder(
  * handed back when its recorded origin is `url`; its folder can't be read, so any other is refused.
  */
 export async function admitClonePath(
-  store: ProjectCatalog,
+  store: ProjectCatalog & Parameters<typeof keepProjectRow>[0],
   clonePath: string,
   url: string
 ): Promise<{ clonePath: string; saved?: Repo }> {
@@ -145,7 +168,7 @@ export async function admitClonePath(
       (origin.canonicalKey === normalizeGitRemoteUrl(url) ||
         isSameCloneRemote(origin.remoteUrl, url))
     ) {
-      return { clonePath, saved }
+      return { clonePath, saved: keepProjectRow(store, saved) }
     }
     assertNewProjectNotInOfflineWsl(saved)
   }
@@ -181,5 +204,36 @@ export function assertNewProjectNotInOfflineWsl(repo: Repo): void {
   const bridge = bridgeDistroOf(repo.path)
   if (bridge) {
     throw refusalOf(bridge.sharePath, bridge.distro, bridge.drive)
+  }
+}
+
+/** Why no folder workspace can be saved at `path`: inside an offline distro it couldn't open. */
+export function offlineWslFolderRefusal(path: string): string | null {
+  const bridge = wslBridgeRefusesNewProjects() ? bridgeDistroOf(path) : null
+  return bridge && wslBridgeOfflineMessage(bridge.distro, bridge.drive)
+}
+
+/** Before a create runs or writes anything: neither the project nor its new worktree may be offline. */
+export function assertWorkspaceCreateNotInOfflineWsl(
+  repo: Repo,
+  settings: WorktreePathSettings
+): void {
+  assertWslBridgePathOnline(repo.path)
+  if (
+    !wslBridgeRefusesNewProjects() ||
+    isFolderRepo(repo) ||
+    getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return
+  }
+  const { workspaceDir } = getWorktreePathSettings(repo, settings)
+  const distro = bridgeDistroOf(workspaceDir)?.distro
+  if (distro) {
+    const setting = hasRepoWorktreeBasePath(repo)
+      ? "Worktree location in the project's settings"
+      : 'Workspace directory in General settings'
+    throw new Error(
+      `New worktrees go to ${workspaceDir}, which is inside ${distro} and offline. Change ${setting}.`
+    )
   }
 }

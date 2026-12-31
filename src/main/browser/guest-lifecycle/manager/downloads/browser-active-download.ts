@@ -1,7 +1,7 @@
 import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserClientDownloadRoute } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 
 export type BrowserDownloadDoneState = 'completed' | 'cancelled' | 'interrupted'
@@ -13,6 +13,7 @@ export type ActiveDownload = {
   rendererWebContentsId: number | null
   deferredRendererId?: number | null
   lastViewerId?: number
+  waitingViewers?: Map<string, (download: BrowserDownloadFinishedEvent) => void>
   claimCommitting?: boolean
   origin: string
   filename: string

@@ -6,8 +6,8 @@ import { translate } from '@/i18n/i18n'
 import type {
   BrowserAnnotationIntent,
   BrowserPageAnnotation
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { formatBrowserAnnotationsAsMarkdown } from '../../../../../../shared/browser/annotations/browser-annotation-output'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { formatBrowserAnnotationsAsMarkdown } from '#shared/browser/annotations/browser-annotation-output'
 import { EMPTY_BROWSER_ANNOTATIONS } from '../../describe-page/browser-annotation-geometry'
 import { holdNotesForSend, isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'

@@ -15,7 +15,7 @@ import {
   TerminalSleep,
   TerminalStop,
   TerminalStopExact
-} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+} from '#shared/rpc-contract/terminal/terminal-unary-params'
 
 /** The terminals a caller's workspace-wide act takes (`callerListIn`). */
 async function callerTerminalList(
