@@ -62,7 +62,7 @@ type TurnNews = PaneNews & {
   windowOwned: boolean
 }
 
-export type TerminalAgentPhonePushDeps = {
+type TerminalAgentPhonePushDeps = {
   isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   /** A desktop window owns this host and pushes its phones itself. */
   hasWindow: () => boolean

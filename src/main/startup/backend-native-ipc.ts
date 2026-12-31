@@ -85,6 +85,7 @@ import {
   UPDATER_IPC_CHANNELS
 } from '../updater/lifecycle/updater-ipc-handlers'
 import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
+import { setCoreDiagnosticsReader } from '../observability/index'
 import { registerBackendDesktopActions } from './backend-desktop-actions'
 import { mainProcessState as state } from './main-process-state'
 import { restartApp } from './quit/app-relaunch'
@@ -288,9 +289,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyExportHandlers()
   registerLazyPetHandlers()
   registerLazySettingsImportAndAppIconHandlers(nativeSettings)
-  registerFloatingWorkspacePickers(
-    createBackendDesktopCoreCalls(state.backend).trustFloatingDirectory
-  )
+  const coreCalls = createBackendDesktopCoreCalls(state.backend)
+  registerFloatingWorkspacePickers(coreCalls.trustFloatingDirectory)
+  setCoreDiagnosticsReader(coreCalls.flushDiagnostics)
   registerLazyDiagnosticsHandlers()
   registerLazyComputerUsePermissionHandlers()
   registerLazyCliHandlers()
@@ -308,7 +309,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
     const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
       import('../window/visibility/resource-view-admission'),
-      import('../perf-notices/perf-notice-signals')
+      import('../perf-notices/hidden-browser-pages')
     ])
     ipc.handle('memory:resourceWindowVisible', (event) =>
       isResourceWindowVisible(BrowserWindow.fromWebContents(event.sender))
@@ -369,6 +370,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    setCoreDiagnosticsReader(null)
     disposeDesktopActions()
     disposeNativeApp()
     disposeNativeUI()

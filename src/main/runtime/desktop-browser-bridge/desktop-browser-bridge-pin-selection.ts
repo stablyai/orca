@@ -20,7 +20,7 @@ export type DesktopBrowserBridgePageOwner = DesktopBrowserBridgeAttachmentPeer &
   detachedAtSeq?: number
 }
 
-export type DesktopBrowserBridgeResolvedPin = {
+type DesktopBrowserBridgeResolvedPin = {
   pageOwner?: DesktopBrowserBridgePageOwner
   pinnedPeer?: string
   fallbackDeclaredPeer?: string
