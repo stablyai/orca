@@ -3,8 +3,8 @@ import { BadgeCheck, Check } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
 import { pluginDisplayPublisher } from '../presentation/plugin-author'
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
-import { servedPluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
+import { pluginDisplayText } from '#shared/plugins/plugin-display-text'
+import { servedPluginHostImages } from '#shared/plugins/images/plugin-image-url'
 import {
   pluginInstallCountLabel,
   usePluginInstallCount
@@ -14,7 +14,7 @@ import { PluginImage } from '../presentation/PluginImage'
 import { pluginFilterKinds } from './plugin-list-filter'
 import { pluginEntryCategoryIcon } from './plugin-category-icons'
 import type { PluginArtPalette } from './PluginCardArt'
-import { paintableThemeColorOr } from '../../../../../shared/theme/theme-color-value-policy'
+import { paintableThemeColorOr } from '#shared/theme/theme-color-value-policy'
 
 type PluginCompactCardProps = {
   entry: PluginListEntry

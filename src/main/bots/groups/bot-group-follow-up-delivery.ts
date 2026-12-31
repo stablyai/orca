@@ -74,6 +74,7 @@ async function personTurnToJoin(
     return undefined
   }
   const { snapshot } = await reads.operationWindow({
+    caller: 'bot-group-follow-up-delivery',
     itemIds: [running.id],
     throughAnchoredTurns: true,
     turnShape: true
@@ -95,7 +96,7 @@ async function personTurnToJoin(
 
 function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
   try {
-    return botQueueFollowUps(groups.runtime.requireStore().getSettings())
+    return botQueueFollowUps(groups.runtime.parts.host.requireStore().getSettings())
   } catch {
     // A runtime without its store (tests, early startup) keeps queueing, as before.
     return true

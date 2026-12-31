@@ -1,7 +1,7 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { app } from 'electron'
-import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import { BrowserError } from '../../browser-error'
 import {
   parseAgentBrowserJsonOutput,

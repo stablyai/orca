@@ -12,12 +12,12 @@ import { tryHoldMainOwnedTabDragDrop } from './tab-drag-drop-commit'
 /** Safety cap if main's RPC neither replies nor rejects and the user does not interrupt. */
 const HELD_DRAG_END_SAFETY_CAP_MS = 10_000
 
-export type SettledHeldTabDrop = {
+type SettledHeldTabDrop = {
   restoreSnapshot: boolean
   sourceRestore?: TabDragItemData
 }
 
-export type HoldTabDragEndHandler = (event: DragEndEvent, completeEnd: () => void) => boolean
+type HoldTabDragEndHandler = (event: DragEndEvent, completeEnd: () => void) => boolean
 
 type PendingHeldDrop = {
   handled: boolean

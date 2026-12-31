@@ -2,18 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { worktreeWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   forgetWindowLayoutCopies,
   syncHostDrawnChatLabelsInWindowLayoutCopy
@@ -252,7 +252,10 @@ describe('startup hydration baseline and host chat label oracle', () => {
     })
 
     try {
-      seedHydratedMainOwnedSessionBaselines({ [LOCAL_EXECUTION_HOST_ID]: hydratedSession })
+      seedHydratedMainOwnedSessionBaselines(
+        { [LOCAL_EXECUTION_HOST_ID]: hydratedSession },
+        store.getState()
+      )
 
       // User updates a browser tab label in wtA before the write gate opens.
       store.getState().setTabLabel(browserA.id, 'API Reference')

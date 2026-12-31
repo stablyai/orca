@@ -21,10 +21,10 @@ import {
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-size-seed'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { forgetSwapAccount, releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   admitColdRestoreReattach,
   captureSavedResumeCleanup,
@@ -146,7 +146,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
         ctx.expectedWslDistro
       )
       await captureSavedResumeCleanup(
-        runtime,
+        runtime?.parts.agents,
         runtime?.parts.resume,
         ctx.deps.store,
         facts.savedResumePaneKey ?? null,
@@ -157,7 +157,9 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     if (!ctx.result.isReattach) {
       Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))
     }
+    const replaced = ctx.replacedPaneOwner
     const outcome = await adapter.commit()
+    forgetSwapAccount(replaced)
     const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
     if (outcome.kind === 'registration-exited' || ctx.result.isReattach || refusal) {
       ctx.movedResumeClaim?.settleFailure(false)
@@ -191,7 +193,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     // Read again: a refused launch drops its options with its command.
     const launchSessionOptions = adapter.facts().launchSessionOptions
     if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
-      runtime?.terminalRunFacts?.noteLaunchSessionOptions(
+      runtime?.parts.records.terminalRunFacts.noteLaunchSessionOptions(
         ctx.result.id,
         ctx.result.incarnationId ?? null,
         launchSessionOptions

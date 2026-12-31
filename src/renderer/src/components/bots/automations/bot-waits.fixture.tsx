@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotAutomationFacts } from '../../../../../shared/bots/automations/bot-automation-rows'
-import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NativeChatWaitEndedRow,

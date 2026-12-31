@@ -5,32 +5,40 @@ import {
   isUnattributedRetryPending,
   readWslProviderUsage,
   requestWslOwnerUsage,
+  rereadStoppedWslOwnerUsage,
   subscribeWslOwnerUsage,
   wslProviderUsageKey,
   type WslProviderSelection,
   type WslProviderUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-owner-usage-store'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
-import { isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
+import { isFirstReadingPending, type OwnerUsageState } from './owner-usage-rate-limits'
 import {
   isChatBillingOnlyPush,
   useWslAntigravityOwnerUsage
 } from './use-wsl-antigravity-owner-usage'
-import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
+import {
+  wslOwnerRateLimits,
+  type WslProviderState,
+  type WslReadProvider
+} from './wsl-owner-rate-limits'
 
 // Why: a timer firing a hair early must still find the reading due.
 const EXPIRY_SLACK_MS = 50
+const WSL_READ_PROVIDERS = ['claude', 'codex', 'antigravity', 'copilot', 'grok'] as const
+const NO_PROVIDERS: readonly WslReadProvider[] = []
 
 function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: string): boolean {
   return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
@@ -102,6 +110,8 @@ export function useWslOwnerUsage(
   options?: { includeAntigravity?: boolean }
 ): {
   state: OwnerUsageState | null
+  /** Providers the distro has not answered for yet; the rest are settled. */
+  pendingProviders: readonly ProviderRateLimits['provider'][]
   refresh: (
     displayedAccounts?: readonly RuntimeTargetUsageProvider[],
     refreshProvider?: ProviderRateLimits['provider']
@@ -135,16 +145,12 @@ export function useWslOwnerUsage(
       (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
       (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
-  // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
+  // Why no isSetUpHere: Copilot and Grok are often signed in only inside the distro; without a
+  // sign-in there each read is one file check, then a 30-minute cooldown.
   const copilotKey =
-    distro &&
-    copilotEnabled &&
-    !isProviderDisabledSnapshot(local.copilot) &&
-    isSetUpHere(local, 'copilot')
+    distro && copilotEnabled && !isProviderDisabledSnapshot(local.copilot)
       ? wslProviderUsageKey(distro, 'copilot', null)
       : null
-  // Why no isSetUpHere: Grok is often signed in only inside the distro; without a sign-in there the
-  // read is one file check, then a 30-minute cooldown.
   const grokEnabled = useAppStoreFields(
     ['settings', 'statusBarVisible', 'statusBarItems'],
     (s) =>
@@ -183,7 +189,15 @@ export function useWslOwnerUsage(
     const read = (): void => void requestWslOwnerUsage(distro, selection)
     read()
     window.addEventListener('focus', read)
-    return () => window.removeEventListener('focus', read)
+    const stopRunning = subscribeWslDistroRunning((running) => {
+      if (running === distro.toLowerCase()) {
+        rereadStoppedWslOwnerUsage(distro, selection)
+      }
+    })
+    return () => {
+      window.removeEventListener('focus', read)
+      stopRunning()
+    }
   }, [distro, anyKey, selection])
 
   // Why: piggyback on the desktop poller instead of running a separate idle timer. Every poll
@@ -221,22 +235,24 @@ export function useWslOwnerUsage(
     return () => clearTimeout(timer)
   }, [distro, selection, retryAt])
 
-  const state = useMemo<OwnerUsageState | null>(() => {
+  const { state, pendingProviders } = useMemo<{
+    state: OwnerUsageState | null
+    pendingProviders: readonly WslReadProvider[]
+  }>(() => {
     if (!distro) {
-      return null
+      return { state: null, pendingProviders: NO_PROVIDERS }
     }
-    const providers = {
+    const providers: Partial<Record<WslReadProvider, WslProviderState>> &
+      Record<'claude' | 'codex' | 'antigravity', WslProviderState> = {
       claude:
         claudeOAuthUsageOff && !claudeLive
           ? { kind: 'value' as const, reading: null }
           : providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
       antigravity: antigravity.provider,
-      ...(copilotKey
-        ? { copilot: providerState(false, null, copilotEntry) }
-        : !copilotEnabled || isProviderDisabledSnapshot(local.copilot)
-          ? { copilot: { kind: 'value' as const, reading: null } }
-          : {}),
+      copilot: copilotKey
+        ? providerState(false, null, copilotEntry)
+        : { kind: 'value' as const, reading: null },
       grok: grokKey
         ? providerState(false, null, grokEntry)
         : { kind: 'value' as const, reading: null }
@@ -247,9 +263,18 @@ export function useWslOwnerUsage(
     )
     const copy = { ownerLabel, notShown }
     return {
-      kind: 'remote',
-      ownerLabel,
-      rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      state: {
+        kind: 'remote',
+        ownerLabel,
+        rateLimits: wslOwnerRateLimits(local, distro, providers, copy, t, antigravity.accounts)
+      },
+      pendingProviders: WSL_READ_PROVIDERS.filter((id) => {
+        const provider = providers[id]
+        return (
+          provider?.kind === 'pending' ||
+          (provider?.kind === 'value' && isFirstReadingPending(provider.reading))
+        )
+      })
     }
   }, [
     distro,
@@ -337,5 +362,5 @@ export function useWslOwnerUsage(
     ]
   )
 
-  return { state, refresh }
+  return { state, pendingProviders, refresh }
 }

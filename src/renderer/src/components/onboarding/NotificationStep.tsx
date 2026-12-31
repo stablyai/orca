@@ -1,8 +1,8 @@
 import { useCallback, useId, useRef, useState } from 'react'
 import { BellRing, Upload } from 'lucide-react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { usesCustomNotificationSound } from '../../../../shared/notifications/notification-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { usesCustomNotificationSound } from '#shared/notifications/notification-settings-types'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -86,7 +86,7 @@ export function NotificationStep({
       force: true,
       volume: getCustomSoundVolume()
     })
-    if (!result.played && mountedRef.current) {
+    if (!result.played && result.reason !== 'deduped' && mountedRef.current) {
       toast.error(
         t(
           'auto.components.onboarding.NotificationStep.b6a994e36e',

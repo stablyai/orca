@@ -1,9 +1,9 @@
 import type {
   RuntimeMobileSessionTerminalTab,
   RuntimeMobileTerminalTheme
-} from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { AgentStatusEntry } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { browserLoadErrorsEqual } from '../../../../../src/shared/browser/navigation/browser-load-failure'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { browserLoadErrorsEqual } from '#shared/browser/navigation/browser-load-failure'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { MobileBrowserTab } from '../../../session/tabs/mobile-session-tabs'
 
@@ -20,10 +20,10 @@ export type TerminalRecord = {
   agentIdentity?: string
 }
 
-export type MobileTerminalSessionTab = Partial<
+type MobileTerminalSessionTab = Partial<
   Pick<
     RuntimeMobileSessionTerminalTab,
-    'customTitle' | 'quickCommandLabel' | 'aiVaultTitle' | 'generatedTitle'
+    'customTitle' | 'quickCommandLabel' | 'launchAgent' | 'aiVaultTitle' | 'generatedTitle'
   >
 > & {
   type: 'terminal'
@@ -84,7 +84,7 @@ type MobileSessionTabFields =
       isActive?: boolean
     }
 
-export function mobileTerminalThemesEqual(
+function mobileTerminalThemesEqual(
   left: RuntimeMobileTerminalTheme | null | undefined,
   right: RuntimeMobileTerminalTheme | null | undefined
 ): boolean {
@@ -156,6 +156,7 @@ function mobileSessionTabEqual(
         a.parentLayout?.activeLeafId === b.parentLayout?.activeLeafId &&
         a.status === b.status &&
         a.terminal === b.terminal &&
+        a.launchAgent === b.launchAgent &&
         a.launchDraft === b.launchDraft &&
         a.launchDraftCreatedAt === b.launchDraftCreatedAt &&
         // Names decide whether the title is agent evidence, so a name-only change must re-render.

@@ -54,7 +54,7 @@ export function withBotAutomationAgents<A extends BotAutomationAgent>(
   return next
 }
 
-export type BotAutomationSync = {
+type BotAutomationSync = {
   entries: readonly { id: string; updates: { agentId: Bot['agent'] } }[]
   results: Promise<readonly { id: string; error?: unknown }[] | void>
 }

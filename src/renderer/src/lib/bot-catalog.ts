@@ -11,6 +11,7 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
+import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { useShallow } from '@/store/shallow'
@@ -24,7 +25,11 @@ import {
   readBotItemsNeedingOwner,
   readBotWaits,
   readBotPairedServerAsk,
+  readBotTeamsEvents,
   readBotWebhooks,
+  readBotWorkIntros,
+  readBotWorkSaves,
+  markBotWorkSaves,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -32,6 +37,7 @@ import {
   readHasSyncedBot,
   readBotHostIds,
   readBotRoster,
+  readPausedBots,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
@@ -99,6 +105,8 @@ export function useBots(
   const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
+
+export const usePausedBots = (): readonly Bot[] => useCatalogRead(readPausedBots)
 
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
@@ -253,10 +261,25 @@ export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefi
   return useCatalogRead((): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined))
 }
 
+/** Whether the host's Orca Cloud sends events of Teams; undefined while that isn't known, or for no host. */
+export function useBotTeamsEvents(hostId: ExecutionHostId | null): boolean | undefined {
+  return useCatalogRead((): boolean | undefined =>
+    hostId ? readBotTeamsEvents(hostId) : undefined
+  )
+}
+
 /** Whether the host must sign in to Orca again before its bots hear anything; re-read on its bots change. */
 export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
   return useCatalogRead((): boolean => readConnectorNeedsSignIn(hostId))
 }
+
+/** Without loading the list, which the sidebar keeps loaded while bots are on. */
+export const useBotWorkIntros = (): ReturnType<typeof readBotWorkIntros> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotWorkIntros)
+
+/** The work choices being saved, in every view of the bot. */
+export const useBotWorkSaves = (): ReturnType<typeof readBotWorkSaves> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotWorkSaves)
 
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
@@ -285,7 +308,7 @@ export async function createBot(
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const { bot } = await callRememberedRuntimeWrite<{ bot: Bot }>(
+  const { bot } = await callRememberedRuntimeWrite(
     botHostTarget(hostId),
     'bots.create',
     params,
@@ -310,6 +333,7 @@ export async function createBot(
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
+  const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   publish(
     readHostBots(hostId).map((entry) =>
       entry.id === target.id ? applyBotUpdates(entry, updates) : entry
@@ -317,13 +341,40 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     undefined,
     hostId
   )
+  markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
+    const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
       updates
     })
     return stampBotHost(hostId, bot)
+  } catch (error) {
+    // The list isn't read again while its computer is away, so the refused answer would stay shown.
+    const refused = {
+      ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
+      ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...(updates.paused !== undefined && before && { paused: before.paused })
+    }
+    publish(
+      readHostBots(hostId).map((entry) =>
+        entry.id === target.id ? { ...entry, ...refused } : entry
+      ),
+      undefined,
+      hostId
+    )
+    throw error
+  } finally {
+    markBotWorkSaves(target, updates, false)
+    await endUpdate()
+  }
+}
+
+/** A teammate's change to one place the shared bot is in; the host applies it to the list it has now. */
+export async function setBotConnection(bot: BotRef, change: BotConnectionChange): Promise<void> {
+  const endUpdate = beginBotHostUpdate(bot.hostId)
+  try {
+    await callBotRpc(bot, 'bots.connection.set', { botId: bot.id, ...change })
   } finally {
     await endUpdate()
   }
@@ -346,7 +397,7 @@ export function editBotMemory(
 
 /** The changes to the bot's MEMORY.md, newest first. */
 export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistoryView[]> {
-  const { rows } = await callBotRpc<{ rows: BotMemoryHistoryView[] }>(bot, 'bots.memory.history', {
+  const { rows } = await callBotRpc(bot, 'bots.memory.history', {
     botId: bot.id
   })
   return rows
@@ -354,16 +405,14 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
-  callBotRpc<{ undone: boolean }>(bot, 'bots.memory.undo', { botId: bot.id, id }).then(
-    ({ undone }) => undone
-  )
+  callBotRpc(bot, 'bots.memory.undo', { botId: bot.id, id }).then(({ undone }) => undone)
 
 /** A new conversation with the bot beside its Chat, on its agent or `agent`, with its preamble. */
 export const startBotSession = (
   bot: BotRef,
   params: Omit<BotSessionStartParams, 'botId'>
 ): Promise<string> =>
-  callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
+  callBotRpc(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
     ({ sessionId }) => sessionId
   )
 
@@ -372,9 +421,7 @@ export const takeOverWorkspace = (
   bot: BotRef,
   params: Omit<BotTakeOverParams, 'botId'>
 ): Promise<string> =>
-  callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(
-    ({ sessionId }) => sessionId
-  )
+  callBotRpc(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(({ sessionId }) => sessionId)
 
 export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-avatar-rpc'
 

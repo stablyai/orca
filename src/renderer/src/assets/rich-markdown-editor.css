@@ -62,7 +62,7 @@
 }
 
 /* Why: most split views are too narrow for the full row, so it gets tighter before it wraps. */
-@container (max-width: 576px) {
+@container (max-width: 640px) {
   .rich-markdown-editor-toolbar {
     column-gap: 2px;
   }
@@ -72,11 +72,27 @@
   }
 }
 
-.rich-markdown-toolbar-button:hover,
+@container (max-width: 510px) {
+  .rich-markdown-editor-toolbar {
+    column-gap: 1px;
+    padding-inline: 6px;
+  }
+}
+
+.rich-markdown-toolbar-button:hover:not(:disabled),
 .rich-markdown-toolbar-button.is-active {
   border-color: color-mix(in srgb, var(--border) 82%, transparent);
   background: var(--accent);
   color: var(--foreground);
+}
+
+.rich-markdown-toolbar-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.github-markdown-composer {
+  container-type: inline-size;
 }
 
 .github-markdown-composer .rich-markdown-editor-toolbar {
@@ -160,6 +176,7 @@
   align-items: center;
   justify-content: flex-end;
   overflow-x: auto;
+  container-type: inline-size;
 }
 
 .github-markdown-composer-tabbar-toolbar .rich-markdown-editor-toolbar {
@@ -697,7 +714,17 @@
   user-select: none;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'] {
+.rich-markdown-editor .rich-markdown-cell-checkbox {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -0.2em;
+  margin-right: 0.15em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'],
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox'] {
   appearance: none;
   width: 16px;
   height: 16px;
@@ -710,12 +737,19 @@
   flex-shrink: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked {
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked,
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:checked {
   background: var(--primary);
   border-color: var(--primary);
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after {
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after,
+.rich-markdown-editor .rich-markdown-cell-checkbox input[type='checkbox']:checked::after {
   content: '';
   position: absolute;
   left: 4px;
@@ -737,7 +771,8 @@
   margin: 0;
 }
 
-.rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div {
+.rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div,
+.rich-markdown-editor :is(td, th) > p:has(.rich-markdown-cell-checkbox[data-checked='true']) {
   text-decoration: line-through;
   color: var(--muted-foreground);
 }
@@ -1072,7 +1107,8 @@
   align-items: center;
   justify-content: center;
 }
-.rich-markdown-code-block-wrapper:hover .code-block-copy-btn {
+.rich-markdown-code-block-wrapper:hover .code-block-copy-btn,
+.rich-markdown-code-block-wrapper .code-block-copy-btn:focus-visible {
   opacity: 1;
 }
 .rich-markdown-code-block-wrapper .code-block-copy-btn:hover {
@@ -1381,9 +1417,14 @@
   text-align: left;
 }
 
-.rich-markdown-slash-item:hover,
-.rich-markdown-slash-item.is-active {
+.rich-markdown-slash-item:hover:not(:disabled),
+.rich-markdown-slash-item.is-active:not(:disabled) {
   background: var(--accent);
+}
+
+.rich-markdown-slash-item:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .rich-markdown-slash-empty {

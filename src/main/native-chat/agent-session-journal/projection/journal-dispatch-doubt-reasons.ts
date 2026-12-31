@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Unknown delivery never authorizes redelivery under the same ID; only a new user send rotates it.
 // Process facts end acknowledgement waits; elapsed time alone proves neither delivery nor rejection.

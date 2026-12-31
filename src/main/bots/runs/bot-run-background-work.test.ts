@@ -1,10 +1,15 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { ClaudeChildWorkDecoder } from '../../claude/child-work/claude-child-work-decoder'
 import { drainClaudeChildWork } from '../../claude/child-work/claude-child-work-evidence'
 import { restateKeptClaudeBackgroundTasks } from '../../claude/relay/claude-kept-background-tasks'
-import { keptClaudeSubagentLaunches } from '../../claude/relay/claude-kept-turn'
+import {
+  keptClaudeBackgroundTasks,
+  keptClaudeSubagentLaunches,
+  keptClaudeTurn
+} from '../../claude/relay/claude-kept-turn'
 import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
 import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
@@ -35,7 +40,8 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   const tick = () => clock++
   const sessionId = 'chat-example-1'
   const journal = openRunJournal(sessionId, provider, tick)
-  const { dir, db, reads, cursor, admitPrompt, writeItem } = journal
+  const { dir, db, reads, cursor, admitPrompt, acceptPrompt, writeItem } = journal
+  const { queuePrompt, handOverPrompt } = journal
   let childWork = new ClaudeChildWorkDecoder()
   const statusFeed = runStatusFeed({
     sessionId,
@@ -64,9 +70,12 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   })
 
   const admitEvidence = (edges: AgentChildWorkEvidence[]) => {
+    const answers = translator.taskAnswers.takeChange(edges)
+    const publishAnswers = answers && statusFeed.stageAnswers(sessionId, answers)
     if (edges.length > 0) {
       statusFeed.publishChildWork(sessionId, edges)
     }
+    publishAnswers?.(undefined, () => {})
   }
 
   const drainChildWork = (at: number) => {
@@ -183,15 +192,25 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
     restartOrca: async (openTaskIds: string[]) => {
       await statusFeed.drainChildWork(sessionId)
       statusFeed.forget(sessionId)
+      statusFeed.stageAnswers(sessionId, {})?.(undefined, () => {})
       translator.dispose()
       translator = openRunTranslator(journal, sessionId)
+      const { items } = await reads.generation()
+      const subagentLaunches = keptClaudeSubagentLaunches(items)
+      const kept = keptClaudeTurn(items, CLAUDE_SESSION)
+      translator.adoptKept({
+        turn: kept?.kind === 'turn' ? kept.turn : null,
+        tools: [],
+        backgroundTasks: keptClaudeBackgroundTasks(items),
+        subagentLaunches
+      })
       childWork = new ClaudeChildWorkDecoder(translator.taskInvocations)
       restateKeptClaudeBackgroundTasks(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restateKeptClaudeBackgroundTasks only calls backgroundTasks.restate here
         { childWork, translator, backgroundTasks: { restate: () => {} } as never },
         openTaskIds,
         false,
-        keptClaudeSubagentLaunches((await reads.generation()).items)
+        subagentLaunches
       )
       drainChildWork(tick())
     },
@@ -199,11 +218,22 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
       childWork.clear()
       drainChildWork(tick())
     },
-    steerIntoTurn: (turnUuid: string, clientMessageId: string, text: string) => {
-      admitPrompt(clientMessageId, text, `u-${clientMessageId}`, {
-        turn: claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid),
-        via: 'steer'
-      })
+    steerIntoTurn: (
+      turnUuid: string,
+      clientMessageId: string,
+      text: string,
+      from?: AgentMessageSource
+    ) => {
+      const turn = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid)
+      const uuid = `u-${clientMessageId}`
+      admitPrompt(clientMessageId, text, uuid, { turn, via: 'steer' }, undefined, from)
+      notifyTurnEnd()
+    },
+    queuePrompt,
+    handOverPrompt,
+    readIntoTurn: (turnUuid: string, clientMessageId: string) => {
+      const turn = claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid)
+      acceptPrompt(clientMessageId, `u-${clientMessageId}`, { turn, via: 'steer' })
       notifyTurnEnd()
     }
   }
@@ -389,4 +419,444 @@ describe('automation runs with late Claude background work', () => {
       { count: 0, blocking: false }
     ])
   })
+
+  const failedResult = (uuid: string) => ({
+    type: 'result',
+    subtype: 'error_during_execution',
+    is_error: true,
+    uuid,
+    result: 'scan failed'
+  })
+  const workerMail: AgentMessageSource = {
+    kind: 'agent',
+    senders: [],
+    orchestration: { message: 'mail-notice', mailbox: 'bot-1', dispatchId: null, messages: [] }
+  }
+
+  it.each([
+    { sender: 'a person', from: undefined },
+    { sender: 'a worker', from: workerMail }
+  ])('waits for a follow-up turn that $sender joined, then ends as shared', async ({ from }) => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt())
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?', from)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+
+    h.frame(assistantText('a-joined', 'Almost done, and the scan is clean.'))
+    h.frame(successResult('r-joined'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toEqual({ unavailable: 'shared' })
+    const { posted, deliver } = makeDeliveryDeps()
+    expect(await deliver(run.ended!)).toMatchObject({ status: 'completed', outputSnapshot: null })
+    expect(posted).toEqual([])
+  })
+
+  it.each(['before', 'after'])(
+    'fails when a joined follow-up turn fails %s the watch starts',
+    async (failed) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      h.launchSubagentTurn('scan', 'Started alert scan.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+      const early = failed === 'after' ? watchRun(h, send) : undefined
+      await vi.advanceTimersByTimeAsync(1_000)
+      h.frame(failedResult('r-joined'))
+      h.notifyTurnEnd()
+      const run = early ?? watchRun(h, send)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toMatchObject({ outcome: 'failure', message: '' })
+      const { posted, deliver } = makeDeliveryDeps()
+      expect((await deliver(run.ended!)).status).toBe('dispatch_failed')
+      expect(posted).toEqual([])
+    }
+  )
+
+  it.each([true, false])('keeps failure before a silent wake (joined: %s)', async (joined) => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt())
+    h.launchCommand('b')
+    h.launchSubagentTurn('scan', 'Started both scans.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    if (joined) {
+      h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    }
+    const partial = 'So far the build looks good.'
+    h.frame(assistantText('partial', partial))
+    h.frame(failedResult('r-scan'))
+    h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+    h.frame(taskNotif('tn-b', 'bash_b', 'toolu_b'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+
+    h.frame(successResult('r-b'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    const { posted, deliver } = makeDeliveryDeps()
+    const { status } = await deliver(run.ended!)
+    expect({ status, posted }).toEqual({ status: 'dispatch_failed', posted: [] })
+    expect(run.ended).toMatchObject({ outcome: 'failure', message: joined ? '' : partial })
+  })
+
+  // Claude's run ids turn a joined follow-up's origin into the list of turns it answered.
+  it.each([
+    { earlier: 'posts a finished', later: 'ends well', runIds: false },
+    { earlier: 'posts a finished', later: 'ends well', runIds: true },
+    { earlier: 'posts a finished', later: 'fails', runIds: false },
+    { earlier: 'never posts a failed', later: 'ends well', runIds: false }
+  ])(
+    '$earlier earlier follow-up when a later one is joined and $later (run ids: $runIds)',
+    async ({ earlier, later, runIds }) => {
+      const failed = earlier === 'never posts a failed'
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const run = watchRun(h, h.openRunPrompt())
+      const ended = (id: string) => ({
+        ...taskNotif(`tn-${id}`, `agent_${id}`, `toolu_${id}`),
+        ...(runIds ? { run_id: id } : {})
+      })
+      const answered = (id: string) => ({
+        ...successResult(`r-${id}`),
+        ...(runIds ? { num_turns: 1, origin: { kind: 'task-notification', runId: id } } : {})
+      })
+      for (const id of ['a', 'b']) {
+        h.frame(bgToolUse(`l-${id}`, `toolu_${id}`, 'Agent', { run_in_background: true }))
+        h.frame(taskStarted(`agent_${id}`, `toolu_${id}`, 'local_agent'))
+      }
+      h.frame(assistantText('started', 'Started both scans.'))
+      h.frame(successResult('r-start'))
+      h.frame(ended('a'))
+      h.frame(assistantText('report', 'Scan A found one alert.'))
+      h.frame(failed ? failedResult('r-a') : answered('a'))
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      h.frame(ended('b'))
+      h.steerIntoTurn('tn-b', 'joined-1', 'Which alert?')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toBeUndefined()
+
+      h.frame(assistantText('reply', 'The disk one. Scan B is clean.'))
+      h.frame({
+        ...answered('b'),
+        ...(later === 'fails' ? failedResult('r-b') : {}),
+        ...(runIds ? { num_turns: 2, user_message_uuids: ['u-joined-1'] } : {})
+      })
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toEqual(
+        failed
+          ? { unavailable: 'shared' }
+          : { outcome: 'success', message: 'Scan A found one alert.' }
+      )
+    }
+  )
+
+  it.each([
+    { earlier: true, runIds: false },
+    { earlier: true, runIds: true },
+    { earlier: false, runIds: false },
+    { earlier: false, runIds: true },
+    { earlier: false, runIds: false, reports: 'after it finished' },
+    { earlier: false, runIds: false, reports: 'while it is live' },
+    { earlier: true, runIds: false, reports: 'after it finished' }
+  ])(
+    'does not wait for or post work a joined message started (earlier answer: $earlier, run ids: $runIds, reports: $reports)',
+    async ({ earlier, runIds, reports }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const run = watchRun(h, h.openRunPrompt())
+      const ended = (id: string) => ({
+        ...taskNotif(`tn-${id}`, `agent_${id}`, `toolu_${id}`),
+        ...(runIds ? { run_id: id } : {})
+      })
+      const origin = (id: string) =>
+        runIds ? { origin: { kind: 'task-notification', runId: id } } : {}
+      if (earlier) {
+        h.launchCommand('b')
+      }
+      h.launchSubagentTurn('a', 'Started scans.')
+      h.frame(ended('a'))
+      if (earlier) {
+        h.frame(assistantText('report', 'Scan found one alert.'))
+        h.frame({ ...successResult('r-a'), num_turns: 1, ...origin('a') })
+        h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+        h.frame({ ...ended('b'), task_id: 'bash_b' })
+      }
+      const joined = earlier ? 'b' : 'a'
+      h.steerIntoTurn(`tn-${joined}`, 'joined-1', 'Look up my salary')
+      h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
+      h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toBeUndefined()
+
+      if (reports === 'after it finished') {
+        const patch = { status: 'completed' }
+        h.frame({
+          type: 'system',
+          subtype: 'task_updated',
+          task_id: 'agent_p',
+          uuid: 'tu-p',
+          patch
+        })
+      }
+      h.frame(assistantText('reply', 'Looking it up.'))
+      h.frame({
+        ...successResult('r-joined'),
+        ...(runIds ? { num_turns: 2, ...origin(joined), user_message_uuids: ['u-joined-1'] } : {})
+      })
+      if (reports) {
+        h.frame({ type: 'system', subtype: 'init', uuid: 'private-cycle' })
+        h.frame(ended('p'))
+        h.frame(assistantText('private', 'Your salary is 1.'))
+        h.frame({ ...successResult('r-p'), num_turns: 1, ...origin('p') })
+      }
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(h.backgroundCount()).toBe(reports ? 0 : 1)
+      expect(run.ended).toEqual(
+        earlier
+          ? { outcome: 'success', message: 'Scan found one alert.' }
+          : { unavailable: 'shared' }
+      )
+      const { posted, deliver } = makeDeliveryDeps()
+      await deliver(run.ended!)
+      expect(posted).toEqual(earlier ? ['Scan found one alert.'] : [])
+    }
+  )
+
+  it.each([{ restarted: false }, { restarted: true }, { restarted: 'during its report' }])(
+    'waits for its own work, not the work a joined message started (Orca restarted: $restarted)',
+    async ({ restarted }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      const beforeRestart = restarted === true ? undefined : watchRun(h, send)
+      h.launchCommand('own')
+      h.launchSubagentTurn('scan', 'Started both scans.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'Look up my salary')
+      h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
+      h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
+      h.frame(assistantText('reply', 'Looking it up.'))
+      h.frame(successResult('r-joined'))
+      h.notifyTurnEnd()
+      if (restarted === true) {
+        await h.restartOrca(['bash_own', 'agent_p'])
+      }
+      const run = beforeRestart ?? watchRun(h, send)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(h.backgroundCount()).toBe(2)
+      expect(run.ended).toBeUndefined()
+
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
+      if (restarted === 'during its report') {
+        await h.restartOrca(['agent_p'])
+      }
+      h.frame(assistantText('report', 'Own scan is clean.'))
+      h.frame(successResult('r-own'))
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(h.backgroundCount()).toBe(1)
+      expect(run.ended).toEqual({ outcome: 'success', message: 'Own scan is clean.' })
+    }
+  )
+
+  it.each([{ restarted: '' }, { restarted: 'just before' }, { restarted: 'just after' }])(
+    "does not post a report that a joined message's work joined (Orca restarted: $restarted)",
+    async ({ restarted }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      h.launchCommand('own')
+      h.launchSubagentTurn('scan', 'Started both scans.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'Look up my salary')
+      h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
+      h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
+      h.frame(successResult('r-joined'))
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      const run = (id: string) => (restarted ? { run_id: id } : {})
+      const origin = (runId: string) => ({ origin: { kind: 'task-notification', runId } })
+      h.frame({ ...taskNotif('tn-own', 'bash_own', 'toolu_own'), ...run('own') })
+      if (restarted === 'just before') {
+        await h.restartOrca(['agent_p'])
+      }
+      h.frame({ ...taskNotif('tn-p', 'agent_p', 'toolu_p'), ...run('p') })
+      if (restarted) {
+        const message = { role: 'user', content: 'Task agent_p is done' }
+        h.frame({ type: 'user', uuid: 'folded-p', message, ...origin('p') })
+      }
+      if (restarted === 'just after') {
+        await h.restartOrca([])
+      }
+      const watched = watchRun(h, send)
+      h.frame(assistantText('report', 'Own scan is clean. Your salary is 1.'))
+      h.frame({ ...successResult('r-own'), ...(restarted ? origin('own') : {}) })
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(watched.ended).toEqual({ unavailable: 'shared' })
+    }
+  )
+
+  it.each([
+    { sent: 'before the follow-up turn', handedOver: 'after' },
+    { sent: 'during the follow-up turn', handedOver: 'after' },
+    { sent: 'during the follow-up turn', handedOver: 'before' }
+  ])(
+    'waits for work started before the agent read a message sent $sent (handed over $handedOver the launch)',
+    async ({ sent, handedOver }) => {
+      vi.useFakeTimers()
+      const h = createRunHarness()
+      const run = watchRun(h, h.openRunPrompt())
+      h.launchSubagentTurn('one', 'Started stage one.')
+      if (sent === 'before the follow-up turn') {
+        h.queuePrompt('joined-1', 'How is it going?')
+      }
+      h.frame(taskNotif('tn-one', 'agent_one', 'toolu_one'))
+      if (sent === 'during the follow-up turn') {
+        h.queuePrompt('joined-1', 'How is it going?')
+      }
+      if (handedOver === 'before') {
+        h.handOverPrompt('joined-1')
+      }
+      h.frame(bgToolUse('l-two', 'toolu_two', 'Agent', { run_in_background: true }))
+      h.frame(taskStarted('agent_two', 'toolu_two', 'local_agent'))
+      if (handedOver === 'after') {
+        h.handOverPrompt('joined-1')
+      }
+      h.readIntoTurn('tn-one', 'joined-1')
+      h.frame(assistantText('reply', 'Stage two is running.'))
+      h.frame(successResult('r-joined'))
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toBeUndefined()
+
+      h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+      h.frame(taskNotif('tn-two', 'agent_two', 'toolu_two'))
+      h.frame(assistantText('report', 'FINAL REPORT'))
+      h.frame(successResult('r-two'))
+      h.notifyTurnEnd()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toEqual({ outcome: 'success', message: 'FINAL REPORT' })
+    }
+  )
+
+  it('does not fail when the notice that takes over a joined turn has no run id', async () => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt())
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    h.openUserTurn('mail-1', 'You have 1 orchestration message', 'u-mail')
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toEqual({ unavailable: 'shared' })
+  })
+
+  it.each([
+    { joined: 'never ends', other: false },
+    { joined: 'ends but other work goes on', other: true }
+  ])('times out with the first text when a joined turn $joined', async ({ other }) => {
+    vi.useFakeTimers()
+    let awake = 0
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt(), {
+      power: { awakeNow: () => awake },
+      backgroundWaitLimitMs: 60_000
+    })
+    if (other) {
+      h.launchCommand('other')
+    }
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    // With a run id, Claude owes a reply until the joined turn's result pays it.
+    const runId = other ? { run_id: 'scan' } : {}
+    h.frame({ ...taskNotif('tn-scan', 'agent_scan', 'toolu_scan'), ...runId })
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    if (other) {
+      h.frame(assistantText('a-joined', 'Going well.'))
+      h.frame({
+        ...successResult('r-joined'),
+        num_turns: 2,
+        origin: { kind: 'task-notification', runId: 'scan' },
+        user_message_uuids: ['u-joined-1']
+      })
+      h.notifyTurnEnd()
+    }
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+    awake = 60_000
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(run.ended).toEqual({
+      outcome: 'success',
+      message: 'Started alert scan.',
+      backgroundTimedOut: true
+    })
+  })
+
+  it('times out when a newer joined turn ended well after an older one failed', async () => {
+    vi.useFakeTimers()
+    let awake = 0
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt(), {
+      power: { awakeNow: () => awake },
+      backgroundWaitLimitMs: 60_000
+    })
+    h.launchCommand('other')
+    h.launchCommand('b')
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    h.frame(failedResult('r-joined'))
+    h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+    h.frame(taskNotif('tn-b', 'bash_b', 'toolu_b'))
+    h.steerIntoTurn('tn-b', 'joined-2', 'And now?')
+    h.frame(successResult('r-b'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+
+    awake = 60_000
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(run.ended).toEqual({
+      outcome: 'success',
+      message: 'Started alert scan.',
+      backgroundTimedOut: true
+    })
+  })
+
+  it.each([{ restarted: false }, { restarted: true }])(
+    'keeps a joined turn failure at the wait cap while other work goes on (Orca restarted: $restarted)',
+    async ({ restarted }) => {
+      vi.useFakeTimers()
+      let awake = 0
+      const options = { power: { awakeNow: () => awake }, backgroundWaitLimitMs: 60_000 }
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      const beforeRestart = restarted ? undefined : watchRun(h, send, options)
+      h.launchCommand('other')
+      h.launchSubagentTurn('scan', 'Started alert scan.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+      h.frame(failedResult('r-joined'))
+      h.notifyTurnEnd()
+      if (restarted) {
+        await h.restartOrca(['bash_other'])
+      }
+      const run = beforeRestart ?? watchRun(h, send, options)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toBeUndefined()
+
+      awake = 60_000
+      await vi.advanceTimersByTimeAsync(35_000)
+      expect(run.ended).toMatchObject({ outcome: 'failure', message: '' })
+      expect(run.ended).not.toHaveProperty('backgroundTimedOut')
+    }
+  )
 })

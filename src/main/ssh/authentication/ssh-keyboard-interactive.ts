@@ -1,11 +1,12 @@
 import type { Prompt } from 'ssh2'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { SshConnectionCallbacks } from '../connection/ssh-connection-callbacks'
 
 // Route password challenges through cached-password auth; other MFA prompts require fresh human answers.
 const PASSWORD_PROMPT = /password/i
 // Never auto-answer OTP with cached password: repeated reconnects can exhaust MFA attempts or lock accounts.
-const ONE_TIME_PROMPT = /one.?time|otp/i
+// A notice line such as "Verification code accepted." above the question does not ask for a code.
+const ONE_TIME_PROMPT = /one.?time|otp|verification\s+code(?![^\n]*\n\s*\S)/i
 const NEW_PASSWORD_PROMPT = /\bnew\s+(\S+\s+)?password/i
 // Login prompts use these words too ("Re-enter password:"), so they only count once a new password was typed.
 const CONFIRM_PASSWORD_PROMPT =

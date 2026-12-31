@@ -1,4 +1,4 @@
-import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import { textLeftAfterSubmission } from '#shared/native-chat/input/drafts/submitted-draft-text'
 import type { JSONContent } from '@tiptap/react'
 import { promptTextContent, slicePromptDocument } from './native-chat-prompt-document-text'
 import type {
@@ -44,6 +44,19 @@ export function sameNativeChatComposerDraftImages(
         image.connectionId === right[index].connectionId &&
         image.unavailableName === right[index].unavailableName
     )
+  )
+}
+
+export function sameNativeChatComposerDraftContent(
+  left: NativeChatComposerDraft,
+  right: NativeChatComposerDraft
+): boolean {
+  return (
+    left.text === right.text &&
+    left.skillOrigin === right.skillOrigin &&
+    sameNativeChatComposerDraftImages(left.images, right.images) &&
+    samePastedTextFiles(left.pastedTextFiles, right.pastedTextFiles) &&
+    sameNativeChatComposerDraftDocument(left.document, right.document)
   )
 }
 

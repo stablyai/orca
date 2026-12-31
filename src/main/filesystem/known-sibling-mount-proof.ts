@@ -22,6 +22,13 @@ export function isPathMissing(path: string): Promise<boolean> {
   )
 }
 
+/** Missing from a folder that still exists; a missing parent can be an unmounted volume. */
+export async function isDeletedFromExistingFolder(path: string): Promise<boolean> {
+  return (
+    isProbeableLocalPath(path) && (await isPathMissing(path)) && (await isDirectory(dirname(path)))
+  )
+}
+
 export type LocalWorktreeGoneProbe = (repoPath: string, worktreePath: string) => Promise<boolean>
 
 /**

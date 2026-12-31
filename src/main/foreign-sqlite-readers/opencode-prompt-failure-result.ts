@@ -1,5 +1,4 @@
-import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type OpenCodePromptFailureQuery = {
   dbPath: string
@@ -8,26 +7,81 @@ export type OpenCodePromptFailureQuery = {
   failedAt: number
 }
 
-export const openCodePromptFailureSchema = lazyZodSchema(() =>
-  z.object({
-    inputId: z.string().min(1).max(256),
-    type: z.string().min(1).max(128),
-    message: z.string().min(1).max(4096),
-    status: z.number().int().min(100).max(599).optional(),
-    resetsAt: z.number().int().positive().optional(),
-    responseType: z.string().max(128).optional(),
-    responseMessage: z.string().max(4096).optional()
-  })
-)
+export type OpenCodePromptFailure = {
+  inputId: string
+  type: string
+  message: string
+  status?: number
+  resetsAt?: number
+  responseType?: string
+  responseMessage?: string
+}
 
-export type OpenCodePromptFailure = z.infer<typeof openCodePromptFailureSchema>
 export type OpenCodePromptFailureResult = { failure: OpenCodePromptFailure | null }
+
+function isBoundedString(value: unknown, min: number, max: number): value is string {
+  return typeof value === 'string' && value.length >= min && value.length <= max
+}
+
+export function parseOpenCodePromptFailure(value: unknown): OpenCodePromptFailure | null {
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  const { inputId, type, message, status, resetsAt, responseType, responseMessage } = value
+  if (
+    !isBoundedString(inputId, 1, 256) ||
+    !isBoundedString(type, 1, 128) ||
+    !isBoundedString(message, 1, 4096)
+  ) {
+    return null
+  }
+  let parsedStatus: number | undefined
+  if (status !== undefined) {
+    if (
+      typeof status !== 'number' ||
+      !Number.isSafeInteger(status) ||
+      status < 100 ||
+      status > 599
+    ) {
+      return null
+    }
+    parsedStatus = status
+  }
+  let parsedResetsAt: number | undefined
+  if (resetsAt !== undefined) {
+    if (typeof resetsAt !== 'number' || !Number.isSafeInteger(resetsAt) || resetsAt <= 0) {
+      return null
+    }
+    parsedResetsAt = resetsAt
+  }
+  if (responseType !== undefined && !isBoundedString(responseType, 0, 128)) {
+    return null
+  }
+  if (responseMessage !== undefined && !isBoundedString(responseMessage, 0, 4096)) {
+    return null
+  }
+  return {
+    inputId,
+    type,
+    message,
+    ...(parsedStatus !== undefined ? { status: parsedStatus } : {}),
+    ...(parsedResetsAt !== undefined ? { resetsAt: parsedResetsAt } : {}),
+    ...(responseType !== undefined ? { responseType } : {}),
+    ...(responseMessage !== undefined ? { responseMessage } : {})
+  }
+}
 
 export function parseOpenCodePromptFailureResult(
   value: unknown
 ): OpenCodePromptFailureResult | null {
-  const parsed = z.object({ failure: openCodePromptFailureSchema.nullable() }).safeParse(value)
-  return parsed.success ? parsed.data : null
+  if (!isPlainRecord(value)) {
+    return null
+  }
+  if (value.failure === null) {
+    return { failure: null }
+  }
+  const failure = parseOpenCodePromptFailure(value.failure)
+  return failure ? { failure } : null
 }
 
 export function openCodePromptFailureUnavailable(): OpenCodePromptFailureResult {

@@ -1,6 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 
@@ -35,6 +35,8 @@ const darkColors = {
   answerCardInset: '#1f1f1f',
   answerCardRow: '#3c3c3c',
   answerCardTextSecondary: '#cdcdcd',
+  // An empty field's words on that card: textMuted falls under 4.5:1 there.
+  answerCardPlaceholder: '#acacac',
   answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
   choiceBorder: 'rgba(255, 255, 255, 0.34)',
@@ -73,6 +75,10 @@ const darkColors = {
   onCreateActionFill: '#ffffff',
 
   accentBlue: '#3276f2',
+  // iOS's switch green, off track and knob.
+  switchOn: '#30d158',
+  switchOff: 'rgba(120, 120, 128, 0.36)',
+  switchKnob: '#ffffff',
   // White text preserves contrast on saturated accent fills.
   onAccent: '#ffffff',
 
@@ -167,6 +173,7 @@ const lightColors: MobilePalette = {
   answerCardInset: '#f5f5f5',
   answerCardRow: '#ececec',
   answerCardTextSecondary: '#404040',
+  answerCardPlaceholder: '#696969',
   answerCardDestructiveText: '#c10012',
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
@@ -194,6 +201,9 @@ const lightColors: MobilePalette = {
   onCreateActionFill: '#ffffff',
 
   accentBlue: '#225be3',
+  switchOn: '#34c759',
+  switchOff: 'rgba(120, 120, 128, 0.22)',
+  switchKnob: '#ffffff',
   onAccent: '#ffffff',
 
   statusGreen: '#147638',
@@ -294,9 +304,18 @@ export const layout = {
   groupInset: spacing.lg
 } as const
 
-// Three shape types: one radius for what you tap, one for what holds content, and concentric nesting.
+// Shapes by role, on iOS 27's measurements where it has the same part, and concentric nesting.
 export const radii = {
-  /** Everything you tap: buttons, icon buttons, text fields, pickers, segmented controls, key caps. */
+  /** Every button with a label or an icon: a capsule, as wide as its words. */
+  button: 999,
+  /** Rows on one surface, as in Settings. */
+  group: 26,
+  /** A dropdown menu. */
+  menu: 32,
+  /** A sheet shorter than the screen, and an alert. */
+  sheet: 38,
+  alert: 34,
+  /** Square things you tap or type in: multi-line fields, key caps, small tiles. */
   control: 12,
   /** Labels and round buttons: badges, chips, status pills, dots, avatars, and the composer's own buttons. */
   pill: 999,
@@ -318,7 +337,7 @@ export function concentricRadius(parentRadius: number, inset: number): number {
 // One size, leading and weight per text role; colour stays at the call site. rowTitle's weight comes from the row.
 export const type = {
   pageTitle: { fontSize: 25, lineHeight: 31, fontWeight: '700', letterSpacing: -0.3 },
-  homeTabTitle: { fontSize: 23, lineHeight: 27, fontWeight: '600', letterSpacing: -0.35 },
+  homeTabTitle: { fontSize: 28, lineHeight: 34, fontWeight: '700', letterSpacing: -0.4 },
   detailTitle: { fontSize: 19, lineHeight: 25, fontWeight: '600', letterSpacing: -0.2 },
   navTitle: { fontSize: 17, lineHeight: 21, fontWeight: '600' },
   navSubtitle: { fontSize: 13, lineHeight: 17, fontWeight: '400' },
@@ -326,9 +345,10 @@ export const type = {
   navAction: { fontSize: 17, lineHeight: 21, fontWeight: '400' },
   sectionHeader: { fontSize: 14, lineHeight: 19, fontWeight: '500' },
   sectionHeaderProminent: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  rowTitle: { fontSize: 16, lineHeight: 21 },
-  rowSubtitle: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
-  rowValue: { fontSize: 16, lineHeight: 21, fontWeight: '400' },
+  /** iOS's body and subheadline, as its own lists use. */
+  rowTitle: { fontSize: 17, lineHeight: 22 },
+  rowSubtitle: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  rowValue: { fontSize: 17, lineHeight: 22, fontWeight: '400' },
   meta: { fontSize: 13, lineHeight: 17, fontWeight: '400', fontVariant: ['tabular-nums'] },
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
   chatBody: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
@@ -341,8 +361,9 @@ export const type = {
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
   countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },
-  tabLabel: { fontSize: 11, lineHeight: 13, fontWeight: '500' },
-  button: { fontSize: 16, lineHeight: 21, fontWeight: '600' },
+  /** Measured on iOS 27's own tab bar. */
+  tabLabel: { fontSize: 10, lineHeight: 12, fontWeight: '600', letterSpacing: 0.1 },
+  button: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
   buttonCompact: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   /** Placeholders take the same role. */
   field: { fontSize: 17, lineHeight: 23, fontWeight: '400' },

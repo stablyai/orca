@@ -3,7 +3,8 @@
 // workspaces and shared-process choice ride on the entry's extra keys, which bot tools keep as they are.
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { BotOwnTool, BotToolInput, BotToolServer } from '../../shared/bot-tools'
+import type { BotToolInput, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
+import { botFailure } from '#shared/bots/core/bot-failure-copy'
 import {
   McpServerWorkspacesSchema,
   mcpAgentFilesFrom,
@@ -13,7 +14,7 @@ import {
   type McpFileAgent,
   type McpServer,
   type McpServerWorkspaces
-} from '../../shared/mcp-servers/mcp-servers'
+} from '#shared/mcp-servers/mcp-servers'
 import { botToolCredentialsFingerprint } from '../bots/tools/bot-tool-credentials'
 import {
   botToolEntries,
@@ -27,7 +28,7 @@ import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
 import { assertNotFromPlugin, pluginViewOf } from './mcp-plugin-server-mark'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const AgentFilesSchema = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
@@ -35,19 +36,25 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
 export type HostEntry = BotToolEntry & { id: string }
 
 const gone = (): McpServersError =>
-  new McpServersError('mcp_server_gone', 'This server is no longer on this host.')
+  new McpServersError('mcp_server_gone', botFailure('mcpServerGone'))
 export const nameTaken = (name: string): McpServersError =>
-  new McpServersError('mcp_server_name_taken', `This host already has a server named ${name}.`)
+  new McpServersError('mcp_server_name_taken', botFailure('mcpServerNameTaken', { name }))
 
 // An entry that doesn't open here stays a lost sign-in, so Sign out and re-entry don't wait on a probe.
-const listedHostTools = (entries: readonly HostEntry[], folder: string): Promise<BotOwnTool[]> =>
+const listedHostTools = (
+  entries: readonly HostEntry[],
+  folder: string
+): Promise<ListedBotOwnTool[]> =>
   listedBotOwnTools(
     entries.map((entry) => entry.server),
     folder,
     { unreadable: true }
   )
 
-function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): McpServer {
+function viewOf(
+  entry: HostEntry,
+  { signIn, keyMissing, revision, ...tool }: ListedBotOwnTool
+): McpServer {
   return {
     ...settingsOf(entry.extras),
     id: entry.id,
@@ -57,6 +64,7 @@ function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): 
     remote: tool.remote,
     ...(signIn ? { signIn } : {}),
     ...(keyMissing ? { keyMissing } : {}),
+    ...(revision ? { revision } : {}),
     ...pluginViewOf(entry.extras)
   }
 }
@@ -222,10 +230,7 @@ export async function updateMcpServer(
       }
       assertNotFromPlugin(previous.extras)
       if (serverVersion(folder, previous.server) !== version) {
-        throw new McpServersError(
-          'mcp_server_stale',
-          'This server changed since the editor opened. Reopen it before saving.'
-        )
+        throw new McpServersError('mcp_server_stale', botFailure('mcpServerStale'))
       }
       if (entries.some((entry) => entry !== previous && entry.server.name === input.name)) {
         throw nameTaken(input.name)

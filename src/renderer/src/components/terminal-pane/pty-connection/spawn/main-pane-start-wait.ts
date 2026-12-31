@@ -2,16 +2,18 @@
 
 import { useAppStore } from '@/store/index'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneStartStatus } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import {
@@ -20,7 +22,7 @@ import {
   type SavedScreenSession
 } from './refused-pane-saved-screen'
 
-type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
+type PaneStartWait = { connects: Set<() => void>; failed: Set<(reason?: string) => void> }
 
 const waiting = new WeakMap<object, PaneStartWait>()
 // A pane's stopped-distro card, cleared when main's start of it ends.
@@ -37,7 +39,7 @@ type MainPaneStartWaitSession = SavedScreenSession &
 export function waitsForMainPaneStart(
   session: MainPaneStartWaitSession,
   connect: () => void,
-  onFailed?: () => void
+  onFailed?: (reason?: string) => void
 ): boolean {
   const start = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]
   if (!start || !gated(start.status)) {
@@ -49,7 +51,7 @@ export function waitsForMainPaneStart(
     if (onFailed) {
       joined.failed.add(onFailed)
       if (start.status === 'failed') {
-        onFailed()
+        onFailed(start.reason)
       }
     }
     return true
@@ -65,7 +67,7 @@ export function waitsForMainPaneStart(
     if (shown.status === 'failed' && !session.disposed) {
       showPaneStartFailure(session, shown.reason)
       for (const failed of wait.failed) {
-        failed()
+        failed(shown.reason)
       }
     }
   }
@@ -82,9 +84,12 @@ export function waitsForMainPaneStart(
       showFailure()
       return
     }
-    // A paired server pane that transitioned to sleeping while waiting for a start must stay sleeping;
-    // firing connect() here would spawn a replacement terminal and immediately undo the sleep.
-    if (found?.status === 'sleeping' && session.runtimeEnvironmentId !== null) {
+    // Connecting would undo a paired user's sleep; a start the host put off still needs its first view.
+    if (
+      found?.status === 'sleeping' &&
+      session.runtimeEnvironmentId !== null &&
+      !parseTerminalSpawnDeferral(found.reason ?? '')
+    ) {
       shown = found
       return
     }
@@ -198,13 +203,25 @@ export function clearOfflineStartFailure(
   }
 }
 
+/** Says why the pane is empty while its start waits for a host stopped idle; nothing failed. */
+export function showPaneHostIdleStopped(session: PaneSessionBase, waiting: boolean): void {
+  if (session.disposed) {
+    return
+  }
+  const { onPtyErrorRef, onPtyErrorClearedRef } = session.deps
+  if (waiting) {
+    // The wait owns this pane's start now; a reattach refused before it must not be replayed too.
+    session.transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
+    onPtyErrorRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
+  } else {
+    onPtyErrorClearedRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
+  }
+}
+
 /** Clear a previously shown main pane-start failure card (e.g. when a late start attaches). */
 export function clearPaneStartFailure(session: PaneSessionBase, reason: string): void {
   if (!session.disposed) {
-    session.deps.onPtyErrorClearedRef?.current?.(
-      session.pane.id,
-      `The terminal could not start: ${reason}`
-    )
+    session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, startFailureMessage(reason))
   }
 }
 

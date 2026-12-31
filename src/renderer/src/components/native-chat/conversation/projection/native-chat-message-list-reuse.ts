@@ -1,28 +1,28 @@
 import {
   noteRevisedInPlace,
   positionsRevisedFrom
-} from '../../../../../../shared/agent-session/view/revised-in-place-lists'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/agent-session/view/revised-in-place-lists'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   joinsAutomationRunFold,
   sameNativeChatRowPlacement,
   type NativeChatSubagentRow
-} from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import type { NativeChatTurnJournal } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+} from '#shared/native-chat/transcript/native-chat-transcript-projection'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   compareNativeChatDisplayMessages as compareMessages,
   nativeChatDisplaySortRank
-} from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-order'
+} from '#shared/native-chat/transcript/messages/native-chat-message-order'
 import {
   buildNativeChatFoldUnit,
   groupNativeChatFoldUnitMembers,
   type NativeChatFoldUnit
-} from '../../../../../../shared/native-chat/transcript/folding/native-chat-fold-units'
-import { nativeChatToolFoldKind } from '../../../../../../shared/native-chat/tools/native-chat-tool-fold'
-import { isOrphanRowId } from '../../../../../../shared/native-chat/tools/native-chat-folded-tool-results'
-import { subagentItemBlock } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
-import { stripNoiseMessages } from '../../../../../../shared/native-chat/transcript/messages/native-chat-noise'
-import { agentJournalItemSubagentId } from '../../../../../../shared/agent-session/journal/agent-session-journal-producer'
+} from '#shared/native-chat/transcript/folding/native-chat-fold-units'
+import { nativeChatToolFoldKind } from '#shared/native-chat/tools/native-chat-tool-fold'
+import { isOrphanRowId } from '#shared/native-chat/tools/native-chat-folded-tool-results'
+import { subagentItemBlock } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
+import { stripNoiseMessages } from '#shared/native-chat/transcript/messages/native-chat-noise'
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { appendedSubagentTurnKey, appendedTurnNeutralItems } from './native-chat-message-list-turns'
 import {
   settleUnit,
@@ -201,7 +201,8 @@ export function reuseUnits(
     const units: NativeChatFoldUnit[] = []
     for (const members of groupNativeChatFoldUnitMembers(
       [...(head?.sources ?? []), ...added],
-      state.kinds
+      state.kinds,
+      head?.sources.length
     )) {
       const held = members[0] === head?.sources[0] ? head : undefined
       const unit = settleUnit(

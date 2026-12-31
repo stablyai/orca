@@ -3,7 +3,6 @@ import type { RepoIcon } from './appearance/repo-icon'
 import type { GhAccountBinding } from '../github/accounts/account-binding'
 import type { GitHubRepositoryIdentity } from '../github/repositories/repository-identity'
 import type { RepoHookSettings } from '../workspace-setup/orca-yaml-hook-types'
-import type { ForkSyncMode } from '../git/remotes/git-fork-sync'
 import type { GitRemoteIdentity } from '../git/remotes/git-remote-identity'
 import type { RepoSourceControlAiOverrides } from '../source-control/ai/settings/source-control-ai-settings-types'
 import type { RepoProjectHostSetupMethod } from '../project/project-types'
@@ -17,8 +16,14 @@ export type RepoKind = 'git' | 'folder'
 
 /** Explicit choices survive remote-topology changes; absent/auto uses upstream when present, otherwise origin.
  * Explicit upstream falls back to origin with a toast if that remote vanishes. */
-export type IssueSourcePreference = 'upstream' | 'origin' | 'auto'
-export type ExternalWorktreeVisibility = 'hide' | 'show'
+export const ISSUE_SOURCE_PREFERENCES = ['auto', 'upstream', 'origin'] as const
+export type IssueSourcePreference = (typeof ISSUE_SOURCE_PREFERENCES)[number]
+
+export const EXTERNAL_WORKTREE_VISIBILITIES = ['hide', 'show'] as const
+export type ExternalWorktreeVisibility = (typeof EXTERNAL_WORKTREE_VISIBILITIES)[number]
+
+export const FORK_SYNC_MODES = ['ask', 'safe-auto', 'off'] as const
+export type ForkSyncMode = (typeof FORK_SYNC_MODES)[number]
 
 export type BuiltInWorktreeVisibilitySourceId = 'claude' | 'gsd'
 

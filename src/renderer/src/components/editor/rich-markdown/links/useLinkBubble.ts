@@ -70,7 +70,7 @@ export function applyRichMarkdownLinkSave(
   editor.commands.focus()
 }
 
-export function applyRichMarkdownLinkRemove(
+function applyRichMarkdownLinkRemove(
   editor: Editor,
   targetRange?: { from: number; to: number }
 ): void {

@@ -1,10 +1,10 @@
 /** Build catalog input only from mirrored store state. Fold query results into the separate health projection so cache commits cannot trigger generation changes/cancellation. */
 
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
-import { AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
+import type { StableAutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import type {
   AutomationAuthorityHealth,
   AutomationCatalogSshMirrorInput,
@@ -79,7 +79,7 @@ function toSshMirror(
 }
 
 /** A never-probed environment is loading, not down; only a failed probe proves unreachable. */
-export function runtimeAuthorityHealth(
+function runtimeAuthorityHealth(
   runtime: AutomationCatalogRuntimeSource
 ): AutomationAuthorityHealth {
   if (!runtime.status) {
@@ -89,9 +89,7 @@ export function runtimeAuthorityHealth(
 }
 
 /** Unknown capabilities remain optimistic; the scoped client checks before each query and fails closed. Inventing legacy support here would discard unprobed modern owners. */
-export function runtimeQuerySupport(
-  runtime: AutomationCatalogRuntimeSource
-): AutomationHostQuerySupport {
+function runtimeQuerySupport(runtime: AutomationCatalogRuntimeSource): AutomationHostQuerySupport {
   const capabilities = runtime.status?.status?.capabilities
   if (!capabilities) {
     return 'scoped'
