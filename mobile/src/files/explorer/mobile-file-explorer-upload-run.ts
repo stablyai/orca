@@ -13,7 +13,7 @@ import {
   uploadStagedFileAsCopy,
   UploadUnconfirmedError
 } from './mobile-file-explorer-upload'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type UploadAttempt = {
   client: RpcClient

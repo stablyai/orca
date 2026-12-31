@@ -1316,6 +1316,7 @@
       "onlyForBot": "Solo para {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Tu equipo desactivó «{{configured}}», así que el bot se inicia en el modo «{{mode}}».",
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
+      "soulEditKept": "Tu edición se conserva. Vuelve a abrir Alma para guardarla.",
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
       "agentModelDescription": "Se aplica a chats de bots y automatizaciones. Los Home Chats y grupos existentes se actualizan con el próximo mensaje.",

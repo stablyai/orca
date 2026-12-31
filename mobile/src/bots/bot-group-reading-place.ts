@@ -1,6 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Platform, type HostInstance, type ScrollViewInstance } from 'react-native'
-import { sleep } from '../../../src/shared/timers/sleep'
+import { sleep } from '#shared/timers/sleep'
 import { scrollWritesStopMomentum } from '../session/native-chat/transcript/viewport/mobile-native-chat-scroll-motion'
 
 const REST_MS = 150

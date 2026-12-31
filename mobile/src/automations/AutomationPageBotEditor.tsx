@@ -2,8 +2,8 @@
 // editor sheet, with the host's agents to pick from.
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { toAutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useHostBotsEntry } from '../bots/core/host-bot-store'
 import { hostBotsKey, readHostBots, type HostBotsRead } from '../bots/core/host-bots-read'

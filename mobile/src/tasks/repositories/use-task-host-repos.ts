@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { HostContextLabelSources } from '../../../../src/shared/worktree/row-display/host-context-labels'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { HostContextLabelSources } from '#shared/worktree/row-display/host-context-labels'
 import { useHostDescriptor } from '../../host-descriptors/host-descriptor-store'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

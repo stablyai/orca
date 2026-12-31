@@ -2,12 +2,12 @@ import { useCallback } from 'react'
 import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
-} from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+} from '#shared/git/commands/git-write-rpc-timeout'
 import {
   type GitUpstreamDivergedProbeMode,
   shouldForcePushWithLeaseForUpstream
-} from '../../../../src/shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../src/shared/worktree/types'
+} from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
