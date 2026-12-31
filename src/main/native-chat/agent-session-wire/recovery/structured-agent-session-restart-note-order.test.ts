@@ -295,12 +295,13 @@ it('keeps the SQL Orca-stop cut open after a failed Continue start, closes on re
   const startIdx = snap.items.findIndex(({ itemId }) =>
     isStructuredAgentSessionStartFailureRow(itemId)
   )
+  const emptyOptimistic: never[] = []
   const stream = createStructuredAgentSessionMessageProjection()
-  stream(snap.items.slice(0, startIdx), [], snap.submissions)
+  stream(snap.items.slice(0, startIdx), emptyOptimistic, snap.submissions)
   const byStart = (ms: readonly { id: string; answersRestartContinuation?: string }[]) =>
     ms.find((m) => isStructuredAgentSessionStartFailureRow(m.id))?.answersRestartContinuation
-  expect(byStart(stream(snap.items, [], snap.submissions))).toBe(
-    byStart(projectStructuredAgentSessionMessages(snap.items, [], snap.submissions))
+  expect(byStart(stream(snap.items, emptyOptimistic, snap.submissions))).toBe(
+    byStart(projectStructuredAgentSessionMessages(snap.items, emptyOptimistic, snap.submissions))
   )
 
   const stopIdx = snap.items.findIndex((i) => i.body.kind === 'status' && i.body.orcaStop)

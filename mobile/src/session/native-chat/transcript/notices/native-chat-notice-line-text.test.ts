@@ -377,10 +377,49 @@ describe('joined restart notices and streamed join cost on the phone', () => {
         role: 'system',
         blocks: [joinedStop('quit')]
       })
-      expect(
-        run(projectMobileNativeChatMessages(withStop, 'claude', p2).rows, sOrder, s2.mem).mem
-          .structure
-      ).not.toBe(s2.mem.structure)
+      const pStop = projectMobileNativeChatMessages(withStop, 'claude', p2)
+      expect(run(pStop.rows, sOrder, s2.mem).mem.structure).not.toBe(s2.mem.structure)
+      const img: Record<string, string[]> = { 'm-0': ['data:image/png;base64,AA=='] }
+      const img2: Record<string, string[]> = { 'm-0': ['data:image/png;base64,BB=='] }
+      const noImg: Record<string, string[]> = {}
+      const [pA, pB] = [
+        { id: 'p-1', text: 'first', sentAt: 4000 },
+        { id: 'p-2', text: 'second', sentAt: 4000 }
+      ]
+      const wrap = (
+        folded: NativeChatMessage[],
+        extra: { pending: (typeof pA)[]; imagePreviewsByMessageId?: Record<string, string[]> },
+        prior?: ReturnType<typeof projectMobileNativeChatTransientData>
+      ) => projectMobileNativeChatTransientData({ folded, streaming: null, ...extra }, prior)
+      for (const extra of [
+        { imagePreviewsByMessageId: img, pending: [] },
+        { pending: [pA, pB] },
+        { imagePreviewsByMessageId: img, pending: [pA] }
+      ]) {
+        const w1 = wrap(p1.rows, extra)
+        const wOrder = order(w1.data.length)
+        const wr1 = run(w1.data, wOrder)
+        const w2 = wrap(p2.rows, extra, w1)
+        checks = 0
+        const wr2 = run(w2.data, wOrder, wr1.mem)
+        expect(checks).toBe(0)
+        expect(wr2.mem.structure).toBe(wr1.mem.structure)
+        expect(wr2.joined.messages[size - 1]?.blocks[0]).toMatchObject({ text: 'tail 2' })
+        expect(run(wrap(pStop.rows, extra, w2).data, wOrder, wr2.mem).mem.structure).not.toBe(
+          wr2.mem.structure
+        )
+        const invalid = extra.imagePreviewsByMessageId
+          ? [
+              { ...extra, imagePreviewsByMessageId: img2 },
+              { ...extra, imagePreviewsByMessageId: noImg }
+            ]
+          : [{ pending: [{ ...pA, text: 'edited' }, pB] }, { pending: [pB, pA] }]
+        for (const changed of invalid) {
+          expect(run(wrap(p2.rows, changed, w1).data, wOrder, wr1.mem).mem.structure).not.toBe(
+            wr1.mem.structure
+          )
+        }
+      }
     }
   })
 })
