@@ -602,4 +602,44 @@ describe('collectBotLiveWorkingRows', () => {
     })
     expect(botLiveWorkingExtraChatCount(afterUnfilteredArrives, bot.chatSessionId)).toBe(0)
   })
+
+  it('dedupes snoozed and stale items that still have status=working across list and header', () => {
+    const bot = makeBot('bot-a', { chatSessionId: 'bot-a-home' })
+    const snoozedWorking = makeTestBotItem(21, {
+      owner: { botId: 'bot-a', name: 'Bot A' },
+      status: 'working',
+      snoozedUntil: NOW + 3_600_000,
+      chat: { id: 'side-snoozed', kind: 'chat', title: 'Snoozed working chat' }
+    })
+    const staleWorking = makeTestBotItem(22, {
+      owner: { botId: 'bot-a', name: 'Bot A' },
+      status: 'working',
+      lastActivityAt: NOW - 30 * 86_400_000,
+      chat: { id: 'side-stale', kind: 'chat', title: 'Stale working chat' }
+    })
+    const sessions = [
+      { sessionId: 'side-snoozed', title: 'Snoozed working chat', status: makeStatus() },
+      { sessionId: 'side-stale', title: 'Stale working chat', status: makeStatus() }
+    ]
+
+    const listRows = collectBotLiveWorkingRows({
+      bot,
+      workingItems: [snoozedWorking, staleWorking],
+      activity: EMPTY_ACTIVITY,
+      sessions,
+      chatIds: null,
+      now: NOW
+    })
+    const headerRows = collectBotHeaderLiveWorkingRows({
+      bot,
+      unfilteredWorkingItems: [snoozedWorking, staleWorking],
+      activity: EMPTY_ACTIVITY,
+      sessions,
+      now: NOW
+    })
+
+    expect(listRows).toEqual([])
+    expect(headerRows).toEqual([])
+    expect(botLiveWorkingExtraChatCount(headerRows, bot.chatSessionId)).toBe(0)
+  })
 })

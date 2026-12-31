@@ -16,7 +16,6 @@ import {
 import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '#shared/bot-types'
-import { botItemGroupOf, botItemStaleDays } from '#shared/bots/bot-item-groups'
 import { isBotGroupMemberSession, type BotGroup } from '#shared/bots/groups/bot-group'
 import { botWorkerChatMap } from '#shared/bots/groups/bot-group-items-scope'
 import {
@@ -372,7 +371,6 @@ export function useBotPanelLiveWorking({
   const headerActive = headerEnabled && (reuseListWorking || allItems !== null)
   const active = listActive || headerActive
   const { others, sessions, workers } = useBotLiveSessionSources({ bot, active })
-  const staleDays = botItemStaleDays(bot.itemsStale)
   const homeChatSessionId = bot.chatSessionId
 
   const headerWorkingItems = useMemo(
@@ -380,9 +378,9 @@ export function useBotPanelLiveWorking({
       reuseListWorking
         ? workingItems
         : allItems
-          ? allItems.filter((item) => botItemGroupOf(item, staleDays, now) === 'working')
+          ? allItems.filter((item) => item.status === 'working')
           : null,
-    [reuseListWorking, allItems, workingItems, staleDays, now]
+    [reuseListWorking, allItems, workingItems]
   )
 
   const headerRows = useMemo(() => {

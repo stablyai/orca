@@ -224,11 +224,16 @@ function BotActivityTab({
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
   const teammate = botPickedOther(shownPick, entries)?.label ?? null
   const readItems = read?.items ?? null
+  const listShown = list.shown
+  const workingItems = useMemo(
+    () => listShown.filter((item) => item.status === 'working'),
+    [listShown]
+  )
   const byDispatch = useMemo(() => botItemsByDispatch(readItems ?? []), [readItems])
   const itemOfDispatch = useCallback((id: string) => byDispatch.get(id) ?? null, [byDispatch])
   const { liveWorking, headerExtraWorking } = useBotPanelLiveWorking({
     bot,
-    workingItems: list.groups.working,
+    workingItems,
     allItems: readItems,
     activity,
     chatIds: filter.chatIds,
