@@ -1,10 +1,9 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
 import { Plus, ListFilter } from 'lucide-react-native'
-import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
-import { mobileTasksFilterCount } from './mobile-tasks-filter-selection'
+import { applyGitHubTaskSearch, mobileTasksFilterCount } from './mobile-tasks-filter-selection'
 import { githubQueryFromSearchField, githubSearchFieldText } from './github-task-search-field'
 
 function searchPlaceholder(model: ConnectionPresentationModel): string {
@@ -35,7 +34,6 @@ export function renderMobileTasksSearchControl(
     applyGitHubProjectSearch,
     baseQuery,
     createSources,
-    githubKind,
     githubProjectSearch,
     hostedRepos,
     insets,
@@ -102,11 +100,12 @@ export function renderMobileTasksSearchControl(
           applyGitHubProjectSearch()
           return
         }
-        const nextQuery =
-          provider === 'github' ? scopeGitHubTaskSearch(query, githubKind) : query.trim()
-        if (provider !== 'github') {
-          setQuery(nextQuery)
+        if (provider === 'github') {
+          applyGitHubTaskSearch(model)
+          return
         }
+        const nextQuery = query.trim()
+        setQuery(nextQuery)
         setAppliedQuery(nextQuery)
         if (provider === 'linear') {
           persistTaskResumeState({ linearQuery: nextQuery.trim() })
