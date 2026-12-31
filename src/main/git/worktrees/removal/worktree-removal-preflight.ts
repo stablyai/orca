@@ -40,7 +40,8 @@ import {
 export class WorktreeStatusRefusal extends Error {
   constructor(
     message: string,
-    readonly stdout?: string
+    readonly stdout?: string,
+    readonly rows?: readonly string[]
   ) {
     super(message)
   }
@@ -108,6 +109,7 @@ export async function assertWorktreeCleanForRemoval(
     ignoredUntrackedPaths = [],
     discardSubmoduleWork = false,
     onlyShownChanges = false,
+    toleratedRows,
     ...gitOptions
   } = options
   if (force && discardSubmoduleWork) {
@@ -139,7 +141,7 @@ export async function assertWorktreeCleanForRemoval(
   const submoduleCheckoutGitDir = readSubmoduleCheckoutGitDir()
   const dirtyDetail = async () =>
     (await submoduleCheckoutGitDir) ? SUBMODULE_DIRTY_REMOVAL_DETAIL : DIRTY_WORKTREE_REMOVAL_DETAIL
-  const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
+  const useNullTerminatedStatus = onlyShownChanges || ignoredUntrackedPaths.length > 0
   const assertCleanStatus = async (): Promise<void> => {
     const { stdout } = await gitExecFileAsync(
       cleanStatusArgs(useNullTerminatedStatus, onlyShownChanges),
@@ -157,11 +159,14 @@ export async function assertWorktreeCleanForRemoval(
       await submoduleCheckoutGitDir
       throw error
     })
-    const blockingStatus = useNullTerminatedStatus
-      ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths).join('\n')
-      : stdout
+    const rows = useNullTerminatedStatus
+      ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths).filter(
+          (row) => !toleratedRows?.has(row)
+        )
+      : undefined
+    const blockingStatus = rows?.join('\n') ?? stdout
     if (blockingStatus.trim()) {
-      throw new WorktreeStatusRefusal(await dirtyDetail(), blockingStatus)
+      throw new WorktreeStatusRefusal(await dirtyDetail(), blockingStatus, rows)
     }
   }
   await assertCleanStatus()

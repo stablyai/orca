@@ -5,6 +5,7 @@ import {
   readFile,
   readdir,
   realpath,
+  rm,
   symlink,
   writeFile
 } from 'node:fs/promises'
@@ -205,12 +206,15 @@ it.each([
   }
 )
 
-it("keeps a file that a phone's delete sheet did not show, before the archive script runs", async () => {
+it("keeps a file that a phone's delete sheet did not show, before and after the archive script fails", async () => {
   const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
   try {
     const withScript: Repo = {
       ...repo,
-      hookSettings: { mode: 'auto', scripts: { setup: '', archive: 'echo ran > archive-ran.txt' } }
+      hookSettings: {
+        mode: 'auto',
+        scripts: { setup: '', archive: 'echo ran>> archive.log\nexit 1' }
+      }
     }
     const store = partialRuntimeStore({
       getProjects: () => [],
@@ -222,24 +226,44 @@ it("keeps a file that a phone's delete sheet did not show, before the archive sc
       runtime: new OrcaRuntimeService(store),
       methods: WORKTREE_METHODS
     })
-    await writeFile(join(path, 'unseen.txt'), 'work')
-    const reply = await rpc.dispatch({
-      id: 'rm',
-      authToken: 'test',
-      method: 'worktree.rm',
-      params: {
-        worktree: `id:${repo.id}::${canonicalPath}`,
-        force: true,
-        keepUncommittedChanges: true,
-        runHooks: true,
-        waitForBackgroundRemoval: true
-      }
-    })
-    expect(reply).toMatchObject({
+    const phoneDelete = (waiver: { allowFailedArchiveHook?: true } = {}) =>
+      rpc.dispatch({
+        id: 'rm',
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          worktree: `id:${repo.id}::${canonicalPath}`,
+          force: true,
+          keepUncommittedChanges: true,
+          runHooks: true,
+          waitForBackgroundRemoval: true,
+          ...waiver
+        }
+      })
+    const unseen = join(path, 'unseen.txt')
+    const refusedOver = (rows: string) => ({
       ok: false,
-      error: { message: expect.stringContaining('unseen.txt') }
+      error: { message: expect.stringMatching(new RegExp(`changes\\.\\n.*\\n${rows}$`)) }
     })
+    await writeFile(unseen, 'work')
+    expect(await phoneDelete()).toMatchObject(refusedOver('\\?\\? unseen\\.txt'))
     expect((await readdir(path)).sort()).toEqual(['.git', 'unseen.txt'])
+
+    await rm(unseen)
+    expect(await phoneDelete()).toMatchObject({
+      ok: false,
+      error: { code: 'worktree_archive_hook_failed' }
+    })
+    await writeFile(unseen, 'work')
+    const deleteAnyway = () => phoneDelete({ allowFailedArchiveHook: true })
+    expect(await deleteAnyway()).toMatchObject(refusedOver('\\?\\? unseen\\.txt'))
+    expect(await readFile(join(path, 'archive.log'), 'utf8')).toMatch(/^ran\s*$/)
+
+    await rm(unseen)
+    expect(await phoneDelete()).toMatchObject(refusedOver('\\?\\? archive\\.log'))
+    // This runtime has no terminal controller, so a delete past the check stops there, after the script.
+    await deleteAnyway()
+    expect(await readFile(join(path, 'archive.log'), 'utf8')).toMatch(/^ran\s+ran\s*$/)
   } finally {
     await removeTree(scratch)
   }
