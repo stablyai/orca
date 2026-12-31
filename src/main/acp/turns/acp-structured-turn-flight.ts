@@ -290,9 +290,10 @@ export class AcpTurnFlight {
     }
   }
 
-  /** agy never answers a steer whose running request hits the usage limit. It keeps the message in
-   *  the conversation, so the turn ends here with every waiting steer in it. */
-  endAtUsageLimit(): void {
+  /** agy retries silently and reports a failure only when it gives up, then never answers a steer
+   *  sent during that request. It keeps the message in the conversation, so the turn ends here with
+   *  every waiting steer in it. */
+  endAtFailureNotice(): void {
     const { newest } = this.waiting
     if (this.active?.settled && newest && !newest.settled && !this.ctx.isEnded()) {
       this.onSteerAnswer(newest, { ok: true, result: { stopReason: 'end_turn' } })

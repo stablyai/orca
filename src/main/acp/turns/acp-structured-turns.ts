@@ -97,8 +97,8 @@ export class AcpStructuredTurns {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
       // The notice may open its turn, so its own rows land first.
-      deps.lane.translator.onHeldUsageLimit = () =>
-        queueMicrotask(() => this.flight.endAtUsageLimit())
+      deps.lane.translator.onHeldFailure = () =>
+        queueMicrotask(() => this.flight.endAtFailureNotice())
     }
     if (deps.steering ?? deps.dialect?.sessionSteering) {
       deps.lane.onTurnOpened(() => this.steers.turnOpened())
