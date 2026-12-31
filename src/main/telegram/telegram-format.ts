@@ -52,7 +52,7 @@ const PUNCTUATED_ITALIC = new RegExp(
 // or a quotation mark stay text.
 const CJK = String.raw`\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}`
 const CJK_ITALIC = new RegExp(
-  String.raw`${ADDRESS}|[=\uFF1D] ?[^\s\uFF0C\u3002]*|(?<=^|[\s(\uFF08\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])\*(?!(?:.|\p{N}+)\*)(?=[\p{L}\p{N}])([^*\n"\u201C\u201D\u300A-\u300F\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F]+)(?<=[\p{L}\p{N}])\*(?=$|[\s).,!?:;\uFF09\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])`,
+  String.raw`${ADDRESS}|[=\uFF1D][^\S\n\v]*[^\s\uFF0C\u3002]*|(?<=^|[\s(\uFF08\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])\*(?!(?:.|\p{N}+)\*)(?=[\p{L}\p{N}])([^*\n"\u201C\u201D\u300A-\u300F\uFF0C\u3002\u3001\uFF1A\uFF1B\uFF01\uFF1F]+)(?<=[\p{L}\p{N}])\*(?=$|[\s).,!?:;\uFF09\uFF0C\uFF1A\uFF1B\uFF01\uFF1F${CJK}])`,
   'gu'
 )
 
