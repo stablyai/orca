@@ -10,6 +10,9 @@ const CLOSING_SEQUENCE = / (#+[ \t]*)$/
 const SOFT_BREAK = / ?\n[ \t]*/g
 
 function withInlineBreak(node: JSONContent): JSONContent {
+  if (node.text?.includes('\n')) {
+    return { ...node, text: node.text.replace(SOFT_BREAK, ' ') }
+  }
   return node.type === 'hardBreak'
     ? { ...node, type: 'rawMarkdownHtmlInline', attrs: { value: '<br>' } }
     : node
@@ -19,9 +22,7 @@ export const RichMarkdownHeading = Heading.extend({
   renderMarkdown(node, helpers, ctx) {
     const renderChildren: typeof helpers.renderChildren = (nodes, separator) =>
       encodeEdgeSpaces(
-        helpers
-          .renderChildren(Array.isArray(nodes) ? nodes.map(withInlineBreak) : nodes, separator)
-          .replace(SOFT_BREAK, ' ')
+        helpers.renderChildren(Array.isArray(nodes) ? nodes.map(withInlineBreak) : nodes, separator)
       )
     return (
       Heading.config.renderMarkdown?.call(this, node, { ...helpers, renderChildren }, ctx) ?? ''
