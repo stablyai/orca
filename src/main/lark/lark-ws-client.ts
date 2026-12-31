@@ -13,6 +13,7 @@
  * - Control pingLoop (method=0, type=ping, SeqID=0, LogID=0, service=serviceId): 102858-102877
  *   (Note: SDK 1.77.0 line 102990 computes biz_rt as startTime - endTime; we report elapsed endTime - startTime.)
  */
+import * as tls from 'node:tls'
 import WebSocket, { type RawData } from 'ws'
 import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 import {
@@ -34,6 +35,8 @@ type LarkWsClientOptions = {
   appId: string
   appSecret: string
   domain: string
+  /** A company's own server: its socket has to be encrypted, and may use the company's certificates. */
+  ownServer?: boolean
   handshakeTimeoutMs?: number
   pingTimeoutSec?: number
   onReady?: () => void
@@ -42,6 +45,14 @@ type LarkWsClientOptions = {
   onError?: (error: Error, info: LarkWsErrorInfo) => void
 }
 type TimerKey = 'ping' | 'reconnect' | 'liveness'
+// Its API is reached through Chromium, which trusts the computer's certificates; Node alone does not.
+function computerCertificates(): string[] | undefined {
+  try {
+    return [...tls.getCACertificates('default'), ...tls.getCACertificates('system')]
+  } catch {
+    return undefined
+  }
+}
 const noopErrorSink = (): void => undefined
 // Attach an 'error' sink before terminate() so closing a connecting socket never throws uncaught.
 function terminateSafe(ws: WebSocket): void {
@@ -136,6 +147,7 @@ export class LarkWsClient {
           (this.opts.handshakeTimeoutMs ?? 0) > 0 ? this.opts.handshakeTimeoutMs : 15_000
         ws = new WebSocket(url, {
           agent: this.wsAgentFor(url),
+          ...(this.opts.ownServer ? { ca: computerCertificates() } : {}),
           perMessageDeflate: false,
           maxPayload: 4 * 1024 * 1024,
           handshakeTimeout

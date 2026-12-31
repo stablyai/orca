@@ -121,6 +121,8 @@ export type LarkRestClientOptions = {
   appSecret: string
   region: LarkRegion
   baseUrl?: string
+  /** A company's own server: nothing it is sent may follow a redirect elsewhere. */
+  ownServer?: boolean
   fetchImpl?: typeof mainSessionFetch
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -140,6 +142,7 @@ export class LarkHttpTransport {
   readonly region: LarkRegion
   readonly baseUrl: string
   private readonly appSecret: string
+  private readonly ownServer: boolean
   private readonly fetchImpl: typeof mainSessionFetch
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
@@ -154,6 +157,7 @@ export class LarkHttpTransport {
     this.appId = options.appId
     this.appSecret = options.appSecret
     this.region = options.region
+    this.ownServer = options.ownServer ?? false
     this.baseUrl = resolveLarkEndpoints(
       larkEndpoints(options.region).openApiBaseUrl,
       options.baseUrl
@@ -262,8 +266,9 @@ export class LarkHttpTransport {
 
   private async fetchTenantAccessToken(): Promise<string> {
     const path = '/open-apis/auth/v3/tenant_access_token/internal'
-    const init = {
+    const init: MainHttpFetchInit = {
       method: 'POST',
+      redirect: 'error',
       headers: { 'Content-Type': 'application/json; charset=utf-8' },
       body: JSON.stringify({ app_id: this.appId, app_secret: this.appSecret })
     }
@@ -357,7 +362,13 @@ export class LarkHttpTransport {
       : controller.signal
     try {
       const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
-      return await read(await this.fetchImpl(url, { ...init, signal }))
+      return await read(
+        await this.fetchImpl(url, {
+          ...init,
+          ...(this.ownServer ? { redirect: 'error' as const } : {}),
+          signal
+        })
+      )
     } finally {
       clearTimeout(timer)
     }

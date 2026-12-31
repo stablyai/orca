@@ -266,6 +266,7 @@ const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
   appEnabled: app.appEnabled,
   canSendReplies: app.canSendReplies,
   overQuota: app.overQuota,
+  serverAddress: app.serverAddress,
   wsState: app.wsState,
   wsFailureReason: app.wsFailureReason,
   // Orca's own words, naming the malformed setting; any other detail is the SDK's.

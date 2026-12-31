@@ -26,14 +26,25 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 #### Lark (International): manual setup
 
 1. Choose **Lark** and click **Set up manually**.
-2. Click **Open Lark Developer Console** and click **Create Custom App**, named after your Orca agent.
-3. In **Add Features**, enable **Bot**. In **Permissions & Scopes**, batch-import the permissions JSON (**Copy permissions JSON** in the dialog).
+2. Click **Open console** and choose **Create Custom App**, named after your Orca agent.
+3. In **Add Features**, enable **Bot**. In **Permissions & Scopes**, batch-import the permissions JSON (**Copy permissions** in the dialog).
 4. In **Credentials & Basic Info**, copy the **App ID** (for example `cli_a1b2c3d4e5f60001`) and **App Secret** into Orca and click **Connect**. Orca connects first, then shows the remaining console steps under **Finish in Lark**:
    1. **Events & Callbacks → Event configuration:** set Subscription mode to **Receive events through persistent connection**, then **Verify** and **Save**.
    2. **Add Events:** add `im.message.receive_v1` (Messenger tab → "Message received").
    3. **Callback configuration:** choose persistent connection, **Save**, then add `card.action.trigger`.
    4. **Version Management & Release:** create a version and publish.
    5. Direct message the app in Lark. If Orca shows a `pair <code>` message, send exactly that message so Orca knows you own the app; the dialog switches to the connected screen once it arrives.
+
+#### A company's own Feishu or Lark server
+
+In the manual setup, open **Advanced** under the keys and type the address of your server's Developer Console, for example `open.example.com`.
+
+- Only HTTPS is used. A path is dropped, and a server that redirects is refused.
+- The App ID, App Secret and everything Orca sends go only to that address. The server names the WebSocket address for live messages, which has to be `wss://`. If the server does not answer, Orca shows an error and never tries the public one.
+- If your company signs its own certificates, install its certificate on the computer that runs Orca.
+- To change the address, open **Update credentials** when the login stopped working, or remove the app and add it again. Orca asks for the App Secret again, so the saved one never goes to a new address.
+- An older Orca on the same computer can't use such an app: it shows it as disconnected. A paired computer needs a current Orca too; until then **Advanced** says so.
+- The QR code works only with the public Feishu and Lark.
 
 ### Core Verification Checklist
 
@@ -73,6 +84,14 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 3. 使用飞书手机端「扫一扫」扫描二维码（或点击 **Open in browser**）并确认创建专属应用。
    - 若企业开启了应用审核，可点击 **Copy admin approval link** 将审批链接发给管理员，审批完成后点击 **Check again**。
 4. 如需手动配置，可点击 **Set up manually**：在开发者后台创建自建应用、导入权限 JSON，将 `App ID` 与 `App Secret` 粘贴到 Orca 并点击 **Connect**；随后按弹窗中的 **Finish in Feishu** 步骤，以「长连接」方式订阅 `im.message.receive_v1` 与 `card.action.trigger`，发布版本，并在私聊中发送弹窗显示的 `pair <code>` 消息完成绑定。
+
+#### 私有化部署的飞书
+
+在手动配置中展开密钥下方的 **Advanced**，填写贵公司服务器的开发者后台地址，例如 `open.example.com`。
+
+- 仅使用 HTTPS。App ID、App Secret 及所有请求只发送到该地址；服务器无响应时 Orca 会提示错误，绝不会改用公网服务器。
+- 如果公司使用自签证书，请先在运行 Orca 的电脑上安装该证书。
+- 旧版 Orca 无法使用此类应用；已配对的电脑也需要更新 Orca。
 
 > Lark（国际版）目前仅支持上述手动配置，不提供扫码创建。
 

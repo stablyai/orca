@@ -4,6 +4,7 @@ import {
   LARK_FIND_COLLEAGUES_SCOPES,
   LARK_SETUP_TENANT_SCOPES,
   larkEndpoints,
+  larkServerBaseUrl,
   type ConnectorLarkAppStatus,
   type ConnectorLarkQrStartResult,
   type LarkRegion
@@ -76,6 +77,7 @@ export type LarkSetupEvent =
       pairingCode?: string
     }
   | { type: 'manual_pairing_code_updated'; pairingCode?: string }
+  | { type: 'manual_socket_changed'; wsState: ConnectorLarkAppStatus['wsState'] }
   | { type: 'open_manual' }
   | { type: 'open_region' }
   | { type: 'not_you' }
@@ -168,6 +170,10 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
             ...(event.pairingCode ? { pairingCode: event.pairingCode } : { pairingCode: undefined })
           }
         : state
+    case 'manual_socket_changed':
+      return state.kind === 'manual-finish'
+        ? { ...state, app: { ...state.app, wsState: event.wsState } }
+        : state
     case 'open_manual':
       return { kind: 'manual', region: state.region, error: null }
     case 'open_region':
@@ -182,21 +188,26 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
   }
 }
 
-export const larkDeveloperConsoleUrl = (region: LarkRegion): string =>
-  `${larkEndpoints(region).openApiBaseUrl}/app`
+type LarkAppPlace = Pick<ConnectorLarkAppStatus, 'region' | 'appId' | 'serverAddress'>
 
-export const larkAppSettingsUrl = (region: LarkRegion, appId: string): string =>
-  `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}`
+export const larkDeveloperConsoleUrl = (region: LarkRegion, serverAddress?: string): string =>
+  `${larkServerBaseUrl(serverAddress) ?? larkEndpoints(region).openApiBaseUrl}/app`
 
-export const larkAppPermissionsUrl = (region: LarkRegion, appId: string): string =>
-  `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}/auth`
+export const larkAppSettingsUrl = (app: LarkAppPlace): string =>
+  `${larkDeveloperConsoleUrl(app.region, app.serverAddress)}/${encodeURIComponent(app.appId)}`
+
+export const larkAppPermissionsUrl = (app: LarkAppPlace): string =>
+  `${larkAppSettingsUrl(app)}/auth`
 
 /** The same page with what searching for colleagues needs already filled in. */
-export const larkFindColleaguesUrl = (region: LarkRegion, appId: string): string =>
-  `${larkAppPermissionsUrl(region, appId)}?q=${LARK_FIND_COLLEAGUES_SCOPES.join(',')}&op_from=openapi&token_type=tenant`
+export const larkFindColleaguesUrl = (app: LarkAppPlace): string =>
+  `${larkAppPermissionsUrl(app)}?q=${LARK_FIND_COLLEAGUES_SCOPES.join(',')}&op_from=openapi&token_type=tenant`
 
-export const larkAdminApprovalUrl = (region: LarkRegion, appId: string): string =>
-  `${region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(appId)}`
+/** None for a company's own server: where its admin pages are is not known. */
+export const larkAdminApprovalUrl = (app: LarkAppPlace): string | null =>
+  app.serverAddress
+    ? null
+    : `${app.region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(app.appId)}`
 
 export const larkOpenAppUrl = (region: LarkRegion): string =>
   region === 'feishu' ? 'https://www.feishu.cn/messenger/' : 'https://www.larksuite.com/messenger/'

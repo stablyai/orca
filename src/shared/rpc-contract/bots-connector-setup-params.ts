@@ -10,6 +10,7 @@ import { GITHUB_ID_PATTERN, GITHUB_LOGIN_PATTERN } from '../connector-bot-github
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { TeamsId } from '../connector-bot-teams-contract'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
+import { botMcpAppHost } from '../bots/connectors/bot-mcp-apps'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
 import {
   CONNECTOR_CONNECT_SOURCES,
@@ -153,6 +154,13 @@ export const BotLarkConnectManual = lazyZodSchema(() =>
     region: LarkRegionSchema,
     appId: z.string().trim().min(1).max(128),
     appSecret: z.string().trim().min(1).max(256),
+    /** `host[:port]` of a company's own server; absent for the public one. */
+    serverAddress: z
+      .string()
+      .min(1)
+      .max(260)
+      .refine((address) => botMcpAppHost(address) === address)
+      .optional(),
     /** Update an existing app's secret in place; must match appId and its saved region. */
     replaceAppId: z.string().trim().min(1).max(128).optional()
   })

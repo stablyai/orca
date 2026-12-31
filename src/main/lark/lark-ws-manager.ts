@@ -46,6 +46,7 @@ type LarkWsAppConfig = {
   appSecret: string
   region: LarkRegion
   domainOverride?: string
+  ownServer?: boolean
 }
 
 type LarkWsHandlers = {
@@ -157,6 +158,7 @@ export class LarkWsManager {
       appId: config.appId,
       appSecret: config.appSecret,
       domain,
+      ownServer: config.ownServer,
       onReady: () => recordState('connected'),
       onReconnecting: () => {
         // An auto-retry after failure hitting a transient error must keep showing failed until connected.

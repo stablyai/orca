@@ -233,6 +233,19 @@ export const manualDuplicatePairedServer = defineFixture({
   interact: fillAndConnectManual,
   render: () => <Stage height={660} step={{ kind: 'manual', region: 'feishu', error: null }} />
 })
+export const manualOlderPairedServer = defineFixture({
+  width: 560,
+  setup: seedCrossHostDuplicate(LOCAL_EXECUTION_HOST_ID),
+  interact: async () =>
+    clickWhenShown((button) => button.textContent?.startsWith('Advanced') ?? false),
+  render: () => (
+    <Stage
+      height={660}
+      bot={MAC_STUDIO_BOT}
+      step={{ kind: 'manual', region: 'feishu', error: null }}
+    />
+  )
+})
 export const manualDuplicateLocal = defineFixture({
   width: 560,
   setup: seedCrossHostDuplicate(LOCAL_EXECUTION_HOST_ID),

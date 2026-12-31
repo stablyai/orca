@@ -10,7 +10,8 @@ import {
   type ConnectorLarkQrPollResult,
   type ConnectorLarkQrStartResult,
   type ConnectorLarkResult,
-  type ConnectorLarkState
+  type ConnectorLarkState,
+  larkServerBaseUrl
 } from '../../../../../../shared/connector-bot-lark-contract'
 import {
   BotLarkAppId,
@@ -20,6 +21,7 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
+import { savedLarkServerAddress } from '../../../../../lark/lark-app-files'
 import { buildLarkDiagnosticsBundle } from '../../../../../lark/lark-diagnostics'
 import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'
 import { LarkRestClient } from '../../../../../lark/lark-rest-client'
@@ -169,16 +171,24 @@ export const BOT_LARK_METHODS = [
         // Stops it before the secret is saved, as a cancelled scan: past that, linking has to finish.
         const ended = new AbortController()
         let isOpen = true
+        let { serverAddress } = params
         endSignInWithAccess(ctx, {
           isOpen: () => isOpen,
           end: () => ended.abort(new Error('denied'))
         })
         try {
+          const lifecycle = ctx.runtime.parts.bots.larkHostLifecycle
+          serverAddress ??= host
+            ? (await host.credentialStore.getApp(params.appId))?.serverAddress
+            : lifecycle
+              ? await savedLarkServerAddress(lifecycle.credentialFilePath(), params.appId)
+              : undefined
           const res = await saveAndConnectLarkApp(
             host,
             (id, u) => ctx.runtime.parts.bots.records.update(id, u),
             {
               ...params,
+              serverAddress,
               ...(!host && existingApp
                 ? {
                     ownerOpenId: existingApp.ownerOpenId,
@@ -200,7 +210,12 @@ export const BOT_LARK_METHODS = [
                 app: res.app
               })
         } catch (error) {
-          return reportLarkConnectError(params.region, error, params.appSecret)
+          return reportLarkConnectError(
+            params.region,
+            error,
+            params.appSecret,
+            serverAddress !== undefined
+          )
         } finally {
           isOpen = false
         }
@@ -252,13 +267,15 @@ export const BOT_LARK_METHODS = [
         if (!cred) {
           return fail('app_not_found')
         }
+        const baseUrl = larkServerBaseUrl(cred.serverAddress) ?? host.domainOverride
         const client =
           host.getRestClient(appId) ??
           new LarkRestClient({
             appId: cred.appId,
             appSecret: cred.appSecret,
             region: cred.region,
-            ...(host.domainOverride ? { baseUrl: host.domainOverride } : {})
+            ...(baseUrl ? { baseUrl } : {}),
+            ownServer: Boolean(cred.serverAddress)
           })
         const probe = await client.probeAccess()
         const flags = {

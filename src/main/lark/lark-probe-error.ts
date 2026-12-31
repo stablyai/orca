@@ -22,8 +22,15 @@ const API_CODE_ERRORS: Record<number, string> = {
 }
 const NETWORK_ERR_RE =
   /net::ERR_|fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|EAI_|UND_ERR_|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_|AbortError|TimeoutError/i
+const REDIRECT_ERR_RE = /redirect/i
+const CERTIFICATE_ERR_RE = /CERT_|SELF_SIGNED|UNABLE_TO_VERIFY/i
 
-export function reportLarkConnectError(region: LarkRegion, error: unknown, appSecret: string) {
+export function reportLarkConnectError(
+  region: LarkRegion,
+  error: unknown,
+  appSecret: string,
+  ownServer = false
+) {
   const api = error instanceof LarkApiError ? error : null
   const raw = api ? api.apiMessage : error instanceof Error ? `${error.name}: ${error.message}` : ''
   const message = (appSecret ? raw.replaceAll(appSecret, '[redacted]') : raw)
@@ -35,8 +42,10 @@ export function reportLarkConnectError(region: LarkRegion, error: unknown, appSe
     ? api.code === null
       ? LARK_CONNECT_ERRORS.network
       : (API_CODE_ERRORS[api.code] ?? LARK_CONNECT_ERRORS.apiRefused)
-    : NETWORK_ERR_RE.test(message)
-      ? LARK_CONNECT_ERRORS.network
+    : NETWORK_ERR_RE.test(message) || (ownServer && REDIRECT_ERR_RE.test(message))
+      ? ownServer && CERTIFICATE_ERR_RE.test(message)
+        ? LARK_CONNECT_ERRORS.certificate
+        : LARK_CONNECT_ERRORS.network
       : error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
         ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
         : error instanceof LarkEndpointOverrideError

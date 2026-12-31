@@ -8,7 +8,7 @@ import { RadioGroup, RadioGroupItemSlot } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
-import type { LarkRegion } from '#shared/connector-bot-lark-contract'
+import type { ConnectorLarkAppStatus, LarkRegion } from '#shared/connector-bot-lark-contract'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { formatQrCountdown } from '../connectors/connector-qr-countdown'
@@ -142,7 +142,18 @@ export function CopyFieldRow(p: { text: string; label: string }): React.JSX.Elem
   )
 }
 
-export function RegionPicker(p: {
+export function LarkAdminLinkRow(p: { app: ConnectorLarkAppStatus }): React.JSX.Element | null {
+  const t = useTranslate()
+  const link = larkAdminApprovalUrl(p.app)
+  return link ? (
+    <CopyFieldRow
+      text={link}
+      label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
+    />
+  ) : null
+}
+
+function RegionPicker(p: {
   region: LarkRegion
   onPick: (r: LarkRegion) => void
 }): React.JSX.Element {
@@ -326,10 +337,7 @@ export function LarkPendingAdminStep(
             'Optional: an org admin can approve thread following here.'
           )}
         </p>
-        <CopyFieldRow
-          text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
-          label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
-        />
+        <LarkAdminLinkRow app={p.step.app} />
       </div>
       <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter>
@@ -376,10 +384,7 @@ export function LarkPendingEnableStep(
         <AttentionDot />
         {t('bots.lark.setup.pendingStatus', 'Waiting for approval in {{org}}…', { org })}
       </div>
-      <CopyFieldRow
-        text={larkAdminApprovalUrl(p.step.region, p.step.app.appId)}
-        label={t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')}
-      />
+      <LarkAdminLinkRow app={p.step.app} />
       <LarkErrorAlert error={p.step.error} service={p.service} hostLabel={p.hostLabel} />
       <DialogFooter>
         <Button variant="ghost" onClick={p.onClose}>

@@ -17,6 +17,8 @@ export const LARK_CONNECT_ERRORS = {
   platformPolicy: 'platform_policy',
   botFeatureDisabled: 'bot_feature_disabled',
   network: 'network_error',
+  /** Only for a company's own server. */
+  certificate: 'certificate_error',
   apiRefused: 'api_refused',
   /** The host's own endpoint env override is malformed; `detail` names it without its value. */
   invalidEndpointSetting: 'invalid_endpoint_setting'
@@ -49,6 +51,10 @@ const REGION_ENDPOINTS: Record<LarkRegion, LarkEndpoints> = {
     adminConsoleUrl: 'https://www.larksuite.com/admin'
   }
 }
+
+/** Where a company's own server is; its API, socket discovery and developer console share one host. */
+export const larkServerBaseUrl = (serverAddress?: string): string | undefined =>
+  serverAddress ? `https://${serverAddress}` : undefined
 
 export function larkEndpoints(region: LarkRegion): LarkEndpoints {
   return REGION_ENDPOINTS[region]
@@ -120,6 +126,8 @@ export type ConnectorLarkAppStatus = {
   appEnabled?: boolean
   canSendReplies?: boolean
   overQuota?: boolean
+  /** `host[:port]` of a company's own server; absent for the public one. */
+  serverAddress?: string
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   wsFailureDetail?: string

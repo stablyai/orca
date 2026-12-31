@@ -84,10 +84,13 @@ export function BotLarkCard(p: {
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || service
   const people = useLarkWhoCanAsk(bot, app)
+  const { serverAddress } = face.live ?? {}
+  const appPlace = { region: app.region, appId: app.appId, serverAddress }
+  const adminApprovalUrl = larkAdminApprovalUrl(appPlace)
 
-  const copyAdminApprovalLink = async (): Promise<void> => {
+  const copyAdminApprovalLink = async (text: string): Promise<void> => {
     await copyClipboardText({
-      text: larkAdminApprovalUrl(app.region, app.appId),
+      text,
       failureMessage: t(
         'bots.lark.connection.adminLinkCopyFailed',
         'Could not copy admin approval link'
@@ -261,7 +264,7 @@ export function BotLarkCard(p: {
           </Button>
         }
       >
-        <CopyFieldRow text={larkAdminApprovalUrl(app.region, app.appId)} label={adminCopyLabel} />
+        {adminApprovalUrl ? <CopyFieldRow text={adminApprovalUrl} label={adminCopyLabel} /> : null}
       </LarkCardCallout>
     ) : face.kind === 'missing-send-permission' ? (
       <LarkCardCallout
@@ -277,7 +280,7 @@ export function BotLarkCard(p: {
               type="button"
               variant="link"
               size="inlineText"
-              onClick={() => openAppHttpLink(larkAppPermissionsUrl(app.region, app.appId))}
+              onClick={() => openAppHttpLink(larkAppPermissionsUrl(appPlace))}
             >
               {t('bots.lark.connection.openPermissions', 'Open {{service}} permissions', {
                 service
@@ -329,15 +332,17 @@ export function BotLarkCard(p: {
               'Your company’s {{service}} plan has no app usage left this month.',
               { service }
             )}{' '}
-            <Button
-              type="button"
-              variant="link"
-              size="inlineText"
-              onClick={() => openAppHttpLink(larkEndpoints(app.region).adminConsoleUrl)}
-            >
-              {t('bots.lark.connection.openAdmin', 'Open {{service}} admin', { service })}
-              <ExternalLink className="size-3" />
-            </Button>
+            {serverAddress ? null : (
+              <Button
+                type="button"
+                variant="link"
+                size="inlineText"
+                onClick={() => openAppHttpLink(larkEndpoints(app.region).adminConsoleUrl)}
+              >
+                {t('bots.lark.connection.openAdmin', 'Open {{service}} admin', { service })}
+                <ExternalLink className="size-3" />
+              </Button>
+            )}
           </>
         }
       />
@@ -358,12 +363,16 @@ export function BotLarkCard(p: {
       extra={
         isPendingAdmin
           ? [
-              {
-                key: 'copy-admin-link',
-                label: adminCopyLabel,
-                icon: <Copy />,
-                onClick: () => void copyAdminApprovalLink()
-              },
+              ...(adminApprovalUrl
+                ? [
+                    {
+                      key: 'copy-admin-link',
+                      label: adminCopyLabel,
+                      icon: <Copy />,
+                      onClick: () => void copyAdminApprovalLink(adminApprovalUrl)
+                    }
+                  ]
+                : []),
               {
                 key: 'check-again',
                 label: checkAgainLabel,
@@ -376,7 +385,7 @@ export function BotLarkCard(p: {
       }
       link={{
         label: t('bots.lark.connection.appSettings', '{{service}} app settings', { service }),
-        onClick: () => openAppHttpLink(larkAppSettingsUrl(app.region, app.appId))
+        onClick: () => openAppHttpLink(larkAppSettingsUrl(appPlace))
       }}
       update={{
         label: t('bots.lark.connection.exportDiagnostics', 'Export diagnostics'),
@@ -408,6 +417,7 @@ export function BotLarkCard(p: {
           <LarkHearAppsNote
             bot={bot}
             app={app}
+            serverAddress={serverAddress}
             className="mt-2 text-xs leading-5 text-muted-foreground"
           />
         </>
@@ -417,7 +427,7 @@ export function BotLarkCard(p: {
         <Suspense fallback={null}>
           <BotLarkSetupDialog
             bot={bot}
-            replaceApp={{ appId: app.appId, region: app.region }}
+            replaceApp={appPlace}
             open
             onOpenChange={setUpdatingCredentials}
           />

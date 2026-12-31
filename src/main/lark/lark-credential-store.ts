@@ -10,14 +10,14 @@ import {
 } from '#shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
-import { writeSealedConnectorCredentials } from '../connector-cloud/local-connector-host-lifecycle'
-import { CredentialRecordFile } from '../credentials/credential-record-file'
+import { LarkAppFiles } from './lark-app-files'
 
 const LarkAppCredentialSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string().min(1),
     appSecret: z.string().min(1),
     region: LarkRegionSchema,
+    serverAddress: z.string().min(1).optional(),
     botId: z.string().min(1),
     ownerOpenId: z.string().min(1).optional(),
     ownerName: z.string().optional(),
@@ -36,6 +36,8 @@ export type LarkAppCredential = {
   appId: string
   appSecret: string
   region: LarkRegion
+  /** `host[:port]` of a company's own server; none for the public one. */
+  serverAddress?: string
   botId: string
   ownerOpenId?: string
   ownerName?: string
@@ -61,10 +63,10 @@ export function defaultLarkCredentialStorePath(userDataPath?: string): string {
 }
 
 export class LarkCredentialStore {
-  private readonly file: CredentialRecordFile<LarkAppCredential>
+  private readonly file: LarkAppFiles<LarkAppCredential>
 
   constructor(filePath: string = defaultLarkCredentialStorePath()) {
-    this.file = new CredentialRecordFile(filePath, 'Lark', 'apps', LarkAppCredentialSchema)
+    this.file = new LarkAppFiles(filePath, LarkAppCredentialSchema)
   }
 
   get path(): string {
@@ -111,7 +113,7 @@ export class LarkCredentialStore {
     })
   }
 
-  /** Atomically overwrites an unreadable store with a single validated app entry. */
+  /** Replaces what can't be read of the store with a single validated app entry. */
   overwriteWithApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
     return this.file.serialized(async () => {
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
@@ -119,11 +121,7 @@ export class LarkCredentialStore {
         installationId: input.installationId ?? randomUUID(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
-      await writeSealedConnectorCredentials(
-        'Lark',
-        this.file.path,
-        JSON.stringify({ version: 1, apps: { [saved.appId]: saved } })
-      )
+      await this.file.overwriteWith(saved)
       return saved
     })
   }

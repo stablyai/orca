@@ -25,10 +25,12 @@ export async function pullLarkWsEndpoint(opts: {
   domain: string
   appId: string
   appSecret: string
+  ownServer?: boolean
 }): Promise<LarkWsEndpointResult> {
   try {
     const res = await mainSessionFetch(`${opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`, {
       method: 'POST',
+      redirect: 'error',
       headers: ENDPOINT_HEADERS,
       body: JSON.stringify({ AppID: opts.appId, AppSecret: opts.appSecret }),
       signal: AbortSignal.timeout(15_000)
@@ -55,7 +57,7 @@ export async function pullLarkWsEndpoint(opts: {
     }
     const data = asLarkRecord(body?.data)
     const url = asLarkString(data?.URL)
-    if (!url) {
+    if (!url || (opts.ownServer && !url.startsWith('wss://'))) {
       return { ok: false, retryable: true }
     }
     const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
