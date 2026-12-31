@@ -7,16 +7,26 @@ import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconne
 import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
 
 const RECONNECT_WAIT_MS = 60_000
+const latestPicks = new WeakMap<RpcClient, Map<string, object>>()
 
 /** Picking an account twice is picking it once, so a pick whose answer was lost goes out again once the
  *  computer is back, instead of reading as refused. */
-export async function sendAccountPick<T>(client: RpcClient, send: () => Promise<T>): Promise<T> {
+export async function sendAccountPick<T>(
+  client: RpcClient,
+  provider: string,
+  send: () => Promise<T>
+): Promise<T> {
+  const pick = {}
+  const picks = latestPicks.get(client) ?? new Map<string, object>()
+  latestPicks.set(client, picks.set(provider, pick))
   try {
     return await send()
   } catch (lost) {
     if (
       isWriteUnconfirmed(lost) &&
-      (await waitForRpcClientReconnected(client, RECONNECT_WAIT_MS))
+      (await waitForRpcClientReconnected(client, RECONNECT_WAIT_MS)) &&
+      // A newer pick stands.
+      picks.get(provider) === pick
     ) {
       return send()
     }
@@ -47,7 +57,7 @@ export async function requestProviderAccountSelect(
         : 'accounts.selectCodex'
   // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
   const params = codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-  const res = await sendAccountPick(client, () => client.sendRequest(method, params))
+  const res = await sendAccountPick(client, provider, () => client.sendRequest(method, params))
   if (!res.ok) {
     throw new RpcRefusedError(res.error.code, res.error.message, res.error.data)
   }

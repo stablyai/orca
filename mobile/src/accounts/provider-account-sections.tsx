@@ -117,13 +117,15 @@ export function ProviderAccountSections({
   const selectManagedData = (provider: ManagedDataProvider, accountId: string | null) =>
     void runSwitch(managedDataBusyId(provider, accountId), async (rpc) => {
       const pick = () => selectDataAccount.request(rpc, { provider, accountId })
-      selectDataAccount.interpret(await sendAccountPick(rpc, pick))
+      selectDataAccount.interpret(await sendAccountPick(rpc, provider, pick))
     })
   const selectAntigravity = (accountId: string) =>
     void runSwitch(
       antigravityBusyId(accountId),
       async (rpc) => {
-        const next = await sendAccountPick(rpc, () => requestAntigravitySelect(rpc, accountId))
+        const next = await sendAccountPick(rpc, 'antigravity', () =>
+          requestAntigravitySelect(rpc, accountId)
+        )
         accountSwitch.replaceAntigravity(next, streamActiveId)
         onToast(antigravitySwitchedMessage(t, next, accountId))
       },

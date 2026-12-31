@@ -21,6 +21,8 @@ export function useTransientToast() {
   // A plain toast (such as an unrelated error) queues behind an active action toast so Undo stays reachable.
   const activeAction = useRef<ToastContent | null>(null)
   const queuedMessage = useRef<ToastContent | null>(null)
+  // One with an action that a failure took the place of; it comes back after.
+  const suspended = useRef<ToastContent | null>(null)
   const announce = useToastAnnouncer()
   const generation = useRef(0)
   const onScreen = useRef(true)
@@ -35,6 +37,7 @@ export function useTransientToast() {
     (toast: ToastContent, after: ToastContent | null = null) => {
       const { message: text, action: next } = toast
       clearTimeout(timer.current)
+      suspended.current = after
       generation.current += 1
       const gen = generation.current
       const finishAction = () => {
@@ -102,6 +105,7 @@ export function useTransientToast() {
     clearTimeout(timer.current)
     generation.current += 1
     activeAction.current = null
+    suspended.current = null
     setMessage(null)
     setAction(null)
   }, [present])
@@ -110,11 +114,11 @@ export function useTransientToast() {
     (toast: string | ToastContent): boolean => {
       const content = toastContent(toast)
       if (content.failure) {
-        present(content, activeAction.current)
+        present(content, activeAction.current ?? suspended.current)
       } else if (!content.action && activeAction.current) {
         queuedMessage.current = content
       } else {
-        present(content)
+        present(content, content.action ? null : suspended.current)
       }
       return onScreen.current
     },

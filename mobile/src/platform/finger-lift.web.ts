@@ -1,7 +1,7 @@
 // The click a lift makes lands just after it, so what waited lets it land first.
 const CLICK_MS = 50
 // A lift never reaches the document when what it touched was replaced.
-const LONGEST_REST_MS = 10_000
+const STILL_DOWN_CHECK_MS = 3_000
 
 const waiting = new Set<() => void>()
 let isDown = false
@@ -17,7 +17,19 @@ function letGo(): void {
 function touched({ touches }: TouchEvent): void {
   isDown = true
   clearTimeout(timer)
-  timer = setTimeout(letGo, touches.length > 0 ? LONGEST_REST_MS : CLICK_MS)
+  if (touches.length === 0) {
+    timer = setTimeout(letGo, CLICK_MS)
+    return
+  }
+  const { target } = touches[0]
+  const check = () => {
+    if (target instanceof Node && target.isConnected) {
+      timer = setTimeout(check, STILL_DOWN_CHECK_MS)
+    } else {
+      letGo()
+    }
+  }
+  timer = setTimeout(check, STILL_DOWN_CHECK_MS)
 }
 
 if (typeof document !== 'undefined') {

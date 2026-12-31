@@ -296,7 +296,8 @@ export function useMcpServersData(
     loading: list.isPending,
     discovered: discovered.data ?? null,
     agents: agents.data ?? null,
-    agentsFailed: agents.isError,
+    // Asking again after a failed first read is pending, not failed; what failed stays up meanwhile.
+    agentsFailed: agents.isError || (agents.isPending && agents.errorUpdateCount > 0),
     agentsReading: agents.isFetching,
     retryAgents: () => void refetchAgents(),
     workspaces,
