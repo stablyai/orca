@@ -73,9 +73,9 @@ async function checkCheckout(client: RuntimeClient, selector: string): Promise<s
     return uncheckedWarning(error.message)
   }
   if (files.trackedEdits) {
-    // A missing or broken checkout also fails the scan; the host's removal knows how to handle those.
-    if (!files.complete && (await isBrokenCheckout(client, selector, files.count > 0))) {
-      return uncheckedWarning('Git cannot read its checkout.')
+    // Only a missing checkout is safe to pass on; after a failed Git read, the host's own may succeed.
+    if (!files.complete && (await isGitFileAbsent(client, selector))) {
+      return uncheckedWarning('its checkout is missing.')
     }
     throw await hiddenEditsError(client, selector, files)
   }
@@ -89,22 +89,6 @@ async function checkCheckout(client: RuntimeClient, selector: string): Promise<s
 
 function uncheckedWarning(reason: string): string {
   return `Orca could not check this workspace for files that exist only here: ${reason}`
-}
-
-async function isBrokenCheckout(
-  client: RuntimeClient,
-  selector: string,
-  foundFiles: boolean
-): Promise<boolean> {
-  // Inside another repository, Git answers for that one when this checkout has lost its .git.
-  if (await isGitFileAbsent(client, selector)) {
-    return true
-  }
-  if (foundFiles) {
-    return false
-  }
-  const status = await client.call('git.status', { worktree: selector })
-  return status.result.readError !== undefined
 }
 
 async function isGitFileAbsent(client: RuntimeClient, selector: string): Promise<boolean> {
@@ -136,7 +120,8 @@ async function hiddenEditsError(
   const found = edits.length > 0 || files.complete ? 'has' : 'may have'
   const names =
     edits.length > 0
-      ? `: ${formatPaths(edits, edits.length, files.complete)}.`
+      ? // The host cuts a long list short, and the rest may be edits or ignored files.
+        `: ${formatPaths(edits, edits.length, files.complete && listed.length === files.count)}.`
       : listed.length > 0
         ? `. Files that exist only here: ${formatPaths(listed, files.count, files.complete)}.`
         : '.'

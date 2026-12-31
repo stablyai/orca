@@ -180,7 +180,7 @@ it('removes a worktree without --force when a stale context-only dispatch record
 })
 
 it('keeps a workspace holding the only copy of an edit git status hides, unless forced', async () => {
-  const { repoPath, db, git, addWorktree, runRm } = await setupFixture()
+  const { repoPath, db, runtime, git, addWorktree, runRm } = await setupFixture()
   try {
     const target = addWorktree('hidden-edit')
     const config = join(target.path, 'config.json')
@@ -210,6 +210,16 @@ it('keeps a workspace holding the only copy of an edit git status hides, unless 
 
     // Over the scan's 32 MB hash limit: it names no file, but cannot rule an edit out either.
     await truncate(config, 33 * 1024 * 1024)
+    await expect(runRm(`id:${target.id}`)).rejects.toMatchObject({ code: 'worktree_hidden_edits' })
+    expect(existsSync(config)).toBe(true)
+
+    // With no file named, one failed status read must not pass for a broken checkout.
+    await removeTree(join(target.path, '.env'))
+    vi.spyOn(runtime, 'getRuntimeGitStatus').mockResolvedValue({
+      entries: [],
+      conflictOperation: 'unknown',
+      readError: 'git timed out.'
+    })
     await expect(runRm(`id:${target.id}`)).rejects.toMatchObject({ code: 'worktree_hidden_edits' })
     expect(existsSync(config)).toBe(true)
 
