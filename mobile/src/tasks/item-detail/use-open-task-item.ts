@@ -1,5 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
+import type { Unasked } from '../../layout/list-beside'
 import { hostQueryKey } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -136,18 +137,14 @@ export function useOpenTaskItem(
     )
   }, [])
   // Shown beside the list without a tap, which starts nothing on the computer.
-  const shownUnasked = useRef(false)
+  const unasked = useRef<Unasked>(null)
   const setActionItem = useCallback(
     (update: ItemUpdate) => {
-      shownUnasked.current = false
-      publish(update, 'open')
-    },
-    [publish]
-  )
-  const showUnasked = useCallback(
-    (item: ActionableTaskItem | null) => {
-      shownUnasked.current = true
-      publish(item, 'open')
+      const { item } = owner.current
+      // Picked now, so its details are read again as someone's own.
+      const again = unasked.current !== null && item !== null && update === item
+      unasked.current = null
+      publish(again ? { ...item } : update, 'open')
     },
     [publish]
   )
@@ -199,8 +196,7 @@ export function useOpenTaskItem(
     actionItem,
     detailRequestItem,
     setActionItem,
-    showUnasked,
-    shownUnasked,
+    unasked,
     hydrateActionItem,
     claimPublication,
     claimItemResult,

@@ -38,7 +38,7 @@ export function MobileTasksItemDetailPush({
   onDraftLeft: () => void
   children: ReactNode
 }) {
-  const { actionItem, items, setActionItem, showUnasked, streamRows } = model
+  const { actionItem, items, setActionItem, streamRows, unasked } = model
   const list = useListBeside()
   // Items a sub-issue was opened from, under the open one. Another one picked beside them has none.
   const [trail, setTrail] = useState<Trail>(NO_TRAIL)
@@ -65,17 +65,19 @@ export function MobileTasksItemDetailPush({
     )
   }
   const picked = levels[0] ? taskItemIdentity(levels[0]) : null
+  const open = picked ?? draft?.id ?? null
   const firstItem = firstOpenable(model)
   const [dropped, setDropped] = useState(false)
-  if (dropped && !list.beside && (picked !== null || draft)) {
+  if (dropped && !list.beside && open !== null) {
     setDropped(false)
   }
   const touch = useFirstBeside(list, {
-    picked: picked ?? draft?.id ?? null,
+    unasked,
+    picked: open,
     first: firstItem && taskItemIdentity(firstItem),
     of: model.tasksView,
     show: () => {
-      showUnasked(firstItem)
+      setActionItem(firstItem)
     },
     drop: () => {
       setDropped(true)
@@ -135,7 +137,7 @@ export function MobileTasksItemDetailPush({
       under={
         <OwnList
           list={list}
-          picked={picked}
+          picked={open}
           empty={
             isReading(model) ? null : (
               <NothingPicked

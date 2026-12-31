@@ -57,8 +57,8 @@ type ItemDetailLoadingInput = Pick<
   | 'setItemDetail'
   | 'savingItems'
   | 'setItems'
-  | 'shownUnasked'
   | 'tasksSupported'
+  | 'unasked'
 >
 
 function hydrateHostedTask(
@@ -91,8 +91,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     setItemDetail,
     savingItems,
     setItems,
-    shownUnasked,
-    tasksSupported
+    tasksSupported,
+    unasked
   } = model
   const lastLoadedItem = useRef<typeof actionItem>(null)
   useEffect(() => {
@@ -111,7 +111,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     detailRefreshRequested.current = false
     // Opening an item or the user's refresh may start its stopped WSL distro; a reconnect reload may not.
     const previous = lastLoadedItem.current
-    const wakeWslDistro = canonical || (previous !== actionItem && !shownUnasked.current)
+    const wakeWslDistro = canonical || (previous !== actionItem && unasked.current === null)
     const afterEdit = !canonical && previous?.key === actionItem.key && previous !== actionItem
     lastLoadedItem.current = actionItem
     const startedAt = Date.now()

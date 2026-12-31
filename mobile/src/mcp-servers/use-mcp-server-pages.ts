@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useOptionPager } from '../components/bottom-drawer/BottomDrawer'
-import { useFirstBeside, useListBeside } from '../layout/list-beside'
+import { useFirstBeside, useListBeside, type Unasked } from '../layout/list-beside'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { PhoneMcpServer } from './mcp-server-operations'
 
@@ -37,7 +37,9 @@ export function useMcpServerPages(
       close()
     }
   }, [close, forget, forgetWorkspaces, gone, orphaned])
+  const unasked = useRef<Unasked>(null)
   const open = (server: PhoneMcpServer) => {
+    unasked.current = null
     onOpen()
     setOpenedId(server.id)
     if (own.beside) {
@@ -50,6 +52,7 @@ export function useMcpServerPages(
   const first = servers?.find((server) => !server.plugin) ?? servers?.[0]
   const picked = pager.page ? openedId : null
   const touch = useFirstBeside(own, {
+    unasked,
     picked,
     first: first?.id ?? null,
     show: () => first && open(first),

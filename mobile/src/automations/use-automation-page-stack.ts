@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useOptionPager } from '../components/bottom-drawer/BottomDrawer'
-import { useListBeside } from '../layout/list-beside'
+import { useListBeside, type Unasked } from '../layout/list-beside'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunScope } from './use-automation-runs'
@@ -30,7 +30,9 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   const view = useRef<StackView>('list')
   const version = useRef(0)
 
+  const unasked = useRef<Unasked>(null)
   function openDetail(selected: MobileAutomationRow, slide = true) {
+    unasked.current = null
     const outerIsDetail = view.current === 'detail' || view.current === 'run-over-detail'
     version.current++
     view.current = 'detail'
@@ -102,6 +104,7 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     if (view.current !== 'list' && !(own.beside && view.current === 'run-over-list')) {
       return
     }
+    unasked.current = null
     version.current++
     view.current = 'run-over-list'
     setOpenedRun({ run, scope })
@@ -179,6 +182,7 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     setOpened,
     openedRun: runVisible ? openedRun : null,
     own,
+    unasked,
     listCovered: listCovered && !own.beside,
     pageBeside: listCovered && own.beside,
     pageOpen: listCovered,

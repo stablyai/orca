@@ -5,9 +5,9 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { ListChecks } from 'lucide-react-native'
@@ -122,26 +122,31 @@ export function PickedInList({
   const width = useContext(PaneWidthContext)
   return (
     <PaneWidthContext value={list?.beside && width !== null ? width - OWN_LIST_WIDTH : width}>
-      <View style={staticStyles.fill} onTouchStart={onTouch}>
+      <View style={staticStyles.fill} onTouchStart={onTouch} onKeyDownCapture={onTouch}>
         {children}
       </View>
     </PaneWidthContext>
   )
 }
 
+/** What a list's first row shows by itself, until someone picks or touches it. */
+export type Unasked = { key: string; of: string } | null
+
 /**
  * Shows a list's first one where nothing is picked. Nobody asked for it, so until it is touched it goes
- * again with the room beside the list, or with the list it was first in.
+ * again with the room beside the list, or with the list it was first in. Picking a row clears `unasked`.
  */
 export function useFirstBeside(
   { beside, showList }: OwnListBeside,
   {
+    unasked,
     picked,
     first,
     of = '',
     show,
     drop
   }: {
+    unasked: RefObject<Unasked>
     picked: string | null
     first: string | null
     /** Which list `first` is in, where a screen has several. */
@@ -150,10 +155,9 @@ export function useFirstBeside(
     drop: () => void
   }
 ): () => void {
-  const unasked = useRef<{ key: string; of: string } | null>(null)
   const touch = useCallback(() => {
     unasked.current = null
-  }, [])
+  }, [unasked])
   useLayoutEffect(() => {
     const last = unasked.current
     // Folding the list away gives the open one the room, so someone reads it.
@@ -163,15 +167,15 @@ export function useFirstBeside(
       touch()
       drop()
     }
-  }, [beside, drop, of, picked, showList, touch])
+  }, [beside, drop, of, picked, showList, touch, unasked])
   useEffect(() => {
     if (picked === null && showList) {
       showList()
     } else if (picked === null && beside && first !== null) {
-      unasked.current = { key: first, of }
       show()
+      unasked.current = { key: first, of }
     }
-  }, [beside, first, of, picked, show, showList])
+  }, [beside, first, of, picked, show, showList, unasked])
   return touch
 }
 

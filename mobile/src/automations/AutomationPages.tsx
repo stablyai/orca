@@ -92,7 +92,7 @@ const CoveredPage = memo(
 
 /** Beside the list with nothing open, its first row's page: of the tab in view, unless a search or filter narrows it. */
 function useFirstAutomation(
-  { own, opened, openedRun, openDetail, openRun, clear }: AutomationPageStack,
+  { own, unasked, opened, openedRun, openDetail, openRun, clear }: AutomationPageStack,
   { tab, catalog, listSearch, runFilters, history }: InView
 ) {
   const row = tab === 'automations' && catalog.loaded && !listSearch.query && catalog.rows[0]
@@ -112,6 +112,7 @@ function useFirstAutomation(
     }
   })
   const onTouchPage = useFirstBeside(own, {
+    unasked,
     picked,
     // Opening one could start a server, which waits to be asked.
     first: catalog.onServer ? null : row ? row.automation.id : run ? run.id : null,
