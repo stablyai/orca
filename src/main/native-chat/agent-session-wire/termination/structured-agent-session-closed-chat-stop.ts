@@ -82,8 +82,9 @@ export async function stopClosedChat(
       if (shouldStop && !shouldStop()) {
         return
       }
-      // The first close reports it; a later one goes through, and the stop follows on its own.
-      if (!oweKeptAgentStop(context, serialize, sessionId, cause)) {
+      const alreadyOwed = oweKeptAgentStop(context, serialize, sessionId, cause)
+      // Only a person's repeated close goes through; an evict's caller acts on the proof each time.
+      if (!alreadyOwed || cause === 'evict') {
         throw error
       }
       return

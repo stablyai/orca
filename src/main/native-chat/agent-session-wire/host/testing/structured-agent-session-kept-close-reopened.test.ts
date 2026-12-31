@@ -9,6 +9,7 @@ import {
 } from '../../../../provider-relay/app-provider-relays'
 import { forgetListedProviderRelayChat } from '../../../../provider-relay/provider-relay-launch-inventory'
 import * as attribution from '../../../../runtime/agent-session/records/agent-session-runtime-attribution'
+import { releaseStoredAgentSessionOwnerAfterSurfaceClose } from '../../../../runtime/agent-session/ownership/agent-session-surface-release-transition'
 import { closeStructuredAgentSessionChild } from '../../../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
@@ -130,8 +131,16 @@ it('settles the turn of a reopened chat whose unanswered close still ended its a
 })
 
 /** Orca restarted before the daemon listed the chat's agent; `daemonState` says how it answers. */
-async function unlistedKeptChat() {
+async function unlistedKeptChat(connectionLost = false) {
   const current = await relayedWorkingChat('r-unlisted')
+  if (connectionLost) {
+    await releaseStoredAgentSessionOwnerAfterSurfaceClose(current.store, {
+      sessionId: SESSION,
+      expectedFence: current.store.getRecord(SESSION)!.lease.runtimeFence,
+      now: HOST_TEST_NOW,
+      outcomeLost: true
+    })
+  }
   const daemonState = { silent: true, beforeList: async (): Promise<void> => {} }
   let listed: ProviderRelayInfo[] = [{ ...relay('r-unlisted'), chatKey: SESSION }]
   const client = daemon(INSTANCE, () => listed)
@@ -159,14 +168,32 @@ async function unlistedKeptChat() {
   return { current, client, daemonState, closeRequests }
 }
 
-it('never reports a worker stopped while its daemon is silent', async () => {
-  await unlistedKeptChat()
+it.each(['its owner is unproven', 'its connection was lost'])(
+  'never reports a worker stopped while its daemon is silent and %s',
+  async (when) => {
+    const { client, daemonState } = await unlistedKeptChat(when === 'its connection was lost')
+    // The remembered stop's own retry waits behind each close.
+    daemonState.beforeList = async () => client.connectedListeners.each((hello) => hello())
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    expect(
-      await closeStructuredAgentSessionChild(SESSION, { evictedBy: 'worker-stop' })
-    ).toMatchObject({ stopped: false, closeAttempted: true })
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      expect(
+        await closeStructuredAgentSessionChild(SESSION, { evictedBy: 'worker-stop' })
+      ).toMatchObject({ stopped: false, closeAttempted: true })
+    }
   }
+)
+
+it('reports a worker stopped when its agent exited but recording the exit failed', async () => {
+  const current = await relayedWorkingChat('r-1')
+  setStructuredAgentSessionHost(current.host)
+  const generation = vi
+    .spyOn(current.journal().reads, 'generation')
+    .mockRejectedValueOnce(new Error('journal read failed'))
+
+  expect(
+    await closeStructuredAgentSessionChild(SESSION, { evictedBy: 'worker-stop' })
+  ).toMatchObject({ stopped: true })
+  expect(generation).toHaveBeenCalled()
 })
 
 it.each(['before the queued close runs', 'during its liveness check'])(
