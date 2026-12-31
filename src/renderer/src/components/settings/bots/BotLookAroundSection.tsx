@@ -205,7 +205,10 @@ export function BotLookAroundSection({
             label={t('settings.bots.lookAround.lastLooked', 'Last looked')}
             description={
               <>
-                {lastLookedText(state, upNext?.items.length ?? 0)}
+                {/* A teammate isn't told when it last looked. */}
+                {state || !bot.shareViewer
+                  ? lastLookedText(state, upNext?.items.length ?? 0)
+                  : null}
                 {state?.error ? (
                   <>
                     <br />

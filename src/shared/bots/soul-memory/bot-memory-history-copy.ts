@@ -97,6 +97,9 @@ function authorOf(t: BotChatTranslate, { by, chat }: BotMemoryHistoryView): stri
         chat: named
       })
     case 'owner':
+      if (by.name) {
+        return by.name
+      }
       return by.via === 'cli'
         ? t('settings.bots.memoryHistory.cli', 'From the Orca CLI')
         : t('settings.bots.memoryHistory.owner', 'You, in Settings')

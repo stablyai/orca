@@ -58,7 +58,7 @@ function heldHomeHost(modes: Record<string, string>) {
 }
 
 describe("a bot's Permissions pick applies to its existing Home chat", () => {
-  it('moves the Home chat to the pick, to the default on reset, and refuses a teammate', async () => {
+  it('moves the Home chat to the pick, to the default on reset, and to a teammate’s with full access', async () => {
     let saved = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -96,6 +96,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
               list: () => [saved],
               workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
               update,
+              shareRoles: { roleOf: () => undefined, adminNames: () => [] },
               setHomePermissionFollowed: async (
                 byBot: ReadonlyMap<string, BotHomeFollowChanges>
               ) => {
@@ -128,11 +129,12 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         ...owner,
         callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-2' }
       }
-      await expect(
-        updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, teammate)
-      ).rejects.toThrow('Only your owner changes')
-      expect(saved.permissionMode).toBeUndefined()
-      expect(mode()).toBe('auto')
+      await updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, teammate)
+      expect(mode()).toBe('full-access')
+      const members = [{ id: 'U1', name: 'Sam' }]
+      await expect(updateBot({ botId: 'bot-1', updates: { members } }, teammate)).rejects.toThrow(
+        'Only your owner changes'
+      )
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

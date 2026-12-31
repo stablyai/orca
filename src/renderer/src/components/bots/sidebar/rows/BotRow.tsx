@@ -37,13 +37,11 @@ import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
 import { BotUpNextCount } from '../../automations/BotUpNextCount'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { setBotPurpose } from '../../create/bot-purpose-cache'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from '../../sharing/BotShareMark'
-import {
-  dialSharedBotHostNow,
-  useSharedBotHostOf
-} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { dialSharedBotHostNow } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../../team-share/use-bot-panel-sharing'
 
@@ -119,10 +117,9 @@ export function BotRow({
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
-  // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
-  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const access = useBotAccess(bot)
   const showsUpNext = upNextNew > 0 && !offline
-  const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
+  const hostPill = hostLabel && access === 'owner' ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -165,7 +162,7 @@ export function BotRow({
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         dimmed={bot.paused || offline}
-        actionsDisabled={offline || shared}
+        actionsDisabled={offline || access === 'use'}
         dragHandle={dragHandle}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
@@ -231,16 +228,18 @@ export function BotRow({
           />
         }
         menuItems={
-          shared ? null : (
+          access === 'use' ? null : (
             <BotRowMenuItems
               bot={bot}
               home={home}
               offline={offline}
-              onShare={sharingOffered ? () => setSharing('people') : undefined}
+              onShare={
+                access === 'owner' && sharingOffered ? () => setSharing('people') : undefined
+              }
             />
           )
         }
-        menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+        menuFooter={access === 'owner' ? <BotRowMenuFooter bot={bot} offline={offline} /> : null}
         selection={selection}
       />
       {sharing === 'people' ? (

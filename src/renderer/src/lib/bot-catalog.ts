@@ -42,6 +42,7 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { canTakeTask } from './bot-host-views'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
@@ -400,7 +401,15 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   const { rows } = await callBotRpc(bot, 'bots.memory.history', {
     botId: bot.id
   })
-  return rows
+  // What the owner did reads "You" only to them.
+  const owner = sharedBotHostOf(bot.hostId)?.ownerName
+  return owner === undefined
+    ? rows
+    : rows.map((row) =>
+        row.by.kind === 'owner' && !row.by.via
+          ? { ...row, by: { ...row.by, name: row.by.name ?? owner } }
+          : row
+      )
 }
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */

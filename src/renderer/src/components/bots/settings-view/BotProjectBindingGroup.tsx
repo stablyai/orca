@@ -17,6 +17,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { useSharedBotHostChoices } from '../../settings/bots/use-bot-skill-projects'
 import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsInsetRow } from './BotSettingsRows'
 
@@ -32,13 +33,15 @@ export function BotProjectBindingGroup({
   update
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
-  const projects = useAppStoreKey('projects')
+  const listed = useAppStoreKey('projects')
+  const shared = useSharedBotHostChoices(bot)
+  const projects = shared?.projects ?? listed
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
   const linkableProjects = useMemo(
     () =>
       projects.filter((project) => {
-        if (project.id === bot.projectId) {
+        if (shared || project.id === bot.projectId) {
           return true
         }
         const hostIds = getProjectHostIds(project, projectHostSetups, repos)
@@ -49,7 +52,7 @@ export function BotProjectBindingGroup({
             [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
         )
       }),
-    [bot.hostId, bot.projectId, projectHostSetups, projects, repos]
+    [bot.hostId, bot.projectId, projectHostSetups, projects, repos, shared]
   )
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []

@@ -21,7 +21,12 @@ const BotMemoryAuthorSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('kept'), sessionId: z.string() }),
     /** The owner, in Settings; `via` when an `orca` command that named no chat asked instead.
      *  Not a kind of its own: an older phone or desktop refuses a history holding a kind it doesn't know. */
-    z.object({ kind: z.literal('owner'), via: z.literal('cli').optional() }),
+    /** `name`: somebody with full access did it instead of the owner. */
+    z.object({
+      kind: z.literal('owner'),
+      via: z.literal('cli').optional(),
+      name: z.string().optional()
+    }),
     /** The bot's own Forget command, from one of its chats. */
     z.object({ kind: z.literal('bot'), sessionId: z.string() }),
     /** An Undo of row `of`. */

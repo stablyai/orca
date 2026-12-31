@@ -29,7 +29,7 @@ import {
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
@@ -184,24 +184,29 @@ export function BotRowContextMenuBody({
   onShare?: () => void
 }): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
-  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const access = useBotAccess(bot)
   return (
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(bot)}
       workspaceId={folderWorkspaceKey(home.id)}
       hostId={bot.hostId}
       isUnread={home.isUnread && !offline}
-      actionsDisabled={offline || shared}
+      actionsDisabled={offline || access === 'use'}
       onRename={onRename}
       menuHeader={
         <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
       }
       menuItems={
-        shared ? null : (
-          <BotRowMenuItems bot={bot} home={home} offline={offline} onShare={onShare} />
+        access === 'use' ? null : (
+          <BotRowMenuItems
+            bot={bot}
+            home={home}
+            offline={offline}
+            onShare={access === 'owner' ? onShare : undefined}
+          />
         )
       }
-      menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+      menuFooter={access === 'owner' ? <BotRowMenuFooter bot={bot} offline={offline} /> : null}
     />
   )
 }

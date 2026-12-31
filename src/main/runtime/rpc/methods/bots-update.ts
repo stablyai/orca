@@ -30,6 +30,8 @@ import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
+const OWNERS_ALONE = 'Only your owner changes your Who can ask or permissions, in Orca.'
+
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
@@ -54,18 +56,21 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.members !== undefined ||
     u.addMembers !== undefined ||
     u.removeMember !== undefined ||
-    u.removeMembers !== undefined ||
+    u.removeMembers !== undefined
+  ) {
+    // Who reaches the bot stays with its owner, for a teammate too.
+    ownerOnly(context, OWNERS_ALONE)
+    if (isTeammate) {
+      throw new InvalidArgumentError(OWNERS_ALONE)
+    }
+  }
+  if (
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined ||
     u.skillProjects !== undefined
   ) {
-    const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
-    ownerOnly(context, refusal)
-    // A teammate's Orca may rename the shared agent, not change who reaches it or its permission.
-    if (isTeammate) {
-      throw new InvalidArgumentError(refusal)
-    }
+    ownerOnly(context, OWNERS_ALONE)
   }
   if (
     isTeammate &&

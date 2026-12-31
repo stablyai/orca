@@ -40,7 +40,7 @@ import {
 import { openBotAutomation } from './bot-automation-open'
 import { botAutomationWhen } from './bot-automation-when'
 import { botErrorMessage } from '../core/bot-presentation'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
 import { waitRowDetail } from './bot-wait-copy'
@@ -62,12 +62,12 @@ import {
 } from './bot-automation-row-controls'
 
 function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.Element | null {
+  const canChange = useBotAccess(bot) !== 'use'
   const t = useTranslate()
   if (folded) {
     return null
   }
   const setting = botTidyUp(bot)
-  const canChange = botMemberReason(bot) === null
   const rowState = pausedState(t, setting.on, bot.paused ? bot : null)
   const time = formatTidyUpTime(setting.at, (date, options) =>
     uiDateTimeFormat(options).format(date)

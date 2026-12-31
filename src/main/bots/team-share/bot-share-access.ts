@@ -134,6 +134,7 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
+      ...(viewerRole.role === 'member' ? {} : botShareSettingsFields(bot)),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
@@ -147,6 +148,19 @@ export function botShareListedBots(
       }
     }))
 }
+
+/** The settings a teammate with full access changes, as the owner's page reads them. The owner's own
+ *  notices stay theirs. */
+const botShareSettingsFields = (bot: Bot) => ({
+  launch: bot.launch,
+  permissionMode: bot.permissionMode,
+  lookAround: bot.lookAround,
+  tidyUp: bot.tidyUp,
+  itemsStale: bot.itemsStale,
+  projectId: bot.projectId,
+  projectSecretGrants: bot.projectSecretGrants,
+  skillProjects: bot.skillProjects
+})
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
  *  field by field, without the account each link was made under. */

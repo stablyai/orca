@@ -208,6 +208,38 @@ describe('a team Member', () => {
     ).toMatchObject(refusedAsMember)
   })
 
+  it('changes and reads none of the settings somebody with full access does', async () => {
+    const r = await rig()
+    const mate = await matesComputer(r)
+    const { botId } = TEAMMATE
+    const calls: [method: string, params: object][] = [
+      ['bots.update', { botId, updates: { permissionMode: 'full-access' } }],
+      ['bots.tidyUp.get', { botId }],
+      ['bots.hostChoices', { botId }]
+    ]
+    const listed = async () => JSON.stringify(await mate.call('bots.list'))
+    await saveTeam(r, team('admin'))
+    for (const [method, params] of calls) {
+      const answer = await mate.call(method, params)
+      expect(answer.ok ? '' : JSON.stringify(answer.error), method).toBe('')
+      expect(await mate.call(method, { ...params, botId: 'another-bot' }), method).toMatchObject({
+        ok: false
+      })
+    }
+    expect(await listed()).toContain('"permissionMode":"full-access"')
+    // Who reaches the bot stays its owner's.
+    const members = [{ id: 'U1', name: 'Sam' }]
+    for (const updates of [{ members }, { addMembers: members }]) {
+      expect(await mate.call('bots.update', { botId, updates })).toMatchObject({ ok: false })
+    }
+    await saveTeam(r, team('member'))
+    const edit = { botId, text: 'Release notes are due on Friday' }
+    for (const [method, params] of [...calls, ['bots.memory.edit', edit] as const]) {
+      expect(await mate.call(method, params), method).toMatchObject(refusedAsMember)
+    }
+    expect(await listed()).not.toMatch(/permissionMode|lookAround|tidyUp|projectId/)
+  })
+
   it('renames, deletes and rewinds only their own chats, and rewinds no files', async () => {
     const r = await rig()
     await saveTeam(r, team('member'))

@@ -1,6 +1,7 @@
 // `bot-member-limit` for screens, followed as the person's role changes.
 import { useSyncExternalStore } from 'react'
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import {
   botMemberReason,
@@ -8,10 +9,23 @@ import {
   workspaceMemberReason
 } from '@/lib/workspace/ownership/bot-member-limit'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
+import { BOTS_SHARE_SETTINGS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+
+/** What this person may change of a bot: its owner everything; somebody with full access all but who has
+ *  it and what reaches the owner's other bots; a team Member, or anyone on a host too old for it, nothing. */
+export function useBotAccess(bot: Pick<Bot, 'hostId' | 'shareViewer'>): 'owner' | 'full' | 'use' {
+  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const hostLets = useBotHostHas(bot.hostId, BOTS_SHARE_SETTINGS_CAPABILITY)
+  if (!shared) {
+    return 'owner'
+  }
+  return hostLets && bot.shareViewer && botMemberReason(bot) === null ? 'full' : 'use'
+}
 
 export function useWorkspaceMemberReason(workspaceId: string | null): string | null {
   return useSyncExternalStore(subscribeToBotChanges, () =>

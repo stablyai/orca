@@ -9,7 +9,7 @@ import type { Bot } from '#shared/bot-types'
 import { botLookAround, type UpNextState } from '#shared/bots/look-around/bot-look-around'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotAutomationCardRow } from '../automations/bot-automation-card'
-import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { everyText, ranText, upcomingAt } from '../automations/bot-upcoming-copy'
 import {
@@ -54,6 +54,7 @@ export function LookAroundRow({
   now: number
   folded: boolean
 }): React.JSX.Element | null {
+  const canChange = useBotAccess(bot) !== 'use'
   const t = useTranslate()
   const setting = botLookAround(bot)
   const { looking, lookNowClicked } = useLooking(bot, state ?? NOT_LOOKED)
@@ -81,7 +82,6 @@ export function LookAroundRow({
   if (folded && !isBotRowTrouble(rowState)) {
     return null
   }
-  const canChange = botMemberReason(bot) === null
   const every = everyText(setting)
   const dueNow = !stopped && !looking && state?.dueNow === true
   // Due or looking, its next is the panel's clock standing in until the host says: no time to say.

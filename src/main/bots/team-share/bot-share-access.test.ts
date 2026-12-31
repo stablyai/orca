@@ -59,7 +59,7 @@ describe('teammate access from the share list', () => {
       chatSessionId: null,
       shareViewer: { ownerHomeSessionId: 'owner-home' }
     })
-    expect(JSON.stringify(listed)).not.toMatch(/secret|U-OWNER|permissionMode|owner@example\.com/)
+    expect(JSON.stringify(listed)).not.toMatch(/secret|U-OWNER|owner@example\.com/)
   })
 
   it('ends a removed account’s devices on that bot, and no one’s for a removed invite', async () => {

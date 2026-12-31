@@ -7,6 +7,7 @@ import {
   BotActivityRead,
   BotAvatarRead,
   BotAvatarUpload,
+  BotChat,
   BotChatReset,
   BotDelete,
   BotRoster,
@@ -52,7 +53,7 @@ import {
   changedBotAnswer
 } from '../../../bots/team-share/bot-share-scoped-view'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
+import { FULL_ACCESS_SCOPED, MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
@@ -153,7 +154,7 @@ export const BOT_METHODS = [
   defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotSkillProjectsScan,
     handler: async (params, { runtime }) => {
       const bot = params.botId
@@ -169,9 +170,43 @@ export const BOT_METHODS = [
     }
   }),
   defineMethod({
+    // What a teammate's settings page offers: the host's projects, which their own lists leave out, and
+    // the permission a bot without its own starts with.
+    name: 'bots.hostChoices',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: FULL_ACCESS_SCOPED },
+    params: BotChat,
+    handler: (_params, { runtime }) => ({
+      projects: runtime
+        .listProjects()
+        .map(({ id, displayName, badgeColor, sourceRepoIds, config, createdAt, updatedAt }) => ({
+          id,
+          displayName,
+          badgeColor,
+          sourceRepoIds,
+          createdAt,
+          updatedAt,
+          // Never its environment variables' values.
+          config: { secretDeclarations: config?.secretDeclarations }
+        })),
+      repos: runtime.parts.catalog
+        .listVisibleRepos()
+        .map(({ id, path, displayName, badgeColor, addedAt, connectionId, executionHostId }) => ({
+          id,
+          path,
+          displayName,
+          badgeColor,
+          addedAt,
+          connectionId,
+          executionHostId
+        })),
+      agentPermission: runtime.parts.commands.clientSettings.getAgentLaunch().agentPermission
+    })
+  }),
+  defineMethod({
     name: 'bots.avatar.upload',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotAvatarUpload,
     handler: async (params, context) =>
       changedBotAnswer(

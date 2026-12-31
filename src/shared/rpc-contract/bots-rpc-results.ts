@@ -38,6 +38,9 @@ import type { BotSharePicks } from '../bots/sharing/bot-share-picks'
 import type { BotShareReview } from '../bots/sharing/bot-share-received'
 import type { BotOwnedShare, BotSharePublished } from '../bots/sharing/bot-share-status'
 import type { BotRowLineChat } from '../bots/sidebar/bot-row-line'
+import type { AgentLaunchSettings } from '../agent-launch/choices/agent-launch-settings'
+import type { Project } from '../project/project-types'
+import type { Repo } from '../repository/repo-types'
 import type { BotOwnSkillsView, BotSkillProjectView } from '../bots/skills/bot-skill-projects'
 import type { BotMemoryHistoryView } from '../bots/soul-memory/bot-memory-history'
 import type { BotTidyUpView } from '../bots/soul-memory/bot-tidy-up'
@@ -265,6 +268,11 @@ export type BotRpcResults = {
   'bots.share.status': SkillCloudOperation<BotOwnedShare[]>
   'bots.share.stop': SkillCloudOperation<boolean>
   'bots.share.view': { files: BotSharePartFile[] }
+  'bots.hostChoices': {
+    projects: Project[]
+    repos: Repo[]
+    agentPermission?: AgentLaunchSettings['agentPermission']
+  }
   'bots.skillProjects.scan': { projects: BotSkillProjectView[]; own?: BotOwnSkillsView }
   'bots.slack.setUpAppForAccount': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
   'bots.suggest': { suggestion: { id: string; title: string } }

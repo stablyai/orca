@@ -3,16 +3,44 @@ import { translate } from '@/i18n/i18n'
 import { callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { catalogOwnsHost } from '@/store/project-groups/project-group-owner-routing'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { BotOwnSkillsView, BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
 
+type SharedHostChoices = RpcResultByMethod['bots.hostChoices']
+
+/** What the settings of a shared bot choose from on its owner's computer: this window lists only the
+ *  bot's own workspaces there. Null for this person's own bot, and until it is read. */
+export function useSharedBotHostChoices({ hostId, id }: BotRef): SharedHostChoices | null {
+  const shared = useSharedBotHostOf(hostId) !== null
+  const [read, setRead] = useState<SharedHostChoices | null>(null)
+  useEffect(() => {
+    let current = true
+    setRead(null)
+    if (shared) {
+      void callBotRpc({ hostId }, 'bots.hostChoices', { botId: id })
+        .then((answer) => current && setRead(answer))
+        .catch(() => {})
+    }
+    return () => {
+      current = false
+    }
+  }, [shared, hostId, id])
+  return read
+}
+
 /** The projects the bot's host lists, the only ones it can resolve: its own, and those it reaches over SSH. */
-export function useBotHostRepos({ hostId }: BotOnHost): readonly Repo[] {
+export function useBotHostRepos(bot: BotRef): readonly Repo[] {
+  const { hostId } = bot
+  const shared = useSharedBotHostChoices(bot)
   const repos = useUserManagedRepos()
   return useMemo(
-    () => repos.filter((repo) => catalogOwnsHost(hostId, getRepoExecutionHostId(repo))),
-    [repos, hostId]
+    () =>
+      shared?.repos ??
+      repos.filter((repo) => catalogOwnsHost(hostId, getRepoExecutionHostId(repo))),
+    [shared, repos, hostId]
   )
 }
 

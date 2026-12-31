@@ -1,4 +1,5 @@
 import { useShallow } from '@/store/shallow'
+import { useSharedBotHostChoices } from '@/components/settings/bots/use-bot-skill-projects'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -78,14 +79,24 @@ export function useBotHostPermissionSettings(
 /** The new-chat permission the bot's own host starts its conversations in, plus any fallback when
  *  the agent lacks the configured mode. Never falls back to this computer's settings for a paired host. */
 export function useBotDefaultPermission(
-  bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>,
+  bot: Pick<Bot, 'agent' | 'hostId' | 'id' | 'permissionMode'>,
   options?: { readWhenPinned?: boolean }
 ): BotDefaultPermission {
   // Resolving reads the team's rule; subscribe so an open view follows it.
   useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
   const shouldRead =
     (options?.readWhenPinned || !bot.permissionMode) && !chatAsksNoApprovals(bot.agent)
-  const hostPermission = useBotHostPermissionSettings(bot.hostId, shouldRead)
+  const shared = useSharedBotHostChoices(bot)?.agentPermission
+  const listed = useBotHostPermissionSettings(bot.hostId, shouldRead)
+  const hostPermission: BotHostPermissionState = shared
+    ? {
+        status: 'ready',
+        settings: {
+          agentPermissionDefault: shared.default,
+          agentPermissionOverrides: shared.overrides
+        }
+      }
+    : listed
   if (hostPermission.status !== 'ready') {
     return { status: 'unknown' }
   }
@@ -96,7 +107,7 @@ export function useBotDefaultPermission(
 /** The new-chat permission the bot's own host starts its conversations in: a paired host's
  *  Agent Permissions, not this computer's; null until that host answers. */
 export function useBotNewChatPermission(
-  bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>
+  bot: Pick<Bot, 'agent' | 'hostId' | 'id' | 'permissionMode'>
 ): AgentChatPermissionChoice | null {
   const resolved = useBotDefaultPermission(bot)
   return resolved.status === 'ready' ? resolved.choice : null

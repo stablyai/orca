@@ -33,6 +33,12 @@ export const MEMBER_FILTERED: RpcTeammateReach = {
   member: true
 }
 export const MEMBER_OWN: RpcTeammateReach = { class: 'own', hostWindow: 'none', member: true }
+/** For a teammate with full access, not a team Member: what changes the agent itself. */
+export const FULL_ACCESS_SCOPED: RpcTeammateReach = {
+  class: 'scoped',
+  hostWindow: 'none',
+  member: false
+}
 
 /** `accountWide` is refused too, whatever `share` says: it would change the owner's other agents. */
 type RpcTeammateAccess = 'refused' | 'accountWide' | RpcTeammateReach
