@@ -24516,7 +24516,8 @@
         "rewindStays": "Los mensajes que ya están en Slack se quedan allí.",
         "switch": "Publicar este chat en Slack",
         "tooltipOff": "Tus mensajes se quedan en Orca",
-        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack"
+        "tooltipOn": "Tus mensajes y las respuestas de {{bot}} también se publican en este hilo de Slack",
+        "changeFailed": "No se pudo cambiar la opción de publicar en Slack. Inténtalo de nuevo."
       },
       "typedBy": {
         "anotherComputer": "otro equipo",
