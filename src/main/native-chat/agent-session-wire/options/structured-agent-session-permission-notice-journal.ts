@@ -29,7 +29,7 @@ export type ActivePermissionTurn = { item: AgentJournalRenderItem; turnId: strin
 export const turnPermissionNoticeId = (turnItemId: string): string =>
   `permission-next-message:${turnItemId}`
 
-export function permissionNextMessageRow(
+function permissionNextMessageRow(
   notice: AgentPermissionNextMessageNotice
 ): AgentJournalPlainStatusItem {
   return {

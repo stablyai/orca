@@ -1,3 +1,4 @@
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,6 +54,8 @@ import {
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { conversationReplyFill } from './external-conversation-reply-fill'
+import { deliverLocalMessage } from './local-connector-admission'
+import * as disconnectReplies from '../local-connectors/disconnect-replies'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import { LocalTurnReplyQueue } from './local-turn-reply-queue'
@@ -87,6 +90,10 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   let nowMs = BASE_NOW
   let nextChatSeq = 1
   let nextTurnSeq = 1
+  // Why the host refuses a chat's `/clear`, and the chats it cleared.
+  const holds = new Map<string, 'turnActive' | 'promptPending' | 'backgroundTasksRunning'>()
+  const clears: string[] = []
+  const lastClear = new Map<string, { operationId: string }>()
   type SessionState = {
     items: AgentJournalRenderItem[]
     submissions: AgentJournalSubmission[]
@@ -199,7 +206,10 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-seam test chat host implementing methods exercised by deliverToChat & ChatTurns.
   const chat = {
     deps: {
-      store: { getConversation: (id: string) => (sessions.has(id) ? { currentFence: 1 } : null) }
+      store: {
+        getConversation: (id: string) =>
+          sessions.has(id) ? { currentFence: 1, conversationCommand: lastClear.get(id) } : null
+      }
     },
     send: async (
       _c: unknown,
@@ -236,6 +246,26 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     },
     publishedWork: () => ({ working: false, actionablePrompts: [], activeTurnOpener: null }),
     currentWork: async () => ({ working: () => false, hasActionablePrompt: () => false }),
+    hasChildWorkOpen: (id: string) => holds.get(id) === 'backgroundTasksRunning',
+    conversationCommand: async (
+      _c: unknown,
+      { envelope }: { envelope: { sessionId: string; clientOperationId: string } }
+    ) => {
+      const operationId = envelope.clientOperationId
+      if (lastClear.get(envelope.sessionId)?.operationId === operationId) {
+        return { ok: true as const, value: {} }
+      }
+      const reason = holds.get(envelope.sessionId)
+      if (reason) {
+        return {
+          ok: false as const,
+          refusal: refuse('agent_session_operation_invalid', { reason }, 'Wait.')
+        }
+      }
+      clears.push(envelope.sessionId)
+      lastClear.set(envelope.sessionId, { operationId })
+      return { ok: true as const, value: {} }
+    },
     conversation: async (sessionId: string) => {
       const state = ensureSession(sessionId)
       return {
@@ -271,14 +301,17 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     journal: () => replyJournal,
     onSaved: onFilled
   })
-  const seam = new ExternalConversationSeam(
-    quietSeamDeps({
-      store,
-      receipts: new DeliveryReceipts(() => orchDb),
-      replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
-      enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
-    })
-  )
+  const openSeam = () =>
+    new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => orchDb),
+        replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
+        repliesFilled: onFilled,
+        enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
+      })
+    )
+  const seam = openSeam()
 
   const completeTurn = (sessionId: string, openerItemId: string, assistantText: string) => {
     const state = ensureSession(sessionId)
@@ -403,6 +436,15 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     dir,
     store,
     seam,
+    openSeam,
+    holds,
+    clears,
+    textsIn: (id: string) =>
+      ensureSession(id).items.flatMap(({ body }) =>
+        body.kind === 'message' && body.role === 'user'
+          ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          : []
+      ),
     host,
     replyJournal,
     waitOwed,
@@ -477,6 +519,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     const credStore = new LarkCredentialStore(join(h.dir, 'lark-apps.enc'))
     const statePath = join(h.dir, 'lark-state.json')
     let stateStore = new LarkStateStore(statePath)
+    vi.spyOn(disconnectReplies, 'localReplyJournal').mockReturnValue(h.replyJournal)
     await credStore.saveApp({
       ...larkApp,
       region: 'lark',
@@ -576,6 +619,24 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     await vi.waitFor(() => expect(countSent('om_grp_root', 'Group worker report done')).toBe(1))
     expect(server.ops.some((op) => op.content?.includes('Private Orca answer'))).toBe(false)
 
+    // `!new` while the chat works is answered at once and leaves no Working card behind.
+    await pushDm('ou_owner_maya', 'oc_dm_maya', 'om_maya_2', 'a long task')
+    await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toHaveLength(1))
+    h.holds.set(ownerSession, 'turnActive')
+    await pushDm('ou_owner_maya', 'oc_dm_maya', 'om_maya_3', '!new')
+    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Run !new when')).toBe(1))
+    h.holds.clear()
+    h.finishLatestInboundTurn(ownerSession, 'Long task done')
+    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Long task done')).toBe(1))
+    await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
+    // Idle, it leaves one small grey line and no status card.
+    const before = server.ops.length
+    await pushDm('ou_member_daniel', 'oc_dm_daniel', 'om_daniel_2', '!new')
+    await vi.waitFor(() => expect(countSent('oc_dm_daniel', 'Context cleared</font>')).toBe(1))
+    expect(
+      server.ops.slice(before).filter((op) => targetOf(op) === 'oc_dm_daniel' && op.content)
+    ).toHaveLength(1)
+
     // 3) Restart between report turn end and delivery: send fails -> stop -> reopen state & journal -> delivers once.
     const sendSpy = vi
       .spyOn(LarkRestClient.prototype, 'sendMessage')
@@ -594,5 +655,154 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.reopenJournal()
     await startService(new LarkStateStore(statePath))
     await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Report across Lark restart')).toBe(1))
+  })
+
+  describe('`!new`', () => {
+    const DM = 'telegram:77:501:dm'
+    const ownerSays = (text: string) => ({
+      userId: '501',
+      role: 'owner' as const,
+      place: { kind: 'direct_message' as const, id: '501' },
+      text,
+      context: []
+    })
+    const setup = (bot = scoutBot()) => {
+      const h = createRealSeamHarness(bot, () => {})
+      cleanups.push(() => h.close())
+      vi.spyOn(disconnectReplies, 'localReplyJournal').mockReturnValue(h.replyJournal)
+      const say = (
+        id: string,
+        text: string,
+        {
+          externalId = DM,
+          images,
+          seam = h.seam
+        }: Partial<{
+          externalId: string
+          images: string[]
+          seam: ExternalConversationSeam
+        }> = {}
+      ) =>
+        deliverLocalMessage(seam, h.host, { source: 'telegram', externalId }, id, {
+          agent: bot.agent,
+          target: { kind: 'bot', botId: bot.id },
+          prompt: text,
+          asker: ownerSays(text),
+          reply: { account: 'telegram:77' },
+          ...(images ? { images } : {})
+        })
+      const linkOf = (externalId = DM) =>
+        findLink(h.store, { source: 'telegram', externalId })!.link
+      const said = async () =>
+        (await h.replyJournal.readOwed('telegram:77', null, 50)).map((row) => row.fill?.prose)
+      return { h, say, linkOf, said }
+    }
+
+    it('clears the chat it is sent in as `/clear` does, once, and results still reach it', async () => {
+      const { h, say, linkOf, said } = setup()
+      h.seam.watch({ ...h.host, localBridge: true }, () => {})
+      await say('m1', 'my code word is walnut')
+      await say('t1', 'teammate asks', { externalId: 'telegram:77:502:dm' })
+      const chat = linkOf().sessionId
+      h.finishLatestInboundTurn(chat, 'Noted')
+      const heard = h.textsIn(chat)
+      const done = { outcome: 'accepted', answered: true, cleared: true }
+      expect(await Promise.all([say('m2', ' !NEW '), say('m2', ' !NEW ')])).toEqual([done, done])
+      const restarted = h.openSeam()
+      cleanups.push(() => restarted.dispose('connectors_disabled'))
+      expect(await say('m2', ' !NEW ', { seam: restarted })).toEqual(done)
+      expect(h.clears).toEqual([chat])
+      expect((await said()).at(-1)).toBe('Context cleared')
+      expect(h.textsIn(chat)).toEqual(heard)
+      expect(linkOf().sessionId).toBe(chat)
+      h.runWorkerReportTurn(chat, 'The worker is done')
+      await h.waitOwed('telegram:77', 'The worker is done')
+    })
+
+    it('is refused where `/clear` is, in the words of the app', async () => {
+      const { h, say, linkOf, said } = setup()
+      await say('m1', 'long job')
+      const chat = linkOf().sessionId
+      const lines = {
+        turnActive: "The agent is still working. Run !new when it's done.",
+        promptPending: "Answer the agent's question or approval, then run !new.",
+        backgroundTasksRunning:
+          'Wait for pending work and messages to finish before using this command.'
+      } as const
+      for (const why of ['turnActive', 'promptPending', 'backgroundTasksRunning'] as const) {
+        h.holds.set(chat, why)
+        expect(await say(why, '!new')).toEqual({ outcome: 'accepted', answered: true })
+        expect(await said()).toContain(lines[why])
+      }
+      // Typed as the answer to that question, it is stored nowhere and the question stays open.
+      const meta = {
+        deliveryId: 'm4',
+        asker: ownerSays('!new'),
+        reply: { account: 'telegram:77' }
+      }
+      const key = { source: 'telegram' as const, externalId: DM }
+      const typed = () => h.seam.answer(h.host, key, 'q1', { text: '!new' }, meta)
+      expect(await typed()).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
+      expect(h.textsIn(chat)).toHaveLength(1)
+      expect(h.clears).toEqual([])
+      // One `/clear` passes over is gone with the chat's context.
+      h.holds.clear()
+      meta.deliveryId = 'm5'
+      expect(await typed()).toMatchObject({ outcome: 'accepted' })
+      expect(h.clears).toEqual([chat])
+    })
+
+    it('sent by the cloud, never clears the Home chat, nor twice for one delivery', async () => {
+      const { h, linkOf, said } = setup()
+      h.seedLegacyBotChatLink('telegram', DM)
+      const key = { source: 'telegram' as const, externalId: DM }
+      const send = (
+        id: string,
+        reply: { account: string } | undefined = { account: 'telegram:77' }
+      ) => h.seam.send(h.host, key, id, { text: '!new', asker: ownerSays('!new'), reply })
+      // A cloud that takes no notes: refused, and no words for the agent.
+      expect(
+        await h.seam.send(h.host, key, 'd0', { text: '!new', asker: ownerSays('!new') })
+      ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+      expect(h.clears).toEqual([])
+      const unsaid = vi
+        .spyOn(disconnectReplies, 'enqueueLocalFilledReply')
+        .mockRejectedValueOnce(new Error('disk'))
+      expect(await send('d1')).toMatchObject({ outcome: 'accepted', cleared: true })
+      unsaid.mockRestore()
+      const { sessionId, bot } = linkOf()
+      expect([bot?.kind, sessionId === HOME_CHAT_ID]).toEqual(['bot', false])
+      await send('d2')
+      h.runOrcaTypedTurn(sessionId, 'newer words', 'Noted')
+      expect(await send('d1')).toMatchObject({ cleared: true })
+      expect(h.clears).toEqual([sessionId, sessionId])
+      expect(await said()).toEqual(['Context cleared'])
+      // A plugin's inbox sends one that Orca quit in again under another id.
+      const plugin = { source: 'plugin' as const, externalId: 'chat:a1:c1:direct' }
+      const message = { asker: ownerSays('!new'), reply: { account: 'plugin:a1' } }
+      const target = { kind: 'bot' as const, botId: 'bot-scout' }
+      const input = { ...message, agent: 'claude' as const, target, prompt: '!new' }
+      await h.seam.start(h.host, plugin, 'c1/m1', input)
+      await h.seam.send(h.host, plugin, 'c1/m1/2', { ...message, text: '!new' })
+      expect(h.clears).toHaveLength(3)
+    })
+
+    it('opens the first chat of a direct message, and is an ordinary message anywhere else', async () => {
+      const { h, say, linkOf } = setup()
+      h.seedLegacyBotChatLink('telegram', DM)
+      await say('m1', '/new')
+      // Never the Home Chat, as for any message there.
+      expect(linkOf().bot?.kind).toBe('bot')
+      const chat = linkOf().sessionId
+      expect(h.clears).toEqual([chat])
+      const topic = 'telegram:77:501:topic:9'
+      await say('p1', 'topic talk', { externalId: topic })
+      await say('p2', '!new', { externalId: topic })
+      await say('m2', '!new please look')
+      await say('m3', '/clear')
+      await say('m4', '!new', { images: ['/tmp/shot.png'] })
+      expect(h.clears).toEqual([chat])
+      expect(h.textsIn(chat).join()).toContain('!new please look')
+    })
   })
 })

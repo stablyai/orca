@@ -1,4 +1,4 @@
-import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
 import type { SettingsNavSection } from './settings-navigation-types'
 import {
   foldSettingsSearchText,

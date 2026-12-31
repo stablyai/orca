@@ -163,6 +163,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
   private live = (id: string) => this.liveOwnerOrNull(id)
+  usageLimitWork = (id: string) => this.live(id)?.usageLimitWork?.(id)
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.live(id)?.usageLimitResetRead?.(id, turnItemId)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
@@ -251,7 +252,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   projectOptions: Adapter['projectOptions'] = (sessionId, options) =>
     this.liveOwnerOrNull(sessionId)?.projectOptions?.(sessionId, options)
 
-  readOptions = (input: { sessionId: string; fence: number }) => {
+  readOptions = async (input: { sessionId: string; fence: number }) => {
     const reader = this.owner(input.sessionId).readOptions
     if (!reader) {
       throw new Error(`structured session ${input.sessionId} does not report options`)

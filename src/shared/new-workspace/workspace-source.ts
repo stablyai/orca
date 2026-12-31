@@ -8,6 +8,7 @@ import type { LinearIssue } from '../linear/issue-types'
 import {
   getLinkedWorkItemWorkspaceName,
   type WorkspaceIntentName,
+  type WorkspaceSeedNameOptions,
   type WorkspaceIntentWorkItem
 } from '../workspace/naming/workspace-name'
 import { isWorkItemLookupText } from './work-item-lookup-text'
@@ -170,8 +171,11 @@ function toWorkspaceIntentItem(item: WorkspaceSourceItemLike): WorkspaceIntentWo
   return { ...item, provider: getWorkspaceSourceProvider(item) }
 }
 
-export function getWorkspaceSourceName(item: WorkspaceSourceItemLike): WorkspaceIntentName {
-  return getLinkedWorkItemWorkspaceName(toWorkspaceIntentItem(item))
+export function getWorkspaceSourceName(
+  item: WorkspaceSourceItemLike,
+  options?: WorkspaceSeedNameOptions
+): WorkspaceIntentName {
+  return getLinkedWorkItemWorkspaceName(toWorkspaceIntentItem(item), options)
 }
 
 export function buildWorkspaceSourceSelection(args: {

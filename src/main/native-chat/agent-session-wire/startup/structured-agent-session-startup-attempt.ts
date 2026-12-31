@@ -12,7 +12,7 @@ import {
   type StructuredAgentSessionStartupLimits
 } from './structured-agent-session-startup-attempt-contract'
 import { AgentSessionStartFailure } from './structured-agent-session-start-failure'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   measureStartup,
   startupContractFailure,

@@ -5,6 +5,10 @@ export function useMobileNativeChatSelectionQuote(): string | null {
   return null
 }
 
-export function useMobileNativeChatSelectedTextIn(_body: RefObject<unknown>): string | null {
-  return null
+export function useMobileNativeChatHasSelectionIn(_body: RefObject<unknown>): boolean {
+  return false
+}
+
+export function readMobileNativeChatSelectionIn(_body: unknown): string {
+  return ''
 }

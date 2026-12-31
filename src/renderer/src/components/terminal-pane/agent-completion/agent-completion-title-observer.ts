@@ -1,7 +1,7 @@
-import { isPiMaintenance } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
-import { getAgentLabel } from '../../../../../shared/agent-status/title/agent-title-identity'
-import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
-import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
+import { isPiMaintenance } from '#shared/agent-status/title/terminal-title-agent-type'
+import { getAgentLabel } from '#shared/agent-status/title/agent-title-identity'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import {
   titleHasExplicitAgentIdentity,
   titleIsInconclusiveNativeDroidTitle

@@ -14,8 +14,8 @@ import { botErrorMessage, botRefusalText } from '@/components/bots/core/bot-pres
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import type { AgentSessionRefusalReference } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AutomationRunMessage } from '../../../../../shared/automations/automation-run-message'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 import {
   automationRunAccess,
   automationRunEventCopyText,
@@ -24,14 +24,14 @@ import {
   type AutomationRunResend,
   type AutomationRunRowState,
   type AutomationRunWording
-} from '../../../../../shared/automations/automation-run-row-words'
+} from '#shared/automations/automation-run-row-words'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import { NativeChatAutomationRunInstructions } from './NativeChatAutomationRunInstructions'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { ROW_HEADING, ROW_NOTE } from './NativeChatAutomationRowFrame'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
-import type { MergedRunFailure } from '../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
+import type { MergedRunFailure } from '#shared/native-chat/transcript/events/native-chat-event-plan'
 
 const HEADING = ROW_HEADING
 const NOTE = ROW_NOTE
