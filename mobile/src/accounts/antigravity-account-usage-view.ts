@@ -8,7 +8,7 @@ import {
   antigravityCliLogin,
   type AntigravityCliLogin,
   antigravityCliLoginUsage
-} from '../../../src/shared/agent-accounts/antigravity/antigravity-cli-login'
+} from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import type { AntigravityAccountState } from './provider-account-operations'
 
 export type PendingAntigravityMobileSwitch = {
