@@ -32145,7 +32145,7 @@
       "every4hWindow": "{{from}}至{{to}}，每 4 小时",
       "every2hWindow": "{{from}}至{{to}}，每 2 小时",
       "twiceDailyAt": "每天两次，{{first}}和{{second}}",
-      "morningsAt": "每天早上{{time}}",
+      "morningsAt": "每天{{time}}",
       "weekdays": "工作日，{{schedule}}",
       "tidyEveryDayAfter": "每天 {{time}} 之后",
       "tidyEveryWeekAfter": "每 7 天 {{time}} 之后"
@@ -33500,12 +33500,6 @@
       "needsYouHeading_one": "1 件事需要你",
       "moreAsks_one": "+{{count}} 个请求",
       "itemsNeedYou_one": "它为你标记了 {{count}} 个事项"
-    },
-    "lookAroundEvery": {
-      "every4h": "每 4 小时一次，上午 8 点至晚上 8 点",
-      "every2h": "每 2 小时一次，上午 8 点至晚上 8 点",
-      "twiceDaily": "每天两次，上午 8 点和下午 1 点",
-      "mornings": "每天上午 8 点"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
@@ -35311,6 +35305,7 @@
         "slackRefusedReason": "Slack 拒绝设置该应用：{{reason}}",
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
+        "workspaceLimit": "此 bot 已加入 {{count}} 个 Slack 工作区，达到上限。请先将它从其中一个工作区移除，然后重试",
         "notInstalled": "请先将此 bot 添加到 Slack",
         "signedOut": "登录 Orca Cloud 以连接 Slack",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
