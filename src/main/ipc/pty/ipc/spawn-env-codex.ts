@@ -1,6 +1,6 @@
 import { withManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import { isNativeWindowsLocalPtySpawn } from '../../../runtime/terminal/output/terminal-model-query-authority'
-import { attachOnlyViewOf } from '../pane/attach-only-view'
+import { attachOnlyViewOf } from '../../../pty/delivery/attach-only-view'
 import { resolvePtySpawnHostEnv } from '../spawn/spawn-host-env'
 import { droppedCodexResumeAgentCommand } from '../../../pty/host-env/codex-resume'
 import type { PtyIpcSpawnState } from './spawn-state'
