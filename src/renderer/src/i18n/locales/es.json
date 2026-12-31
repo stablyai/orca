@@ -2442,6 +2442,8 @@
         "valuePlaceholder": "Valor",
         "emptyPlain": "Vacío",
         "editValue": "Editar valor",
+        "windowsPathIgnored": "Linux y macOS ignoran esta ruta de Windows.",
+        "ownFolderInstead": "Allí, los agentes usan normalmente la carpeta propia de ese equipo o la cuenta elegida en Orca.",
         "remove": "Quitar variable de entorno",
         "removeShort": "Quitar variable",
         "importEmpty": "No se encontraron pares KEY=VALUE válidos en el texto .env.",
@@ -8693,7 +8695,7 @@
           "29c56f30ee": "Buscar actualizaciones",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
-          "5f83d86d92": "Changelog",
+          "5f83d86d92": "Registro de cambios",
           "cdc87f897e": "Documentación",
           "e565171a7c": "Atajos de teclado",
           "4cf5b868d7": "Enviar comentarios",
@@ -8702,7 +8704,7 @@
           "4e8f5710d3": "No se pudo reiniciar Orca.",
           "5161eef55d": "Reiniciando Orca...",
           "f8a2c91d4e": "Hitos",
-          "b7e4d2a19c": "Onboarding",
+          "b7e4d2a19c": "Configuración inicial",
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
@@ -10049,7 +10051,7 @@
         },
         "AgentsPane": {
           "d83834f5e6": "Detectando agentes instalados…",
-          "024bd95089": "agents",
+          "024bd95089": "agentes",
           "e8da2af684": "Disponibles para instalar",
           "ed3e110e61": "detectado",
           "02e0143be5": "Instalados",
@@ -28763,7 +28765,6 @@
         "distroListUnavailable": "Windows no le dio a Orca la lista de distribuciones WSL instaladas. Vuelve a intentarlo en un momento.",
         "wsl1": "{{distro}} usa WSL 1, que Orca ya no admite. Conviértela a WSL 2 en una terminal de Windows con: {{command}}",
         "notRegistered": "{{distro}} no es una distro WSL instalada. Ejecuta {{command}} en una terminal de Windows para ver las instaladas, o reinstálala e inténtalo de nuevo.",
-        "sshManaged": "{{distro}} ya ejecuta el servidor Orca de «{{server}}», al que este equipo accede por SSH. Elimina primero ese servidor; aún no se admite moverlo a un host WSL.",
         "nodeDownload": "Orca no pudo descargar Node.js para el host {{distro}}. Comprueba tu red o proxy, o configura un mirror de descarga de Node.js.",
         "nodeDownloadMirrorTried": "Orca no pudo descargar Node.js para el host {{distro}}, ni siquiera desde tu mirror de descarga de Node.js. Comprueba tu red o proxy y el ajuste del mirror.",
         "diskFull": "{{distro}} no tiene suficiente espacio libre en disco para el servidor de Orca. Libera espacio en {{distro}} y vuelve a intentarlo.",
