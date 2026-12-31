@@ -20,6 +20,19 @@ export type NativeChatLiveLine = {
   reasoning: NativeChatLiveReasoning | null
   /** When its step began, where the line shows a clock. */
   startedAt?: number | null
+  /** When its turn ended, on a line that only fades out: its clock stands. */
+  endedAt?: number
+  /** No line, only the room a working turn keeps for one. */
+  space?: true
+}
+
+export const NATIVE_CHAT_LIVE_LINE_SPACE: NativeChatLiveLine = {
+  thinking: true,
+  stopping: false,
+  activityText: null,
+  waitingFor: null,
+  reasoning: null,
+  space: true
 }
 
 export function nativeChatLiveLine(input: {

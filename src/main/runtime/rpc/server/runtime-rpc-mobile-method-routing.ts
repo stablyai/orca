@@ -1,4 +1,4 @@
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import { DECLARED_RPC_CALLERS } from '../callers/declared-rpc-callers.generated'
 
 // Execution-host routes follow the configured target; paired-desktop routes stay with the relaying Mac, even when the call names a server;

@@ -18,7 +18,14 @@ export type RecoveryExhaustionCause =
   | 'launch-failed'
   | 'low-commit'
 
+export type DeferredLaunch = {
+  current: () => boolean
+  resume: () => void
+}
+
 export type RendererRecoveryReloadWatchdog = {
+  /** A failed launch can follow an OOM. Leave the next reload to the open low-memory prompt. */
+  deferLaunchForLowCommitPrompt: (launch: DeferredLaunch) => boolean
   /** Issues a recovery reload and arms the stall watchdog. */
   issue: (
     details: Electron.RenderProcessGoneDetails,
@@ -39,6 +46,7 @@ export type RendererRecoveryReloadWatchdog = {
 }
 
 export type RecoveryReload = {
+  trigger: RecoveryReloadTrigger
   attempt: number
   details: Electron.RenderProcessGoneDetails
   recentRecoveryCount: number
@@ -50,12 +58,16 @@ export type RecoveryReload = {
   progressedSinceArm: boolean
   /** Chromium aborted this load for a later navigation, which now owns the outcome. */
   superseded: boolean
+  deferredLaunch?: boolean
   protectReplacementPtys?: boolean
-  macVetoUntil?: number
+  retryVetoUntil?: number
   exitRecovery?: 'retry' | 'replacement' | 'waiting' | 'followup'
 }
 
-export type RecoveryReloadSeed = Pick<RecoveryReload, 'attempt' | 'details' | 'recentRecoveryCount'>
+export type RecoveryReloadSeed = Pick<
+  RecoveryReload,
+  'attempt' | 'details' | 'recentRecoveryCount' | 'deferredLaunch'
+>
 /** Breaker escalation has no load attempt, only the crash that exhausted recovery. */
 export type RecoveryPromptSubject = Pick<RecoveryReload, 'details' | 'recentRecoveryCount'> & {
   launchState?: () => 'exhausted' | 'recovered' | 'superseded'

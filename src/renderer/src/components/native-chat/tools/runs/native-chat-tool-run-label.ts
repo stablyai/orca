@@ -3,12 +3,12 @@ import {
   continueNativeChatToolRunClause,
   nativeChatToolRunSentence as sharedRunSentence,
   type NativeChatToolRunSentenceWords
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
-import type { NativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
+} from '#shared/native-chat/tools/native-chat-tool-run-sentence'
+import type { NativeChatToolCategory } from '#shared/native-chat/tools/native-chat-tool-icon'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
 import type { NativeChatToolRunHeader } from '#shared/native-chat/tools/native-chat-tool-run-header'
@@ -46,20 +46,25 @@ export function nativeChatRunCallWords(
     }
   }
   const { verb, target, fullCommand } = line
+  // What the agent said a command is for names it running and finished alike.
+  const described = fullCommand && line.described ? target : null
   const command =
     fullCommand && sliceAtCodeUnitLimit(fullCommand, MAX_LIVE_COMMAND_LENGTH).replace(/\s+/g, ' ')
-  const words = command || target
+  const words = described ?? (command || target)
   const ownWords =
-    header.callCount === 1 && verb && words ? `${nativeChatToolRowVerb(verb, t)} ${words}` : null
+    header.callCount === 1 && verb && words
+      ? (described ?? `${nativeChatToolRowVerb(verb, t)} ${words}`)
+      : null
   return {
     ownWords,
-    callLabel: ownWords === null ? command || describeLatestToolCall(running).label : null,
+    callLabel:
+      ownWords === null ? described || command || describeLatestToolCall(running).label : null,
     callCommand: fullCommand,
     clock: true
   }
 }
 
-/** Extraction requires literal keys/fallbacks; parity tests keep these clauses aligned with mobile’s shared record. */
+/** Extraction requires literal keys/fallbacks; keep these clauses the same as mobile’s native-chat-tool-run-words.ts. */
 function clause(category: NativeChatToolCategory, count: number, live: boolean): string {
   const one = count === 1
   if (live) {

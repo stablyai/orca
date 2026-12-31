@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadHostCatalog } from '../../host-catalog/host-store'
-import { shownNow } from '../../account/computers/use-account-computers'
+import { useShownRead } from '../../account/computers/use-account-computers'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
 import { useAllHostClients } from '../../transport/connection/use-all-host-clients'
-import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
 
-export type RemotePushHostSupport = {
+type RemotePushHostSupport = {
   supported: boolean
   // False while a connected host’s capability remains unanswered.
   resolved: boolean
@@ -18,26 +18,11 @@ const NO_HOST_IDS: readonly string[] = []
 
 // Wait for status replies before offering push or an update prompt; silence cannot prove a current desktop lacks support.
 export function useRemotePushCapableHosts(): RemotePushHostSupport {
-  const [hostIds, setHostIds] = useState<string[]>([])
-  const [hostsLoaded, setHostsLoaded] = useState(false)
+  // Unread catalog is unresolved, not evidence every paired desktop lacks push.
+  const hosts = useShownRead(loadHostCatalog)
+  const hostIds = useMemo(() => hosts?.map((host) => host.id) ?? [], [hosts])
   const [supportedByHostId, setSupportedByHostId] = useState<Record<string, boolean>>({})
   const probesRef = useRef(new Map<string, { client: RpcClient; stop: () => void }>())
-
-  useEffect(() => {
-    let cancelled = false
-    void loadHostCatalog()
-      .then((hosts) => {
-        if (!cancelled) {
-          setHostIds(shownNow(hosts).map((host) => host.id))
-          setHostsLoaded(true)
-        }
-      })
-      // Unread catalog is unresolved, not evidence every paired desktop lacks push.
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const clients = useAllHostClients(hostIds)
 
@@ -102,7 +87,7 @@ export function useRemotePushCapableHosts(): RemotePushHostSupport {
       : answeredHostIds.filter((hostId) => !supportedByHostId[hostId]),
     // Outstanding connected probes keep the section unresolved; disconnected hosts retain prior answers without waiting forever for missing ones.
     resolved:
-      (hostsLoaded && hostIds.length === 0) ||
+      (hosts !== null && hostIds.length === 0) ||
       (answeredHostIds.length > 0 &&
         clients.every((entry) => entry.state !== 'connected' || entry.hostId in supportedByHostId))
   }

@@ -1,11 +1,8 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  isSameCloneRemote,
-  normalizeGitRemoteUrl
-} from '../../../../shared/git/remotes/git-remote-identity'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isSameCloneRemote, normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import { runGitProbeOnHost } from '../../../workspaces/catalog/repo-git-remote-identity'
 
 type GitProbe = (args: string[]) => Promise<string>
@@ -154,7 +151,11 @@ export async function reuseSavedCloneTarget(
     ? (normalizeGitRemoteUrl(storedOrigin.remoteUrl) ?? storedOrigin.canonicalKey)
     : null
   // Keep settings when the same repository needs its missing folder recreated.
-  if (requestedKey && storedKey === requestedKey) {
+  if (
+    requestedKey &&
+    storedOrigin &&
+    (storedKey === requestedKey || isSameCloneRemote(storedOrigin.remoteUrl, url))
+  ) {
     return null
   }
   throw new Error(

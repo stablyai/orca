@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -56,18 +57,41 @@ function isProcessAlive(pid) {
   }
 }
 
-function startServerProcess(cancelPath) {
+function startServerProcess({ cancelPath, batchDeadline }) {
+  const singleRun = batchDeadline !== undefined
   const log = openSync(serverLogPath, 'w')
-  const child = spawn(process.execPath, ['--expose-gc', serverScriptPath], {
-    cwd: repoRoot,
-    detached: true,
-    windowsHide: true,
-    stdio: ['ignore', log, log],
-    env: withDevRolldownRuntimeEnv({ ...process.env, ORCA_FIXTURES_CANCEL_FILE: cancelPath })
+  try {
+    const args = singleRun
+      ? [serverScriptPath, '--once', String(batchDeadline)]
+      : ['--expose-gc', serverScriptPath]
+    const child = spawn(process.execPath, args, {
+      cwd: repoRoot,
+      detached: !singleRun,
+      windowsHide: true,
+      stdio: singleRun ? ['ignore', log, log, 'ipc'] : ['ignore', log, log],
+      env: withDevRolldownRuntimeEnv({ ...process.env, ORCA_FIXTURES_CANCEL_FILE: cancelPath })
+    })
+    if (!singleRun) {
+      child.unref()
+    }
+    return child
+  } finally {
+    closeSync(log)
+  }
+}
+
+async function captureBatch(child, body) {
+  let payload
+  child.once('message', (result) => {
+    payload = result
   })
-  child.unref()
-  closeSync(log)
-  return child
+  const exited = once(child, 'close')
+  child.send(body)
+  const [code] = await exited
+  if (code !== 0 || !payload) {
+    throw new Error(`Fixture capture exited before completing:\n${readLogTail()}`)
+  }
+  return payload
 }
 
 function readLogTail() {
@@ -100,9 +124,28 @@ async function stopPreviousServer(state, deadline) {
   }
 }
 
-/** Returns the running fixture server, starting a detached one if needed. */
-export async function ensureFixtureServer({ onStart } = {}) {
-  const deadline = Date.now() + STARTUP_TIMEOUT_MS
+function cancelUnreturnedServer(child, readyPid, cancelPath) {
+  if (!child || child.pid === readyPid || child.exitCode !== null || child.signalCode !== null) {
+    return
+  }
+  // Foreground children observe IPC disconnect even on Windows, where kill skips teardown.
+  if (!cancelPath) {
+    if (child.connected) {
+      child.disconnect()
+    }
+    child.unref()
+  } else if (process.platform !== 'win32') {
+    child.kill()
+  } else {
+    try {
+      writeFileSync(cancelPath, '')
+    } catch {}
+  }
+}
+
+/** Reuse a warm server. A single batch can own a foreground browser until the last shot. */
+export async function ensureFixtureServer({ onStart, singleBatch } = {}) {
+  let deadline = Date.now() + STARTUP_TIMEOUT_MS
   // Held while this call decides on and starts a server, until that server is up or gone.
   let startLock = null
   let child
@@ -147,6 +190,9 @@ export async function ensureFixtureServer({ onStart } = {}) {
       if (child && (child.exitCode !== null || child.signalCode !== null)) {
         throw new Error(`Fixture server exited during startup:\n${readLogTail()}`)
       }
+      if (singleBatch && child && state?.singleBatch && state.pid === child.pid) {
+        return { started: true, payload: await captureBatch(child, singleBatch) }
+      }
       if (!waited) {
         await mkdir(fixtureCacheDir, { recursive: true })
       }
@@ -158,6 +204,10 @@ export async function ensureFixtureServer({ onStart } = {}) {
       }
       if (!child && !retiringPid) {
         startLock ??= tryHoldLock(startGuardPath)
+        // A ready batch can take many shots. Its work is outside our startup budget.
+        if (!startLock && state?.singleBatch && isProcessAlive(state.pid)) {
+          deadline = Date.now() + STARTUP_TIMEOUT_MS
+        }
       }
       if (!child && !retiringPid && startLock) {
         const published = readServerState()
@@ -171,9 +221,13 @@ export async function ensureFixtureServer({ onStart } = {}) {
           await stopPreviousServer(previous, deadline)
         }
         onStart?.()
-        // A path unique to this start, so a cancel request can never be mistaken for a stale one.
-        childCancelPath = path.join(fixtureCacheDir, `cancel-${randomUUID()}`)
-        child = startServerProcess(childCancelPath)
+        if (singleBatch) {
+          child = startServerProcess({ batchDeadline: deadline })
+        } else {
+          // A path unique to this start, so a cancel request can never be mistaken for a stale one.
+          childCancelPath = path.join(fixtureCacheDir, `cancel-${randomUUID()}`)
+          child = startServerProcess({ cancelPath: childCancelPath })
+        }
       }
       waited = true
       await delay(150)
@@ -194,18 +248,7 @@ export async function ensureFixtureServer({ onStart } = {}) {
     throw new Error(`Fixture server did not start in time. Log tail:\n${readLogTail()}`)
   } finally {
     try {
-      if (child && child.pid !== readyPid && child.exitCode === null && child.signalCode === null) {
-        // Why: a server this call started but is not returning holds, or waits for, the guard.
-        // SIGTERM runs its own teardown on POSIX. On Windows kill() would skip that teardown, so
-        // the server is asked through its cancel file instead.
-        if (process.platform !== 'win32') {
-          child.kill()
-        } else {
-          try {
-            writeFileSync(childCancelPath, '')
-          } catch {}
-        }
-      }
+      cancelUnreturnedServer(child, readyPid, childCancelPath)
     } finally {
       startLock?.release()
     }

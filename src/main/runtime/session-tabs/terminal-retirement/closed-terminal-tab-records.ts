@@ -11,7 +11,7 @@ import {
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { workspaceSessionListsTerminalTab } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 
-export type TerminalTabCloseEvidence = {
+type TerminalTabCloseEvidence = {
   session: () => WorkspaceSessionState | null
   /** Whether the host certified the process exited, not merely disconnected. */
   ptyExited: (ptyId: string) => boolean

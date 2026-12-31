@@ -1,9 +1,14 @@
 import {
   isPrereleaseAppVersion,
   isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
-import { readFetchResponseBytesWithinLimit } from '../../../shared/network/fetch-response-body'
-import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
+} from '#shared/app-lifecycle/identity/app-version'
+import {
+  FetchResponseBodyTooLargeError,
+  readFetchResponseBytesWithinLimit
+} from '#shared/network/fetch-response-body'
+import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
+import { updaterFailureText } from '#shared/updater/updater-failure-copy'
+import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../updater/releases/github-release-storage-hosts'
 
 export const ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'ORCA_TEST_ORCAD_UPDATE_RELEASE_BASE_URL'
 
@@ -14,11 +19,7 @@ const MAX_REDIRECT_HOPS = 10
 const FETCH_TIMEOUT_MS = 60_000
 
 const SAFE_TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
-const GITHUB_RELEASE_HOSTS = new Set([
-  'github.com',
-  'release-assets.githubusercontent.com',
-  'objects.githubusercontent.com'
-])
+const GITHUB_RELEASE_HOSTS = new Set(['github.com', ...GITHUB_RELEASE_STORAGE_HOSTS])
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 export type LinuxServerArch = 'x64' | 'arm64'
@@ -32,7 +33,10 @@ export type OrcadReleaseTarget = {
 }
 
 /** Version alone is not identity: a tag can be republished, and two releases can list one checksum. */
-function isSameOrcadRelease(staged: OrcadReleaseTarget, checked: OrcadReleaseTarget): boolean {
+export function isSameOrcadRelease(
+  staged: OrcadReleaseTarget,
+  checked: OrcadReleaseTarget
+): boolean {
   return (
     staged.tag === checked.tag &&
     staged.version === checked.version &&
@@ -102,6 +106,12 @@ export function resolveOrcadReleaseBaseUrl(override?: string): {
   return { baseUrl: DEFAULT_RELEASES_BASE_URL }
 }
 
+/** A dropped connection says "terminated" or "fetch failed"; the person updating gets words, the log the cause. */
+export function releaseConnectionLost(cause: unknown): Error {
+  console.warn('[orcad] Lost the connection to the release server:', cause)
+  return new Error(updaterFailureText('updateServerUnreachable'), { cause })
+}
+
 export async function fetchWithVerifiedRedirects(
   initialUrl: string,
   options: {
@@ -137,6 +147,9 @@ export async function fetchWithVerifiedRedirects(
         redirect: 'manual',
         signal
       })
+    } catch (error) {
+      options.signal?.throwIfAborted()
+      throw releaseConnectionLost(error)
     } finally {
       if (hopTimer) {
         clearTimeout(hopTimer)
@@ -282,10 +295,14 @@ export async function resolveOrcadReleaseTarget(options: {
     await response.body?.cancel().catch(() => undefined)
     throw new Error(`Failed to fetch ${CHECKSUMS_FILENAME} (HTTP ${response.status}).`)
   }
-  const text = new TextDecoder().decode(
-    await readFetchResponseBytesWithinLimit(response, MAX_CHECKSUMS_BYTES)
+  const bytes = await readFetchResponseBytesWithinLimit(response, MAX_CHECKSUMS_BYTES).catch(
+    (error: unknown) => {
+      options.signal?.throwIfAborted()
+      throw error instanceof FetchResponseBodyTooLargeError ? error : releaseConnectionLost(error)
+    }
   )
   options.signal?.throwIfAborted()
+  const text = new TextDecoder().decode(bytes)
   const expectedSha256 = parseOrcadSha256Sums(text, assetName)
   if (!expectedSha256) {
     return { available: false, reason: 'asset-missing' }

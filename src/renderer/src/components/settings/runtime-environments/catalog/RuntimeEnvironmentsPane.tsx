@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStore } from '@/store/index'
+import { isForgottenWebEnvironment } from '@/store/slices/runtime-status/runtime-status-hydration'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
 import { useTranslate } from '@/i18n/use-translate'
@@ -51,7 +52,11 @@ export function RuntimeEnvironmentsPane({
   const { dialog, setDialog, restoreAddFocus, addButtonRef } = useRuntimeServersPage()
   const [pendingSwitchValue, setPendingSwitchValue] = useState<string | null>(null)
   const switchTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
+  const [removal, setPendingRemove] = useState<{
+    environment: PublicKnownRuntimeEnvironment | null
+    clearDefault: boolean
+  }>({ environment: null, clearDefault: false })
+  const pendingRemove = removal.environment
   const remoteServerUpdates = useRemoteServerUpdates()
   const remoteServerUpdatesRunning = useAppStoreKey('remoteServerUpdatesRunning')
   const refreshRemoteServerUpdates = appStoreActions.refreshRemoteServerUpdates
@@ -80,7 +85,7 @@ export function RuntimeEnvironmentsPane({
     )
   }
   const {
-    connectingId,
+    connectingIds,
     switchingValue,
     disconnectingId,
     switchError,
@@ -148,14 +153,10 @@ export function RuntimeEnvironmentsPane({
     settings.activeRuntimeEnvironmentId ??
     (allowLocalRuntime ? LOCAL_RUNTIME_VALUE : NO_RUNTIME_VALUE)
   const isBusy =
-    isSaving ||
-    connectingId !== null ||
-    switchingValue !== null ||
-    removingId !== null ||
-    disconnectingId !== null
-  const removingActiveServer = pendingRemove
-    ? isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, pendingRemove.id)
-    : false
+    isSaving || switchingValue !== null || removingId !== null || disconnectingId !== null
+  const isDefaultServer = (environment: PublicKnownRuntimeEnvironment): boolean =>
+    isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, environment.id)
+  const removingActiveServer = pendingRemove !== null && isDefaultServer(pendingRemove)
   const searchEntry = canGeneratePairingUrl
     ? getRuntimeEnvironmentsSearchEntry()
     : getWebRuntimeEnvironmentsSearchEntry()
@@ -180,14 +181,29 @@ export function RuntimeEnvironmentsPane({
     setSwitchError(null)
     setPendingSwitchValue(value)
   }
+  const requestRemove = async (environment: PublicKnownRuntimeEnvironment): Promise<void> => {
+    const clearDefault =
+      !allowLocalRuntime &&
+      isDefaultServer(environment) &&
+      (await isForgottenWebEnvironment(useAppStore.getState, environment))
+    if (mountedRef.current) {
+      setRemoveError(null)
+      setPendingRemove({ environment, clearDefault })
+    }
+  }
+  const closeRemove = (): void => {
+    setRemoveError(null)
+    // Keep the confirmed wording while Radix animates the dialog out.
+    setPendingRemove({ ...removal, environment: null })
+  }
   const confirmRemove = (): void => {
     const environment = pendingRemove
     if (!environment) {
       return
     }
-    void removeEnvironment(environment).then((removed) => {
+    void removeEnvironment(environment, removal.clearDefault).then((removed) => {
       if (removed && mountedRef.current) {
-        setPendingRemove(null)
+        closeRemove()
       }
     })
   }
@@ -214,7 +230,7 @@ export function RuntimeEnvironmentsPane({
           activeRuntimeEnvironmentId={settings.activeRuntimeEnvironmentId}
           remoteServerUpdates={remoteServerUpdates}
           remoteServerUpdatesRunning={remoteServerUpdatesRunning}
-          connectingId={connectingId}
+          connectingIds={connectingIds}
           switchingValue={switchingValue}
           disconnectingId={disconnectingId}
           removingId={removingId}
@@ -222,10 +238,7 @@ export function RuntimeEnvironmentsPane({
           managedCatalog={managedCatalog}
           onConnect={(environment) => void connectEnvironment(environment)}
           onDisconnect={(environment) => void disconnectEnvironment(environment)}
-          onRemove={(environment) => {
-            setRemoveError(null)
-            setPendingRemove(environment)
-          }}
+          onRemove={(environment) => void requestRemove(environment)}
           onMakeDefault={(environment, trigger) => requestSwitch(environment.id, trigger)}
           onMakeLocalDefault={
             allowLocalRuntime ? (trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger) : undefined
@@ -325,19 +338,16 @@ export function RuntimeEnvironmentsPane({
 
       <RuntimeEnvironmentRemoveDialog
         pendingRemove={pendingRemove}
+        clearDefault={removal.clearDefault}
         removingId={removingId}
         removeError={removeError}
         removingActiveServer={removingActiveServer}
         onOpenChange={(open) => {
           if (!open && removingId === null) {
-            setRemoveError(null)
-            setPendingRemove(null)
+            closeRemove()
           }
         }}
-        onCancel={() => {
-          setRemoveError(null)
-          setPendingRemove(null)
-        }}
+        onCancel={closeRemove}
         onConfirm={confirmRemove}
       />
     </SearchableSetting>

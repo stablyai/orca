@@ -2,6 +2,7 @@ import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-age
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../validation/plain-record'
+import { wrapTerminalBracketedPasteText } from '../input/terminal-bracketed-paste-text'
 import type {
   TerminalAgentQuickCommand,
   TerminalCommandQuickCommand,
@@ -9,7 +10,7 @@ import type {
   TerminalQuickCommandAction,
   TerminalQuickCommandScope
 } from './terminal-quick-command-types'
-import { joinShellLines } from './terminal-quick-command-line-join'
+import { joinShellLines, readHereDocumentScript } from './terminal-quick-command-line-join'
 
 export const MAX_QUICK_COMMAND_ID_LENGTH = 80
 export const MAX_QUICK_COMMAND_LABEL_LENGTH = 80
@@ -259,24 +260,53 @@ export function applyTerminalQuickCommandMutation(
   return commands.map((command, index) => (index === existingIndex ? mutation.command : command))
 }
 
-export function buildTerminalQuickCommandInput(command: TerminalCommandQuickCommand): string {
-  return command.appendEnter ? `${command.command}\r` : command.command
+export function buildTerminalQuickCommandInput({
+  command,
+  appendEnter
+}: TerminalCommandQuickCommand): string {
+  // `flattenTerminalQuickCommand` leaves a line break only when the terminal takes a bracketed paste.
+  const input = LINE_BREAK_RE.test(command) ? wrapTerminalBracketedPasteText(command) : command
+  return appendEnter ? `${input}\r` : input
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
+// Escapes, quoted runs and `#` lines, which the joiner drops, match first: only a bare `^` continues a cmd line.
+const CMD_TEXT_OR_CONTINUATION_RE =
+  /(^[^\S\n]*#.*$|\^.|"[^"\n]*(?:"|$))|\^\n(?![^\S\n]*(?:#|$))([^\S\n]*)/gm
+
+function joinCmdCaretContinuations(lines: string[]): string[] {
+  return lines
+    .join('\n')
+    .replace(CMD_TEXT_OR_CONTINUATION_RE, (_, text, gap) => text ?? (gap ? ' ' : ''))
+    .split('\n')
+}
 
 // Why: quick-command lines are independent shell commands; one shell command
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand,
   hostPlatform?: NodeJS.Platform,
-  shellFamily?: AgentStartupShell
+  shellFamily?: AgentStartupShell,
+  keepQuotedLineBreaks = false,
+  keepsBacktickBreaks = false
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
   const lines = command.command.split(LINE_BREAK_RE)
-  const joined = joinShellLines(lines, hostPlatform, shellFamily)
+  if (keepQuotedLineBreaks) {
+    const script = readHereDocumentScript(lines, hostPlatform, shellFamily)
+    if (script !== null) {
+      return { ...command, command: script }
+    }
+  }
+  const joined = joinShellLines(
+    hostPlatform === 'win32' && shellFamily === 'cmd' ? joinCmdCaretContinuations(lines) : lines,
+    hostPlatform,
+    shellFamily,
+    keepQuotedLineBreaks,
+    keepsBacktickBreaks
+  )
   // A template of only `#` lines runs nothing, but Insert still has to type it.
   const isUnjoinedTemplate = !joined && !command.appendEnter
   return {
@@ -291,16 +321,24 @@ export function flattenTerminalQuickCommand(
 }
 
 /** For a new terminal whose host reports only its default shell: a project's own runtime can swap
- * PowerShell and WSL, so the default counts only when both read the lines alike. */
+ * PowerShell and WSL, so the default counts only when both read the lines alike. A default of cmd
+ * never counts: WSL reads a trailing `^` as text. */
 export function flattenTerminalQuickCommandForReportedShell(
   command: TerminalCommandQuickCommand,
   hostPlatform?: NodeJS.Platform,
   reportedShellFamily?: AgentStartupShell
 ): TerminalCommandQuickCommand {
   if (reportedShellFamily !== 'powershell' && reportedShellFamily !== 'posix') {
-    return flattenTerminalQuickCommand(command, hostPlatform, reportedShellFamily)
+    return flattenTerminalQuickCommand(command, hostPlatform)
   }
-  const forPowerShell = flattenTerminalQuickCommand(command, hostPlatform, 'powershell')
+  // A guessed shell must not change which join is picked, or trailing comments swallow later commands.
+  const forPowerShell = flattenTerminalQuickCommand(
+    command,
+    hostPlatform,
+    'powershell',
+    false,
+    true
+  )
   const forPosix = flattenTerminalQuickCommand(command, hostPlatform, 'posix')
   return forPowerShell.command === forPosix.command
     ? forPowerShell

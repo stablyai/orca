@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../../../../session-tabs/chat/structured-chat-host-contract'
 import type { TerminalQueriesPart } from '../../../../../../terminal/query/terminal-queries-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { refuseUnmatchedWorkerSelector } from '../worker-start-selector-refusal'
@@ -135,8 +136,8 @@ export async function assertExplicitWorkerTerminalUsable(args: {
     { flag: '--terminal', value: terminal },
     () => runtime.parts.queries.showTerminal(terminal)
   )
-  const targetPane = runtime.getTerminalPaneKey(terminal)
-  const callerPane = coordinator?.paneKey ?? runtime.getTerminalPaneKey(from)
+  const targetPane = runtime.parts.records.getTerminalPaneKey(terminal)
+  const callerPane = coordinator?.paneKey ?? runtime.parts.records.getTerminalPaneKey(from)
   // Structured coordinators may have no showable terminal; compare their handle/pane identity, or session address for handle-less callers.
   // A paired Orca's coordinator has no terminal here either; its address is its handle.
   const coordinatorHandle =
@@ -190,7 +191,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
 
 /** `--terminal` without `--worktree` starts where that terminal or chat already is, not in the caller's workspace. */
 export async function explicitWorkerWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> & {
+  runtime: ChatHostRuntime & {
     parts: { queries: Pick<TerminalQueriesPart, 'showTerminal'> }
   },
   db: OrchestrationDb,
@@ -230,7 +231,7 @@ export async function assertExplicitWorkerUsable(args: {
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */
 async function assertExplicitWorkerChatUsable(args: {
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  runtime: ChatHostRuntime
   db: OrchestrationDb
   chat: OrcaSessionId
   terminal: OrchestrationParty

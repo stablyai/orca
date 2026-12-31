@@ -1,23 +1,21 @@
 import { useAppStore } from '@/store'
 import { StrictDescendantPathIndex } from '@/lib/workspace/paths/strict-descendant-path-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
-import {
-  toWorktreeRemovalTarget,
-  type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/host-qualified-identity'
+import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
-import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
 import { isConfirmedWorktree, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
-import { showLazyPreservedBranchBatchToast } from './load-preserved-branch-batch-toast'
+import { showLazyPreservedBranchBatchToast } from './preserved-branches/load-preserved-branch-batch-toast'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>): void {
@@ -147,6 +145,8 @@ export async function runWorktreeDeletesInParallel(
     targets.map((target) => [getWorktreeHostIdentity(target), target])
   )
   const uniqueTargets = Array.from(targetsByIdentity.values())
+  const { repos } = useAppStore.getState()
+  const removalTarget = (row: WorktreeDeleteTarget) => toWorktreeRemovalTarget({ repos }, row)
   const lineageChildrenByTarget = new Map<WorktreeDeleteTarget, WorktreeDeleteTarget[]>()
   for (const [childIdentity, parentIdentity] of lineageParentIdentityByIdentity ?? []) {
     const child = targetsByIdentity.get(childIdentity)
@@ -246,7 +246,7 @@ export async function runWorktreeDeletesInParallel(
           return true
         }
         const deleted = await runWorktreeDeleteWithToast(
-          toWorktreeRemovalTarget(target),
+          removalTarget(target),
           target.displayName,
           {
             ...options,
@@ -296,5 +296,5 @@ export async function runWorktreeDeletesInParallel(
   }
   return uniqueTargets
     .filter((target) => deletedIdentities.has(getWorktreeHostIdentity(target)))
-    .map(toWorktreeRemovalTarget)
+    .map(removalTarget)
 }

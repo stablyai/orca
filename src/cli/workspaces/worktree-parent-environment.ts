@@ -1,6 +1,5 @@
 import { isRecoverableRemoteRuntimeConnectionError } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
@@ -122,7 +121,7 @@ function parentEnvironmentClient(
 
 /** Refuses before any request: an older child Orca would apply the rest and drop the parent. */
 async function assertChildSavesCrossStoreParents(client: RuntimeClient): Promise<void> {
-  const status = (await client.call<RuntimeStatus>('status.get')).result
+  const status = (await client.call('status.get')).result
   if (supportsCrossStoreLineage(status.capabilities)) {
     return
   }
@@ -267,7 +266,11 @@ export async function resolveCrossEnvironmentParentWithOwner(
 export async function resolveCrossEnvironmentSetParent(
   client: RuntimeClient,
   args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
-): Promise<{ crossStoreParent: CrossStoreParentRef; botOwner?: WorkspaceBotOwner }> {
+): Promise<{
+  crossStoreParent: CrossStoreParentRef
+  crossStoreParentIsBotHome?: true
+  botOwner?: WorkspaceBotOwner
+}> {
   const { crossStoreParent } = await resolveCrossEnvironmentParentWithOwner(client, args)
   const parent = parseWorkspaceKey(crossStoreParent.workspaceKey)
   if (!crossStoreParent.botOwned || parent?.type !== 'folder') {
@@ -284,7 +287,12 @@ export async function resolveCrossEnvironmentSetParent(
   const { installationId } = crossStoreParent
   return {
     crossStoreParent,
-    ...(bot ? { botOwner: { installationId, botId: bot.id, how: 'handed-over' } } : {})
+    ...(bot
+      ? {
+          crossStoreParentIsBotHome: true as const,
+          botOwner: { installationId, botId: bot.id, how: 'handed-over' as const }
+        }
+      : {})
   }
 }
 

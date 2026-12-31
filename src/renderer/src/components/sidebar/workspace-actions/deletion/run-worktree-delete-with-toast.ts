@@ -7,8 +7,8 @@ import {
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { isSameWorktreeCopy, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
@@ -17,7 +17,7 @@ import { blockRemovalForUnsavedFilesInAnyWindow } from './removal-unsaved-files'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
@@ -191,7 +191,7 @@ export function runWorktreeDeleteWithToast(
         ? { assertBeforeDispatch: options.assertBeforeDispatch }
         : {})
     })
-    leaveActiveWorktreeBeingDeleted([deleteTarget])
+    leaveActiveWorktreeBeingDeleted([currentRow() ?? deleteTarget])
     retryRemoval
       .then((result) => {
         if (!result.ok) {

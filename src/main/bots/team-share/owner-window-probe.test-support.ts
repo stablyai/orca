@@ -52,9 +52,11 @@ export function ownerWindowProbe(
     },
     holdRendererPublication: () => (record('desktop', 'holdRendererPublication'), () => {})
   }
-  runtime.setNotifier(notifier)
+  runtime.parts.window.setNotifier(notifier)
   setRuntimeDesktopSurface(desktop)
-  const stopPhone = runtime.onNotificationDispatched((event) => record('phone', event.type))
+  const stopPhone = runtime.parts.events.mobileNotifications.onDispatched((event) =>
+    record('phone', event.type)
+  )
   const scope = parseWorkspaceKey(home)
   return {
     relays,
@@ -68,7 +70,7 @@ export function ownerWindowProbe(
       }),
     close: () => {
       stopPhone()
-      runtime.setNotifier(null)
+      runtime.parts.window.setNotifier(null)
       setRuntimeDesktopSurface(previousSurface)
     }
   }

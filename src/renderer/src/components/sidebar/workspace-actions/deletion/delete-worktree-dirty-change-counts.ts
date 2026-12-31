@@ -1,12 +1,11 @@
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type {
-  GitFileStatus,
-  GitStatusEntry
-} from '../../../../../../shared/git/status/git-status-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitFileStatus, GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
-import { buildStatusMap } from '../../../../../../shared/git/status/git-path-decoration'
+import { buildStatusMap } from '#shared/git/status/git-path-decoration'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
@@ -15,6 +14,7 @@ export type DeleteWorktreeChangeCheckState = 'checking' | 'complete' | 'unavaila
 type DeleteWorktreeStatusInput<Entry> = {
   deleteTargets: readonly Worktree[]
   gitStatusByWorktree: Record<string, readonly Entry[] | undefined>
+  gitStatusHostByWorktree: Record<string, ExecutionHostId | null | undefined>
   gitStatusReadErrorByWorktree: Record<string, string | undefined>
   gitStatusByWorktreeIdentity?: ReadonlyMap<string, readonly Entry[] | null>
   repos: readonly Repo[]
@@ -23,19 +23,25 @@ type DeleteWorktreeStatusInput<Entry> = {
 export function getTrustedStoreGitStatus<Entries>(
   item: Worktree,
   store: {
+    repos: readonly Repo[]
     gitStatusByWorktree: Record<string, Entries | undefined>
+    gitStatusHostByWorktree: Record<string, ExecutionHostId | null | undefined>
     gitStatusReadErrorByWorktree: Record<string, string | undefined>
   }
 ): Entries | undefined {
-  // Why: after a failed refresh the store keeps the last known entries, which may be stale.
+  // A bare-id cache may belong to the other host or predate a failed refresh.
+  const entries = store.gitStatusByWorktree[item.id]
   if (
+    entries === undefined ||
     item.taskFolderRoot ||
+    store.gitStatusReadErrorByWorktree[item.id] !== undefined ||
     item.hostId ||
-    store.gitStatusReadErrorByWorktree[item.id] !== undefined
+    store.gitStatusHostByWorktree[item.id] !== 'local' ||
+    catalogRemovalHostId(store, item) !== 'local'
   ) {
     return undefined
   }
-  return store.gitStatusByWorktree[item.id]
+  return entries
 }
 
 function getStatusEntries<Entry>(

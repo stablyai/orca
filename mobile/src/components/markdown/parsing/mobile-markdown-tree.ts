@@ -2,12 +2,12 @@ import MarkdownIt from 'markdown-it'
 import cjkFriendly from 'markdown-it-cjk-friendly'
 import footnote from 'markdown-it-footnote'
 import type { AlignType, Image, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
-import { forEachGitHubCallout } from '../../../../../src/shared/github/markdown/github-callouts'
+import { forEachGitHubCallout } from '#shared/github/markdown/github-callouts'
 import {
   CLAUDE_INSIGHT_TITLE,
   takeClaudeInsightHeading
-} from '../../../../../src/shared/markdown/claude-insight-quotes'
-import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
+} from '#shared/markdown/claude-insight-quotes'
+import { blockPosition, codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
 import { numberChatListItem, readTaskMarker } from './mobile-markdown-list-item-markers'
 import { pushText } from './mobile-markdown-plain-text'
@@ -31,6 +31,7 @@ import {
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
 import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
 import { mobileMarkdownCodexFileCitations } from './mobile-markdown-codex-file-citations'
+import { mobileMarkdownBotLabels } from './mobile-markdown-mentions'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
@@ -40,6 +41,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .disable('footnote_inline')
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
+  .use(mobileMarkdownBotLabels)
   .use(mobileMarkdownWindowsPaths)
   .use(mobileMarkdownCodexFileCitations)
   .use(mobileMarkdownUnknownTags)
@@ -119,7 +121,11 @@ function phrasing(
       } else if (token.type === 'strong_open') {
         nodes.push({ type: 'strong', children: inner.nodes })
       } else if (token.type === 'em_open') {
-        nodes.push({ type: 'emphasis', children: inner.nodes })
+        nodes.push({
+          type: 'emphasis',
+          children: inner.nodes,
+          data: { starred: token.markup === '*' }
+        })
       } else if (token.type === 's_open') {
         nodes.push({ type: 'delete', children: inner.nodes })
       } else {
@@ -142,8 +148,13 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
   return phrasing(markdown.parseInline(text, env)[0]?.children ?? [], 0).nodes
 }
 
-/** markdown-it's flat token stream as the mdast tree the renderer draws. */
-function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
+/** markdown-it's flat token stream as the mdast tree the renderer draws. `within`: the lines `source` came from. */
+function toTree(
+  tokens: readonly Token[],
+  source: string,
+  env: MathEnv,
+  within?: Root['position']
+): Root {
   const root: Root = { type: 'root', children: [] }
   const lines = source.includes('\r') ? source.split(/\r\n?|\n/) : source.split('\n')
   const stack: Parent[] = [root]
@@ -154,14 +165,16 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
   }
   for (const token of tokens) {
     const parent = stack.at(-1)!
+    const position = blockPosition(token, within)
     switch (token.type) {
       case 'paragraph_open':
-        open({ type: 'paragraph', children: [] })
+        open({ type: 'paragraph', position, children: [] })
         break
       case 'heading_open':
         open({
           type: 'heading',
           depth: HEADING_DEPTHS.find((depth) => token.tag === `h${depth}`) ?? 6,
+          position,
           children: []
         })
         break
@@ -186,7 +199,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
         open(table)
         break
       case 'tr_open':
-        open({ type: 'tableRow', children: [] })
+        open({ type: 'tableRow', position, children: [] })
         break
       case 'th_open':
       case 'td_open':
@@ -209,16 +222,16 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
         break
       case 'fence':
       case 'code_block':
-        parent.children.push(mathFenceNode(codeNode(token, lines)))
+        parent.children.push(mathFenceNode(codeNode(token, lines, position)))
         break
       case 'math_block':
-        parent.children.push(mathBlockNode(token))
+        parent.children.push(mathBlockNode(token, position))
         break
       case 'hr':
         parent.children.push({ type: 'thematicBreak' })
         break
       case 'html_block':
-        appendHtmlBlock(token.content, stack, open, (html) => summaryPhrasing(html, env))
+        appendHtmlBlock(token.content, position, stack, open, (html) => summaryPhrasing(html, env))
         break
       default:
         if (CLOSING_TOKENS.has(token.type)) {
@@ -276,7 +289,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (nested) {
         return [{ type: 'paragraph', children: [{ type: 'text', value: showTags(text, env) }] }]
       }
-      const blocks = toTree(markdown.parse(text, env), text, env)
+      const blocks = toTree(markdown.parse(text, env), text, env, child.position)
       withoutHtml(blocks, true, env, images)
       return blocks.children
     })

@@ -123,7 +123,7 @@ export async function main(args = process.argv.slice(2)) {
   )
   const config = require('../../../electron-builder.config.cjs')
   if (args.includes('--draft')) {
-    config.publish = { ...config.publish, releaseType: 'draft' }
+    config.publish.releaseType = 'draft'
   }
   const credentials = {
     appleId: process.env.APPLE_ID,

@@ -6,6 +6,7 @@ import {
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
@@ -27,7 +28,10 @@ import {
   eventually,
   type RigSendOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendRunningTurn,
+  appendUsageLimitedTurn
+} from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   LIMITED,
   publishedQueue,
@@ -87,8 +91,10 @@ async function manualPickChat({
   switchingOn = false,
   read = false,
   continueOn = true,
-  endUnknown = false
+  endUnknown = false,
+  window
 }: {
+  window?: AgentSessionUsageLimitWindow
   continueOn?: boolean
   endUnknown?: boolean
   /** The chat's own account has usage readings from the start. */
@@ -159,7 +165,12 @@ async function manualPickChat({
   const journal = () => current.host.conversation(sessionId).then((s) => s.journal)
   const fence = () => current.store.getRecord(sessionId)!.lease.runtimeFence
   const cutFence = fence()
-  await appendUsageLimitedTurn(await journal(), { fence: cutFence, resetsAt: reset, endUnknown })
+  await appendUsageLimitedTurn(await journal(), {
+    fence: cutFence,
+    resetsAt: reset,
+    endUnknown,
+    window
+  })
 
   const queueAgent = async (text: string, options: RigSendOptions): Promise<string> => {
     const sent = await current.send(text, 'queue-if-active', { ...options, sessionId }).result
@@ -191,13 +202,15 @@ async function manualPickChat({
     rest,
     hostContinues,
     waits,
-    pickB: async (offset: number, manual = true) => {
+    pickB: async (offset: number, manual = true, keepAgent = false) => {
       selected = 'b'
       homePath = nextHome
       floor = manual ? NOW + offset : 0
       readingSource = { home: nextHome, provenance: 'fixture' }
       settings = {}
-      await rest()
+      if (!keepAgent) {
+        await rest()
+      }
     },
     setSwitchingOn: (next: boolean) => {
       autoSwitch = next
@@ -478,6 +491,8 @@ it.each([SESSION, 'bot-group-member-scout'])(
       reset: null,
       read: true
     })
+    // Mail an agent takes mid-answer joins the try; this agent takes it only after the answer.
+    current.adapter.steeringMode = () => 'queue'
     const at = (minutes: number) =>
       pass(minutes * MINUTE, reading(0, NOW + minutes * MINUTE, NOW + 10_080 * MINUTE))
     const first = await queueAgent('first', mailNotice())
@@ -486,6 +501,9 @@ it.each([SESSION, 'bot-group-member-scout'])(
     const passes = async (from: number) => {
       for (const minutes of [0, 5, 9]) {
         expect(await at(from + minutes)).toEqual([])
+        const { queuedMessages, reads } = await journal()
+        const limit = (await reads.usageLimitCut())!.turnItemId
+        expect(queuedMessages.releasedMailTurn).not.toBe(limit)
       }
     }
 
@@ -498,14 +516,16 @@ it.each([SESSION, 'bot-group-member-scout'])(
     expect(await sent(second)).toBe(false)
 
     const id = await current.handoffId(first)
-    await current.settleAccepted(id, 'still-out')
-    await appendUsageLimitedTurn(await journal(), {
+    const stillOut = {
       fence: fence(),
-      resetsAt: null,
       name: 'still-out',
       at: NOW + 11 * MINUTE,
       userItemId: agentJournalSubmissionKey(id)
-    })
+    }
+    // As agents report it: the answer runs before its message is accepted, so the chat is never idle.
+    await appendRunningTurn(await journal(), stillOut)
+    await current.settleAccepted(id, 'still-out')
+    await appendUsageLimitedTurn(await journal(), { ...stillOut, resetsAt: null })
     await passes(11)
     expect(await sent(second)).toBe(false)
     await eventually(async () => {
@@ -712,3 +732,44 @@ it('takes its turn among due chats by when its own turn ended', async () => {
   await chat.pass(11 * MINUTE, null)
   expect(hold.mock.results[0]?.value).toMatchObject({ resetsAt: NOW })
 })
+
+it.each([
+  ['session', 3_600_000, 1],
+  ['session', 10_000, 0],
+  ['weeklyModel', 3_600_000, 0]
+] as const)(
+  'moves a chat with a working subagent only while its whole account is spent (%s, resets in %i ms)',
+  async (window, resetsIn, offered) => {
+    const chat = await manualPickChat({ window, reset: NOW + resetsIn })
+    const open = (kind: 'agent' | 'command') =>
+      chat.host.publishChildWorkEvidence(SESSION, [
+        {
+          type: 'live',
+          observedAt: NOW,
+          child: {
+            handle: { idKind: 'task_id', id: kind },
+            kind,
+            residency: 'background',
+            state: 'working',
+            stoppable: true
+          }
+        }
+      ])
+    const expectOffered = async (count: number) => {
+      for (const switchingOn of [false, true]) {
+        chat.setSwitchingOn(switchingOn)
+        await eventually(async () =>
+          expect(
+            await chat.host.usageLimitContinue.selected.list('codex', NOW + 1_000, () => true)
+          ).toHaveLength(count)
+        )
+      }
+    }
+    open('agent')
+    await chat.pickB(1_000, true, true)
+    await chat.pass(20_000, reading(0, NOW + 20_000))
+    await expectOffered(offered)
+    open('command')
+    await expectOffered(0)
+  }
+)

@@ -1,14 +1,11 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../shared/execution-host/execution-host'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Worktree } from '#shared/worktree/types'
 
 export function useOriginalFolderProject(
   repo: Repo | null | undefined,

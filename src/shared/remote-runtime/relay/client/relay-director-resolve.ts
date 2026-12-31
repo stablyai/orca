@@ -19,7 +19,7 @@ export class RelayDirectorHttpError extends Error {
   }
 }
 
-export class RelayDirectorResolveTimeoutError extends Error {
+class RelayDirectorResolveTimeoutError extends Error {
   readonly name = 'RelayDirectorResolveTimeoutError'
 
   constructor(readonly timeoutMs: number) {
