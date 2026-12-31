@@ -3,10 +3,10 @@ import {
   isPinnedSectionGroupKey,
   isProjectSectionGroupKey,
   PROJECTS_SECTION_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
+} from '#shared/sidebar-list/sections/group-keys'
 import { getSidebarRowRevealAncestorKeys, staysInFoldedSection } from './reveal-ancestors'
 import { selectSidebarProjectsShown } from './sidebar-keyboard-cycle-state'
-import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
+import type { SidebarOccurrencePlan } from '#shared/sidebar-list/hosts/sidebar-row-host'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
@@ -15,29 +15,26 @@ import type {
   PendingSidebarRowReveal,
   PendingSidebarWorktreeReveal
 } from '@/store/slices/ui/ui-slice-contract-core'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import type {
-  PinnedWorktreeDisplayPolicy,
-  WorktreeGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import { getFolderWorkspaceRevealGroupKeys, sidebarWorkspaceStillExists } from './folder-reveal'
 import {
   findPreferredRenderRowIndexForWorktree,
   findPreferredRenderRowIndexForWorktreeIdentity,
   rowKeyMatchesRenderRow
 } from './render-row-lookup'
-import { narrowTagRevealKeys } from '../../../../../../shared/sidebar-list/sections/tag-groups'
+import { narrowTagRevealKeys } from '#shared/sidebar-list/sections/tag-groups'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
+import { indexHiddenProjects } from '#shared/project/catalog/hidden-projects'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
 import { selectProjectsListed } from '../../sidebar-section-visibility'
 import { isPendingBotsReveal } from './bots-pending-reveal'

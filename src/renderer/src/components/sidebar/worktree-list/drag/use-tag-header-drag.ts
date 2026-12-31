@@ -2,12 +2,12 @@ import { useCallback, useMemo } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import {
   mergeManualTagOrder,
   normalizeManualTagOrder
-} from '../../../../../../shared/worktree/metadata/manual-tag-order'
+} from '#shared/worktree/metadata/manual-tag-order'
 import { useOrderedHeaderDrag } from './ordered-header-drag'
 import { isTagHeaderActionTarget, readTagHeaderRects } from './tag-header-drag-dom'
 

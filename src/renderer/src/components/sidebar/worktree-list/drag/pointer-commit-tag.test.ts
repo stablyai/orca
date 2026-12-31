@@ -4,8 +4,8 @@ import { commitWorktreePointerDrop } from './pointer-commit'
 import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { WorktreePointerDrag } from './row-state'
 import { NO_WORKTREE_SIDEBAR_DROP_TARGET } from './row-state'
-import { getTagGroupKey } from '../../../../../../shared/sidebar-list/sections/tag-groups'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getTagGroupKey } from '#shared/sidebar-list/sections/tag-groups'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getTagDropTargetProps } from './tag-target'
 
 vi.mock('../../workspace-board/drag/workspace-kanban-sidebar-drop', () => ({

@@ -1,4 +1,4 @@
-import { TAG_GROUP_PREFIX } from '../../../../../../shared/sidebar-list/sections/tag-groups'
+import { TAG_GROUP_PREFIX } from '#shared/sidebar-list/sections/tag-groups'
 
 export const TAG_DROP_TARGET_ATTR = 'data-workspace-tag-drop-target'
 

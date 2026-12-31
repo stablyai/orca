@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { WorktreeGroupBy } from '../../../../../shared/sidebar-list/row-types'
+import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from '../worktree-list/drag/drop-commit-context'
 import { useWorkspaceTagCommands } from './use-workspace-tag-commands'
 

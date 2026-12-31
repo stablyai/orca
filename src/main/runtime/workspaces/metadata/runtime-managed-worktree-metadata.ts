@@ -1,13 +1,13 @@
-import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
-import type { WorkspaceBotOwner, Worktree } from '../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
+import type { WorkspaceBotOwner, Worktree } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
+} from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeSortOrderUpdate } from '#shared/worktree/metadata/sort-order-update'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { botOwnerUnderParent, pairedBotOwner } from './bot-owner-after-move'
@@ -19,7 +19,7 @@ import {
   type WorktreeSortOrderRequest
 } from '../../../persistence/worktree-sort-order-write'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { applyWorktreeTagChanges } from '../../../../shared/worktree/metadata/worktree-tags'
+import { applyWorktreeTagChanges } from '#shared/worktree/metadata/worktree-tags'
 import {
   isWslMoveSourceHost,
   isWslMoveWorkspaceBlocked,
@@ -29,7 +29,7 @@ import {
 import { RuntimeLineageError, explicitParentError } from '../lineage/runtime-lineage-error'
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
-import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
+import { LINEAGE_PARENT_CHANGED } from '#shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 

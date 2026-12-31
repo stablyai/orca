@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { worktreeTagKey } from '../../../../../shared/worktree/metadata/worktree-tags'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { worktreeTagKey } from '#shared/worktree/metadata/worktree-tags'
 import {
   collectWorkspaceTags,
   countAtTagLimit,

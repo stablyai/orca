@@ -8,7 +8,7 @@ import {
   normalizeWorktreeTag,
   normalizeWorktreeTags,
   worktreeTagKey
-} from '../../../../../shared/worktree/metadata/worktree-tags'
+} from '#shared/worktree/metadata/worktree-tags'
 import { useWorkspaceTagCommands } from '../../sidebar/workspace-tags/use-workspace-tag-commands'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
 

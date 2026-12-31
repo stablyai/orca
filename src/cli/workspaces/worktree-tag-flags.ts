@@ -1,7 +1,6 @@
-import { normalizeWorktreeTags } from '../../shared/worktree/metadata/worktree-tags'
+import { normalizeWorktreeTags } from '#shared/worktree/metadata/worktree-tags'
 import { getRepeatedStringFlag, rejectValuelessFlag } from '../arguments/flags'
-import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -38,7 +37,7 @@ export async function getWorktreeSetTagParams(
   }
   const params = parseWorktreeTagFlags(flags)
   // Why: an older host strips tag fields from worktree.set and still reports success.
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

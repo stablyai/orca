@@ -3,7 +3,7 @@ import {
   readOrderedHeaderRects,
   type OrderedHeaderRect
 } from './ordered-header-drag-dom'
-import { normalizeWorktreeTag } from '../../../../../../shared/worktree/metadata/worktree-tags'
+import { normalizeWorktreeTag } from '#shared/worktree/metadata/worktree-tags'
 
 export const isTagHeaderActionTarget = isSidebarHeaderActionTarget
 

@@ -12,8 +12,8 @@ import { resolveWorktreeSidebarStatusDropCommitTarget } from './worktree-sidebar
 import { getPointerDragTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
 import { isBackAtDragStart } from './worktree-sidebar-drag-autoscroll'
 import { getPointerDropTagSection } from './tag-target'
-import { TAG_GROUP_PREFIX } from '../../../../../../shared/sidebar-list/sections/tag-groups'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { TAG_GROUP_PREFIX } from '#shared/sidebar-list/sections/tag-groups'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type {
   WorktreeDropCommitContext,
   WorktreeStatusDropAtIndexArgs

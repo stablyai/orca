@@ -1,7 +1,7 @@
 import { workspaceRowKey } from './renderable-rows'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 
 export function hasRenderedSidebarRowKey(
   sectionRows: readonly HostSectionRow[],

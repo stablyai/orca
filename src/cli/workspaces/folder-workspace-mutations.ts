@@ -1,16 +1,13 @@
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeWorktreeRemoveResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
-import {
-  folderIdOfSelector,
-  folderWorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { worktreeRemovalReplyTimeoutMs } from '#shared/worktree/removal/archive-hook-removal-gate'
+import { folderIdOfSelector, folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { formatWorktreeShow } from './workspace-format'
 import { printHookWarning } from './worktree-removal-warnings'
 import { printResult } from '../output/command-result-output'
@@ -21,7 +18,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import {
   callerStopUnsupportedError,
@@ -29,7 +26,7 @@ import {
 } from './worktree-removal-caller-in-target'
 import { formatCallerStopAccepted } from './worktree-removal-outcome'
 import { getWorktreeSetTagParams } from './worktree-tag-flags'
-import { applyWorktreeTagChanges } from '../../shared/worktree/metadata/worktree-tags'
+import { applyWorktreeTagChanges } from '#shared/worktree/metadata/worktree-tags'
 
 type Flags = Map<string, string | boolean>
 

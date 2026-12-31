@@ -1,12 +1,9 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreSet } from '../../types'
 import type { UISlice } from './ui-slice-contract'
-import { normalizeManualTagOrder } from '../../../../../shared/worktree/metadata/manual-tag-order'
+import { normalizeManualTagOrder } from '#shared/worktree/metadata/manual-tag-order'
 
 /** How the sidebar orders tag sections, and the drag-committed order behind `manual`. */
-type UISliceSet = Parameters<StateCreator<AppState, [], [], UISlice>>[0]
-
-export function createUiTagOrderActions(set: UISliceSet): Partial<UISlice> {
+export function createUiTagOrderActions(set: AppStoreSet): Partial<UISlice> {
   return {
     tagOrderBy: 'name',
     // Why its own write rather than the debounced writer: `ui.set` params are

@@ -10,11 +10,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Plus, Tag } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import {
-  normalizeWorktreeTag,
-  worktreeTagKey
-} from '../../../../../shared/worktree/metadata/worktree-tags'
+import type { Worktree } from '#shared/worktree/types'
+import { normalizeWorktreeTag, worktreeTagKey } from '#shared/worktree/metadata/worktree-tags'
 import { getTagSelectionState } from './workspace-tag-actions'
 import { useWorkspaceTagCommands } from './use-workspace-tag-commands'
 

@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { buildRows } from './build-rows.test-fixture'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
+import type { Row } from '#shared/sidebar-list/row-types'
 import {
   getTagGroupKey,
   getTagGroupKeys,
   narrowTagRevealKeys,
   UNTAGGED_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/tag-groups'
+} from '#shared/sidebar-list/sections/tag-groups'
 import { getRenderRowKey } from '../listing/render-row'
 import { getRenderRowSidebarKey } from '../navigation/render-row-lookup'
 import { repo, worktree } from './worktree-list-groups-test-fixtures'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 
 const otherRepo: Repo = { ...repo, id: 'repo-2', path: '/tmp/web', displayName: 'web' }
 const repoMap = new Map([

@@ -1,13 +1,13 @@
-import { readPaneKeyTimestampRecord } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { TaskResumeState } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { FeatureInteractionState } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import type { ContextualTourId } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
-import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
+import { readPaneKeyTimestampRecord } from '#shared/agent-session/view/pane-key-timestamp-record'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { TaskResumeState } from '#shared/ui-chrome/ui-chrome-types'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
+import { normalizeFeatureInteractions } from '#shared/feature-education/interactions/feature-interactions'
+import { normalizeContextualTourIds } from '#shared/feature-education/contextual-tours/contextual-tours'
 import type { UISlice } from './ui-slice-contract'
-import { isTaskViewPresetId } from '../../../../../shared/work-items/task-preset-query'
-import { normalizeManualTagOrder } from '../../../../../shared/worktree/metadata/manual-tag-order'
+import { isTaskViewPresetId } from '#shared/work-items/task-preset-query'
+import { normalizeManualTagOrder } from '#shared/worktree/metadata/manual-tag-order'
 
 const VALID_LINEAR_PRESETS = new Set<NonNullable<TaskResumeState['linearPreset']>>([
   'assigned',

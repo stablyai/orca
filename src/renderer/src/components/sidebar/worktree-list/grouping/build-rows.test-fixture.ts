@@ -1,16 +1,16 @@
 import type { AppState } from '@/store/types'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import { cloneDefaultWorkspaceStatuses } from '../../../../../../shared/workspace/status/workspace-statuses'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import { cloneDefaultWorkspaceStatuses } from '#shared/workspace/status/workspace-statuses'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+} from '#shared/execution-host/execution-host'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
 import {
   getPinnedWorktreeDisplayPolicy,
   type ImportedWorktreesCardCandidate,
@@ -19,11 +19,11 @@ import {
   type PinnedWorktreeDisplayPolicy,
   type Row,
   type WorktreeGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/sidebar-list/row-types'
 
-import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
-import type { TagSectionOrder } from '../../../../../../shared/sidebar-list/sections/tag-section-order'
-import type { PRCacheView } from '../../../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { planSidebarRows } from '#shared/sidebar-list/sidebar-row-plan'
+import type { TagSectionOrder } from '#shared/sidebar-list/sections/tag-section-order'
+import type { PRCacheView } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import { createSidebarPRGroupReader } from './pr-group-key'
 
 /** Test-only positional entry to the shared row builder, with the window's defaults. */

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { buildRows } from './build-rows.test-fixture'
-import type { Row } from '../../../../../../shared/sidebar-list/row-types'
-import type { TagSectionOrder } from '../../../../../../shared/sidebar-list/sections/tag-section-order'
+import type { Row } from '#shared/sidebar-list/row-types'
+import type { TagSectionOrder } from '#shared/sidebar-list/sections/tag-section-order'
 import { repo, worktree } from './worktree-list-groups-test-fixtures'
-import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { normalizeManualTagOrder } from '../../../../../../shared/worktree/metadata/manual-tag-order'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { addHostSectionRows } from '#shared/sidebar-list/hosts/host-section-rows'
+import { normalizeManualTagOrder } from '#shared/worktree/metadata/manual-tag-order'
+import type { Worktree } from '#shared/worktree/types'
 
 const repoMap = new Map([[repo.id, repo]])
 

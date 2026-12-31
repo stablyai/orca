@@ -1,10 +1,10 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import {
   parseRightSidebarExplorerView,
   parseRightSidebarTab
-} from '../../../shared/ui-chrome/window-chrome-ui-state'
-import { isWorkspaceGroupBy } from '../../../shared/workspace-view/workspace-group-by'
+} from '#shared/ui-chrome/window-chrome-ui-state'
+import { isWorkspaceGroupBy } from '#shared/workspace-view/workspace-group-by'
 
 export function normalizeGroupBy(groupBy: unknown): PersistedState['ui']['groupBy'] {
   if (isWorkspaceGroupBy(groupBy)) {

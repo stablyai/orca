@@ -4,7 +4,7 @@ import {
   normalizeWorktreeTags,
   preferTagSpelling,
   worktreeTagKey
-} from '../../../../../shared/worktree/metadata/worktree-tags'
+} from '#shared/worktree/metadata/worktree-tags'
 
 type Taggable = { id: string; tags?: readonly string[] }
 

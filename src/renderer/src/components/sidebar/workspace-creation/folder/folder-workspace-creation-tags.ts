@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store'
 import { persistCreationMetadata } from '@/lib/workspace/creation/worktree-creation-meta'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 
 /** Writes the composer's tags onto a just-created folder workspace; folder creates carry no tags themselves. */
 export function persistFolderWorkspaceCreationTags(

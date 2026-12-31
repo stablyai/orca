@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { updateRuntimeManagedWorktreeMetadata } from './runtime-managed-worktree-metadata'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 
 function setup(initialTags: string[]) {
   const metaById = new Map<string, Partial<WorktreeMeta>>([['repo::/wt', { tags: initialTags }]])

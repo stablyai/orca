@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
-import { normalizeWorktreeTags } from '../../../../../shared/worktree/metadata/worktree-tags'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { normalizeWorktreeTags } from '#shared/worktree/metadata/worktree-tags'
 
 type MetaWriteResult = { ok: true } | { ok: false; error: string }
 
