@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
+import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import type { BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   readHostMethodReply,
   type HostMethodReply
@@ -18,7 +18,7 @@ import {
   botChangeConcerns,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../../src/shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 import { publishHostBot, useHostBotsEntry } from '../core/host-bot-store'
 import { readHostBots } from '../core/host-bots-read'
 
@@ -57,12 +57,15 @@ export function useRouteBot({
   connState,
   worktreeId,
   enabled,
+  active,
   hostKey
 }: {
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   enabled: boolean
+  /** Off while another screen covers the route and what it feeds: it keeps its last read, and reads again after. */
+  active: boolean
   /** The store key for the route's execution host (`hostBotsKey`). */
   hostKey: string
 }): RouteBot | null {
@@ -81,7 +84,7 @@ export function useRouteBot({
   const [itemReads, setItemReads] = useState(0)
   const previousScope = useRef(scope)
   const readRef = useRef<() => void>(() => {})
-  const ready = enabled && client !== null && connState === 'connected'
+  const ready = enabled && active && client !== null && connState === 'connected'
 
   useEffect(() => {
     if (!ready || !client) {

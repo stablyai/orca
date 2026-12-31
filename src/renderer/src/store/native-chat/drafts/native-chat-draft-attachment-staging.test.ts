@@ -10,6 +10,7 @@ import {
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
 } from './native-chat-draft-attachment-staging'
+import { attachNativeChatLocalAttachmentPaths } from '@/components/native-chat/attachments/intake/native-chat-local-attachment-drop'
 import {
   addNativeChatPendingAttachment,
   settleNativeChatPendingAttachmentReferences
@@ -202,6 +203,54 @@ describe('native-chat staged remote uploads', () => {
     write(reference)
     expect(isNativeChatStagedFileInScope(scope, path)).toBe(false)
     write('')
+  })
+
+  it('uploads a file attached together with a picture that follows it', async () => {
+    upload.mockImplementation(async ({ paths }) => ({
+      uploaded: paths.map((sourcePath) => ({ sourcePath, path: `/host${sourcePath}` })),
+      skipped: [],
+      failed: []
+    }))
+    const chat = 'agent-session:session-1'
+    const image = { id: 'image-1', path: '/tmp/shot.png' }
+    await attachNativeChatLocalAttachmentPaths({
+      reserved: [
+        { chipId: 'file-1', path: '/tmp/notes.txt' },
+        { chipId: image.id, path: image.path }
+      ],
+      owner: OWNER,
+      draftScopeKey: chat,
+      chips: {
+        begin: () => null,
+        drop: () => true,
+        // The editor writes the file's reference to the draft later than the picture.
+        attachReferences: () => true,
+        resolve: () => {
+          updateNativeChatComposerDraft(chat, { images: [image] }, 'deferred')
+          return true
+        }
+      },
+      claimedPaths: new Set(),
+      isAbandoned: () => false,
+      ownerStillCurrent: () => true,
+      attachResolvedPaths: (_paths, _connectionId, options) => {
+        options?.operation?.apply(() => {})
+      },
+      setNotice: vi.fn()
+    })
+    const input = { text: '@/tmp/notes.txt', attachments: [{ path: image.path }] }
+    updateNativeChatComposerDraft(chat, { text: input.text }, 'deferred')
+    const captured = captureNativeChatStagedInput(chat, input)
+    const sent = await captured.prepare(input, {
+      sessionId: 'session-1',
+      runtimeEnvironmentId: 'env-1'
+    })
+    captured.release()
+    expect(sent).toEqual({
+      text: '@/host/tmp/notes.txt',
+      attachments: [{ path: '/host/tmp/shot.png' }]
+    })
+    updateNativeChatComposerDraft(chat, { text: '', images: [] }, 'deferred')
   })
 
   it('stages restored files under the moved scope when the draft moves during restore resolution', async () => {

@@ -110,6 +110,38 @@ it('a discarding close keeps no text', async () => {
   expect(state().editorBufferKept).toEqual({})
 })
 
+// Race: a tab picked while main closed a background tab lost the selection to the one shown before.
+it('a tab picked while main closes a background tab stays shown', async () => {
+  void state().openFile(
+    {
+      filePath: '/repo/third.md',
+      relativePath: 'third.md',
+      worktreeId: 'wt-1',
+      language: 'markdown',
+      mode: 'edit',
+      isUntitled: true,
+      lastKnownDiskSignature: undefined
+    },
+    { preview: false }
+  )
+  await main.settle()
+  const [closing, picked, shown] = tabIds()
+  const group = () => state().groupsByWorktree['wt-1'][0]
+  expect(group().activeTabId).toBe(shown)
+
+  layoutApplyTestTransport.answerWith((command) =>
+    command.type === 'closeTabs' ? 'pending' : 'apply'
+  )
+  state().closeUnifiedTab(closing)
+  state().activateTab(picked)
+  layoutApplyTestTransport.answerWith('apply')
+  layoutApplyTestTransport.answerPending()
+  await main.settle()
+
+  expect(group().tabOrder).toEqual([picked, shown])
+  expect(group().activeTabId).toBe(picked)
+})
+
 async function closeNoteAndTypeLate(): Promise<void> {
   state().closeUnifiedTab(tabIds()[0])
   typeInRichView()

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type { ConflictReview } from './conflict-summary'
 import {
@@ -141,25 +142,27 @@ export function PRTriageStrip({
                 )}
               </div>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={
-                isFixingChecksWithAI ||
-                fixChecksDisabled ||
-                (brokenCheckCount === 0 && !pipelineFailed)
-              }
-              title={fixChecksDisabled ? fixChecksDisabledReason : undefined}
-              onClick={onFixChecksWithAI}
-            >
-              {isFixingChecksWithAI ? (
-                <RefreshCw className="size-3 animate-spin" />
-              ) : (
-                <Sparkles className="size-3" />
-              )}
-              {t('auto.components.right.sidebar.checks.panel.content.b45db92d0e', 'Fix')}
-            </Button>
+            <DisabledReason reason={fixChecksDisabled ? fixChecksDisabledReason : undefined}>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                disabled={
+                  isFixingChecksWithAI ||
+                  fixChecksDisabled ||
+                  (brokenCheckCount === 0 && !pipelineFailed)
+                }
+                aria-description={fixChecksDisabled ? fixChecksDisabledReason : undefined}
+                onClick={onFixChecksWithAI}
+              >
+                {isFixingChecksWithAI ? (
+                  <RefreshCw className="size-3 animate-spin" />
+                ) : (
+                  <Sparkles className="size-3" />
+                )}
+                {t('auto.components.right.sidebar.checks.panel.content.b45db92d0e', 'Fix')}
+              </Button>
+            </DisabledReason>
           </div>
         </div>
       </>
@@ -283,22 +286,55 @@ export function ConflictTriageStrip({
             )}
           </div>
         </div>
-        <Button
-          type="button"
-          variant="default"
-          size="xs"
-          disabled={isResolvingConflictsWithAI || resolveConflictsDisabled}
-          title={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
-          onClick={onResolveConflictsWithAI}
+        <DisabledReason
+          reason={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
         >
-          {isResolvingConflictsWithAI ? (
-            <RefreshCw className="size-3 animate-spin" />
-          ) : (
-            <Sparkles className="size-3" />
-          )}
-          {t('auto.components.right.sidebar.checks.panel.content.0c96cd25e5', 'Resolve')}
-        </Button>
+          <Button
+            type="button"
+            variant="default"
+            size="xs"
+            disabled={isResolvingConflictsWithAI || resolveConflictsDisabled}
+            aria-description={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
+            onClick={onResolveConflictsWithAI}
+          >
+            {isResolvingConflictsWithAI ? (
+              <RefreshCw className="size-3 animate-spin" />
+            ) : (
+              <Sparkles className="size-3" />
+            )}
+            {t('auto.components.right.sidebar.checks.panel.content.0c96cd25e5', 'Resolve')}
+          </Button>
+        </DisabledReason>
       </div>
     </div>
+  )
+}
+
+/** A disabled button gets no pointer events or focus, so the span carries the tooltip. */
+function DisabledReason({
+  reason,
+  children
+}: {
+  reason?: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  if (!reason) {
+    return <>{children}</>
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className="inline-flex shrink-0 cursor-not-allowed rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          aria-disabled
+          tabIndex={0}
+        >
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {reason}
+      </TooltipContent>
+    </Tooltip>
   )
 }

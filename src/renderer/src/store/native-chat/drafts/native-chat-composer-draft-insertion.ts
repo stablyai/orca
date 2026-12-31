@@ -6,7 +6,7 @@ import {
 import { notifyDraftAppend } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { appendPromptDocumentText } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
-import { dictationSeparators } from '../../../../../shared/speech/dictation/dictation-transcript-spacing'
+import { dictationSeparators } from '#shared/speech/dictation/dictation-transcript-spacing'
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftOwner

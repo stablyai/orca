@@ -2,7 +2,7 @@ import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle
 
 export const AGENT_HOOK_INFER_INTERRUPT_METHOD = 'agent_hook.inferInterrupt' as const
 
-export type RemoteAgentInterruptRequest = {
+type RemoteAgentInterruptRequest = {
   paneKey: string
   hostTurnRevision: string
   launchToken?: string

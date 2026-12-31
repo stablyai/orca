@@ -6,8 +6,8 @@ import {
   pluginRequest,
   pluginResult,
   type PluginEnvelope
-} from '../../../../shared/plugins/frames/plugin-protocol'
-import { WORKER_EVENTS } from '../../../../shared/plugins/workers/plugin-host-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
+import { WORKER_EVENTS } from '#shared/plugins/workers/plugin-host-protocol'
 import { startPluginWorker } from './plugin-host-process'
 
 class FakeWorkerProcess extends EventEmitter {

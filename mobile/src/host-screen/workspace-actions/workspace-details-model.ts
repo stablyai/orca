@@ -1,15 +1,15 @@
-import { getProviderChecksOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import type { CheckStatus } from '../../../../src/shared/github/pull-requests/pull-request-types'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import {
   getWorkspaceAttachmentKey,
   getWorkspaceAttachmentUrlScope
-} from '../../../../src/shared/workspace-attachments/workspace-attachment-normalization'
+} from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   getWorkspaceAttachments,
   workspaceAttachmentReferenceLabel,
   type WorkspaceAttachmentLabelFormats
-} from '../../../../src/shared/workspace-attachments/workspace-attachments'
-import type { WorkspaceAttachment } from '../../../../src/shared/worktree/types'
+} from '#shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 
 export type WorkspaceDetailLink = {

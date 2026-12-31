@@ -18,7 +18,7 @@ import type { SkillProviderRootOverrides } from '../providers/skill-provider-des
 
 type StagedSkillBundle = { archivePath: string; cleanup(): Promise<void> }
 
-export type SkillBundleInstallRequestDependencies = {
+type SkillBundleInstallRequestDependencies = {
   authority: SkillInstallDestinationAuthority
   stateDirectory: string
   allowedDownloadOrigins: readonly string[]

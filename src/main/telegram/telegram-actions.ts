@@ -1,4 +1,4 @@
-// LocalChatActions adapter for Telegram: places, capabilities, find, and post.
+// LocalChatActions adapter for Telegram: places, capabilities, find, post, and attach.
 import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-types'
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
@@ -18,6 +18,7 @@ import { isPrivateTelegramChatId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { sendTelegramActionAttach } from './telegram-action-attach'
 import { handleTelegramRead } from './telegram-action-read-download'
 import {
   isGroupMember,
@@ -434,7 +435,7 @@ export const telegramChatActions: LocalChatActions = {
           'find lists owner, seen Who can ask people & groups with the owner'
         ]
       ),
-      verbs: ['find', 'read', 'post']
+      verbs: ['find', 'read', 'post', 'attach']
     }
   },
   async act({ verb, ref, args }, context) {
@@ -448,7 +449,7 @@ export const telegramChatActions: LocalChatActions = {
     if (verb === 'read') {
       return handleTelegramRead(host, ref, args, context)
     }
-    if (!host || (verb !== 'find' && verb !== 'post')) {
+    if (!host || (verb !== 'find' && verb !== 'post' && verb !== 'attach')) {
       return !host
         ? fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
         : fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
@@ -456,7 +457,7 @@ export const telegramChatActions: LocalChatActions = {
     const bot = host.stateStore.withGroupsNow(context.bot)
     const links = activeLinks(host, bot, args.workspace)
     if (typeof links === 'string') {
-      return fail('not_connected', verb === 'post' ? `${links} Nothing sent.` : links)
+      return fail('not_connected', verb === 'find' ? links : `${links} Nothing sent.`)
     }
     const people = listPeople(host, bot, links)
     const known = knownGroups(host, bot, links)
@@ -495,15 +496,15 @@ export const telegramChatActions: LocalChatActions = {
     }
     // The bot may have been disconnected or claimed anew while Telegram was asked.
     const { botId, client, ownerUserId } = target
-    if (
-      host.getClient(botId) !== client ||
-      host.getCredential(botId)?.ownerUserId !== ownerUserId
-    ) {
+    const connected = () =>
+      host.getClient(botId) === client && host.getCredential(botId)?.ownerUserId === ownerUserId
+    if (!connected()) {
       return fail(
         'not_connected',
         "This bot's Telegram connection changed. Nothing sent. Try again."
       )
     }
-    return sendTelegramActionPost(host.stateStore, target, dest, args, context)
+    const send = verb === 'attach' ? sendTelegramActionAttach : sendTelegramActionPost
+    return send(host.stateStore, { ...target, connected }, dest, args, context)
   }
 }

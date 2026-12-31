@@ -4,8 +4,8 @@ import {
   browserSiteDisplayKey,
   type BrowserPageSiteDisplay,
   type BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/site-settings/browser-site-display'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import {
   addBrowserPageSiteDisplayListener,
   publishBrowserPageSiteDisplay

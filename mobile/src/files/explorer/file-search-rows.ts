@@ -2,7 +2,7 @@ import {
   createFileNameFilterMatcher,
   foldFinalSigma,
   lowerFileNameFilterText
-} from '../../../../src/shared/file-listing/file-name-filter-tokens'
+} from '#shared/file-listing/file-name-filter-tokens'
 import {
   getDirectoryCacheState,
   getMobileFileKind,
@@ -17,7 +17,13 @@ import {
 
 // Extending ΟΣ to ΟΣΚ changes the lowercased prefix from ος to οσ.
 export function continuesFileSearch(query: string, previous: string): boolean {
-  return query.startsWith(previous) || foldFinalSigma(query).startsWith(foldFinalSigma(previous))
+  if (query.startsWith(previous)) {
+    return true
+  }
+  const next = foldFinalSigma(query.toLowerCase())
+  const prior = foldFinalSigma(previous.toLowerCase())
+  // A case-only path edit can change the first file. Don't keep the old order for it.
+  return next.startsWith(prior) && (next !== prior || !/[\\/]/.test(query))
 }
 
 /**

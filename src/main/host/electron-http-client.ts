@@ -6,8 +6,8 @@ import {
   applyProxySettingsToSession,
   getProxySessionApplicationReadiness
 } from '../network/proxy-settings'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
 
 function isHttpUrl(url: string): boolean {
@@ -131,6 +131,7 @@ async function fetchFromPartition(
 
 /** Chromium honors proxy/TLS state without ambient cookies; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
+  request: (options) => net.request(options),
   fetch: fetchFromDefaultSession,
   appliesConfiguredProxy: true,
   fetchThroughProxy,

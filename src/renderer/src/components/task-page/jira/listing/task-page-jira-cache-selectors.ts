@@ -2,14 +2,14 @@ import type { CacheEntry } from '@/store/github/cache/cache-model'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
+} from '#shared/work-items/task-source-context'
+import type { JiraIssue } from '#shared/jira/jira-types'
 
 type JiraIssueCache = Record<string, CacheEntry<JiraIssue>>
 type JiraSearchCache = Record<string, CacheEntry<JiraIssue[]>>
 type CachedJiraIssueCopy = { cacheKey: string; issue: JiraIssue }
 
-export type TaskPageJiraIssueLookupOptions = {
+type TaskPageJiraIssueLookupOptions = {
   sourceContext?: TaskSourceContext | null
   siteId?: string | null
 }

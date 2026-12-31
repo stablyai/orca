@@ -5,7 +5,7 @@ type OptionKeyEvent = {
   location: number
 }
 
-export type OptionKeyLocationTracker = {
+type OptionKeyLocationTracker = {
   keyDown: (event: OptionKeyEvent) => void
   keyUp: (event: OptionKeyEvent) => void
   clear: () => void

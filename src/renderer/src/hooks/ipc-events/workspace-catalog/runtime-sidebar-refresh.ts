@@ -1,4 +1,4 @@
-import { settleAllOrThrowFirst } from '../../../../../shared/concurrency/map-with-concurrency'
+import { settleAllOrThrowFirst } from '#shared/concurrency/map-with-concurrency'
 import { useAppStore } from '../../../store'
 import { refreshRuntimeProjectWorktreesAndLineage } from './runtime-project-refresh-scheduler'
 

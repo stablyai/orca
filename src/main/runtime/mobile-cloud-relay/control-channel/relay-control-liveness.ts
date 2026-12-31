@@ -39,7 +39,7 @@ const STALL_SILENCE_MIN_MS = 30_000
 
 type TeardownReason = 'probe-unanswered' | 'silence-limit'
 
-export type RelayControlLivenessOptions = {
+type RelayControlLivenessOptions = {
   cellUrl: string
   ping: () => void
   send?: (frame: string) => void

@@ -14,7 +14,7 @@ import {
   BROWSER_PASSWORDS_GUEST_CHANNELS,
   BROWSER_PASSWORDS_TO_GUEST_CHANNELS,
   type BrowserPasswordFormSummary
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { installBrowserPasswordDetector } from './browser-password-detector'
 
 const ORIGIN = 'https://app.example.com'
