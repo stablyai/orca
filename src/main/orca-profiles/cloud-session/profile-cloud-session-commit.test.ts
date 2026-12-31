@@ -82,6 +82,7 @@ import {
 import { readFreshOrcaCloudSession, settleCloudSessions } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import {
+  clearMemoryCloudSession,
   clearOrcaCloudSession,
   getOrcaCloudSessionPath,
   loadDesktopSession,
@@ -197,11 +198,15 @@ describe('commitExchangedCloudSession', () => {
     expect((await revokedTokens()).sort()).toEqual(['a-token', 'b-token'])
   })
 
-  it('preserves the sealed session through a failed link and a memory-only reconnect', async () => {
+  it('allows only the linked account to reconnect while a legacy sealed session remains', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    const legacy = sessionFromExchange(exchangeFor('user-a', 'legacy-a'))
+    delete legacy.identity
+    saveOrcaCloudSession(profileId, userDataPath, legacy)
     const path = getOrcaCloudSessionPath(profileId, userDataPath)
     const saved = readFileSync(path)
-    clearOrcaCloudSession(profileId, userDataPath)
-    writeFileSync(path, saved)
+    clearMemoryCloudSession(profileId, userDataPath)
     const secrets = getSecretStore()
     setSecretStore({
       ...secrets,
@@ -209,8 +214,17 @@ describe('commitExchangedCloudSession', () => {
       encryptStringAsync: async (value) => secrets.encryptString(value),
       decryptStringAsync: async (value) => secrets.decryptString(value)
     })
+    await loadDesktopSession(profileId, userDataPath)
+    expect(getCurrentOrcaProfileAuthStatus(userDataPath)).toMatchObject({
+      state: 'reconnect-required',
+      cloud: { userId: 'user-a' }
+    })
+    expect((await commit(exchangeFor('user-b', 'other'))).status).toBe('refused')
+    expect(readFileSync(path).equals(saved)).toBe(true)
+    const relink = exchangeFor('user-a', 'failed')
+    relink.cloud.cloudProfileId = 'another-profile'
     cleanup.failBeforeIndex = true
-    expect(await commit(exchangeFor('user-b', 'b-token'))).toMatchObject({
+    expect(await commit(relink)).toMatchObject({
       status: 'refused',
       error: 'EIO: i/o error'
     })
@@ -222,7 +236,12 @@ describe('commitExchangedCloudSession', () => {
       persistence: 'memory-only',
       session: { refreshToken: 'new-token' }
     })
+    expect((await commit(exchangeFor('user-b', 'second'))).status).toBe('refused')
+    expect(storedRefreshToken()).toBe('new-token')
     expect(readFileSync(path).equals(saved)).toBe(true)
+    await signOutCurrentOrcaProfile(userDataPath)
+    expect((await commit(exchangeFor('user-b', 'after-signout'))).status).toBe('committed')
+    expect((await commit(exchangeFor('user-c', 'no-file'))).status).toBe('committed')
   })
 
   it('retries a failed session load before revoking the saved account on sign-out', async () => {
