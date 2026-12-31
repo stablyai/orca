@@ -87,6 +87,7 @@ export function SavedAccountList<T extends { id: string }>({
     <div className={cn('@container', className)} key={resetKey}>
       <SettingsGroupScrollRows
         preserveRowState
+        showFullLastRow
         rowCount={shown.length}
         label={provider ? `${provider} · ${accountsLabel}` : accountsLabel}
       >
