@@ -1,3 +1,4 @@
+import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
 import { retryAcpRequest } from '../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
@@ -11,16 +12,15 @@ import {
   type AcpSessionModelDiscovery
 } from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import {
-  acpSessionAuthOptions,
-  type AcpSessionStarted,
-  type AcpSessionStartOptions
-} from '../protocol/acp-session-setup'
+import { acpSessionAuthOptions, type AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AcpSessionRuntime } from '../protocol/acp-session-runtime'
+import { acpSelectByCategory } from '../options/acp-select-choices'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { acpConfiguredSelection } from '../options/acp-new-session-model'
 import type {
   InitializeResponse,
+  SessionConfigOption,
   SetSessionConfigOptionResponse
 } from '../generated/acp-protocol.generated'
 import type { AgentModelCatalogReady } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
@@ -44,7 +44,8 @@ export type AcpModelCatalogSessionConnection = Omit<
   'requestSessionFreeExtension'
 > & {
   readonly pid?: number
-  start(options: AcpSessionStartOptions): Promise<AcpSessionStarted>
+  start: AcpSessionRuntime['start']
+  subscribe?: AcpSessionRuntime['subscribe']
   setConfigOption(configId: string, value: string): Promise<SetSessionConfigOptionResponse>
   deleteSession(sessionId: string): Promise<unknown>
 }
@@ -65,7 +66,7 @@ type AcpListingAuthContext = {
 type AcpSessionModelsRequest = {
   spec: AcpLaunchSpec
   listing: AcpSessionModelDiscovery
-  connection: AcpModelCatalogSessionConnection
+  connection: Omit<AcpModelCatalogSessionConnection, 'close'>
   workspace: string
   operation?: StructuredAgentResolutionOperation
   selectedModels?: readonly string[]
@@ -166,16 +167,40 @@ async function startListingSession(
   const auth =
     authContext &&
     acpSessionAuthOptions(spec, initialized, authContext.env, authContext.antigravityChatAuth)
+  let unsubscribe: (() => void) | undefined
+  let menu: SessionConfigOption[] | undefined
+  // OpenCode can send its loaded providers in the same read as session/new. Subscribe
+  // as the reply is accepted so the next frame cannot pass before start resolves.
+  const received = ({ sessionId }: AcpSessionStarted) => {
+    if (!isOpenCodeAgent(spec.agent)) {
+      return
+    }
+    unsubscribe = connection.subscribe?.((event) => {
+      if (event.kind !== 'known' || event.notification.sessionId !== sessionId) {
+        return
+      }
+      const { update } = event.notification
+      if (
+        update.sessionUpdate === 'config_option_update' &&
+        acpSelectByCategory(update.configOptions, 'model')
+      ) {
+        menu = update.configOptions
+      }
+    })
+  }
   try {
     // OpenCode can answer -32603 while its providers are still opening; a later attempt lists them.
-    return await retryAcpRequest(
-      () => connection.start({ cwd: workspace, mcpServers: [], ...auth }),
+    const started = await retryAcpRequest(
+      () => connection.start({ cwd: workspace, mcpServers: [], ...auth }, received),
       {
         signal: operation?.signal,
         assertCurrent: () => assertStructuredAgentResolutionCurrent(operation)
       },
       (error) => error instanceof AcpAgentError && error.code === -32603
     )
+    return menu && started.kind === 'new'
+      ? { ...started, response: { ...started.response, configOptions: menu } }
+      : started
   } catch (error) {
     if (!authContext?.launchArgs || !authContext.launchCwd) {
       throw error
@@ -188,6 +213,8 @@ async function startListingSession(
       launchedAtMs: authContext.launchedAtMs,
       antigravityChatAuth: authContext.antigravityChatAuth
     })
+  } finally {
+    unsubscribe?.()
   }
 }
 

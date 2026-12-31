@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { readSessionModels } from '../discovery/acp-listing-session-models'
+import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'
+import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
+import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
@@ -246,3 +250,46 @@ describe('OPENCODE_ACP_DIALECT listedSelection', () => {
     expect(resting.current.effort).toBeUndefined()
   })
 })
+
+it.each(['opencode', 'opencode2'])(
+  'lists the catalog update delivered with the %s session reply',
+  async (agentId) => {
+    const agent = new AcpScriptedAgent()
+    const menu = (id: string) => [
+      {
+        id: 'model',
+        category: 'model',
+        type: 'select',
+        name: 'Model',
+        currentValue: id,
+        options: [{ value: id, name: id }]
+      }
+    ]
+    agent.on('initialize', (frame) => agent.reply(frame, { protocolVersion: ACP_PROTOCOL_VERSION }))
+    agent.on('session/new', (frame) => {
+      agent.reply(frame, { sessionId: 'listing', configOptions: menu('opencode/basic') })
+      for (const sessionId of ['listing', 'other']) {
+        agent.notify('session/update', {
+          sessionId,
+          update: {
+            sessionUpdate: 'config_option_update',
+            configOptions: menu(`custom/${sessionId}`)
+          }
+        })
+      }
+    })
+    const runtime = new AcpSessionRuntime(agent.stdout, agent.stdin)
+    try {
+      const result = await readSessionModels({
+        spec: acpLaunchSpecFor(agentId)!,
+        listing: { kind: 'session', persistsOnPrompt: true, listingNamesConfiguredModel: false },
+        workspace: '/workspace',
+        connection: runtime
+      })
+      expect(result.models.map((model) => model.id)).toEqual(['custom/listing'])
+    } finally {
+      runtime.close()
+      agent.close()
+    }
+  }
+)
