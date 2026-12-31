@@ -1587,6 +1587,7 @@
       "newEnvironment": "Valeur",
       "removeEnvironment": "Supprimer",
       "environmentUnclosedQuote": "Fermez le guillemet pour enregistrer l'environnement.",
+      "environmentStrayWord": "Écrivez chaque variable sous la forme NAME=value. Mettez entre guillemets les valeurs contenant des espaces.",
       "updateHost": "Mettez ce serveur à jour pour modifier ses paramètres de lancement des agents.",
       "readFailed": "Impossible de lire les paramètres des agents. Vérifiez la connexion à l’hôte et réessayez.",
       "saveFailed": "Impossible d’enregistrer les paramètres des agents. Vérifiez la connexion à l’hôte et réessayez.",

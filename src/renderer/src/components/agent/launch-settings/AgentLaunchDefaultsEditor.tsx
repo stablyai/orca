@@ -360,10 +360,15 @@ export function AgentDefaultEnvInput({
                 'auto.components.settings.AgentsPane.3f1bdf3cb4',
                 'Environment text is too large to parse safely.'
               )
-            : t(
-                'settings.agents.environmentUnclosedQuote',
-                'Close the quote to save the environment.'
-              )}
+            : envDraftError === 'unclosed-quote'
+              ? t(
+                  'settings.agents.environmentUnclosedQuote',
+                  'Close the quote to save the environment.'
+                )
+              : t(
+                  'settings.agents.environmentStrayWord',
+                  'Write each variable as NAME=value. Quote a value that has spaces.'
+                )}
         </p>
       )}
     </div>

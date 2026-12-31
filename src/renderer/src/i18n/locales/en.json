@@ -2107,6 +2107,7 @@
       "newEnvironment": "Value",
       "removeEnvironment": "Remove",
       "environmentUnclosedQuote": "Close the quote to save the environment.",
+      "environmentStrayWord": "Write each variable as NAME=value. Quote a value that has spaces.",
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",

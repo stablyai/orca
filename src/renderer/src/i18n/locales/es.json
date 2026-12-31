@@ -803,6 +803,7 @@
       "newEnvironment": "Valor",
       "removeEnvironment": "Eliminar",
       "environmentUnclosedQuote": "Cierra la comilla para guardar el entorno.",
+      "environmentStrayWord": "Escribe cada variable como NAME=value. Pon entre comillas los valores que tengan espacios.",
       "updateHost": "Actualiza este servidor para editar su configuración de inicio de agentes.",
       "readFailed": "No se pudo leer la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
       "saveFailed": "No se pudo guardar la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",

@@ -800,6 +800,7 @@
       "newEnvironment": "値",
       "removeEnvironment": "削除",
       "environmentUnclosedQuote": "環境変数を保存するには引用符を閉じてください。",
+      "environmentStrayWord": "各変数は NAME=value の形式で記述してください。スペースを含む値は引用符で囲んでください。",
       "updateHost": "Agent の起動設定を編集するには、このサーバーを更新してください。",
       "readFailed": "Agent 設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
       "saveFailed": "Agent 設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
