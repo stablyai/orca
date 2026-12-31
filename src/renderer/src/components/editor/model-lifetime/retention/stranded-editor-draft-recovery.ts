@@ -19,10 +19,10 @@ import {
   withdrawClosedUnsavedFiles
 } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import {
-  isReopened,
   reportReopenedTexts,
   settleSavedTexts
 } from '@/lib/editor/unsaved-files/reopened-text-report'
+import { isReopened } from '@/lib/editor/unsaved-files/reopened-texts'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot

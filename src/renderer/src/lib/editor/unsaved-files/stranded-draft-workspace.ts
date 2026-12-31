@@ -12,6 +12,7 @@ import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 import {
   awaitsListing,
+  awaitsRenamedListing,
   isOfferedInNotice
 } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
@@ -76,7 +77,11 @@ export function strandedDraftWorkspace(
   const environmentId = isFloating ? undefined : draft.runtimeEnvironmentId?.trim()
   const draftHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
   if (!state.getKnownWorktreeById(worktreeId, draftHostId)) {
-    if (isOfferedInNotice(draft) || isArchivedWorkspace(state, worktreeId)) {
+    if (
+      isOfferedInNotice(draft) ||
+      awaitsRenamedListing(worktreeId) ||
+      isArchivedWorkspace(state, worktreeId)
+    ) {
       return 'wait'
     }
     // A catalog still loading, or a paired server's while it is away, proves no workspace gone.

@@ -9,7 +9,7 @@ import {
 } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { withRenamedDraftOwner } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { renameStrandedDrafts } from '@/lib/editor/unsaved-files/renamed-workspace-drafts'
 import {
   remapClosedTerminalTabSnapshotCwds,
   type ClosedTerminalTabSnapshot
@@ -17,7 +17,11 @@ import {
 import { renameWorktreeLayoutKeys } from '../../tabs/rename-worktree-layout'
 import type { WorktreeLayoutPatch } from '../../tabs/worktree-layout-lifecycle'
 import type { WorktreeKeyedField } from '../teardown/per-worktree-state-maps'
-import { rekeyHostQualifiedEntries, renameWorkspaceUnreadState } from './host-qualified-rename'
+import {
+  rekeyHostQualifiedEntries,
+  renameNavHistory,
+  renameWorkspaceUnreadState
+} from './host-qualified-rename'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 
@@ -235,15 +239,6 @@ export function buildWorktreeRenameState(
       )
     : s.splitLandingGroupIds
 
-  const strandedEditorDrafts = withRenamedDraftOwner(
-    s.strandedEditorDrafts,
-    oldWorktreeId,
-    newWorktreeId
-  )
-  const worktreeNavHistory = s.worktreeNavHistory?.includes(oldWorktreeId)
-    ? s.worktreeNavHistory.map((entry) => (entry === oldWorktreeId ? newWorktreeId : entry))
-    : s.worktreeNavHistory
-
   return {
     ...renameWorktreeLayoutKeys(s, oldWorktreeId, newWorktreeId, withNewBrowserWorktreeId),
     ...(renamed as Partial<AppState>),
@@ -251,8 +246,8 @@ export function buildWorktreeRenameState(
     ...(lastVisitedAtByWorktreeId !== s.lastVisitedAtByWorktreeId
       ? { lastVisitedAtByWorktreeId }
       : {}),
-    ...(strandedEditorDrafts !== s.strandedEditorDrafts ? { strandedEditorDrafts } : {}),
-    ...(worktreeNavHistory !== s.worktreeNavHistory ? { worktreeNavHistory } : {}),
+    ...renameStrandedDrafts(s, oldWorktreeId, newWorktreeId),
+    ...renameNavHistory(s, oldWorktreeId, newWorktreeId),
     ...(browserPagesByWorkspace !== s.browserPagesByWorkspace ? { browserPagesByWorkspace } : {}),
     ...(recentlyClosedBrowserPagesByWorkspace !== s.recentlyClosedBrowserPagesByWorkspace
       ? { recentlyClosedBrowserPagesByWorkspace }

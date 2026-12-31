@@ -17,7 +17,7 @@ import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { reopenClosedUnsavedFiles } from './closed-unsaved-files-toast'
 import { reopenFromNotice } from './reopen-from-notice'
-import { isReopened } from './reopened-text-report'
+import { isReopened } from './reopened-texts'
 import { isServerOff, reopenPlaces, serverDraftWaitsFor } from './stranded-draft-workspace'
 import { listUnsavedFileNames } from './unsaved-file-name-list'
 

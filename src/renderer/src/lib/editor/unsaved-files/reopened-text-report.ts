@@ -1,33 +1,14 @@
 import { recoveredDraftPatches } from '@/runtime/workspace-layout/server/pure-client-desktop-overlay-diff'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
-import { holdsText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { awaitSaveOfTexts, settleSaveOfTexts } from './reopened-texts'
 import type { RecoveredText } from '#shared/workspace-session/recovered-text'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 
 const FIRST_RETRY_MS = 2_000
 const LAST_RETRY_MS = 60_000
-
-/** Texts whose new files are open but not known to be saved yet. */
-let awaitingSave: readonly PersistedOpenFile[] = []
-
-/** Texts a notice's Reopen is creating files for right now. */
-let beingReopened: readonly PersistedOpenFile[] = []
-
-/** Until the returned release, a workspace that comes back does not open these texts as well. */
-export function holdTextsBeingReopened(texts: readonly PersistedOpenFile[]): () => void {
-  beingReopened = [...beingReopened, ...texts]
-  return () => {
-    beingReopened = beingReopened.filter((text) => !texts.includes(text))
-  }
-}
-
-/** The text has, or is getting, a file of its own, so it must not open again. */
-export function isReopened(draft: PersistedOpenFile): boolean {
-  return holdsText(new Set([...awaitingSave, ...beingReopened]), draft)
-}
 
 /** Tells main, once they are saved, that files of their own hold these texts now; its copies would open
  *  them again. `openedIn`: the open file of each text that is not in its file on disk yet. */
@@ -36,7 +17,7 @@ export function reportReopenedTexts(
   openedIn: ReadonlyMap<PersistedOpenFile, string> = new Map()
 ): void {
   if (reopened.length > 0) {
-    awaitingSave = [...awaitingSave, ...reopened]
+    awaitSaveOfTexts(reopened)
     void forgetOnceSaved(reopened, openedIn, FIRST_RETRY_MS)
   }
 }
@@ -108,6 +89,6 @@ async function forgetOnceSaved(
   const forgotten = new Set(texts.filter((text) => !kept.includes(text)))
   if (forgotten.size > 0) {
     await settleSavedTexts(forgotten)
-    awaitingSave = awaitingSave.filter((text) => !forgotten.has(text))
+    settleSaveOfTexts(forgotten)
   }
 }

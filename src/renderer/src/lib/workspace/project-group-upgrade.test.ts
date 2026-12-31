@@ -4,8 +4,10 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '#shared/browser/workspaces/browser-workspace-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { useAppStore } from '@/store'
 import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { strandedDraftWorkspace } from '@/lib/editor/unsaved-files/stranded-draft-workspace'
 import { buildWorktreeRenameState } from '@/store/slices/worktrees/session/worktree-identity-rename-state'
 import { buildLocalFolderUpgradeRenameState } from '@/store/slices/worktrees/session/local-folder-upgrade-migration'
 
@@ -212,19 +214,25 @@ describe('folder upgrade renderer state migration invariants', () => {
     ).toBe(OLD_ID)
   })
 
-  it('keeps held unsaved texts with their workspace, and a remote twin its own', () => {
-    const local = { ...makeFile('a', '/a/local.ts'), dirtyDraftContent: 'local text' }
+  it('moves held unsaved texts with their workspace, waiting until it is listed', () => {
+    const local: PersistedOpenFile = {
+      ...makeFile('a', '/a/local.ts'),
+      dirtyDraftContent: 'local text'
+    }
     const remote = { ...local, filePath: '/r/remote.ts', runtimeEnvironmentId: 'env-1' }
-    useAppStore.setState({ strandedEditorDrafts: { [OLD_ID]: [local, remote] } })
+    useAppStore.setState({
+      startupWorktreeRefreshCompleted: true,
+      strandedEditorDrafts: { [OLD_ID]: [local, remote] }
+    })
     const state = useAppStore.getState()
-    const moved = { ...local, worktreeId: NEW_ID }
+    expect(strandedDraftWorkspace(state, NEW_ID, local)).toBe('active')
 
-    expect(buildWorktreeRenameState(state, OLD_ID, NEW_ID).strandedEditorDrafts).toEqual({
-      [NEW_ID]: [moved, { ...remote, worktreeId: NEW_ID }]
-    })
-    expect(buildLocalFolderUpgradeRenameState(state, OLD_ID, NEW_ID).strandedEditorDrafts).toEqual({
-      [OLD_ID]: [remote],
-      [NEW_ID]: [moved]
-    })
+    for (const build of [buildWorktreeRenameState, buildLocalFolderUpgradeRenameState]) {
+      expect(build(state, OLD_ID, NEW_ID).strandedEditorDrafts).toEqual({
+        [OLD_ID]: [remote],
+        [NEW_ID]: [{ ...local, worktreeId: NEW_ID }]
+      })
+    }
+    expect(strandedDraftWorkspace(state, NEW_ID, local)).toBe('wait')
   })
 })

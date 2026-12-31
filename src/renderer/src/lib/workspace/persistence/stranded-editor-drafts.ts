@@ -55,26 +55,6 @@ export function withoutDraftsOfWorkspaces(
   return Object.fromEntries(Object.entries(stranded).filter(([key]) => !workspaceKeys.has(key)))
 }
 
-/** Moves a renamed workspace's drafts, which would otherwise open in another workspace. */
-export function withRenamedDraftOwner(
-  stranded: StrandedEditorDrafts,
-  oldKey: string,
-  newKey: string,
-  moves: (draft: PersistedOpenFile) => boolean = () => true
-): StrandedEditorDrafts {
-  const moved = stranded?.[oldKey]?.filter(moves) ?? []
-  if (moved.length === 0) {
-    return stranded
-  }
-  const { [oldKey]: held = [], ...next } = stranded
-  const kept = held.filter((draft) => !moved.includes(draft))
-  return {
-    ...next,
-    ...(kept.length > 0 ? { [oldKey]: kept } : {}),
-    [newKey]: [...(next[newKey] ?? []), ...moved.map((draft) => ({ ...draft, worktreeId: newKey }))]
-  }
-}
-
 /** The texts kept while these workspaces were missing. */
 export function textsOfRemovedWorkspaces(
   stranded: StrandedEditorDrafts,
