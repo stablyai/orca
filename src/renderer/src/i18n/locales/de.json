@@ -3904,19 +3904,6 @@
           "disk": "Festplatte"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Lokalen Netzwerkzugriff in Terminals behalten",
-        "description": "Verhindert, dass Terminals auf diesem Mac nach einem Orca-Update oder Absturz den Zugriff auf dein lokales Netzwerk verlieren.",
-        "copy": "Ohne diese Option können Terminals auf diesem Mac den Zugriff auf dein lokales Netzwerk verlieren („No route to host“), nachdem Orca aktualisiert wurde oder der Terminaldienst abgestürzt ist. Das Ein- oder Ausschalten wird erst nach einem Neustart des Terminaldienstes wirksam. Dabei enden laufende Sitzungen; Orca zu beenden reicht nicht aus.",
-        "restartBanner": "Starte den Terminaldienst neu, um die Änderung anzuwenden. Laufende Sitzungen werden dabei beendet.",
-        "restart": "Terminals neu starten",
-        "kw": {
-          "localNetwork": "lokales netzwerk",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Einheitliche Seitenleiste",
         "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
@@ -37757,6 +37744,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Wechsle zurück zum Chat auf dem ursprünglichen Computer oder entferne die Bot-Erwähnungen, um zu senden.",
     "searchingFor": "Suche nach „{{query}}“…",
     "chatWith": "Mit {{name}} chatten",
     "messageContact": "Nachricht an {{name}}",

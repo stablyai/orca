@@ -2649,19 +2649,6 @@
           "disk": "disco"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Mantener el acceso a la red local en los terminales",
-        "description": "Evita que los terminales de este Mac pierdan tu red local tras una actualización o un fallo de Orca.",
-        "copy": "Sin esta opción, los terminales de este Mac pueden perder tu red local («No route to host») cuando Orca se actualiza o falla su servicio de terminales. Activarla o desactivarla se aplica al reiniciar el servicio de terminales. Eso finaliza las sesiones en curso; salir de Orca no basta.",
-        "restartBanner": "Reinicia el servicio de terminales para aplicar el cambio. Esto finaliza las sesiones en curso.",
-        "restart": "Reiniciar terminales",
-        "kw": {
-          "localNetwork": "red local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Los hilos y los espacios de trabajo comparten una sola lista en la barra lateral, y Nuevo abre una página de inicio en lugar del cuadro de diálogo de creación. Reemplaza la sección Hilos. El historial de hilos permanece en este equipo.",
@@ -38440,6 +38427,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Vuelve al chat en el equipo original o quita las menciones de bots para enviar.",
     "searchingFor": "Buscando «{{query}}»…",
     "chatWith": "Chatear con {{name}}",
     "messageContact": "Enviar mensaje a {{name}}",
