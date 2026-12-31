@@ -94,8 +94,8 @@ export function isSameBotResultsTarget(
   if (typeof a !== 'object' || typeof b !== 'object') {
     return a === b
   }
-  if (a.ref !== undefined && b.ref !== undefined && a.ref !== b.ref) {
-    return false
+  if (a.ref !== undefined && b.ref !== undefined) {
+    return a.ref === b.ref
   }
   return 'channel' in a
     ? 'channel' in b && a.channel === b.channel
