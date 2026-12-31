@@ -1999,7 +1999,7 @@
       "resetting": "正在重設…",
       "resettingLabel": "正在重設 Codex 速率限制",
       "scopedHint": "為 {{scopeLabel}} 使用一次已獲得的重設額度",
-      "useReset": "使用重設額度",
+      "useReset": "使用",
       "useResetLabel": "使用 Codex 速率限制重設額度"
     },
     "customKeyModal": {
@@ -8700,6 +8700,7 @@
       "nothingToReport": "沒有需要回報的內容",
       "mentionOwnChats": "你的其他聊天",
       "mentionPaused": "已暫停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionChatsLoadFailed": "無法載入聊天"
     },
     "access": {

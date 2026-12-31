@@ -1,10 +1,10 @@
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import {
   askedDaemonProtocols,
   getDaemonProvider
-} from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { mayUnaskedDaemonRunSessions } from '../../../daemon/providers/routing/daemon-unlisted-session'
-import { getDaemonRuntimeDirPath } from '../../../daemon/launch/daemon-launch-paths'
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
+import { mayUnaskedDaemonRunSessions } from '../../daemon/providers/routing/daemon-unlisted-session'
+import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { beforeDeadline, monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 
 const UNASKED_DAEMON_CHECK_MS = 2_000
