@@ -430,7 +430,13 @@ describe('endpoint profile launch env', () => {
         )
       )
       expect(spawned.map((env) => env.ANTHROPIC_AUTH_TOKEN)).toEqual([undefined, undefined])
+      // Likewise for two launches of one chat whose key mark cannot be saved; a later one tries again.
+      const chatLaunch = () =>
+        chatEndpointProfileEnv('claude', settings, { bot: false, sessionId: 'claude-chat-2' })
+      const chats = await Promise.all([chatLaunch(), chatLaunch()])
+      expect(chats.map((env) => env.ANTHROPIC_AUTH_TOKEN)).toEqual([undefined, undefined])
       rmSync(bindingsFile, { recursive: true })
+      expect((await chatLaunch()).ANTHROPIC_AUTH_TOKEN).toBe(KEY)
 
       // After a restart an unreadable store is not an empty one: no terminal reads as safe, a new
       // launch gets no key, and nothing writes over the saved bindings.
