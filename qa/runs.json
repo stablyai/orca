@@ -1,1 +1,1 @@
-[{"name": "share50", "sha": "520eb2c0f4e0ae2def48a3c0eaef0c0acc76b1a9", "tree": "77111a90d6df60b395697f21fddd232a4938fca5", "serverOnly": true, "rounds": ["upd50-back", "upd50-awake", "upd50-control"]}]
+[{"name": "share50", "sha": "ea7329bde2b2df7a8a7b3c9cd97fae918eae7556", "tree": "c80732d6ba38a84f3c9cfdda137cfabfc5d25985", "serverOnly": true, "rounds": ["upd50-two", "upd50-agent"]}]
