@@ -124,6 +124,23 @@ it('saves the places as refs and people by the names on Who can ask', async () =
   await expect(withPlaceRefs(null, 'heron', { on: [named] })).rejects.toThrow(/Harbor walk/)
 })
 
+it('matches people in from= by name across Unicode-equivalent spellings', async () => {
+  const search = async () => [
+    { id: 'U1', name: 'İlker' },
+    { id: 'U2', name: 'Bob’s' },
+    { id: 'U3', name: 'ΟΔΟΣ' }
+  ]
+  const resolve = async (from: string[]) => {
+    const [saved] =
+      (await withTriggerPeople(search, [{ id: 't1', source: 'slack', event: 'message', from }])) ??
+      []
+    return saved
+  }
+  expect(await resolve(['ilker'])).toMatchObject({ from: ['U1'], names: { U1: 'İlker' } })
+  expect(await resolve(["bob's"])).toMatchObject({ from: ['U2'], names: { U2: 'Bob’s' } })
+  expect(await resolve(['οδοσ'])).toMatchObject({ from: ['U3'], names: { U3: 'ΟΔΟΣ' } })
+})
+
 it('gives an older client the automation without these rules, and every app of today all of it', () => {
   const slack = { id: 't1', source: 'slack', event: 'message' } as const
   const saved = { name: 'Boat count', on: [slack, rule] }

@@ -7,6 +7,7 @@ import {
 } from '#shared/automation-event-triggers'
 import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
 import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { botLinearWorkspaces, botMembersFrom, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
@@ -34,8 +35,8 @@ function matchesPersonName(
   listed: Person,
   query: string
 ): boolean {
-  const wanted = query.toLowerCase()
-  const name = listed.name.toLowerCase()
+  const wanted = foldSearchText(query)
+  const name = foldSearchText(listed.name)
   if (name === wanted) {
     return true
   }
