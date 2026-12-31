@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native'
 import { AlertCircle } from 'lucide-react-native'
-import type { KeptChatAccount } from '../../../../../../src/shared/rpc-contract/accounts/account-rpc-results'
+import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, type } from '../../../../theme/mobile-theme'
