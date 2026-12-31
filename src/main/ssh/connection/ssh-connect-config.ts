@@ -16,11 +16,15 @@ import { CONNECT_TIMEOUT_MS } from './ssh-connection-timing'
 
 export type BuildConnectConfigOptions = {
   includeAgent?: boolean
+  /** Keep the agent socket for forwarding without offering it for authentication. */
+  offerAgent?: boolean
   includePrivateKey?: boolean
   /** No agent and no key: only the host's keyboard-interactive challenge (and a cached password). */
   keyboardInteractiveOnly?: boolean
   /** Collects identity files this config could not use, for the attempt's final error. */
   skippedIdentityFiles?: SkippedIdentityFiles
+  /** Invoked when the host refuses a password before advancing to keyboard-interactive. */
+  onPasswordRefused?: () => void
 }
 
 // ssh2 parses privateKey before agent auth; defer encrypted keys until the post-agent passphrase path.
@@ -64,6 +68,8 @@ export function buildConnectConfig(
     keys,
     findEncryptedPrivateKeyPath(keys),
     {
+      offerAgent: options.offerAgent ?? true,
+      onPasswordRefused: options.onPasswordRefused,
       // Defer the host challenge only for one usable unencrypted post-agent key; multiple attempts risk MaxAuthTries. Read deferred files lazily only after agent failure.
       deferKeyboardInteractive:
         keys.length === 0 && !options.keyboardInteractiveOnly

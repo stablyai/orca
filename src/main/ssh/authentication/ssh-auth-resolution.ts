@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import type { BaseAgent, ParsedKey } from 'ssh2'
+import type { BaseAgent } from 'ssh2'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
@@ -207,14 +207,32 @@ export function withSkippedIdentityFileDetail(
   return error
 }
 
-export function isUnencryptedPrivateKey(contents: Buffer): boolean {
+export function canUnlockPrivateKey(contents: Buffer, passphrase?: string): boolean {
   const { utils } = loadSsh2()
-  const parsed = utils.parseKey(contents) as ParsedKey | ParsedKey[] | Error
+  const parsed = utils.parseKey(contents, passphrase)
   if (parsed instanceof Error) {
     return false
   }
   const keys = Array.isArray(parsed) ? parsed : [parsed]
   return keys.some((key) => key && typeof key.isPrivateKey === 'function' && key.isPrivateKey())
+}
+
+export function isUnencryptedPrivateKey(contents: Buffer): boolean {
+  return canUnlockPrivateKey(contents)
+}
+
+export async function canUnlockPrivateKeyFile(
+  keyPath: string,
+  passphrase: string
+): Promise<boolean> {
+  const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(keyPath))
+  return Boolean(contents && canUnlockPrivateKey(contents, passphrase))
+}
+
+function isEncryptedPrivateKey(contents: Buffer): boolean {
+  const { utils } = loadSsh2()
+  const parsed = utils.parseKey(contents)
+  return parsed instanceof Error && /passphrase|encrypted key|bad decrypt/i.test(parsed.message)
 }
 
 export function resolveUnencryptedExplicitPrivateKeys(
@@ -233,12 +251,18 @@ export async function readHeldBackUnencryptedKeys(
   resolved: SshResolvedConfig | null
 ): Promise<PrivateKeyFile[]> {
   const explicitPaths = resolveExplicitPrivateKeyPaths(target, resolved)
+  const seen = new Set<string>()
   const keys: PrivateKeyFile[] = []
   for (const path of resolveIdentityFilePaths(target, resolved)) {
     if (explicitPaths.includes(path)) {
       continue
     }
-    const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(path))
+    const resolvedPath = resolveSshConfigHomePath(path)
+    if (seen.has(resolvedPath)) {
+      continue
+    }
+    seen.add(resolvedPath)
+    const { contents } = await readSshIdentityFile(resolvedPath)
     if (contents && isUnencryptedPrivateKey(contents)) {
       keys.push({ path, contents })
     }
@@ -246,15 +270,29 @@ export async function readHeldBackUnencryptedKeys(
   return keys
 }
 
-export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
-  const { utils } = loadSsh2()
-  for (const key of keys) {
-    const parsed = utils.parseKey(key.contents) as ParsedKey | ParsedKey[] | Error
-    if (parsed instanceof Error && /passphrase|encrypted key|bad decrypt/i.test(parsed.message)) {
-      return key.path
+/** Passphrase-protected identity files left out of an agent dial, in configured order. */
+export async function readHeldBackEncryptedKeys(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null
+): Promise<PrivateKeyFile[]> {
+  const seen = new Set<string>()
+  const keys: PrivateKeyFile[] = []
+  for (const path of resolveIdentityFilePaths(target, resolved)) {
+    const resolvedPath = resolveSshConfigHomePath(path)
+    if (seen.has(resolvedPath)) {
+      continue
+    }
+    seen.add(resolvedPath)
+    const { contents } = await readSshIdentityFile(resolvedPath)
+    if (contents && isEncryptedPrivateKey(contents)) {
+      keys.push({ path, contents })
     }
   }
-  return undefined
+  return keys
+}
+
+export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
+  return keys.find((key) => isEncryptedPrivateKey(key.contents))?.path
 }
 
 // ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply.
