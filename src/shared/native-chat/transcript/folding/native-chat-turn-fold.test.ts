@@ -104,3 +104,74 @@ it('keeps a tool call on its own turn when the agent starts two turns in a row b
     ['turn-2', ['Second answer']]
   ])
 })
+
+function toolCallRow(
+  id: string,
+  state: 'completed' | 'failed',
+  isError = false
+): NativeChatMessage {
+  return {
+    id,
+    role: 'assistant',
+    blocks: [
+      { type: 'tool-call', callId: id, name: 'execute', input: { command: id }, state },
+      ...(isError
+        ? [{ type: 'tool-result' as const, callId: id, output: 'boom', isError: true }]
+        : [])
+    ],
+    timestamp: 1,
+    source: 'transcript'
+  }
+}
+
+it('keeps trailing unrecovered failed tool calls visible below earlier prose while folding recovered ones', () => {
+  const trailing = [
+    row('opener', 'user', 'Run the checks.'),
+    row('status', 'assistant', 'Waiting for checks to finish.'),
+    toolCallRow('ok-after-prose', 'completed'),
+    toolCallRow('fail-1', 'failed'),
+    toolCallRow('fail-2', 'completed', true)
+  ]
+  const trailingFold = nativeChatTurnFold({
+    rows: trailing.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+    settledTurnKeys: new Set(['opener']),
+    expandedTurnKeys: new Set()
+  })
+  expect(
+    trailing.filter((_, index) => !trailingFold.foldedRows.has(index)).map(({ id }) => id)
+  ).toEqual(['opener', 'status', 'fail-1', 'fail-2'])
+
+  const recoveredByTool = [
+    row('opener', 'user', 'Run the checks.'),
+    row('status', 'assistant', 'Waiting for checks to finish.'),
+    toolCallRow('fail-recovered', 'failed'),
+    toolCallRow('ok-final', 'completed')
+  ]
+  const recoveredToolFold = nativeChatTurnFold({
+    rows: recoveredByTool.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+    settledTurnKeys: new Set(['opener']),
+    expandedTurnKeys: new Set()
+  })
+  expect(
+    recoveredByTool
+      .filter((_, index) => !recoveredToolFold.foldedRows.has(index))
+      .map(({ id }) => id)
+  ).toEqual(['opener', 'status'])
+
+  const recoveredByReply = [
+    row('opener', 'user', 'Run the checks.'),
+    row('status', 'assistant', 'Waiting for checks to finish.'),
+    toolCallRow('fail-before-reply', 'failed'),
+    row('final', 'assistant', 'Fixed the failing check.')
+  ]
+  const recoveredReplyFold = nativeChatTurnFold({
+    rows: recoveredByReply.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+    settledTurnKeys: new Set(['opener']),
+    expandedTurnKeys: new Set()
+  })
+  expect(
+    recoveredByReply
+      .filter((_, index) => !recoveredReplyFold.foldedRows.has(index))
+      .map(({ id }) => id)
+  ).toEqual(['opener', 'final'])
+})
