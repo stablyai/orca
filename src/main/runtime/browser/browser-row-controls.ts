@@ -103,6 +103,8 @@ export function createBrowserRowControls(
       getOffscreenBrowser: () => browserHostBindings.offscreenBackend,
       isHeadlessOwned: (...tab) => mobileBrowserTabs.isHeadlessOwned(...tab),
       getNotifier: () => window.notifier,
+      getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
+      applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
       retireRow: (...row) => browserRowRetirement.retire(...row)
     },
     savedBrowserTabClose
