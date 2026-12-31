@@ -139,7 +139,10 @@ function buildParentPrChecksRow(
 
   return {
     id: getWorktreeHostIdentity(args.worktree),
-    refreshIdentity,
+    checkDetailsContextKey:
+      review?.provider === 'github'
+        ? `${refreshIdentity}::${prChecksCacheSuffix(review.number, review.githubRepository, review.headSha)}`
+        : refreshIdentity,
     worktree: args.worktree,
     repo: args.repo,
     branch,

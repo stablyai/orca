@@ -45,7 +45,7 @@ const USER_CHECK_DETAILS_READ: CheckDetailsReadOptions = { wakeWslDistro: true }
 const collapsedFailures = new BoundedMap<string, true>({ maxEntries: 128 })
 
 function collapseKey(row: CheckRow): string {
-  // A folder card can reuse its context and a status URL across commits.
+  // Checks may report a newer commit before the review refreshes.
   return JSON.stringify([row.key, row.check.observedHeadSha])
 }
 
