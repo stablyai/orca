@@ -14,7 +14,7 @@ type Press = Pick<UIEvent, 'timeStamp' | 'detail'>
 export function useReadBeforePress(
   answersRef: RefObject<HTMLElement | null>
 ): (press: Press, cardOnly?: boolean) => boolean {
-  const drawnAt = useRef(0)
+  const shownAt = useRef(0)
   const place = useRef({ left: 0, bottom: 0, since: 0 })
   // A stalled window takes presses on a card it has not drawn yet, while the person still sees the last one.
   const isDrawn = useRef(false)
@@ -33,9 +33,6 @@ export function useReadBeforePress(
     },
     [answersRef]
   )
-  useLayoutEffect(() => {
-    drawnAt.current = performance.now()
-  }, [])
   const wasReadAt = useCallback(
     (time: number) => isDrawn.current && time - place.current.since >= READ_BEFORE_PRESS_MS,
     []
@@ -46,6 +43,10 @@ export function useReadBeforePress(
       return
     }
     let stopWatchingMoves: (() => void) | undefined
+    const noteShownAt = (at: number): void => {
+      shownAt.current = Math.max(shownAt.current, at)
+      notePlace(at)
+    }
     const noteVisibility = (entries: IntersectionObserverEntry[]): void => {
       const entry = entries.at(-1)
       if (!entry) {
@@ -57,7 +58,7 @@ export function useReadBeforePress(
       isDrawn.current = true
       if (entry.isIntersecting) {
         // When it was drawn: a busy window reports that late, and the person has been reading since.
-        notePlace(entry.time)
+        noteShownAt(entry.time)
         stopWatchingMoves = autoUpdate(answers, null, () => notePlace(), {
           ancestorScroll: false,
           ancestorResize: false,
@@ -70,7 +71,7 @@ export function useReadBeforePress(
     const catchUp = (): void => noteVisibility(visibility.takeRecords())
     const noteShown = (): void => {
       catchUp()
-      notePlace(performance.now())
+      noteShownAt(performance.now())
       isDrawn.current = false
       visibility.disconnect()
       visibility.observe(answers)
@@ -131,7 +132,9 @@ export function useReadBeforePress(
       const beganAt = (press.detail > 0 ? pointerDownAt.current : null) ?? press.timeStamp
       pointerDownAt.current = null
       // Words, picks or steps taken on this card can move it: later presses only need the card itself read.
-      return cardOnly ? beganAt - drawnAt.current >= READ_BEFORE_PRESS_MS : wasReadAt(beganAt)
+      return cardOnly
+        ? isDrawn.current && beganAt - shownAt.current >= READ_BEFORE_PRESS_MS
+        : wasReadAt(beganAt)
     },
     [wasReadAt]
   )
