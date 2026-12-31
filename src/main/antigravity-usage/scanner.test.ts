@@ -263,4 +263,44 @@ describe('scanAntigravityUsageFiles', () => {
       totalTokens: 170
     })
   })
+
+  it('forces reparse on next scan when a deferred retry of an unchanged transcript fails', async () => {
+    const root = await createTempRoot()
+    const cliBrainDir = join(root, 'cli', 'brain')
+    const logsDir = join(cliBrainDir, 'conv-retry-fail', '.system_generated', 'logs')
+    await mkdir(logsDir, { recursive: true })
+
+    const compactPath = join(logsDir, 'transcript.jsonl')
+    const fullPath = join(logsDir, 'transcript_full.jsonl')
+    await writeFile(compactPath, `${plannerLine(0, 100, 50, 20)}\n${plannerLine(1, 80, 0, 10)}\n`)
+    await writeFile(fullPath, `${plannerLine(0, 100, 50, 20)}\n${plannerLine(1, 80, 0, 10)}\n`)
+
+    const first = await scanAntigravityUsageFiles([], [], undefined, { cliBrainDir })
+    expect(first.sessions[0]).toMatchObject({ eventCount: 2, totalTokens: 260 })
+
+    // Truncate transcript.jsonl so step 0 is released, and fail the deferred retry of unchanged transcript_full.jsonl.
+    await writeFile(compactPath, `${plannerLine(1, 80, 0, 10)}\n`)
+    const originalVisit = jsonlOffsets.visitJsonlLinesFromOffset
+    const spy = vi
+      .spyOn(jsonlOffsets, 'visitJsonlLinesFromOffset')
+      .mockImplementation(async (filePath, offset, onLine) => {
+        if (filePath.endsWith('transcript_full.jsonl')) {
+          throw new Error('EIO')
+        }
+        return originalVisit(filePath, offset, onLine)
+      })
+
+    const second = await scanAntigravityUsageFiles([], first.processedFiles, undefined, {
+      cliBrainDir
+    })
+    expect(second.sessions[0]).toMatchObject({ eventCount: 1, totalTokens: 90 })
+
+    // Next healthy scan must reparse unchanged transcript_full.jsonl and recover step 0.
+    spy.mockRestore()
+    const third = await scanAntigravityUsageFiles([], second.processedFiles, undefined, {
+      cliBrainDir
+    })
+    expect(third.sessions).toHaveLength(1)
+    expect(third.sessions[0]).toMatchObject({ eventCount: 2, totalTokens: 260 })
+  })
 })
