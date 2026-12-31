@@ -22,6 +22,7 @@ import {
   getItemContentIndent,
   ORDERED_LIST_MARKER_PATTERN
 } from '../lists/rich-markdown-ordered-list-lines'
+import { paragraphInlineTokens } from '../schema/rich-markdown-paragraph-tokens'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 
@@ -135,6 +136,14 @@ class RichMarkdownTokenizer extends Tokenizer {
       : super.lheading(source.slice(0, source.length - headingFromTail))
   }
 
+  paragraph(source: string): Tokens.Paragraph | undefined {
+    const token = super.paragraph(source)
+    if (token?.tokens) {
+      paragraphInlineTokens.add(token.tokens)
+    }
+    return token
+  }
+
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
@@ -245,12 +254,30 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
-    inlineTokens(source: string, tokens?: Token[]): Token[] {
+    private insideParagraph = false
+
+    inlineTokens(source: string, tokens: Token[] = []): Token[] {
+      const outer = this.insideParagraph
+      // Emphasis and links lex their text into a list of their own.
+      if (outer) {
+        paragraphInlineTokens.add(tokens)
+      }
+      this.insideParagraph = paragraphInlineTokens.has(tokens)
+      try {
+        return this.inlineTokensWithCursors(source, tokens)
+      } finally {
+        this.insideParagraph = outer
+      }
+    }
+
+    private inlineTokensWithCursors(source: string, tokens: Token[]): Token[] {
       const previous = this.options.extensions
       // Nested links and marks parse a new string, even when the parent has active cursors.
       const starts = this.registeredExtensions?.startInline
       const startInline =
-        source.length > 4096 ? starts?.map(createMarkdownTokenizerStartCursor) : starts
+        source.length > 4096
+          ? starts?.map((start) => createMarkdownTokenizerStartCursor(start, source))
+          : starts
       if (!previous || !startInline || startInline === previous.startInline) {
         return super.inlineTokens(source, tokens)
       }
@@ -287,7 +314,7 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
           const marker = getMarkdownTokenizerStartMarker(start)
           return !marker || source.includes(marker)
         })
-        .map(createMarkdownTokenizerStartCursor)
+        .map((start) => createMarkdownTokenizerStartCursor(start, source))
       this.options.extensions = { ...extensions, startBlock }
       try {
         return super.blockTokens(source, tokens, lastParagraphClipped)

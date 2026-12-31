@@ -9,7 +9,7 @@ import {
   normalizeFeatureInteractionTelemetryBuckets
 } from '#shared/feature-education/interactions/feature-interactions'
 import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
-import { track } from '../../telemetry/client'
+import { recordDailyFeatureInteraction, track } from '../../telemetry/client'
 import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
 
 export type FeatureInteractionOperations = {
@@ -56,6 +56,8 @@ export function recordFeatureInteraction(
   if (!existing) {
     operations.notifyUIChanged()
   }
+
+  recordDailyFeatureInteraction(id)
 
   if (shouldEmit) {
     track('feature_interaction_usage_bucket_reached', {

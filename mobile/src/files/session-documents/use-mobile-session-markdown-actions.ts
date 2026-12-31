@@ -120,16 +120,15 @@ export function useMobileSessionMarkdownActions(
 
   const leaveSession = useLeaveSession(scope.route)
 
-  // The sheet's Copy and Discard both settle the phone's drafts, so none is offered back next time.
-  const leaveSessionDroppingDrafts = useCallback(
+  // Given up in the sheet, so none is offered back next time.
+  const dropMarkdownDrafts = useCallback(
     (drafts: readonly DirtyMarkdownDraft[]) => {
       for (const draft of drafts) {
         dropMarkdownTabDraft(draftScope, draft.tabId)
         scopeRef.current.tabApplication.forgetIndexedMarkdownDraft(draft.tabId)
       }
-      leaveSession()
     },
-    [draftScope, leaveSession]
+    [draftScope]
   )
 
   /** Whether Back would leave at once, with nothing unsaved to ask about first. */
@@ -149,7 +148,7 @@ export function useMobileSessionMarkdownActions(
         return
       }
       Keyboard.dismiss()
-      scopeRef.current.documents.setLeaveDrafts(dirtyDrafts)
+      scopeRef.current.documents.setUnsavedNotes({ drafts: dirtyDrafts, proceed: leaveSession })
     },
     [getDirtyMarkdownDrafts, holdLeaveForDictation, leaveSession]
   )
@@ -293,7 +292,7 @@ export function useMobileSessionMarkdownActions(
     getDirtyMarkdownDrafts,
     canLeaveSession,
     leaveSession,
-    leaveSessionDroppingDrafts,
+    dropMarkdownDrafts,
     requestLeaveSession,
     discardMarkdownLocalContent,
     confirmDiscardMarkdown,

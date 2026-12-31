@@ -15,14 +15,6 @@ export function isSameWorktreeRow(
   return getWorktreeRowIdentity(a) === getWorktreeRowIdentity(b)
 }
 
-/** Drops only the removed row, leaving a same-id workspace on another host visible. */
-export function removeWorktreeRow(
-  list: readonly Worktree[],
-  removed: WorktreeRowIdentitySource
-): Worktree[] {
-  return list.filter((entry) => !isSameWorktreeRow(entry, removed))
-}
-
 export function clearConfirmedActiveWorktreeIdentity(
   pending: string | null,
   confirmed: readonly Worktree[]
