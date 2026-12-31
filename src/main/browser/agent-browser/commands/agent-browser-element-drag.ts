@@ -25,8 +25,8 @@ export async function dragElement(
   const moveTo = (x: number, y: number, options?: AgentBrowserExecOptions): Promise<unknown> =>
     run(['mouse', 'move', String(x), String(y)], options)
 
-  /** Scrolls to the element if needed. Null in a frame of another site: its points count from there. */
-  const findMiddle = async (element: string): Promise<Point | null> => {
+  /** Null in a frame of another site: its points count from there. */
+  const findMiddle = async (element: string, mayScroll: boolean): Promise<Point | null> => {
     const target = await elementCalls.captureElement(sessionName, element, { pointAtTarget: false })
     const middle = target.captured.sessionId
       ? null
@@ -35,16 +35,17 @@ export async function dragElement(
           target,
           element,
           'drag',
-          ELEMENT_MIDDLE_FUNCTION
+          ELEMENT_MIDDLE_FUNCTION,
+          { args: [mayScroll] }
         )
     return isPlainRecord(middle) && typeof middle.x === 'number' && typeof middle.y === 'number'
       ? { x: middle.x, y: middle.y }
       : null
   }
   const pointAt = async (element: string): Promise<Point | null> => {
-    // Refuses an element that something covers.
+    // Scrolls to the element and refuses a covered one. Scrolling again would move it from the pointer.
     await run(['hover', element])
-    return await findMiddle(element)
+    return await findMiddle(element, false)
   }
 
   // The target first: one that cannot take the drop has to stop the drag before the press.
@@ -58,7 +59,7 @@ export async function dragElement(
     await run(['mouse', 'down'])
     // The drag must begin while the source is still under the pointer.
     await moveTo(start.x + DRAG_START_PIXELS, start.y)
-    const end = (await findMiddle(to)) ?? target
+    const end = (await findMiddle(to, true)) ?? target
     await moveTo((start.x + end.x) / 2, (start.y + end.y) / 2)
     await moveTo(end.x - 1, end.y - 1)
     await moveTo(end.x, end.y)

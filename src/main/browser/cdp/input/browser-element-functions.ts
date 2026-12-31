@@ -142,8 +142,8 @@ export const READ_ELEMENT_VALUE_FUNCTION = `function () {
   return { value };
 }`
 
-// Scrolls the element into view unless its middle is, and returns that point, counted from the page.
-export const ELEMENT_MIDDLE_FUNCTION = `function () {
+// Returns the element's middle, counted from the page, after scrolling there if allowed and needed.
+export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
   const isInView = (node, x, y) => node.getRootNode().elementsFromPoint(x, y).includes(node);
   const locate = () => {
     const box = this.getBoundingClientRect();
@@ -161,7 +161,7 @@ export const ELEMENT_MIDDLE_FUNCTION = `function () {
   };
   if (this.getClientRects().length === 0) return 'it is not visible';
   const place = locate();
-  if (place.inView) return place;
+  if (place.inView || !mayScroll) return place;
   this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   return locate();
 }`
