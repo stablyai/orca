@@ -131,14 +131,6 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
     return false
   }
   const focusedButton = document.activeElement
-  // Let the toolbar menu's ArrowDown activation reach the focused trigger.
-  if (
-    e.key === 'ArrowDown' &&
-    !e.shiftKey &&
-    focusedButton?.closest('[data-explorer-toolbar] [aria-haspopup="menu"]')
-  ) {
-    return false
-  }
   if (focusedButton instanceof HTMLElement && focusedButton.dataset.compactPath && !e.shiftKey) {
     const next =
       e.key === 'ArrowLeft'
