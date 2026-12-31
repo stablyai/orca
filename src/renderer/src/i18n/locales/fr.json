@@ -2100,6 +2100,7 @@
       "onlyForBot": "Uniquement pour {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Votre équipe a désactivé « {{configured}} ». Le bot démarre donc en mode « {{mode}} ».",
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
+      "soulEditKept": "Votre modification est conservée. Rouvrez Âme pour l’enregistrer.",
       "pictureCurrent": "Image actuelle",
       "agent": "Agent",
       "agentModelDescription": "S’applique aux chats des bots et aux automatisations. Les Home Chats et groupes existants sont mis à jour au prochain message.",
@@ -28867,9 +28868,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Impossible de vérifier les secrets requis sur cet hôte",
-      "missingTitle": "{{count}} secret(s) requis non lié(s)",
-      "failedTitle": "{{count}} secret(s) requis n’ont pas pu être résolus",
-      "attentionTitle": "{{count}} secret(s) requis nécessitent votre attention",
+      "missingTitle_one": "{{count}} secret requis non lié",
+      "missingTitle_many": "{{count}} secrets requis non liés",
+      "missingTitle_other": "{{count}} secrets requis non liés",
+      "failedTitle_one": "{{count}} secret requis n’a pas pu être résolu",
+      "failedTitle_many": "{{count}} secrets requis n’ont pas pu être résolus",
+      "failedTitle_other": "{{count}} secrets requis n’ont pas pu être résolus",
+      "attentionTitle_one": "{{count}} secret requis nécessite votre attention",
+      "attentionTitle_many": "{{count}} secrets requis nécessitent votre attention",
+      "attentionTitle_other": "{{count}} secrets requis nécessitent votre attention",
       "configure": "Configurer"
     }
   },
@@ -31951,7 +31958,8 @@
       "driveProjectRefusalPaired": "Cet espace de travail se trouve dans {{distro}} sur un autre ordinateur, où Orca ne l’ouvre plus depuis Windows. Sur cet ordinateur, retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
       "driveRefusalPaired": "Les projets de lecteur Windows ouverts via {{distro}} sur un autre ordinateur sont hors ligne. Sur cet ordinateur, ouvrez-les à leur chemin de lecteur Windows ou retirez-les d’Orca.",
       "refusalPaired": "Les projets dans {{distro}} ouverts depuis Windows sur un autre ordinateur sont hors ligne. Sur cet ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-le d’abord là-bas : {{command}}",
-      "removeNotInstalled": "Cela retire uniquement {{name}} d’Orca. Ses fichiers se trouvaient dans {{distro}}, que WSL ne répertorie plus comme installé."
+      "removeNotInstalled": "Cela retire uniquement {{name}} d’Orca. Ses fichiers se trouvaient dans {{distro}}, que WSL ne répertorie plus comme installé.",
+      "terminalsKeepWorking": "Les terminaux encore en cours d’exécution continuent de fonctionner jusqu’à ce que vous les fermiez."
     },
     "typingLock": {
       "title": "Finalisation du déplacement du projet…",
@@ -32662,12 +32670,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} contrôle un onglet du navigateur",
-    "description": "Les agents de cet hôte SSH peuvent ouvrir et utiliser des onglets du navigateur Orca dans ses espaces de travail. Les onglets qu'il contrôle affichent son nom. Vous pouvez modifier ce réglage dans Paramètres > SSH.",
+    "description": "Les agents de cet hôte SSH peuvent ouvrir et utiliser des onglets du navigateur Orca dans ses espaces de travail. Les onglets qu'il contrôle affichent son nom. Vous pouvez modifier ce réglage dans Paramètres > Hôtes distants > Hôtes SSH.",
     "stop": "Arrêter",
     "disallow": "Ne pas autoriser",
     "stopped": "{{host}} ne contrôle plus les onglets du navigateur jusqu'au redémarrage d'Orca.",
-    "disallowed": "{{host}} ne peut plus contrôler les onglets du navigateur. Réactivez-le dans Paramètres > SSH.",
-    "failed": "Impossible d'arrêter {{host}}. Désactivez son contrôle du navigateur dans Paramètres > SSH."
+    "disallowed": "{{host}} ne peut plus contrôler les onglets du navigateur. Réactivez-le dans Paramètres > Hôtes distants > Hôtes SSH.",
+    "failed": "Impossible d'arrêter {{host}}. Désactivez son contrôle du navigateur dans Paramètres > Hôtes distants > Hôtes SSH."
   },
   "macosUpdateRequirement": {
     "title": "Les mises à jour d’Orca nécessitent désormais macOS {{macos}}",

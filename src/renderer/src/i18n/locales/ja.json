@@ -1502,6 +1502,7 @@
       "onlyForBot": "{{name}} のみ",
       "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
+      "soulEditKept": "編集内容は保持されています。保存するには、もう一度ソウルを開いてください。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
       "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットとグループは次のメッセージで更新されます。",
@@ -28341,9 +28342,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "このホストで必須のシークレットを確認できませんでした",
-      "missingTitle": "必須のシークレット {{count}} 個が未設定です",
-      "failedTitle": "必須のシークレット {{count}} 個を解決できませんでした",
-      "attentionTitle": "必須のシークレット {{count}} 個に確認が必要です",
+      "missingTitle_one": "必須のシークレット {{count}} 個が未設定です",
+      "missingTitle_other": "必須のシークレット {{count}} 個が未設定です",
+      "failedTitle_one": "必須のシークレット {{count}} 個を解決できませんでした",
+      "failedTitle_other": "必須のシークレット {{count}} 個を解決できませんでした",
+      "attentionTitle_one": "必須のシークレット {{count}} 個に確認が必要です",
+      "attentionTitle_other": "必須のシークレット {{count}} 個に確認が必要です",
       "configure": "設定"
     }
   },
@@ -31337,7 +31341,8 @@
       "mainWindowWhy": "Orca では Windows から WSL プロジェクトを開けなくなりました。{{distro}} ホストへの移動はメインウィンドウで開始します。まず「{{action}}」を選んでください。ファイルは元の場所に残ります。",
       "notInstalledWhy": "WSL によると {{distro}} はインストールされていないため、Orca でその中のプロジェクトを開けません。同じ名前で再インストールした場合は「再確認」を選んでください。それ以外の場合は Orca から削除できます。",
       "refusalPaired": "別のコンピューターで Windows から開いた {{distro}} 内のプロジェクトはオフラインです。そのコンピューターで {{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 を使用している場合は、先にそのコンピューターで変換してください: {{command}}",
-      "removeNotInstalled": "{{name}} を Orca から削除するだけです。ファイルは {{distro}} にありましたが、現在 WSL のインストール済み一覧にこのディストリビューションはありません。"
+      "removeNotInstalled": "{{name}} を Orca から削除するだけです。ファイルは {{distro}} にありましたが、現在 WSL のインストール済み一覧にこのディストリビューションはありません。",
+      "terminalsKeepWorking": "まだ実行中のターミナルは、閉じるまで引き続き使えます。"
     },
     "typingLock": {
       "title": "プロジェクトの移動を完了しています…",
@@ -32089,12 +32094,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} がブラウザのタブを操作しています",
-    "description": "この SSH ホストの Agent は、ホストのワークスペース内の Orca ブラウザのタブを開いて操作できます。操作中のタブにはホスト名が表示されます。この設定は 設定 > SSH で変更できます。",
+    "description": "この SSH ホストの Agent は、ホストのワークスペース内の Orca ブラウザのタブを開いて操作できます。操作中のタブにはホスト名が表示されます。この設定は 設定 > リモートホスト > SSH ホスト で変更できます。",
     "stop": "停止",
     "disallow": "許可しない",
     "stopped": "Orca を再起動するまで、{{host}} はブラウザのタブを操作しません。",
-    "disallowed": "{{host}} はブラウザのタブを操作できなくなりました。設定 > SSH で再度オンにできます。",
-    "failed": "{{host}} を停止できませんでした。設定 > SSH でブラウザの操作をオフにしてください。"
+    "disallowed": "{{host}} はブラウザのタブを操作できなくなりました。設定 > リモートホスト > SSH ホスト で再度オンにできます。",
+    "failed": "{{host}} を停止できませんでした。設定 > リモートホスト > SSH ホスト でブラウザの操作をオフにしてください。"
   },
   "macosUpdateRequirement": {
     "title": "Orca の更新には macOS {{macos}} が必要になりました",

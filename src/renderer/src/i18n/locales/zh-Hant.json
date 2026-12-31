@@ -2438,6 +2438,7 @@
       "onlyForBot": "僅適用於 {{name}}",
       "permissionDefaultTooltipTeamDisabled": "你的團隊已關閉「{{configured}}」，因此 bot 會以「{{mode}}」模式啟動。",
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
+      "soulEditKept": "你的編輯已保留。請重新開啟「靈魂」以儲存。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
       "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天和群組會在下一則訊息時更新。",
@@ -28383,9 +28384,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "無法在此主機上檢查必要機密",
-      "missingTitle": "有 {{count}} 個必要機密未繫結",
-      "failedTitle": "有 {{count}} 個必要機密無法解析",
-      "attentionTitle": "有 {{count}} 個必要機密需要注意",
+      "missingTitle_one": "有 {{count}} 個必要機密未繫結",
+      "missingTitle_other": "有 {{count}} 個必要機密未繫結",
+      "failedTitle_one": "有 {{count}} 個必要機密無法解析",
+      "failedTitle_other": "有 {{count}} 個必要機密無法解析",
+      "attentionTitle_one": "有 {{count}} 個必要機密需要注意",
+      "attentionTitle_other": "有 {{count}} 個必要機密需要注意",
       "configure": "設定"
     }
   },
@@ -31288,7 +31292,8 @@
       "driveProjectRefusalPaired": "此工作區位於另一台電腦的 {{distro}} 內，那台電腦上的 Orca 不再從 Windows 開啟它。請在那台電腦上將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
       "driveRefusalPaired": "在另一台電腦上透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在那台電腦上從其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
       "refusalPaired": "在另一台電腦上從 Windows 開啟的 {{distro}} 專案已離線。請在那台電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在那台電腦上轉換：{{command}}",
-      "removeNotInstalled": "此操作僅將 {{name}} 從 Orca 中移除。其檔案原本位於 {{distro}} 中，但該發行版已不在 WSL 的已安裝清單中。"
+      "removeNotInstalled": "此操作僅將 {{name}} 從 Orca 中移除。其檔案原本位於 {{distro}} 中，但該發行版已不在 WSL 的已安裝清單中。",
+      "terminalsKeepWorking": "仍在執行的終端機會繼續運作，直到你將其關閉。"
     },
     "typingLock": {
       "title": "正在完成專案移動…",
@@ -36446,12 +36451,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一個瀏覽器分頁",
-    "description": "此 SSH 主機上的代理程式可以開啟並使用其工作區中的 Orca 瀏覽器分頁。它控制的分頁會顯示其名稱。你可以在「設定 > SSH」中變更此項。",
+    "description": "此 SSH 主機上的代理程式可以開啟並使用其工作區中的 Orca 瀏覽器分頁。它控制的分頁會顯示其名稱。你可以在「設定 > 遠端主機 > SSH 主機」中變更此項。",
     "stop": "停止",
     "disallow": "不允許",
     "stopped": "在 Orca 重新啟動之前，{{host}} 將不再控制瀏覽器分頁。",
-    "disallowed": "{{host}} 已無法控制瀏覽器分頁。可在「設定 > SSH」中重新開啟。",
-    "failed": "無法停止 {{host}}。請在「設定 > SSH」中關閉其瀏覽器控制。"
+    "disallowed": "{{host}} 已無法控制瀏覽器分頁。可在「設定 > 遠端主機 > SSH 主機」中重新開啟。",
+    "failed": "無法停止 {{host}}。請在「設定 > 遠端主機 > SSH 主機」中關閉其瀏覽器控制。"
   },
   "macosUpdateRequirement": {
     "title": "Orca 更新現在需要 macOS {{macos}}",

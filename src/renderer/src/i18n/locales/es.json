@@ -1316,6 +1316,7 @@
       "onlyForBot": "Solo para {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Tu equipo desactivó «{{configured}}», así que el bot se inicia en el modo «{{mode}}».",
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
+      "soulEditKept": "Tu edición se conserva. Vuelve a abrir Alma para guardarla.",
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
       "agentModelDescription": "Se aplica a chats de bots y automatizaciones. Los Home Chats y grupos existentes se actualizan con el próximo mensaje.",
@@ -29760,9 +29761,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "No se pudieron comprobar los secretos requeridos en este host",
-      "missingTitle": "{{count}} secreto(s) requerido(s) sin vincular",
-      "failedTitle": "{{count}} secreto(s) requerido(s) no se pudieron resolver",
-      "attentionTitle": "{{count}} secreto(s) requerido(s) requieren atención",
+      "missingTitle_one": "{{count}} secreto requerido sin vincular",
+      "missingTitle_many": "{{count}} secretos requeridos sin vincular",
+      "missingTitle_other": "{{count}} secretos requeridos sin vincular",
+      "failedTitle_one": "{{count}} secreto requerido no se pudo resolver",
+      "failedTitle_many": "{{count}} secretos requeridos no se pudieron resolver",
+      "failedTitle_other": "{{count}} secretos requeridos no se pudieron resolver",
+      "attentionTitle_one": "{{count}} secreto requerido requiere atención",
+      "attentionTitle_many": "{{count}} secretos requeridos requieren atención",
+      "attentionTitle_other": "{{count}} secretos requeridos requieren atención",
       "configure": "Configurar"
     }
   },
@@ -31951,7 +31958,8 @@
       "driveProjectRefusalPaired": "Este espacio de trabajo está dentro de {{distro}} en otro equipo, donde Orca ya no lo abre desde Windows. En ese equipo, quítalo de Orca (sus archivos permanecen en {{distro}}) o ábrelo desde una terminal WSL.",
       "driveRefusalPaired": "Los proyectos de unidades de Windows abiertos a través de {{distro}} en otro equipo están sin conexión. En ese equipo, ábrelos en la ruta de su unidad de Windows o quítalos de Orca.",
       "refusalPaired": "Los proyectos en {{distro}} abiertos desde Windows en otro equipo están sin conexión. En ese equipo, muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo primero allí: {{command}}",
-      "removeNotInstalled": "Esto solo quita {{name}} de Orca. Sus archivos estaban en {{distro}}, que WSL ya no muestra como instalado."
+      "removeNotInstalled": "Esto solo quita {{name}} de Orca. Sus archivos estaban en {{distro}}, que WSL ya no muestra como instalado.",
+      "terminalsKeepWorking": "Los terminales que siguen en ejecución continúan funcionando hasta que los cierres."
     },
     "typingLock": {
       "title": "Finalizando el traslado del proyecto…",

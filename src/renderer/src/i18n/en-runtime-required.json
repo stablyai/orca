@@ -4247,6 +4247,14 @@
       "unstagedFilesIncludingUntrackedDescription_one": "This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
     },
+    "projectSecrets": {
+      "attentionTitle_one": "{{count}} required secret needs attention",
+      "attentionTitle_other": "{{count}} required secrets need attention",
+      "failedTitle_one": "{{count}} required secret failed to resolve",
+      "failedTitle_other": "{{count}} required secrets failed to resolve",
+      "missingTitle_one": "{{count}} required secret unbound",
+      "missingTitle_other": "{{count}} required secrets unbound"
+    },
     "textGeneration": {
       "errors": {
         "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",

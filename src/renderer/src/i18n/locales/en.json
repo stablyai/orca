@@ -2561,6 +2561,7 @@
     },
     "bots": {
       "fileChangedOnDisk": "{{file}} changed on disk.",
+      "soulEditKept": "Your edit is kept. Open Soul again to save it.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
       "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats and groups update on the next message.",
@@ -28414,9 +28415,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Could not check required secrets on this host",
-      "missingTitle": "{{count}} required secret(s) unbound",
-      "failedTitle": "{{count}} required secret(s) failed to resolve",
-      "attentionTitle": "{{count}} required secret(s) need attention",
+      "missingTitle_one": "{{count}} required secret unbound",
+      "missingTitle_other": "{{count}} required secrets unbound",
+      "failedTitle_one": "{{count}} required secret failed to resolve",
+      "failedTitle_other": "{{count}} required secrets failed to resolve",
+      "attentionTitle_one": "{{count}} required secret needs attention",
+      "attentionTitle_other": "{{count}} required secrets need attention",
       "configure": "Configure"
     }
   },
@@ -30497,7 +30501,8 @@
       "driveProjectRefusalPaired": "This workspace is inside {{distro}} on another computer, where Orca no longer opens it from Windows. On that computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
       "driveRefusalPaired": "Windows-drive projects opened through {{distro}} on another computer are offline. On that computer, open them at their Windows drive path, or remove them from Orca.",
       "refusalPaired": "Projects in {{distro}} opened from Windows on another computer are offline. On that computer, move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it there first: {{command}}",
-      "removeNotInstalled": "This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed."
+      "removeNotInstalled": "This only removes {{name}} from Orca. Its files were in {{distro}}, which WSL no longer lists as installed.",
+      "terminalsKeepWorking": "Terminals that are still running keep working until you close them."
     },
     "keptEdits": {
       "answerNotSaved": "Orca couldn't save your choice, so this notice stays. Try again.",
@@ -36572,12 +36577,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} is controlling a browser tab",
-    "description": "Agents on this SSH host can open and use Orca browser tabs in its workspaces. Tabs it controls show its name. You can change this in Settings > SSH.",
+    "description": "Agents on this SSH host can open and use Orca browser tabs in its workspaces. Tabs it controls show its name. You can change this in Settings > Remote hosts > SSH Hosts.",
     "stop": "Stop",
     "disallow": "Don’t allow",
     "stopped": "{{host}} stopped controlling browser tabs until Orca restarts.",
-    "disallowed": "{{host}} can no longer control browser tabs. Turn it back on in Settings > SSH.",
-    "failed": "Couldn’t stop {{host}}. Turn off its browser control in Settings > SSH."
+    "disallowed": "{{host}} can no longer control browser tabs. Turn it back on in Settings > Remote hosts > SSH Hosts.",
+    "failed": "Couldn’t stop {{host}}. Turn off its browser control in Settings > Remote hosts > SSH Hosts."
   },
   "speechModelUpdate": {
     "update": "Update",

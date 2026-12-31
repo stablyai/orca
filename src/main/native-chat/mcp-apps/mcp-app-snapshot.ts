@@ -23,7 +23,7 @@ import { attachmentContentUploadId } from '../agent-session-attachments/agent-se
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type McpAppCaptureTarget = {
+type McpAppCaptureTarget = {
   server: string
   tool: string
   resourceUri: string

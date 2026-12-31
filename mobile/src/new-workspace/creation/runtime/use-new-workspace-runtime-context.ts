@@ -1,6 +1,6 @@
 import { optionalSettingsRead } from '../../../settings/mobile-settings-read-operations'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { RpcAcceptedResult } from '../../../transport/rpc/rpc-accepted-result'
 import { readAcrossReconnect } from '../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -14,7 +14,7 @@ import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders,
   type TaskProvider
-} from '../../../../../src/shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 import {
   readJiraConnectionProbeReply,
   type MobileJiraConnection

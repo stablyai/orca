@@ -2793,6 +2793,7 @@
       "onlyForBot": "Nur für {{name}}",
       "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
+      "soulEditKept": "Deine Änderung bleibt erhalten. Öffne die Seele erneut, um sie zu speichern.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
       "agentModelDescription": "Gilt für Bot-Chats und Automatisierungen. Bestehende Home-Chats und Gruppen werden mit der nächsten Nachricht aktualisiert.",
@@ -28384,9 +28385,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Erforderliche Secrets konnten auf diesem Host nicht geprüft werden",
-      "missingTitle": "Erforderliche Secrets nicht gebunden: {{count}}",
-      "failedTitle": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
-      "attentionTitle": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
+      "missingTitle_one": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "missingTitle_other": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "failedTitle_one": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "failedTitle_other": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "attentionTitle_one": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
+      "attentionTitle_other": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
       "configure": "Konfigurieren"
     }
   },
@@ -30467,7 +30471,8 @@
       "driveProjectRefusalPaired": "Dieser Arbeitsbereich befindet sich in {{distro}} auf einem anderen Computer, wo Orca ihn nicht mehr von Windows aus öffnet. Entferne ihn dort aus Orca (seine Dateien bleiben in {{distro}}) oder öffne ihn über ein WSL-Terminal.",
       "driveRefusalPaired": "Projekte auf Windows-Laufwerken, die über {{distro}} auf einem anderen Computer geöffnet wurden, sind offline. Öffne sie dort unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",
       "refusalPaired": "Projekte in {{distro}}, die auf einem anderen Computer von Windows aus geöffnet wurden, sind offline. Verschiebe sie dort auf den Host {{distro}} oder entferne sie dort aus Orca. Wenn {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
-      "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet."
+      "removeNotInstalled": "Dies entfernt nur {{name}} aus Orca. Seine Dateien lagen in {{distro}}, das WSL nicht mehr als installiert auflistet.",
+      "terminalsKeepWorking": "Terminals, die noch laufen, funktionieren weiter, bis du sie schließt."
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",

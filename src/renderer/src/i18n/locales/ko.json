@@ -1253,6 +1253,7 @@
       "onlyForBot": "{{name}}에만 적용",
       "permissionDefaultTooltipTeamDisabled": "팀에서 ‘{{configured}}’ 모드를 꺼 두어 봇이 ‘{{mode}}’ 모드로 시작합니다.",
       "fileChangedOnDisk": "디스크에서 {{file}} 파일이 변경되었습니다.",
+      "soulEditKept": "편집 내용이 유지되었습니다. 저장하려면 소울을 다시 여세요.",
       "pictureCurrent": "현재 사진",
       "agent": "에이전트",
       "agentModelDescription": "봇 채팅과 자동화에 적용됩니다. 기존 홈 채팅과 그룹은 다음 메시지부터 갱신됩니다.",
@@ -28353,9 +28354,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "이 호스트에서 필수 시크릿을 확인할 수 없습니다",
-      "missingTitle": "필수 시크릿 {{count}}개 미연결",
-      "failedTitle": "필수 시크릿 {{count}}개 확인 실패",
-      "attentionTitle": "필수 시크릿 {{count}}개 확인 필요",
+      "missingTitle_one": "필수 시크릿 {{count}}개 미연결",
+      "missingTitle_other": "필수 시크릿 {{count}}개 미연결",
+      "failedTitle_one": "필수 시크릿 {{count}}개 확인 실패",
+      "failedTitle_other": "필수 시크릿 {{count}}개 확인 실패",
+      "attentionTitle_one": "필수 시크릿 {{count}}개 확인 필요",
+      "attentionTitle_other": "필수 시크릿 {{count}}개 확인 필요",
       "configure": "구성"
     }
   },
@@ -31356,7 +31360,8 @@
       "mainWindowWhy": "이제 Orca에서 Windows를 통해 WSL 프로젝트를 열 수 없습니다. {{distro}} 호스트로 이동하려면 기본 창에서 시작해야 합니다. 먼저 ‘{{action}}’을 선택하세요. 파일은 원래 위치에 그대로 남습니다.",
       "notInstalledWhy": "WSL의 설치 목록에 {{distro}}이(가) 더 이상 없어 Orca에서 해당 프로젝트를 열 수 없습니다. 같은 이름으로 다시 설치한 경우 ‘다시 확인’을 선택하세요. 그렇지 않으면 Orca에서 제거할 수 있습니다.",
       "refusalPaired": "다른 컴퓨터에서 Windows를 통해 연 {{distro}} 내 프로젝트는 오프라인입니다. 해당 컴퓨터에서 {{distro}} 호스트로 이동하거나 Orca에서 제거하세요. {{distro}}에서 WSL 1을 사용하는 경우 먼저 해당 컴퓨터에서 변환하세요: {{command}}",
-      "removeNotInstalled": "Orca에서 {{name}}만 제거합니다. 파일이 있던 {{distro}}은(는) 더 이상 WSL의 설치 목록에 없습니다."
+      "removeNotInstalled": "Orca에서 {{name}}만 제거합니다. 파일이 있던 {{distro}}은(는) 더 이상 WSL의 설치 목록에 없습니다.",
+      "terminalsKeepWorking": "아직 실행 중인 터미널은 닫을 때까지 계속 작동합니다."
     },
     "typingLock": {
       "title": "프로젝트 이동을 마무리하는 중…",
@@ -32048,12 +32053,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}}에서 브라우저 탭을 제어하고 있습니다",
-    "description": "이 SSH 호스트의 에이전트는 해당 워크스페이스의 Orca 브라우저 탭을 열고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 설정 > SSH에서 변경할 수 있습니다.",
+    "description": "이 SSH 호스트의 에이전트는 해당 워크스페이스의 Orca 브라우저 탭을 열고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 설정 > 원격 호스트 > SSH 호스트에서 변경할 수 있습니다.",
     "stop": "중지",
     "disallow": "허용 안 함",
     "stopped": "Orca를 다시 시작할 때까지 {{host}}에서 브라우저 탭을 제어하지 않습니다.",
-    "disallowed": "{{host}}에서 더 이상 브라우저 탭을 제어할 수 없습니다. 설정 > SSH에서 다시 켤 수 있습니다.",
-    "failed": "{{host}}을(를) 중지하지 못했습니다. 설정 > SSH에서 브라우저 제어를 끄세요."
+    "disallowed": "{{host}}에서 더 이상 브라우저 탭을 제어할 수 없습니다. 설정 > 원격 호스트 > SSH 호스트에서 다시 켤 수 있습니다.",
+    "failed": "{{host}}을(를) 중지하지 못했습니다. 설정 > 원격 호스트 > SSH 호스트에서 브라우저 제어를 끄세요."
   },
   "macosUpdateRequirement": {
     "title": "Orca 업데이트에 이제 macOS {{macos}}이(가) 필요합니다",

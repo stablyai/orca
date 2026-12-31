@@ -11,7 +11,7 @@ import {
   type ReactNode
 } from 'react'
 import type { BotPanelOpen } from '../panel/MobileBotPanel'
-import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** One-shot session route param value telling a restored/handed-off session to open its Items page. */
 export const BOT_ITEMS_OPEN_PANE_KEY = 'bot-items'

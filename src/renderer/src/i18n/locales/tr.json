@@ -2886,6 +2886,7 @@
         "showLess": "Daha az göster"
       },
       "fileChangedOnDisk": "{{file}} diskte değişti.",
+      "soulEditKept": "Düzenlemeniz korunuyor. Kaydetmek için Kişilik sayfasını yeniden açın.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
       "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler ve gruplar bir sonraki mesajda güncellenir.",
@@ -28384,9 +28385,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Bu ana makinedeki gerekli gizli bilgiler kontrol edilemedi",
-      "missingTitle": "{{count}} gerekli gizli bilgi bağlanmamış",
-      "failedTitle": "{{count}} gerekli gizli bilgi çözümlenemedi",
-      "attentionTitle": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
+      "missingTitle_one": "{{count}} gerekli gizli bilgi bağlanmamış",
+      "missingTitle_other": "{{count}} gerekli gizli bilgi bağlanmamış",
+      "failedTitle_one": "{{count}} gerekli gizli bilgi çözümlenemedi",
+      "failedTitle_other": "{{count}} gerekli gizli bilgi çözümlenemedi",
+      "attentionTitle_one": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
+      "attentionTitle_other": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
       "configure": "Yapılandır"
     }
   },
@@ -31193,7 +31197,8 @@
       "driveProjectRefusalPaired": "Bu çalışma alanı başka bir bilgisayardaki {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. O bilgisayarda çalışma alanını Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
       "driveRefusalPaired": "Başka bir bilgisayarda {{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. O bilgisayarda bunları Windows sürücüsü yolundan açın veya Orca'dan kaldırın.",
       "refusalPaired": "Başka bir bilgisayarda Windows'tan açılan {{distro}} içindeki projeler çevrimdışı. O bilgisayarda bunları {{distro}} ana makinesine taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce orada dönüştürün: {{command}}",
-      "removeNotInstalled": "Bu yalnızca {{name}} öğesini Orca'dan kaldırır. Dosyaları, WSL'nin artık yüklü olarak listelemediği {{distro}} içindeydi."
+      "removeNotInstalled": "Bu yalnızca {{name}} öğesini Orca'dan kaldırır. Dosyaları, WSL'nin artık yüklü olarak listelemediği {{distro}} içindeydi.",
+      "terminalsKeepWorking": "Hâlâ çalışan terminaller, siz kapatana kadar çalışmaya devam eder."
     },
     "typingLock": {
       "title": "Proje taşıma işlemi tamamlanıyor…",
@@ -36356,12 +36361,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",
-    "description": "Bu SSH sunucusundaki ajanlar, sunucunun çalışma alanlarındaki Orca tarayıcı sekmelerini açıp kullanabilir. Kontrol ettiği sekmeler adını gösterir. Bunu Ayarlar > SSH bölümünden değiştirebilirsiniz.",
+    "description": "Bu SSH sunucusundaki ajanlar, sunucunun çalışma alanlarındaki Orca tarayıcı sekmelerini açıp kullanabilir. Kontrol ettiği sekmeler adını gösterir. Bunu Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden değiştirebilirsiniz.",
     "stop": "Durdur",
     "disallow": "İzin verme",
     "stopped": "{{host}}, Orca yeniden başlatılana kadar tarayıcı sekmelerini kontrol etmeyecek.",
-    "disallowed": "{{host}} artık tarayıcı sekmelerini kontrol edemez. Ayarlar > SSH bölümünden yeniden açabilirsiniz.",
-    "failed": "{{host}} durdurulamadı. Tarayıcı kontrolünü Ayarlar > SSH bölümünden kapatın."
+    "disallowed": "{{host}} artık tarayıcı sekmelerini kontrol edemez. Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden yeniden açabilirsiniz.",
+    "failed": "{{host}} durdurulamadı. Tarayıcı kontrolünü Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden kapatın."
   },
   "macosUpdateRequirement": {
     "title": "Orca güncellemeleri artık macOS {{macos}} gerektiriyor",

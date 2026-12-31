@@ -11,7 +11,7 @@ import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError
-} from '../../../../src/shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import {
@@ -28,7 +28,7 @@ import {
   refreshedGitLabTask,
   updateRows
 } from './refreshed-hosted-task'
-import type { HostedReviewDecision } from '../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewDecision } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { buildGitHubCheckSummary } from '../hosted-review/github-check-summary'
 import { buildGitLabCheckSummary } from '../hosted-review/gitlab-check-summary'
 import { useEffect, useRef } from 'react'
