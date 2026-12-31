@@ -9,6 +9,7 @@ import {
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE
 } from '#shared/github/checks/check-details-deadline'
 import type { GhExecOptions } from './../github-exec-scope'
+import { isNotFoundGhError } from './../gh-error-predicates'
 import {
   nullableString,
   mapCheckAnnotations,
@@ -154,7 +155,8 @@ export async function getPRCheckDetails(
         })
       } catch (err) {
         rethrowCheckDetailsAbort(controller.signal, err)
-        if (!checkRun && jobs === undefined) {
+        // A 404 is final: the run was deleted, or the status links to another repository's run.
+        if (!checkRun && jobs === undefined && !isNotFoundGhError(err)) {
           throw err
         }
         console.warn('getPRCheckDetails', 'workflow_jobs_failed')
