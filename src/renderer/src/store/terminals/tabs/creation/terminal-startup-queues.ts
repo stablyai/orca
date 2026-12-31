@@ -16,6 +16,14 @@ export function normalizeTabStartupCommand(startup: TabStartupCommand): TabStart
   }
 }
 
+type TakeOnceRecordName =
+  | 'pendingInitialCwdByTabId'
+  | 'pendingIssueCommandSplitByTabId'
+  | 'pendingSnapshotByPtyId'
+  | 'pendingColdRestoreByPtyId'
+type TakeOnceValues = { [K in TakeOnceRecordName]: TerminalSlice[K][string] }
+type TakeOnceRecords = { [K in TakeOnceRecordName]: Record<string, TakeOnceValues[K]> }
+
 export function createTerminalStartupQueueActions(
   set: AppStoreSet,
   get: AppStoreGet
@@ -30,6 +38,22 @@ export function createTerminalStartupQueueActions(
   | 'consumePendingSnapshot'
   | 'consumePendingColdRestore'
 > {
+  const takePending = <K extends TakeOnceRecordName>(
+    recordName: K,
+    id: string
+  ): TakeOnceValues[K] | null => {
+    const records: TakeOnceRecords = get()
+    const pending = records[recordName][id]
+    if (!pending) {
+      return null
+    }
+    set((s) => {
+      const next = { ...s[recordName] }
+      delete next[id]
+      return { [recordName]: next }
+    })
+    return pending
+  }
   return {
     queueTabStartupCommand: (tabId, startup) => {
       const normalized = normalizeTabStartupCommand(startup)
@@ -45,18 +69,7 @@ export function createTerminalStartupQueueActions(
         }
       }))
     },
-    consumeTabInitialCwd: (tabId) => {
-      const pending = get().pendingInitialCwdByTabId[tabId]
-      if (!pending) {
-        return null
-      }
-      set((s) => {
-        const next = { ...s.pendingInitialCwdByTabId }
-        delete next[tabId]
-        return { pendingInitialCwdByTabId: next }
-      })
-      return pending
-    },
+    consumeTabInitialCwd: (tabId) => takePending('pendingInitialCwdByTabId', tabId),
     consumeTabStartupCommand: (tabId, expected) => {
       const pending = get().pendingStartupByTabId[tabId]
       // Why identity, not equality: the one-shot settle must only spend the exact captured
@@ -84,41 +97,8 @@ export function createTerminalStartupQueueActions(
         }
       }))
     },
-    consumeTabIssueCommandSplit: (tabId) => {
-      const pending = get().pendingIssueCommandSplitByTabId[tabId]
-      if (!pending) {
-        return null
-      }
-      set((s) => {
-        const next = { ...s.pendingIssueCommandSplitByTabId }
-        delete next[tabId]
-        return { pendingIssueCommandSplitByTabId: next }
-      })
-      return pending
-    },
-    consumePendingSnapshot: (ptyId) => {
-      const snapshot = get().pendingSnapshotByPtyId[ptyId]
-      if (!snapshot) {
-        return null
-      }
-      set((s) => {
-        const next = { ...s.pendingSnapshotByPtyId }
-        delete next[ptyId]
-        return { pendingSnapshotByPtyId: next }
-      })
-      return snapshot
-    },
-    consumePendingColdRestore: (ptyId) => {
-      const data = get().pendingColdRestoreByPtyId[ptyId]
-      if (!data) {
-        return null
-      }
-      set((s) => {
-        const next = { ...s.pendingColdRestoreByPtyId }
-        delete next[ptyId]
-        return { pendingColdRestoreByPtyId: next }
-      })
-      return data
-    }
+    consumeTabIssueCommandSplit: (tabId) => takePending('pendingIssueCommandSplitByTabId', tabId),
+    consumePendingSnapshot: (ptyId) => takePending('pendingSnapshotByPtyId', ptyId),
+    consumePendingColdRestore: (ptyId) => takePending('pendingColdRestoreByPtyId', ptyId)
   }
 }
