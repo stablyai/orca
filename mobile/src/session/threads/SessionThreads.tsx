@@ -66,7 +66,7 @@ export function SessionThreads({
   const { client, state } = useHostClient(hostId)
   // The gates in reach are those of the computer the session runs on, so from another one's a card only opens.
   const relayed = useWorkspaceExecutionHost() !== undefined
-  const { threads, readAt } = useSessionThreads(hostId)
+  const { threads, readAt, failed } = useSessionThreads(hostId)
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HostInstance>(null)
   const router = useRouteHandoff()
@@ -181,7 +181,9 @@ export function SessionThreads({
               })
             : readAt !== null
               ? t('homeSessions.emptyTitle', 'No threads yet')
-              : null
+              : failed
+                ? t('common.loadError.generic', 'Something went wrong. Try again.')
+                : null
         }
         openPaneKey={openPaneKey}
         onOpen={(row) => {
