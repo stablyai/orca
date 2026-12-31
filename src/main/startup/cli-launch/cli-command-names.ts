@@ -69,6 +69,7 @@ export const CLI_COMMAND_NAMES = [
   'ports',
   'profile',
   'project',
+  'question',
   'reference',
   'reload',
   'repo',
