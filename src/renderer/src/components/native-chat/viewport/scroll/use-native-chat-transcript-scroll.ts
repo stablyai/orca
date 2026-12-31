@@ -355,7 +355,7 @@ export function useNativeChatTranscriptScroll({
     readerLeavesEnd,
     holdPlace: () => {
       holdPlace()
-      heldLineRef.current = nativeChatSelectedLine(contentRef.current)
+      heldLineRef.current = nativeChatSelectedLine(scrollRef.current, contentRef.current)
       return () => {
         heldLineRef.current = null
         followingRef.current = readerAtEnd(NATIVE_CHAT_FOLLOW_REARM_PX)

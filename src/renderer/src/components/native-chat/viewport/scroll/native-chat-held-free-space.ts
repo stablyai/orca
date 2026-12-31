@@ -1,14 +1,17 @@
-/** The element a reader's selection starts in, and where it was within the column. */
-export type NativeChatHeldLine = { element: Element; top: number }
+/** The element a reader's selection starts in, where it was within the column, and the scroll offset then. */
+export type NativeChatHeldLine = { element: Element; top: number; scrollTop: number }
 
 const topWithin = (element: Element, column: HTMLElement): number =>
   element.getBoundingClientRect().top - column.getBoundingClientRect().top
 
-export function nativeChatSelectedLine(column: HTMLElement | null): NativeChatHeldLine | null {
+export function nativeChatSelectedLine(
+  scroller: HTMLElement | null,
+  column: HTMLElement | null
+): NativeChatHeldLine | null {
   const node = column?.ownerDocument.getSelection()?.anchorNode
   const element = node instanceof Element ? node : node?.parentElement
-  return column && element && element !== column && column.contains(element)
-    ? { element, top: topWithin(element, column) }
+  return scroller && column && element && element !== column && column.contains(element)
+    ? { element, top: topWithin(element, column), scrollTop: scroller.scrollTop }
     : null
 }
 
@@ -39,13 +42,16 @@ export function holdNativeChatFreeSpace(
   } else if (space > 0 && line?.element.isConnected) {
     const top = topWithin(line.element, column)
     const grown = top - line.top
-    line.top = top
-    if (grown !== 0) {
-      const scrolled = scroller.scrollTop + Math.max(0, grown - space)
-      column.style.marginTop = `${Math.max(0, space - grown)}px`
+    // The virtualizer may already have scrolled for the same rows; the gap takes up only the rest.
+    const shift = grown === 0 ? 0 : grown - (scroller.scrollTop - line.scrollTop)
+    if (shift !== 0) {
+      const scrolled = scroller.scrollTop + Math.max(0, shift - space)
+      column.style.marginTop = `${Math.max(0, space - shift)}px`
       if (scrolled !== scroller.scrollTop) {
         scrollTo(scrolled)
       }
     }
+    line.top = top
+    line.scrollTop = scroller.scrollTop
   }
 }
