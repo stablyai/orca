@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useImperativeHandle,
   type Dispatch,
   type Ref,
@@ -33,12 +34,25 @@ export function useMobileNativeChatPageListHandle<
     redraw: () => void
     notePlace: (s: S) => void
     slide: MobileNativeChatRowSlide
+    settleLayout: (s: S) => void
     /** Going to the end ends a status-bar tap's trip to the top. */
     cancelTopTrip: () => void
   }
-): void {
+): {
+  /** Before rows open, fold or leave: notes where the reader sees each one, and returns their scroller. */
+  markRows: () => S | null
+} {
   const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold, redraw } = args
-  const { cancelTopTrip, notePlace, slide } = args
+  const { cancelTopTrip, notePlace, slide, settleLayout } = args
+  const markRows = useCallback(() => {
+    const s = scroller()
+    if (s) {
+      // Text that grew since the last paint is put in place only before the next one, and would be marked out of place.
+      settleLayout(s)
+      slide.mark()
+    }
+    return s
+  }, [scroller, settleLayout, slide])
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
@@ -83,10 +97,7 @@ export function useMobileNativeChatPageListHandle<
           slide.still(() => notePlace(s))
         }
       },
-      markRows: () => {
-        slide.mark()
-        return scroller()
-      },
+      markRows,
       scrollToOffset: ({ offset }) => {
         const s = scroller()
         if (s) {
@@ -98,6 +109,7 @@ export function useMobileNativeChatPageListHandle<
     cancelTopTrip,
     isFollowing,
     latest,
+    markRows,
     notePlace,
     redraw,
     scroller,
@@ -108,4 +120,5 @@ export function useMobileNativeChatPageListHandle<
     unhold,
     write
   ])
+  return { markRows }
 }
