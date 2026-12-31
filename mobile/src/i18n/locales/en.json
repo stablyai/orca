@@ -596,6 +596,7 @@
     },
     "usage": {
       "percentLeft": "{{value}}% left",
+      "resetsIn": "Resets in {{duration}}",
       "noBalanceReported": "No balance reported",
       "insufficientBalance": "Insufficient balance for API calls",
       "currencyBalance": "Balance ({{currency}})",
