@@ -4,6 +4,8 @@ import { getMarkdownPreviewTreeText } from './markdown-preview-tree-content'
 
 const COLUMN_MIN_CH = 6
 const COLUMN_MAX_CH = 20
+// Images have no text to measure; automatic layout widens this floor, so badge columns can stay small.
+const IMAGE_COLUMN_MIN_CH = 10
 // 14px cell padding on both sides plus borders.
 const COLUMN_CHROME_PX = 30
 const TARGET_LINES = 2
@@ -56,6 +58,12 @@ function columnWidth(header: string, body: string[]): number {
   return Math.ceil(Math.min(COLUMN_MAX_CH, readable, Math.max(headerUnits, units.at(-1) ?? 0)))
 }
 
+function hasImage(node: Element): boolean {
+  return node.children.some(
+    (child) => child.type === 'element' && (child.tagName === 'img' || hasImage(child))
+  )
+}
+
 function rowCells(row: Element): Element[] {
   return row.children.filter(
     (cell): cell is Element =>
@@ -63,8 +71,12 @@ function rowCells(row: Element): Element[] {
   )
 }
 
-/** Readable width per column in `ch`, or null when the rows don't form a plain grid. */
-export function markdownPreviewColumnWidths(rows: Element[]): number[] | null {
+/** Readable width per column in `ch`, or null when the rows don't form a plain grid.
+ *  Fixed layouts ignore image sizes, so their image columns get the full column width. */
+export function markdownPreviewColumnWidths(
+  rows: Element[],
+  layout: 'auto' | 'fixed'
+): number[] | null {
   const [header, ...body] = rows.map(rowCells)
   if (
     !header?.length ||
@@ -76,12 +88,16 @@ export function markdownPreviewColumnWidths(rows: Element[]): number[] | null {
   ) {
     return null
   }
-  return header.map((cell, index) =>
-    columnWidth(
+  const imageWidth = layout === 'fixed' ? COLUMN_MAX_CH : IMAGE_COLUMN_MIN_CH
+  return header.map((cell, index) => {
+    const width = columnWidth(
       cellText(cell),
       body.map((cells) => cellText(cells[index]))
     )
-  )
+    return hasImage(cell) || body.some((cells) => hasImage(cells[index]))
+      ? Math.max(width, imageWidth)
+      : width
+  })
 }
 
 export function markdownPreviewColumnSize(widths: number[]): string {
@@ -110,7 +126,7 @@ export function rehypeMarkdownPreviewColumnWidths() {
         return undefined
       }
       const rows = tableRows(table)
-      const widths = markdownPreviewColumnWidths(rows)
+      const widths = markdownPreviewColumnWidths(rows, 'auto')
       const lastRow = rows.at(-1)
       if (widths && lastRow) {
         // Body cells share the font `ch` was measured for; header cells use a smaller one.

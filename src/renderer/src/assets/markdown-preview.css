@@ -806,8 +806,6 @@
   margin-top: 0;
 }
 
-/* Why: pieces of one table scroll together, so only the last one shows a scrollbar. */
 .markdown-table-scroll:has(> table[data-preview-table-end='false']) {
   margin-bottom: 0;
-  scrollbar-width: none;
 }

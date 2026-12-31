@@ -104,7 +104,7 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     headerEnd && firstRowStart && firstRowStart.line > headerEnd.line
       ? { line: firstRowStart.line - 1, column: 1 }
       : headerEnd
-  const columnWidths = markdownPreviewColumnWidths([headers[0], ...rows])
+  const columnWidths = markdownPreviewColumnWidths([headers[0], ...rows], 'fixed')
   if (!columnWidths) {
     return [node]
   }
