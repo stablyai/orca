@@ -1,11 +1,11 @@
-import { installMistralVibeUsageSource } from '../../rate-limits/providers/mistral-vibe/provider-mistral-vibe-usage'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import * as hookProof from '../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
+import { installMistralVibeUsageSource } from '../../rate-limits/providers/mistral-vibe/provider-mistral-vibe-usage'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -54,7 +54,7 @@ export function createProviderAccountServices(
 ): ProviderAccountServices {
   const agentView = getClaudeAgentViewService()
   const reconcileAgentView = createAgentViewReconciler(store, agentView)
-  reconcileAgentView(hookProof.ensureAgentHookBirthProof(store))
+  reconcileAgentView(pendingAgentHookBirthProof())
   const rateLimits = new RateLimitService()
   installMistralVibeUsageSource(rateLimits)
   if (options.readingsFilePath) {
@@ -174,7 +174,7 @@ export function createProviderAccountServices(
     store.getSettings()
   )
   store.onSettingsChanged((updates, settings) => {
-    reconcileAgentView(hookProof.pendingAgentHookBirthProof(), settings)
+    reconcileAgentView(pendingAgentHookBirthProof(), settings)
     if (
       'agentHookAdmission' in updates ||
       'agentStatusHooksEnabled' in updates ||

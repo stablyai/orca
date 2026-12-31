@@ -329,7 +329,8 @@ export async function resolveImportTargetPath(
         if (signal?.aborted) {
           return null
         }
-        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
+        const pkgMatch =
+          pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig, currentRelativePath)
         if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {

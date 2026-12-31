@@ -62,6 +62,7 @@ export function ProjectEnvVarRow({
               autoFocus
               placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
               density="compact"
+              aria-describedby={noteId}
               onValueChange={onEditingValueChange}
               onSubmit={() => void saveEdit()}
               onCancel={onCancelEdit}
