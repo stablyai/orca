@@ -48,7 +48,8 @@ export class TerminalOutputPart implements TerminalOutput {
   readonly agentStatusPublisher: TerminalAgentStatusPublisher
   readonly commandCodeCompletion: CommandCodeCompletion
 
-  private readonly firstAttaches = new Set<string>()
+  /** Attaches in flight per PTY: a pane's and main's own can overlap. */
+  private readonly firstAttaches = new Map<string, number>()
   private readonly publishedOutputRings = new TerminalPublishedOutputRings()
   private readonly providerModeTrackersByPtyId = new Map<string, TerminalKittyKeyboardModeTracker>()
   // OSC 9999 status frames can span PTY chunks.
@@ -207,10 +208,15 @@ export class TerminalOutputPart implements TerminalOutput {
       return undefined
     }
     const held = this.retainPublishedTerminalOutput(ptyId)
-    this.firstAttaches.add(ptyId)
+    this.firstAttaches.set(ptyId, (this.firstAttaches.get(ptyId) ?? 0) + 1)
     const release = () => {
       held.release()
-      this.firstAttaches.delete(ptyId)
+      const others = (this.firstAttaches.get(ptyId) ?? 1) - 1
+      if (others > 0) {
+        this.firstAttaches.set(ptyId, others)
+      } else {
+        this.firstAttaches.delete(ptyId)
+      }
     }
     return { ring: held.ring, release }
   }
