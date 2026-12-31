@@ -2,9 +2,9 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 
 let cached: {
   statuses: RuntimeStatuses | null

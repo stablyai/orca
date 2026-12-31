@@ -1,15 +1,12 @@
-import { FIRST_PANE_ID } from '../../../../../shared/workspace-layout/pane-key'
-import {
-  isTerminalLeafId,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import { FIRST_PANE_ID } from '#shared/workspace-layout/pane-key'
+import { isTerminalLeafId, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   collectRuntimePaneLeafIds,
   liveSlotIdsAreDense,
   resolveRuntimePaneTitleLeafId,
   resolveRuntimePaneTitleLeafIdFromSparseSlots
-} from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
-import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+} from '#shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
+import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { AppState } from '../../../store/types'
 import { readLiveRuntimePaneTitles } from '../../../store/keyed-subscriptions/live-tab-title-store'
 import { getFirstTerminalTab } from '../../../store/terminals/ownership/terminal-tab-owner-index'

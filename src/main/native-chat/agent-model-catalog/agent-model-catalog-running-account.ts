@@ -23,7 +23,7 @@ export function onLiveAccount<T extends AgentModelCatalogRecord>(
 }
 
 /** For a read: a chat at rest reads the account its next start launches under. */
-export async function onRunningAccount(
+async function onRunningAccount(
   deps: AgentModelCatalogRunningAccountDeps & {
     getRecord: (sessionId: string) => AgentSessionRecord | undefined
   },

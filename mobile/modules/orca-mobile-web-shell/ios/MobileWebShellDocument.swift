@@ -78,21 +78,29 @@ private let bridgeDeliver = """
   """
 
 private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
+  private struct LiveTask {
+    let token: UInt64
+    let task: WKURLSchemeTask
+  }
+
   /// Read up-to-10-MiB assets concurrently off WebKit's main-thread scheme callbacks; liveTasks stays main-thread only.
   private let readQueue = DispatchQueue(
     label: "dev.orca.mobile-web-shell.read",
     qos: .userInitiated,
     attributes: .concurrent
   )
-  /// Main-thread live-task set prevents stopped-task delivery’s uncatchable Objective-C exception.
-  private var liveTasks: Set<ObjectIdentifier> = []
+  /// Main-thread task table: stops stopped-task delivery's ObjC exception and keeps WKURLSchemeTask off readQueue.
+  private var liveTasks: [ObjectIdentifier: LiveTask] = [:]
+  private var nextToken: UInt64 = 0
 
   var sessionId: String?
   var generation: MobileWebShellGeneration?
 
   func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
     let key = ObjectIdentifier(urlSchemeTask)
-    liveTasks.insert(key)
+    nextToken &+= 1
+    let token = nextToken
+    liveTasks[key] = LiveTask(token: token, task: urlSchemeTask)
     guard
       let sessionId,
       let generation,
@@ -100,7 +108,7 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
       let parts = MobileWebShellRequestParts(request: urlSchemeTask.request),
       let path = MobileWebShellOrigin.resolveRequestPath(parts, sessionId: sessionId)
     else {
-      fail(urlSchemeTask, key)
+      fail(key)
       return
     }
     if path == MobileWebShellChatVisualFrame.path {
@@ -113,50 +121,67 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
           path: path
         )
       else {
-        fail(urlSchemeTask, key)
+        fail(key)
         return
       }
-      liveTasks.remove(key)
-      urlSchemeTask.didReceive(response)
-      urlSchemeTask.didReceive(data)
-      urlSchemeTask.didFinish()
+      guard let entry = liveTasks.removeValue(forKey: key) else { return }
+      entry.task.didReceive(response)
+      entry.task.didReceive(data)
+      entry.task.didFinish()
       return
     }
     guard let asset = generation.entries[path] else {
-      fail(urlSchemeTask, key)
+      fail(key)
       return
     }
+    let file = asset.file
+    let contentType = asset.contentType
     readQueue.async { [weak self] in
-      let data = try? Data(contentsOf: asset.file)
+      let data = try? Data(contentsOf: file)
       DispatchQueue.main.async {
-        guard let self, self.liveTasks.contains(key) else { return }
-        guard
-          let data,
-          let response = Self.makeResponse(
-            url: url,
-            contentType: asset.contentType,
-            byteCount: data.count,
-            path: path
-          )
-        else {
-          self.fail(urlSchemeTask, key)
-          return
-        }
-        self.liveTasks.remove(key)
-        urlSchemeTask.didReceive(response)
-        urlSchemeTask.didReceive(data)
-        urlSchemeTask.didFinish()
+        self?.deliver(key: key, token: token, url: url, path: path, contentType: contentType, data: data)
       }
     }
   }
 
   func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
-    liveTasks.remove(ObjectIdentifier(urlSchemeTask))
+    liveTasks.removeValue(forKey: ObjectIdentifier(urlSchemeTask))
   }
 
-  private func fail(_ urlSchemeTask: WKURLSchemeTask, _ key: ObjectIdentifier) {
-    guard liveTasks.remove(key) != nil else { return }
-    urlSchemeTask.didFailWithError(URLError(.resourceUnavailable))
+  func cancelAll() {
+    liveTasks.removeAll()
+  }
+
+  private func deliver(
+    key: ObjectIdentifier,
+    token: UInt64,
+    url: URL,
+    path: String,
+    contentType: String,
+    data: Data?
+  ) {
+    guard let entry = liveTasks[key], entry.token == token else { return }
+    liveTasks.removeValue(forKey: key)
+    guard
+      let data,
+      let response = Self.makeResponse(
+        url: url,
+        contentType: contentType,
+        byteCount: data.count,
+        path: path
+      )
+    else {
+      entry.task.didFailWithError(URLError(.resourceUnavailable))
+      return
+    }
+    entry.task.didReceive(response)
+    entry.task.didReceive(data)
+    entry.task.didFinish()
+  }
+
+  private func fail(_ key: ObjectIdentifier) {
+    guard let entry = liveTasks.removeValue(forKey: key) else { return }
+    entry.task.didFailWithError(URLError(.resourceUnavailable))
   }
 
   private static func makeResponse(
@@ -302,6 +327,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     clearBridgeTarget()
     pendingDocumentUrl = nil
     webView.stopLoading()
+    schemeHandler.cancelAll()
     webView.removeFromSuperview()
   }
 
@@ -381,6 +407,16 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
           forMainFrameOnly: true
         )
       )
+      // WebKit on iPhone answers no media query for it.
+      if UIAccessibility.isReduceTransparencyEnabled {
+        controller.addUserScript(
+          WKUserScript(
+            source: "globalThis.__orcaReduceTransparency=true",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+          )
+        )
+      }
     } else {
       controller.removeScriptMessageHandler(forName: MobileWebShellBridge.handlerName)
       controller.removeAllUserScripts()

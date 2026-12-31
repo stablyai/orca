@@ -1,4 +1,4 @@
-export type TccPromptNoticePayload = { promptCount: number }
+type TccPromptNoticePayload = { promptCount: number }
 
 type TccPromptNoticeClaim = TccPromptNoticePayload & { claimId?: number }
 

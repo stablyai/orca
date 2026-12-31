@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import {
   ZCODE_PLAN_SITE_BASE_URLS,
   type ZcodePlanSite
@@ -15,7 +15,12 @@ import {
   readZcodeV2PlanCredential
 } from '../../zcode-v2-plan-credentials'
 import { readZcodePlanApiKey } from '../../zcode-plan-api-key-store'
+import { writableZcodeCatalogPath } from './zcode-writable-catalog'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
+import {
+  ZcodeAppServerRequestError,
+  ZcodeAppServerTimeoutError
+} from '../../app-server/zcode-app-server-errors'
 import {
   asJsonRecord as asRecord,
   readNonEmptyString as readString
@@ -75,7 +80,7 @@ async function readCatalog(path: string) {
     throw new Error('Invalid ZCode built-in model catalog revision.')
   }
   const sourceKey = createHash('sha256').update(path).digest('hex')
-  return { path, revision: `zcode-builtin:${revision}:${sourceKey}` }
+  return { path, contents: buffer, revision: `zcode-builtin:${revision}:${sourceKey}` }
 }
 
 async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
@@ -103,6 +108,25 @@ async function builtinCatalog(runtime: ResolvedZcodeRuntime) {
   return null
 }
 
+/** ZCode Desktop's own program looks for its catalog in other folders and exits without it. */
+async function overriddenDesktopCatalog(runtime: ResolvedZcodeRuntime) {
+  const entry = zcodeRuntimeEntry(runtime)
+  if (!isAbsolute(entry)) {
+    return null
+  }
+  try {
+    const program = await realpath(entry)
+    return basename(program) === 'zcode.cjs'
+      ? await readCatalog(join(dirname(program), '..', 'config', 'provider', 'zcode-builtin.json'))
+      : null
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  }
+}
+
 async function resolveCatalog(
   env: Record<string, string>,
   runtime: ResolvedZcodeRuntime,
@@ -120,16 +144,31 @@ async function resolveCatalog(
     }
     return readCatalog(explicit)
   }
+  const overridden = Boolean(settings.agentCmdOverrides?.zcode?.trim())
   if (!hasCredentials && runtime.kind === 'standalone-cli') {
-    return null
+    return overridden ? withWritableCatalog(env, await overriddenDesktopCatalog(runtime)) : null
   }
-  const catalog = await builtinCatalog(runtime)
-  if (catalog || !settings.agentCmdOverrides?.zcode?.trim()) {
-    return catalog
+  const catalog =
+    (await builtinCatalog(runtime)) ?? (overridden ? await overriddenDesktopCatalog(runtime) : null)
+  if (catalog || !overridden) {
+    return withWritableCatalog(env, catalog)
   }
   // A wrapper can delegate to the CLI on PATH. Keep launching the wrapper.
   const cli = await resolveZcodeCli(env)
-  return cli.command === runtime.command ? null : builtinCatalog(cli)
+  return cli.command === runtime.command
+    ? null
+    : withWritableCatalog(env, await builtinCatalog(cli))
+}
+
+async function withWritableCatalog(
+  env: Record<string, string>,
+  catalog: Awaited<ReturnType<typeof readCatalog>> | null
+) {
+  if (!catalog) {
+    return null
+  }
+  const path = await writableZcodeCatalogPath(catalog, env)
+  return path === catalog.path ? catalog : readCatalog(path)
 }
 
 export type ZcodeAccount = {
@@ -172,16 +211,29 @@ export async function prepareZcodeAccount(
     account: {
       credentials: () => credentials,
       push: async (connection, signal) => {
-        await connection.request(
-          'provider/updateAccountConfig',
-          {
-            revision: `orca-${Date.now()}`,
-            basedOnZCodeBuiltinRevision: catalog.revision,
-            providers: { [providerId]: { access: { type: 'zhipu-account', entitled: true } } },
-            states: { [providerId]: { availability: 'available', entitled: true, current: true } }
-          },
-          { timeoutMs: 10_000, signal }
-        )
+        try {
+          await connection.request(
+            'provider/updateAccountConfig',
+            {
+              revision: `orca-${Date.now()}`,
+              basedOnZCodeBuiltinRevision: catalog.revision,
+              providers: { [providerId]: { access: { type: 'zhipu-account', entitled: true } } },
+              states: { [providerId]: { availability: 'available', entitled: true, current: true } }
+            },
+            { timeoutMs: 10_000, signal }
+          )
+        } catch (error) {
+          // A standalone CLI may keep its own sign-in and refuse this, so the session can still open.
+          if (
+            runtime.kind !== 'standalone-cli' ||
+            !(
+              error instanceof ZcodeAppServerRequestError ||
+              error instanceof ZcodeAppServerTimeoutError
+            )
+          ) {
+            throw error
+          }
+        }
       }
     }
   }

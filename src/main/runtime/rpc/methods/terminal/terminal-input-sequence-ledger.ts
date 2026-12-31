@@ -10,13 +10,13 @@ import {
 import type { TerminalInputSessionBinding } from '#shared/terminal/input/terminal-ordered-input'
 
 // Bound per-PTY/client-session entries; evicted idle sessions have no pending acknowledgements.
-export const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS = 4096
+const TERMINAL_INPUT_SEQUENCE_LEDGER_MAX_SESSIONS = 4096
 
 /** Refused proves no write; delivery-unknown may have written and must never be blindly retried as a duplicate command. */
 export type TerminalInputWriteOutcome = 'applied' | 'refused' | 'delivery-unknown'
 
 /** Settle every sequence through appliedSeq; resend requests the remaining suffix in order after a refusal/gap. */
-export type TerminalInputAdmission = {
+type TerminalInputAdmission = {
   kind: 'applied' | 'delivery-unknown' | 'resend'
   appliedSeq: number
   unverifiable?: 'partial_write' | 'transport_settlement_lost'

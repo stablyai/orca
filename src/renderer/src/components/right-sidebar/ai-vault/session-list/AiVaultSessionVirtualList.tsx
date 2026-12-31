@@ -2,11 +2,8 @@ import { SubagentExpansionProvider } from './ai-vault-subagent-expansion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-import type {
-  AiVaultScope,
-  AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import type { AiVaultScope, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultResumeStartup } from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -25,7 +22,7 @@ import type {
   AiVaultSessionResumeActions,
   AiVaultSessionResumeState
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
-import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionWorktreeInfo } from '#shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   extractVaultVirtualRowIndexes,
   getVaultStickyHeaderIndexes,
@@ -36,7 +33,7 @@ import {
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
 import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
 import { AiVaultSessionListViewport } from './AiVaultSessionListViewport'
-import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
   type AiVaultSessionRowChatActions
@@ -68,6 +65,7 @@ export function AiVaultSessionVirtualList({
   filteredSessionsCount,
   noAgentsSelected,
   error,
+  blockedReason = null,
   vaultScope,
   buildResumeStartup,
   getOriginalPaneTarget,
@@ -113,6 +111,8 @@ export function AiVaultSessionVirtualList({
   filteredSessionsCount: number
   noAgentsSelected: boolean
   error: string | null
+  /** Why the scan could not list anything, so an empty list does not read as no sessions. */
+  blockedReason?: string | null
   vaultScope: AiVaultScope
   buildResumeStartup: (session: AiVaultSession, worktreeId?: string | null) => AiVaultResumeStartup
   getOriginalPaneTarget: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
@@ -340,10 +340,13 @@ export function AiVaultSessionVirtualList({
 
         {!loading && sessionsCount === 0 && !error ? (
           <EmptyState
-            title={t(
-              'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
-              'No agent sessions found'
-            )}
+            title={
+              blockedReason ||
+              t(
+                'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
+                'No agent sessions found'
+              )
+            }
           />
         ) : null}
 

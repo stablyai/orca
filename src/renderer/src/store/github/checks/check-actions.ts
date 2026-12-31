@@ -2,16 +2,13 @@ import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { withGitHubCheckDetailsTimeout } from '@/runtime/repository-github/github-check-details-timeout'
 import { normalizeCheckRunDetails } from '@/lib/source-control/checks/check-run-details-normalization'
 import { syncPRChecksStatus } from './github-checks'
 import { checkRunDetailsReadError } from './check-run-details-read-error'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
