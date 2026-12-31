@@ -62,6 +62,9 @@ it('returns to code after a path, a %r regexp or an interpolation', async () => 
   expect(lastEnd('def a\n  x = if l.any? { |i| i } then 1 else 2 end\nend')).toBe(
     'keyword.def.ruby'
   )
+  expect(lastEnd('def a\n  x = if l.any? { |i| i.all? { |j| j } } then 1 else 2 end\nend')).toBe(
+    'keyword.def.ruby'
+  )
   expect(lastEnd('x = if a\n  b\nend')).toBe('keyword.ruby')
   const assignment = tokenizer.tokenize('x/=2', true, tokenizer.getInitialState())
   expect(assignment.tokens.map(({ type }) => type)).toEqual([

@@ -39,7 +39,12 @@ function withClosedRubyStrings(language: MonarchLanguage): MonarchLanguage {
         ...modifier.slice(1)
       ],
       // Braces of a block or hash in a modifier; they end with the line, as the modifier does.
-      braces: [modifier[0], [/\}/, '@brackets', '@pop'], { include: '@root' }],
+      braces: [
+        modifier[0],
+        [/\{/, '@brackets', '@braces'],
+        [/\}/, '@brackets', '@pop'],
+        { include: '@root' }
+      ],
       dividend: [
         // After a value, `/` divides, as in `prefix/"etc/app"`. Monaco starts a regexp there.
         [
