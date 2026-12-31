@@ -65,7 +65,7 @@ export function NativeChatKeptAccountDock({
   const { account } = kept
   const card = account ? (
     <NativeChatDockJoinedCardFrame>
-      <div className="flex min-h-8 min-w-0 items-center gap-2 py-[3px] pr-2.5 pl-3.5">
+      <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 py-[3px] pr-2.5 pl-3.5">
         <KeptAccountWords
           account={account}
           target={dock.pane.target}
@@ -196,7 +196,7 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
           place={place}
         />
       </p>
-      {remote?.prompt}
+      {remote?.prompt && <div className="order-last w-full">{remote.prompt}</div>}
       {signIn ? (
         <Tooltip>
           <TooltipTrigger asChild>
