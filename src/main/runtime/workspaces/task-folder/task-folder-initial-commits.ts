@@ -4,7 +4,7 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan
 } from './project-worktree-companion-members'
-import { runTaskFolderGit } from './task-folder-git'
+import { assertTaskFolderMemberBases, runTaskFolderGit } from './task-folder-git'
 
 type MemberBases = { memberBaseBranches?: Record<string, string>; baseBranch?: string }
 
@@ -77,5 +77,6 @@ export async function resolveTaskFolderForCheckout(
     return null
   }
   await assertTaskFolderInitialCommits(plan, { memberBaseBranches: request.memberBaseBranches })
+  await assertTaskFolderMemberBases(plan.companions, request.memberBaseBranches)
   return plan
 }

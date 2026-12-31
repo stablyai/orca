@@ -7,6 +7,7 @@ import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestra
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 
 /** Printed on every link so a wrong `--item` number is seen at once. */
 export function formatLinkedItem(item: NonNullable<WorkerStartReceipt['linkedItem']>): string {
@@ -37,6 +38,13 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   if (workspace) {
     const baseRef = createdWorktreeField(value.effects, 'baseRef')
     lines.push(`Created workspace: ${workspace}${baseRef ? ` (from ${baseRef})` : ''}`)
+    const repositories = createdWorktreeRepositories(value.effects)
+    if (repositories) {
+      const names = repositories.map((repo) =>
+        repo.baseRef ? `${repo.name} (from ${repo.baseRef})` : repo.name
+      )
+      lines.push(escapeTerminalControlCharacters(`Repositories: ${names.join(', ')}`, true))
+    }
   }
   if (value.lastError) {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
@@ -77,6 +85,20 @@ export function createdWorktreeField(
     }
   }
   return undefined
+}
+
+/** The checkouts of a created Multi-Repo Project workspace; absent for one repository. */
+export function createdWorktreeRepositories(
+  effects: unknown[] | undefined
+): { id: string; name: string; baseRef?: string }[] | undefined {
+  const created = effects?.find(
+    (effect): effect is { repositories: { id: string; name: string; baseRef?: string }[] } =>
+      typeof effect === 'object' &&
+      effect !== null &&
+      'repositories' in effect &&
+      Array.isArray(effect.repositories)
+  )
+  return created?.repositories
 }
 
 export function formatWorkerRead(
