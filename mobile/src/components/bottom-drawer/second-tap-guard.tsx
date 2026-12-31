@@ -25,8 +25,8 @@ export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
 }
 
-/** A sheet that shrinks as a finger comes down on its top row leaves the tap outside it. For a moment
- *  `covered` still counts everything up to where it stood. */
+/** A tap can beat a rising sheet to its place, or come down on its top row just as it shrinks: `covered`
+ *  counts all it will take up, and for a moment all it did. */
 export function useShrinkingSheet() {
   const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
   return useMemo(() => {
@@ -43,10 +43,9 @@ export function useShrinkingSheet() {
         current.height = height
       },
       covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
-        isRecent() &&
         Math.abs(fromCenter) <= last.current.width / 2 &&
         overFoot >= 0 &&
-        overFoot <= last.current.stood
+        overFoot <= (isRecent() ? last.current.stood : last.current.height)
     }
   }, [])
 }
