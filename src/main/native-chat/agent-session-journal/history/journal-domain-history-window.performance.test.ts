@@ -194,7 +194,7 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
         const turnId = `turn-${turn}`
         const { snapshot, complete } = readJournalDomainOperationWindow(
           new JournalSqlScope(db, 'chat', 'epoch'),
-          { turnIds: [turnId], withoutToolOutput: true }
+          { turnIds: [turnId], afterSequence: 0, withoutToolOutput: true }
         )
         expect(complete).toBe(true)
         expect(snapshot.items).toHaveLength(3 * count)

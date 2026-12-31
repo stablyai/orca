@@ -5,6 +5,8 @@ import {
   flattenTerminalQuickCommandForReportedShell,
   loadTerminalQuickCommands
 } from './terminal-quick-commands'
+import { searchTerminalQuickCommands } from './terminal-quick-command-search'
+import type { TerminalQuickCommand } from './terminal-quick-command-types'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   [
@@ -153,6 +155,13 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['x=$(case a in', 'a)', 'b', ';;', 'esac)', 'case a in a) c;; esac; echo come in', 'ls'],
     'x=$(case a in a) b; ;; esac); case a in a) c;; esac; echo come in; ls'
   ],
+  // Why: a semicolon right after `<(` or `>(` is a bash syntax error, so the script stops there.
+  [
+    'input and output process substitutions',
+    'linux',
+    ['cat <(', '  echo api', '  echo web', ') > >(', '  sort', ')'],
+    'cat <( echo api; echo web; ) > >( sort; )'
+  ],
   [
     'array elements that run several commands',
     'linux',
@@ -171,6 +180,32 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
     'case $x in start) a; ;; end) b; ;; esac; ls'
   ],
+  // Why: bash rejects a semicolon after an opening backtick, then runs the later lines with an empty value.
+  [
+    'backticks that open, close or are text at a line end',
+    'linux',
+    ['x=`', 'a', 'b`', 'echo "`', 'c', '`"', 'echo \\`', "echo '`'", 'y=`d`', 'ls'],
+    'x=` a; b`; echo "` c; `"; echo \\`; echo \'`\'; y=`d`; ls'
+  ],
+  [
+    '`in` on the line after `for` or `case`',
+    'linux',
+    [
+      'for f',
+      'in a b',
+      'do',
+      'case $f',
+      'in',
+      'a)',
+      'c',
+      ';;',
+      'esac',
+      'done',
+      'echo for x',
+      'in y'
+    ],
+    'for f in a b; do case $f in a) c; ;; esac; done; echo for x; in y'
+  ],
   [
     'case block as a condition in an array element',
     'linux',
@@ -182,6 +217,69 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'linux',
     ['a=()', '(b)', 'c+=()', '{ d; }'],
     'a=(); (b); c+=(); { d; }'
+  ],
+  [
+    'arithmetic with grouping and a substitution',
+    'linux',
+    [
+      '((',
+      'x = 1',
+      '+ 2',
+      '))',
+      'echo $((',
+      '(',
+      'x',
+      '+ 1',
+      ')',
+      '* $(',
+      'a',
+      'b',
+      ')',
+      '))',
+      'ls'
+    ],
+    '(( x = 1 + 2 )); echo $(( ( x + 1 ) * $( a; b; ) )); ls'
+  ],
+  [
+    'nested subshells that only start like arithmetic',
+    'linux',
+    [
+      '((',
+      'a',
+      ')',
+      'b',
+      ')',
+      'echo $((a',
+      'b',
+      ')',
+      'c',
+      ')',
+      'cat <((a',
+      'b))',
+      '((',
+      'case x in x) a;;',
+      'esac',
+      'b',
+      '))'
+    ],
+    '(( a; ); b; ); echo $((a; b; ); c; ); cat <((a; b)); (( case x in x) a;; esac; b; ))'
+  ],
+  [
+    // dash runs these as commands; joined with a space, the first would delete the second line's files.
+    'nested subshells closed like arithmetic',
+    'linux',
+    [
+      '((rm a',
+      'rm b))',
+      '((cp $a $b',
+      '/bin/rm "$c"))',
+      '(( x = y[1]',
+      '- $( (a b) ) * (z)',
+      '/5/2 ))',
+      '(( x = "$(printf %s "4 ")"',
+      '+ 1 ))'
+    ],
+    '((rm a; rm b)); ((cp $a $b; /bin/rm "$c")); (( x = y[1] - $( (a b) ) * (z) /5/2 )); (( x = "$(printf %s "4 ")" + 1 ))'
   ],
   [
     'PowerShell method call before an expression',
@@ -337,6 +435,32 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'claude "say `"hi; # Tests; bye`""; dir'
   ],
   [
+    'PowerShell backtick line continuations, but not an escaped backtick at a line end',
+    'powershell',
+    [
+      'docker run `',
+      '\t-p 80:80 `',
+      '  nginx',
+      'echo ``',
+      'echo a ``',
+      'cmd /c echo --% keep `',
+      'dir'
+    ],
+    'docker run -p 80:80 nginx; echo ``; echo a ``; cmd /c echo --% keep `; dir'
+  ],
+  [
+    'PowerShell literal backtick after a continued `--%`',
+    'powershell',
+    ['cmd /c echo `', '--% keep `', 'dir'],
+    'cmd /c echo --% keep `; dir'
+  ],
+  [
+    'PowerShell backticks at a line end inside quotes, which are text',
+    'powershell',
+    ["echo 'keep `", "  literal' `", '  next', 'echo "a `', 'b"', "echo 'user@'"],
+    "echo 'keep `; literal' next; echo \"a `; b\"; echo 'user@'"
+  ],
+  [
     'PowerShell curly quotes and text after `--%`',
     'powershell',
     [
@@ -371,6 +495,25 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       'echo done'
     ],
     'echo a; echo "say \\"hi # there\\""; x=`date # now`; echo \'it\\\'s # literal\'; echo done'
+  ],
+  [
+    'cmd.exe caret line continuations, but not an escaped or quoted caret at a line end',
+    'cmd',
+    [
+      'docker run -d ^',
+      '  -p 8080:80 ^',
+      '\tnginx',
+      'echo a^',
+      'b',
+      'echo ^^',
+      'echo "a ^',
+      'echo ^"c ^',
+      'd^"',
+      '# note ^',
+      'echo kept ^',
+      '# tail'
+    ],
+    'docker run -d  -p 8080:80  nginx; echo ab; echo ^^; echo "a ^; echo ^"c d^"; echo kept ^'
   ],
   [
     'cmd.exe on Windows keeps trailing `#` text intact',
@@ -441,7 +584,7 @@ it('strips a trailing `#` comment only when the shell supports `#` comments', ()
   expect(run('linux')).toBe('echo a; dir')
 })
 
-it('keeps text that PowerShell and WSL read differently when a paired host reports only its default shell', () => {
+it('keeps text that the Windows shell and WSL read differently when a paired host reports only its default shell', () => {
   const run = (shellFamily: AgentStartupShell, lines: string[]) =>
     flattenTerminalQuickCommandForReportedShell(
       { id: 'id', label: 'Label', command: lines.join('\n'), appendEnter: true },
@@ -454,6 +597,9 @@ it('keeps text that PowerShell and WSL read differently when a paired host repor
   )
   expect(run('posix', ['cd "C:\\src\\"', 'git commit -m "fix # 3"', 'git push'])).toBe(
     'cd "C:\\src\\"; git commit -m "fix # 3"; git push'
+  )
+  expect(run('cmd', ['git reset --soft HEAD^', 'git status'])).toBe(
+    'git reset --soft HEAD^; git status'
   )
 })
 
@@ -479,4 +625,15 @@ it('keeps a command whose agent this version lacks until a version has it again'
       terminalQuickCommandsUnavailable: [known]
     })
   ).toEqual({ terminalQuickCommands: [claude, known] })
+})
+
+it('matches a composed query against a decomposed macOS path in a quick command body', () => {
+  const commands: TerminalQuickCommand[] = [
+    { id: 'logs', label: 'Watch', command: 'tail -f ./ロク\u3099/app.log', appendEnter: true },
+    { id: 'test', label: 'Test', command: 'npm test', appendEnter: true }
+  ]
+
+  expect(searchTerminalQuickCommands(commands, 'ログ').map((c) => c.id)).toEqual(['logs'])
+  const named = { id: 'n', label: 'ロク\u3099', command: 'echo', appendEnter: true }
+  expect(searchTerminalQuickCommands([named], 'ログ').map((c) => c.id)).toEqual(['n'])
 })

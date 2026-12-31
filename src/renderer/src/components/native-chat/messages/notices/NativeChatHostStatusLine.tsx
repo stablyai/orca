@@ -1,14 +1,25 @@
+import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   AGENT_SESSION_HOST_STATUS_COPY as HOST_STATUS_COPY,
   type AgentSessionHostStatusPresentation
-} from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { AGENT_CLI_UPDATE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-session/view/agent-session-host-status-rows'
+import { AGENT_CLI_UPDATE_RUNTIME_CAPABILITY } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import {
+  modelCliTooOldWords,
+  modelCliUpdateState,
+  type OwnCliTooOld
+} from '#shared/agent-session/failures/agent-session-model-failure-words'
+import {
+  useAgentCliUpdate,
+  type AgentCliUpdateView
+} from '@/components/agent-cli-update/use-agent-cli-update'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { NativeChatNoticeCard } from './NativeChatNoticeCard'
@@ -77,16 +88,95 @@ function NativeChatWarningHostStatusCard({
     presentation === 'antigravity-outdated' && hostCanUpdate && !updated
       ? (setup?.update ?? null)
       : null
-  // A row Orca can only explain has no update to start.
-  const explained = update?.update?.message
-  const running = update?.run?.phase === 'running' || update?.run?.phase === 'queued'
-  const failed = update?.run?.phase === 'failed'
   const text = updated
     ? t(
         'components.native-chat.notices.antigravityUpdated',
         'Antigravity CLI updated. Start a new chat to use the new version.'
       )
     : hostStatusText(presentation, t)
+  return (
+    <CliUpdateCard
+      text={text}
+      updated={updated}
+      update={update}
+      // A row Orca can only explain has no update to start.
+      explained={update?.update?.message}
+    />
+  )
+}
+
+function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Translate): string {
+  switch (words.copy) {
+    case 'requiresVersion':
+      return t(
+        'components.native-chat.notices.modelRequiresCliVersion',
+        '{{model}} requires {{cli}} {{minVersion}} or later.',
+        words.values
+      )
+    case 'requiresNewer':
+      return t(
+        'components.native-chat.notices.modelRequiresNewerCli',
+        '{{model}} requires a newer {{cli}}.',
+        words.values
+      )
+    case 'updated':
+      return t(
+        'components.native-chat.notices.cliUpdatedSendAgain',
+        '{{cli}} updated. Send again.',
+        words.values
+      )
+    case 'updatedNewChat':
+      return t(
+        'components.native-chat.notices.cliUpdatedNewChat',
+        '{{cli}} updated. Start a new chat to use the new version.',
+        words.values
+      )
+  }
+}
+
+/** A model the person's own Claude Code or Codex is too old for. */
+export function NativeChatModelCliTooOldCard({
+  tooOld
+}: {
+  tooOld: OwnCliTooOld
+}): React.JSX.Element {
+  const t = useTranslate()
+  const setup = useNativeChatHostSetupView()
+  const target = setup?.host
+  const { agent } = tooOld
+  // By the refusing agent: the chat may have switched to another since.
+  const view = useAgentCliUpdate(target, agent)
+  useEffect(() => {
+    if (target) {
+      void appStoreActions.checkAgentCliUpdatesOnOpen(target, { agents: [agent] })
+    }
+  }, [target, agent])
+  const { updated, update, run } = modelCliUpdateState(tooOld, view)
+  const words = modelCliTooOldWords(tooOld, { updated, backgroundWork: setup?.backgroundWork })
+  return (
+    <CliUpdateCard
+      text={modelCliTooOldText(words, t)}
+      updated={updated}
+      update={update?.runnable ? { ...view, update, run } : null}
+      explained={update?.message}
+    />
+  )
+}
+
+function CliUpdateCard({
+  text,
+  updated,
+  update,
+  explained
+}: {
+  text: string
+  updated: boolean
+  update: AgentCliUpdateView | null
+  explained: string | undefined
+}): React.JSX.Element {
+  const t = useTranslate()
+  const running = update?.run?.phase === 'running' || update?.run?.phase === 'queued'
+  const failed = update?.run?.phase === 'failed'
   return (
     <NativeChatNoticeCard
       tone={updated ? 'success' : 'warning'}

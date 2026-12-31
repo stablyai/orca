@@ -2,7 +2,7 @@ import {
   cleanGeneratedText,
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail
-} from '../../../shared/source-control/ai/generation/commit-message-agent-output'
+} from '#shared/source-control/ai/generation/commit-message-agent-output'
 import { withMacTailscaleDnsHint } from '../../network/macos-tailscale-dns-diagnostic'
 import {
   captureAgentGenerationFailureOutput,
@@ -12,21 +12,21 @@ import type {
   InternalTextGenerationResult,
   TextGenerationOperation
 } from '../source-control-text-generation-types'
-import { parseOpenCodeGenerationOutput } from '../../../shared/text-generation/output/opencode-generation-output'
-import { parseAntigravityGenerationOutput } from '../../../shared/text-generation/output/antigravity-generation-stream'
+import { parseOpenCodeGenerationOutput } from '#shared/text-generation/output/opencode-generation-output'
+import { parseAntigravityGenerationOutput } from '#shared/text-generation/output/antigravity-generation-stream'
 import {
   findKimiGenerationFailure,
   parseKimiGenerationOutput
-} from '../../../shared/text-generation/output/kimi-generation-output'
+} from '#shared/text-generation/output/kimi-generation-output'
 import { formatKimiGenerationFailure } from './kimi-generation-failure'
 import { exitCodeLogValue, operationLogName } from './text-generation-log-fields'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import {
   textGenerationFailure,
   type TextGenerationFailureFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/text-generation/text-generation-failure-copy'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 
 // Cursor Auto, directly or behind a custom command, prints its routing notice on stdout before the answer.
 function stripCursorRoutingNotice(stdout: string): string {

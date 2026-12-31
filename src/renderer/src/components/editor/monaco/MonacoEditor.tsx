@@ -1,7 +1,7 @@
 import React, { useCallback, useRef, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
-import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
@@ -14,7 +14,7 @@ import { MonacoGutterContextMenu } from './MonacoGutterContextMenu'
 import { isLinuxUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { MAX_TOKENIZATION_LINE_LENGTH } from '@/lib/monaco-languages/monarch-embed-entry-budget'
 import { buildFileEditorWordWrapOptions } from './file-editor-word-wrap-options'
-import { resolveFileEditorMinimapEnabled } from '../../../../../shared/editor/editor-typography'
+import { resolveFileEditorMinimapEnabled } from '#shared/editor/editor-typography'
 import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
 import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import {
@@ -421,6 +421,7 @@ export default function MonacoEditor({
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}
         onRestoreFocus={() => editorRef.current?.focus()}
+        getLines={() => editorRef.current?.getModel()?.getLinesContent()}
         point={gutterMenuPoint}
         line={gutterMenuLine}
         selection={gutterMenuSelection}

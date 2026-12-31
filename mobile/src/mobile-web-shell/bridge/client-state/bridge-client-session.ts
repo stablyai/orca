@@ -14,6 +14,7 @@ import {
 } from '../page-geometry/bridge-safe-area-insets'
 import { EMPTY_PAGE_GEOMETRY, type BridgePageGeometry } from '../page-geometry/bridge-page-geometry'
 import type { BridgeFoldDivision } from '../page-geometry/bridge-fold-division'
+import type { BridgeKeyboardMove } from '../page-geometry/bridge-keyboard-inset'
 import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-terminal-key'
 
 export type BridgeShellSession = {
@@ -26,8 +27,13 @@ export type BridgeShellSession = {
   pageRouteGrants: readonly { pathname: string; grants: readonly string[] }[] | null
   safeAreaInsets: BridgeSafeAreaInsets
   keyboardInset: number
+  /** How long the keyboard takes to reach `keyboardInset`; undefined from apps that do not say. */
+  keyboardMotionMs: number | undefined
+  keyboardMove: BridgeKeyboardMove | undefined
   // Older shells omit this and paint dark native chrome, so absent means dark.
   colorScheme: BridgeColorScheme
+  /** 1 for every shell before the field, and on Android, whose WebView zooms text itself. */
+  fontScale: number
   /** The fold splitting the page on a partially folded device; null when none does, which is
    *  every device that does not fold and every shell before the field. */
   pageGeometry: BridgePageGeometry
@@ -63,10 +69,13 @@ export function readShellSession(
     pageRouteGrants: message.pageRouteGrants ?? null,
     safeAreaInsets: message.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS,
     keyboardInset: message.keyboardInset ?? 0,
+    keyboardMotionMs: message.keyboardMotionMs,
+    keyboardMove: message.keyboardMove,
     pageGeometry: message.pageGeometry ?? EMPTY_PAGE_GEOMETRY,
     foldDivision: message.foldDivision ?? null,
     terminalKeyRail: message.terminalKeyRail ?? [],
     colorScheme: message.colorScheme ?? 'dark',
+    fontScale: message.fontScale ?? 1,
     uiLocale: message.uiLocale ?? null,
     host: message.host ?? null,
     app: message.app ?? null,

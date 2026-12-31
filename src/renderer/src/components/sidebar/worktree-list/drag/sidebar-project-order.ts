@@ -5,11 +5,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import type { RepoSlice } from '@/store/repos/repo-state'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
 import { planRootProjectDrop, type RootProjectDrop } from './root-project-order-commit'
 

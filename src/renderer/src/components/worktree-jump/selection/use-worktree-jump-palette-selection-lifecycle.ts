@@ -5,7 +5,10 @@ import {
   queueBrowserFocusRequest
 } from '@/lib/browser/navigation/browser-focus'
 import { captureCmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
-import { usePaletteFallbackFocus } from '@/components/cmd-j/palette-focus-restore-target'
+import {
+  returnsToFieldOutsideBrowser,
+  usePaletteFallbackFocus
+} from '@/components/cmd-j/palette-focus-restore-target'
 import {
   CREATE_WORKTREE_ITEM_ID,
   getNextWorktreePaletteSelection
@@ -264,7 +267,14 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       if (skipRestoreFocusRef.current) {
         return
       }
-      if (previousActiveTabTypeRef.current === 'browser' && previousBrowserPageIdRef.current) {
+      if (
+        previousActiveTabTypeRef.current === 'browser' &&
+        previousBrowserPageIdRef.current &&
+        !returnsToFieldOutsideBrowser(
+          previousBrowserFocusTargetRef.current,
+          previousFocusElementRef.current
+        )
+      ) {
         requestBrowserFocus({
           pageId: previousBrowserPageIdRef.current,
           target: previousBrowserFocusTargetRef.current

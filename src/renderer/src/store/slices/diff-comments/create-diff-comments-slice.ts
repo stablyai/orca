@@ -26,7 +26,12 @@ import {
   dismissSentNotesStillListedToast,
   showSentNotesStillListedToast
 } from './sent-notes-still-listed-toast'
-import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
+import {
+  diffCommentEditKey,
+  readOwnedDiffComments,
+  type DiffCommentOwner
+} from './diff-comment-owner'
+import { hasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 
 export type DiffCommentsSlice = {
   getDiffComments: (worktreeId: string | null | undefined) => DiffComment[]
@@ -131,6 +136,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     const comment: DiffComment = normalizeDiffComment({
       ...input,
+      ...(input.source === 'markdown' ? { countsFileLines: true } : {}),
       id: createNonSecureContextUuid(),
       createdAt: Date.now()
     })
@@ -230,13 +236,21 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     )
     // A tagged note joined or handed over since capture still holds delivered findings, so those look further.
     const tagged = fresh.filter((snapshot) => snapshot.aiReview)
-    const pending = [
+    const listed = [
       ...filterRevisionsStillListed(
         fresh.filter((snapshot) => !snapshot.aiReview),
         shown
       ),
       ...(tagged.length > 0 && shown.some(createDeliveredCleanup(tagged).touches) ? tagged : [])
     ]
+    // Why: the text typed into a note's edit box is reachable only through its card, so a note being edited stays, marked sent.
+    const editing = new Set(
+      listed.filter((note) => hasUnsentReviewText(diffCommentEditKey(owner, note.id)))
+    )
+    if (editing.size > 0) {
+      markDeliveredDiffCommentsSent(set, get, owner, [...editing])
+    }
+    const pending = listed.filter((note) => !editing.has(note))
     if (pending.length === 0) {
       return true
     }

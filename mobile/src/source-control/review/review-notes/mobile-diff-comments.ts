@@ -7,7 +7,7 @@ import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-co
 import { AiReviewNoteTagSchema } from '../../../../../src/shared/ai-review/ai-review-schema'
 import { isRecord } from '../../../../../src/shared/validation/record'
 
-export type CreateMobileDiffCommentInput = {
+type CreateMobileDiffCommentInput = {
   worktreeId: string
   filePath: string
   oldPath?: string
@@ -50,6 +50,7 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
+      countsFileLines: candidate.countsFileLines === true ? true : undefined,
       body,
       createdAt,
       updatedAt: typeof candidate.updatedAt === 'number' ? candidate.updatedAt : undefined,
@@ -73,7 +74,7 @@ function hostAcceptedNote(comment: DiffComment): DiffComment[] {
   return DiffCommentSchema.safeParse(comment).success ? [comment] : []
 }
 
-export function createMobileDiffComment(input: CreateMobileDiffCommentInput): DiffComment | null {
+function createMobileDiffComment(input: CreateMobileDiffCommentInput): DiffComment | null {
   const body = input.body.trim()
   if (!body) {
     return null

@@ -16,24 +16,14 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { BotFoldChevron } from '../../sidebar/BotFoldChevron'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botItemEventAssignee,
   isSameBotItemActorAssignee
-} from '../../../../../../shared/bots/items/bot-item-schema'
-import {
-  BOT_ITEM_STATUSES,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../../../shared/bots/items/bot-items'
-import {
-  botItemActorName,
-  showsBotItemSenderHeader
-} from '../../../../../../shared/bots/items/bot-item-actor-name'
-import {
-  itemWaitEnded,
-  linkedWaitsOnly
-} from '../../../../../../shared/automations/item-wait-events'
+} from '#shared/bots/items/bot-item-schema'
+import { BOT_ITEM_STATUSES, type BotItem, type BotItemEvent } from '#shared/bots/items/bot-items'
+import { botItemActorName, showsBotItemSenderHeader } from '#shared/bots/items/bot-item-actor-name'
+import { itemWaitEnded, linkedWaitsOnly } from '#shared/automations/item-wait-events'
 import { BotItemBotNamesContext, botItemOwnerAssigneeLabel } from '../BotItemAssigneeMenu'
 import { botItemStatusName } from '../status/bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'

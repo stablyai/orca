@@ -19,7 +19,7 @@ import { gitReadOptionsForWorktree } from '../../../git/command-runner/git-runti
 import { pushTargetWithLocalBranch } from '../../../git/remotes/worktree-push-target-ownership'
 import { assertRuntimeReadWslDistroRunning } from '../../integrations/git/runtime-wsl-background-read-gate'
 
-export type ManagedWorktreeMetadataUpdatesHost = {
+type ManagedWorktreeMetadataUpdatesHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   resolveFolderWorkspace(selector: string): FolderWorkspace | null

@@ -5,8 +5,8 @@ import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/la
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import type { PaneSide } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { PaneSide } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { createPaneTabPreview } from './terminal-pane-tab-preview'
 import {
   holdPaneTabMove,

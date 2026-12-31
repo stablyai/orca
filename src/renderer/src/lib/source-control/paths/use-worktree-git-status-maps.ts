@@ -1,10 +1,7 @@
 import { useMemo } from 'react'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
-import {
-  buildFolderStatusMap,
-  buildStatusMap
-} from '../../../../../shared/git/status/git-path-decoration'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { buildFolderStatusMap, buildStatusMap } from '#shared/git/status/git-path-decoration'
 
 const NO_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
 
