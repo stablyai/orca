@@ -3,15 +3,21 @@ import { revealMarkdownNavigationDetails } from './markdown-navigation-details'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
-import { remarkGfmTagFilter } from '#shared/markdown/remark-gfm-tag-filter'
+import { escapeRawTextTags, remarkGfmTagFilter } from '#shared/markdown/remark-gfm-tag-filter'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
 const INLINE_MATH_SELECTOR = '[data-type="inline-math"][data-latex]'
 const INLINE_HTML_SELECTOR = '[data-raw-markdown-html-inline]'
+// Why: a full parse per chip stalls long documents, so only ambiguous chips reach the parser.
+const PLAIN_INLINE_HTML =
+  /^<(?:!--(?!-?>)[\s\S]*--|\/[a-z][a-z0-9-]*|[a-z][a-z0-9-]*(?: +[a-z_:][\w.:-]*(?:="[^"]*")?)* *\/?)>$/i
 const inlineHtmlParser = unified().use(remarkParse).use(remarkGfmTagFilter).freeze()
 
 // Why: HTML chips also hold text Preview shows, such as `<your_token>` or a filtered `<title>`.
 function isHtmlInPreview(source: string): boolean {
+  if (PLAIN_INLINE_HTML.test(source)) {
+    return escapeRawTextTags(source).startsWith('<')
+  }
   const tree = inlineHtmlParser.parse(`x${source}`)
   inlineHtmlParser.runSync(tree)
   const [paragraph] = tree.children
