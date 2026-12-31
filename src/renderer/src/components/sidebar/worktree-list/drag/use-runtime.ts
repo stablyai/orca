@@ -2,7 +2,7 @@ import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { flushSync } from 'react-dom'
-import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatus } from '#shared/worktree/types'
 import {
   classifyWindowDropRelease,
   isOutsideDropWindow,

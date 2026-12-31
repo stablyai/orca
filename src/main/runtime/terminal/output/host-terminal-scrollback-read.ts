@@ -2,7 +2,7 @@ import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-
 import type { SessionReadTerminalScrollbackResult } from '#shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
 import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
 
-export type HostTerminalScrollbackReadDeps = {
+type HostTerminalScrollbackReadDeps = {
   /** Resolves the caller's worktree selector the way every workspace method does; throws when unknown. */
   resolveWorktreeId: (selector: string) => Promise<string>
   getWorkspaceSession: (worktreeId: string) => WorkspaceSessionState | null

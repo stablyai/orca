@@ -2,7 +2,7 @@ import type {
   ContinueRebaseResult,
   GitUpstreamStatus,
   RebaseFromBaseResult
-} from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { OrcaRebaseMarker } from '../panel/worktree-operation-store'
 

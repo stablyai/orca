@@ -4,6 +4,7 @@ import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-r
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
+import { isUnsavedDraftDialogOpen } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { isModalShownAboveDefaultLayer } from '@/lib/overlay-interaction/visible-overlay'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { subscribeToUnpairedDeviceAuthNotification } from '@/components/mobile/pairing/unpaired-device-auth-notification'
@@ -18,7 +19,7 @@ import { useAppStore } from '@/store/index'
 import { showWorkspaceListThen } from '@/components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '@/store/plugins/navigation/plugin-preview-request'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 
@@ -55,7 +56,7 @@ export function toggleWorktreePaletteFromShortcut(options?: { openOnly?: boolean
     }
     return
   }
-  if (isModalShownAboveDefaultLayer()) {
+  if (isModalShownAboveDefaultLayer() || isUnsavedDraftDialogOpen()) {
     return
   }
   store.openModal('worktree-palette', {

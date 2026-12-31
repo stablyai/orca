@@ -2,7 +2,7 @@
 
 import { provenAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
 import { trackIdleAccountReplacement } from '../../../telemetry/automatic-account-switch-telemetry'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type {
@@ -15,7 +15,7 @@ import {
   structuredAgentSessionChildOwesWork,
   type OutgrownAccountSwitchOutcome
 } from '../recovery/structured-agent-session-outgrown-child'
-import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunLaunchFence } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import {
   captureHostStructuredAgentSessionWork,
@@ -38,6 +38,14 @@ export function retainedStructuredAgentSessionWork(
   continuingId?: string
 ): RetirementDeps['work'] {
   const { deps, sessions } = source
+  const switchingOn = () => {
+    const provider = deps.store.getRecord(id)?.provider
+    return (
+      (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
+      deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider) === true
+    )
+  }
+  const scheduled = () => deps.adapter.usageLimitWork?.(id)?.schedule === true
   return {
     currentWork: () =>
       readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
@@ -45,21 +53,13 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    holdsAccountSwitch: () =>
-      deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true &&
-      deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow',
-    nonAgentChildWorkOpen: (atLimit) => {
-      if (atLimit && deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow') {
-        return true
-      }
-      if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {
-        const provider = deps.store.getRecord(id)?.provider
-        if (provider === 'claude' || provider === 'codex' || provider === 'antigravity') {
-          return source.childWorkOpen(id, 'blocks-limit-switch')
-        }
-      }
-      return source.childWorkOpen(id, 'non-agent')
+    holdsAccountSwitch: () => {
+      const work = deps.adapter.usageLimitWork?.(id)
+      return work?.command === true || work?.schedule === true
     },
+    nonAgentChildWorkOpen: (atLimit) =>
+      (atLimit && scheduled()) ||
+      source.childWorkOpen(id, atLimit && switchingOn() ? 'blocks-limit-switch' : 'non-agent'),
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||

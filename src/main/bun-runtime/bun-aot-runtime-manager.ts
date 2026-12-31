@@ -158,7 +158,12 @@ export class BunAotRuntimeManager {
     if (!this.current.supported || this.isDownloadInFlight()) {
       return this.current
     }
+    const before = this.current
     const available = await this.resolveBinary()
+    // A download can publish progress while the filesystem check is pending.
+    if (this.current.state !== before.state) {
+      return this.current
+    }
     if (!available && !canDownloadBunAotRuntime()) {
       this.current = this.nextStatus({ ...NOT_INSTALLED_RESET, ...UNSUPPORTED })
       return this.current

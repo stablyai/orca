@@ -4,7 +4,7 @@ import { nativeChatScratchFolderName } from '../../native-chat/conversation-file
 import { providerRelayRunLiveness } from '../../provider-relay/app-provider-relays'
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
-import { agentSessionRunPlacement } from '../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 
 /** Removals run this many at a time, so a large leftover folder doesn't hold the launch long. */
 const REMOVE_BATCH = 16

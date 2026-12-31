@@ -1,19 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { windowsDrivePathToLinux } from '../../../../../../shared/file-access/wsl-paths'
-import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import {
   addWslHostWindowsDriveFolder,
   showWslHostWindowsDriveFolderUpdateRequired,
   wslHostServesWindowsDriveFolders
 } from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type WslHostWindowsDriveFolderAdd = {
   distro: string

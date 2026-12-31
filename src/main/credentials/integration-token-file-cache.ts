@@ -1,6 +1,6 @@
 import { inCredentialFileOrder } from './credential-file-io'
 import { readFile } from 'node:fs/promises'
-import type { IntegrationCredentialService } from '../../shared/secure-storage/integration-credential-errors'
+import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
 import {
   CredentialDecryptionError,
   credentialFileHasContent,
@@ -90,6 +90,21 @@ export function createIntegrationTokenFileCache(args: {
         `${args.filePath(id)}.mutation`,
         async () => (await stateFor(id)).error
       )
+    },
+    /** False, changing nothing, for a late verdict on a credential that was replaced since. */
+    async setError(
+      id: string,
+      owns: (token: string) => boolean,
+      error: string | undefined
+    ): Promise<boolean> {
+      return inCredentialFileOrder(`${args.filePath(id)}.mutation`, async () => {
+        const state = await stateFor(id)
+        const owned = state.token !== undefined && owns(state.token)
+        if (owned) {
+          state.error = error
+        }
+        return owned
+      })
     },
     forget(id: string): void {
       readingEntries.get(id)?.invalidate()

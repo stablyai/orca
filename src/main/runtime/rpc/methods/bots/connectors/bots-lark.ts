@@ -82,7 +82,11 @@ export const BOT_LARK_METHODS = [
         }
         const started = await startLarkQrSession(bot, region, host ?? recovery)
         if (started.ok) {
-          endSignInWithAccess(ctx, () => cancelLarkQrSession(started.value.sessionId))
+          const { sessionId } = started.value
+          endSignInWithAccess(ctx, {
+            isOpen: () => larkQrBotId(sessionId) !== undefined,
+            end: () => cancelLarkQrSession(sessionId)
+          })
         }
         return started
       })
@@ -164,7 +168,11 @@ export const BOT_LARK_METHODS = [
         }
         // Stops it before the secret is saved, as a cancelled scan: past that, linking has to finish.
         const ended = new AbortController()
-        endSignInWithAccess(ctx, () => ended.abort(new Error('denied')))
+        let isOpen = true
+        endSignInWithAccess(ctx, {
+          isOpen: () => isOpen,
+          end: () => ended.abort(new Error('denied'))
+        })
         try {
           const res = await saveAndConnectLarkApp(
             host,
@@ -193,6 +201,8 @@ export const BOT_LARK_METHODS = [
               })
         } catch (error) {
           return reportLarkConnectError(params.region, error, params.appSecret)
+        } finally {
+          isOpen = false
         }
       })
   }),

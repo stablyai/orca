@@ -50,7 +50,7 @@ function nonEmptyString(value: unknown): string | null {
 }
 
 /** Reads the child thread's configured effort (unresolved, so Persistent stays "persistent"). */
-export async function readCodexSubagentEffort(
+async function readCodexSubagentEffort(
   rpc: CodexSubagentEffortRpc,
   threadId: string,
   timeoutMs: number | undefined

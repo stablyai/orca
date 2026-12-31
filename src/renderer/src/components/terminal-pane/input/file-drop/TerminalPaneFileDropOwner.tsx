@@ -1,4 +1,4 @@
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useLayoutEffect } from 'react'
 import {
@@ -7,7 +7,7 @@ import {
 } from './use-terminal-pane-file-drop-owner'
 
 /** The pane manager creates the body container outside React. */
-export function TerminalPaneFileDropOwner(args: TerminalPaneFileDropOwnerArgs): null {
+function TerminalPaneFileDropOwner(args: TerminalPaneFileDropOwnerArgs): null {
   const attach = useTerminalPaneFileDropOwner(args)
   useLayoutEffect(() => {
     attach(args.pane.container)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
+import { hostHomeRelativePath } from '../host-folders/host-folder-paths'
 import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
 import { addHostProject, createHostProject } from './project-admission-operations'
 import type { AddProjectPage, HostPath } from './add-project-flow-types'
@@ -9,11 +10,13 @@ import { useCloneTargetCheck } from './use-clone-target-check'
 import { useHostPlaces } from './use-host-places'
 import { translate } from '../i18n/mobile-i18n'
 import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
-import { errorMessage } from '../../../src/shared/errors/error-message'
-import { resolveRuntimePath } from '../../../src/shared/file-access/cross-platform-path'
+import { errorMessage } from '#shared/errors/error-message'
+import { resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 
 export function useAddProjectFlow<Tag = undefined>(args: {
   hosts: readonly ProjectAdmissionHost[]
+  cloneScope?: string
   /** The project is on its host: pick it. Runs even after the sheets closed, for a clone left running.
    *  `tag` is what `open` was given when that add started, so a late clone answers its own opener. */
   onAdded: (
@@ -63,12 +66,17 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const [url, setUrl] = useState('')
   const [cloneName, setCloneName] = useState('')
   const [cloneInto, setCloneInto] = useState<HostPath | null>(null)
-  const projectClone = useProjectClone<Tag>((repo, cloneHost, cloneTag, startedIn) => {
-    setUrl('')
-    setCloneName('')
-    landed(repo, cloneHost, cloneTag, startedIn, true)
-  })
-  const { job: cloneJob, setJob: setCloneJob } = projectClone
+  const projectClone = useProjectClone<Tag>(
+    args.cloneScope,
+    hosts,
+    host?.key,
+    (repo, cloneHost, cloneTag, startedIn) => {
+      setUrl('')
+      setCloneName('')
+      landed(repo, cloneHost, cloneTag, startedIn, true)
+    }
+  )
+  const { job: cloneJob, setJob: setCloneJob, retry } = projectClone
 
   const [createName, setCreateName] = useState('')
   const [createIn, setCreateIn] = useState<HostPath | null>(null)
@@ -89,6 +97,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     // The computer is fixed for the opening (one that dropped out isn't kept): it never shifts under a view.
     if (hostKey === null || !hosts.some((candidate) => candidate.key === hostKey)) {
       setHostKey(hosts[0]?.key ?? null)
+      // Returning to the original computer keeps its Cancel row without reopening its lost view.
+      setCloneJob((job) => (job.status === 'lost' && job.operationId ? { status: 'idle' } : job))
     }
     setStart(way)
     setTag(options.tag)
@@ -107,8 +117,8 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     if (adding || creating) {
       return
     }
-    if (from === 'clone' && cloneJob.status === 'lost') {
-      leaveSettledClone()
+    if (from === 'clone') {
+      setCloneJob((job) => (job.status === 'lost' ? { status: 'idle' } : job))
     }
     if (from === 'cloneInto') {
       go('clone')
@@ -132,7 +142,11 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     }
   }
 
-  const { hostPlaces, placesError } = useHostPlaces(host, page === 'clone' || page === 'create')
+  const viewHost =
+    page === 'clone' && projectClone.owner !== host?.key
+      ? (hosts.find((candidate) => candidate.key === projectClone.owner) ?? null)
+      : host
+  const { hostPlaces, placesError } = useHostPlaces(viewHost, page === 'clone' || page === 'create')
 
   const into = onHost(cloneInto) ?? hostPlaces?.defaultParent ?? null
   const parent = onHost(createIn) ?? hostPlaces?.defaultParent ?? null
@@ -140,13 +154,23 @@ export function useAddProjectFlow<Tag = undefined>(args: {
   const trimmedCloneName = cloneName.trim()
   // The host derives the folder from the URL and says whether it is taken, as the desktop asks it.
   // Only while the Clone sheet shows: a closed sheet's check would load the host for nothing.
-  const checking = page === 'clone' && cloneJob.status === 'idle'
+  const checking =
+    page === 'clone' && (cloneJob.status === 'idle' || (cloneJob.status === 'failed' && !retry))
   const cloneCheck = useCloneTargetCheck({
     target:
       checking && host && into && trimmedUrl
         ? { client: host.client, url: trimmedUrl, destination: into, folderName: trimmedCloneName }
         : null
   })
+
+  // A recovered cancellation can appear on a different computer’s form. Keep the original spelling.
+  const clonePath =
+    into && cloneCheck?.status === 'checked' && hostPlaces
+      ? hostHomeRelativePath(
+          joinHostBrowsePath(into, cloneCheck.check.folderName, hostPlaces.pathFlavor),
+          hostPlaces.home
+        )
+      : null
 
   async function addFolder(folder: HostFolder): Promise<void> {
     if (!host || adding) {
@@ -181,23 +205,25 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       ? { ...host, supportsCloneCancel: false }
       : host
     await projectClone.start(
-      cloneHost,
-      cloneCheck.check.folderName,
       {
-        url: trimmedUrl,
-        destination: into,
-        ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
+        host: cloneHost,
+        name: cloneCheck.check.folderName,
+        displayPath: clonePath ?? cloneCheck.check.folderName,
+        target: {
+          url: trimmedUrl,
+          destination: into,
+          ...(trimmedCloneName ? { folderName: trimmedCloneName } : {})
+        }
       },
       tag,
       opening.current
     )
   }
 
-  // A failed or lost clone starts over once left or edited; a running one keeps its state.
   function leaveSettledClone(): void {
-    if (cloneJob.status === 'failed' || cloneJob.status === 'lost') {
-      setCloneJob({ status: 'idle' })
-    }
+    setCloneJob((job) =>
+      job.status === 'failed' || job.status === 'lost' ? { status: 'idle' } : job
+    )
   }
 
   /** Added: close the views only if this opening still owns them, and hand the project to the opener. */
@@ -284,7 +310,7 @@ export function useAddProjectFlow<Tag = undefined>(args: {
     exit,
     go,
     hosts,
-    host,
+    host: viewHost,
     chooseHost,
     hostPlaces,
     placesError,
@@ -303,12 +329,13 @@ export function useAddProjectFlow<Tag = undefined>(args: {
       },
       into,
       check: cloneCheck,
+      path: clonePath,
       job: cloneJob,
       clone,
-      retry: () => projectClone.retry(opening.current),
+      retry: retry ? () => retry(opening.current) : null,
       cancel: projectClone.cancel,
-      cancelling: projectClone.cancelling,
-      cancelUnconfirmed: projectClone.cancelUnconfirmed
+      cancellation: projectClone.cancellation,
+      lost: projectClone.lost
     },
     createForm: {
       name: createName,

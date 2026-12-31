@@ -9,6 +9,7 @@ import { BridgeRouteTrailSchema } from './bridge-init-route'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS } from '../page-lifecycle/bridge-connector-return'
 import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS } from '../page-geometry/bridge-chat-dismiss-zone'
+import { BRIDGE_THREAD_PUT_ASIDE_NOTIFY_FIELDS } from '../page-lifecycle/bridge-thread-put-aside'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import {
   BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY,
@@ -93,7 +94,8 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     error: BridgeErrorCaptureSchema,
     // For the crash report the shell offers; shells from before it drop these keys, and a bad one costs only itself.
     stack: pageFaultStackSchema,
-    componentStack: pageFaultStackSchema
+    componentStack: pageFaultStackSchema,
+    contained: z.literal(true).optional()
   }),
   z.object({ v: versionSchema, ...BRIDGE_HAPTICS_NOTIFY_FIELDS }),
   z.object({ v: versionSchema, ...BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS }),
@@ -148,5 +150,6 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
   // Whole-state claim of connector sources this page awaits, behind the `connectorReturn` grant.
   z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS }),
   // Active chat composer bar bounds for native interactive drag-down keyboard dismissal.
-  z.object({ v: versionSchema, ...BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS })
+  z.object({ v: versionSchema, ...BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS }),
+  z.object({ v: versionSchema, ...BRIDGE_THREAD_PUT_ASIDE_NOTIFY_FIELDS })
 ])

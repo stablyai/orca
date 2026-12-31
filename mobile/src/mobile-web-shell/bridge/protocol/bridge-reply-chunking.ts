@@ -19,7 +19,7 @@ export type BridgeReplySplit =
   | { ok: true; frames: string[] }
   | { ok: false; refusal: BridgeRefusal }
 
-export type BridgeReplyAssembly =
+type BridgeReplyAssembly =
   | { status: 'pending' }
   | { status: 'complete'; payload: BridgeReplyPayload }
   | { status: 'failed'; refusal: BridgeRefusal }

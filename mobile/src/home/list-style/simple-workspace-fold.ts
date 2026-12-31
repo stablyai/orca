@@ -8,7 +8,7 @@ import type {
 } from '../../worktree/workspace-list/workspace-list-types'
 
 /** Untouched this long, a workspace folds under its project's "N more". */
-export const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
+const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
 
 function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
   if (
@@ -27,16 +27,23 @@ function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
     row.unread ||
     row.liveTerminalCount > 0 ||
     (row.agents?.length ?? 0) > 0 ||
+    row.keptLine === 'agent' ||
     (emptyChatAgents(row)?.length ?? 0) > 0
   )
 }
 
+// Why: a collapsed parent no longer lists its children, so their recent activity must still count.
+function subtreeActivityAt(row: Worktree, view: WorktreeRowView): number | null {
+  const at = workspaceActivityAt(row)
+  return at === null ? null : Math.max(at, view.hiddenActivityAt ?? at)
+}
+
 /** Not open on the desktop, nothing running, nothing unread, not pinned, and quiet for two days. Bots never fold. */
-export function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
+function isInactiveWorkspace(row: Worktree, view: WorktreeRowView, now: number): boolean {
   if (!isFoldableWorkspace(row, view)) {
     return false
   }
-  const at = workspaceActivityAt(row)
+  const at = subtreeActivityAt(row, view)
   return at !== null && now - at > INACTIVE_AFTER_MS
 }
 
@@ -71,7 +78,7 @@ export function inactiveFoldThresholds(
           foldable = false
           break
         }
-        const at = workspaceActivityAt(item.row)
+        const at = subtreeActivityAt(item.row, item.view)
         if (at === null) {
           foldable = false
           break

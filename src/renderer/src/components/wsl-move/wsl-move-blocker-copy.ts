@@ -5,7 +5,7 @@ import type {
   WslMoveBlocker,
   WslMoveBlockerKind,
   WslMoveBlockingChat
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMovePanesToClose } from './wsl-move-blocking-pane'
 
 export function wslMoveBlockerTitle(
