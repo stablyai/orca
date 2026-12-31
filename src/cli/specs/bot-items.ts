@@ -42,6 +42,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...ITEM_NOTES,
       '--idempotency-key <key> makes retries safe for the owning bot. Reuse the same nonblank key (up to 256 characters) and inputs to get the same item, even after it closes. JSON reports created as true or false. A different request with that key fails.',
+      'With --idempotency-key, use an explicit path like --link ./term_report or --link file:term_report for a filename that looks like a worker handle.',
       'To ask your owner immediately, use --status needs-you with --comment or --ask and its options as in bot item set. Only the owning bot may ask.',
       'Before adding an item about a PR, issue or thread, run `orca bot item list --link <it>`; if one already covers it, update that item.',
       'For work already underway, --link its workers (dispatch:<ctx_id>) and its PR by full URL when known; workers started later with `worker-start --item <n>` link themselves.',

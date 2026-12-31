@@ -142,9 +142,9 @@ async function linkRefArg(ref: string, cwd: string, keyed = false): Promise<stri
   if (path === undefined) {
     return ref
   }
-  // A file appearing or disappearing must not change the retry. Still refuse bare worker handles.
-  if (keyed && terminalWorkerTargetOfRef(ref) === null) {
-    return `file:${path}`
+  // File existence can change between retries. Only an explicit path disambiguates a handle.
+  if (keyed) {
+    return terminalWorkerTargetOfRef(ref) === null ? `file:${path}` : ref
   }
   try {
     await access(path)
