@@ -12,6 +12,7 @@ import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-ke
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { carryProjectRowCommentDraft } from '../item-detail/task-draft-rows'
 import { readTaskDetailAhead } from '../item-detail/task-detail-read-ahead'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -81,9 +82,13 @@ export function GitHubProjectRows({
     (task: TaskItem) => {
       if (task.provider === 'github') {
         setActionItem(task)
+        const rowId = [...tasks].find(([, rowTask]) => rowTask === task)?.[0]
+        if (rowId) {
+          void carryProjectRowCommentDraft(rowId, task)
+        }
       }
     },
-    [setActionItem]
+    [setActionItem, tasks]
   )
   const readTaskAhead = useCallback(
     (task: TaskItem) => client && readTaskDetailAhead(client, task),
