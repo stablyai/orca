@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { MobileSessionTerminalCreateScope } from './mobile-session-terminal-create-scope'
 import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
@@ -38,7 +39,7 @@ import {
   withLaunchReply,
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
-import { findLostCreatedTerminal } from './lost-created-terminal'
+import { findLostCreatedTerminals } from './lost-created-terminal'
 import { openCreatedTerminal } from './open-created-terminal'
 import { showPendingTerminal } from './pending-terminal-tab'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
@@ -115,6 +116,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   const { scheduleDelayedAction, showToast } = scope.feedback
   const { fetchSessionTabs } = scope.tabReconciliation
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
+  const latestCreateRef = useRef('')
   const hostUpdate = useHostUpdateToast()
   const gates = useOptionalHostProtocolGates()
   // The gates name the paired host's OS, which an SSH workspace's own machine may not share.
@@ -165,6 +167,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       .slice(2, 10)}`
     creatingTerminalRef.current = clientMutationId
 
+    latestCreateRef.current = clientMutationId
     const switchSeq = tabSwitchSeqRef.current
     const sentAt = Date.now()
     const openBefore = new Set(scope.tabState.sessionTabsRef.current.map((tab) => tab.id))
@@ -337,13 +340,25 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         reportFork(mobileChatForkRequestFailureMessage(agentName, error))
         return sourceOutcome('reported-failure')
       }
+      // The request is over, so New tab works again while the phone looks for what it made.
+      const replaced = () => latestCreateRef.current !== clientMutationId
+      releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       // A prompt still to be typed into it would be lost, so that one is reported.
       const made = options?.initialPrompt
-        ? null
-        : await findLostCreatedTerminal(scope, { error, sentAt, openBefore, isCurrent })
-      if (made) {
-        if (tabSwitchSeqRef.current === switchSeq) {
-          scope.selection.switchSessionTabRef.current?.(made)
+        ? []
+        : await findLostCreatedTerminals(scope, {
+            error,
+            sentAt,
+            openBefore,
+            isCurrent: () => isCurrent() && !replaced()
+          })
+      // Asked again meanwhile: what is listed now may be the newer one, which speaks for itself.
+      if (replaced()) {
+        return sourceOutcome('created')
+      }
+      if (made[0]) {
+        if (made.length === 1 && tabSwitchSeqRef.current === switchSeq) {
+          scope.selection.switchSessionTabRef.current?.(made[0])
         }
         return sourceOutcome('created')
       }

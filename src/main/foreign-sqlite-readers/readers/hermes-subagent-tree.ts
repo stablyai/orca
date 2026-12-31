@@ -41,7 +41,7 @@ export type SubagentSessionRow = {
   reasoning_tokens: number | null
 }
 
-export type LogicalChild = {
+type LogicalChild = {
   id: string
   parentId?: string
   subagentId?: string

@@ -11,7 +11,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
-export type LiveUsageProvider = 'claude' | 'codex'
+type LiveUsageProvider = 'claude' | 'codex'
 export type LiveUsageAccountResolver = (
   provider: LiveUsageProvider,
   home: string
