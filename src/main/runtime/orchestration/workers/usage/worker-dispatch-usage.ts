@@ -247,7 +247,8 @@ function parseUsage(value: string | null): WorkerDispatchUsage | null {
   }
 }
 
-/** The recorded usage of recent worker Dispatches. */
+/** The recorded usage of recent worker Dispatches, each once: from its row, else from the history
+ *  kept when that row was deleted. */
 export function readWorkerDispatchUsage(
   connection: OrchestrationDbConnection,
   { now }: { now: number }
@@ -256,7 +257,11 @@ export function readWorkerDispatchUsage(
     .prepare(
       `SELECT usage FROM dispatch_contexts
         WHERE usage IS NOT NULL AND status NOT IN ('pending', 'dispatched')
-          AND julianday(completed_at) >= julianday(?)`
+          AND julianday(completed_at) >= julianday(?1)
+       UNION ALL
+       SELECT usage FROM worker_usage_history kept
+        WHERE julianday(completed_at) >= julianday(?1)
+          AND NOT EXISTS (SELECT 1 FROM dispatch_contexts WHERE id = kept.dispatch_id)`
     )
     .all(toSqliteUtcTimestamp(now - WORKER_USAGE_WINDOW_MS))
   return rows.flatMap((row) => parseUsage(text(row.usage)) ?? [])

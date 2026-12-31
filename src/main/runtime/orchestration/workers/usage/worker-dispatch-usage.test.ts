@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
+import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readThroughReaderEntry } from '../../db/reader-worker/orchestration-reader-test-fixture'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
@@ -162,6 +163,59 @@ describe('worker Dispatch usage', () => {
     })
     expect(byAgent.get('codex')).toMatchObject({ first: { runs: 1 }, unknownRuns: 0 })
   })
+})
+
+describe('usage of a deleted worker Dispatch', () => {
+  const recorded = { agent: 'claude', resumed: false, usage: known('claude', 60_000) }
+  const settledWithUsage = (db: OrchestrationDb, handle: string): string => {
+    const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `task for ${handle}` })
+    const { id } = createRootDispatch(db, task.id, handle)
+    db.db
+      .prepare(
+        "UPDATE dispatch_contexts SET status = 'completed', completed_at = ?, usage = ? WHERE id = ?"
+      )
+      .run(new Date(NOW - MINUTE).toISOString(), JSON.stringify(recorded), id)
+    return id
+  }
+
+  for (const reset of ['resetAll', 'resetTasks'] as const) {
+    it(`survives ${reset}, and never counts beside a row that still exists`, () => {
+      const db = openDb()
+      const id = settledWithUsage(db, 'term_a')
+      db.db
+        .prepare(
+          'INSERT INTO worker_usage_history (dispatch_id, usage, completed_at) VALUES (?, ?, ?)'
+        )
+        .run(id, JSON.stringify(recorded), new Date(NOW - MINUTE).toISOString())
+      expect(readWorkerDispatchUsage(db, { now: NOW })).toEqual([recorded])
+      db.resets[reset]()
+      expect(db.dispatches.getDispatchContextById(id)).toBeUndefined()
+      expect(readWorkerDispatchUsage(db, { now: NOW })).toEqual([recorded])
+    })
+  }
+
+  // v57 also runs the migration steps; v58 only the late additions.
+  for (const stamp of [57, 58]) {
+    it(`is kept after an upgrade from a v${stamp} database without the history`, () => {
+      const seeded = openDb()
+      const file = path.join(dir, 'orchestration-0.db')
+      const kept = settledWithUsage(seeded, 'term_a')
+      dbs.pop()!.close()
+      const raw = new Database(file)
+      raw.exec(
+        'DROP TRIGGER trg_dispatch_contexts_keep_usage; DROP TABLE worker_usage_history; ALTER TABLE dispatch_contexts DROP COLUMN usage;'
+      )
+      raw.pragma(`user_version = ${stamp}`)
+      raw.close()
+
+      const db = new OrchestrationDb(file)
+      dbs.push(db)
+      expect(db.dispatches.getDispatchContextById(kept)?.status).toBe('completed')
+      settledWithUsage(db, 'term_b')
+      db.resets.resetTasks()
+      expect(readWorkerDispatchUsage(db, { now: NOW })).toEqual([recorded])
+    })
+  }
 })
 
 describe('paired-server worker Dispatch usage', () => {

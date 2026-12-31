@@ -13,6 +13,7 @@ import {
 } from './settled-run-retention'
 import { deleteRetiredRun, retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
 import { hasSavedSleepingPane } from './settled-run-pane-liveness'
+import { readWorkerDispatchUsage } from '../../workers/usage/worker-dispatch-usage'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
 import '../dispatch-row-writer'
@@ -186,6 +187,32 @@ describe('settled Run retention', () => {
     expect(db!.workerDispatches.getWorkerDispatch(live.dispatchId)).toBeDefined()
     expect(count('worker_terminal_resources WHERE owner_dispatch_id = ?', live.dispatchId)).toBe(1)
     expect(count('worker_presence WHERE dispatch_id = ?', live.dispatchId)).toBe(1)
+  })
+
+  it('keeps the usage of a retired Dispatch for 30 days, counted once', () => {
+    const { run, dispatchId } = createRunWithWorker('used')
+    // The sweep's clock.
+    const now = Number(db!.db.prepare("SELECT strftime('%s', 'now') * 1000 AS ms").get()?.ms)
+    const reported = () => readWorkerDispatchUsage(db!, { now })
+    settle(run.id)
+    ageEveryTimestamp()
+    const usage = { agent: 'claude', resumed: false, usage: { status: 'known', inputTokens: 7 } }
+    db!.db
+      .prepare(
+        "UPDATE dispatch_contexts SET usage = ?, completed_at = datetime('now', '-29 days') WHERE id = ?"
+      )
+      .run(JSON.stringify(usage), dispatchId)
+    expect(reported()).toEqual([usage])
+
+    expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
+    expect(count('dispatch_contexts WHERE id = ?', dispatchId)).toBe(0)
+    expireRows()
+    expect(reported()).toEqual([usage])
+
+    db!.db.exec("UPDATE worker_usage_history SET completed_at = datetime('now', '-31 days')")
+    expect(reported()).toEqual([])
+    expireRows()
+    expect(count('worker_usage_history')).toBe(0)
   })
 
   it('stops retiring a Run whose coordinator pane comes back between pages', () => {

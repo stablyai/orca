@@ -31,6 +31,7 @@ import { migrateV55 } from './migrate-v55'
 import { migrateV56 } from './migrate-v56'
 import { migrateV58 } from './migrate-v58'
 import { DROP_REMOVED_WORK_TRIGGERS_SQL } from '../reset/removed-orchestration-work-store'
+import { DROP_WORKER_USAGE_HISTORY_TRIGGER_SQL } from '../../workers/usage/worker-usage-history-schema'
 
 // CREATE TABLE IF NOT EXISTS won't alter existing tables; migrate atomically before bumping user_version.
 export function migrate(orchestration: OrchestrationDb): void {
@@ -47,7 +48,7 @@ export function migrate(orchestration: OrchestrationDb): void {
       'DROP TRIGGER IF EXISTS trg_deliveries_one_outstanding; DROP VIEW IF EXISTS outstanding_deliveries;'
     )
     // Why: their bodies name columns a step may drop or rebuild; the open after migrate recreates them.
-    db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
+    db.exec(`${DROP_REMOVED_WORK_TRIGGERS_SQL} ${DROP_WORKER_USAGE_HISTORY_TRIGGER_SQL}`)
     db.exec(DROP_CACHE_REVISION_TRIGGERS_SQL)
     applySchemaMigrationsV2ToV12(db, current)
     applySchemaMigrationsV13ToV30(orchestration, current)
