@@ -121,7 +121,7 @@ export function waitingForManualContinue(
 export function usageLimitCutContinuable(
   host: Pick<
     UsageLimitContinueDeps['host'],
-    'store' | 'usageLimitAutoContinue' | 'ephemeralSession' | 'chatPaused'
+    'store' | 'usageLimitAutoContinue' | 'ephemeralSession'
   >,
   id: string,
   cut: HostUsageLimitCut,
@@ -132,7 +132,6 @@ export function usageLimitCutContinuable(
     cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
     (selected || host.usageLimitAutoContinue?.isEnabled(record?.provider) === true) &&
     host.ephemeralSession?.(id) !== true &&
-    host.chatPaused?.(id) !== true &&
     record !== null &&
     // Imported turns have no local owner. Only a new limit here can restart a moved chat.
     !(cut.fence === 0 && 'movedFrom' in record) &&
