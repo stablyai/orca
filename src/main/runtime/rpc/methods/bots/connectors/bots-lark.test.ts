@@ -12,7 +12,8 @@ import { LarkStateStore } from '../../../../../lark/lark-state-store'
 import { getMainHttpClient } from '../../../../../network/http-client'
 import { setActiveSink } from '../../../../../observability/tracer'
 import type { RpcContext } from '../../../core'
-import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
+import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { botShareListedBots } from '../../../../../bots/team-share/bot-share-access'
 import { updateBot } from '../../bots-update'
 import { BOT_LARK_METHODS } from './bots-lark'
@@ -102,6 +103,7 @@ describe('BOT_LARK_METHODS', () => {
             larkHost: host,
             records: {
               list: () => bots,
+              workChoices: () => ({ codeWork: 'self', questions: 'chat' }),
               update: async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
                 bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
                 return bots.find((b) => b.id === id)
@@ -449,7 +451,7 @@ describe('BOT_LARK_METHODS', () => {
     ])
   })
 
-  it('refuses agent callers, teammates, and unlinked apps on bots.update while exposing read-only setting in teammate bots.list', async () => {
+  it('refuses agent/CLI callers, teammates, and unlinked apps on bots.update while preserving owner/remote-owner management and teammate read-only view', async () => {
     bots = [
       makeBot([
         {
@@ -461,12 +463,27 @@ describe('BOT_LARK_METHODS', () => {
         }
       ])
     ]
-    const agentCtx: RpcContext = { ...ctx, caller: LOCAL_CLI_RPC_CALLER }
+    vi.spyOn(ctx.runtime.parts.bots.records, 'update').mockImplementation(async (id, updater) => {
+      bots = bots.map((b) => {
+        if (b.id !== id) {
+          return b
+        }
+        const patch = typeof updater === 'function' ? updater(b) : updater
+        return patch ? applyBotUpdates(b, patch) : b
+      })
+      return bots.find((b) => b.id === id)!
+    })
+    const localCliCtx: RpcContext = { ...ctx, caller: LOCAL_CLI_RPC_CALLER }
+    const pairedCliCtx: RpcContext = {
+      ...ctx,
+      caller: { kind: 'paired-device', deviceId: 'dev-remote-cli', agent: true },
+      callerScope: { kind: 'runtime-paired', grants: [] }
+    }
     const teammateCtx: RpcContext = {
       ...ctx,
       callerScope: { kind: 'bot-share', botId: 'bot-scout', accountId: 'acct-mate' }
     }
-    for (const callerCtx of [agentCtx, teammateCtx]) {
+    for (const callerCtx of [localCliCtx, pairedCliCtx, teammateCtx]) {
       await expect(
         updateBot(
           {
@@ -483,13 +500,56 @@ describe('BOT_LARK_METHODS', () => {
         )
       ).rejects.toThrow('Only the owner can change Feishu / Lark connections or settings.')
     }
+    // Ordinary non-Lark CLI bots.update fields remain allowed.
+    const renamed = await updateBot(
+      { botId: 'bot-scout', updates: { name: 'Scout CLI' } },
+      localCliCtx
+    )
+    expect(renamed.bot.name).toBe('Scout CLI')
+    // Remote paired owner desktop/mobile UI keeps full management of both larkTopicMention and larkApps.
+    const remoteOwnerCtx: RpcContext = {
+      ...ctx,
+      caller: { kind: 'paired-device', deviceId: 'dev-owner-mac' },
+      callerScope: { kind: 'runtime-paired', grants: [] }
+    }
+    const toggledOff = await updateBot(
+      {
+        botId: 'bot-scout',
+        updates: { larkTopicMention: { appId: APP_ID, requireMentionInGroupTopics: false } }
+      },
+      remoteOwnerCtx
+    )
+    expect(toggledOff.bot.larkApps?.[0]?.requireMentionInGroupTopics).toBeUndefined()
+    const remoteAppsUpdated = await updateBot(
+      {
+        botId: 'bot-scout',
+        updates: {
+          larkApps: [
+            {
+              appId: APP_ID,
+              region: 'feishu',
+              botName: 'Scout',
+              ownerOpenId: 'ou_owner_secret',
+              requireMentionInGroupTopics: true
+            }
+          ]
+        }
+      },
+      remoteOwnerCtx
+    )
+    expect(remoteAppsUpdated.bot.larkApps?.[0]?.requireMentionInGroupTopics).toBe(true)
+    const desktopOwnerCtx: RpcContext = {
+      ...ctx,
+      caller: DESKTOP_RPC_CALLER,
+      callerScope: { kind: 'owner' }
+    }
     await expect(
       updateBot(
         {
           botId: 'bot-scout',
           updates: { larkTopicMention: { appId: APP_ID_QR, requireMentionInGroupTopics: true } }
         },
-        ctx
+        desktopOwnerCtx
       )
     ).rejects.toThrow('Feishu / Lark app is not connected to this bot.')
     const listed = botShareListedBots(bots, {

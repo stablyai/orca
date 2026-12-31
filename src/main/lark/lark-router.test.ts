@@ -616,6 +616,7 @@ describe('LarkRouter', () => {
       text: string,
       options: {
         senderOpenId?: string
+        parentId?: string
         mentions?: { key: string; openId?: string; name?: string }[]
         msgType?: string
         content?: string
@@ -628,7 +629,7 @@ describe('LarkRouter', () => {
         chatType: 'group',
         threadId: 'omt_followed',
         rootId: 'om_root_1',
-        parentId: 'om_root_1',
+        parentId: options.parentId ?? 'om_root_1',
         msgType: options.msgType ?? 'text',
         content: options.content ?? JSON.stringify({ text }),
         senderOpenId: options.senderOpenId ?? 'ou_owner_ada',
@@ -636,9 +637,17 @@ describe('LarkRouter', () => {
         mentions: options.mentions ?? []
       })
 
-    // Default OFF preserves old behavior: unmentioned follow-up in a tracked group topic is admitted.
+    // Default OFF preserves old behavior: unmentioned follow-ups in a tracked group topic
+    // (including plain or quoted "stop"/"停止") route to the model and never invoke stopsChain.
     await sendTopic(APP_A, 'om_default_off', 'follow up while switch is off')
-    expect(routed.map((m) => m.event.messageId)).toEqual(['om_default_off'])
+    await sendTopic(APP_A, 'om_default_off_stop', 'stop')
+    await sendTopic(APP_A, 'om_default_off_quote_stop', '停止', { parentId: 'om_bot_reply' })
+    expect(routed.map((m) => m.event.messageId)).toEqual([
+      'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop'
+    ])
+    expect(stops).toEqual([])
 
     // Turn ON requireMentionInGroupTopics for APP_A only (APP_B remains default OFF).
     const bot = router['deps'].getBot('bot-scout')!
@@ -647,8 +656,12 @@ describe('LarkRouter', () => {
       { appId: APP_B, region: 'feishu', botName: 'Pip' }
     ]
 
-    // Unmentioned, plain-text same-name, only-@other, @all, wrong-openId same-name, sticker, and paused unmentioned -> all silently ignored.
+    // Unmentioned messages (including plain/quoted stop/停止, plain-text same-name, @other, @all,
+    // wrong-openId same-name, sticker, paused) are silently ignored without calling model or stop.
     await sendTopic(APP_A, 'om_unmentioned', 'plain follow-up')
+    await sendTopic(APP_A, 'om_topic_stop', 'stop')
+    await sendTopic(APP_A, 'om_topic_stop_zh', '停止')
+    await sendTopic(APP_A, 'om_topic_quote_stop_zh', '停止', { parentId: 'om_bot_reply' })
     await sendTopic(APP_A, 'om_text_same_name', '@Scout plain text without structured mention')
     await sendTopic(APP_A, 'om_only_other', '@_user_1 asking Sam', {
       mentions: [{ key: '@_user_1', openId: 'ou_member_sam', name: 'Sam' }]
@@ -670,14 +683,24 @@ describe('LarkRouter', () => {
     await sendTopic(APP_A, 'om_paused_unmentioned', 'still ignored while paused')
     bot.paused = false
 
-    expect(routed.map((m) => m.event.messageId)).toEqual(['om_default_off'])
+    expect(routed.map((m) => m.event.messageId)).toEqual([
+      'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop'
+    ])
+    expect(stops).toEqual([])
     expect(notices).toEqual([])
     expect(notes).toEqual([])
     expect(unasked).toEqual([])
 
     // Sibling app APP_B (switch OFF) still admits unmentioned follow-ups in the same topic.
     await sendTopic(APP_B, 'om_app_b_unmentioned', 'Pip keeps default behavior')
-    expect(routed.map((m) => m.event.messageId)).toEqual(['om_default_off', 'om_app_b_unmentioned'])
+    expect(routed.map((m) => m.event.messageId)).toEqual([
+      'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop',
+      'om_app_b_unmentioned'
+    ])
 
     // Structured mention of APP_A's botOpenId works (alone or alongside another mention) and keeps auth intact.
     await sendTopic(APP_A, 'om_mentioned_owner', '@_user_1 check logs', {
@@ -745,22 +768,29 @@ describe('LarkRouter', () => {
       senderType: 'user',
       mentions: []
     })
-    await router.handleMessage({
-      appId: APP_A,
-      messageId: 'om_main_stop',
-      chatId: 'oc_grp_topic',
-      chatType: 'group',
-      rootId: 'om_stream_root',
-      parentId: 'om_bot_reply',
-      msgType: 'text',
-      content: JSON.stringify({ text: 'stop' }),
-      senderOpenId: 'ou_owner_ada',
-      senderType: 'user',
-      mentions: []
-    })
+    for (const [messageId, text] of [
+      ['om_main_stop', 'stop'],
+      ['om_main_stop_zh', '停止']
+    ] as const) {
+      await router.handleMessage({
+        appId: APP_A,
+        messageId,
+        chatId: 'oc_grp_topic',
+        chatType: 'group',
+        rootId: 'om_stream_root',
+        parentId: 'om_bot_reply',
+        msgType: 'text',
+        content: JSON.stringify({ text }),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: []
+      })
+    }
 
     expect(routed.map((m) => m.event.messageId)).toEqual([
       'om_default_off',
+      'om_default_off_stop',
+      'om_default_off_quote_stop',
       'om_app_b_unmentioned',
       'om_mentioned_owner',
       'om_mentioned_with_other',
@@ -769,6 +799,7 @@ describe('LarkRouter', () => {
       'om_main_quote'
     ])
     expect(stops).toEqual([
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'om_stream_root') },
       { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'om_stream_root') }
     ])
 
@@ -784,6 +815,6 @@ describe('LarkRouter', () => {
       }
     })
     expect(stopCard).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
-    expect(stops).toHaveLength(2)
+    expect(stops).toHaveLength(3)
   })
 })
