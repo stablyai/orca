@@ -17,12 +17,14 @@ const GOTO_CAPABLE_MAC_APPS = new Set([
 
 // Why: folder names are the fast path; bundle ids survive vendor-renamed .app folders.
 const CURSOR_MAC_BUNDLE_ID = 'com.todesktop.230313mzl4w4u92'
+const WINC_MAC_BUNDLE_ID = 'com.deeix.winc'
 
 async function isGotoCapableMacApp(appPath: string): Promise<boolean> {
   if (GOTO_CAPABLE_MAC_APPS.has(posix.basename(appPath))) {
     return true
   }
-  return (await readMacosBundleId(appPath)) === CURSOR_MAC_BUNDLE_ID
+  const bundleId = await readMacosBundleId(appPath)
+  return bundleId === CURSOR_MAC_BUNDLE_ID || bundleId === WINC_MAC_BUNDLE_ID
 }
 
 // Why: the location arrives over IPC, so check its shape rather than trust the type.
@@ -44,9 +46,8 @@ async function openInMacDefaultEditor(
     if (!(await isGotoCapableMacApp(appPath))) {
       return false
     }
-    // Same `open -n -g` hand-off as the editor's CLI, minus its Node startup and `--env` forwarding.
-    // The editor sees a desktop (non-Dock) open, so it reuses the file's window like a CLI open, and
-    // the empty env keeps Orca's variables out while a cold start resolves the login-shell env.
+    // A fresh process receives --args even when the editor is running and can hand off to it.
+    // Keep Orca's environment out of the editor on cold starts.
     const result = await runProcess({
       program: '/usr/bin/open',
       args: [
@@ -75,7 +76,7 @@ async function openInMacDefaultEditor(
   }
 }
 
-/** Opens the file in its macOS default app only when that app is a VS Code-family editor. */
+/** Opens the file only when its macOS default app is a supported code editor. */
 export async function openInDefaultCodeEditor(
   filePath: string,
   location: RuntimeFileOpenPosition | undefined
@@ -86,7 +87,7 @@ export async function openInDefaultCodeEditor(
   )
 }
 
-/** `shell.openPath` that keeps the line when the file's macOS default app is a VS Code-family editor. */
+/** Preserve the location in supported macOS editors, falling back to the system opener. */
 export async function openPathInDefaultApp(
   filePath: string,
   location: RuntimeFileOpenPosition | undefined
