@@ -254,9 +254,10 @@ export function watchShellReturn(
   let seenSince = 0
   let readAt = -Infinity
   const read = async (): Promise<void> => {
-    readAt = Date.now()
     const current =
       (await judged.evidence.readShellReturn?.(judged.run, handle).catch(() => null)) ?? null
+    // After the read: one that outlasts the hold (a computer that slept) is still a single read.
+    readAt = Date.now()
     if (current !== seen) {
       seen = current
       seenSince = readAt
