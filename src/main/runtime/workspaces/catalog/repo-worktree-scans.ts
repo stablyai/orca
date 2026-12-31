@@ -67,7 +67,7 @@ type RepoScanFailureBackoff = {
   lastCompletedAt: number
   backoffUntil: number
 }
-export type RepoWorktreeScansHost = {
+type RepoWorktreeScansHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
 }

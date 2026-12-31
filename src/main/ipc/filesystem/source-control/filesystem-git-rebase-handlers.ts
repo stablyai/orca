@@ -3,8 +3,8 @@ import type {
   ContinueRebaseAction,
   ContinueRebaseRequest,
   ContinueRebaseResult
-} from '../../../../shared/git/status/git-status-types'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/git/status/git-status-types'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { readRebaseAutoStash } from '../../../git/source-control/mutations/git-conflict-operation'
 import { continueRebase } from '../../../git/source-control/mutations/rebase-continue'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'

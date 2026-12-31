@@ -4,6 +4,10 @@
 import type { Automation } from '#shared/automations/automation-definition'
 import { isAutomationWrite, memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import {
+  isOfAccount,
+  savesWhatMembersMayNot
+} from '../../../../../bots/team-share/teammate-automations'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
 import type { BotWriteTurn } from '../../../../../bots/access/bot-owner-writes'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
@@ -86,7 +90,8 @@ export function memberTurnRefuses(
   if (
     !sessionId ||
     !memberMayNotRun(method) ||
-    memberMayCall(method) ||
+    // Their app checks whose automation it is; in a chat's turn that is read below.
+    (memberMayCall(method) && !isAutomationWrite(method)) ||
     transport.pairedDeviceId !== undefined ||
     transport.plugin !== undefined ||
     !isAgentRpcCaller(resolveRpcCallerIdentity(transport))
@@ -104,12 +109,7 @@ export function memberTurnRefuses(
       if (!wrote || !isAutomationWrite(method)) {
         return wrote !== null
       }
-      // Nor one with a check command, which would not run (`botPrecheckRefusal`).
-      if (write.precheck || write.updates?.precheck) {
-        return true
-      }
-      // Nor one that makes a new webhook, which an empty id asks for.
-      if ([write, write.updates].some((made) => made?.on?.some(({ id }) => id === ''))) {
+      if (savesWhatMembersMayNot(write)) {
         return true
       }
       if (savedId === undefined) {
@@ -120,8 +120,10 @@ export function memberTurnRefuses(
       const movedTo = write.updates?.bot?.botId ?? bot?.botId
       return (
         movedTo !== bot?.botId ||
+        // Another bot's isn't changed from here, theirs or not: they may have lost that one.
+        bot?.botId !== wrote.botId ||
         // One saved for nobody is the owner's, whoever's chat it runs in.
-        wrote.members.some((accountId) => accountId !== bot?.home)
+        wrote.members.some((accountId) => !isOfAccount(bot, accountId))
       )
     })
     .catch(() => false)

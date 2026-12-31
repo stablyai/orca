@@ -26,7 +26,10 @@ import {
   readOrcadReadinessNowCommand
 } from '../../managed-server/install/orcad-remote-readiness-wait'
 import { readBoundedOrcadRemoteRecord } from '../../managed-server/install/orcad-remote-record-file'
-import { execOrcadRemote } from '../../managed-server/install/orcad-remote-runtime-control'
+import {
+  execOrcadRemote,
+  readOrcadRemote
+} from '../../managed-server/install/orcad-remote-runtime-control'
 import {
   ORCAD_INSTALL_MODEL,
   remoteInstallDirName,
@@ -50,7 +53,7 @@ import type { WslOrcadInstanceLockRead } from './connection/wsl-orcad-connect-st
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 const UNRECORDED_ORCAD_CODE = 'wsl_orcad_unrecorded_instance_unverifiable'
 
-export type WslOrcadAdoption =
+type WslOrcadAdoption =
   | { outcome: 'none' }
   | { outcome: 'adopted'; version: string; pid: number; record: OrcadActivationRecord }
 
@@ -136,7 +139,7 @@ async function lockHolderLiveness(
 
 async function readSlotPid(slot: OrcadSlotOptions, version: string): Promise<number | null> {
   const pidFile = joinRemotePath(slot.host, orcadSlotDir(slot, version), ORCAD_PID_FILENAME)
-  const raw = await execOrcadRemote(slot, `cat ${quotePosixShell(pidFile)} 2>/dev/null || true`)
+  const raw = await readOrcadRemote(slot, `cat ${quotePosixShell(pidFile)} 2>/dev/null || true`)
   const pid = Number.parseInt(raw.trim(), 10)
   return Number.isSafeInteger(pid) && pid > 0 ? pid : null
 }
@@ -167,7 +170,7 @@ async function proveHolderServesItsSlot(
   const identity = await resolveOrcadSlotIdentity(slot, holder.version)
   const readiness = parseOrcadReadinessWaitOutput(
     slot.host,
-    await execOrcadRemote(slot, readOrcadReadinessNowCommand(slot.host, identity.remoteDir))
+    await readOrcadRemote(slot, readOrcadReadinessNowCommand(slot.host, identity.remoteDir))
   )
   const verdict = evaluateOrcadActivation(
     readiness.state === 'ready' ? readiness.readiness : null,

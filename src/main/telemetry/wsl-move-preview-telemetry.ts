@@ -4,6 +4,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { WslMovePreview } from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import { wslMoveHostDrop } from '../persistence/moving-wsl-projects/execution/wsl-move-host-drop'
+import { WslMoveWindowUnavailableError } from '../persistence/moving-wsl-projects/orchestration/wsl-move-window-unavailable-error'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 import { durationBucket, trackWslMove, wslMoveHostDropProps } from './wsl-move-telemetry'
 
@@ -21,7 +22,8 @@ export async function runTrackedWslMovePreview(
   } catch (error) {
     const reason = wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error))
     const drop = wslMoveHostDropProps(reason, wslMoveHostDrop(distro, error), 'preview')
-    const key = `${initiator}:${reason}:${drop.host_drop ?? ''}:${distro}`
+    const windowCase = error instanceof WslMoveWindowUnavailableError ? error.windowCase : undefined
+    const key = `${initiator}:${reason}:${drop.host_drop ?? windowCase ?? ''}:${distro}`
     if (!reported.has(key)) {
       reported.add(key)
       trackWslMove({
@@ -30,6 +32,7 @@ export async function runTrackedWslMovePreview(
         phase: 'none',
         reset_reason: reason,
         ...drop,
+        ...(windowCase ? { window_case: windowCase } : {}),
         duration_bucket: durationBucket(performance.now() - startedAt),
         bytes_bucket: '0',
         initiator

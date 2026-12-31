@@ -4,23 +4,23 @@ import { clearTrustIfPrimaryCheckoutGone } from '../removal/worktree-removal-age
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/worktree/host-qualified-identity'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
-import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import {
   preserveStagedWorktreeDetachedHead,
   removeMissingWorktreeRegistration
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { errorMessage } from '#shared/errors/error-message'
+import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
@@ -92,6 +92,7 @@ export async function cleanupStoredWorktreeCompanions(
     force?: boolean
     discardSubmoduleWork?: boolean
     keepCompanionChanges?: boolean
+    beforeCompanionDelete?: (path: string) => Promise<void>
     deleteBranch?: boolean
     hostId?: ExecutionHostId
     isRetry?: boolean
@@ -113,6 +114,7 @@ export async function cleanupStoredWorktreeCompanions(
     force: options?.force,
     discardSubmoduleWork: options?.discardSubmoduleWork,
     keepCompanionChanges: options?.keepCompanionChanges,
+    beforeCompanionDelete: options?.beforeCompanionDelete,
     deleteBranch: options?.deleteBranch,
     isRetry: options?.isRetry,
     onRemainingMembers: (remaining) => {
@@ -139,6 +141,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   force?: boolean
   discardSubmoduleWork?: boolean
   keepCompanionChanges?: boolean
+  beforeCompanionDelete?: (path: string) => Promise<void>
   forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean

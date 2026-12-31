@@ -1,5 +1,5 @@
-import type { OrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { DispatchContextRow, RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import type { BareRecipientResolution } from './recipient-routing'

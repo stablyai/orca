@@ -2,8 +2,8 @@ import type {
   GitLabMRInvolvement,
   ListMergeRequestsResult,
   MRListState
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, glabApiWithHeaders, release } from '../requests/glab-request-admission'
 import {

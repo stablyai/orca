@@ -5,12 +5,12 @@ import type { JournalSqlForkCopy } from '../forks/journal-sql-fork-copy'
 import type { AgentSessionJournalOptions } from '../journal-store-contracts'
 import * as automatic from '../submissions/journal-sql-automatic-submission'
 import { JournalGoalAttachmentInverse } from '../writing/journal-goal-attachment-inverse'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemIdentity,
   AgentJournalCursor,
   AgentSessionJournalIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
 import { readJournalSqlWorkAnswer } from '../current-work/journal-sql-work-answer'
 import { JournalEpochReplacements } from '../context-epochs/journal-epoch-replacements'
 import { journalWroteBeforeOpen, sameJournalCursor } from '../replay/journal-cursor'
@@ -42,7 +42,7 @@ import type { JournalDomainEditLeaseOutcome } from '../queued-messages/journal-d
 /** Every writer command a live handle sends; the open command belongs to the database. */
 export type JournalSqlStoreOperation = Exclude<JournalWriterOperation, { kind: 'open' }>
 
-export type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
+type JournalSqlStorePreparation = automatic.JournalAutomaticAnswers & {
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt

@@ -130,7 +130,7 @@ function usKeyboardKeyForChar(ch: string): UsKeyboardKey | null {
   return null
 }
 
-export type CdpKeyEvent = {
+type CdpKeyEvent = {
   keyCode: number
   key: string
   code: string

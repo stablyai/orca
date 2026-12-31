@@ -1,4 +1,4 @@
-import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
 import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =

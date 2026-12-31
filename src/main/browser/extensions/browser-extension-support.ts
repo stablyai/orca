@@ -1,19 +1,24 @@
 import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-channels'
 import type { SavedBrowserTabsSource } from './tabs-and-windows/browser-extension-discarded-tabs'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const BROWSER_EXTENSIONS_DIR_NAME = 'browser-extensions'
 const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
 
 // Why a live flag: the Settings switch turns extensions on and off without a restart, so
 // every entry point asks at call time.
-let supportEnabled = false
+let supportEnabled: boolean | undefined
+let canEnable: (() => boolean) | undefined
 let supportGeneration = 0
 let deferredStartupPending = false
 let deferredStartupPromise: Promise<void> | null = null
+
+export function setBrowserExtensionSupportPolicy(policy: () => boolean): void {
+  canEnable = policy
+}
 
 export function setBrowserExtensionSupportEnabled(enabled: boolean): void {
   supportEnabled = enabled
@@ -27,12 +32,17 @@ export function clearBrowserExtensionStartupDeferred(): void {
   deferredStartupPending = false
 }
 
-export function isBrowserExtensionSupportEnabled(): boolean {
+// Switching must still unload configured sessions when policy has already denied access.
+export function getConfiguredBrowserExtensionSupport(): boolean | undefined {
   return supportEnabled
 }
 
+export function isBrowserExtensionSupportEnabled(): boolean {
+  return supportEnabled === true && (canEnable?.() ?? true)
+}
+
 export function getBrowserExtensionSupportGeneration(): number | null {
-  return supportEnabled ? supportGeneration : null
+  return isBrowserExtensionSupportEnabled() ? supportGeneration : null
 }
 
 // Held here while startup skips loading the extension graph, so a later Settings
@@ -64,13 +74,14 @@ async function hasRetiredExtensionProfileStorage(): Promise<boolean> {
 
 /** Loads the browser-extension runtime once if startup deferred it for a clean profile. */
 export function ensureBrowserExtensionSupportInitialized(): Promise<void> {
-  if (!deferredStartupPending || !supportEnabled) {
+  if (!deferredStartupPending || !isBrowserExtensionSupportEnabled()) {
     return Promise.resolve()
   }
   if (!deferredStartupPromise) {
     deferredStartupPromise = import('./browser-extension-startup')
       .then(({ ensureBrowserExtensionSupportLoaded }) => {
-        if (!supportEnabled) {
+        if (!isBrowserExtensionSupportEnabled()) {
+          deferredStartupPromise = null
           return
         }
         deferredStartupPending = false
@@ -93,9 +104,14 @@ export async function initializeBrowserExtensionSupportIfEnabled(options: {
   savedBrowserTabs?: SavedBrowserTabsSource
 }): Promise<void> {
   if (options.enabled) {
-    if (await hasPersistedBrowserExtensionFiles()) {
+    const startup = (await hasPersistedBrowserExtensionFiles())
+      ? await import('./browser-extension-startup')
+      : null
+    if (canEnable && !canEnable()) {
+      return
+    }
+    if (startup) {
       deferredStartupPending = false
-      const startup = await import('./browser-extension-startup')
       if (options.attachToOpenPages) {
         startup.ensureBrowserExtensionSupportLoaded(options)
       } else {

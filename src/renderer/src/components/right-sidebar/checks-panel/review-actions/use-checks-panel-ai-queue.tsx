@@ -1,5 +1,5 @@
 import { useSavedSourceControlActionStart } from '../../source-control/ai/use-saved-source-control-action-start'
-import { captureSourceControlActionSelection } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { captureSourceControlActionSelection } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import {
   checksPanelReviewStableKey,
   clearPendingPRCommentAiAck,
@@ -9,14 +9,14 @@ import {
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { toast } from 'sonner'
-import { buildResolvePullRequestConflictsPrompt } from '../../../../../../shared/source-control/recovery/source-control-conflict-prompts'
+import { buildResolvePullRequestConflictsPrompt } from '#shared/source-control/recovery/source-control-conflict-prompts'
 import {
   buildPRCommentsResolutionPrompt,
   isResolvablePRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 

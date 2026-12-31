@@ -17,7 +17,7 @@ import { isQualifiedBaseRef, resolveBaseRefSearchSelector } from './base-ref-sea
 
 type RefSearchPatternGroup = 'all' | 'segmented' | 'branchRoot'
 
-export function mergeBaseRefSearchResultGroups(
+function mergeBaseRefSearchResultGroups(
   groups: readonly BaseRefSearchResult[][],
   limit: number
 ): BaseRefSearchResult[] {
@@ -79,10 +79,7 @@ export async function searchLegacyBaseRefDetails(
   }
 }
 
-export async function listRemoteNames(
-  path: string,
-  options: LocalGitExecOptions = {}
-): Promise<string[]> {
+async function listRemoteNames(path: string, options: LocalGitExecOptions = {}): Promise<string[]> {
   try {
     const { stdout } = await withRepositoryGitCause(
       path,
@@ -99,7 +96,7 @@ export async function listRemoteNames(
   }
 }
 
-export function parseAndFilterSearchRefDetails(
+function parseAndFilterSearchRefDetails(
   stdout: string,
   limit: number,
   remotes: string[] = [],
@@ -138,7 +135,7 @@ export function parseAndFilterSearchRefDetails(
     .slice(0, Math.max(0, limit))
 }
 
-export function normalizeRefSearchQuery(query: string): string {
+function normalizeRefSearchQuery(query: string): string {
   return query.trim().replace(/[*?[\]\\]/g, '')
 }
 

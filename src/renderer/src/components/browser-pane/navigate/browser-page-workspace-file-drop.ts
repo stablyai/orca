@@ -14,10 +14,10 @@ import {
   readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
 import { useAppStore } from '@/store'
-import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPageDocLocation } from '#shared/browser/workspaces/browser-workspace-types'
 
 /** What a workspace file dropped on a browser page should do; the pane carries it out. */
-export type BrowserPageWorkspaceFileDrop =
+type BrowserPageWorkspaceFileDrop =
   | { kind: 'navigate'; url: string }
   | { kind: 'workspace-doc'; docLocation: BrowserPageDocLocation }
   | { kind: 'notice'; message: string }

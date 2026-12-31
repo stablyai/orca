@@ -2,7 +2,7 @@ import React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { shortRefLabel } from '#shared/source-control/short-ref-label'
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
 
 export type BranchCompareStatusHeadSnapshot = {
   baseRef: string

@@ -1,14 +1,8 @@
-import type {
-  GitHubPRMergeMethod,
-  PRInfo
-} from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 type GitHubPRRepo = PRInfo['prRepo']
 
@@ -47,8 +41,7 @@ export async function mergeGitHubHostedReview(args: {
         prRepo: args.prRepo ?? null,
         expectedHeadSha: args.expectedHeadSha
       },
-      // GitHub stack merges can take several asynchronous minutes.
-      { timeoutMs: 4 * 60_000 }
+      { timeoutMs: 30_000 }
     )
   }
   return window.api.gh.mergePR({

@@ -23,7 +23,7 @@ import {
   ORDERED_LIST_MARKER_PATTERN
 } from '../lists/rich-markdown-ordered-list-lines'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
-import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
@@ -56,6 +56,14 @@ const TRANSPORT_ENVELOPE = /\[\[ORCA_RICH_MD:[a-f0-9]{32}:/
 
 function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
+}
+
+// The preview's email shape; its domain may not end in a digit, `-` or `_`, so react@18.2.0 is a package version.
+const EMAIL_AUTOLINK = /^[-.\w+]+@([-\w]+(?:\.[-\w]+)+)/
+
+function isEmailAutolink(source: string): boolean {
+  const domain = EMAIL_AUTOLINK.exec(source)?.[1]
+  return domain !== undefined && !/[-\d_]$/.test(domain)
 }
 
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
@@ -223,6 +231,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   // GFM ends a bare url at whitespace or `<`; end it at an envelope, and at CJK prose punctuation as chat does.
   url(source: string): Tokens.Link | undefined {
     const token = super.url(this.urlBeforeEnvelope.exec(source)?.[0] ?? source)
+    if (token?.href.startsWith('mailto:') && !isEmailAutolink(source)) {
+      return undefined
+    }
     const end = token ? findProseUrlEnd(token.raw) : -1
     return end === -1 ? token : super.url(source.slice(0, end))
   }

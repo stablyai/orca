@@ -14,13 +14,11 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { find as findLinks } from 'linkifyjs'
-import {
-  findProseUrlEnd,
-  splitAtProseUrlTerminators
-} from '../../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 import { parse, sourceContexts } from '../document/rich-markdown-source-blocks'
 import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
+import { createBareLinkSyncPlugin } from './rich-markdown-bare-link-sync'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -271,9 +269,12 @@ export const RichMarkdownLink = Link.extend({
   },
   addProseMirrorPlugins() {
     const { editor, type } = this
-    const { defaultProtocol } = this.options
+    const { defaultProtocol, shouldAutoLink } = this.options
     return [
-      ...(this.parent?.() ?? []).map(skipAutolinkAfterBulkPaste),
+      ...[
+        ...(this.parent?.() ?? []),
+        createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink })
+      ].map(skipAutolinkAfterBulkPaste),
       new Plugin({
         // Tiptap has already inserted the key. Reject only shortcuts that consume linked text.
         filterTransaction(tr, state) {
