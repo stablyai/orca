@@ -8,6 +8,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { deleteHostAiVaultSessionsPermanently } from '../../ai-vault/deletion/host-session-delete'
 import { listAiVaultSessions } from '../../ai-vault/listing/cached-session-list'
+import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import { asRecord } from '../../ai-vault/parsing/session-record-fields'
+import { readCodexNonUserOrigin } from '../../ai-vault/scanners/codex/session-scanner-codex-non-user-origin'
 import { rowConversationOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import { botHomeFolder, botsRootFolder } from '../../bots/workspaces/bot-home'
 import { isGone } from '../../bots/workspaces/bot-home-removal'
@@ -17,12 +20,27 @@ import { deleteCodexRolloutsPermanently } from '../../codex/history/cleanup/code
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { checkCodexRolloutStillIdleInGoneFolder } from '../../workspaces/cleanup/chat-history/codex-rollout-last-cwd'
 import { isChatStillIdleInGoneFolder } from '../../workspaces/cleanup/chat-history/transcript-last-cwd'
+import { readCodexRolloutBytes } from '../transcript-history/codex/codex-rollout-history-stream'
+import { splitTranscriptStreamLines } from '../transcript-streaming/transcript-stream-lines'
 import type { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 
 type Store = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store']
 
 /** Written this recently by an agent Orca didn't just end itself, a file may still be in use. */
 const IN_USE_MS = 5 * 60_000
+const FIRST_LINE_MAX_BYTES = 16 * 1024 * 1024
+
+/** The chat a Codex helper was started from, as the first line of its file says. */
+async function codexHelperParent(filePath: string): Promise<string | null> {
+  for await (const { line } of splitTranscriptStreamLines(
+    readCodexRolloutBytes(filePath),
+    FIRST_LINE_MAX_BYTES
+  )) {
+    const payload = asRecord(parseJsonObject(line)?.payload)
+    return (payload && readCodexNonUserOrigin(payload)?.parentage?.parentThreadId) ?? null
+  }
+  return null
+}
 
 /** Answers the agents that still have a file of these chats. */
 export async function deleteAgentCopies(
@@ -44,11 +62,16 @@ export async function deleteAgentCopies(
   const rows = new Map(
     sessions.filter(({ agent }) => agents.includes(agent)).map((row) => [row.sessionId, row])
   )
+  // A Codex helper has a file of its own; Claude's go with the chat they belong to.
+  const helpers = [...rows.values()].filter((row) => row.subagentSource === 'codex')
+  const helperParents = new Map<string, string | null>()
+  for (const { sessionId, filePath } of helpers) {
+    helperParents.set(sessionId, await codexHelperParent(filePath).catch(() => null))
+  }
   /** The deleted session whose copy this is; none when anyone else holds it too. */
   const ownerOf = (row: AiVaultSession): string | undefined => {
     const owners = rowConversationOwners(store)(row.agent, row.sessionId)
-    // A Codex helper has a file of its own; Claude's go with the chat they belong to.
-    const parent = row.agent === 'codex' && rows.get(row.subagent?.parentSessionId ?? '')
+    const parent = rows.get(helperParents.get(row.sessionId) ?? '')
     if (owners.length === 0) {
       return parent ? ownerOf(parent) : undefined
     }
