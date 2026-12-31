@@ -150,24 +150,6 @@ function clampToPanel(pointer: { x: number; y: number }, rect: DOMRect): { x: nu
   }
 }
 
-type PanelEdgeSplitArgs = {
-  activeDrag: TabDragItemData
-  targetGroupId: string
-  worktreeId: string
-  pointer: { x: number; y: number }
-  groupsByWorktree: Record<string, TabGroup[]>
-  layoutByWorktree: Record<string, TabGroupLayoutNode>
-  panelRect?: DOMRect | null
-  bodyRect?: DOMRect | null
-}
-
-export function resolvePanelEdgePaneColumnSplit(
-  args: PanelEdgeSplitArgs
-): PaneColumnSplitTarget | null {
-  const drop = resolvePanelEdgeDrop(args)
-  return drop?.kind === 'split' ? drop.target : null
-}
-
 function resolvePanelEdgeDrop({
   activeDrag,
   targetGroupId,
@@ -177,7 +159,16 @@ function resolvePanelEdgeDrop({
   layoutByWorktree,
   panelRect: providedPanelRect,
   bodyRect: providedBodyRect
-}: PanelEdgeSplitArgs): PaneColumnEdgeDrop<PaneColumnSplitTarget> | null {
+}: {
+  activeDrag: TabDragItemData
+  targetGroupId: string
+  worktreeId: string
+  pointer: { x: number; y: number }
+  groupsByWorktree: Record<string, TabGroup[]>
+  layoutByWorktree: Record<string, TabGroupLayoutNode>
+  panelRect?: DOMRect | null
+  bodyRect?: DOMRect | null
+}): PaneColumnEdgeDrop<PaneColumnSplitTarget> | null {
   // A tab this desktop created has no place of its own in the server's groups: no split.
   if (isTabUnplacedByServerFrames(worktreeId, activeDrag.unifiedTabId)) {
     return null
