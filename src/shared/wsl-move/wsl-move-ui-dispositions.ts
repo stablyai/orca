@@ -146,6 +146,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'workspaceBoardOpacity',
   'workspaceBoardColumnWidth',
   'sidebarBotsHeight',
+  'sidebarBotsHeightIsExact',
   'sidebarThreadsHeight',
   'sidebarThreadsSizedWithoutProjects',
   'sidebarProjectsFirst',
