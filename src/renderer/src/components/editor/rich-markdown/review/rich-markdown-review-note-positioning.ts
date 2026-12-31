@@ -33,10 +33,10 @@ export function measureRichMarkdownReviewNotePositions({
         ? getRichMarkdownSerializedCommentBlocks(editor)
         : blocks
       // Why: separator lines and lines past a shrunken doc's end match no block; use the one above.
-      const block = lineBlocks.findLast((candidate) => candidate.startLine <= bodyLineNumber)
-      if (!block) {
-        return null
-      }
+      const block =
+        lineBlocks.findLast((candidate) => candidate.startLine <= bodyLineNumber) ??
+        // A file that starts with blank lines has none above them.
+        lineBlocks[0]
       const top = getRichMarkdownCommentAnchorTop(
         editor,
         comment,
