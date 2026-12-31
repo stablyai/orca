@@ -146,7 +146,8 @@ export function createBotTurnContext(
         if (sent) {
           carry(sessionId, id, { orcaRules: true })
         }
-      }
+      },
+      entry.recovery?.rules
     )
   /** `personTurn`: the turn opens with a person's words, which the chat's lists and work ride with. */
   const planTurn = async (
