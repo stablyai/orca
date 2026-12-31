@@ -15,6 +15,8 @@ import {
 } from '#shared/file-access/cross-platform-path'
 import { profileStateRoot } from '../../bots/core/profile-state-root'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { hasStartupJournalFiles } from '../agent-session/records/persisted-agent-session-database-file'
 import { peekActiveAgentSessionRecordStore } from '../session-tabs/chat/migrated-folder-workspace-rekey'
 import type { FolderWorkspaceCreateResult } from '#shared/folder-workspaces/folder-workspace-create'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
@@ -118,14 +120,7 @@ async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: stri
       store.getRepos().some((repo) => isPathInsideOrEqual(folderPath, repo.path)) ||
       store
         .getProjectGroups()
-        .some((group) => group.parentPath && isPathInsideOrEqual(folderPath, group.parentPath)) ||
-      // A chat moved to another workspace still starts here.
-      peekActiveAgentSessionRecordStore()
-        ?.listRecords()
-        .some(
-          ({ launchDirectory }) =>
-            launchDirectory && isPathInsideOrEqual(folderPath, launchDirectory)
-        )
+        .some((group) => group.parentPath && isPathInsideOrEqual(folderPath, group.parentPath))
     ) {
       return
     }
@@ -138,13 +133,27 @@ async function removeUnreferencedDirectory(store: RuntimeStore, folderPath: stri
   }
 }
 
+/** A chat moved to another workspace still starts in its old folder. */
+async function savedChatMayStartIn(folderPath: string): Promise<boolean> {
+  const chats = peekActiveAgentSessionRecordStore()
+  return chats
+    ? chats
+        .listRecords()
+        .some(
+          ({ launchDirectory }) =>
+            launchDirectory !== undefined && isPathInsideOrEqual(folderPath, launchDirectory)
+        )
+    : hasStartupJournalFiles(getProfileUserDataPath())
+}
+
 export async function removeEmptyThreadFolder(store: RuntimeStore, workspace: FolderWorkspace) {
   if (
     isRepoOnCatalogHost(workspace) &&
     isThreadFolder(workspace.id, workspace.folderPath) &&
     store
       .getProjectGroups()
-      .some((group) => group.id === workspace.projectGroupId && isThreadHomeGroup(group))
+      .some((group) => group.id === workspace.projectGroupId && isThreadHomeGroup(group)) &&
+    !(await savedChatMayStartIn(workspace.folderPath))
   ) {
     await removeUnreferencedDirectory(store, workspace.folderPath)
   }
