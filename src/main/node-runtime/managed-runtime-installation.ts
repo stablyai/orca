@@ -16,7 +16,11 @@ import {
   runtimeReleaseMayBePublished,
   type ManagedRuntime
 } from './managed-runtime-release'
-import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import {
+  installFailureForClients,
+  installFailureText,
+  installRuntimeRelease
+} from './managed-runtime-release-install'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
 import {
   ManagedRuntimeAutoUpdater,
@@ -272,8 +276,10 @@ export class ManagedRuntimeInstallation {
       void this.autoUpdater.ended(run, 'install', patch.phase)
       this.publish(run, patch)
     }
+    let lookingUpRelease = true
     try {
       await this.runtime.refreshPin?.(signal)
+      lookingUpRelease = false
       const pin = this.runtime.pin()
       if (!pin) {
         throw new Error(unavailableText(this.runtime.label))
@@ -305,7 +311,12 @@ export class ManagedRuntimeInstallation {
       } else {
         this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
-        finish({ phase: 'failed', error: this.autoUpdater.failureText(text, before) })
+        const failure = deadline.aborted ? null : installFailureForClients(error, lookingUpRelease)
+        finish({
+          phase: 'failed',
+          error: this.autoUpdater.failureText(text, before),
+          ...(failure && { failure })
+        })
       }
     } finally {
       run.unwatch?.()

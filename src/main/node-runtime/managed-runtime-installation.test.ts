@@ -335,3 +335,20 @@ describe('limits on automatic attempts', () => {
     expect(existsSync(recordFile())).toBe(false)
   })
 })
+
+it('names a network failure or the space a full disk needs, so clients can translate it', async () => {
+  const failure = async (subject: ManagedRuntimeInstallation) => {
+    subject.install()
+    return (await settled(subject)).operation?.failure
+  }
+  expect(await failure(installation(refuse()))).toEqual({ code: 'network' })
+  const offline = runtime({ refreshPin: () => Promise.reject(new Error('fetch failed')) })
+  expect(await failure(installation(serve(), { runtime: offline }))).toEqual({ code: 'network' })
+  const huge = { ...PINNED.pin, archiveBytes: 2 ** 60 }
+  expect(await failure(installation(serve(), { runtime: runtime({ pin: () => huge }) }))).toEqual({
+    code: 'disk',
+    neededBytes: expect.any(Number)
+  })
+  const wrong = serve(Buffer.alloc(PINNED.bytes.length))
+  expect(await failure(installation(wrong))).toBeUndefined()
+})

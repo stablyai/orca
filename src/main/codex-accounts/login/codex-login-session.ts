@@ -123,11 +123,12 @@ async function runCodexLoginProcess(
         ),
         controller.signal
       )
-      if (recovered) {
-        hostCodexCommand = recovered.command
-        chatBase = recovered.env
-        networkKeys = [...CODEX_NETWORK_KEYS, 'PATH']
+      if (!recovered) {
+        throw codexLoginSpawnError(hostCodexCommand)
       }
+      hostCodexCommand = recovered.command
+      chatBase = recovered.env
+      networkKeys = [...CODEX_NETWORK_KEYS, 'PATH']
     }
   }
   // Reauthentication requires changed credential bytes; avoid pre-spawn UNC reads for WSL.

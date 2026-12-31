@@ -129,6 +129,21 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
     }
   })
 
+  it('opens no console when no Claude is found', async () => {
+    noteLaunchReleasesRecorded()
+    const home = createTempDir()
+    spawnProcess.mockClear()
+    const failure = await runWindowsLogin('claude', {
+      configPath: createTempDir(),
+      resolveBaseEnvironment: async () => ({ HOME: home, USERPROFILE: home, PATH: home })
+    }).catch((error: unknown) => error)
+    const starts = spawnProcess.mock.calls.length
+    // Drops the console the helper queued, which nothing took.
+    spawnProcess.mockReset()
+    expect(failure).toMatchObject({ message: CLAUDE_CLI_NOT_FOUND_MESSAGE })
+    expect(starts).toBe(0)
+  })
+
   it('replaces every Windows proxy alias with one shell value', async () => {
     vi.stubEnv('HTTPS_PROXY', 'http://old.test')
     try {

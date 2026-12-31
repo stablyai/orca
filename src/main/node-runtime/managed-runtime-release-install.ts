@@ -8,7 +8,10 @@ import {
   sanitizeAgentFailureDetail,
   stripAnsiControlSequences
 } from '#shared/source-control/ai/generation/commit-message-agent-output'
-import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
+import type {
+  ManagedRuntimeInstallFailure,
+  ManagedRuntimeOperation
+} from '#shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import { formatFileSize } from '#shared/text/format-bytes'
 import { errorMessage } from '#shared/errors/error-message'
@@ -28,6 +31,7 @@ import { extractPinnedZipMembers } from './pinned-zip-members'
 import { publishRuntimeRelease } from './managed-runtime-release-publication'
 import {
   downloadFailureMessage,
+  ReleaseMismatchError,
   downloadVerifiedArchive,
   extractRuntimeArchive,
   RUNTIME_ARCHIVE_RETRY_DELAYS_MS
@@ -219,7 +223,8 @@ function assertFreeSpace(
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
       throw new DiskSpaceError(
-        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
+        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`,
+        manual
       )
     }
     return
@@ -240,7 +245,14 @@ function assertFreeSpace(
 /** The whole archive downloaded and its hash isn't the pinned one: the release itself differs. */
 class ArchiveHashMismatchError extends Error {}
 class ArchiveDownloadError extends Error {}
-class DiskSpaceError extends Error {}
+class DiskSpaceError extends Error {
+  constructor(
+    message: string,
+    readonly neededBytes: number
+  ) {
+    super(message)
+  }
+}
 
 /** The downloaded release ran in its check and refused to start, or answered as another version. */
 class RuntimeStartRefusedError extends Error {
@@ -274,6 +286,22 @@ export function installFailureKind(
     : error instanceof ArchiveDownloadError
       ? 'download_failed'
       : 'other'
+}
+
+/** The cause a client can put in its own words. A failed release lookup is the network's fault too. */
+export function installFailureForClients(
+  error: unknown,
+  lookingUpRelease: boolean
+): ManagedRuntimeInstallFailure | null {
+  const kind = installFailureKind(error)
+  if (kind === 'disk') {
+    return {
+      code: 'disk',
+      ...(error instanceof DiskSpaceError && { neededBytes: error.neededBytes })
+    }
+  }
+  const mismatch = error instanceof Error && error.cause instanceof ReleaseMismatchError
+  return lookingUpRelease || (kind === 'download_failed' && !mismatch) ? { code: 'network' } : null
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {

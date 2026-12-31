@@ -93,12 +93,14 @@ export async function runClaudeCommandProcess(
       }
       throw error
     })
-    if (recovered) {
-      hostClaudeCommand = recovered.command
-      chatBase = recovered.env
-      if (chatBase?.PATH || chatBase?.Path) {
-        networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
-      }
+    // Starting a name nothing resolves would only flash a console on Windows before failing.
+    if (!recovered) {
+      throw claudeMissingError(hostClaudeCommand)
+    }
+    hostClaudeCommand = recovered.command
+    chatBase = recovered.env
+    if (chatBase?.PATH || chatBase?.Path) {
+      networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
     }
   }
   return new Promise((resolvePromise, rejectPromise) => {
@@ -202,11 +204,9 @@ export async function runClaudeCommandProcess(
       if (!terminationPending) {
         let failure = error
         if (isSpawnEnoent(error)) {
-          const windowsOnly = windowsOnlyCliMessage(spawnConfig.command, 'Claude')
-          if (windowsOnly) {
-            failure = withSignInReason(new Error(windowsOnly), 'cli_missing')
-          } else if (spawnConfig.command === 'claude') {
-            failure = new HostCopyError('claudeCliNotFound')
+          const { command } = spawnConfig
+          if (command === 'claude' || isWindowsOnlyAgentCommand(command)) {
+            failure = claudeMissingError(command)
           }
         }
         if (failure === error) {
@@ -296,6 +296,13 @@ export async function runClaudeCommandProcess(
       options?.signal?.addEventListener('abort', onAbort, { once: true })
     }
   })
+}
+
+function claudeMissingError(command: string): Error {
+  const windowsOnly = windowsOnlyCliMessage(command, 'Claude')
+  return windowsOnly
+    ? withSignInReason(new Error(windowsOnly), 'cli_missing')
+    : new HostCopyError('claudeCliNotFound')
 }
 
 type ClaudeSpawnConfig = {

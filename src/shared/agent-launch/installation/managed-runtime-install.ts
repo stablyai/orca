@@ -25,7 +25,15 @@ export type ManagedRuntimeOperation = {
   downloadedBytes: number
   totalBytes: number | null
   error?: string
+  /** Why it failed, where a client can say so in its own words; absent for other causes and from
+   *  older hosts, which send only `error`. */
+  failure?: ManagedRuntimeInstallFailure
 }
+
+export type ManagedRuntimeInstallFailure =
+  | { code: 'network' }
+  /** `neededBytes` is absent when the disk filled up during the install. */
+  | { code: 'disk'; neededBytes?: number }
 
 /** `cli`: Orca's copy of the agent's own CLI, which signs itself in. `server`: an ACP server that
  *  Orca signs in. */
