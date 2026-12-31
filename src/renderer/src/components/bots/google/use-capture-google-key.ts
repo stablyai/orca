@@ -157,12 +157,13 @@ export function useCaptureClientKey(
   source: KeySource,
   onClient: (text: string) => Promise<void>
 ): string | null {
-  // Downloads can't be watched here: waiting again in this mode would fail at once, so only the file input is left.
-  const [unwatchableMode, setUnwatchableMode] = useState<GoogleSetupRunMode | null>(null)
+  // Downloads can't be watched here: the same watch would fail at once, so only the file input is left. Holds the
+  // failed watch's `requireProjectMatch`; null until one fails.
+  const [unwatchable, setUnwatchable] = useState<boolean | null>(null)
   const runId = source?.runId
   const mode = source?.mode
   const projectId = source?.projectId
-  const requireProjectMatch = source?.requireProjectMatch
+  const requireProjectMatch = source?.requireProjectMatch === true
   const [errorState, keepError] = useGoogleKeyWatchError(runId, mode)
   const setErrorState = useEffectEvent(keepError)
   const accept = useEffectEvent(async (armedRun: string, text: string) => {
@@ -170,9 +171,9 @@ export function useCaptureClientKey(
       await onClient(text)
     }
   })
-  const gaveUp = !!mode && unwatchableMode === mode
+  const gaveUp = !!runId && unwatchable === requireProjectMatch
   useEffect(() => {
-    if (!runId || !mode || gaveUp) {
+    if (!runId || gaveUp) {
       return undefined
     }
     let live = true
@@ -188,7 +189,7 @@ export function useCaptureClientKey(
           finishInFlightRun(runId)
           // A remote host may still take the key itself.
           setErrorState(requireProjectMatch ? null : { runId, message: result.message })
-          setUnwatchableMode(mode)
+          setUnwatchable(requireProjectMatch)
           return
         }
         if (!result.ok) {
@@ -213,6 +214,6 @@ export function useCaptureClientKey(
       live = false
       unsubscribe()
     }
-  }, [runId, mode, projectId, requireProjectMatch, gaveUp])
+  }, [runId, projectId, requireProjectMatch, gaveUp])
   return errorState && errorState.runId === runId ? errorState.message : null
 }
