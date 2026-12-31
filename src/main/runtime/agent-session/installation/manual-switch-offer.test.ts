@@ -1,3 +1,9 @@
+import * as paths from '../../../codex/configuration/homes/codex-home-paths'
+import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
+import {
+  peekTerminalPaneAccount,
+  resetTerminalPaneAccountRegistryForTests
+} from '../../../pty/pane/terminal-pane-account-registry'
 import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
 import * as moves from '../../../providers/accounts/manual-account-moves'
@@ -16,6 +22,7 @@ import {
   HOST_TEST_NOW
 } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 afterEach(() => {
+  resetTerminalPaneAccountRegistryForTests()
   vi.restoreAllMocks()
 })
 
@@ -78,6 +85,16 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
         hostPick: { id: 'a', by: 'automatic' }
       }
     })
+    vi.spyOn(paths, 'getOrcaUserDataPath').mockReturnValue(home)
+    const sleeping = makeRow({
+      agentType: 'claude',
+      paneKey: 'asleep',
+      paneSleep: { ptyId: 'slept', incarnationId: 'original' },
+      providerSession: { key: 'session_id', id: 'sleeping-session' }
+    })
+    vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([sleeping])
+    vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([sleeping])
+    adapter.terminal!.resumePaneAccount = () => 'old-account'
     const first = await list()
     assert(first.action === 'offer')
     const second = await list()
@@ -86,12 +103,18 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
       action: 'none'
     })
     expect(marker()?.keep).toBe(true)
+    expect(peekTerminalPaneAccount('slept')).toBeNull()
     expect(
       await manualSwitch(runtime, 'desktop', { ...target, offerId: second.offerId })
     ).toMatchObject({ action: 'admitted' })
     expect(marker()).toEqual({ id: 'a', by: 'person' })
     await pick()
     expect(marker()).toEqual({ id: 'a', by: 'person' })
+    expect(peekTerminalPaneAccount('slept')).toMatchObject({
+      accountId: 'a',
+      sessionId: 'sleeping-session',
+      incarnationId: 'original'
+    })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
