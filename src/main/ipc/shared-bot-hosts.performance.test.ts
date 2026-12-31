@@ -34,8 +34,7 @@ import {
 import * as requestConnections from '../runtime/environments/connections/runtime-environment-request-connections'
 import {
   onRuntimeEnvironmentDiagnostics,
-  publishRuntimeEnvironmentDiagnostics,
-  type RuntimeEnvironmentDiagnosticsEvent
+  publishRuntimeEnvironmentDiagnostics
 } from '../runtime/environments/status/runtime-environment-diagnostics-broadcast'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { registerSharedBotHostsHandlers } from './shared-bot-hosts'
@@ -433,8 +432,8 @@ describe('desktop shared hosts scale contracts', () => {
         state: 'ready' | 'closed',
         onLinkVisit: () => void,
         transportGeneration = 1
-      ): RuntimeEnvironmentDiagnosticsEvent => {
-        const event: RuntimeEnvironmentDiagnosticsEvent = {
+      ): Parameters<typeof publishRuntimeEnvironmentDiagnostics>[0] => {
+        const event: Parameters<typeof publishRuntimeEnvironmentDiagnostics>[0] = {
           environmentId: envId,
           transportGeneration,
           diagnostics: {

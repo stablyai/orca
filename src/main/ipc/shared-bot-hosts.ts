@@ -66,9 +66,9 @@ export function registerSharedBotHostsHandlers(args: {
     const current = args.cloud()
     if (current && current !== watchedCloud) {
       watchedCloud = current
-      current.onAccountSwitched(() => {
+      current.onAccountSwitched((nextAccount) => {
         if (!args.isFenced()) {
-          void hosts.leaveOtherAccounts(null).then(() => {
+          void hosts.leaveOtherAccounts(nextAccount).then(() => {
             if (!args.isFenced()) {
               send(hosts.state())
               void hosts.refresh()
@@ -144,15 +144,15 @@ export function registerSharedBotHostsHandlers(args: {
       hosts
         .ready()
         .then(async () => {
-          const current = account()
-          if (current) {
-            await hosts.leaveOtherAccounts(current)
-          }
           await removeOldSharedBotHomes({
             ...args.homes,
             userDataPath: args.userDataPath,
             store: hosts.store
           })
+          const current = account()
+          if (current) {
+            await hosts.leaveOtherAccounts(current)
+          }
         })
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error)),
     changed: () => void hosts.ready().then(() => send(hosts.state()))

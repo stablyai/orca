@@ -50,6 +50,7 @@ vi.mock('electron', () => ({
 }))
 
 const AWAY = { ok: false, status: 503, error: 'unavailable', retryAfterMs: null } as const
+const EMPTY_ON = { hosts: [], sharing: true, requests: [] }
 const HOST_KEY = Buffer.from(NODE_PAIRED_E2EE_PRIMITIVES.generateKeyPair().publicKey).toString(
   'base64'
 )
@@ -57,6 +58,24 @@ const HOST_KEY = Buffer.from(NODE_PAIRED_E2EE_PRIMITIVES.generateKeyPair().publi
 const dirs: string[] = []
 const cleanups: (() => void)[] = []
 let savedTestSwitch: string | undefined
+
+const savedFile = (dir: string): string =>
+  readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')
+
+function watchPublished(): SharedBotHostsState[] {
+  const published: SharedBotHostsState[] = []
+  mockWindows.push({
+    webContents: {
+      isDestroyed: () => false,
+      send: (ch, payload) => {
+        if (ch === 'sharedBotHosts:changed') {
+          published.push(payload)
+        }
+      }
+    }
+  })
+  return published
+}
 
 beforeEach(() => {
   savedTestSwitch = process.env.ORCA_TEST_TEAM_SHARING
@@ -93,43 +112,49 @@ function openAccount(dir: string, userId: string | null, sharingOn = true): void
     kind: userId ? ('cloud-linked' as const) : ('local' as const),
     ...(cloud ? { cloud } : {})
   }
-  const finish = initializeActiveTeamProfile(dir, profile)
-  finish(
+  const capabilities = {
+    flags: { [ORCA_CLOUD_TEAM_SHARING_FLAG]: sharingOn },
+    refreshedAt: 1,
+    receivedAt: 1,
+    refreshedAtSource: 'server' as const
+  }
+  initializeActiveTeamProfile(
+    dir,
+    profile
+  )(
     cloud
       ? {
           identity: cloud,
           accessToken: 'access',
           refreshToken: 'refresh',
           expiresAt: 9e15,
-          capabilities: {
-            flags: { [ORCA_CLOUD_TEAM_SHARING_FLAG]: sharingOn },
-            refreshedAt: 1,
-            receivedAt: 1,
-            refreshedAtSource: 'server'
-          }
+          capabilities
         }
       : undefined
   )
-  observeActiveTeamSession(
-    dir,
-    profile.id,
-    cloud
-      ? {
-          identity: cloud,
-          capabilities: {
-            flags: { [ORCA_CLOUD_TEAM_SHARING_FLAG]: sharingOn },
-            refreshedAt: 1,
-            receivedAt: 1,
-            refreshedAtSource: 'server'
-          }
-        }
-      : undefined
+  observeActiveTeamSession(dir, profile.id, cloud ? { identity: cloud, capabilities } : undefined)
+}
+
+function markRefused(hosts: ReturnType<typeof registerDesktop>['hosts']): void {
+  hosts.held.applyMine(
+    [
+      {
+        shareId: 'share-a1',
+        botId: 'bot-a1',
+        botName: 'Ivy',
+        ownerName: 'Ada',
+        hostOnline: false,
+        state: 'ready',
+        held: [{ clientMessageId: 'msg-1', state: 'not_sent' }]
+      }
+    ],
+    1
   )
 }
 
 async function seedAccountAShare(
   dir: string,
-  options: { withHeldMessage?: boolean } = {}
+  options: { withHeldMessage?: boolean; homeWorkspaceId?: string } = {}
 ): Promise<string> {
   const store = new SharedBotHostStore(dir)
   await store.load()
@@ -143,15 +168,11 @@ async function seedAccountAShare(
     ...base,
     account: 'account-a',
     acceptedAt: 100,
+    ...(options.homeWorkspaceId ? { homeWorkspaceId: options.homeWorkspaceId } : {}),
     ...(options.withHeldMessage
       ? {
           held: [
-            {
-              clientMessageId: 'msg-1',
-              chat: { sessionId: 'sess-1' },
-              text: 'hello',
-              sentAt: 100
-            }
+            { clientMessageId: 'msg-1', chat: { sessionId: 'sess-1' }, text: 'hello', sentAt: 100 }
           ]
         }
       : {}),
@@ -182,6 +203,12 @@ function registerDesktop(
     isFenced?: () => boolean
     isSigningOut?: () => boolean
     holdOk?: boolean
+    readShares?: () => Promise<unknown>
+    call?: () => Promise<unknown>
+    homes?: {
+      folderWorkspaceIds: () => string[]
+      deleteFolderWorkspace: (id: string) => Promise<unknown>
+    }
   } = {}
 ) {
   const switchListeners: ((account: string | null) => void)[] = []
@@ -194,17 +221,21 @@ function registerDesktop(
     },
     origin: () => 'https://cloud.example',
     invites: { up: false, listen: () => () => true, releaseShares: () => {} },
-    readShares: async () => AWAY,
+    readShares: options.readShares ?? (async () => AWAY),
     call: async () => {
       holdCalls += 1
-      return options.holdOk ? { ok: true, value: { status: 'held' } } : AWAY
+      return options.call
+        ? options.call()
+        : options.holdOk
+          ? { ok: true, value: { status: 'held' } }
+          : AWAY
     }
   } as unknown as ConnectorCloud
   const hosts = registerSharedBotHostsHandlers({
     userDataPath: dir,
     cloud: () => cloud,
     isFenced: options.isFenced ?? (() => false),
-    homes: {
+    homes: options.homes ?? {
       folderWorkspaceIds: () => [],
       deleteFolderWorkspace: async () => {}
     },
@@ -227,31 +258,32 @@ function registerDesktop(
 describe('desktop shared agent account isolation', () => {
   it('hides cached shared agents of a prior account when another account signs in without sign-out and cloud fails', async () => {
     const dir = tempDir()
-    const envId = await seedAccountAShare(dir)
+    const envId = await seedAccountAShare(dir, { homeWorkspaceId: 'old-home-a1' })
+    const deletedHomes: string[] = []
 
     // Process restarts without sign-out; account B is now signed in while Orca Cloud fails (503).
     openAccount(dir, 'account-b', true)
-    const { hosts, invoke } = registerDesktop(dir)
-
-    expect(await invoke('sharedBotHosts:list')).toEqual({
-      hosts: [],
-      sharing: true,
-      requests: []
+    const { hosts, invoke } = registerDesktop(dir, {
+      homes: {
+        folderWorkspaceIds: () => ['old-home-a1'],
+        deleteFolderWorkspace: async (id) => {
+          deletedHomes.push(id)
+        }
+      }
     })
+
+    expect(await invoke('sharedBotHosts:list')).toEqual(EMPTY_ON)
     expect(listSharedHostEnvironments()).toEqual([])
     expect(sharedHostKey(envId)).toBeNull()
     expect(hosts.phones.phoneShares().shares).toEqual([])
 
     await hosts.refresh()
-    expect(await invoke('sharedBotHosts:list')).toEqual({
-      hosts: [],
-      sharing: true,
-      requests: []
-    })
+    expect(await invoke('sharedBotHosts:list')).toEqual(EMPTY_ON)
 
+    await vi.waitFor(() => expect(hosts.store.list()).toEqual([]))
     await hosts.flushed()
-    const saved = readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')
-    expect(saved).not.toContain('share-a1')
+    expect(deletedHomes).toEqual(['old-home-a1'])
+    expect(savedFile(dir)).not.toContain('share-a1')
   })
 
   it('blocks setSidebarOrder, sendAgain, and dialHeldNow on a foreign entry before startup cleanup removes it', async () => {
@@ -260,40 +292,19 @@ describe('desktop shared agent account isolation', () => {
     const fullSpy = vi
       .spyOn(relayLink, 'sharedHostFull')
       .mockReturnValue({ full: false, heldMs: 0 })
+    const orderArg = { environmentId: envId, sidebarOrder: 2 }
+    const sendArg = { environmentId: envId, clientMessageId: 'msg-1' }
 
     // Fence startup follow so startup cleanup has not deleted the foreign entry from the store yet.
     openAccount(dir, 'account-b', true)
     const foreign = registerDesktop(dir, { isFenced: () => true, holdOk: true })
     await foreign.hosts.ready()
     expect(foreign.hosts.store.list().map((entry) => entry.shareId)).toEqual(['share-a1'])
-    foreign.hosts.held.applyMine(
-      [
-        {
-          shareId: 'share-a1',
-          botId: 'bot-a1',
-          botName: 'Ivy',
-          ownerName: 'Ada',
-          hostOnline: false,
-          state: 'ready',
-          held: [{ clientMessageId: 'msg-1', state: 'not_sent' }]
-        }
-      ],
-      1
-    )
+    markRefused(foreign.hosts)
 
-    expect(
-      await foreign.invoke('sharedBotHosts:setSidebarOrder', {
-        environmentId: envId,
-        sidebarOrder: 2
-      })
-    ).toBe(false)
+    expect(await foreign.invoke('sharedBotHosts:setSidebarOrder', orderArg)).toBe(false)
     expect(foreign.hosts.store.get('share-a1')?.sidebarOrder).toBeUndefined()
-    expect(
-      await foreign.invoke('sharedBotHosts:sendAgain', {
-        environmentId: envId,
-        clientMessageId: 'msg-1'
-      })
-    ).toBe(false)
+    expect(await foreign.invoke('sharedBotHosts:sendAgain', sendArg)).toBe(false)
     expect(foreign.holdCalls()).toBe(0)
     await foreign.invoke('sharedBotHosts:dialHeldNow', { environmentId: envId })
     expect(fullSpy).not.toHaveBeenCalled()
@@ -302,34 +313,11 @@ describe('desktop shared agent account isolation', () => {
     openAccount(dir, 'account-a', true)
     const own = registerDesktop(dir, { isFenced: () => true, holdOk: true })
     await own.hosts.ready()
-    own.hosts.held.applyMine(
-      [
-        {
-          shareId: 'share-a1',
-          botId: 'bot-a1',
-          botName: 'Ivy',
-          ownerName: 'Ada',
-          hostOnline: false,
-          state: 'ready',
-          held: [{ clientMessageId: 'msg-1', state: 'not_sent' }]
-        }
-      ],
-      1
-    )
+    markRefused(own.hosts)
 
-    expect(
-      await own.invoke('sharedBotHosts:setSidebarOrder', {
-        environmentId: envId,
-        sidebarOrder: 2
-      })
-    ).toBe(true)
+    expect(await own.invoke('sharedBotHosts:setSidebarOrder', orderArg)).toBe(true)
     expect(own.hosts.store.get('share-a1')?.sidebarOrder).toBe(2)
-    expect(
-      await own.invoke('sharedBotHosts:sendAgain', {
-        environmentId: envId,
-        clientMessageId: 'msg-1'
-      })
-    ).toBe(true)
+    expect(await own.invoke('sharedBotHosts:sendAgain', sendArg)).toBe(true)
     expect(own.holdCalls()).toBe(1)
     await own.invoke('sharedBotHosts:dialHeldNow', { environmentId: envId })
     expect(fullSpy).toHaveBeenCalledWith(envId)
@@ -339,17 +327,7 @@ describe('desktop shared agent account isolation', () => {
   it('closes the previous account connection, clears windows, and removes keys immediately on live A-to-B switch while cloud fails', async () => {
     const dir = tempDir()
     const envId = await seedAccountAShare(dir)
-    const published: SharedBotHostsState[] = []
-    mockWindows.push({
-      webContents: {
-        isDestroyed: () => false,
-        send: (channel, payload) => {
-          if (channel === 'sharedBotHosts:changed') {
-            published.push(payload)
-          }
-        }
-      }
-    })
+    const published = watchPublished()
     const closeSpy = vi.spyOn(requestConnections, 'closeRemoteRuntimeRequestConnection')
 
     openAccount(dir, 'account-a', true)
@@ -384,12 +362,8 @@ describe('desktop shared agent account isolation', () => {
 
     expect(closeSpy).toHaveBeenCalledWith(envId)
     expect(published.at(-1)?.hosts).toEqual([])
-    expect(await invoke('sharedBotHosts:list')).toEqual({
-      hosts: [],
-      sharing: true,
-      requests: []
-    })
-    const saved = readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')
+    expect(await invoke('sharedBotHosts:list')).toEqual(EMPTY_ON)
+    const saved = savedFile(dir)
     expect(saved).not.toContain('share-a1')
     expect(saved).not.toContain('secretKeyB64')
   })
@@ -397,37 +371,119 @@ describe('desktop shared agent account isolation', () => {
   it('keeps cached shared agents for the same signed-in account while cloud fails', async () => {
     const dir = tempDir()
     const envId = await seedAccountAShare(dir)
+    const expected = { hosts: [{ shareId: 'share-a1', environmentId: envId }], sharing: true }
 
     openAccount(dir, 'account-a', true)
     const { hosts, invoke } = registerDesktop(dir)
 
-    expect(await invoke('sharedBotHosts:list')).toMatchObject({
-      hosts: [{ shareId: 'share-a1', environmentId: envId }],
-      sharing: true
-    })
+    expect(await invoke('sharedBotHosts:list')).toMatchObject(expected)
     expect(listSharedHostEnvironments().map((env) => env.id)).toEqual([envId])
 
     await hosts.refresh()
+    expect(await invoke('sharedBotHosts:list')).toMatchObject(expected)
+  })
+
+  it('shows nothing and preserves cached file when no account is signed in, keeps it on same-account sign-in, and wipes on sign-out', async () => {
+    const dir = tempDir()
+    const envId = await seedAccountAShare(dir)
+
+    openAccount(dir, null)
+    const { hosts, invoke, notifyAccountSwitched } = registerDesktop(dir)
+
+    expect(await invoke('sharedBotHosts:list')).toEqual({ hosts: [], sharing: false, requests: [] })
+    await hosts.flushed()
+    expect(savedFile(dir)).toContain('share-a1')
+
+    openAccount(dir, 'account-a', true)
+    notifyAccountSwitched('account-a')
+    await hosts.settled()
+    await hosts.flushed()
     expect(await invoke('sharedBotHosts:list')).toMatchObject({
       hosts: [{ shareId: 'share-a1', environmentId: envId }],
       sharing: true
     })
-  })
-
-  it('shows nothing and preserves cached file when no account is signed in', async () => {
-    const dir = tempDir()
-    await seedAccountAShare(dir)
 
     openAccount(dir, null)
-    const { hosts, invoke } = registerDesktop(dir)
-
-    expect(await invoke('sharedBotHosts:list')).toEqual({
-      hosts: [],
-      sharing: false,
-      requests: []
-    })
+    notifyAccountSwitched(null)
+    await hosts.settled()
     await hosts.flushed()
-    const saved = readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')
-    expect(saved).toContain('share-a1')
+    expect(savedFile(dir)).not.toContain('share-a1')
+  })
+
+  it('clears pending invitations on A-to-B switch under 503 and blocks accept and decline', async () => {
+    const dir = tempDir()
+    const published = watchPublished()
+    let readResult: unknown = {
+      ok: true,
+      value: {
+        v: 1,
+        shares: [
+          {
+            shareId: 'share-inv-a1',
+            botId: 'bot-inv-a1',
+            botName: 'Nova',
+            ownerName: 'Ada',
+            hostOnline: false,
+            state: 'needs-accept',
+            held: []
+          }
+        ]
+      }
+    }
+    openAccount(dir, 'account-a', true)
+    const { hosts, invoke, holdCalls, notifyAccountSwitched } = registerDesktop(dir, {
+      readShares: async () => readResult
+    })
+    await hosts.refresh()
+    expect(await invoke('sharedBotHosts:list')).toMatchObject({
+      requests: [{ shareId: 'share-inv-a1', botName: 'Nova' }]
+    })
+
+    readResult = AWAY
+    published.length = 0
+    openAccount(dir, 'account-b', true)
+    expect(await invoke('sharedBotHosts:list')).toMatchObject({ requests: [] })
+    expect(await invoke('sharedBotHosts:accept', { shareId: 'share-inv-a1' })).toBe(false)
+    expect(await invoke('sharedBotHosts:decline', { shareId: 'share-inv-a1' })).toBe(false)
+
+    notifyAccountSwitched('account-b')
+    await hosts.settled()
+    expect(published.at(-1)?.requests).toEqual([])
+    expect(await invoke('sharedBotHosts:list')).toEqual(EMPTY_ON)
+    expect(hosts.phones.phoneShares().requests).toEqual([])
+    expect(await invoke('sharedBotHosts:accept', { shareId: 'share-inv-a1' })).toBe(false)
+    expect(await invoke('sharedBotHosts:decline', { shareId: 'share-inv-a1' })).toBe(false)
+    expect(holdCalls()).toBe(0)
+  })
+
+  it('does not resurrect a removed account share when an in-flight sendAgain completes after switching accounts', async () => {
+    const dir = tempDir()
+    const envId = await seedAccountAShare(dir, { withHeldMessage: true })
+    let resolveHold: ((value: unknown) => void) | null = null
+    openAccount(dir, 'account-a', true)
+    const { hosts, invoke, notifyAccountSwitched } = registerDesktop(dir, {
+      call: () => new Promise((resolve) => (resolveHold = resolve))
+    })
+    await hosts.ready()
+    markRefused(hosts)
+
+    const retrying = invoke('sharedBotHosts:sendAgain', {
+      environmentId: envId,
+      clientMessageId: 'msg-1'
+    })
+    await vi.waitFor(() => expect(resolveHold).not.toBeNull())
+    openAccount(dir, 'account-b', true)
+    notifyAccountSwitched('account-b')
+    await hosts.settled()
+    await hosts.flushed()
+    expect(hosts.store.list()).toEqual([])
+
+    resolveHold!({ ok: true, value: { status: 'held' } })
+    expect(await retrying).toBe(false)
+    await hosts.flushed()
+    expect(hosts.store.list()).toEqual([])
+    const saved = savedFile(dir)
+    expect(saved).not.toContain('share-a1')
+    expect(saved).not.toContain('secretKeyB64')
   })
 })
