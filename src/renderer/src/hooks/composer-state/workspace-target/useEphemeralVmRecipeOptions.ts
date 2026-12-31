@@ -7,6 +7,7 @@ import type { OrcaVmRecipe } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 
 type EphemeralVmRecipeOptionsArgs = {
@@ -32,6 +33,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   restoringRecipe: boolean
   error: string | null
 } {
+  const t = useTranslate()
   const [recipes, setRecipes] = useState<OrcaVmRecipe[]>([])
   const [selectedRecipeId, setSelectedRecipeId] = useState<string | null>(null)
   const [listed, setListed] = useState(false)
@@ -94,7 +96,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
             return { error: `${recipeLabel}${fieldLabel}: ${diagnostic.message}` }
           })
           setErrors([
-            ...(result.status === 'error' && result.message
+            ...(result.message
               ? [
                   {
                     error: result.message,
@@ -144,7 +146,18 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
   }, [canLoad, load])
 
   useUiLanguageRevision(canLoad && errors.length > 0)
-  const error = errors.map(ephemeralVmErrorText).filter(Boolean).join('\n') || null
+  const error =
+    errors
+      .map((failure) =>
+        failure.errorCode === 'recipeYamlParseFailed'
+          ? t(
+              'auto.components.settings.RepositoryHooksSection.623e0c9f31',
+              '`orca.yaml` could not be parsed'
+            ).replace('`orca.yaml`', 'orca.yaml')
+          : ephemeralVmErrorText(failure)
+      )
+      .filter(Boolean)
+      .join('\n') || null
   const unlistedRecipeId =
     !listed && canLoad && args.isRestoredTarget && !userChangedSelection
       ? (args.initialRecipeId ?? null)
