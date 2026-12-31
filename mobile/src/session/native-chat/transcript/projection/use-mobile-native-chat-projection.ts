@@ -85,12 +85,7 @@ function createHiddenRowsFilter() {
     const kept =
       prior && tail?.scope === 'all' && tail.from.deref() === prior.rows ? tail.kept : undefined
     let start = kept ?? 0
-    while (
-      kept === undefined &&
-      prior &&
-      start < rows.length &&
-      rows[start] === prior.rows[start]
-    ) {
+    while (prior && start < rows.length && rows[start] === prior.rows[start]) {
       start++
     }
     const left = prior ? prior.left.filter((index) => index < start) : []
