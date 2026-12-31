@@ -100,11 +100,19 @@ function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
 
 const ASKED_TEXT_MAX = 2_500
 
-/** What a question comment asks, for a reader that never saw it: its question lines, else its prose. */
+/** What a question comment asks: its context first, then question lines kept whole when they fit. */
 export function askedTextOf(data: Record<string, unknown>): string {
   const { body, decisions } = botItemQuestionShape(data)
-  const asked = decisions.map(({ question }) => question).join('\n') || body.trim()
-  return ellipsizeCodeUnits(asked, ASKED_TEXT_MAX)
+  const context = body.trim()
+  const questions = decisions.map(({ question }) => question).join('\n')
+  if (!context || !questions) {
+    return ellipsizeCodeUnits(questions || context, ASKED_TEXT_MAX)
+  }
+  const suffix = `\n\n${questions}`
+  if (suffix.length >= ASKED_TEXT_MAX) {
+    return ellipsizeCodeUnits(questions, ASKED_TEXT_MAX)
+  }
+  return `${ellipsizeCodeUnits(context, ASKED_TEXT_MAX - suffix.length)}${suffix}`
 }
 
 /** The ask's questions, by their first line, at the skipped indices still open once the owner's

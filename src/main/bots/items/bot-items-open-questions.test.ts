@@ -16,6 +16,7 @@ import {
   botItemWaitingLine
 } from '#shared/bots/items/bot-item-question-answers'
 import { botItemChangeMail } from './bot-items-mail-text'
+import { askedTextOf } from './bot-item-waiting-ask-keep'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 
@@ -221,4 +222,16 @@ it('answers as pairing every event does, reading only the events since the kept 
     stores.splice(0).forEach((store) => store.dispose())
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('keeps the context and whole question lines in the bounded answer quote', () => {
+  const context = `Review the scoped item-mail path. ${'x'.repeat(2_600)}`
+  const question = 'Ship it?'
+  const asked = askedTextOf({
+    ask: { context, questions: [{ prompt: question, options: [{ label: 'Yes' }] }] }
+  })
+  expect(asked.startsWith('Review the scoped item-mail path.')).toBe(true)
+  expect(asked.endsWith(`\n\n${question}`)).toBe(true)
+  // `ellipsizeCodeUnits` adds its ellipsis past the 2,500-unit excerpt, as before.
+  expect(asked.length).toBeLessThanOrEqual(2_501)
 })

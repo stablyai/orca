@@ -428,7 +428,11 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
 })
 
 describe("sendBotItemMail for the owner's answer to another chat's question", () => {
-  function askFrom(rig: Awaited<ReturnType<typeof createRig>>, actor: typeof SIBLING_ACTOR) {
+  function askFrom(
+    rig: Awaited<ReturnType<typeof createRig>>,
+    actor: typeof SIBLING_ACTOR,
+    context?: string
+  ) {
     const { uid } = rig.items.add(
       {
         ownerBotId: BOT_ID,
@@ -442,7 +446,10 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
     )
     rig.items.set(
       uid,
-      { status: 'needs_you', ask: { questions: [{ prompt: 'Ship it?', options: [] }] } },
+      {
+        status: 'needs_you',
+        ask: { ...(context ? { context } : {}), questions: [{ prompt: 'Ship it?', options: [] }] }
+      },
       actor
     )
     rig.items.markMailSent(
@@ -490,6 +497,22 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
     const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
     expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
     expect(sent.body).toContain('The question:\n<<<\nShip it?\n>>>\nThe answer:\n<<<\nYes\n>>>')
+  })
+
+  it('quotes the ask context with its question', async () => {
+    const rig = await createRig()
+    const context = 'Review only the offline item-mail path and its upstream diff.'
+    const uid = askFrom(rig, SIBLING_ACTOR, context)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+
+    const [owed] = await deliver(rig)
+    const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
+    expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
+    expect(sent.body).toContain(
+      `The question:\n<<<\n${context}\n\nShip it?\n>>>\nThe answer:\n<<<\nYes\n>>>`
+    )
   })
 })
 
