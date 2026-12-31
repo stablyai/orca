@@ -13,6 +13,7 @@ import {
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -34,6 +35,7 @@ type BackendDesktopCoreResult =
   | ApproveUncHostResult
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
+  | BotDeepLinkOutcome
   | boolean
   | Record<string, unknown>
   | null
@@ -76,6 +78,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           store.updateUI(req.args.updates)
         }
         return true
+      }
+      if (req.call === 'openBotDeepLink') {
+        const { openBotDeepLink } = await import('../bots/links/bot-deep-link-open')
+        return openBotDeepLink(store, req.args, runtime)
       }
       if (req.call === 'restoreTerminals') {
         const { restoreTerminalsForWindow } =

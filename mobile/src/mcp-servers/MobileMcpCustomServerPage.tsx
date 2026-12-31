@@ -206,9 +206,15 @@ export function MobileMcpCustomServerPage(props: {
         <>
           <SheetHeader
             title={t('mcpServers.customServer', 'Custom server')}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: cancel, disabled: saving }}
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: cancel,
+              disabled: saving
+            }}
             trailing={{
               label: t('mcpServers.addButton', 'Add'),
+              symbol: 'check',
               onPress: add,
               disabled: !typed || !props.online || missing !== undefined,
               busy: saving

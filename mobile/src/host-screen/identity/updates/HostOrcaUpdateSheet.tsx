@@ -105,7 +105,7 @@ export function HostOrcaUpdateSheet(props: {
         <SheetHeader
           title={t('host.updates.updateOrca', 'Update Orca')}
           subtitle={props.hostName}
-          leading={{ label: leading, onPress: props.onClose }}
+          leading={{ label: leading, symbol: 'close', onPress: props.onClose }}
         />
         {restarting ? (
           <MobileStateView
