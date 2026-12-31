@@ -124,7 +124,7 @@ export function PrChecksScreen({ tab, onBack, bottomInset = 0 }: ScreenProps) {
       title={t('pullRequest.checksSection.title', 'Checks')}
       subtitle={data ? formatReviewNumber(data.provider ?? 'github', data.pr.number) : undefined}
       onBack={onBack}
-      trailing={
+      create={
         data && rerunnable ? (
           <NavBarButton
             icon={RotateCw}

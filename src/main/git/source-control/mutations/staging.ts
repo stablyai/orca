@@ -147,8 +147,11 @@ export function resolveConflict(
         return
       }
       // Plain rm deletes through a linked folder. Git reports no file behind a symlink, but follows a junction.
+      // A submodule's folder can hold work that no other place has, so only its entry goes.
+      const [, , submodule, , , , worktreeMode] = record.split(' ')
       const keepWorktree =
-        record.split(' ')[6] === '000000' ||
+        worktreeMode === '000000' ||
+        submodule.startsWith('S') ||
         (await findPathsBehindLinkedFolders(worktreePath, [filePath], executionOptions)).size > 0
       invalidateGitReadCaches()
       try {

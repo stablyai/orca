@@ -11,8 +11,10 @@ import {
 import {
   agentSessionSendCarriesStoppedHistory,
   agentSessionSendDeliversStoppedHistory,
-  isPromptCommand
+  isPromptCommand,
+  messageWords
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
@@ -57,6 +59,7 @@ export function structuredAgentSessionRideAlong(
 ): StructuredAgentSessionRideAlong {
   // Every message that starts a turn names it, attachments or not; the plan rides only on some.
   const readPlan = (scope: AgentJournalTurnScope, personal: boolean) => {
+    const turn = [held, submission.clientMessageId, context ?? undefined] as const
     if (scope.kind === 'thread') {
       ctx.turnContext?.handedOver?.(ctx.sessionId, body)
     }
@@ -65,13 +68,12 @@ export function structuredAgentSessionRideAlong(
     }
     carried = sendCarriesRideAlong(scope, personal, body)
     if (carried) {
-      return ctx.turnContext.plan(ctx.sessionId, body, held, submission.clientMessageId)
+      return ctx.turnContext.plan(ctx.sessionId, body, ...turn)
     }
     // A command must open the prompt; the update waits for the next turn it can go ahead of.
     return isPromptCommand(body)
       ? Promise.resolve(null)
-      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held, submission.clientMessageId) ??
-          Promise.resolve(null))
+      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, ...turn) ?? Promise.resolve(null))
   }
   // Whether the whole ride-along goes with this send; otherwise only the host's context update
   // (`launchUpdate`), kept apart from the message's own blocks.
@@ -98,7 +100,7 @@ export function structuredAgentSessionRideAlong(
         record &&
         link &&
         scope.kind === 'thread' &&
-        sendDeliversReplacementCatchUp(ctx.sessionId, submission, body)
+        sendDeliversReplacementCatchUp(record, submission, body)
       ) {
         replacementTarget = {
           linkId: link.linkId,
@@ -201,12 +203,15 @@ export function structuredAgentSessionRideAlong(
       }
       return {
         ...message,
-        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {}),
+        ...(line
+          ? { beside: { blocks: compose(line.words, standing?.rest).blocks, mail: line.mail } }
+          : {}),
         ...(standing
           ? {
               standing: {
                 text: standing.text,
-                blocks: compose(line?.words ?? sent, standing.rest).blocks
+                rules: standing.rules,
+                blocks: compose(sent, standing.rest).blocks
               }
             }
           : {})
@@ -265,12 +270,25 @@ export function structuredAgentSessionRideAlong(
   }
 }
 
+/** agy runs a slash command anywhere in a prompt; a bare `/compact` has no words to answer. */
+function slashWordsTakeCatchUp(
+  { provider }: Pick<AgentSessionRecord, 'provider'>,
+  body: AgentJournalMessageItem
+): boolean {
+  return (
+    provider === 'antigravity' &&
+    body.command === undefined &&
+    body.sentAs === undefined &&
+    messageWords(body).trim() !== '/compact'
+  )
+}
+
 function sendDeliversReplacementCatchUp(
-  sessionId: string,
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): boolean {
-  if (isPromptCommand(body)) {
+  if (isPromptCommand(body) && !slashWordsTakeCatchUp(record, body)) {
     return false
   }
   return (
@@ -279,7 +297,7 @@ function sendDeliversReplacementCatchUp(
       submission.origin === 'host' ||
       (submission.origin === undefined &&
         submission.source === undefined &&
-        isBotGroupMemberSession(sessionId)) ||
+        isBotGroupMemberSession(record.sessionId)) ||
       submission.source?.kind === 'user' ||
       submission.queuedMessageId !== undefined)
   )

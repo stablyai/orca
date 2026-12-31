@@ -24,6 +24,7 @@ import {
   fitsOneButton,
   NavBarButtonOnSheetContext
 } from './NavBarButton'
+import { NavRailGround, NavRailSlot, useNavRail } from '../../layout/nav-rail'
 import { ScrollEdge } from './ScrollEdge'
 
 export const NAV_BAR_HEIGHT = 54
@@ -103,6 +104,10 @@ type NavBarProps = {
   center?: ReactNode
   /** At most two NavBarButtons; anything more belongs in the ⋯ menu. */
   trailing?: ReactNode
+  /** Keeps `trailing` in the bar where the side strip holds other keys, as over a terminal. */
+  trailingInBar?: boolean
+  /** The page's one main button, e.g. New: last of the trailing ones, and the last in the side strip. */
+  create?: ReactNode
   /** A switcher or filter row under the title; it shares the bar's band, so the list slides under both. */
   accessory?: ReactNode
   style?: StyleProp<ViewStyle>
@@ -122,7 +127,9 @@ export function NavBar({
   titleLeading,
   subtitle,
   center,
-  trailing,
+  trailing: others,
+  trailingInBar = false,
+  create,
   accessory,
   style,
   grouped = false,
@@ -131,6 +138,24 @@ export function NavBar({
 }: NavBarProps) {
   const styles = useThemedStyles(stylesSheet)
   const onSheet = useContext(NavBarButtonOnSheetContext)
+  const colors = useMobileColors()
+  const inRail = useNavRail()
+  const trailing =
+    create && !inRail ? (
+      <>
+        {others}
+        {create}
+      </>
+    ) : (
+      others
+    )
+  const ownGround = StyleSheet.flatten(style)?.backgroundColor
+  const ground =
+    typeof ownGround === 'string' && ownGround !== 'transparent'
+      ? ownGround
+      : grouped
+        ? colors.groupedPage
+        : colors.bgBase
   const narrow = fitsOneButton(leading) && fitsOneButton(trailing) && styles.sideNarrow
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
@@ -143,11 +168,32 @@ export function NavBar({
           style
         ]}
       >
-        <View style={styles.bar}>
-          <View style={[styles.side, narrow]}>
-            <NavBarButtonGroup>{leading}</NavBarButtonGroup>
-          </View>
-          <View style={styles.center}>
+        <View style={[styles.bar, inRail && styles.barBesideRail]}>
+          {inRail ? (
+            <>
+              <NavRailGround color={ground} />
+              <NavRailSlot slot="top">
+                <NavBarButtonGroup rail>{leading}</NavBarButtonGroup>
+              </NavRailSlot>
+              {trailing && !trailingInBar ? (
+                <NavRailSlot slot="actions">
+                  <NavBarButtonGroup rail>{trailing}</NavBarButtonGroup>
+                </NavRailSlot>
+              ) : null}
+              {create ? (
+                <NavRailSlot slot="main">
+                  <NavBarButtonGroup rail main>
+                    {create}
+                  </NavBarButtonGroup>
+                </NavRailSlot>
+              ) : null}
+            </>
+          ) : (
+            <View style={[styles.side, narrow]}>
+              <NavBarButtonGroup>{leading}</NavBarButtonGroup>
+            </View>
+          )}
+          <View style={[styles.center, inRail && styles.centerBesideRail]}>
             {center ?? (
               <>
                 {title !== undefined && titleLeading ? (
@@ -180,14 +226,16 @@ export function NavBar({
               </>
             )}
           </View>
-          <View style={[styles.side, narrow, styles.trailing]}>
-            <NavBarButtonGroup>{trailing}</NavBarButtonGroup>
-          </View>
+          {inRail && !trailingInBar ? null : (
+            <View style={[inRail ? styles.sideBesideRail : [styles.side, narrow], styles.trailing]}>
+              <NavBarButtonGroup>{trailing}</NavBarButtonGroup>
+            </View>
+          )}
         </View>
         {accessory !== undefined && accessory !== null ? (
           <View style={styles.accessory}>{accessory}</View>
         ) : null}
-        <ScrollEdge />
+        <ScrollEdge ground={ground} />
         {dividerOpacity && !GLASS_ON ? (
           <Animated.View
             pointerEvents="none"
@@ -250,12 +298,17 @@ export function NavBarTitleButton({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const inRail = useNavRail()
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [styles.titleButton, pressed && pressedStyle]}
+      style={({ pressed }) => [
+        styles.titleButton,
+        inRail && styles.atStart,
+        pressed && pressedStyle
+      ]}
     >
       <View style={styles.titleButtonRow}>
         {fileTitle ? (
@@ -314,6 +367,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingHorizontal: BAR_INSET
   },
+  // Its buttons stand in the side strip, which leaves the bar one line of title.
+  barBesideRail: { minHeight: 48 },
+  centerBesideRail: { flex: 1, maxWidth: '100%', alignItems: 'flex-start' },
+  atStart: { alignItems: 'flex-start' },
   accessory: {
     paddingBottom: spacing.sm
   },
@@ -359,6 +416,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm
   },
+  sideBesideRail: { flexDirection: 'row', alignItems: 'center' },
   sideNarrow: { minWidth: NAV_BAR_BUTTON_SIZE },
   trailing: {
     justifyContent: 'flex-end'
