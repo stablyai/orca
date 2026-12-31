@@ -1,6 +1,7 @@
 // Per-tab diffing for incremental desktop-only overlay patches on pure-client paired servers.
 
 import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import {
@@ -21,7 +22,7 @@ import {
   frameDrawnServerWorkspaceIds
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
-import { heldDraftEntries, type DraftState } from './held-draft-entries'
+import { heldDraftEntries, unsavedTextOfTab, type DraftState } from './held-draft-entries'
 import { areDesktopPages } from './desktop-own-browser-tab'
 
 export type TrackedDraft = {
@@ -65,15 +66,15 @@ function sameTabMeta(
   )
 }
 
-/** True when this window still holds `key`: checks live drawn frames while connected, or restored groups while offline/blocked/held. */
+/** Live drawn frames while connected, or restored groups while offline/blocked/held. */
 export const hasServerWorkspaceInWindow = (
-  groupsByWorktree: Readonly<Record<string, unknown>> | undefined,
-  environmentId: string,
-  key: string
+  g: Readonly<Record<string, unknown>> | undefined,
+  env: string,
+  k: string
 ): boolean =>
-  frameDrawnServerWorkspaceIds(environmentId) !== undefined
-    ? drawsServerWorkspaceFrames(groupsByWorktree, environmentId, key)
-    : groupsByWorktree?.[key] !== undefined
+  frameDrawnServerWorkspaceIds(env) !== undefined
+    ? drawsServerWorkspaceFrames(g, env, k)
+    : g?.[k] !== undefined
 
 /** Workspaces with sent content that left this window whole, not to another window; closing its last tab leaves the workspace. */
 export function goneWorkspaces(
@@ -141,9 +142,32 @@ export function diffDraftOverlayEntries(
   sentDrafts: Map<string, TrackedDraft>,
   forgetsCleanFile: (tabKey: string) => boolean,
   ended: ReadonlySet<string>,
-  started: Set<string>
+  started: Set<string>,
+  changed?: readonly OpenFile[]
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
   const draftsSet: Record<string, PureClientDraft> = {}
+  if (changed?.length) {
+    const out: [string, string, PureClientDraft][] = []
+    let ok = true
+    for (const f of changed) {
+      const d = f.runtimeEnvironmentId === environmentId ? unsavedTextOfTab(state, f) : undefined
+      const k = pureClientDraftTabKey(f.worktreeId, f.filePath)
+      const p = sentDrafts.get(k)
+      const str = state.strandedEditorDrafts[f.worktreeId]?.length
+      if (d === undefined || !p?.inTab || p.entry.strandedDrafts || str) {
+        ok = false
+        break
+      }
+      void (p.draft !== d && out.push([k, d, { ...p.entry, dirtyDraftContent: d }]))
+    }
+    if (ok) {
+      for (const [k, d, e] of out) {
+        sentDrafts.set(k, { draft: d, entry: e, inTab: true })
+        draftsSet[k] = started.has(k) ? { ...e, startedHere: true } : e
+      }
+      return out.length ? { draftsSet } : {}
+    }
+  }
   const draftsRemove: string[] = []
   const { drafts, cleanKeys, tabKeys } = heldDraftEntries(state, environmentId)
   for (const [tabKey, entry] of drafts) {

@@ -2,6 +2,7 @@
 // frozen pure-client paired server to main's separate desktop overlay store, debounced per tab.
 
 import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type {
   PureClientDesktopBrowserTabMeta,
   PureClientDesktopOverlayPatch,
@@ -13,6 +14,11 @@ import { changedRecordKeys } from '@/store/keyed-subscriptions/keyed-entity-stor
 import { onPureClientPartitionUnfrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
 import { heldDraftEntries } from './held-draft-entries'
+import {
+  ensureRecoveringTexts,
+  forgetRecoveringTexts,
+  recoveringTexts
+} from './server-layout-stream-policy'
 import { hadTextOf, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
@@ -52,78 +58,62 @@ const overlayFields = (state: AppState) => ({
 export type UnsentLeftTexts = Map<string, { readonly file: PureClientDraft; readonly sent: number }>
 let sends = 0
 
-type KeyOrder = { latest: number; inFlight: number }
-type EnvOrder = { retired: boolean; keys: Map<string, KeyOrder> }
-type DraftOp = { readonly epoch: EnvOrder; readonly tokens: Map<string, number>; done: boolean }
+type EnvOrder = { retired: boolean; keys: Map<string, [number, number]> }
+type DraftOp = { readonly epoch: EnvOrder; readonly tokens: Map<string, number> }
 const draftOrderByEnv = new Map<string, EnvOrder>()
-let unsubOrderUnfreeze: (() => void) | null = null
-const detachOrderIfEmpty = () =>
-  void (
-    !draftOrderByEnv.size &&
-    unsubOrderUnfreeze &&
-    (unsubOrderUnfreeze(), (unsubOrderUnfreeze = null))
-  )
-const retireEnvOrder = (envId: string) => {
-  const epoch = draftOrderByEnv.get(envId)
-  void (epoch && ((epoch.retired = true), draftOrderByEnv.delete(envId), detachOrderIfEmpty()))
+let unsubOrder: (() => void) | null = null
+const detachOrder = () => void (!draftOrderByEnv.size && (unsubOrder?.(), (unsubOrder = null)))
+const dropRec = (id: string, k: string, rec?: boolean) => {
+  const r = rec ? recoveringTexts.get(id) : undefined
+  void (r?.delete(k) && !r.size && forgetRecoveringTexts(id))
 }
-const beginDraftOp = (envId: string, patch: P, left?: UnsentLeftTexts): DraftOp | null => {
-  const endKeys = patch.draftsEnded ?? []
-  const bumped = new Set([...Object.keys(patch.draftsSet ?? {}), ...endKeys])
-  const pureRem = (patch.draftsRemove ?? []).filter((k) => !bumped.has(k))
-  endKeys.forEach((k) => left?.delete(k))
-  if (!bumped.size && !pureRem.length) {
+const beginDraftOp = (id: string, p: P, left?: UnsentLeftTexts, rec?: boolean): DraftOp | null => {
+  const [end, setKeys] = [p.draftsEnded ?? [], Object.keys(p.draftsSet ?? {})]
+  const bumped = new Set([...setKeys, ...end])
+  const all = new Set([...bumped, ...(p.draftsRemove ?? [])])
+  end.forEach((k) => (left?.delete(k), dropRec(id, k, rec)))
+  if (!all.size) {
     return null
   }
-  const epoch =
-    draftOrderByEnv.get(envId) ??
-    draftOrderByEnv.set(envId, { retired: false, keys: new Map() }).get(envId)!
-  unsubOrderUnfreeze ??= onPureClientPartitionUnfrozen(retireEnvOrder)
-  const [tokens, seq] = [new Map<string, number>(), bumped.size ? ++sends : 0]
-  const bump = (k: string, nextSeq?: number) => {
-    const rec = epoch.keys.get(k) ?? { latest: 0, inFlight: 0 }
-    if (nextSeq !== undefined) {
-      rec.latest = nextSeq
-    }
-    rec.inFlight += 1
-    epoch.keys.set(k, rec)
-    tokens.set(k, rec.latest)
-  }
-  bumped.forEach((k) => bump(k, seq))
-  pureRem.forEach((k) => bump(k))
-  return { epoch, tokens, done: false }
-}
-const isCurrentDraftOp = (op: DraftOp | null, key: string): boolean =>
-  Boolean(op && !op.epoch.retired && op.epoch.keys.get(key)?.latest === op.tokens.get(key))
-const finishDraftOp = (envId: string, op: DraftOp | null): void => {
-  if (!op || op.done) {
-    return
-  }
-  op.done = true
-  op.tokens.forEach((_, k) => {
-    const rec = op.epoch.keys.get(k)
-    void (rec && --rec.inFlight <= 0 && op.epoch.keys.delete(k))
+  const ep = draftOrderByEnv.get(id) ?? { retired: false, keys: new Map() }
+  draftOrderByEnv.set(id, ep)
+  unsubOrder ??= onPureClientPartitionUnfrozen((e) => {
+    const o = draftOrderByEnv.get(e)
+    void (o && ((o.retired = true), draftOrderByEnv.delete(e), detachOrder()))
   })
-  if (!op.epoch.retired && !op.epoch.keys.size && draftOrderByEnv.get(envId) === op.epoch) {
-    draftOrderByEnv.delete(envId)
-    detachOrderIfEmpty()
+  const [tokens, seq] = [new Map<string, number>(), bumped.size ? ++sends : 0]
+  all.forEach((k) => {
+    const r = ep.keys.get(k) ?? [0, 0]
+    ep.keys.set(k, [(r[0] = bumped.has(k) ? seq : r[0]), ++r[1]])
+    tokens.set(k, r[0])
+  })
+  return { epoch: ep, tokens }
+}
+const isCurrentOp = (op: DraftOp | null, k: string) =>
+  Boolean(op && !op.epoch.retired && op.epoch.keys.get(k)?.[0] === op.tokens.get(k))
+const finishDraftOp = (id: string, op: DraftOp | null) => {
+  op?.tokens.forEach((_, k) => {
+    const r = op.epoch.keys.get(k)
+    void (r && --r[1] <= 0 && op.epoch.keys.delete(k))
+  })
+  if (op && !op.epoch.retired && !op.epoch.keys.size && draftOrderByEnv.get(id) === op.epoch) {
+    draftOrderByEnv.delete(id)
+    detachOrder()
   }
 }
 
 type P = PureClientDesktopOverlayPatch
 type RS = ReadonlySet<string>
-type Sl = readonly [
-  AppState['openFiles'],
-  AppState['strandedEditorDrafts'],
-  AppState['browserPagesByWorkspace']
-]
 type Fly = [P, Promise<boolean>]
+type S = AppState
+type ColdSlice = readonly [OpenFile[], S['strandedEditorDrafts'], S['browserPagesByWorkspace']]
 export type PureClientDesktopOverlaySyncOptions = {
   readonly leftTexts?: UnsentLeftTexts
   readonly afterBackendLoss?: boolean
+  readonly ownedRecovery?: boolean
   readonly debounceMs?: number
   readonly initialState?: AppState
-  readonly initialSlice?: Sl
+  readonly initialSlice?: ColdSlice
   readonly initialDraftChanges?: readonly [RS, RS, RS?]
   readonly readState?: () => AppState | null
   readonly readStateForUnload?: () => AppState | null
@@ -153,10 +143,11 @@ export function createPureClientDesktopOverlaySync(
   environmentId: string,
   options?: PureClientDesktopOverlaySyncOptions
 ): {
-  sync: (state: AppState, force?: boolean) => void
+  sync: (state: AppState, force?: boolean, changed?: readonly OpenFile[]) => void
   /** False when a text did not reach main; the next flush sends it again. */
   flush: (state: AppState) => Promise<boolean>
-  hasUnconfirmedChanges: () => boolean
+  hasPendingWork: () => boolean
+  markClean: (state: AppState) => void
   pendingDiscards: () => [Set<string>, Set<string>] | null
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
@@ -194,12 +185,6 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  const armTimer = (s: AppState) => {
-    pendingState = s
-    clearTimer()
-    timer = setTimeout(() => ((timer = null), pendingState && flushState(pendingState)), debounceMs)
-  }
-
   /** Only the patch's texts and annotations go out again with the next flush. */
   const resendAfterFailure = (
     patch: PureClientDesktopOverlayPatch,
@@ -207,32 +192,31 @@ export function createPureClientDesktopOverlaySync(
     op: DraftOp | null,
     sendLeft?: UnsentLeftTexts
   ): void => {
-    const left = options?.leftTexts ?? sendLeft
-    const live = options?.readState?.() ?? lastSeen
-    const held = left && live ? heldDraftEntries(live, environmentId).drafts : null
+    let left = options?.leftTexts ?? sendLeft
+    const [live, rec] = [options?.readState?.() ?? lastSeen, options?.ownedRecovery]
+    const held = (left || rec) && live ? heldDraftEntries(live, environmentId).drafts : null
     for (const [tabKey, file] of Object.entries(patch.draftsSet ?? {})) {
-      if (!isCurrentDraftOp(op, tabKey)) {
+      if (!isCurrentOp(op, tabKey)) {
         continue
       }
       sentDrafts.delete(tabKey)
       // Failures can arrive out of order; only the current generation's text stays.
       if (held && !held.has(tabKey)) {
+        left ??= rec ? ensureRecoveringTexts(environmentId) : undefined
         left?.set(tabKey, { file, sent: op?.tokens.get(tabKey) ?? 0 })
       }
     }
     patch.draftsRemove?.forEach(
       (k) =>
-        !patch.draftsSet?.[k] &&
-        isCurrentDraftOp(op, k) &&
-        !sentDrafts.has(k) &&
-        failedRemovals.add(k)
+        !patch.draftsSet?.[k] && isCurrentOp(op, k) && !sentDrafts.has(k) && failedRemovals.add(k)
     )
-    patch.draftsEnded?.forEach(
-      (k) =>
-        void (
-          isCurrentDraftOp(op, k) && (left?.delete(k), !sentDrafts.has(k) && endedDrafts.add(k))
-        )
-    )
+    patch.draftsEnded?.forEach((k) => {
+      if (isCurrentOp(op, k)) {
+        left?.delete(k)
+        dropRec(environmentId, k, rec)
+        void (!sentDrafts.has(k) && endedDrafts.add(k))
+      }
+    })
     for (const [pageId, entry] of Object.entries(patch.browserAnnotationsSet ?? {})) {
       if (sentAnnotations.get(pageId)?.ref === entry.annotations) {
         if (options?.leftTexts) {
@@ -257,19 +241,20 @@ export function createPureClientDesktopOverlaySync(
         workspacesGone.add(key)
       }
     }
-    const keys = (o?: object, a?: readonly string[]) => [...Object.keys(o ?? {}), ...(a ?? [])]
-    keys(patch.browserPagesSet, patch.browserPagesRemove).forEach((k) => {
-      const pagesRef = sentPages.get(k)?.pagesRef ?? []
-      sentPages.set(k, { pagesRef, handlesRef: {}, annotationsRef: {} })
-    })
-    keys(patch.browserTabMetaSet, patch.browserTabMetaRemove).forEach((k) =>
+    const ks = (o?: object, a?: readonly string[]) => [...Object.keys(o ?? {}), ...(a ?? [])]
+    const empty = { handlesRef: {}, annotationsRef: {} }
+    ks(patch.browserPagesSet, patch.browserPagesRemove).forEach((k) =>
+      sentPages.set(k, { pagesRef: sentPages.get(k)?.pagesRef ?? [], ...empty })
+    )
+    ks(patch.browserTabMetaSet, patch.browserTabMetaRemove).forEach((k) =>
       sentMeta.set(k, INVALIDATED_META)
     )
     Object.keys(patch.tabSelectionSet ?? {}).forEach((k) => sentSelection.delete(k))
     flushedDraftFields = flushedBrowserFields = flushedSelectionFields = null
   }
 
-  const buildPatch = (state: AppState, flushLeft = false) => {
+  const buildPatch = (state: AppState, flushLeft = false, changed?: readonly OpenFile[]) => {
+    const hadPending = pendingState !== null
     clearTimer()
     pendingState = null
     let leftOk = true
@@ -282,24 +267,30 @@ export function createPureClientDesktopOverlaySync(
       leftOk = send({ draftsSet }) && leftOk
       leftOk = send({ draftsRemove: Object.keys(draftsSet) }) && leftOk
     }
-    if (options?.afterBackendLoss && !initializedSent) {
+    const lost = () =>
+      Boolean(
+        options?.afterBackendLoss || (options?.ownedRecovery && recoveringTexts.has(environmentId))
+      )
+    if (lost() && !initializedSent) {
       heldDraftEntries(state, environmentId).drafts.forEach((_, key) => startedDrafts.add(key))
     }
-    const drafts = draftFields(state)
-    const draftsChanged =
-      !initializedSent ||
-      !!(failedRemovals.size || endedDrafts.size) ||
-      !shallow(flushedDraftFields, drafts)
+    const [drafts, pD] = [draftFields(state), flushedDraftFields]
+    const debt = !!(failedRemovals.size || endedDrafts.size)
+    const draftsChanged = !initializedSent || debt || !shallow(pD, drafts)
     flushedDraftFields = drafts
+    const sameF =
+      pD?.openFiles === state.openFiles && pD.strandedEditorDrafts === state.strandedEditorDrafts
+    const fast = initializedSent && !debt && !hadPending && sameF ? changed : undefined
+    const clean = (k: string) => !initializedSent && !lost() && hadTextOf(environmentId, k)
     let draftPatch = draftsChanged
       ? diffDraftOverlayEntries(
           state,
           environmentId,
           sentDrafts,
-          (tabKey) =>
-            !initializedSent && !options?.afterBackendLoss && hadTextOf(environmentId, tabKey),
+          clean,
           endedDrafts,
-          startedDrafts
+          startedDrafts,
+          fast
         )
       : {}
     if (draftsChanged && failedRemovals.size) {
@@ -315,7 +306,7 @@ export function createPureClientDesktopOverlaySync(
     flushedBrowserFields = browser
     const browserPatch = browserChanged
       ? diffBrowserOverlayEntries(state, environmentId, sentPages, sentMeta, sentAnnotations, {
-          isInitialSync: !initializedSent && !options?.afterBackendLoss,
+          isInitialSync: !initializedSent && !lost(),
           removedAnnotationWorktrees
         })
       : {}
@@ -350,57 +341,54 @@ export function createPureClientDesktopOverlaySync(
   }
 
   const send = (patch: P, rem: ReadonlyMap<string, string> = new Map()): boolean => {
-    const [sendLeft, op] = [
-      options?.leftTexts,
-      beginDraftOp(environmentId, patch, options?.leftTexts)
-    ]
-    const fail = () => (
-      inFlight.delete(entry),
-      resendAfterFailure(patch, rem, op, sendLeft),
-      finishDraftOp(environmentId, op),
-      false
-    )
+    const [sendLeft, rec] = [options?.leftTexts, options?.ownedRecovery]
+    const op = beginDraftOp(environmentId, patch, sendLeft, rec)
+    const fin = (v: boolean) => (inFlight.delete(entry), finishDraftOp(environmentId, op), v)
+    const fail = () => (resendAfterFailure(patch, rem, op, sendLeft), fin(false))
+    const ok = () => {
+      const l = options?.leftTexts ?? sendLeft
+      Object.keys(patch.draftsSet ?? {}).forEach(
+        (k) => void (isCurrentOp(op, k) && (l?.delete(k), dropRec(environmentId, k, rec)))
+      )
+      return fin(true)
+    }
     let res: unknown
     try {
       res = sendPatch(environmentId, patch)
     } catch {
-      resendAfterFailure(patch, rem, op, sendLeft)
-      finishDraftOp(environmentId, op)
-      return false
+      return (resendAfterFailure(patch, rem, op, sendLeft), finishDraftOp(environmentId, op), false)
     }
-    const q = Promise.resolve(res).then(
-      (ok) =>
-        ok === false ? fail() : (inFlight.delete(entry), finishDraftOp(environmentId, op), true),
-      fail
-    )
-    const entry: Fly = [patch, q]
+    const entry: Fly = [
+      patch,
+      Promise.resolve(res).then((v) => (v === false ? fail() : ok()), fail)
+    ]
     return (inFlight.add(entry), true)
   }
 
-  const flushState = (state: AppState): boolean => {
-    const { patch, removedAnnotationWorktrees, leftOk } = buildPatch(state, true)
+  const flushState = (state: AppState, changed?: readonly OpenFile[]): boolean => {
+    const { patch, removedAnnotationWorktrees, leftOk } = buildPatch(state, true, changed)
     return Object.keys(patch).length ? send(patch, removedAnnotationWorktrees) && leftOk : leftOk
   }
-
+  const markClean = (s: AppState): void => {
+    lastSeen = overlayFields(s)
+    flushedDraftFields = draftFields(s)
+    flushedBrowserFields = browserFields(s)
+    flushedSelectionFields = selectionFields(s)
+  }
   if (options?.initialState) {
-    const init = options.initialState
-    lastSeen = overlayFields(init)
-    const [openFiles, strandedEditorDrafts, browserPagesByWorkspace] = options.initialSlice ?? [
-      init.openFiles,
-      init.strandedEditorDrafts,
-      init.browserPagesByWorkspace
-    ]
-    buildPatch({ ...init, openFiles, strandedEditorDrafts, browserPagesByWorkspace })
-    flushedDraftFields = draftFields(init)
-    flushedBrowserFields = browserFields(init)
-    flushedSelectionFields = selectionFields(init)
+    const [i, sl] = [options.initialState, options.initialSlice]
+    const openFiles = sl ? sl[0] : i.openFiles
+    buildPatch(
+      sl ? { ...i, openFiles, strandedEditorDrafts: sl[1], browserPagesByWorkspace: sl[2] } : i
+    )
+    markClean(i)
   }
   const sets = [endedDrafts, startedDrafts, failedRemovals] as const
   options?.initialDraftChanges?.forEach((set, i) => set?.forEach((k) => sets[i]!.add(k)))
 
   /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
-  const noteDraftChanges = (state: AppState, flushPending = true): void => {
-    if (flushPending && pendingState && endsUnsentEdit(pendingState, state)) {
+  const noteDraftChanges = (state: AppState, changed?: readonly OpenFile[]): void => {
+    if (pendingState && endsUnsentEdit(pendingState, state)) {
       flushState(pendingState)
     }
     // After that send, which would take these along and forget them.
@@ -415,10 +403,11 @@ export function createPureClientDesktopOverlaySync(
         (state.editorDrafts !== lastSeen.editorDrafts &&
           draftPresenceChanged(lastSeen.editorDrafts, state.editorDrafts)))
     ) {
+      const openFiles = state.openFiles === lastSeen.openFiles && changed ? [...changed] : null
       trackDraftChanges(
-        lastSeen.openFiles,
+        openFiles ?? lastSeen.openFiles,
         lastSeen.editorDrafts,
-        state,
+        openFiles ? { ...state, openFiles } : state,
         environmentId,
         endedDrafts,
         startedDrafts
@@ -426,18 +415,19 @@ export function createPureClientDesktopOverlaySync(
     }
   }
 
-  const hasPending = () => !!(pendingState || failedRemovals.size || endedDrafts.size)
-  const hasUnsentChanges = (s: AppState): boolean =>
-    hasPending() ||
-    !initializedSent ||
-    !!options?.leftTexts?.size ||
-    !shallow(flushedDraftFields, draftFields(s)) ||
-    !shallow(flushedBrowserFields, browserFields(s)) ||
-    !shallow(flushedSelectionFields, selectionFields(s))
+  const hasDebt = () =>
+    Boolean(pendingState || failedRemovals.size || endedDrafts.size || workspacesGone.size)
+  const hasDirty = () => hasDebt() || !initializedSent || Boolean(options?.leftTexts?.size)
+  const hasPendingWork = () => hasDirty() || Boolean(inFlight.size) || !flushedDraftFields
 
   const flush = async (state: AppState): Promise<boolean> => {
     let ok = true
-    if (hasUnsentChanges(state)) {
+    if (
+      hasDirty() ||
+      !shallow(flushedDraftFields, draftFields(state)) ||
+      !shallow(flushedBrowserFields, browserFields(state)) ||
+      !shallow(flushedSelectionFields, selectionFields(state))
+    ) {
       noteDraftChanges(state)
       lastSeen = overlayFields(state)
       ok = flushState(state)
@@ -460,7 +450,7 @@ export function createPureClientDesktopOverlaySync(
   }
 
   return {
-    sync: (state, force = false) => {
+    sync: (state, force = false, changed) => {
       if (!force && shallow(lastSeen, overlayFields(state))) {
         return
       }
@@ -477,17 +467,25 @@ export function createPureClientDesktopOverlaySync(
         // The workspace leaves with texts typed since the last send.
         flushState(pendingState)
       }
-      noteDraftChanges(state)
+      noteDraftChanges(state, changed)
       lastSeen = overlayFields(state)
       // A window that closes with its last tab must have told main before.
       if (force || debounceMs <= 0 || endedDrafts.size > 0) {
-        flushState(state)
+        flushState(state, changed)
         return
       }
-      armTimer(state)
+      pendingState = state
+      clearTimer()
+      timer = setTimeout(() => {
+        timer = null
+        if (pendingState) {
+          flushState(pendingState)
+        }
+      }, debounceMs)
     },
     flush,
-    hasUnconfirmedChanges: () => hasPending() || !!inFlight.size || !flushedDraftFields,
+    hasPendingWork,
+    markClean,
     pendingDiscards: (): [Set<string>, Set<string>] | null => {
       const [ended, rem] = [new Set(endedDrafts), new Set(failedRemovals)]
       inFlight.forEach(([p]) => {

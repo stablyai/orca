@@ -61,9 +61,7 @@ function clearEditorDraftsOf<
   if (next === s.editorDrafts && nextBaselines === s.frameEditorDraftsByFileId) {
     return s
   }
-  if (next !== s.editorDrafts) {
-    linkRecordWrite(next, s.editorDrafts, deletedIds)
-  }
+  void (next !== s.editorDrafts && linkRecordWrite(next, s.editorDrafts, deletedIds))
   return {
     ...(next !== s.editorDrafts ? { editorDrafts: next } : {}),
     ...(nextBaselines !== s.frameEditorDraftsByFileId

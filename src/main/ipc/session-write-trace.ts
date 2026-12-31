@@ -218,11 +218,7 @@ export function registerSessionReadAndFlushHandlers(
   )
   ipc.handle(
     'session:save-pure-client-desktop-overlay',
-    async (
-      event,
-      environmentId: string,
-      patch: PureClientDesktopOverlayPatch
-    ): Promise<boolean> => {
+    async (event, environmentId: string, patch: PureClientDesktopOverlayPatch) => {
       if (
         typeof environmentId === 'string' &&
         environmentId &&

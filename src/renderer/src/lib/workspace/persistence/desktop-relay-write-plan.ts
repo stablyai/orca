@@ -74,9 +74,9 @@ export type SnapshotSetApi = {
   flush?: (options?: { unsavedTexts?: boolean }) => Promise<void>
 }
 
-const snapshotHasUnsavedDrafts = (state: WorkspaceSessionState): boolean =>
-  ownWorkspaceEntries(state.openFilesByWorktree ?? {}).some(([, files]) =>
-    files.some((file) => file.dirtyDraftContent !== undefined)
+const hasDrafts = (s: WorkspaceSessionState) =>
+  ownWorkspaceEntries(s.openFilesByWorktree ?? {}).some(([, fs]) =>
+    fs.some((f) => f.dirtyDraftContent !== undefined)
   )
 
 /** Write full snapshots to each partition; false when main did not store a required partition or frozen overlay. */
@@ -88,21 +88,16 @@ export async function setSnapshots(
     view?: WorkspaceSessionSetOptions['view']
   }[]
 ): Promise<boolean> {
-  const required = snapshots.map(
+  const req = snapshots.map(
     ({ state, hostId = LOCAL_EXECUTION_HOST_ID }) =>
       !isPureClientPartitionFrozenHost(hostId) &&
-      (hostId === LOCAL_EXECUTION_HOST_ID || snapshotHasUnsavedDrafts(state))
+      (hostId === LOCAL_EXECUTION_HOST_ID || hasDrafts(state))
   )
   const sets = snapshots.map((s) => api.set(s.state, s.hostId, s.view ? { view: s.view } : {}))
-  const hasFrozen = hasFrozenPureClientPartitions()
-  const overlayFlush = hasFrozen ? flushPureClientDesktopOverlays() : Promise.resolve(true)
+  const frozen = hasFrozenPureClientPartitions()
+  const overlay = frozen ? flushPureClientDesktopOverlays() : Promise.resolve(true)
   await settleSessionWrites(sets)
-  const [results, overlaysOk] = await Promise.all([Promise.all(sets), overlayFlush])
-  if (hasFrozen && overlaysOk && api.flush) {
-    await api.flush({ unsavedTexts: true })
-  }
-  return (
-    overlaysOk &&
-    !snapshots.some((_, index) => required[index] && results[index]?.status === 'skipped')
-  )
+  const [results, ok] = await Promise.all([Promise.all(sets), overlay])
+  void (frozen && ok && (await api.flush?.({ unsavedTexts: true })))
+  return ok && !snapshots.some((_, i) => req[i] && results[i]?.status === 'skipped')
 }

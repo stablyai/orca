@@ -44,7 +44,7 @@ type SessionReadApi = {
   /** Pure-client paired servers whose runtime:* partition is frozen (offline last-seen or settled handover). */
   listPureClientFrozen?: () => Promise<string[]>
   onPureClientFrozenChanged?: (
-    callback: (payload: { environmentId: string; frozen: boolean }) => void
+    cb: (e: { environmentId: string; frozen: boolean }) => void
   ) => () => void
   /** Moves rows between the partitions read, before each contested key picks its primary. */
   arrange?: (slices: HostSessionSlices) => HostSessionSlices
@@ -201,13 +201,12 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     ...additionalRuntimeHostIds
   ])
   if (api.listPureClientFrozen) {
-    const eventsDuringRead = new Map<string, boolean>()
-    const record = (envId: string, frozen: boolean) => void eventsDuringRead.set(envId, frozen)
-    const stopLocal = onPureClientPartitionFrozenChanged(record)
-    const stopIpc = (
+    const seen = new Map<string, boolean>()
+    const stopLocal = onPureClientPartitionFrozenChanged((id, f) => void seen.set(id, f))
+    const sub =
       api.onPureClientFrozenChanged ??
-      (typeof window !== 'undefined' ? window.api?.session?.onPureClientFrozenChanged : undefined)
-    )?.((e) => record(e.environmentId, e.frozen))
+      (typeof window === 'undefined' ? undefined : window.api?.session?.onPureClientFrozenChanged)
+    const stopIpc = sub?.((e) => void seen.set(e.environmentId, e.frozen))
     let frozenEnvs: string[] = []
     try {
       frozenEnvs = await api.listPureClientFrozen()
@@ -216,20 +215,15 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
         throw err
       }
     } finally {
-      // Detach before applying results so cold seeds are never re-recorded as live freezes.
-      stopIpc?.()
-      stopLocal()
+      void (stopIpc?.(), stopLocal())
     }
-    frozenEnvs.forEach((envId) => {
-      void (
-        !eventsDuringRead.has(envId) &&
-        setPureClientPartitionFrozen(envId, true, { coldStart: true })
-      )
-      runtimeHostIds.add(toRuntimeExecutionHostId(envId))
+    frozenEnvs.forEach((id) => {
+      void (!seen.has(id) && setPureClientPartitionFrozen(id, true, { coldStart: true }))
+      runtimeHostIds.add(toRuntimeExecutionHostId(id))
     })
-    eventsDuringRead.forEach((frozen, envId) => {
-      setPureClientPartitionFrozen(envId, frozen)
-      void (frozen && runtimeHostIds.add(toRuntimeExecutionHostId(envId)))
+    seen.forEach((f, id) => {
+      setPureClientPartitionFrozen(id, f)
+      void (f && runtimeHostIds.add(toRuntimeExecutionHostId(id)))
     })
   }
   const sshHostIds = new Set<ExecutionHostId>(listKnownSshHostIds(repos))

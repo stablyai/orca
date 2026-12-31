@@ -218,14 +218,13 @@ describe('window ownership release listener draft flush budget', () => {
     const store = createTestStore()
     store.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
     let flush = async () => {}
-    const api = {
-      get: () => Promise.reject(new Error('unused')),
-      patch: async () => {},
-      patchEntries: async () => ({ status: 'skipped' as const })
-    }
     const stop = subscribeWorkspaceSessionHostWrites({
       store,
-      api,
+      api: {
+        get: () => Promise.reject(new Error('unused')),
+        patch: async () => {},
+        patchEntries: async () => ({ status: 'skipped' as const })
+      },
       acknowledged: new AcknowledgedWorkspaceSessionEntries(),
       onReady: (c) => (flush = c.flushNowOrThrow)
     })

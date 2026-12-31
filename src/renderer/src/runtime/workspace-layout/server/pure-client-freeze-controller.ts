@@ -9,11 +9,15 @@ import {
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
   onPureClientPartitionFrozenChanged,
-  onPureClientPartitionUnfrozen,
   setPureClientPartitionFrozen
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { sameValues } from './server-layout-frame-routing-inputs'
-import { recoveringTexts, syncPureClientPartitionFreeze } from './server-layout-stream-policy'
+import {
+  ensureRecoveringTexts,
+  forgetRecoveringTexts,
+  recoveringTexts,
+  syncPureClientPartitionFreeze
+} from './server-layout-stream-policy'
 import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createTabsForHiddenUnsavedFiles } from './unsaved-files-without-tab'
@@ -25,6 +29,7 @@ import {
 import {
   activeBackendOverlaySync,
   flushPureClientDesktopOverlay,
+  hasActiveFrozenOverlaySync,
   registerFrozenOverlayPatchObserver,
   registerPureClientOverlayHandlers
 } from './pure-client-overlay-flush'
@@ -47,24 +52,12 @@ function goneWithTexts({
 
 let pause: ReturnType<typeof setTimeout> | undefined
 let flushRecovering: (() => Promise<boolean>) | undefined = () => Promise.resolve(true)
-let unsubRecoveringUnfreeze: (() => void) | null = null
-
-const syncRecoveringUnfreeze = (): void => {
-  if (recoveringTexts.size > 0 && !unsubRecoveringUnfreeze) {
-    unsubRecoveringUnfreeze = onPureClientPartitionUnfrozen((id) => {
-      recoveringTexts.get(id)?.clear()
-      recoveringTexts.delete(id)
-      activeBackendOverlaySync.delete(id)
-      syncRecoveringUnfreeze()
-    })
-  } else if (!recoveringTexts.size && unsubRecoveringUnfreeze) {
-    unsubRecoveringUnfreeze()
-    unsubRecoveringUnfreeze = null
-  }
-}
 
 export function scheduleRecoveringTexts(): void {
-  if (recoveringTexts.size && flushRecovering) {
+  if (
+    flushRecovering &&
+    [...recoveringTexts.keys()].some((id) => !hasActiveFrozenOverlaySync(id))
+  ) {
     clearTimeout(pause)
     pause = setTimeout(() => void flushRecovering?.(), DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS)
   }
@@ -72,8 +65,7 @@ export function scheduleRecoveringTexts(): void {
 
 export function onOverlayBackendConnection(connected: boolean, getState: () => AppState): void {
   if (!connected) {
-    activeBackendOverlaySync.forEach(({ leftTexts }, id) => recoveringTexts.set(id, leftTexts))
-    syncRecoveringUnfreeze()
+    activeBackendOverlaySync.forEach(({ leftTexts }, id) => ensureRecoveringTexts(id, leftTexts))
     clearTimeout(pause)
     flushRecovering = undefined
     return
@@ -84,10 +76,11 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
     clearTimeout(pause)
     const state = getState()
     for (const [id, left] of recoveringTexts) {
+      const owned = hasActiveFrozenOverlaySync(id)
       const last = sent.get(left) ?? new Map<string, PureClientDraft>()
       sent.set(left, last)
       const texts = new Map([...left].map(([key, { file }]) => [key, file]))
-      heldDraftEntries(state, id).drafts.forEach((file, key) => texts.set(key, file))
+      void (!owned && heldDraftEntries(state, id).drafts.forEach((f, k) => texts.set(k, f)))
       const changed = [...texts].filter(([k, v]) => !structuralValuesEqual(last.get(k), v))
       if (!changed.length) {
         continue
@@ -96,7 +89,15 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
         changed.map(([key, file]) => [key, { ...file, startedHere: true as const }])
       )
       changed.forEach(([key, file]) => last.set(key, file))
-      const save = async () => window.api.session.savePureClientDesktopOverlay!(id, { draftsSet })
+      const save = async () => {
+        if ((await window.api.session.savePureClientDesktopOverlay!(id, { draftsSet })) === false) {
+          throw new Error('overlay save refused')
+        }
+        if (owned) {
+          changed.forEach(([k, f]) => void (left.get(k)?.file === f && left.delete(k)))
+          void (!left.size && forgetRecoveringTexts(id))
+        }
+      }
       const write = save()
         .catch((error) => {
           for (const [key, file] of changed) {
@@ -142,29 +143,25 @@ export function createPureClientFreezeController(
   if (recovery) {
     void flushRecovering?.()
   }
-  const stopObserver = registerFrozenOverlayPatchObserver(environmentId, (patch) => {
-    returnedTexts.noteGone(goneWithTexts(patch))
-  })
+  const stopObserver = registerFrozenOverlayPatchObserver(environmentId, (p) =>
+    returnedTexts.noteGone(goneWithTexts(p))
+  )
   const flushOverlay = (): Promise<boolean> => flushPureClientDesktopOverlay(environmentId)
   const redrawRelisted = redrawRelistedWorkspaces(environmentId, flushOverlay)
-  const clearRecovery = (): void => {
-    leftTexts?.clear()
-    activeBackendOverlaySync.delete(environmentId)
-    recoveringTexts.delete(environmentId)
-    syncRecoveringUnfreeze()
-  }
+  const clearRecovery = () => (
+    leftTexts?.clear(),
+    activeBackendOverlaySync.delete(environmentId),
+    forgetRecoveringTexts(environmentId, true)
+  )
   const activateLocalFreeze = (): void => {
     if (closed || !handoverReported || frozen) {
       return
     }
     frozen = true
     if (leftTexts) {
-      activeBackendOverlaySync.set(environmentId, {
-        leftTexts,
-        afterBackendLoss: Boolean(recovery)
-      })
-      recoveringTexts.delete(environmentId)
-      syncRecoveringUnfreeze()
+      const afterBackendLoss = Boolean(recovery)
+      activeBackendOverlaySync.set(environmentId, { leftTexts, afterBackendLoss })
+      forgetRecoveringTexts(environmentId)
     }
     setPureClientPartitionFrozen(environmentId, true)
     void (leftTexts?.size && flushOverlay())
@@ -180,15 +177,9 @@ export function createPureClientFreezeController(
       }
       handoverReported = true
       clearFreezeWatch()
-      stopFreezeWatch = onPureClientPartitionFrozenChanged((envId, isFrozen) => {
-        if (envId !== environmentId) {
-          return
-        }
-        if (isFrozen) {
-          activateLocalFreeze()
-        } else {
-          frozen = false
-          clearRecovery()
+      stopFreezeWatch = onPureClientPartitionFrozenChanged((e, f) => {
+        if (e === environmentId) {
+          void (f ? activateLocalFreeze() : ((frozen = false), clearRecovery()))
         }
       })
       const report = window.api?.session?.setPureClientFrozen?.(environmentId, true)
@@ -226,13 +217,10 @@ export function createPureClientFreezeController(
       if (handoverReported || frozen) {
         handoverReported = false
         frozen = false
-        if (notifyMain) {
-          clearRecovery()
-        }
         clearFreezeWatch()
-        if (notifyMain) {
-          syncPureClientPartitionFreeze(environmentId, false, true)
-        }
+        void (
+          notifyMain && (clearRecovery(), syncPureClientPartitionFreeze(environmentId, false, true))
+        )
       }
     },
     close: (_returnWorkspaces) => {

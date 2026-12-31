@@ -9,6 +9,9 @@ import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
 import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { AppStoreSet } from '../../../types'
 
+const withNote = <T>(prev: Record<string, T>, id: string, val: T) =>
+  linkRecordWrite({ ...prev, [id]: val }, prev, [id])
+
 export function createBrowserAnnotationActions(
   set: AppStoreSet
 ): Pick<
@@ -28,14 +31,10 @@ export function createBrowserAnnotationActions(
         if (isBrowserAnnotationPageFull(existing.length)) {
           return s
         }
+        const id = annotation.browserPageId
         const next = [...existing, sanitizeBrowserPageAnnotation(annotation)]
-        const browserAnnotationsByPageId = linkRecordWrite(
-          { ...s.browserAnnotationsByPageId, [annotation.browserPageId]: next },
-          s.browserAnnotationsByPageId,
-          [annotation.browserPageId]
-        )
         return {
-          browserAnnotationsByPageId,
+          browserAnnotationsByPageId: withNote(s.browserAnnotationsByPageId, id, next),
           browserAnnotationMarkerIdsByPageId: retainBrowserAnnotationMarkerIds(
             s.browserAnnotationMarkerIdsByPageId,
             annotation.browserPageId,
@@ -52,16 +51,9 @@ export function createBrowserAnnotationActions(
           return s
         }
         const updated = sanitizeBrowserPageAnnotation({ ...target, ...patch })
-        const nextByPageId = {
-          ...s.browserAnnotationsByPageId,
-          [pageId]: existing.map((annotation) =>
-            annotation.id === annotationId ? updated : annotation
-          )
-        }
+        const list = existing.map((a) => (a.id === annotationId ? updated : a))
         return {
-          browserAnnotationsByPageId: linkRecordWrite(nextByPageId, s.browserAnnotationsByPageId, [
-            pageId
-          ])
+          browserAnnotationsByPageId: withNote(s.browserAnnotationsByPageId, pageId, list)
         }
       }),
     deleteBrowserPageAnnotation: (pageId, annotationId) =>
@@ -97,9 +89,10 @@ export function createBrowserAnnotationActions(
         ) {
           return s
         }
-        if (notes !== s.browserAnnotationsByPageId) {
+        void (
+          notes !== s.browserAnnotationsByPageId &&
           linkRecordWrite(notes, s.browserAnnotationsByPageId, [pageId])
-        }
+        )
         return { browserAnnotationsByPageId: notes, browserAnnotationMarkerIdsByPageId: markers }
       }),
     invalidateBrowserPageAnnotationGeometry: (pageId) =>

@@ -13,7 +13,7 @@ const frozenPureClientEnvs = new Set<string>()
 const coldStartFrozenEnvs = new Set<string>()
 const frozenChangedListeners = new Set<(environmentId: string, frozen: boolean) => void>()
 
-const unlinkFrameDrawn = (envId: string, wtId: string): void => {
+const unlinkFrameDrawn = (envId: string, wtId: string) => {
   const envs = frameDrawnEnvsByWorktreeId.get(wtId)
   void (envs?.delete(envId) && !envs.size && frameDrawnEnvsByWorktreeId.delete(wtId))
 }
@@ -37,13 +37,12 @@ export function setFrameDrawnServerWorkspaces(
       clearPendingBrowserActivity(environmentId, id)
     }
   }
-  for (const id of worktreeIds) {
+  worktreeIds.forEach((id) => {
     if (!prev?.has(id)) {
-      ;(
-        frameDrawnEnvsByWorktreeId.get(id) ?? frameDrawnEnvsByWorktreeId.set(id, new Set()).get(id)!
-      ).add(environmentId)
+      const s = frameDrawnEnvsByWorktreeId.get(id) ?? new Set<string>()
+      frameDrawnEnvsByWorktreeId.set(id, s.add(environmentId))
     }
-  }
+  })
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))
 }
 
@@ -65,9 +64,8 @@ export function frameDrawnServerWorkspaceIds(
   return frameDrawnWorktreeIdsByEnvironment.get(environmentId)
 }
 
-export const frameDrawnServerEnvsForWorkspace = (
-  worktreeId: string
-): ReadonlySet<string> | undefined => frameDrawnEnvsByWorktreeId.get(worktreeId)
+export const frameDrawnServerEnvsForWorkspace = (wt: string): ReadonlySet<string> | undefined =>
+  frameDrawnEnvsByWorktreeId.get(wt)
 
 /** Drawn from this server's frames now; tabs only this computer holds can keep its groups alone. */
 export function drawsServerWorkspaceFrames(
@@ -94,39 +92,25 @@ export function isServerFrameDrawnWorkspace(environmentId: string, worktreeId: s
 }
 
 export function setPureClientPartitionFrozen(
-  environmentId: string,
+  id: string,
   frozen: boolean,
-  options?: { readonly coldStart?: boolean }
+  o?: { readonly coldStart?: boolean }
 ): void {
-  if (frozen) {
-    const already = frozenPureClientEnvs.has(environmentId)
-    frozenPureClientEnvs.add(environmentId)
-    void (!options?.coldStart
-      ? coldStartFrozenEnvs.delete(environmentId)
-      : !already && coldStartFrozenEnvs.add(environmentId))
-    void (!already && frozenChangedListeners.forEach((l) => l(environmentId, true)))
-    return
-  }
-  coldStartFrozenEnvs.delete(environmentId)
-  void (
-    frozenPureClientEnvs.delete(environmentId) &&
-    frozenChangedListeners.forEach((l) => l(environmentId, false))
-  )
+  const had = frozenPureClientEnvs.has(id)
+  void (frozen ? frozenPureClientEnvs.add(id) : frozenPureClientEnvs.delete(id))
+  void (frozen && o?.coldStart
+    ? !had && coldStartFrozenEnvs.add(id)
+    : coldStartFrozenEnvs.delete(id))
+  void (had !== frozen && frozenChangedListeners.forEach((l) => l(id, frozen)))
 }
 
-export const listFrozenPureClientEnvs = (): string[] => [...frozenPureClientEnvs]
-export const isColdStartFrozenPureClientEnv = (environmentId: string): boolean =>
-  coldStartFrozenEnvs.has(environmentId)
+export const listFrozenPureClientEnvs = () => [...frozenPureClientEnvs]
+export const isColdStartFrozenPureClientEnv = (id: string) => coldStartFrozenEnvs.has(id)
 export const onPureClientPartitionFrozenChanged = (
-  listener: (environmentId: string, frozen: boolean) => void
-): (() => void) => (
-  frozenChangedListeners.add(listener),
-  () => void frozenChangedListeners.delete(listener)
-)
-export const onPureClientPartitionUnfrozen = (
-  listener: (environmentId: string) => void
-): (() => void) =>
-  onPureClientPartitionFrozenChanged((id, frozen) => void (!frozen && listener(id)))
+  fn: (environmentId: string, frozen: boolean) => void
+) => (frozenChangedListeners.add(fn), () => void frozenChangedListeners.delete(fn))
+export const onPureClientPartitionUnfrozen = (fn: (environmentId: string) => void) =>
+  onPureClientPartitionFrozenChanged((id, f) => void (!f && fn(id)))
 
 export function hasFrozenPureClientPartitions(): boolean {
   return frozenPureClientEnvs.size > 0
