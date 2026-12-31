@@ -137,4 +137,15 @@ describe('connector.act scoped routing', () => {
     ).rejects.toMatchObject({ code: 'look_around_reads_only' })
     expect(postConnectorAction).toHaveBeenCalledTimes(1)
   })
+
+  it('refuses Telegram buttons that come with files, rather than losing the files', async () => {
+    wakingTarget = {
+      key: { source: 'telegram', externalId: 'telegram:10:-100:topic:23' },
+      turnId: 1
+    }
+    const args = { text: 'Ship it?', choices: ['Yes'], postId: 'p1', files: ['f1'] }
+    await expect(
+      CONNECTOR_ACT_METHOD.handler({ sessionId: 's1', verb: 'reply', args }, makeContext())
+    ).rejects.toMatchObject({ code: 'local_connector_text_only' })
+  })
 })

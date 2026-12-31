@@ -16,13 +16,13 @@ import {
   resolveEarlyPaneSpawnReservationKey
 } from '../pane/spawn-pane-coordinates'
 import { consumeExitedPaneOperation } from '../pane/adopt-stable'
-import { attachOnlyViewOf } from '../pane/attach-only-view'
+import { attachOnlyViewOf } from '../../../pty/delivery/attach-only-view'
 import {
   pendingRuntimePaneCreatesByOwnerKey,
   rejectPaneSpawnReservation,
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
-import { restoreProvisionalPtySize } from './spawn-size-seed'
+import { restoreProvisionalPtySize } from '../../../pty/delivery/spawn-size-seed'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { forgetSwapAccount, releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
@@ -36,7 +36,7 @@ import {
 } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import { PtyStartMetMoveError } from '../../../pty/host-env/spawn-cwd'
-import { trackPtyStart } from './pty-starts-in-progress'
+import { trackPtyStart } from '../../../pty/spawn/pty-starts-in-progress'
 
 export function normalizePtySpawnSessionId(sessionId: string | undefined): string | undefined {
   return typeof sessionId === 'string' ? sessionId.trim() || undefined : undefined

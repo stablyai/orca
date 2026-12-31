@@ -237,6 +237,7 @@ function settleDeletedChat(
   runtime: OrcaRuntimeService,
   records: readonly AgentSessionRecord[]
 ): void {
+  runtime.parts.threads.dropDeletedChats()
   for (const record of records) {
     runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
       record.location,
