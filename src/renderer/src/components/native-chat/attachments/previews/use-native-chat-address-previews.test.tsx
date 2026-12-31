@@ -2,7 +2,7 @@
 
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ChatAddressPreviewResult } from '../../../../../../shared/file-preview/chat-address-preview'
+import type { ChatAddressPreviewResult } from '#shared/file-preview/chat-address-preview'
 import { useNativeChatAddressPreviews } from './use-native-chat-address-previews'
 import { useNativeChatComposerHandle } from '../../composer/editor/use-native-chat-composer-handle'
 import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'

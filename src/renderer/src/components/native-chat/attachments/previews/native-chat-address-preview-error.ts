@@ -1,4 +1,4 @@
-import { CHAT_ADDRESS_PREVIEW_CLIENT_ERROR } from '../../../../../../shared/file-preview/chat-address-preview'
+import { CHAT_ADDRESS_PREVIEW_CLIENT_ERROR } from '#shared/file-preview/chat-address-preview'
 import { translate } from '@/i18n/i18n'
 
 /** Never render arbitrary backend errors: filesystem and network errors can include secrets. */

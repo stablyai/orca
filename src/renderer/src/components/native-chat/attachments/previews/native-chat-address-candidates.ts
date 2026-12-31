@@ -1,4 +1,4 @@
-import { CHAT_ADDRESS_PREVIEW_LIMIT } from '../../../../../../shared/file-preview/chat-address-preview'
+import { CHAT_ADDRESS_PREVIEW_LIMIT } from '#shared/file-preview/chat-address-preview'
 
 const MAX_SOURCE_LENGTH = 8_192
 const SCHEME = /^(?:https?:\/\/|file:\/\/)/i

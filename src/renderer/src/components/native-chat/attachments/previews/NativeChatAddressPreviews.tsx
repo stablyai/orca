@@ -5,13 +5,13 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import MediaViewer from '@/components/editor/document-media/MediaViewer'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   ChatAddressPreviewEntry,
   ChatAddressPreviewResult
-} from '../../../../../../shared/file-preview/chat-address-preview'
+} from '#shared/file-preview/chat-address-preview'
 import { addressPreviewErrorMessage } from './native-chat-address-preview-error'
 
 const PdfViewer = lazy(() => import('@/components/editor/pdf/PdfViewer'))

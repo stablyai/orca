@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import type { ChatAddressPreviewEntry } from '../../../../../../shared/file-preview/chat-address-preview'
+import type { ChatAddressPreviewEntry } from '#shared/file-preview/chat-address-preview'
 import { NativeChatAddressPreviews } from './NativeChatAddressPreviews'
 import NativeChatAddressPreviewMarkdown from './NativeChatAddressPreviewMarkdown'
 

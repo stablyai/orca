@@ -4,14 +4,14 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type {
   ChatAddressPreviewRequest,
   ChatAddressPreviewResult
-} from '../../shared/file-preview/chat-address-preview'
+} from '#shared/file-preview/chat-address-preview'
 import { isTrustedBrowserRenderer } from '../ipc/browser/browser-renderer-trust'
 import {
   openLocalRegularFile,
   readLocalFileBounded,
   readLocalFilePrefix
 } from '../filesystem/local-file-io/local-regular-file-read'
-import { assertRasterImagePreviewWithinLimits } from '../../shared/file-preview/raster-image-preview-limits'
+import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
 import {
   CHAT_PREVIEW_MAX_SOURCE_LENGTH,
   PrivatePreviewAddressError,

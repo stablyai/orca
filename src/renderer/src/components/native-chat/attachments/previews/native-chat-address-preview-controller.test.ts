@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ChatAddressPreviewResult } from '../../../../../../shared/file-preview/chat-address-preview'
+import type { ChatAddressPreviewResult } from '#shared/file-preview/chat-address-preview'
 import { createAddressPreviewController } from './native-chat-address-preview-controller'
 
 function deferredPreview() {

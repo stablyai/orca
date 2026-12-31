@@ -15,7 +15,7 @@ import {
   releaseOwnedChatPreview
 } from './chat-address-preview-grants'
 import { CHAT_PREVIEW_MAX_TEXT_BYTES } from './chat-address-preview-content'
-import type { ChatAddressPreviewResult } from '../../shared/file-preview/chat-address-preview'
+import type { ChatAddressPreviewResult } from '#shared/file-preview/chat-address-preview'
 import {
   registerAppWindow,
   resetAppWindowRegistryForTests,

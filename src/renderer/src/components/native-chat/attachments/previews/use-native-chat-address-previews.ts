@@ -5,7 +5,7 @@ import { createAddressPreviewController } from './native-chat-address-preview-co
 import {
   CHAT_ADDRESS_PREVIEW_CLIENT_ERROR,
   type ChatAddressPreviewEntry
-} from '../../../../../../shared/file-preview/chat-address-preview'
+} from '#shared/file-preview/chat-address-preview'
 
 export type NativeChatAddressPreviewsState = {
   entries: readonly ChatAddressPreviewEntry[]
