@@ -128,27 +128,6 @@ describe('tree-sitter definition queries', () => {
     }
   })
 
-  it('lists C and C++ structs, classes and enums only where they have a body', async () => {
-    const symbols = await findAllDefinitionsInText(
-      'cpp',
-      [
-        'struct foo { int x; };',
-        'class Bar {};',
-        'enum color { RED };',
-        'struct foo *make(class Bar *bar, enum color c);',
-        ''
-      ].join('\n')
-    )
-    expect(symbols.map((s) => `${s.line}:${s.name}`)).toEqual([
-      '1:foo',
-      '1:x',
-      '2:Bar',
-      '3:color',
-      '3:RED',
-      '4:make'
-    ])
-  })
-
   it('resolves C# local functions only for unqualified uses in their own scope', async () => {
     const source = `app.MapGet("/health", GetHealth);
 static string GetHealth() => "ok";

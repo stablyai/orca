@@ -3,6 +3,7 @@ import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions
 } from './symbol-definition-resolver'
+import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 
 // A C parameter often shares its name with a field or function, and a scope mistake gives no error: F12 just opens the wrong line.
 it('opens the C or C++ parameter or local variable a name means, not a same-named one elsewhere', async () => {
@@ -101,4 +102,25 @@ it('opens the C or C++ parameter or local variable a name means, not a same-name
     )
   }
   expect(actual).toEqual(expected)
+})
+
+it('lists C and C++ structs, classes and enums only where they have a body', async () => {
+  const symbols = await findAllDefinitionsInText(
+    'cpp',
+    [
+      'struct foo { int x; };',
+      'class Bar {};',
+      'enum color { RED };',
+      'struct foo *make(class Bar *bar, enum color c);',
+      ''
+    ].join('\n')
+  )
+  expect(symbols.map((s) => `${s.line}:${s.name}`)).toEqual([
+    '1:foo',
+    '1:x',
+    '2:Bar',
+    '3:color',
+    '3:RED',
+    '4:make'
+  ])
 })
