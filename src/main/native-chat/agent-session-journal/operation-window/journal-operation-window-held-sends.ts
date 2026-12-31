@@ -92,8 +92,9 @@ export function distantOpeners(scope: JournalSqlScope, kept: Send[], start: numb
     .prepare(`SELECT opener_item_id FROM journal_items INDEXED BY journal_items_status_turn
       WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL AND root=1 AND sequence>=?`)
     .all(...scope.prefix, start)) {
-    if (typeof row.opener_item_id === 'string') {
-      missing.add(row.opener_item_id)
+    const opener = scope.examined(row).opener_item_id
+    if (typeof opener === 'string') {
+      missing.add(opener)
     }
   }
   const forget = (send: Send) => {
@@ -115,11 +116,14 @@ export function distantOpeners(scope: JournalSqlScope, kept: Send[], start: numb
         .prepare(`SELECT item_id,sequence FROM json_each(?) opener CROSS JOIN journal_items ON item_id=opener.value
       WHERE session_id=? AND epoch=? AND hidden=0 AND sequence<? AND message_role='user'`)
         .all(JSON.stringify([...missing]), ...scope.prefix, start)
-        .map((row) => ({
-          itemId: String(row.item_id),
-          providerItemId: null,
-          positions: [Number(row.sequence)]
-        }))
+        .map((row) => {
+          const read = scope.examined(row)
+          return {
+            itemId: String(read.item_id),
+            providerItemId: null,
+            positions: [Number(read.sequence)]
+          }
+        })
     : []
   return { sends, items }
 }
