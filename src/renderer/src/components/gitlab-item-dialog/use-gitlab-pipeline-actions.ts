@@ -100,20 +100,18 @@ export function useGitLabPipelineActions(
           jobId: job.id,
           projectRef: job.projectRef ?? details?.item.projectRef ?? item.projectRef ?? null
         })
-        if (result.ok && stillOnSameItem()) {
-          handleRefresh()
-        }
-        if (!ownsSession()) {
+        if (!stillOnSameItem()) {
           return
         }
         if (result.ok) {
+          handleRefresh()
           toast.success(
             translate('auto.components.GitLabItemDialog.f7cb495a12', 'Retried {{value0}}', {
               value0: job.name
             })
           )
           const retriedJob = result.job
-          if (retriedJob) {
+          if (retriedJob && ownsSession()) {
             setDetails((current) =>
               current
                 ? {

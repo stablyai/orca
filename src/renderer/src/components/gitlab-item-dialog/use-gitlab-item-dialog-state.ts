@@ -27,7 +27,7 @@ type InlineCommentDraft = {
 
 const inlineCommentDrafts = new KeyedEntityStore<InlineCommentDraft>()
 
-export function createGitLabDialogOwner(
+function createGitLabDialogOwner(
   initialOwner: string | null,
   mountedRef: { readonly current: boolean }
 ) {

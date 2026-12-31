@@ -92,7 +92,7 @@ export function useGitLabReviewActions(
         // GitLab replaces the whole list, so start from who is on it now, not when the dialog opened.
         const fresh = await gitLabApiFor(repoSelector).workItemDetails({ ...target, type: 'mr' })
         if (!fresh?.reviewers) {
-          if (ownsSession()) {
+          if (stillOnSameItem()) {
             toast.error(
               translate(
                 'auto.components.GitLabItemDialog.gitlabActionFailed',
@@ -108,7 +108,7 @@ export function useGitLabReviewActions(
         const nextReviewers = requested ? [...others, reviewer] : others
         const reviewerIds = nextReviewers.flatMap((row) => row.id ?? [])
         if (reviewerIds.length !== nextReviewers.length) {
-          if (ownsSession()) {
+          if (stillOnSameItem()) {
             toast.error(
               translate(
                 'auto.components.GitLabItemDialog.ceaf7c30c7',
@@ -122,7 +122,7 @@ export function useGitLabReviewActions(
         const result: GitLabMRReviewersUpdateResult = alreadyDone
           ? { ok: true, reviewers: currentReviewers }
           : await gitLabApiFor(repoSelector).updateMRReviewers({ ...target, reviewerIds })
-        if (!ownsSession()) {
+        if (!stillOnSameItem() || (result.ok && !ownsSession())) {
           return
         }
         if (result.ok) {
