@@ -25,7 +25,10 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useSettingsNavigationWindowsHost } from './use-settings-navigation-windows-host'
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import {
+  resolveAccountOwner,
+  wslHostDistroForTarget
+} from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useAppStore } from '@/store/index'
 import {
   useAppStoreFields,
@@ -55,7 +58,6 @@ import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-t
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
 import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { hasUsableWslAccounts } from '../accounts/accounts-claude-search'
-import { resolveAccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
