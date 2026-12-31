@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
-import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
-import { gitRefTargetsBranchName } from '../../../../src/shared/git/remotes/git-remote-branch-name'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { gitRefTargetsBranchName } from '#shared/git/remotes/git-remote-branch-name'
 import { isMobileGitUnavailableReply } from '../changes/mobile-git-status'
 import {
   repoBaseRefListRead,
@@ -16,7 +16,7 @@ import {
   reviewSetsSourceControlBaseRef,
   worktreeBaseRefForBranch,
   type SourceControlReviewBase
-} from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+} from '#shared/source-control/decisions/source-control-base-ref-resolution'
 
 // The branch compare also honours desktop's compare-against-upstream setting.
 export type MobileBranchCompareTarget = {

@@ -234,7 +234,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...linearIssueLink,
       // An explicit empty value clears the stored comment.
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
-      workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
+      workspaceStatus: getPresentNonBlankStringFlag(flags, 'workspace-status'),
       ...readFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true

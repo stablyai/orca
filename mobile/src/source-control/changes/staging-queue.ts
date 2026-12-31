@@ -1,10 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
-import { getRuntimePathBasename } from '../../../../src/shared/file-access/cross-platform-path'
-import { sleep } from '../../../../src/shared/timers/sleep'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { sleep } from '#shared/timers/sleep'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { readHostQueryLive } from '../../query/host-query'
+import { offlineRefusal } from '../../query/offline-refusal'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../transport/rpc/rpc-refusal-message'
@@ -227,7 +228,7 @@ async function sendMoves(
   filePaths: string[]
 ): Promise<void> {
   if (client?.getState() !== 'connected') {
-    throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+    throw new Error(offlineRefusal())
   }
   const worktree = `id:${worktreeId}`
   const options = { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
@@ -250,7 +251,8 @@ export function moveFailedText(to: StagingSide, path: string, t: Translate): str
     : t('sourceControl.staging.unstageFailed', 'Couldn’t unstage {{name}}.', { name })
 }
 
-function whatFailed({ files }: StagingFailure, t: Translate): string {
+/** What did not move. */
+export function stagingFailureLead({ files }: StagingFailure, t: Translate): string {
   const [only, another] = files
   if (only && !another) {
     return moveFailedText(only[1], only[0], t)
@@ -264,10 +266,4 @@ function whatFailed({ files }: StagingFailure, t: Translate): string {
       ? [t('sourceControl.staging.unstageSomeFailed', 'Couldn’t unstage some files.')]
       : [])
   ].join(' ')
-}
-
-/** What did not move in one sentence, then Git's own words. */
-export function stagingFailureText(failure: StagingFailure, t: Translate): string {
-  const what = whatFailed(failure, t)
-  return failure.reason ? `${what}\n${failure.reason}` : what
 }

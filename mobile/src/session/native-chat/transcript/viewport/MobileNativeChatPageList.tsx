@@ -19,7 +19,7 @@ import type {
   ViewStyle,
   ScrollViewInstance
 } from 'react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageScroll } from './MobileNativeChatPageScroll'
 import {
@@ -260,7 +260,7 @@ export function MobileNativeChatPageList({
   )
 
   const { easing: busy } = sendPin
-  const slide = rowSlide.useMobileNativeChatRowSlide(scroll, rowsBoxRef, busy)
+  const slide = rowSlide.useMobileNativeChatRowSlide(scroll, rowsBoxRef, sendPin, isFollowing)
   const foldStepsLeft = useMobileNativeChatStepsLeft(onStepsLeft, { latest, rowBox, resting, busy })
 
   const topTrip = useMobileNativeChatTopTrip({

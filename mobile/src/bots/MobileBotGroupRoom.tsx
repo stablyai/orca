@@ -1,9 +1,12 @@
-import { botGroupRoom } from '../../../src/shared/bots/groups/bot-group'
+import { botGroupRoom } from '#shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { ListedBotGroup } from './listed-bot-group'
-import { hostBotsKey } from './core/host-bots-read'
+import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { botHomeWorktreeId, hostBotsKey } from './core/host-bots-read'
 import { botErrorText } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
+import { useAppActive } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
@@ -22,11 +25,11 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_ITEMS_RUNTIME_CAPABILITY
-} from '../../../src/shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
-import { botGroupReplyDraft } from '../../../src/shared/bots/groups/bot-group-mentions'
+import { botGroupReplyDraft } from '#shared/bots/groups/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
@@ -38,6 +41,8 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { botGroupNavFaces } from './bot-group-nav-faces'
 import { MobileBotGroupRoomWait } from './MobileBotGroupRoomWait'
 import { useBotGroupRoomFaces } from './use-bot-group-room-faces'
+import type { PendingBotGroupPost } from './bot-group-pending-posts'
+import { useMobileBotGroupRead } from './use-mobile-bot-group-read'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -66,6 +71,25 @@ function stopRefusalText(refused: { refusal?: { message: string } }, t: Translat
     refused.refusal?.message ??
     t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
   )
+}
+
+/** A post the room doesn't list yet, at the end where it will be. */
+function unlistedRow(
+  post: PendingBotGroupPost,
+  groupId: string,
+  threadId: string | undefined
+): BotGroupRoomRow {
+  return {
+    id: post.id,
+    groupId,
+    threadId,
+    sequence: Number.MAX_SAFE_INTEGER,
+    author: { kind: 'owner' },
+    text: post.text,
+    images: post.images.map(({ path }) => ({ path, name: getRuntimePathBasename(path), bytes: 0 })),
+    createdAt: post.createdAt,
+    turns: []
+  }
 }
 
 export function MobileBotGroupRoom({
@@ -128,16 +152,21 @@ export function MobileBotGroupRoom({
   const { loaded, working, prompts, report, updates } = useMobileBotGroupSessions()
   const [shownPromptId, setShownPromptId] = useState<string | null>(null)
   const [endMark, setEndMark] = useState<HostInstance | null>(null)
+  // Back in the app, the room is read again before its posts count as seen.
+  const inFront = useAppActive() && visible && connected
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
     threads.threadId,
-    visible && connected,
+    inFront,
     roomError.setTranscriptReadError
   )
   const { data, apply, bots, readers, loadEarlier, timeline } = transcript
   // The list's copy stands in until a room has been read.
   const anyRoomGroup = transcript.group ?? listed?.group
+  const homeId = anyRoomGroup && botHomeWorktreeId(anyRoomGroup)
+  const roomShown = inFront && transcript.loaded && !itemsOpen
+  useMobileBotGroupRead(client, homeId, data?.messages, roomShown)
   // Until every member has loaded, the request shown can give way to an earlier member's.
   const allLoaded = readers.every((turn) => loaded.has(turn.sessionId))
   // Null until the paired desktop reports it, so the execution host applies its own.
@@ -165,7 +194,7 @@ export function MobileBotGroupRoom({
   })
   const { recipientId, roomMentions, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
-  const send = useMobileBotGroupSend({
+  const posting = useMobileBotGroupSend({
     client,
     group,
     threadId: threads.threadId,
@@ -177,6 +206,11 @@ export function MobileBotGroupRoom({
     setError: roomError.setPostError,
     clearError: roomError.clearPostError
   })
+  const { pending, pendingActions } = posting
+  const rows = useMemo(
+    () => [...timeline, ...pending.map((post) => unlistedRow(post, groupId, threads.threadId))],
+    [timeline, pending, groupId, threads.threadId]
+  )
   const dictation = useMobileBotGroupDictation({
     client,
     connected,
@@ -280,15 +314,19 @@ export function MobileBotGroupRoom({
             roomId={roomId}
             data={data}
             members={faces}
+            empty={rows.length === 0}
+            sentId={posting.sentId}
             earlierPhase={transcript.earlierPhase}
             onLoadEarlier={loadEarlier}
             endRef={setEndMark}
           >
             {(fontScale, jump) =>
-              timeline.map((message) => (
+              rows.map((message) => (
                 <MobileBotGroupPost
                   key={message.id}
                   message={message}
+                  pending={pending.find((post) => post.id === message.id)}
+                  pendingActions={pendingActions}
                   client={client}
                   hostKey={hostBotsKey(hostId, executionHost)}
                   visible={visible && connected}
@@ -362,7 +400,7 @@ export function MobileBotGroupRoom({
               </View>
             }
             stop={workingCount > 0 ? { held: false, onStop: () => void stop() } : null}
-            onSend={send}
+            onSend={posting.send}
           />
         </MobileBotGroupDictationScope>
       </MobileNativeChatRidingColumn>

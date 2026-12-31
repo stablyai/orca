@@ -15,11 +15,11 @@ import {
   isBotItemUnseen,
   type BotItemFilter,
   type BotItemGroupId
-} from '../../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../../src/shared/bots/items/bot-item-merge'
-import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
-import { botItemWalkOf, type BotItemWalk } from '../../../../src/shared/bots/items/bot-item-walk'
-import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-status-name'
+} from '#shared/bots/bot-item-groups'
+import { mergeBotItemsByUid } from '#shared/bots/items/bot-item-merge'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botItemWalkOf, type BotItemWalk } from '#shared/bots/items/bot-item-walk'
+import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
@@ -56,7 +56,7 @@ import type { BotItemSheet } from './MobileBotItemSheets'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './needs-you-held-answers'
-import { shownRowCount } from '../../../../src/shared/list-overflow'
+import { shownRowCount } from '#shared/list-overflow'
 
 export function MobileBotItemsTab({
   bot,
@@ -105,7 +105,8 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
-  /** False while another route covers the panel: what is held goes, as its toast can't be seen. */
+  /** False while another route covers the panel or another tab shows: what is held goes, as its toast
+   *  can't be seen, and nothing opens late. */
   panelShown: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
