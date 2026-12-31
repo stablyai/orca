@@ -60,8 +60,12 @@ export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
 
 /** Whether a shared chat's limit wait is one of these runs' own, back through its continues. */
 async function chatWaitsForRun(host: ChatHost, chat: string, open: AutomationRun[]) {
+  // Reading would load a chat that may be asleep.
+  if (!open.length) {
+    return false
+  }
   const reads = await host.journalReads(chat)
-  let turn = open.length ? await turnWaitingAtLimit(chat) : null
+  let turn = await turnWaitingAtLimit(chat)
   for (let hop = 0; turn && hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT; hop++) {
     const { opener, messages } = await reads.turnAttribution(turn, Number.MAX_SAFE_INTEGER)
     const sentBy = messages?.map(({ body }) => body.kind === 'message' && body.automationRun?.runId)
