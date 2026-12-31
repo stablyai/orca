@@ -397,7 +397,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
         onDoubleClick={handleDoubleClick}
         onPointerDown={handlePointerDown}
         onKeyDown={handleKeyDown}
-        className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none before:absolute before:-inset-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none before:absolute before:-inset-y-1 before:left-0 before:-right-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ChevronDown
           aria-hidden="true"
