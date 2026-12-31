@@ -71,6 +71,19 @@ export function followAgentChanges(parts: RuntimeParts): void {
       )
     }
   }
+  const publishPreparedTerminalLifecycle = (
+    prepared: NonNullable<ReturnType<typeof prepareTerminalLifecycle>>,
+    row: Parameters<typeof events.agentLifecycle.publishTerminalNews>[0]['row']
+  ): void => {
+    events.agentLifecycle.publishTerminalNews({
+      hostId: host.runtimeId,
+      executionHostId: prepared.executionHostId,
+      workspaceId: prepared.workspaceId,
+      terminalHandle: prepared.terminalHandle,
+      row,
+      orchestration: prepared.orchestration
+    })
+  }
   const terminalLifecycleNews = new TerminalAgentTurnNews({
     readHookRow: (paneKey) => agents.agentTransitions.latestRow(paneKey),
     prepare: ({ paneKey, worktreeId, row }) => {
@@ -89,14 +102,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
         if (agentTransitions.isOwnerWorkPane?.(prepared.paneKey, prepared.worktreeId) === false) {
           return
         }
-        events.agentLifecycle.publishTerminalNews({
-          hostId: host.runtimeId,
-          executionHostId: prepared.executionHostId,
-          workspaceId: prepared.workspaceId,
-          terminalHandle: prepared.terminalHandle,
-          row,
-          orchestration: prepared.orchestration
-        })
+        publishPreparedTerminalLifecycle(prepared, row)
       } catch (error) {
         console.warn('[outbound-webhooks] Failed to publish terminal lifecycle event:', error)
       }
@@ -107,14 +113,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
         if (!prepared) {
           return
         }
-        events.agentLifecycle.publishTerminalNews({
-          hostId: host.runtimeId,
-          executionHostId: prepared.executionHostId,
-          workspaceId: prepared.workspaceId,
-          terminalHandle: prepared.terminalHandle,
-          row,
-          orchestration: prepared.orchestration
-        })
+        publishPreparedTerminalLifecycle(prepared, row)
       } catch (error) {
         console.warn(
           '[outbound-webhooks] Failed to publish stopped terminal lifecycle event:',

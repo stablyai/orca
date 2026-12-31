@@ -75,9 +75,9 @@ export class DeviceRegistry {
   provesAbsence: Store['provesAbsence'] = (...args) => this.store.provesAbsence(...args)
   getDevice: Store['getDevice'] = (...args) => this.store.getDevice(...args)
 
-  /** Synchronous in-memory webhook authorization verdict used for immediate cancellation and pre-publish fencing. */
+  /** Synchronous in-memory webhook authorization verdict using the exact same disk evidence as async reads. */
   peekWebhookDeviceStatus(deviceId: string): WebhookDeviceAuthStatus {
-    if (!this.store.isReadable()) {
+    if (!this.store.isWebhookDiskReadable()) {
       return 'indeterminate'
     }
     return evaluateWebhookDeviceStatus(deviceId, this.store.devices, this.store.provesAbsence())
@@ -92,6 +92,7 @@ export class DeviceRegistry {
       const versionBefore = this.store.getMutationVersion()
       const disk = await readDeviceRegistryFileAsync(this.store.getPath())
       if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+        this.store.noteDiskReadCorrupt()
         return { statusFor: () => 'indeterminate' }
       }
       if (this.store.getMutationVersion() !== versionBefore) {

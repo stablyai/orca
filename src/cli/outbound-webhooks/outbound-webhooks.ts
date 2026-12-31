@@ -64,11 +64,13 @@ function parsePresentFilters(flags: Map<string, string | boolean>): {
   provided: boolean
   filters: OutboundWebhookFilters
 } {
+  const executionHostId = getPresentNonBlankStringFlag(flags, 'execution-host')
   const workspaceId = getPresentNonBlankStringFlag(flags, 'workspace')
   const sessionId = getPresentNonBlankStringFlag(flags, 'session')
   const dispatchId = getPresentNonBlankStringFlag(flags, 'dispatch')
   const agent = getPresentNonBlankStringFlag(flags, 'agent')
   const filters: OutboundWebhookFilters = {
+    ...(executionHostId ? { executionHostId } : {}),
     ...(workspaceId ? { workspaceId } : {}),
     ...(sessionId ? { sessionId } : {}),
     ...(dispatchId ? { dispatchId } : {}),
@@ -76,6 +78,7 @@ function parsePresentFilters(flags: Map<string, string | boolean>): {
   }
   return {
     provided:
+      executionHostId !== undefined ||
       workspaceId !== undefined ||
       sessionId !== undefined ||
       dispatchId !== undefined ||
@@ -156,7 +159,7 @@ export const OUTBOUND_WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
     if (clearFilters && hasFilters) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass either --clear-filters or filter flags (--workspace/--session/--dispatch/--agent), not both'
+        'Pass either --clear-filters or filter flags (--execution-host/--workspace/--session/--dispatch/--agent), not both'
       )
     }
     const rotateSecret = flags.get('rotate-secret') === true
@@ -180,7 +183,7 @@ export const OUTBOUND_WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
     if (Object.keys(params).length <= 1) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Provide at least one field to update (--name, --clear-name, --events, --workspace/--session/--dispatch/--agent, --clear-filters, --enable, --disable, --secret, --secret-stdin, or --rotate-secret)'
+        'Provide at least one field to update (--name, --clear-name, --events, --execution-host/--workspace/--session/--dispatch/--agent, --clear-filters, --enable, --disable, --secret, --secret-stdin, or --rotate-secret)'
       )
     }
     const response = await client.call('outboundWebhooks.update', params)

@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isValidWebhookSecretFormat } from '../../outbound-webhooks/outbound-webhook-secret'
 import { OUTBOUND_AGENT_EVENT_TYPES } from '../../outbound-webhooks/outbound-webhook-types'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  isWorktreeHostIdentity
+} from '../../worktree/host-qualified-identity'
 
 const eventTypeSchema = () => z.enum(OUTBOUND_AGENT_EVENT_TYPES)
 
@@ -20,21 +25,45 @@ const safeNameSchema = () =>
     })
 
 const secretSchema = () =>
-  z
-    .string()
-    .min(38)
-    .max(94)
-    .regex(/^whsec_[A-Za-z0-9+/]+={0,2}$/, 'Secret must use whsec_<base64> format')
+  z.string().refine(isValidWebhookSecretFormat, {
+    message: 'Secret must use canonical whsec_<base64> format decoding to 24-64 bytes'
+  })
+
+function workspaceEmbeddedHost(workspaceId: string): string | undefined {
+  if (isWorktreeHostIdentity(workspaceId)) {
+    return getExecutionHostIdFromWorktreeHostIdentity(workspaceId)
+  }
+  const match = /^wt2:([A-Za-z0-9._~%-]+):[A-Za-z0-9._~%-]+$/.exec(workspaceId)
+  if (!match) {
+    return undefined
+  }
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return undefined
+  }
+}
 
 const filtersSchema = () =>
   z
     .object({
+      executionHostId: idString().optional(),
       workspaceId: idString().optional(),
       sessionId: idString().optional(),
       dispatchId: idString().optional(),
       agent: z.string().trim().min(1).max(128).optional()
     })
     .strict()
+    .refine(
+      (value) => {
+        if (!value.executionHostId || !value.workspaceId) {
+          return true
+        }
+        const embedded = workspaceEmbeddedHost(value.workspaceId)
+        return embedded === undefined || embedded === value.executionHostId
+      },
+      { message: 'filters.executionHostId conflicts with the host embedded in filters.workspaceId' }
+    )
 
 export const OutboundWebhookRegisterParams = lazyZodSchema(() =>
   z

@@ -47,6 +47,7 @@ export type OutboundAgentEvent = {
 }
 
 export type OutboundWebhookFilters = {
+  executionHostId?: string
   workspaceId?: string
   sessionId?: string
   dispatchId?: string
@@ -61,7 +62,35 @@ export type OutboundWebhookDiagnostics = {
   droppedCount: number
 }
 
-export type OutboundWebhookPausedReason = 'device_revoked' | 'secret_unreadable'
+export type OutboundWebhookPausedReason =
+  | 'device_revoked'
+  | 'secret_unreadable'
+  | 'pairing_unavailable'
+  | 'store_paused'
+
+export const OUTBOUND_WEBHOOK_ERROR_CODES = [
+  'idempotency_conflict',
+  'invalid_argument',
+  'not_found',
+  'device_revoked',
+  'pairing_unavailable',
+  'pairing_changed',
+  'secret_storage_unavailable',
+  'limit_exceeded',
+  'service_disposed'
+] as const
+
+export type OutboundWebhookErrorCode = (typeof OUTBOUND_WEBHOOK_ERROR_CODES)[number]
+
+export class OutboundWebhookError extends Error {
+  constructor(
+    readonly code: OutboundWebhookErrorCode,
+    message: string
+  ) {
+    super(message)
+    this.name = 'OutboundWebhookError'
+  }
+}
 
 export type OutboundWebhookView = {
   id: string

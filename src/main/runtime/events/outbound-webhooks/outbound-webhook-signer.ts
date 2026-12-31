@@ -1,21 +1,22 @@
 import { createHmac, randomBytes } from 'node:crypto'
-
-const SECRET_PREFIX = 'whsec_'
+import {
+  isValidWebhookSecretFormat,
+  WEBHOOK_SECRET_PREFIX
+} from '#shared/outbound-webhooks/outbound-webhook-secret'
+import { OutboundWebhookError } from '#shared/outbound-webhooks/outbound-webhook-types'
 
 export function generateWebhookSecret(): string {
-  return `${SECRET_PREFIX}${randomBytes(32).toString('base64')}`
+  return `${WEBHOOK_SECRET_PREFIX}${randomBytes(32).toString('base64')}`
 }
 
 export function decodeWebhookSecret(secret: string): Buffer {
-  if (!secret.startsWith(SECRET_PREFIX)) {
-    throw new Error('Invalid webhook secret format: expected whsec_<base64>')
+  if (!isValidWebhookSecretFormat(secret)) {
+    throw new OutboundWebhookError(
+      'invalid_argument',
+      'Invalid webhook secret: must use canonical whsec_<base64> format decoding to 24-64 bytes'
+    )
   }
-  const encoded = secret.slice(SECRET_PREFIX.length)
-  const bytes = Buffer.from(encoded, 'base64')
-  if (bytes.length < 24 || bytes.length > 64 || bytes.toString('base64') !== encoded) {
-    throw new Error('Invalid webhook secret: must decode to 24-64 bytes of standard base64')
-  }
-  return bytes
+  return Buffer.from(secret.slice(WEBHOOK_SECRET_PREFIX.length), 'base64')
 }
 
 export type SignedWebhookHeaders = {

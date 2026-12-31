@@ -97,22 +97,27 @@ function withReducedGrants(
   return { ...device, grants: kept }
 }
 
-/** Keeps all in-memory rows when sibling disk rows were corrupt, while still honoring grant reductions on validly parsed rows. */
-function applyPartialDiskGrantReductions(
+/** Keeps in-memory rows (with grant reductions from valid disk rows) and newly added valid disk rows during startup quarantine recovery. */
+function applyPartialDiskMerge(
   before: readonly DeviceEntry[],
   next: readonly DeviceEntry[],
-  diskDevices: readonly DeviceEntry[]
+  diskDevices: readonly DeviceEntry[],
+  removed: ReadonlySet<string>
 ): DeviceEntry[] {
   if (diskDevices.length === 0) {
     return [...next]
   }
-  const known = new Set(before.map((device) => device.deviceId))
+  const known = new Set([...before.map((device) => device.deviceId), ...removed])
+  const saving = new Set(next.map((device) => device.deviceId))
   const diskGrantsById = diskGrantIntersectionById(diskDevices)
-  return next.map((device) =>
-    known.has(device.deviceId)
-      ? withReducedGrants(device, diskGrantsById.get(device.deviceId))
-      : device
-  )
+  return [
+    ...next.map((device) =>
+      known.has(device.deviceId)
+        ? withReducedGrants(device, diskGrantsById.get(device.deviceId))
+        : device
+    ),
+    ...diskDevices.filter((device) => !known.has(device.deviceId) && !saving.has(device.deviceId))
+  ]
 }
 
 function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {
@@ -150,14 +155,13 @@ export class DeviceRegistryWriter {
   }
 
   /**
-   * `current` merged over the file when another writer changed it since this process last read it,
-   * else null. Stats at most once per interval unless `fresh` or right after our own save. An
-   * unreadable or corrupt file proves nothing about removals, so it changes nothing.
+   * Reads the file when another writer changed it since our last read and returns the raw read plus
+   * merged rows (null `adopted` when unreadable/corrupt), else null when unchanged or rate-limited.
    */
   adoptExternalEdits(
     current: readonly DeviceEntry[],
     options: { fresh?: boolean } = {}
-  ): DeviceEntry[] | null {
+  ): { disk: DeviceRegistryFileRead; adopted: DeviceEntry[] | null } | null {
     const now = performance.now()
     if (
       !options.fresh &&
@@ -171,9 +175,11 @@ export class DeviceRegistryWriter {
       return null
     }
     const disk = this.read()
-    return disk.unreadable || disk.corruptFilePending
-      ? null
-      : mergeDeviceRegistrySave(current, current, disk, this.removedIds)
+    const adopted =
+      disk.unreadable || disk.corruptFilePending || disk.lostRows
+        ? null
+        : mergeDeviceRegistrySave(current, current, disk, this.removedIds)
+    return { disk, adopted }
   }
 
   /**
@@ -313,6 +319,13 @@ export class DeviceRegistryWriter {
       // Still being written by someone else; a torn read proves nothing, so wait and re-read.
       return { kind: 'torn' }
     }
+    if (disk.corruptFilePending && !options.backupCorrupt) {
+      // Never overwrite a file that turned corrupt at runtime with stale in-memory rows: another writer
+      // may have removed devices or added new ones before the file became corrupt.
+      throw new Error(
+        `Cannot save device registry at ${this.registryPath}: file on disk became corrupt; refusing to overwrite until repaired.`
+      )
+    }
     if (options.backupCorrupt && !state.backedUpCorrupt) {
       if (disk.unreadable) {
         throw new Error(
@@ -328,7 +341,7 @@ export class DeviceRegistryWriter {
     const merged = disk.unreadable
       ? [...next]
       : disk.corruptFilePending
-        ? applyPartialDiskGrantReductions(before, next, disk.devices)
+        ? applyPartialDiskMerge(before, next, disk.devices, this.removedIds)
         : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
     return { kind: 'ready', snapshot, persisted: merged.map(stripPlaintextTokensForDisk) }
   }

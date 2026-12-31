@@ -189,6 +189,7 @@ export class OutboundWebhookDeliveryEngine {
     eventId: string
     rawBody: string
     callerDeviceId: string | null
+    timeoutMs?: number
   }): Promise<WebhookDeliveryAttemptResult> {
     if (this.disposed) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
@@ -212,7 +213,8 @@ export class OutboundWebhookDeliveryEngine {
         allowManuallyDisabled: true,
         callerDeviceId: args.callerDeviceId,
         semaphore: this.testSemaphore,
-        externalSignal: entry.controller.signal
+        externalSignal: entry.controller.signal,
+        timeoutMs: args.timeoutMs
       })
     } finally {
       set.delete(entry)
@@ -237,6 +239,7 @@ export class OutboundWebhookDeliveryEngine {
     callerDeviceId: string | null
     semaphore: PrioritySemaphore
     externalSignal: AbortSignal
+    timeoutMs?: number
   }): Promise<WebhookDeliveryAttemptResult> {
     const initialTarget = this.hooks.resolveTarget(args.subscriptionId, args.expectedGeneration, {
       allowManuallyDisabled: args.allowManuallyDisabled
@@ -258,14 +261,12 @@ export class OutboundWebhookDeliveryEngine {
       }
     }
 
+    const attemptBudgetMs = Math.max(1, args.timeoutMs ?? this.attemptTimeoutMs)
     const attemptAbort = new AbortController()
     const startedAt = this.now()
     const onExternalAbort = (): void => attemptAbort.abort(args.externalSignal.reason ?? 'aborted')
     args.externalSignal.addEventListener('abort', onExternalAbort, { once: true })
-    const deadlineTimer = setTimeout(
-      () => attemptAbort.abort('attempt_timeout'),
-      this.attemptTimeoutMs
-    )
+    const deadlineTimer = setTimeout(() => attemptAbort.abort('attempt_timeout'), attemptBudgetMs)
     if (!args.allowManuallyDisabled) {
       deadlineTimer.unref?.()
     }
@@ -282,7 +283,7 @@ export class OutboundWebhookDeliveryEngine {
       }
 
       // 1. Resolve & validate destination first within remaining deadline budget.
-      const remainingMs = Math.max(1, this.attemptTimeoutMs - (this.now() - startedAt))
+      const remainingMs = Math.max(1, attemptBudgetMs - (this.now() - startedAt))
       let resolved: { url: URL; endpoints: PinnedEndpoint[] }
       try {
         resolved = await resolveAndValidateWebhookTarget(initialTarget.url, this.policy(), {
@@ -362,13 +363,17 @@ export class OutboundWebhookDeliveryEngine {
       }
 
       try {
-        return await this.postFn({
+        const result = await this.postFn({
           url: resolved.url,
           endpoints: resolved.endpoints,
           rawBody: args.rawBody,
           headers,
           signal: attemptAbort.signal
         })
+        if (attemptAbort.signal.aborted) {
+          return this.abortResult(attemptAbort.signal)
+        }
+        return result
       } catch {
         if (attemptAbort.signal.aborted) {
           return this.abortResult(attemptAbort.signal)

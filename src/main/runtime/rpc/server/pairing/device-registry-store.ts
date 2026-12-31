@@ -20,10 +20,12 @@ export class DeviceRegistryStore {
   private rows: DeviceEntry[] = []
   /** Never overwrite an unreadable registry from the empty in-memory list. */
   private registryUnreadable = false
-  /** Parse failures prevent authoritative absence/revocation verdicts. */
+  /** Parse failures or quarantine copies prevent authoritative absence/revocation verdicts. */
   private registryDoubtful = false
   /** This launch's read lost rows, so its list misses devices that still exist. */
   private registryLostRows = false
+  /** Most recent runtime disk read saw unreadable or corrupt registry contents. */
+  private hotReadCorrupt = false
   private corruptFilePending = false
   private mutationVersion = 0
   private readonly writer: DeviceRegistryWriter
@@ -64,9 +66,20 @@ export class DeviceRegistryStore {
     return !this.registryUnreadable && !this.registryLostRows
   }
 
+  /** False when startup or the latest runtime disk read could not trust the file contents. */
+  isWebhookDiskReadable(): boolean {
+    return this.isReadable() && !this.hotReadCorrupt
+  }
+
   /** False when a device missing from the list may still be paired. */
   provesAbsence(): boolean {
-    return !this.registryUnreadable && !this.registryDoubtful
+    return !this.registryUnreadable && !this.registryDoubtful && !this.hotReadCorrupt
+  }
+
+  /** Records that the latest runtime read encountered unreadable or corrupt disk contents. */
+  noteDiskReadCorrupt(): void {
+    this.hotReadCorrupt = true
+    this.registryDoubtful = true
   }
 
   getDevice(deviceId: string): DeviceEntry | null {
@@ -94,19 +107,33 @@ export class DeviceRegistryStore {
   /** Auth checks see a disk removal (an admin revoke) within a second; `fresh` planners see it now. */
   adoptExternalEdits(options: { fresh?: boolean } = {}): void {
     // An unreadable load refuses everything until restart; there is nothing to merge into.
-    if (!this.registryUnreadable) {
-      const adopted = this.writer.adoptExternalEdits(this.rows, options)
-      if (adopted) {
-        this.applyAdoptedRows(adopted)
-      }
+    if (this.registryUnreadable) {
+      return
+    }
+    const external = this.writer.adoptExternalEdits(this.rows, options)
+    if (!external) {
+      return
+    }
+    if (!external.adopted) {
+      this.noteDiskReadCorrupt()
+      return
+    }
+    this.hotReadCorrupt = false
+    this.registryDoubtful = this.registryLostRows || external.disk.doubtful
+    if (!sameAdoptedRows(this.rows, external.adopted)) {
+      this.applyAdoptedRows(external.adopted)
     }
   }
 
-  /** Adopts an already-read healthy disk snapshot without synchronous filesystem I/O. */
+  /** Adopts an already-read disk snapshot while keeping doubtfulness synchronized BEFORE any listener runs. */
   adoptExternalDiskRead(disk: DeviceRegistryFileRead): void {
     if (this.registryUnreadable || disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+      this.noteDiskReadCorrupt()
       return
     }
+    // Synchronize evidence trust before publishing structural changes so sync peeks match async reads.
+    this.hotReadCorrupt = false
+    this.registryDoubtful = this.registryLostRows || disk.doubtful
     const adopted = mergeDeviceRegistrySave(this.rows, this.rows, disk, this.writer.getRemovedIds())
     if (!sameAdoptedRows(this.rows, adopted)) {
       this.applyAdoptedRows(adopted)
@@ -187,15 +214,24 @@ export class DeviceRegistryStore {
       this.mutationVersion += 1
       this.notices.publish(written)
     }
-    const written = this.writer.write(before, devices, {
-      ...options,
-      backupCorrupt: this.corruptFilePending,
-      onCorruptBackedUp: () => {
-        this.corruptFilePending = false
-      },
-      // Strict writes may throw on post-rename dir sync; reconcile once before surfacing the error.
-      onPublished: reconcile
-    })
+    let written: DeviceEntry[]
+    try {
+      written = this.writer.write(before, devices, {
+        ...options,
+        backupCorrupt: this.corruptFilePending,
+        onCorruptBackedUp: () => {
+          this.corruptFilePending = false
+        },
+        // Strict writes may throw on post-rename dir sync; reconcile once before surfacing the error.
+        onPublished: reconcile
+      })
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('file on disk became corrupt')) {
+        this.noteDiskReadCorrupt()
+      }
+      throw error
+    }
+    this.hotReadCorrupt = false
     reconcile(written)
     this.rows = written
   }

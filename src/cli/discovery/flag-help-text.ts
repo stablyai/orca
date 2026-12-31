@@ -99,6 +99,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'task-id': '--task-id <id>        Task id to include in orchestration payload JSON',
   'task-title': '--task-title <text>    Concise title for an orchestration task',
   'dispatch-id': '--dispatch-id <id>    Dispatch id to include in orchestration payload JSON',
+  'execution-host':
+    '--execution-host <id> Execution host id filter (e.g. local, ssh:<name>, wsl:<distro>)',
   'files-modified': '--files-modified <csv> Comma-separated files for orchestration payload JSON',
   'report-path': '--report-path <path>  Report path to include in orchestration payload JSON',
   phase: '--phase <text>        Worker phase to include in orchestration payload JSON',

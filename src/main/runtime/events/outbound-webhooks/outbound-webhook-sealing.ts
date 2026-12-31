@@ -1,0 +1,96 @@
+import { OutboundWebhookError } from '#shared/outbound-webhooks/outbound-webhook-types'
+import {
+  getSecretStore,
+  hasSecretStore,
+  type SecretStore
+} from '#shared/secure-storage/secret-store'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecret,
+  unsealElectronSyncSecret
+} from '../../../credentials/electron-sync-secret-sealing'
+
+export type StoredField = { kind: 'sealed'; value: string } | { kind: 'plaintext'; value: string }
+
+export type WebhookSealingOptions = {
+  allowPlaintext?: boolean
+  secretStore?: SecretStore
+}
+
+function plaintextAllowed(options: WebhookSealingOptions): boolean {
+  // Explicit boolean option overrides environment variable so `allowPlaintext: false` always stays strict.
+  return options.allowPlaintext ?? process.env.ORCA_OUTBOUND_WEBHOOK_ALLOW_PLAINTEXT === '1'
+}
+
+function resolveSecretStore(options: WebhookSealingOptions): SecretStore | null {
+  if (options.secretStore) {
+    return options.secretStore
+  }
+  return hasSecretStore() ? getSecretStore() : null
+}
+
+type SealingAvailability = 'available' | 'unsupported' | 'error'
+
+async function probeSealingAvailability(store: SecretStore): Promise<SealingAvailability> {
+  if (store.encryptStringAsync) {
+    if (isElectronSyncEncryptionAvailable(store)) {
+      return 'available'
+    }
+    if (!store.refreshStatus) {
+      return 'error'
+    }
+    try {
+      const live = await store.refreshStatus()
+      return live.electronSyncAvailable ? 'available' : 'unsupported'
+    } catch {
+      return 'error'
+    }
+  }
+  return store.isEncryptionAvailable() ? 'available' : 'unsupported'
+}
+
+export async function sealWebhookFieldAsync(
+  plain: string,
+  options: WebhookSealingOptions
+): Promise<StoredField> {
+  const store = resolveSecretStore(options)
+  if (store) {
+    const availability = await probeSealingAvailability(store)
+    if (availability === 'available') {
+      // Propagate sealing failures instead of silently downgrading to plaintext.
+      const cipher = await sealElectronSyncSecret(plain, store)
+      return { kind: 'sealed', value: cipher.toString('base64') }
+    }
+    if (availability === 'error') {
+      throw new OutboundWebhookError(
+        'secret_storage_unavailable',
+        'Could not verify host secret sealing availability; refusing plaintext fallback'
+      )
+    }
+  }
+  if (plaintextAllowed(options)) {
+    return { kind: 'plaintext', value: plain }
+  }
+  throw new OutboundWebhookError(
+    'secret_storage_unavailable',
+    'Host secret sealing is unavailable; configure Orca host secret storage or opt in explicitly with ORCA_OUTBOUND_WEBHOOK_ALLOW_PLAINTEXT=1'
+  )
+}
+
+export async function unsealWebhookFieldAsync(
+  field: StoredField,
+  options: WebhookSealingOptions
+): Promise<string | null> {
+  if (field.kind === 'plaintext') {
+    return plaintextAllowed(options) ? field.value : null
+  }
+  const store = resolveSecretStore(options)
+  if (!store || (await probeSealingAvailability(store)) !== 'available') {
+    return null
+  }
+  try {
+    return await unsealElectronSyncSecret(Buffer.from(field.value, 'base64'), store)
+  } catch {
+    return null
+  }
+}

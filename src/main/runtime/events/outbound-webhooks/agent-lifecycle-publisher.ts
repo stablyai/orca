@@ -16,12 +16,17 @@ import {
   type OutboundAgentEventType
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ActiveOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import { notifyRuntimeListeners } from '../runtime-listener-delivery'
 
-const SAFE_WT2_IDENTITY_RE = /^wt2:[A-Za-z0-9._~%-]+:[A-Za-z0-9._~%-]+$/
+const SAFE_WT2_IDENTITY_RE = /^wt2:([A-Za-z0-9._~%-]+):([A-Za-z0-9._~%-]+)$/
 const SAFE_FOLDER_KEY_RE = /^folder:[^/\\\s]+$/
 
 export type AgentLifecycleEventListener = (event: OutboundAgentEvent) => void
@@ -44,19 +49,44 @@ export type StructuredTurnLifecycleInput = {
   orchestration?: ActiveOrchestrationCorrelation
 }
 
-/** Keeps only canonical opaque workspace references (`wt2:<host>:<instance>` or path-free `folder:<id>`). */
+function matchesWt2Host(identity: string, executionHostId?: string): boolean {
+  const match = SAFE_WT2_IDENTITY_RE.exec(identity)
+  if (!match) {
+    return false
+  }
+  if (!executionHostId) {
+    return true
+  }
+  try {
+    return decodeURIComponent(match[1]) === executionHostId
+  } catch {
+    return false
+  }
+}
+
+/** Keeps only canonical opaque workspace references (`wt2:<host>:<instance>` or path-free `folder:<id>`), rejecting host-mismatched pre-encoded IDs. */
 export function sanitizeOutboundWorkspaceId(
   candidate: string | undefined,
-  stableIdentityKey?: string
+  stableIdentityKey?: string,
+  executionHostId?: string
 ): string | undefined {
-  if (stableIdentityKey && SAFE_WT2_IDENTITY_RE.test(stableIdentityKey)) {
+  if (stableIdentityKey && matchesWt2Host(stableIdentityKey, executionHostId)) {
     return stableIdentityKey
   }
   if (!candidate) {
     return undefined
   }
-  if (SAFE_WT2_IDENTITY_RE.test(candidate)) {
+  if (matchesWt2Host(candidate, executionHostId)) {
     return candidate
+  }
+  if (isWorktreeHostIdentity(candidate)) {
+    const qualifiedHost = getExecutionHostIdFromWorktreeHostIdentity(candidate)
+    if (executionHostId && qualifiedHost !== executionHostId) {
+      return undefined
+    }
+    const inner = getWorktreeIdFromHostIdentity(candidate)
+    const parsedInner = parseWorkspaceKey(inner)
+    return parsedInner?.type === 'folder' && SAFE_FOLDER_KEY_RE.test(inner) ? inner : undefined
   }
   const parsed = parseWorkspaceKey(candidate)
   return parsed?.type === 'folder' && SAFE_FOLDER_KEY_RE.test(candidate) ? candidate : undefined
@@ -69,8 +99,14 @@ export function resolveOutboundWorkspaceLocation(args: {
   executionHostId: ExecutionHostId
 }): { executionHostId: ExecutionHostId; workspaceId?: string } {
   const { store, rawWorkspaceId, executionHostId } = args
-  if (parseWorkspaceKey(rawWorkspaceId)?.type === 'folder') {
-    return { executionHostId, workspaceId: sanitizeOutboundWorkspaceId(rawWorkspaceId) }
+  if (
+    parseWorkspaceKey(rawWorkspaceId)?.type === 'folder' ||
+    isWorktreeHostIdentity(rawWorkspaceId)
+  ) {
+    return {
+      executionHostId,
+      workspaceId: sanitizeOutboundWorkspaceId(rawWorkspaceId, undefined, executionHostId)
+    }
   }
   const meta = store?.peekWorktreeMetaForHost?.(rawWorkspaceId, executionHostId)
   // Require explicit matching execution host so a remote event can never inherit local metadata.
@@ -80,7 +116,7 @@ export function resolveOutboundWorkspaceLocation(args: {
       : undefined
   return {
     executionHostId,
-    workspaceId: sanitizeOutboundWorkspaceId(rawWorkspaceId, identityKey)
+    workspaceId: sanitizeOutboundWorkspaceId(rawWorkspaceId, identityKey, executionHostId)
   }
 }
 
@@ -232,7 +268,7 @@ export class AgentLifecyclePublisher {
       source: 'terminal',
       hostId: input.hostId,
       executionHostId: input.executionHostId,
-      workspaceId: sanitizeOutboundWorkspaceId(input.workspaceId),
+      workspaceId: sanitizeOutboundWorkspaceId(input.workspaceId, undefined, input.executionHostId),
       terminalHandle: input.terminalHandle,
       agent: input.row.agentType ?? undefined,
       state: mapped.state,
@@ -253,7 +289,7 @@ export class AgentLifecyclePublisher {
       source: 'chat',
       hostId: input.hostId,
       executionHostId: input.executionHostId,
-      workspaceId: sanitizeOutboundWorkspaceId(input.workspaceId),
+      workspaceId: sanitizeOutboundWorkspaceId(input.workspaceId, undefined, input.executionHostId),
       sessionId: mapped.sessionId,
       agent: input.summary?.agent ?? undefined,
       state: mapped.state,

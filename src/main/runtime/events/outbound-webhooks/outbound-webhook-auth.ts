@@ -1,11 +1,15 @@
-import type { OutboundWebhookView } from '#shared/outbound-webhooks/outbound-webhook-types'
+import {
+  OutboundWebhookError,
+  type OutboundWebhookDiagnostics,
+  type OutboundWebhookView
+} from '#shared/outbound-webhooks/outbound-webhook-types'
 import type {
   DeliveryAuthCheckResult,
   DeliveryDeviceAuthOutcome,
   OutboundWebhookDeliveryEngine
 } from './outbound-webhook-delivery'
 import { planRevocationReconciliation } from './outbound-webhook-mutations'
-import type { CommittedWebhookRecord } from './outbound-webhook-store'
+import { toOutboundWebhookView, type CommittedWebhookRecord } from './outbound-webhook-store'
 
 export type WebhookAuthSnapshotCheck = {
   generation: number
@@ -20,7 +24,7 @@ export type WebhookDeviceAuthProvider = {
   readFreshSnapshot: WebhookDeviceAuthReader
 }
 
-/** Owns paired-device authorization checks, revision fencing and in-memory revocation fences. */
+/** Owns paired-device authorization checks, revision fencing, effective view status and revocation reconciliation. */
 export class OutboundWebhookAuthGate {
   private readonly revokedFenceIds = new Set<string>()
   private revision = 0
@@ -34,22 +38,7 @@ export class OutboundWebhookAuthGate {
     })
   }
 
-  setProvider(provider: WebhookDeviceAuthProvider | WebhookDeviceAuthReader): void {
-    if (typeof provider === 'function') {
-      let cached: WebhookAuthSnapshotCheck | null = null
-      let latestGeneration = 0
-      this.provider = {
-        getRevision: () => Math.max(this.revision, latestGeneration),
-        peekStatus: (deviceId) => (cached ? cached.statusFor(deviceId) : 'authorized'),
-        readFreshSnapshot: async () => {
-          const snapshot = await provider()
-          cached = snapshot
-          latestGeneration = Math.max(latestGeneration, snapshot.generation)
-          return snapshot
-        }
-      }
-      return
-    }
+  setProvider(provider: WebhookDeviceAuthProvider): void {
     this.provider = provider
     this.revision = Math.max(this.revision, provider.getRevision())
   }
@@ -66,10 +55,6 @@ export class OutboundWebhookAuthGate {
     return this.revokedFenceIds.has(id)
   }
 
-  fence(id: string): void {
-    this.revokedFenceIds.add(id)
-  }
-
   clearFence(id: string): void {
     this.revokedFenceIds.delete(id)
   }
@@ -80,10 +65,43 @@ export class OutboundWebhookAuthGate {
     }
   }
 
+  /** Synchronously fences revoked subscriptions and cancels affected deliveries/tests on pairing changes. */
+  applyPairingStateChange(
+    nextRevision: number,
+    snapshot: ReadonlyMap<string, CommittedWebhookRecord>,
+    delivery: Pick<OutboundWebhookDeliveryEngine, 'cancelSubscription' | 'cancelTestsMatching'>,
+    onStoppedSubscription: (id: string) => void
+  ): void {
+    this.revision = Math.max(this.revision, nextRevision)
+    for (const record of snapshot.values()) {
+      if (!record.createdByDeviceId) {
+        continue
+      }
+      const status = this.provider.peekStatus(record.createdByDeviceId)
+      if (status === 'revoked') {
+        this.revokedFenceIds.add(record.id)
+        onStoppedSubscription(record.id)
+        delivery.cancelSubscription(record.id, 'device_revoked')
+      } else if (status === 'indeterminate') {
+        onStoppedSubscription(record.id)
+        delivery.cancelSubscription(record.id, 'auth_unavailable')
+      }
+    }
+    delivery.cancelTestsMatching((callerDeviceId) => {
+      const status = this.provider.peekStatus(callerDeviceId)
+      if (status === 'revoked') {
+        return 'device_revoked'
+      }
+      return status === 'indeterminate' ? 'auth_unavailable' : null
+    })
+  }
+
   /** Reconciles stored subscriptions against a fresh pairing snapshot, persisting confirmed revocations only. */
   async reconcile(args: {
     snapshot: ReadonlyMap<string, CommittedWebhookRecord>
     delivery: Pick<OutboundWebhookDeliveryEngine, 'cancelSubscription'>
+    onStoppedSubscription: (id: string) => void
+    nextGeneration: () => number
     timestamp: number
     commit: (
       nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
@@ -98,21 +116,26 @@ export class OutboundWebhookAuthGate {
     const { fencedIds, newlyRevokedIds, nextSnapshot } = planRevocationReconciliation({
       snapshot: args.snapshot,
       statusFor: auth.statusFor,
+      nextGeneration: args.nextGeneration,
       timestamp: args.timestamp
     })
     for (const id of fencedIds) {
       this.revokedFenceIds.add(id)
-      args.delivery.cancelSubscription(id)
+      args.onStoppedSubscription(id)
+      args.delivery.cancelSubscription(id, 'device_revoked')
     }
     if (!nextSnapshot) {
       return
     }
     await args
       .commit(nextSnapshot, auth.generation, () =>
-        newlyRevokedIds.forEach((id) => args.delivery.cancelSubscription(id, 'device_revoked'))
+        newlyRevokedIds.forEach((id) => {
+          args.onStoppedSubscription(id)
+          args.delivery.cancelSubscription(id, 'device_revoked')
+        })
       )
       .catch((error) => {
-        if (error instanceof Error && error.message.startsWith('service_disposed:')) {
+        if (error instanceof OutboundWebhookError && error.code === 'service_disposed') {
           return
         }
         console.warn(
@@ -120,34 +143,6 @@ export class OutboundWebhookAuthGate {
           error
         )
       })
-  }
-
-  /** Synchronously fences revoked subscriptions and cancels affected deliveries/tests on pairing changes. */
-  applyPairingStateChange(
-    nextRevision: number,
-    snapshot: ReadonlyMap<string, CommittedWebhookRecord>,
-    delivery: Pick<OutboundWebhookDeliveryEngine, 'cancelSubscription' | 'cancelTestsMatching'>
-  ): void {
-    this.revision = Math.max(this.revision, nextRevision)
-    for (const record of snapshot.values()) {
-      if (!record.createdByDeviceId) {
-        continue
-      }
-      const status = this.provider.peekStatus(record.createdByDeviceId)
-      if (status === 'revoked') {
-        this.revokedFenceIds.add(record.id)
-        delivery.cancelSubscription(record.id, 'device_revoked')
-      } else if (status === 'indeterminate') {
-        delivery.cancelSubscription(record.id, 'auth_unavailable')
-      }
-    }
-    delivery.cancelTestsMatching((callerDeviceId) => {
-      const status = this.provider.peekStatus(callerDeviceId)
-      if (status === 'revoked') {
-        return 'device_revoked'
-      }
-      return status === 'indeterminate' ? 'auth_unavailable' : null
-    })
   }
 
   async readFreshSnapshot(): Promise<WebhookAuthSnapshotCheck> {
@@ -181,9 +176,15 @@ export class OutboundWebhookAuthGate {
     }
     if (outcome === 'revoked') {
       onRevoked(snapshot.generation)
-      throw new Error('device_revoked: Paired device is not authorized for outbound webhooks')
+      throw new OutboundWebhookError(
+        'device_revoked',
+        'Paired device is not authorized for outbound webhooks'
+      )
     }
-    throw new Error('pairing_unavailable: Could not verify paired device authorization right now')
+    throw new OutboundWebhookError(
+      'pairing_unavailable',
+      'Could not verify paired device authorization right now'
+    )
   }
 
   canPublish(callerDeviceId: string | null, expectedAuthRevision: number): boolean {
@@ -200,41 +201,74 @@ export class OutboundWebhookAuthGate {
     if (callerDeviceId !== null) {
       const status = this.provider.peekStatus(callerDeviceId)
       if (status === 'revoked') {
-        return new Error('device_revoked: Paired device is not authorized for outbound webhooks')
+        return new OutboundWebhookError(
+          'device_revoked',
+          'Paired device is not authorized for outbound webhooks'
+        )
       }
       if (status === 'indeterminate') {
-        return new Error('pairing_unavailable: Paired device authorization could not be verified')
+        return new OutboundWebhookError(
+          'pairing_unavailable',
+          'Paired device authorization could not be verified'
+        )
       }
     }
-    return new Error(
-      'pairing_changed: Paired device authorization changed before commit completed; retry'
+    return new OutboundWebhookError(
+      'pairing_changed',
+      'Paired device authorization changed before commit completed; retry'
     )
+  }
+
+  /** Unified effective view builder shared by list, register and update responses. */
+  toEffectiveView(args: {
+    record: CommittedWebhookRecord
+    diagnostics: OutboundWebhookDiagnostics
+    aclDegraded: boolean
+    authStatus?: DeliveryDeviceAuthOutcome
+  }): OutboundWebhookView {
+    const effectiveRecord = this.revokedFenceIds.has(args.record.id)
+      ? { ...args.record, revoked: true }
+      : args.record
+    const authStatus =
+      args.authStatus ??
+      (effectiveRecord.createdByDeviceId
+        ? this.provider.peekStatus(effectiveRecord.createdByDeviceId)
+        : 'authorized')
+    return toOutboundWebhookView(effectiveRecord, args.diagnostics, {
+      aclDegraded: args.aclDegraded,
+      authStatus
+    })
   }
 
   async buildEffectiveViews(args: {
     records: readonly CommittedWebhookRecord[]
+    readDiagnostics: (record: CommittedWebhookRecord) => OutboundWebhookDiagnostics
     aclDegraded: boolean
     includeDisabled: boolean
-    toView: (record: CommittedWebhookRecord) => OutboundWebhookView
     onRevoked: (generation: number) => void
   }): Promise<OutboundWebhookView[]> {
     const hasPairedRecords = args.records.some((record) => record.createdByDeviceId !== null)
     const authSnapshot = hasPairedRecords ? await this.provider.readFreshSnapshot() : null
+    let needsReconcile = false
     const views = args.records.map((record) => {
       const authStatus =
         record.createdByDeviceId && authSnapshot
           ? authSnapshot.statusFor(record.createdByDeviceId)
           : 'authorized'
-      const view = args.toView(record)
-      if (authStatus === 'revoked') {
-        args.onRevoked(authSnapshot!.generation)
-        return { ...view, enabled: false, pausedReason: 'device_revoked' as const }
+      // Trigger at most one background reconcile per batch, and only for records not yet persisted revoked.
+      if (authStatus === 'revoked' && !record.revoked) {
+        needsReconcile = true
       }
-      if (args.aclDegraded || authStatus !== 'authorized') {
-        return { ...view, enabled: false }
-      }
-      return view
+      return this.toEffectiveView({
+        record,
+        diagnostics: args.readDiagnostics(record),
+        aclDegraded: args.aclDegraded,
+        authStatus
+      })
     })
+    if (needsReconcile && authSnapshot) {
+      args.onRevoked(authSnapshot.generation)
+    }
     return args.includeDisabled ? views : views.filter((view) => view.enabled)
   }
 }
