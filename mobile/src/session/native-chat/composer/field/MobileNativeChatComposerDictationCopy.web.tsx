@@ -1,13 +1,11 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
-import { botMentionText } from '#shared/native-chat/input/composer/dom/bot-mention'
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { draftMarkdown } from './mobile-composer-markdown-lines'
+import { draftMarkdown, MARKDOWN_PILL } from './mobile-composer-markdown-lines'
 import { MobilePromptPill } from './MobileBotMentionPill.web'
 import {
   IMAGE_REFERENCE_NODE,
-  imageMarker,
   imageMarkersAt,
   promptLinesIn,
   type ImageMarkerSpan
@@ -15,6 +13,12 @@ import {
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 
 const EMPTY_MARKERS: readonly ImageMarkerSpan[] = []
+type PromptLines = ReturnType<typeof promptLinesIn>
+
+// Match the editor's one position per pill without tokenizing live speech.
+function markdownText(lines: PromptLines): string {
+  return lines.map((line) => line.map((part) => part.text ?? MARKDOWN_PILL).join('')).join('\n')
+}
 
 export const FIELD_TEXT_STYLE: CSSProperties = {
   boxSizing: 'border-box',
@@ -55,7 +59,11 @@ export function DictationCopy(props: {
   const hasDraftRanges = skill.length < preview.before.length || heardEnd < full.length
   const markers =
     imageCount > 0 && hasDraftRanges ? imageMarkersAt(full, imageCount) : EMPTY_MARKERS
-  const styles = props.styleMarkdown ? draftMarkdown(full).lines : undefined
+  const before = promptLinesIn(full, imageCount, skill.length, preview.before.length, markers)
+  const after = promptLinesIn(full, imageCount, heardEnd, full.length, markers)
+  const styles = props.styleMarkdown
+    ? draftMarkdown(skill + markdownText(before) + preview.text + markdownText(after)).lines
+    : undefined
   const rows: ReactNode[][] = [[]]
   let column = skill.length
   const newLine = () => {
@@ -71,7 +79,7 @@ export function DictationCopy(props: {
     const runs = styles?.get(rows.length - 1)?.runs
     const start = column
     column += text.length
-    if (!runs?.length) {
+    if (!text || !runs?.length) {
       return text
     }
     const parts: ReactNode[] = []
@@ -84,11 +92,17 @@ export function DictationCopy(props: {
       const to = Math.min(text.length, run.to - start)
       parts.push(text.slice(offset, from))
       const hidden = run.className === 'mc-md-marker' || run.className === 'mc-md-blank'
+      const continued = run.from < start
       const repeatedIcon =
-        run.from < start && (run.className === 'mc-md-task' || run.className === 'mc-md-checked')
+        continued && (run.className === 'mc-md-task' || run.className === 'mc-md-checked')
       if (!hidden && !repeatedIcon) {
         parts.push(
-          <span key={from} className={run.className}>
+          <span
+            key={from}
+            className={run.className}
+            data-continues-before={continued || undefined}
+            data-continues-after={run.to > column || undefined}
+          >
             {text.slice(from, to)}
           </span>
         )
@@ -108,34 +122,21 @@ export function DictationCopy(props: {
       </span>
     )
   }
-  const draft = (from: number, to: number): void => {
-    if (from >= to) {
-      return
-    }
-    const lines = promptLinesIn(full, imageCount, from, to, markers)
-    let cursor = from
+  const draft = (lines: PromptLines): void => {
     for (let line = 0; line < lines.length; line++) {
       if (line > 0) {
         newLine()
-        cursor += 1
       }
       const nodes = rows[rows.length - 1]
       const parts = lines[line]
       for (const part of parts) {
         if (part.type === 'text') {
-          const text = part.text ?? ''
-          nodes.push(visibleText(text))
-          cursor += text.length
+          nodes.push(visibleText(part.text ?? ''))
         } else {
-          const start = cursor
-          cursor +=
-            part.type === IMAGE_REFERENCE_NODE
-              ? imageMarker(part.attrs?.number).length
-              : botMentionText(part.attrs).length
-          column += cursor - start
+          column += 1
           nodes.push(
             <MobilePromptPill
-              key={start}
+              key={nodes.length}
               pill={{ kind: part.type ?? '', attrs: part.attrs ?? {}, selected: false }}
               bots={part.type === IMAGE_REFERENCE_NODE ? undefined : bots}
               colors={colors}
@@ -146,7 +147,7 @@ export function DictationCopy(props: {
       }
     }
   }
-  draft(skill.length, preview.before.length)
+  draft(before)
   const speech = styles?.size ? preview.text.split('\n') : [preview.text]
   for (const [index, text] of speech.entries()) {
     if (index > 0) {
@@ -159,7 +160,7 @@ export function DictationCopy(props: {
     )
   }
   rows[rows.length - 1].push(<span key="heard" ref={heard} />)
-  draft(heardEnd, full.length)
+  draft(after)
   return (
     <div
       ref={frame}

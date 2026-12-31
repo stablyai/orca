@@ -20,6 +20,7 @@ const LINE_STYLE_BUDGET = 200_000
 
 type Run = { from: number; to: number; className: string }
 type Line = { className: string; runs: Run[] }
+export const MARKDOWN_PILL = '\uFFFC'
 const MARKER = 'mc-md-marker'
 
 function inlineRuns(source: string, start: number): Run[] {
@@ -125,9 +126,9 @@ export function draftMarkdown(text: string, previous = new Map<string, Line>()) 
   if (text.length > MAX_DRAFT_LENGTH || !/[*_~`>#[]|^[ \t]*(?:[-+]|\d{1,9}[.)])[ \t]/m.test(text)) {
     return { lines, cache }
   }
-  const nestedCode = /^ {0,3}>[ \t]*(?:`{3}|~{3})/m.test(text)
-    ? mobileMarkdownCodeLines(text)
-    : null
+  // Let the block parser decide how quotes and lists nest around a fence.
+  const nestedCode =
+    /^ {0,3}>/m.test(text) && /`{3}|~{3}/.test(text) ? mobileMarkdownCodeLines(text) : null
   for (const { line, index, block, closes } of fencedLines(text)) {
     const source = line.text
     let style: Line

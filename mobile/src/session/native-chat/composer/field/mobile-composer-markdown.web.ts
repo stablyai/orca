@@ -4,7 +4,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
-import { draftMarkdown } from './mobile-composer-markdown-lines'
+import { draftMarkdown, MARKDOWN_PILL } from './mobile-composer-markdown-lines'
 
 const markdownKey = new PluginKey<DecorationSet>('mobileComposerMarkdown')
 
@@ -27,6 +27,8 @@ export const composerMarkdownCss = `
 .mc-md-block, .mc-md-code {font-family:${type.code.fontFamily};font-size:${type.code.fontSize}px}
 .mc-md-block {background:var(--mobile-code-block);padding-inline:${spacing.sm}px}
 .mc-md-code {background:var(--mobile-code-fill);border-radius:${radii.mark}px;padding-inline:${spacing.xxs}px}
+.mc-md-code[data-continues-before] {padding-inline-start:0;border-start-start-radius:0;border-end-start-radius:0}
+.mc-md-code[data-continues-after] {padding-inline-end:0;border-start-end-radius:0;border-end-end-radius:0}
 .mc-md-line:not(.mc-md-editing) .mc-md-blank {color:transparent}
 .mc-md-line:not(.mc-md-editing) :is(.mc-md-marker,.mc-md-bullet,.mc-md-task,.mc-md-checked) {
   font-size:0;line-height:0;letter-spacing:0;
@@ -48,7 +50,10 @@ export const mobileComposerMarkdown = Extension.create({
     function decorationsFor(doc: Node, editing: number): DecorationSet {
       if (previousDoc !== doc) {
         // Atom nodes occupy one document position, regardless of their serialized prompt length.
-        parsed = draftMarkdown(doc.textBetween(0, doc.content.size, '\n', '\uFFFC'), parsed.cache)
+        parsed = draftMarkdown(
+          doc.textBetween(0, doc.content.size, '\n', MARKDOWN_PILL),
+          parsed.cache
+        )
         previousDoc = doc
       }
       if (!parsed.lines.size) {
