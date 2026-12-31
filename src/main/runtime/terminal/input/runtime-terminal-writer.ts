@@ -52,7 +52,8 @@ export class RuntimeTerminalWriter {
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
     private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
       AGENT_PROMPT_SUBMIT,
-    private readonly getGeneration: (ptyId: string) => number = () => 0
+    private readonly getGeneration: (ptyId: string) => number = () => 0,
+    private readonly mayInterruptFirst: (ptyId: string) => Promise<boolean> = async () => false
   ) {}
 
   async writeAction(
@@ -94,22 +95,32 @@ export class RuntimeTerminalWriter {
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    // An idle agent such as Codex quits on Ctrl+C, and its shell would then run the text.
-    const interruptsFirst =
-      action.interrupt && (action.text || action.enter) && this.getAgent(ptyId) === null
-    if (!interruptsFirst) {
+    if (!action.interrupt || !(action.text || action.enter)) {
       return this.writeActionWithinLimit(ptyId, action, payload, options)
     }
     const generation = this.getGeneration(ptyId)
+    // The terminal can restart during a wait; the input was not meant for the new process.
+    const assertSameProcess = (): void => {
+      if (this.getGeneration(ptyId) !== generation) {
+        throw new Error('terminal_handle_stale')
+      }
+    }
+    // An idle agent such as Codex quits on Ctrl+C and its shell would run the text, so an unproven
+    // foreground keeps the interrupt last.
+    const interruptsFirst = await this.mayInterruptFirst(ptyId)
+    if (options.signal?.aborted) {
+      throw new Error('request_aborted')
+    }
+    assertSameProcess()
+    if (!interruptsFirst) {
+      return this.writeActionWithinLimit(ptyId, action, payload, options)
+    }
     const settlement = await this.writeChunks(ptyId, '\x03', options)
     if (settlement && settlement.outcome !== 'accepted') {
       return settlement
     }
     await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
-    // The terminal can restart during the wait; the text was not meant for the new process.
-    if (this.getGeneration(ptyId) !== generation) {
-      throw new Error('terminal_handle_stale')
-    }
+    assertSameProcess()
     return this.writeActionWithinLimit(ptyId, { ...action, interrupt: false }, payload, options)
   }
 

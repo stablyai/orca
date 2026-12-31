@@ -133,3 +133,18 @@ it('pastes a long block of commands into an idle macOS shell, which drops typed 
   runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b[?2004l', 3)
   expect(await send(block)).toEqual([block.join('\n'), '\r'])
 })
+
+it('keeps the interrupt behind the text for a hand-started Codex, which would quit and leave the text to its shell', async () => {
+  const { runtime, write } = await createRuntime(null, {
+    launchAgent: null,
+    foregroundProcess: 'node',
+    confirmForegroundProcess: async () => 'codex'
+  })
+  expect(runtime.parts.agents.getPtyAgent(PTY_ID)).toBeNull()
+  await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: 'fix the tests', enter: true, interrupt: true },
+    { inputKind: 'driving' }
+  )
+  expect(write.mock.calls.map((call: unknown[]) => call[1])).toEqual(['fix the tests', '\r\x03'])
+})

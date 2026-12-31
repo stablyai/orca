@@ -41,7 +41,8 @@ export class TerminalTextSends {
         writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
       (ptyId) => readAgentSubmitInput(this.deps, ptyId),
-      (ptyId) => records.ptyGenerations.of(ptyId)
+      (ptyId) => records.ptyGenerations.of(ptyId),
+      (ptyId) => agents.ptyForegroundAgent.provesNoAgentInFront(ptyId)
     ])
   }
 
