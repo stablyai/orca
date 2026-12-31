@@ -63,7 +63,9 @@ export function noticeWords(
   notice: NativeChatTextBlock,
   names: MobileNativeChatNoticeView,
   unsentMessage: 'said' | 'unsaid' | undefined,
-  t: Translate
+  t: Translate,
+  /** The row has a Retry button. */
+  retry = false
 ): { text: string; details?: string; startCard?: boolean } {
   const restartFailure = notice.orcaStop ? joinedRestartFailure(notice) : undefined
   if (restartFailure) {
@@ -95,7 +97,8 @@ export function noticeWords(
         agentName,
         hostName: names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer'),
         unsentMessage,
-        command: recorded.command
+        command: recorded.command,
+        retry
       },
       say,
       mobileAgentSessionStartNoticeSay(t)

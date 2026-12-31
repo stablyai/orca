@@ -15,7 +15,12 @@ import {
   RestartResumableParams,
   RestartResumeParams
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { ContinueInterruptedParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
+import {
+  ContinueInterruptedParams,
+  RetryRejectedSendParams
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
+import { retryRejectedStructuredAgentSessionSend } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-rejected-send-retry'
+import { sendStructuredAgentSessionForClient } from './structured-agent-session-send-compatibility'
 import { structuredAgentsReadBy } from '../structured-agent-session-policy'
 import { restartRowsFor } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import {
@@ -179,6 +184,22 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredSessionHost(ctx, params.sessionId)
       return host.restartResume.continueInterrupted(params.sessionId, params.turnItemId)
+    }
+  }),
+  defineMethod({
+    // Send a message again whose agent never started; clients gate on agent-session.retry-rejected-send.v1.
+    name: 'agentSession.retryRejectedSend',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
+    params: RetryRejectedSendParams,
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.retryRejectedSend']> => {
+      await ensureStructuredHostInstalled(ctx)
+      return retryRejectedStructuredAgentSessionSend(
+        requireStructuredSessionHost(ctx, params.sessionId),
+        (send) => sendStructuredAgentSessionForClient(send, ctx),
+        params
+      )
     }
   }),
   defineMethod({

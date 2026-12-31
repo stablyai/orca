@@ -106,6 +106,9 @@ export const AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY = 'agent-session.item-
 // Probe before asking whether a send is recorded; older hosts answer only through the history pages a client loaded.
 export const AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY =
   'agent-session.send-recorded.v1' as const
+// Probe before offering Retry on a message whose agent never started; older hosts lack the method, on a phone too.
+export const AGENT_SESSION_RETRY_REJECTED_SEND_RUNTIME_CAPABILITY =
+  'agent-session.retry-rejected-send.v1' as const
 // Strict older hosts reject `closeIfAbsent` on agentSession.sendRecorded.
 export const AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY =
   'agent-session.close-lost-send.v1' as const
@@ -258,6 +261,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
     AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY,
     AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY,
+    AGENT_SESSION_RETRY_REJECTED_SEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,

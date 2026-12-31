@@ -158,6 +158,7 @@ describe('what a phone says about the message above a failed start', () => {
         epoch: 'e',
         sequence: 2,
         revision: 1,
+        turnScope: { kind: 'thread' },
         body: { kind: 'status', text, failure }
       }
     ] as unknown as AgentJournalRenderItem[]
@@ -185,10 +186,14 @@ describe('what a phone says about the message above a failed start', () => {
       unsentNotices: redLine
         ? mobileNativeChatUnsentNotices(journal, 'claude', translate).texts
         : new Map(),
-      unsentHostUpdates: new Set()
+      unsentHostUpdates: new Set(),
+      agentName: names.agentName
     } as unknown as MobileNativeChatRowLookups
-    return projectStructuredAgentSessionMessages(items, [], [submission])
-      .map((message, index) => resolveMobileNativeChatRowProps(index, message, lookups))
+    const rows = projectStructuredAgentSessionMessages(items, [], [submission]).map(
+      (message, index) => resolveMobileNativeChatRowProps(index, message, lookups)
+    )
+    drawnLine = rows.find(({ message }) => message.unsent)?.unsentNotice
+    return rows
       .filter(({ message }) => message.role === 'system')
       .map(({ message, unsentMessage }) => {
         const block = message.blocks.find(isTextBlock)!
@@ -197,20 +202,47 @@ describe('what a phone says about the message above a failed start', () => {
       })
   }
 
+  let drawnLine: string | undefined
   const plain = [{ text: "Claude couldn't start. Send your message to try again." }]
   const stopped: [string, AgentSessionFailureFact] = [HOST_STOP, { kind: 'hostStopped' }]
 
-  it('leaves "not sent" to the red line, and says it only when no line does', () => {
-    expect(words({})).toEqual(plain)
-    expect(words({}, {}, undefined, false)).toEqual([
+  it('says "not sent" once: on the card alone, else on the red line', () => {
+    expect(words({})).toEqual([
       { text: "Claude couldn't start. Your message wasn't sent. Send it again." }
     ])
+    expect(drawnLine).toBe('')
     expect(words({}, {}, stopped)).toEqual([
       {
-        text: "Claude couldn't start. It took too long. Send your message to try again.",
+        text: "Claude couldn't start. It took too long, so your message wasn't sent. Send it again.",
         details: HOST_STOP
       }
     ])
+    expect(drawnLine).toBe('')
+    // A card with its own step says nothing about the message, so the line stays.
+    words({}, {}, [STORAGE, { kind: 'startFailed', startProblem: { reason: 'storageFull' } }])
+    expect(drawnLine).toBe('Your message was not sent.')
+    // Another failure's card is not this message's.
+    expect(words({ rejection: { kind: 'hostStopped' } })).toEqual(plain)
+    expect(drawnLine).not.toBe('')
+  })
+
+  it('drops "send it again" beside Retry, and says when an earlier run is still closing', () => {
+    const say = (text: string, failure: AgentSessionFailureFact) =>
+      noticeWords({ type: 'text', text, failure }, names, 'unsaid', translate, true).text
+    expect(say(EXIT, { kind: 'providerStartFailed' })).toBe(
+      "Claude couldn't start. Your message wasn't sent."
+    )
+    expect(
+      say("Couldn't stop Claude from before. Send your message again to try once more.", {
+        kind: 'restartFailed',
+        refusal: {
+          code: 'agent_session_ownership_unknown',
+          details: { reason: 'previousExitUnverifiable' }
+        }
+      })
+    ).toBe(
+      "Couldn't stop Claude from before. Claude may still be closing. Wait a moment, then retry."
+    )
   })
 
   it("claims nothing for an unknown delivery, Orca's own restart message or a command", () => {

@@ -261,6 +261,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentSession.restartResumableDismiss': CALLERS_1,
   'agentSession.restartResume': CALLERS_0,
   'agentSession.resumeUsageLimitContinue': CALLERS_8,
+  'agentSession.retryRejectedSend': CALLERS_9,
   'agentSession.reveal': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'callerNavigation', member: true }

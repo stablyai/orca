@@ -28,6 +28,10 @@ import {
   inRestartScope,
   matchesRestartStartFailure
 } from '../../native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import {
+  soleUnsentCards,
+  startFailureRowsAfter
+} from '../../native-chat/transcript/continuation/native-chat-rejected-send-retry'
 import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
@@ -128,24 +132,6 @@ export function structuredAgentSessionRejectedShownInPlace(
     }
   }
   return { shown, resent }
-}
-
-/** Start-failure rows answering these sends, each with its send: after one, before the next send.
- *  The resend's own outcome replaces them, as its copy replaces the send. */
-function startFailureRowsAfter(
-  items: readonly AgentJournalRenderItem[],
-  sends: ReadonlySet<string>
-): Map<string, string> {
-  const rows = new Map<string, string>()
-  let answered: string | undefined
-  for (const item of items) {
-    if (item.body.kind === 'message' && item.body.role === 'user' && isRootAgentJournalItem(item)) {
-      answered = sends.has(item.itemId) ? item.itemId : undefined
-    } else if (answered !== undefined && isStructuredAgentSessionStartFailureRow(item.itemId)) {
-      rows.set(item.itemId, answered)
-    }
-  }
-  return rows
 }
 
 type RestartTrackState = {
@@ -276,9 +262,10 @@ export function structuredAgentSessionReplacedStartFailureRowIds(
     structuredAgentSessionCommandItemIds(items),
     items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
   )
-  const replaced = resent.size > 0 ? new Set(startFailureRowsAfter(items, resent).keys()) : resent
+  const byId = new Map(submissions.map((s) => [agentJournalSubmissionKey(s.clientMessageId), s]))
+  const replaced =
+    resent.size > 0 ? new Set(startFailureRowsAfter(items, resent, byId).keys()) : resent
   if (submissions.some((s) => s.origin === 'host' && s.dispatchState === 'rejected')) {
-    const byId = new Map(submissions.map((s) => [agentJournalSubmissionKey(s.clientMessageId), s]))
     const state: RestartTrackState = {}
     for (const item of items) {
       trackRestartAttemptItem(state, item, byId, replaced)
@@ -348,20 +335,25 @@ export function projectStructuredAgentSessionMessageRows(
           structuredAgentSessionCommandItemIds(items),
           items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
         )
-  const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
-  // Only a client's send is the person's message; Orca's own, such as a restart continuation, is hidden.
-  const unsentByPerson = (inPlace.size > 0 ? submissions : [])
-    .filter((submission) => submission.origin === 'client')
-    .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
-    .filter((itemId) => inPlace.has(itemId))
-  const unsentFailures =
-    unsentByPerson.length > 0 ? startFailureRowsAfter(items, new Set(unsentByPerson)) : undefined
   const submissionsByItemId = new Map(
     submissions.map((submission) => [
       agentJournalSubmissionKey(submission.clientMessageId),
       submission
     ])
   )
+  const replacedFailures =
+    resent.size > 0 ? startFailureRowsAfter(items, resent, submissionsByItemId) : resent
+  // Only a client's send is the person's message; Orca's own, such as a restart continuation, is hidden.
+  const unsentByPerson = (inPlace.size > 0 ? submissions : [])
+    .filter((submission) => submission.origin === 'client')
+    .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
+    .filter((itemId) => inPlace.has(itemId))
+  const rowsOfUnsent = new Map<string, AgentJournalRenderItem | null>()
+  const unsentFailures =
+    unsentByPerson.length > 0
+      ? startFailureRowsAfter(items, new Set(unsentByPerson), submissionsByItemId, rowsOfUnsent)
+      : undefined
+  const cards = soleUnsentCards(rowsOfUnsent, submissionsByItemId)
   let visibleItems: AgentJournalRenderItem[] = []
   let unsentItems: AgentJournalRenderItem[] = []
   let pairDshResults = false
@@ -413,7 +405,7 @@ export function projectStructuredAgentSessionMessageRows(
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : withFailureOrStopMark(row, submission, unsentFailures, restartFailures)
+          : withFailureOrStopMark(row, submission, unsentFailures, restartFailures, cards)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -450,7 +442,9 @@ export function projectStructuredAgentSessionMessageRows(
     unsentItems.length > 0
       ? withRowsAtJournalPlaces(
           conversation,
-          projectItems(unsentItems).map((message) => ({ ...message, unsent: true as const }))
+          projectItems(unsentItems).map((message) =>
+            Object.assign({ ...message, unsent: true as const }, cards.get(message.id))
+          )
         )
       : conversation
   const output = [
@@ -513,11 +507,12 @@ function withFailureOrStopMark(
   row: NativeChatMessage,
   submission: AgentJournalSubmission | undefined,
   unsentFailures: ReadonlyMap<string, string> | undefined,
-  restartFailures: ReadonlyMap<string, string> | undefined
+  restartFailures: ReadonlyMap<string, string> | undefined,
+  unsentCards: ReturnType<typeof soleUnsentCards>
 ): NativeChatMessage {
   const answersUnsent = unsentFailures?.get(row.id)
   if (answersUnsent !== undefined) {
-    return { ...row, answersUnsent }
+    return Object.assign({ ...row, answersUnsent }, unsentCards.get(answersUnsent))
   }
   const answersRestartContinuation = restartFailures?.get(row.id)
   if (answersRestartContinuation !== undefined) {

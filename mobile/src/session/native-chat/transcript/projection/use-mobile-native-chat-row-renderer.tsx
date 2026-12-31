@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
@@ -42,6 +43,7 @@ export function useMobileNativeChatRowRenderer({
     () => mobileNativeChatUnsentNotices(turnJournal, agent, t, hostUpdateLine),
     [turnJournal, agent, t, hostUpdateLine]
   )
+  const agentName = agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
   const { resolveRow: resolveTurnRow, onToggleTurn } = turns
   const lookups = useMemo(
     () => ({
@@ -50,6 +52,7 @@ export function useMobileNativeChatRowRenderer({
       taskListPredecessors,
       unsentNotices: unsent.texts,
       unsentHostUpdates: unsent.hostUpdates,
+      agentName,
       receipts,
       actionablePromptIds,
       resolveTurnRow
@@ -59,6 +62,7 @@ export function useMobileNativeChatRowRenderer({
       runOwners,
       taskListPredecessors,
       unsent,
+      agentName,
       receipts,
       actionablePromptIds,
       resolveTurnRow

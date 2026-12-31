@@ -17,6 +17,12 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
 import { useRouteRelaysCapability } from '../../../../worktree/execution-hosts/workspace-server-context'
 import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
+import { AGENT_SESSION_RETRY_REJECTED_SEND_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  latestRejectedSendRetry,
+  rejectedSendRetryFailure
+} from '#shared/native-chat/transcript/continuation/native-chat-rejected-send-retry'
+import type { AgentSessionWriteFailure } from '#shared/agent-session/failures/agent-session-write-failure'
 import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 
 export type MobileStructuredInterruptedContinue = {
@@ -25,6 +31,55 @@ export type MobileStructuredInterruptedContinue = {
   continueNow: () => void
   failed: boolean
   dismissFailure: () => void
+  /** Retry of the newest message, whose agent never started: the card that offers it. */
+  rejectedSendRetry: {
+    cardId: string
+    asking: boolean
+    /** Answers why nothing was sent, or null once the host has the message. */
+    retryNow: () => Promise<AgentSessionWriteFailure | null>
+  } | null
+}
+
+/** Desktop's Retry on the newest message's failed start; the host proves it again before it sends. */
+function useMobileRejectedSendRetry(
+  input: Parameters<typeof useMobileStructuredInterruptedContinue>[0],
+  rows: readonly AgentJournalRenderItem[],
+  isWorking: boolean
+): MobileStructuredInterruptedContinue['rejectedSendRetry'] {
+  const { client, sessionId, sessionKey, submissions } = input
+  const relayed = useRouteRelaysCapability(AGENT_SESSION_RETRY_REJECTED_SEND_RUNTIME_CAPABILITY)
+  const supported = relayed && input.hostSupport?.retryRejectedSend === true
+  const offered = useMemo(
+    () => (supported && !isWorking ? latestRejectedSendRetry(rows, submissions) : null),
+    [supported, isWorking, rows, submissions]
+  )
+  const clientMessageId = offered?.clientMessageId
+  const askKey = clientMessageId && JSON.stringify([sessionKey, clientMessageId])
+  const [asked, setAsked] = useState<{ key: string | undefined; superseded?: true } | null>(null)
+  const own = asked?.key === askKey ? asked : null
+  const asking = own !== null
+  const cardId = own?.superseded ? undefined : offered?.cardId
+  const retryNow = useCallback(async (): Promise<AgentSessionWriteFailure | null> => {
+    if (clientMessageId === undefined || !client || !sessionId) {
+      return null
+    }
+    setAsked({ key: askKey })
+    const failure = await rejectedSendRetryFailure(
+      callAgentSession(client, 'agentSession.retryRejectedSend', { sessionId, clientMessageId })
+    )
+    if (failure === 'superseded') {
+      setAsked({ key: askKey, superseded: true })
+      return null
+    }
+    if (failure) {
+      setAsked((current) => (current?.key === askKey ? null : current))
+    }
+    return failure
+  }, [client, sessionId, clientMessageId, askKey])
+  return useMemo(
+    () => (cardId === undefined ? null : { cardId, asking, retryNow }),
+    [cardId, asking, retryNow]
+  )
 }
 
 // Desktop's Continue on an Orca-stopped turn; the host rechecks the cut before it sends anything.
@@ -54,6 +109,7 @@ export function useMobileStructuredInterruptedContinue(
     AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY
   )
   const structureRows = rowsBesideStreamedText(items)
+  const rejectedSendRetry = useMobileRejectedSendRetry(input, structureRows, isWorking)
   const cut = useMemo(
     () => latestNativeChatOrcaStopCut(structureRows, submissions, undefined, latestTurn),
     [structureRows, submissions, latestTurn]
@@ -102,8 +158,9 @@ export function useMobileStructuredInterruptedContinue(
     () => updateAttempt((current) => ({ ...current, failedOn: null })),
     [updateAttempt]
   )
-  return useMemo(
+  const continuation = useMemo(
     () => ({ continueAvailable, offeredTurnItemId, continueNow, failed, dismissFailure }),
     [continueAvailable, offeredTurnItemId, continueNow, failed, dismissFailure]
   )
+  return useMemo(() => ({ ...continuation, rejectedSendRetry }), [continuation, rejectedSendRetry])
 }
