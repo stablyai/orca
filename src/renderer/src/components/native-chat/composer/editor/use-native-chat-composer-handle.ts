@@ -5,6 +5,10 @@ import { useNativeChatComposerPaste } from '../../paste/use-native-chat-composer
 import { useNativeChatGeneratedImageAttach } from '../../paste/use-native-chat-generated-image-attach'
 import type { UseNativeChatComposerPasteArgs } from '../../paste/native-chat-composer-paste-options'
 import { useNativeChatTypedInsertion } from './use-native-chat-typed-insertion'
+import {
+  useNativeChatAddressPreviews,
+  type NativeChatAddressPreviewsState
+} from '../../attachments/previews/use-native-chat-address-previews'
 import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-text-file'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
@@ -14,18 +18,39 @@ type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInser
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
     /** Intake only: captured with the paste action, never consulted during settlement. */
     resend?: NativeChatComposerHandle['resend']
+    draft?: string
+    /** Chat composer only; an item comment box just takes the paste. */
+    addressPreviewsEnabled?: boolean
     /** A structured chat's editor while it shows this scope, where a long paste saved as a file lands. */
     pastedTextEditor: (() => NativeChatComposerInput | null) | null
     /** Text this long pastes as a "Pasted text" file; defaults to chat's. */
     longPasteThreshold?: number
   }
 
-/** Expose typed/pasted insertion to pane routing and return the paste handler. */
+/** Typed and pasted insertion and its address previews share the composer lifetime. */
 export function useNativeChatComposerHandle(
   ref: ForwardedRef<NativeChatComposerHandle>,
   args: UseNativeChatComposerHandleArgs
-): (event: ClipboardEventLike) => void {
-  const { textareaRef, isComposing, setDraft, setActiveSuggestion, ...pasteArgs } = args
+): {
+  handlePasteEvent: (event: ClipboardEventLike) => void
+  addressPreviews: NativeChatAddressPreviewsState
+} {
+  const {
+    textareaRef,
+    draft = '',
+    isComposing,
+    setDraft,
+    setActiveSuggestion,
+    addressPreviewsEnabled = false,
+    ...pasteArgs
+  } = args
+  const addressPreviews = useNativeChatAddressPreviews({
+    scopeKey: args.attachmentScopeKey ?? '',
+    draft,
+    inputRef: textareaRef,
+    enabled: addressPreviewsEnabled
+  })
+  const { onTextPasted } = addressPreviews
   const {
     insertTypedText,
     replaceText,
@@ -64,12 +89,22 @@ export function useNativeChatComposerHandle(
     [focusInput, attachmentScopeKey]
   )
 
+  const insertPreviewableText = useCallback(
+    (text: string): boolean => {
+      if (!insertPastedText(text)) {
+        return false
+      }
+      onTextPasted(text)
+      return true
+    },
+    [insertPastedText, onTextPasted]
+  )
   const insertPastedTextOrFile = useNativeChatPastedTextFile({
     scopeKey: args.attachmentScopeKey ?? '',
     // Without a draft scope there is no draft for a pending paste to settle in.
     scopeEditor: args.attachmentScopeKey ? args.pastedTextEditor : null,
     resolveAttachmentOwner: args.resolveAttachmentOwner,
-    insertTypedText: insertPastedText,
+    insertTypedText: insertPreviewableText,
     setNotice: args.setNotice,
     longPasteThreshold: args.longPasteThreshold
   })
@@ -127,5 +162,5 @@ export function useNativeChatComposerHandle(
       contains
     ]
   )
-  return handlePasteEvent
+  return { handlePasteEvent, addressPreviews }
 }

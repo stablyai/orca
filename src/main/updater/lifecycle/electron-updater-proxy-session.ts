@@ -2,6 +2,7 @@ import { session, type AuthInfo, type Session } from 'electron'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { getElectronProxyCredentialsForChallenge } from '../../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../../network/electron-proxy-request-guard'
+import { isAllowedChatPreviewRequest } from '../../media/chat-address-preview-grants'
 import {
   applyElectronProxySettings,
   getProxySessionApplicationReadiness
@@ -23,7 +24,7 @@ export function prepareElectronUpdaterProxySession(
   }
   if (!guardedSession) {
     const updaterSession = session.fromPartition(ELECTRON_UPDATER_PARTITION, { cache: false })
-    installElectronProxyRequestGuard(updaterSession)
+    installElectronProxyRequestGuard(updaterSession, isAllowedChatPreviewRequest)
     guardedSession = updaterSession
   } else if (getProxySessionApplicationReadiness(guardedSession) !== false) {
     // Share a pending application and retry only once the previous attempt has failed.

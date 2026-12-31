@@ -58,6 +58,7 @@ export function NativeChatStructuredDockFooter({
       {composerShown ? (
         <NativeChatComposer
           ref={composerRef}
+          isVisible={pane.isVisible}
           terminalTabId={pane.tabId}
           paneKey={paneKey}
           draftScopeKey={structuredAgentSessionDraftScopeKey(pane.sessionId)}

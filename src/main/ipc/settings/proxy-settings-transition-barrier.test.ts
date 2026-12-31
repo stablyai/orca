@@ -251,7 +251,7 @@ describe('settings:set proxy transition barrier', () => {
     const { registerSettingsHandlers } = await import('./settings')
 
     setDefaultProxySessionResolver(() => defaultSession)
-    installElectronProxyRequestGuard(defaultSession)
+    installElectronProxyRequestGuard(defaultSession, () => true)
     const profile = {
       id: 'profile-1',
       partition: 'persist:browser-profile-1',

@@ -34,6 +34,7 @@ import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-
 import { noteNativeChatImeTyping } from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
+import { NativeChatAddressPreviews } from '../../attachments/previews/NativeChatAddressPreviews'
 
 function noop(): void {}
 
@@ -92,6 +93,7 @@ export function NativeChatComposerField({
   activeSuggestion,
   notices,
   imageAttachments,
+  addressPreviews,
   numberImages = false,
   acceptsImages = true,
   attachmentEnvironmentId,
@@ -325,6 +327,7 @@ export function NativeChatComposerField({
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
+            {addressPreviews && <NativeChatAddressPreviews {...addressPreviews} />}
             <ComposerAttachmentRow
               hasImages={imageAttachments.length > 0}
               hint={docked && acceptsImages ? dropHint : null}
