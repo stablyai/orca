@@ -1,7 +1,8 @@
-// Share single-line previews and multiline bodies with surrogate-safe cuts; agent-status-types.ts owns payload shapes and caps.
+// Share single-line previews and multiline bodies with grapheme-safe cuts; agent-status-types.ts owns payload shapes and caps.
 
 import { chatPromptTextWithoutAttachments } from '../../native-chat/attachments/chat-attachment-tokens'
 import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
 import { tookOverStatusLabel } from '../../native-chat/took-over-notice'
@@ -19,17 +20,14 @@ const LINE_SEPARATORS = /[\n\r\u2028\u2029]/
 const SINGLE_LINE_FIELD_SCAN_OVERHEAD = 64
 const SINGLE_LINE_FIELD_SCAN_MULTIPLIER = 8
 
-// Drop high surrogates stranded by a cut so preview/body paths cannot render a replacement glyph.
+// Cut at a grapheme boundary so preview/body paths cannot render a sliced emoji or cluster.
 function truncatePreservingSurrogates(value: string, maxLength: number): string {
-  if (value.length < maxLength) {
-    return value
-  }
-  let truncated = value.length === maxLength ? value : value.slice(0, maxLength)
-  const lastCode = truncated.charCodeAt(truncated.length - 1)
-  if (lastCode >= 0xd800 && lastCode <= 0xdbff) {
-    truncated = truncated.slice(0, -1)
-  }
-  return truncated
+  return sliceAtGraphemeCodeUnitLimit(value, maxLength)
+}
+
+// Two extra units let the grapheme-safe cut see the cluster straddling the cap.
+function scanCap(maxLength: number): number {
+  return maxLength > 0 ? maxLength + 2 : 0
 }
 
 /** Normalize a status field: trim, collapse to single line, truncate. */
@@ -79,7 +77,7 @@ function normalizeSingleLinePreview(value: string, maxLength: number): string {
     index++
   }
 
-  const normalized = normalizeSeparators(value, index, scanEnd, maxLength, false)
+  const normalized = normalizeSeparators(value, index, scanEnd, scanCap(maxLength), false)
   return truncatePreservingSurrogates(
     normalized.length < maxLength ? trimTrailingWhitespace(normalized) : normalized,
     maxLength
@@ -94,7 +92,7 @@ function normalizeMultilineField(value: unknown, maxLength: number): string {
   // Fold U+2028/U+2029 before capping blank lines: pre-wrap renders them as breaks, otherwise paragraph-separator runs bypass the cap. Order: CRLF, bare CR, Unicode separators, blank-line collapse.
   const trimmed = value.trim()
   return truncatePreservingSurrogates(
-    normalizeSeparators(trimmed, 0, trimmed.length, maxLength, true),
+    normalizeSeparators(trimmed, 0, trimmed.length, scanCap(maxLength), true),
     maxLength
   )
 }
