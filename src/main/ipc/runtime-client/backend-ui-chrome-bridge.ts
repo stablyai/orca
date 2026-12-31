@@ -1,4 +1,5 @@
 import { ipcMain, nativeTheme } from 'electron'
+import { validateDesktopUiUpdate } from '#shared/desktop-settings/desktop-ui-update-schema'
 import { resolveNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import { APPEARANCE_MENU_KEYS } from '#shared/settings/appearance-menu'
@@ -113,9 +114,15 @@ export function registerBackendUiChromeBridge(options: {
       await coreIpcForwarder.invoke('ui:set', event, [args])
       return
     }
-    const { perWindow, shared } = partitionSecondaryUIUpdates(args)
+    const existingWindowUI = windowUIStore.get(senderWindow.windowKey)
+    const baseUI = lastSharedUI ?? nativeSettings.getUI()
+    const admitted = validateDesktopUiUpdate(
+      args,
+      existingWindowUI ? { ...baseUI, ...existingWindowUI } : baseUI
+    )
+    const { perWindow, shared } = partitionSecondaryUIUpdates(admitted)
     if (Object.keys(perWindow).length > 0) {
-      if (!windowUIStore.get(senderWindow.windowKey)) {
+      if (!existingWindowUI) {
         const baseShared =
           lastSharedUI ??
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend ui:get returns PersistedUIState.

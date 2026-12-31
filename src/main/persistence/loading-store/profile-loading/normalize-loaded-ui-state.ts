@@ -21,6 +21,10 @@ import { migrateLoadedWorktreeCardProperties } from './migrate-loaded-worktree-c
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import {
+  hasDamagedPreNormalizedUiState,
+  sanitizeLoadedUiState
+} from '#shared/desktop-settings/desktop-ui-update-schema'
 
 /** Stamps of migrations that run once; a profile missing any of them is saved with it set. */
 const ONE_SHOT_UI_STAMPS = [
@@ -55,6 +59,20 @@ function explorerViewNeedsSave(
   return (saved === undefined ? defaults.ui.rightSidebarExplorerView : saved) !== normalized
 }
 
+function statusBarItemsDiffer(saved: unknown, migrated: readonly string[]): boolean {
+  return (
+    Array.isArray(saved) &&
+    (migrated.length !== saved.length || migrated.some((item, index) => item !== saved[index]))
+  )
+}
+
+function hasUiRepairOnLoad(ui: PersistedState['ui'] | undefined): boolean {
+  return (
+    (ui !== undefined && Object.hasOwn(ui, 'featureInteractionTelemetryBuckets')) ||
+    hasDamagedPreNormalizedUiState(ui)
+  )
+}
+
 export function normalizeLoadedUiState(
   parsed: PersistedState,
   defaults: PersistedState,
@@ -80,8 +98,12 @@ export function normalizeLoadedUiState(
     ui?.setupGuideSidebarDismissed,
     normalizedOnboarding
   )
+  const fallbackCardProperties = getWorktreeCardModeProperties(
+    loadedCompactWorktreeCards ? 'Compact' : 'Default'
+  )
   // Why here: a headless serve never runs the renderer, and its usage fetches read this list.
   const statusBarDefaultOn = applyDefaultOnStatusBarItems(ui)
+  const statusBarItemsMigrated = statusBarItemsDiffer(ui?.statusBarItems, statusBarDefaultOn.items)
   const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(ui?.activityMarkSeeds)
   if (
     ONE_SHOT_UI_STAMPS.some((stamp) => ui?.[stamp] !== true) ||
@@ -91,15 +113,15 @@ export function normalizeLoadedUiState(
     (ui.setupGuideSidebarDismissed !== setupGuideSidebarDismissed &&
       (setupGuideSidebarDismissed || ui.setupGuideSidebarDismissed !== undefined)) ||
     statusBarDefaultOn.needsSave ||
-    cleanedActivityMarkSeeds !== ui.activityMarkSeeds
+    statusBarItemsMigrated ||
+    cleanedActivityMarkSeeds !== ui.activityMarkSeeds ||
+    hasUiRepairOnLoad(ui)
   ) {
     markNeedsSave()
   }
-  return {
+  const normalized: PersistedState['ui'] = {
     ...defaults.ui,
-    worktreeCardProperties: getWorktreeCardModeProperties(
-      loadedCompactWorktreeCards ? 'Compact' : 'Default'
-    ),
+    worktreeCardProperties: fallbackCardProperties,
     ...stripMainOwnedTelemetryMarkerFromUI(ui),
     ...(cleanedActivityMarkSeeds !== ui?.activityMarkSeeds && cleanedActivityMarkSeeds
       ? { activityMarkSeeds: [...cleanedActivityMarkSeeds] }
@@ -142,6 +164,16 @@ export function normalizeLoadedUiState(
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
-      : {})
+      : statusBarItemsMigrated
+        ? { statusBarItems: statusBarDefaultOn.items }
+        : {})
   }
+  const sanitized = sanitizeLoadedUiState(normalized, {
+    ...defaults.ui,
+    worktreeCardProperties: fallbackCardProperties
+  })
+  if (sanitized.repaired) {
+    markNeedsSave()
+  }
+  return sanitized.ui
 }

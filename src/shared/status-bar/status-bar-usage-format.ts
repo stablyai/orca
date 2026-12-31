@@ -3,7 +3,7 @@ import { isPlainRecord } from '../validation/plain-record'
 
 export type StatusBarUsageProvider = ProviderRateLimits['provider']
 
-const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsageProvider>([
+export const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsageProvider>([
   'claude',
   'codex',
   'gemini',
