@@ -2168,7 +2168,6 @@
       "sendUnsentNotes": "Ungesendete Notizen senden",
       "statusUnreadable": "Der Status dieses Hosts konnte nicht gelesen werden. Erneuter Versuch…",
       "terminal": "Terminal",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} ungesendete Notiz",
       "unsentNotes_other": "{{count}} ungesendete Notizen",
       "mergeRequest": "Merge Request"

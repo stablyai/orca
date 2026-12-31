@@ -173,22 +173,18 @@ function useSendActions(
     const chatTitles = targets.flatMap((target) =>
       'sessionId' in target ? [chatTitle(target.title)] : []
     )
-    const targetLabel = (target: MobileReviewNotesTarget) => {
-      const isChat = 'sessionId' in target
-      const title = isChat
-        ? chatTitle(target.title)
-        : target.title || t('components.diffReviewDrawers.terminal', 'Terminal')
-      if (isChat && chatTitles.filter((other) => other === title).length === 1) {
-        return title
+    const targetRow = (target: MobileReviewNotesTarget) => {
+      if (!('sessionId' in target)) {
+        const title = target.title || t('components.diffReviewDrawers.terminal', 'Terminal')
+        return { label: title, status: target.terminal.slice(0, 6) }
       }
-      return t('components.diffReviewDrawers.terminalLabel', '{{title}} ({{id}})', {
-        title,
-        id: (isChat ? target.sessionId : target.terminal).slice(0, 6)
-      })
+      const title = chatTitle(target.title)
+      const shared = chatTitles.filter((other) => other === title).length > 1
+      return { label: title, status: shared ? target.sessionId.slice(0, 6) : undefined }
     }
     const targetActions = targets.map((target) => ({
       id: target.id,
-      label: targetLabel(target),
+      ...targetRow(target),
       renderIcon: () =>
         target.agent ? (
           <MobileAgentIcon agentId={target.agent} size={22} />

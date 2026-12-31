@@ -2092,7 +2092,6 @@
       "sendUnsentNotes": "傳送未傳送的備註",
       "statusUnreadable": "無法讀取此主機的狀態。正在重試…",
       "terminal": "終端機",
-      "terminalLabel": "{{title}} ({{id}})",
       "unsentNotes_one": "{{count}} 則未傳送的備註",
       "unsentNotes_other": "{{count}} 則未傳送的備註",
       "mergeRequest": "合併請求"
