@@ -141,6 +141,8 @@ async function profile(settings = {}) {
       settings: {
         telemetry: { ...p.settings.telemetry, optedIn: false },
         experimentalBunAotRuntime: true,
+        // A build numbered below the latest release would download that release in the middle of a row.
+        ...(process.argv[2] !== 'updater' && { automaticUpdateMode: 'notify', automaticUpdates: false }),
         ...settings
       }
     })
