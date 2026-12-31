@@ -69,12 +69,16 @@ const CONTINUE =
 
 // Extract the live text inside SQLite. Even a short request can come after a
 // summary longer than the preview or native transcript's entire text budget.
-const SUMMARY_TEXT = `CASE
-  WHEN instr(m.content, '[CONTEXT ') = 1 AND instr(m.content, '${SUMMARY_END}') > 0
-    THEN ltrim(substr(m.content, instr(m.content, '${SUMMARY_END}') + ${SUMMARY_END.length}), char(10))
-  WHEN instr(m.content, '${PRIOR_START}') = 1 AND instr(m.content, '${PRIOR_END}') > 0
-    THEN substr(m.content, ${PRIOR_START.length + 1}, instr(m.content, '${PRIOR_END}') - ${PRIOR_START.length + 1})
-  ELSE m.content END`
+function summaryText(source: string): string {
+  return `CASE
+    WHEN instr(${source}, '[CONTEXT ') = 1 AND instr(${source}, '${SUMMARY_END}') > 0
+      THEN ltrim(substr(${source}, instr(${source}, '${SUMMARY_END}') + ${SUMMARY_END.length}), char(10))
+    WHEN instr(${source}, '${PRIOR_START}') = 1 AND instr(${source}, '${PRIOR_END}') > 0
+      THEN substr(${source}, ${PRIOR_START.length + 1}, instr(${source}, '${PRIOR_END}') - ${PRIOR_START.length + 1})
+    ELSE ${source} END`
+}
+
+const SUMMARY_TEXT = summaryText('m.content')
 
 function visibleSummaryClause(schema: HermesSchema): string {
   if (!schema.messages.has('_compressed_summary')) {
@@ -104,7 +108,7 @@ export function readMessageIdentities(
       ${has('compacted') ? 'm.compacted' : '0 AS compacted'},
       ${has('display_order') ? 'm.display_order' : 'NULL AS display_order'},
       ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'},
-      ${steerColumn(schema, `CASE WHEN ${STEER_CONTENT_WORDS} IS NULL THEN ${steerSidecarWords(schema)} END`)} AS sidecar_steer
+      ${steerColumn(schema, `CASE WHEN ${steerContentWords(schema)} IS NULL THEN ${steerSidecarWords(schema)} END`)} AS sidecar_steer
     FROM messages m
     WHERE m.session_id = ? AND m.role IN ('user', 'assistant', 'tool') ${modelOnlyClause(schema)}
       ${visibleSummaryClause(schema)}
@@ -199,8 +203,13 @@ export function displayedMessages(
 // A Hermes steer is a mid-turn user correction wrapped in instructions for the model.
 // Older stores can put the original prompt in content and the correction only in
 // api_content. Never select that sidecar verbatim. Extract before clipping long rows.
-function steerWords(source: string): string {
-  return `(WITH candidate AS (SELECT ${source} AS value), frame AS (
+function steerWords(schema: HermesSchema, source: string): string {
+  // A compaction summary can quote an earlier correction, so drop it before looking for the marker.
+  // MATERIALIZED: SQLite would otherwise repeat this scan of the whole row for every use of value.
+  const candidate = schema.messages.has('_compressed_summary')
+    ? `SELECT CASE WHEN m._compressed_summary = 1 THEN ${summaryText('raw')} ELSE raw END AS value FROM (SELECT ${source} AS raw)`
+    : `SELECT ${source} AS value`
+  return `(WITH candidate AS MATERIALIZED (${candidate}), frame AS (
       SELECT substr(value, instr(value, '[OUT-OF-BAND USER MESSAGE')) AS body
       FROM candidate WHERE instr(value, '[OUT-OF-BAND USER MESSAGE') > 0
     ), bounds AS (
@@ -212,17 +221,22 @@ function steerWords(source: string): string {
       AND substr(rtrim(substr(body, 1, opening - 1), char(13)), -1) = ']')`
 }
 
-const STEER_CONTENT_WORDS = steerWords(`CASE WHEN ${MULTIMODAL_ARRAY} THEN (
+function steerContentWords(schema: HermesSchema): string {
+  return steerWords(
+    schema,
+    `CASE WHEN ${MULTIMODAL_ARRAY} THEN (
     SELECT group_concat(CASE
       WHEN p.type = 'text' THEN p.value
       WHEN p.type = 'object' THEN CASE
         WHEN coalesce(json_extract(p.value, '$.type'), 'text') IN ('text', 'input_text', 'output_text')
         THEN json_extract(p.value, '$.text') END
       END, char(10)) FROM json_each(${PARTS}) p
-  ) ELSE m.content END`)
+  ) ELSE m.content END`
+  )
+}
 
 function steerSidecarWords(schema: HermesSchema): string {
-  return schema.messages.has('api_content') ? steerWords('m.api_content') : 'NULL'
+  return schema.messages.has('api_content') ? steerWords(schema, 'm.api_content') : 'NULL'
 }
 
 function steerColumn(schema: HermesSchema, words: string): string {
@@ -259,7 +273,7 @@ function bodyColumns(
       : '0 AS compressed_summary',
     // Multimodal content is JSON whose text a cut would lose; only plain text is cut.
     `CASE WHEN ${MULTIMODAL_ARRAY} THEN ${MULTIMODAL_CONTENT} ELSE ${limited(text)} END AS content`,
-    `${limited(steerColumn(schema, `coalesce(${STEER_CONTENT_WORDS}, ${steerSidecarWords(schema)})`))} AS steer_text`,
+    `${limited(steerColumn(schema, `coalesce(${steerContentWords(schema)}, ${steerSidecarWords(schema)})`))} AS steer_text`,
     full
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,

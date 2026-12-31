@@ -365,6 +365,7 @@ describe('Hermes at-rest history refresh', () => {
     const { db, providerSessionId } = chat
     db.exec('ALTER TABLE messages ADD COLUMN display_kind TEXT')
     db.exec('ALTER TABLE messages ADD COLUMN api_content TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN _compressed_summary INTEGER DEFAULT 0')
     const insert = db.prepare(
       `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content)
        VALUES (?, ?, ?, ?, ?, ?)`
@@ -381,11 +382,16 @@ describe('Hermes at-rest history refresh', () => {
     steer(6, 'Keep this', 'Private context')
     const parts = [{ type: 'text', text: marker('Include dates') }]
     steer(7, `\u0000json:${JSON.stringify(parts)}`, null)
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY]\n\n${marker('Earlier')}\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\n`
+    steer(8, `${summary}${marker('Later')}`, null)
+    insert.run(providerSessionId, 'user', 'Sort by date', BASE_TS + 9, null, null)
+    steer(9, `${summary}Sort by date`, `${summary}Sort by date\n${marker('Newest first')}`)
     // Older sidecar corrections inherited both the prompt's slot and its timestamp.
     db.prepare(
       `UPDATE messages SET display_order = 2, timestamp = ?, message_uid = 'row-' || id
        WHERE session_id = ? AND content = 'List all messages'`
     ).run(BASE_TS + 2, providerSessionId)
+    db.prepare('UPDATE messages SET display_order = 9 WHERE timestamp = ?').run(BASE_TS + 9)
     // Compaction carries a copy of each correction. Hermes gave copies from before UIDs different ones.
     db.exec('UPDATE messages SET display_order = 100 + id WHERE display_order IS NULL')
     db.prepare(
@@ -397,6 +403,7 @@ describe('Hermes at-rest history refresh', () => {
       `UPDATE messages SET active = 0, compacted = 1
        WHERE session_id = ? AND display_kind = 'steer' AND message_uid NOT LIKE 'copy-%'`
     ).run(providerSessionId)
+    db.exec("UPDATE messages SET _compressed_summary = 1 WHERE content LIKE '[CONTEXT %'")
 
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
@@ -406,7 +413,10 @@ describe('Hermes at-rest history refresh', () => {
       'Include senders',
       marker('Quoted'),
       'Keep this',
-      'Include dates'
+      'Include dates',
+      'Later',
+      'Sort by date',
+      'Newest first'
     ])
   })
 
