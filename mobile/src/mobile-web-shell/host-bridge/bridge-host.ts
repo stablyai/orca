@@ -48,6 +48,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     ...(options.foldDivision === undefined ? {} : { foldDivision: options.foldDivision }),
     ...(options.terminalKeyRail === undefined ? {} : { terminalKeyRail: options.terminalKeyRail }),
     ...(options.colorScheme === undefined ? {} : { colorScheme: options.colorScheme }),
+    ...(options.fontScale === undefined ? {} : { fontScale: options.fontScale }),
     ...(options.uiLocale === undefined ? {} : { uiLocale: options.uiLocale })
   })
   let closed = false
@@ -70,8 +71,21 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   })
   const { postJson, sendJson, send, sendError } = frames
 
-  const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
-  void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
+  // Until it settles, a frame refused for this connection may turn out to be bound for another host.
+  let bypassesSettled = options.bypassesVerdictSettled === undefined
+  const verdict = createBridgeVerdictHold(
+    readHostStatus,
+    sendError,
+    () => client.getState() === 'connected',
+    bypassesVerdict,
+    () => bypassesSettled
+  )
+  void options.bypassesVerdictSettled?.then(() => {
+    bypassesSettled = true
+    if (!closed) {
+      verdict.releaseBypassing(dispatch)
+    }
+  })
   const subscriptions = new BridgeHostSubscriptions({
     hostId: host?.id ?? '',
     client,
@@ -279,6 +293,9 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   }
 
   const unsubscribeState = client.onStateChange((state) => {
+    if (state !== 'connected') {
+      verdict.connectionLost()
+    }
     if (deliverable()) {
       send({ v: BRIDGE_PROTOCOL_VERSION, type: 'state', connection: snapshot(state) })
     }
@@ -318,7 +335,8 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       }
     },
     publishSafeAreaInsets: (next) => routes.publishSafeAreaInsets(next, deliverable()),
-    publishKeyboardInset: (next) => routes.publishKeyboardInset(next, deliverable()),
+    publishKeyboardInset: (next, motionMs, move) =>
+      routes.publishKeyboardInset(next, { motionMs, move }, deliverable()),
     publishStorage: () => sendInit(true),
     initFor: (nextSessionId, route) => (deliverable() ? initJson(nextSessionId, route) : null),
     publishAppFacts: () => {
@@ -332,6 +350,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     publishTerminalKeyRail: (next) => routes.publishTerminalKeyRail(next, deliverable()),
     sendTerminalKey: terminalKeyRail.send,
     publishColorScheme: (next) => routes.publishColorScheme(next, deliverable()),
+    publishFontScale: (next) => routes.publishFontScale(next, deliverable()),
     publishUiLocale: (next) => routes.publishUiLocale(next, deliverable()),
     sendAppFrame: (frame) => {
       if (pageReaders.reads(frame.type) && deliverable()) {

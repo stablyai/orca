@@ -40,7 +40,7 @@ export type WindowViewReport = {
   ambiguousTerminalTabIds: ReadonlySet<string>
 }
 
-export type WindowViewBuilder = (
+type WindowViewBuilder = (
   state: AppState,
   worktreeId: string,
   publication: MobileSessionPublicationInputs,

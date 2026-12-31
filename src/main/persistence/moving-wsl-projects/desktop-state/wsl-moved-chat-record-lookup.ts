@@ -111,7 +111,7 @@ export function addRecordedWslMovedRepoIds(ids: Set<string>): void {
  * The recorded moved project `ref` names once its retained local row is gone; null while that row
  * exists, so every reader keeps resolving through the row exactly as before.
  */
-export function rowlessWslMovedProject(
+function rowlessWslMovedProject(
   store: WslMovedChatRowStore | null | undefined,
   ref: WslMoveProjectRef | null
 ): WslMovedProject | null {

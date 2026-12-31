@@ -350,7 +350,7 @@ export class UsageLimitAccountHolds {
     id: string,
     cut: UsageLimitHoldCut & Pick<HostUsageLimitCut, 'signedOut'>,
     now: number,
-    notBefore = 0
+    sweep?: { retryAt: number }
   ) {
     // A deferred account move still replaces the agent if the reset sends first.
     if (this.bindings.get(id)?.scheduleHeld) {
@@ -361,7 +361,7 @@ export class UsageLimitAccountHolds {
       record: this.holds.get(id),
       scope: this.scopes.get(id),
       now,
-      notBefore,
+      sweep,
       movedFree:
         this.isMoved?.(id, cutRefForMovedCheck(cut)) === true &&
         isFreeMove(this.movedSince.get(id), cut)

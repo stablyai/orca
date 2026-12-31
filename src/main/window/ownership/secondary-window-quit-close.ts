@@ -8,7 +8,7 @@ import {
   setWindowCloseInFlight
 } from '../renderer-relays/native-unload-coordinator'
 
-export type SecondaryWindowQuitCloseController = {
+type SecondaryWindowQuitCloseController = {
   handleQuitClose(event: Event): void
   dispose(): void
 }

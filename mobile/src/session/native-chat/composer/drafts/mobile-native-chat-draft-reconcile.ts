@@ -1,7 +1,4 @@
-import {
-  isImageRefBlock,
-  type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+import { isImageRefBlock, type NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   hasImagePromptMarker,
   imageTranscriptUnitPrompt,
@@ -9,13 +6,13 @@ import {
   nativeChatImageTranscriptGroups,
   normalizeNativeChatUserText,
   normalizedNativeChatUserMessageText
-} from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
-import { skillInvocationTexts } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-command-envelope'
-import { nativeChatPendingOccurrence } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
+} from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+import { skillInvocationTexts } from '#shared/native-chat/transcript/messages/native-chat-command-envelope'
+import { nativeChatPendingOccurrence } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-occurrence'
 import type {
   matchNativeChatPendingSends,
   NativeChatPendingSend
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 export type UnconfirmedSend = {
   draftKey: string
@@ -153,7 +150,8 @@ export function findLandedImagePreviewEchoes({
 
   // An invocation can match a short or a qualified caption. Bind the photo to the same send as its echo.
   for (const [index, entry] of entries.entries()) {
-    if (!entry.images?.length) {
+    // A refused photo has no row unless its own match found one.
+    if (!entry.images?.length || (entry.delivery === 'rejected' && !matches[index]?.retired)) {
       continue
     }
     const targetText = normalizeNativeChatUserText(entry.text)

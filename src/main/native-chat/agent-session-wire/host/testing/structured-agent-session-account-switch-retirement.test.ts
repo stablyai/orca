@@ -2,6 +2,8 @@ import { afterEach, expect, it } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../../../acp/acp-dialects/antigravity-dialect'
 import { AcpToolBackgroundHandoff } from '../../../../acp/timeline/acp-tool-background-handoff'
 import { retainedStructuredAgentSessionWork } from '../../delivery/structured-agent-session-outgrown-retirement'
+import { createAgentModelCatalogService } from '../../../agent-model-catalog/agent-model-catalog-service'
+import { AgentModelCatalogStore } from '../../../agent-model-catalog/agent-model-catalog-store'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
@@ -190,3 +192,52 @@ it.each([
     }
   }
 )
+
+it('reacquires the selected account after a switch interrupts a chat model listing', async () => {
+  const store = new AgentModelCatalogStore()
+  const started = Promise.withResolvers<void>()
+  const late = Promise.withResolvers<void>()
+  let selected = '/a'
+  const account = async () => ({ variable: 'CODEX_HOME', path: selected })
+  const modelCatalog = createAgentModelCatalogService({
+    store,
+    getConversation: (id) => rig?.store.getConversation(id) ?? undefined,
+    getRecord: (id) => rig?.store.getRecord(id) ?? undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: account,
+    probes: {
+      codex: async (home) => {
+        const id = 'path' in home ? home.path : 'unexpected'
+        if (id === '/a') {
+          started.resolve()
+          await late.promise
+        }
+        return {
+          origin: 'probe',
+          complete: true,
+          models: [{ id, label: id, efforts: [], isDefault: true }]
+        }
+      }
+    }
+  })
+  try {
+    rig = await createQueuedMessageTestRig({
+      hostDeps: { modelCatalog, launchAccountHome: account }
+    })
+    const request = { agent: 'codex', sessionId: SESSION, waitForListing: true }
+    const first = rig.host.reads.readModelCatalog(request)
+    await started.promise
+    selected = '/b'
+    store.expireScopes('codex')
+    late.resolve()
+    expect(await first).toEqual({ origin: 'unknown', listingInProgress: true })
+    expect(store.hasEntryForAgent('codex')).toBe(false)
+    expect(await rig.host.reads.readModelCatalog(request)).toMatchObject({
+      origin: 'probe',
+      models: [{ id: '/b' }]
+    })
+  } finally {
+    late.resolve()
+    await modelCatalog.stop()
+  }
+})

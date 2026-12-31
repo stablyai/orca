@@ -55,7 +55,7 @@ export type JournalOpenRecovery = { fence: number } | 'keptWriter'
 
 export type JournalWriterTarget = { sessionId: string; epoch: string; ownerToken: string }
 
-export type JournalWriterCoreOperation =
+type JournalWriterCoreOperation =
   | ({ kind: 'item' } & JournalItemAppendInput)
   | { kind: 'tombstone'; identity: AgentJournalItemIdentity; fence: number }
   | {
@@ -115,7 +115,7 @@ export type JournalWriterCommand = {
   urgent?: true
 }
 
-export type JournalWriterInputOperation =
+type JournalWriterInputOperation =
   | ({ kind: 'send-admission'; owesWork?: true } & JournalSendAdmission)
   | { kind: 'automatic-submission'; clientMessageId: string; fence: number }
   | {
@@ -199,7 +199,7 @@ export type JournalWriterInputOperation =
   | JournalWriterContextOperation
   | JournalWriterSettlementOperation
 
-export type JournalWriterContextOperation =
+type JournalWriterContextOperation =
   | { kind: 'fork-install' }
   | {
       kind: 'rewind-cut'
@@ -223,7 +223,7 @@ export type JournalWriterContextOperation =
       providerHandle?: JournalEpochRow['providerHandle']
     }
 
-export type JournalWriterSettlementOperation =
+type JournalWriterSettlementOperation =
   | { kind: 'stale-settle'; input: JournalStaleSettlementInput }
   | { kind: 'dead-generation-settle'; input: JournalDeadGenerationSettlementInput }
   | { kind: 'unheld-turns-settle'; input: JournalUnheldTurnsSettlementInput }
