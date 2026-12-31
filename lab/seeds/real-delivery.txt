@@ -59,3 +59,12 @@ round3, how it is judged (written before its results were opened; not a counted 
 - A case that is not settled blocks. If there are too many to check, all wrong text, clipboard, folder, colour and order cases are checked, and a random sample of the others drawn with a fixed seed; the rest is reported as not checked.
 - 1890176, the extra bells and the cut copies of the small version are checked by name.
 - Reported: cases found, checked, settled, not settled, not checked.
+
+round3, verdict (not a counted set): both changes BLOCK as built.
+- fix for main: 338 cases only in the fix; 337 are gone with its first commit alone, so the second one (a status part keeps its place) causes them. 3870398 and 1871630 lose text for good in a running local terminal where main is right.
+- small version: the server cuts what its image shows, and with it titles, status records and bells: far more only in ours than only in main (lost title 115 against 14, 131 against 11).
+
+round4 (NOT A COUNTED SET), written before it ran: only parts of the two, no new code
+- base against guard: the first commit of the fix for main alone, on the seeds of round3 and on new ones (+4000000).
+- main against app: the app's part of the small version alone, the server as on main, on the seeds of round3 and on new ones.
+- Judged by the rule of round3. Known before it runs: 3752432 loses a colour answer with the guard, which main gives at every shell end (0 of 80 against 80 of 80): not settled.

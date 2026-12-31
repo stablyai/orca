@@ -170,6 +170,35 @@ elif which == "round3":
         split(tree, f"be{letter}", "edge", 1860001, 500, 4, first=0, SETTLE="1", MARKER="1")
     general(pair, "b", 1800001, 1810001)
     viewers(pair, "B", 1830001)
+elif which == "round4":
+    # Not counted. Two smaller parts: the guard alone against its base, and the app's part of the small version against main of set 6.
+    pair = [("base", "m"), ("guard", "o")]
+    for tag, move in (("", 0), ("f", 2000000), ("g", 4000000)):
+        general(pair, f"a{tag}", 1700001 + move, 1710001 + move)
+        viewers(pair, f"A{tag}", 1730001 + move)
+        query_sets(pair, f"A1{tag}", 1740001 + move)
+        query_sets(pair, f"A2{tag}", 1750001 + move)
+        tiny(pair, f"a{tag}", 1720001 + move)
+        for tree, letter in pair:
+            split(tree, f"ae{tag}{letter}", "edge", 1760001 + move, 500, 4, first=0, SETTLE="1")
+            for end, env in (("", {}), ("n", {"NOEXIT": "1"})):
+                split(tree, f"al{end}{tag}O{letter}", "real", 1870001 + move, 625, 8, ONLY="local", XW="once", SETTLE="1", **env)
+                split(tree, f"al{end}{tag}N{letter}", "real", 1870001 + move, 625, 8, ONLY="local", SETTLE="1", **env)
+            split(tree, f"alc{tag}{letter}", "real", 1880001 + move, 250, 4, ONLY="local", CAPS="1", SETTLE="1")
+    pair = [("main", "m"), ("app", "o")]
+    for tag, move in (("", 0), ("g", 4000000)):
+        for tree, letter in pair:
+            for end, env in (("", {}), ("n", {"NOEXIT": "1"})):
+                split(tree, f"br{end}{tag}{letter}", "real", 1890001 + move, 625, 8, ONLY="remote", SETTLE="1", **env)
+                split(tree, f"bl{end}{tag}{letter}", "real", 1870001 + move, 625, 8, ONLY="local", SETTLE="1", **env)
+                split(tree, f"bq{end}{tag}{letter}", "qp", 1840001 + move, 625, 8, SETTLE="1", **env)
+                split(tree, f"bt{end}{tag}{letter}", "q", 2320001 + move, 125, 4, SETTLE="1", CAPS="1", **env)
+            split(tree, f"be{tag}{letter}", "edge", 1860001 + move, 500, 4, first=0, SETTLE="1")
+        general(pair, f"b{tag}", 1800001 + move, 1810001 + move)
+        viewers(pair, f"B{tag}", 1830001 + move)
+    for unit in units:
+        if unit["lab"] in ("q", "qp", "edge"):
+            unit["env"]["MARKER"] = "1"
 else:
     sys.exit("unknown set")
 names = [u["name"] for u in units]
