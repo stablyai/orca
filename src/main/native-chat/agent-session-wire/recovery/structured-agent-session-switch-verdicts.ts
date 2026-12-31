@@ -24,7 +24,7 @@ import {
   AutomaticSwitchContinuationTracker,
   continuedReleaseResult
 } from '../../../telemetry/automatic-account-switch-telemetry'
-import type { AutomaticAccountSwitchContinuedResult as ContResult } from '../../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { AutomaticAccountSwitchContinuedResult as ContResult } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 
 export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold }
@@ -33,7 +33,7 @@ type CutRef = Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> |
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
 export function createAccountSwitchVerdicts(
-  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now'>,
+  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now' | 'childWorkOpen'>,
   reobserveTurnEnd: (id: string) => void | Promise<void>,
   warn: (error: unknown) => void,
   defaultReadCut: (id: string) => Promise<HostUsageLimitCut | null>
@@ -113,9 +113,11 @@ export function createAccountSwitchVerdicts(
     const key = cutKeyOf(id, cut)
     const existing = entries.get(key)
     if (existing && existing.verdict !== 'moved') {
-      continued.emit(key, 'turn_started')
+      const report = continued.takeStartReport(key, context.childWorkOpen(id, 'commands'))
       record(key, existing.sessionId, existing.turnItemId, 'moved')
+      return report
     }
+    return undefined
   }
 
   const abandonSwitched = async (
@@ -221,9 +223,9 @@ export function createAccountSwitchVerdicts(
       report?.(c, movedCut, automaticSwitchCutIdentity(c.id, c.cut))
       processedKeys.add(key)
       if (movedCut) {
-        transitioned = markSwitched(key, c.id, indexedTurn) || transitioned
-        if (movedKeys.has(key) && entries.get(key)?.switched) {
-          continued.noteMoved(key, c, moved)
+        if (markSwitched(key, c.id, indexedTurn)) {
+          transitioned = true
+          continued.noteMoved(key, c, movedKeys.has(key) ? moved : undefined)
         }
       } else {
         record(key, c.id, indexedTurn, 'stays', released)

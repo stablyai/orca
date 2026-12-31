@@ -21,7 +21,7 @@ const noFolders: never[] = []
 
 /** An Item's web links open beside the workspace on screen when it runs on the bot's host;
  *  otherwise (another view, or another host's browser) they open from the bot's own folder. */
-export function resolveBotItemWebLinkSource(
+function resolveBotItemWebLinkSource(
   state: AppState,
   botHostId: ExecutionHostId
 ): NativeChatWebLinkSource | null {

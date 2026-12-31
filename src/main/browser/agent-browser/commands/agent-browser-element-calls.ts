@@ -8,7 +8,7 @@ import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessio
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
+type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
 type ElementFunctionOptions = {
   args?: unknown[]

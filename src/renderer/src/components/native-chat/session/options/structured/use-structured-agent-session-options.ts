@@ -1,3 +1,5 @@
+import { useChatMemberLimits } from '@/lib/bots/use-bot-member-limit'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -8,6 +10,7 @@ import type { StructuredAgentSessionOptionsArgs } from './structured-agent-sessi
 import { toast } from 'sonner'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { reportOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
 import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
@@ -26,6 +29,7 @@ import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
@@ -86,14 +90,19 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const lockSnapshotRef = useRef(
     (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) => snapshot
   )
+  const limits = useChatMemberLimits(target, sessionId)
   const lockSnapshot = (snapshot: ReturnType<typeof structuredAgentSessionOptionSnapshot>) =>
-    acceptsPicks && !appliesOnAttach
+    (acceptsPicks && !appliesOnAttach
       ? snapshot
       : snapshot.flatMap((row) =>
           appliesOnAttach && PICKED_IDS.has(row.id)
             ? row
             : lockedStructuredAgentSessionOptionSnapshot([row])
         )
+    ).map((row) => {
+      const said = row.id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ? limits.bot : limits.chat
+      return said ? { ...row, settable: false, disabledReason: { said } } : row
+    })
   useLayoutEffect(() => {
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot
@@ -139,6 +148,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       record: optionStateRef.current.record,
       view,
       snapshot: lockSnapshotRef.current(structuredAgentSessionOptionSnapshot(view)),
+      savedEffort: () =>
+        getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId)?.effort,
       ready: acceptsPicks && interactionReadyRef.current,
       providerStarting,
       existingChat: !newLaunch || args.hasTurn === true,
@@ -181,6 +192,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
+      reportOrcaOpenedChatUsed(sessionId)
       await setStructuredOption(id, value)
       return {
         snapshot: lockSnapshotRef.current(
@@ -190,7 +202,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
         )
       }
     },
-    [pickerOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
+    [pickerOptions, launchSeedOptions, optionStateRef, optionView, sessionId, setStructuredOption]
   )
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.

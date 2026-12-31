@@ -32,7 +32,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 
 type Timer = (run: () => unknown, delayMs: number) => { cancel: () => void }
 
-export type UsageLimitStallDeps = WorkerTurnStopReportDeps & {
+type UsageLimitStallDeps = WorkerTurnStopReportDeps & {
   setTimer: Timer
   now: () => number
   /** When this process started: a deadline that passed while Orca was down waits out the grace. */

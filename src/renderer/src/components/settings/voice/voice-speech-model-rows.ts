@@ -1,12 +1,9 @@
-import type {
-  SpeechModelManifest,
-  SpeechModelState
-} from '../../../../../shared/speech/speech-types'
-import { isOfferedSpeechModel } from '../../../../../shared/speech/models/speech-model-retirement'
+import type { SpeechModelManifest, SpeechModelState } from '#shared/speech/speech-types'
+import { isOfferedSpeechModel } from '#shared/speech/models/speech-model-retirement'
 import {
   speechModelQuality,
   type SpeechModelQuality
-} from '../../../../../shared/speech/models/speech-model-quality'
+} from '#shared/speech/models/speech-model-quality'
 
 export type VoiceSpeechModelTab = 'local' | 'cloud'
 
@@ -32,7 +29,8 @@ export function voiceSpeechModelRows(
   modelStates: readonly SpeechModelState[],
   tab: VoiceSpeechModelTab,
   language: string,
-  selectedModelId?: string
+  selectedModelId?: string,
+  recommendedModelId = catalog.find((model) => model.recommended)?.id
 ): VoiceSpeechModelRowData[] {
   const supported: VoiceSpeechModelRowData[] = []
   const unsupported: VoiceSpeechModelRowData[] = []
@@ -57,6 +55,10 @@ export function voiceSpeechModelRows(
       continue
     }
     const quality = speechModelQuality(manifest, language)
+    if (tab === 'local' && manifest.id === recommendedModelId) {
+      supported.unshift({ manifest, state, quality })
+      continue
+    }
     ;(quality.kind === 'unsupported' ? unsupported : supported).push({ manifest, state, quality })
   }
   return [...supported, ...unsupported, ...retired]

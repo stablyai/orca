@@ -1,10 +1,11 @@
-import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-href-routing'
+import { nativeChatLocationHref, routeNativeChatHref } from './native-chat-href-routing'
 import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
-import { formatFileLinkLocation, parseFileLinkLocation } from '../../file-links/file-link-location'
+import { parseFileLinkLocation } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
   type ParsedTerminalFileLink
 } from '../../terminal/links/terminal-links'
+import { createTerminalLineSuffixReader } from '../../terminal/links/terminal-file-link-line-suffix'
 import { ROOTED_PATH_START_PATTERN } from '../../terminal/links/terminal-file-link-detection-ranges'
 import { preferLongestNonOverlappingMatches } from '../../text/longest-non-overlapping-matches'
 import {
@@ -144,9 +145,15 @@ function hasPartialPathBoundary(value: string, link: ParsedTerminalFileLink): bo
 
 // Wrap parsed locations rather than raw file-URI display text so navigation receives the literal path.
 function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): MarkdownNode {
+  const route =
+    link.displayText.includes('#') && /^file:/i.test(link.displayText)
+      ? routeNativeChatHref(link.displayText)
+      : null
+  const anchor =
+    route?.kind === 'file' && route.pathText === link.pathText ? route.anchor : undefined
   return {
     type: 'link',
-    url: createNativeChatFileHref(formatFileLinkLocation(link)),
+    url: nativeChatLocationHref(anchor ? { ...link, anchor } : link),
     data: { nativeChatDetectedPath: true },
     children: [child]
   }
@@ -262,6 +269,7 @@ function appendTextNode(
     return
   }
   let cursor = 0
+  let readLineSuffix: ReturnType<typeof createTerminalLineSuffixReader> | undefined
   for (const match of value.matchAll(QUOTED_TEXT_PATTERN)) {
     const content = match[1] ?? match[2]
     const link = content ? exactFileLink(content, find, windowsHost) : null
@@ -272,7 +280,12 @@ function appendTextNode(
     const quote = match[0][0]
     appendUnquotedText(value.slice(cursor, matchIndex), find, windowsHost, out)
     out.push({ type: 'text', value: quote })
-    out.push(createFileLinkNode(link, { type: 'text', value: content }))
+    // Why: `File "a.py", line 12` names the line after the closing quote, as the terminal reads it.
+    const startIndex = matchIndex + 1
+    const endIndex = startIndex + content.length
+    readLineSuffix ??= createTerminalLineSuffixReader(value)
+    const { line, column } = readLineSuffix({ ...link, startIndex, endIndex })
+    out.push(createFileLinkNode({ ...link, line, column }, { type: 'text', value: content }))
     out.push({ type: 'text', value: quote })
     cursor = matchIndex + match[0].length
   }
@@ -323,7 +336,7 @@ function transformFileLinks(
         nativeChatAuthoredUrl: authoredNativeChatLinkUrl(node) ?? node.url
       }
       // Resolve URL syntax once before wrapping literal location text.
-      node.url = createNativeChatFileHref(formatFileLinkLocation(route))
+      node.url = nativeChatLocationHref(route)
     }
     return false
   }

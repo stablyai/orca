@@ -1,4 +1,6 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -8,15 +10,15 @@ import {
   useSyncExternalStore
 } from 'react'
 import type {
+  NativeChatFindEntry,
   NativeChatFindHit,
   NativeChatFindResult
-} from '../../../../../../shared/native-chat/find/native-chat-session-find'
-import { isTextSearchQueryTooLarge } from '../../../../../../shared/text-search/text-match-ranges'
+} from '#shared/native-chat/find/native-chat-session-find'
+import { isTextSearchQueryTooLarge } from '#shared/text-search/text-match-ranges'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
   NATIVE_CHAT_FIND_FOLD_ATTRIBUTE
@@ -31,6 +33,7 @@ import {
   nativeChatFindDrawnRange,
   nativeChatFindEntryOf,
   nativeChatFindHostIndexAt,
+  nativeChatFindPlaceOf,
   nativeChatFindSettledKey,
   type NativeChatHostFind
 } from './native-chat-host-find'
@@ -41,20 +44,92 @@ const REFRESH_DELAY_MS = 300
 const TRANSCRIPT_COLUMN_SELECTOR = '[data-native-chat-transcript-column]'
 
 /** Only a host without the method falls back for good; any other failure tries again later. */
-const isUnsupported = (error: unknown): boolean =>
-  error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+const isUnsupported = (error: unknown): boolean => isMethodMissing(error, HOSTS_BEFORE.v1_4_288)
 
 type Landing = NativeChatFindHit & {
   query: string
-  step: 'start' | 'opening' | 'revealing' | 'unfolding'
+  step: 'start' | 'extending' | 'opening' | 'revealing' | 'unfolding'
   open?: AbortController
   countFailed?: boolean
 }
+
+function startLanding(
+  landingRef: RefObject<Landing | null>,
+  hit: NativeChatFindHit,
+  query: string,
+  host: NativeChatHostFind | null,
+  settle: () => void
+): void {
+  const landing: Landing = { ...hit, query, step: 'start' }
+  landingRef.current = landing
+  if (
+    !host ||
+    hit.itemId !== host.windowEnd ||
+    host.windowEndIsFixed ||
+    hit.contextBefore === undefined
+  ) {
+    settle()
+    return
+  }
+  // A match already at the bottom of an older page still needs its reply.
+  landing.step = 'extending'
+  landing.open = new AbortController()
+  void host.openAt(hit, landing.open.signal).then((opened) => {
+    if (landingRef.current === landing) {
+      landing.step = 'opening'
+      // A new page brings new ranges. A failed read can still select the existing match.
+      if (!opened) {
+        settle()
+      }
+    }
+  })
+}
+
+/** The host's hit for a drawn match that ends an older page, whose replies are not drawn yet. */
+function hitAtPageEnd(
+  match: Range,
+  pageEnd: string | undefined,
+  result: NativeChatFindResult | null,
+  index: number
+): NativeChatFindHit | null {
+  if (!pageEnd || nativeChatFindEntryOf(match) !== pageEnd) {
+    return null
+  }
+  const entry = result?.covered.find((row) => row.itemId === pageEnd)
+  return entry?.contextBefore === undefined
+    ? null
+    : { ...entry, index, occurrence: index - entry.startIndex }
+}
+
 type DrawnRange = { from: number; to: number }
 type SearchRequest = { search: NativeChatHostFind['search'] | undefined; query: string }
 type SearchAnswer = {
   request: SearchRequest
   result: (NativeChatFindResult & { range: DrawnRange | undefined }) | null
+  landed?: NativeChatFindEntry
+}
+
+function inRange(sequence: number, range: DrawnRange | undefined): boolean {
+  return !!range && range.from <= sequence && sequence <= range.to
+}
+
+// The host gave this row's index before the new window's count. Include its still-folded hits.
+function withLandedRow(
+  answer: SearchAnswer | null,
+  request: SearchRequest,
+  hit: NativeChatFindHit,
+  count: number
+): SearchAnswer | null {
+  if (
+    answer?.request !== request ||
+    !answer.result ||
+    hit.index < 0 ||
+    inRange(hit.sequence, answer.result.range)
+  ) {
+    return answer
+  }
+  const { itemId, sequence } = hit
+  return { ...answer, landed: { itemId, sequence, startIndex: hit.index - hit.occurrence, count } }
 }
 
 /** Whole-chat Find: the host counts settled stored messages, the drawn transcript adds live, tool
@@ -86,7 +161,9 @@ export function useNativeChatHostFind({
     query.length > 0 &&
     !isTextSearchQueryTooLarge(query)
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
-  const [hostActive, setHostActive] = useState<{ answer: SearchAnswer; place: number } | null>(null)
+  const [hostActive, setHostActive] = useState<{ request: SearchRequest; index: number } | null>(
+    null
+  )
   const [range, setRange] = useState<DrawnRange | undefined>()
   const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
@@ -96,6 +173,8 @@ export function useNativeChatHostFind({
   const items = host?.items
   const itemOf = useMemo(() => new Map((items ?? []).map((item) => [item.itemId, item])), [items])
   const liveItems = host?.liveItems
+  const windowEnd = host?.windowEnd
+  const extendableEnd = host?.windowEndIsFixed ? undefined : windowEnd
   const settled = useMemo(() => (liveItems ? nativeChatFindSettledKey(liveItems) : ''), [liveItems])
 
   const dropLanding = (): void => {
@@ -110,13 +189,16 @@ export function useNativeChatHostFind({
     if (!landing || !host || host.localFallback || landing.query !== query) {
       return
     }
-    const match = allMatches.filter((part) => nativeChatFindEntryOf(part) === landing.itemId)[
-      landing.occurrence
-    ]
+    if (landing.step === 'extending') {
+      return
+    }
+    const row = allMatches.filter((part) => nativeChatFindEntryOf(part) === landing.itemId)
+    const match = row[landing.occurrence]
     const index = match ? matches.indexOf(match) : -1
     if (index !== -1) {
       dropLanding()
       setHostActive(null)
+      setAnswer((latest) => withLandedRow(latest, request, landing, row.length))
       drawn.select(index)
       return
     }
@@ -156,7 +238,7 @@ export function useNativeChatHostFind({
       landing.step = 'opening'
       const controller = new AbortController()
       landing.open = controller
-      void host.openAt(landing.sequence, controller.signal).then((opened) => {
+      void host.openAt(landing, controller.signal).then((opened) => {
         if (!opened && landingRef.current === landing) {
           failLanding()
           setHostActive(null)
@@ -188,11 +270,20 @@ export function useNativeChatHostFind({
   // Async answers land through the latest render's view, and only for the query they answer.
   const landRef = useRef((_hit: NativeChatFindHit, _for: string) => {})
   useLayoutEffect(() => {
+    // A hit in the live tail switches us back at 'start'. A reader's jump cancels pending Find work.
+    if (!windowEnd && landingRef.current?.step !== 'start') {
+      stepRef.current?.abort()
+      dropLanding()
+      setHostActive(null)
+    }
+  }, [windowEnd])
+  useLayoutEffect(() => {
     landRef.current = (hit, forQuery) => {
       if (forQuery === query) {
         dropLanding()
-        landingRef.current = { ...hit, query, step: 'start' }
-        settleLanding(drawnMatchesRef.current, allMatchesRef.current)
+        startLanding(landingRef, hit, query, host, () =>
+          settleLanding(drawnMatchesRef.current, allMatchesRef.current)
+        )
       }
     }
   })
@@ -217,6 +308,7 @@ export function useNativeChatHostFind({
     return () => {
       stepRef.current?.abort()
       dropLanding()
+      setHostActive(null)
     }
   }, [active, request])
   useEffect(() => {
@@ -260,6 +352,7 @@ export function useNativeChatHostFind({
     const landing = landingRef.current
     if (!current.result) {
       stepRef.current?.abort()
+      setHostActive(null)
     }
     if (landing) {
       // Keep the first hit's matching rule until its row opens or fails.
@@ -271,11 +364,20 @@ export function useNativeChatHostFind({
   }, [current, setHostAvailable])
   const incomplete = current?.result === null
   const result = host?.localFallback ? null : current?.result
+  const hit = current?.landed
+  const landed = hit && inRange(hit.sequence, range) ? hit : undefined
   const merge = useMemo(
-    () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
-    [drawnMatches, result, itemOf]
+    () =>
+      result
+        ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf, landed)
+        : null,
+    [drawnMatches, result, itemOf, landed]
   )
-  const pendingPlace = hostActive?.answer === current ? hostActive.place : -1
+  const hostCount = result?.totalMatches ?? 0
+  const pendingPlace =
+    merge && hostActive?.request === request && hostActive.index < hostCount
+      ? nativeChatFindPlaceOf(merge, hostActive.index)
+      : -1
   const drawnPlace =
     merge && drawn.activeIndex >= 0 ? (merge.positions[drawn.activeIndex] ?? -1) : -1
   const activePlace = pendingPlace >= 0 ? pendingPlace : drawnPlace
@@ -300,11 +402,23 @@ export function useNativeChatHostFind({
       stepRef.current?.abort()
       dropLanding()
       if (index !== -1) {
+        const hit = hitAtPageEnd(
+          drawnMatches[index],
+          extendableEnd,
+          current.result,
+          nativeChatFindHostIndexAt(merge, next)
+        )
+        if (hit) {
+          setHostActive({ request, index: hit.index })
+          landRef.current(hit, query)
+          return
+        }
         setHostActive(null)
         drawn.select(index)
         return
       }
-      setHostActive({ answer: current, place: next })
+      const hostIndex = nativeChatFindHostIndexAt(merge, next)
+      setHostActive({ request, index: hostIndex })
       const controller = new AbortController()
       stepRef.current = controller
       const incompleteStep = (): void => {
@@ -312,10 +426,7 @@ export function useNativeChatHostFind({
         setAnswer((latest) => (latest === current ? { request, result: null } : latest))
         setHostActive(null)
       }
-      void search(
-        { query, range, index: nativeChatFindHostIndexAt(merge, next) },
-        controller.signal
-      )
+      void search({ query, range, index: hostIndex }, controller.signal)
         .then((answer) => {
           if (!controller.signal.aborted) {
             if (!answer.complete) {
@@ -337,10 +448,17 @@ export function useNativeChatHostFind({
           }
         })
     },
-    [activePlace, current, drawn, merge, query, range, request, search]
+    [activePlace, current, drawn, drawnMatches, extendableEnd, merge, query, range, request, search]
   )
 
-  return merge
-    ? { matchCount: merge.total, activeIndex: activePlace, step, incomplete }
-    : { ...drawn, incomplete }
+  if (!merge) {
+    return { ...drawn, incomplete }
+  }
+  // Drawn-only hits keep the preceding message number, unless they're the only matches.
+  return {
+    matchCount: hostCount || merge.total,
+    activeIndex: hostCount ? nativeChatFindHostIndexAt(merge, activePlace + 1) - 1 : activePlace,
+    step,
+    incomplete
+  }
 }

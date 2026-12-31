@@ -3,10 +3,10 @@ import { useFocusEffect } from 'expo-router'
 import {
   ChecksDetailPollingPolicy,
   nextChecksPollBackoffMs
-} from '../../../../../src/shared/github/checks/checks-detail-polling-policy'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
-import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { PRAutoRefreshCadence } from '../../../../../src/shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/github/checks/checks-detail-polling-policy'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRAutoRefreshCadence } from '#shared/source-control/hosted-review/review-refresh-policy'
 import { useHostQuery } from '../../../query/host-query'
 import {
   NO_SOURCE_CONTROL_SETTINGS_INPUT,
@@ -98,7 +98,7 @@ function stepCadence(
   return cadence
 }
 
-export function pollDelayMs(
+function pollDelayMs(
   cadence: Cadence,
   state: PRInfo['state'],
   checksStatus: PRInfo['checksStatus'] | undefined,
@@ -136,7 +136,8 @@ export function useMobilePrPolling({
     }, [])
   )
   const pr = state.kind === 'ready' ? state.data.pr : null
-  const running = live !== false && focused && connected && pr !== null && queries !== null
+  const watching = live !== false && focused && connected
+  const running = watching && pr !== null && queries !== null
   const host = queries?.host ?? NO_HOST
   const target = queries?.target ?? NO_TARGET
 
@@ -172,8 +173,9 @@ export function useMobilePrPolling({
         ? Math.max(REVALIDATION_RETRY_FLOOR_MS, review.retryAfterMs)
         : refetchInterval
   })
+  // On from the start: turned on after a failed first read, it would ask again at once.
   const checksRead = useHostQuery(prChecksQuery, host, target, queries?.checksInput ?? NO_CHECKS, {
-    enabled: running && !isGitLab && queries?.checksInput != null,
+    enabled: watching && queries?.checksInput != null,
     refetchInterval
   })
   // Poll GitLab's lightweight checks query (skips diffs/approvals/reviewers); pause while the superset details query is fetching.

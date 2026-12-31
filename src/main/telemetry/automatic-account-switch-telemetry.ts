@@ -1,7 +1,7 @@
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
-import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type {
   TerminalMoveOutcome,
   AutomaticAccountSwitchAttemptProps,
@@ -12,7 +12,7 @@ import type {
   AutomaticAccountSwitchRuntime,
   AutomaticAccountSwitchSurface,
   AutomaticAccountSwitchTelemetryProvider
-} from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
@@ -192,6 +192,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   result: AutomaticAccountSwitchContinuedResult
   reason?: AutomaticAccountSwitchContinuedReason
   recoverMs?: number
+  commandsRunning?: boolean
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
   if (!provider) {
@@ -205,6 +206,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       hop: clampAutomaticSwitchHop(args.hop),
       ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
+      ...(args.commandsRunning !== undefined && { commands_running: args.commandsRunning }),
       ...(args.reason && { reason: args.reason }),
       ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
@@ -233,6 +235,7 @@ export function trackTerminalSwitchContinued(
 }
 
 type PendingContinuation = {
+  commandsRunning?: boolean
   provider: string | undefined
   hop: number
   onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
@@ -273,10 +276,11 @@ export class AutomaticSwitchContinuationTracker {
   ): void {
     if (!this.pending.has(key)) {
       this.pending.set(key, {
+        commandsRunning: cut.commandsRunning,
         provider: cut.record?.provider ?? moved?.record?.provider,
         hop: moved?.hop ?? 0,
         onwardCause: cut.cut.signedOut ? (cut.cut.signedOut.cause ?? 'signed-out') : undefined,
-        resetAt: effectiveCutCooldownResetAt(cut.cut, this.now()),
+        resetAt: cut.spentHost ? Infinity : effectiveCutCooldownResetAt(cut.cut, this.now()),
         turnEndedAt: cut.cut.turnEndedAt
       })
     }
@@ -284,26 +288,57 @@ export class AutomaticSwitchContinuationTracker {
 
   has = (key: string) => this.pending.has(key)
 
-  emit(key: string, result: AutomaticAccountSwitchContinuedResult | 'waiting'): void {
-    if (result === 'waiting') {
-      return
-    }
+  private take(key: string) {
     const meta = this.pending.get(key)
+    this.pending.delete(key)
+    return meta && this.now() < meta.resetAt ? meta : undefined
+  }
+
+  takeStartReport(key: string, commandsRunning: boolean) {
+    const meta = this.take(key)
     if (!meta) {
       return
     }
-    this.pending.delete(key)
-    if (this.now() >= meta.resetAt) {
+    let reported = false
+    return (result: AutomaticAccountSwitchContinuedResult) => {
+      if (reported) {
+        return
+      }
+      reported = true
+      this.report(meta, result, commandsRunning)
+    }
+  }
+
+  emit(
+    key: string,
+    result: AutomaticAccountSwitchContinuedResult | 'waiting',
+    commandsRunning?: boolean
+  ): void {
+    if (result === 'waiting') {
       return
     }
+    const meta = this.take(key)
+    if (meta) {
+      this.report(meta, result, commandsRunning)
+    }
+  }
+
+  private report(
+    meta: PendingContinuation,
+    result: AutomaticAccountSwitchContinuedResult,
+    commandsRunning?: boolean
+  ) {
     const includeRecover = result === 'turn_started' || result === 'turn_completed'
     trackAutomaticAccountSwitchContinued({
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
+      commandsRunning:
+        result === 'turn_started' ? (meta.commandsRunning ?? commandsRunning) : commandsRunning,
       ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),
+      ...(result === 'start_unconfirmed' && { reason: 'start_unconfirmed' }),
       ...(result === 'not_continued' && { reason: 'person_or_newer_work' }),
       ...(includeRecover ? { recoverMs: this.now() - meta.turnEndedAt } : {})
     })

@@ -49,7 +49,7 @@ export function createSleptAgentControls(deps: AgentResumeDeps) {
       getAgentWakes: () => sleptAgentWakes,
       queueWake: (worktreeId, run) =>
         queueTerminalWorkspaceCommand(host.service, `id:${worktreeId}`, { kind: 'wake', run }),
-      sendHeldWorktrees: (change) => window.notifier?.sleepingMailChanged?.(change),
+      sendHeldWorktrees: (change) => window.notifier?.sleepingMailChanged(change),
       changes: {
         getCrew: () => orchestration.crewChanges,
         onClientEvent: (listener) =>

@@ -9,12 +9,11 @@ import {
   type DeadlineGit,
   type ExactRefRow
 } from './remote-file-target-reads'
-import { resolveSelfHostedRemote } from './self-hosted-remote'
+import { resolveSelfHostedRemote, type WebRemoteOptions } from './self-hosted-remote'
 import { resolveSshAliasRemote } from './ssh-alias-remote'
 import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
 import { sourceRefsForTarget } from '#shared/git/branches/git-branch-cleanup-fetch'
 import { DEFAULT_BASE_REF_PROBES } from '#shared/git/refs/git-default-base-ref'
-import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 
 const REMOTE_FILE_TARGET_TIMEOUT_MS = 5_000
 
@@ -34,7 +33,7 @@ type Upstream = { remote: string; source: string; trackingRef: string }
 /** Links HEAD once a remote has it, else the upstream or default branch. A given `commit` never falls back to a branch. */
 export async function getRemoteFileTarget(
   repoPath: string,
-  options: LocalGitExecOptions,
+  options: WebRemoteOptions,
   commit?: string,
   timeoutMs = REMOTE_FILE_TARGET_TIMEOUT_MS
 ): Promise<RemoteFileTarget | null> {

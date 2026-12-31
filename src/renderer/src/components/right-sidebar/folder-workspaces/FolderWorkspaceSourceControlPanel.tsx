@@ -16,9 +16,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { OverlayActivityOwner } from '@/components/ui/use-overlay-focus-scope'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { SourceControlPanel } from '../source-control/panel/panel'
 import {
   SourceControlScopeProvider,
@@ -148,7 +149,7 @@ const WorktreeSection = memo(
           ))}
         {bodyMounted && (
           // A read error renders the body's existing failure banner with Retry.
-          <div hidden={!bodyShown}>
+          <Collapse open={bodyShown} keepMounted>
             <OverlayActivityOwner.Provider value={onOverlayActivity}>
               <SourceControlHeaderActionsSlot.Provider value={bodyShown ? actionsSlot : null}>
                 <SourceControlScopeProvider owner={owner} active={bodyActive}>
@@ -156,7 +157,7 @@ const WorktreeSection = memo(
                 </SourceControlScopeProvider>
               </SourceControlHeaderActionsSlot.Provider>
             </OverlayActivityOwner.Provider>
-          </div>
+          </Collapse>
         )}
       </section>
     )

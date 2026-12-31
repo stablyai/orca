@@ -1,18 +1,11 @@
 import { isOfferedSpeechModel } from './speech-model-retirement'
-import type { SpeechModelManifest, VoiceSettings } from '../speech-types'
+import type { SpeechModelManifest } from '../speech-types'
 
-export type SpeechModelSuggestionOptions = {
+type SpeechModelSuggestionOptions = {
   selectedModelId?: string
   dictationLanguage?: string
   uiLanguage?: string
   favorAccuracy: boolean
-}
-
-export function favorsAccurateSpeechModel(
-  machine: { platform: string; arch: string } | undefined,
-  speechGpu: VoiceSettings['speechGpu']
-): boolean {
-  return machine?.platform === 'darwin' && machine.arch === 'arm64' && speechGpu !== 'off'
 }
 
 function languageCode(tag: string): string {

@@ -251,4 +251,6 @@ export type FindKeybindingConflictOptions = {
   relevantActionIds?: Iterable<KeybindingActionId>
   /** Include native interception for Settings writes, diagnostics and inherited defaults; saved overrides use scope-only checks. */
   includeMainProcessInterception?: boolean
+  /** Settings and save checks only; the inherited-defaults resolver must not drop tab chords for it. */
+  includeWorkspaceCapture?: boolean
 }

@@ -12,19 +12,25 @@ import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-con
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
 import { Text, View } from 'react-native'
 import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
-import { getManagedAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
-import { getProviderDisplayName } from '../../../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/usage/codex-reset-credit'
 import { accountSignedOut } from '../../../../accounts/sign-in/use-accounts-screen-sign-in'
-import { getCodexAccountDisplayDetail } from '../../../../../../src/shared/agent-accounts/codex-account-display-label'
+import { getCodexAccountDisplayDetail } from '#shared/agent-accounts/codex-account-display-label'
 import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accounts-snapshot'
+import {
+  accountPlace,
+  accountPlaceNames,
+  systemDefaultPlace
+} from '../../../../accounts/account-place'
 import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
 import {
   getAccountUsageReadings,
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
-import { usageAfterReset } from '../../../../../../src/shared/agent-usage/display/usage-after-reset'
-import { spentLimitWindowsUntil } from '../../../../../../src/shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { spentLimitWindowsUntil } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
@@ -39,6 +45,7 @@ import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 const SYSTEM_DEFAULT_ID = ''
 
@@ -82,7 +89,7 @@ type ChatAccountHost = {
 
 /** A Claude or Codex chat's "Switch account": its agent's accounts on the paired host in a drawer,
  *  instead of the host's whole Accounts page. Other agents keep `openAccounts`. */
-export function useMobileChatProviderAccountSheet(
+function useMobileChatProviderAccountSheet(
   agent: string,
   host: ChatAccountHost,
   openAccounts: (() => void) | undefined,
@@ -163,11 +170,13 @@ function MobileChatProviderAccountSheet({
         : snapshot[provider].activeAccountId) ?? SYSTEM_DEFAULT_ID)
     : null
   const readingFor = snapshot ? getAccountUsageReadings(snapshot, provider) : null
+  const placeName = accountPlaceNames(saved)
+  const defaultPlace = snapshot && systemDefaultPlace(snapshot, provider)
   const items = [
     {
       id: SYSTEM_DEFAULT_ID,
-      label: t('accounts.screen.default', 'System default'),
-      detail: undefined,
+      label: cliLoginLabel(provider, t),
+      detail: (defaultPlace && placeName(defaultPlace)) ?? undefined,
       usage: readingFor?.(null) ?? null
     },
     ...saved.map((account) => {
@@ -182,6 +191,7 @@ function MobileChatProviderAccountSheet({
       const detail = [
         label === account.email ? null : account.email,
         workspace,
+        placeName(accountPlace(account)),
         signedOut ? t('accounts.screen.signedOut', 'Signed out') : null
       ]
       return {
@@ -207,7 +217,7 @@ function MobileChatProviderAccountSheet({
       (e: unknown) => {
         const title = t('accounts.screen.switchFailed', 'Could not switch account')
         const message = hostRpcErrorText(e, t)
-        onToast(message ? `${title}. ${message}` : title)
+        failToast(onToast, message ? `${title}. ${message}` : title)
       }
     )
   }

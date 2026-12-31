@@ -76,7 +76,12 @@ export function useLinearIssueEditController({
         return
       }
 
-      const stateValue = { name: newState.name, type: newState.type, color: newState.color }
+      const stateValue = {
+        name: newState.name,
+        type: newState.type,
+        color: newState.color,
+        position: newState.position
+      }
 
       const scope = getLinearSourceScope(providerSettings)
       run('state', {

@@ -26,7 +26,11 @@ import {
 } from '../../../../../connector-cloud/bots-cloud-client'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { actingTeammateOf, botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  actingTeammateOf,
+  botShareScopeOf,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import {
   botShareLocalConnectorAnswer,
   botShareTeamsTripAnswer,
@@ -39,12 +43,14 @@ import {
   redeemConnectorFallback
 } from '../../../../../connector-cloud/connector-connect'
 import {
+  isConnectorTripOpen,
   startConnectorTrip,
   waitConnectorTrip
 } from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
 import { recordTeams, savedOf, teamsDisconnects } from './teams-record'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** Runs `run` only once the cloud's hello answer lists Teams for this account; else no Teams request leaves.
  *  `whenOff` is what is left to do on this computer once it answered without. `onlyReads`: no window or
@@ -154,7 +160,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.offered',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: null,
     handler: (_params, context): Promise<RpcResultByMethod['bots.teams.offered']> =>
       withTeams(
@@ -170,7 +176,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: BotTeamsBot,
     handler: ({ botId }, context): Promise<RpcResultByMethod['bots.teams.state']> =>
       withTeams(context, async (client, accountChanged) => {
@@ -193,7 +199,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.setUp',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BotTeamsSetUp,
     // The owner's is waited for, cancelled and (without a loopback) redeemed as any trip, through
     // `bots.connect.*`; a teammate's page is on their own computer, so it ends at `bots.teams.redeem`.
@@ -232,6 +238,13 @@ export const BOT_TEAMS_METHODS = [
         )
         return trip.ok ? { ok: true, value: { ...said, ...trip.value } } : trip
       })
+      if (answer.ok) {
+        const { tripId } = answer.value
+        endSignInWithAccess(context, {
+          isOpen: () => isConnectorTripOpen(tripId),
+          end: () => cancelConnectorConnect('teams', startedBy)
+        })
+      }
       return tripAnswer(context, answer)
     }
   }),
@@ -240,7 +253,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.wait',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BotTeamsWait,
     handler: ({ tripId }, context): Promise<RpcResultByMethod['bots.teams.wait']> =>
       waitConnectorTrip(tripId, context.signal, teammateOf(context))
@@ -249,7 +262,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.redeem',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BotTeamsRedeem,
     handler: async (
       { botId, result },
@@ -280,7 +293,7 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.cancel',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none', member: false } },
     params: BotTeamsBot,
     handler: (_params, context): RpcResultByMethod['bots.teams.cancel'] => {
       cancelConnectorConnect('teams', teammateOf(context))
@@ -355,7 +368,8 @@ export const BOT_TEAMS_METHODS = [
     name: 'bots.teams.people',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    // Gated on bots.teams-people.v1; older hosts refuse a phone here.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsPeople,
     handler: (
       { botId, companyId, query },
@@ -363,7 +377,7 @@ export const BOT_TEAMS_METHODS = [
     ): Promise<RpcResultByMethod['bots.teams.people']> =>
       lookUp(context, (client) => client.teamsPeople(botId, companyId, query))
   }),
-  // "It's me": links the person who pressed it in Teams to this Orca's own account.
+  // "Link Orca account": links the person who pressed it in Teams to this Orca's own account.
   defineMethod({
     name: 'bots.teams.linkMe',
     permission: 'accounts-admin',

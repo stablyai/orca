@@ -12,6 +12,14 @@ import {
 import { resolveVsCodeSshAuthority } from '../ssh/external-editors/vscode-ssh-authority'
 import { resolveZedSshUrl } from '../ssh/external-editors/zed-ssh-url'
 
+const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:[\\/]/
+
+function hasGotoAmbiguousColon(pathValue: string): boolean {
+  // VS Code's --goto parser keeps a Windows drive prefix intact, but other colons can be misread as :line[:column].
+  const rest = WINDOWS_DRIVE_PREFIX.test(pathValue) ? pathValue.slice(2) : pathValue
+  return rest.includes(':')
+}
+
 export async function resolveRemoteSshEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
@@ -42,13 +50,20 @@ export async function resolveRemoteSshEditorLaunchSpec(
     if (!authority.ok) {
       return authority
     }
-    // VS Code treats a dotted remote folder name as a file without a trailing slash.
+    // Editors never stat a remote path: a dot in its name means file, anything else means folder.
     const looksLikeFile = posix.basename(pathValue).includes('.')
-    const remotePath =
-      options.targetIsDirectory === true && looksLikeFile && !pathValue.endsWith('/')
-        ? `${pathValue}/`
-        : pathValue
-    spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, remotePath]
+    if (options.targetIsDirectory === true && looksLikeFile && !pathValue.endsWith('/')) {
+      spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, `${pathValue}/`]
+    } else if (
+      options.targetIsDirectory === false &&
+      !looksLikeFile &&
+      !pathValue.endsWith('/') &&
+      !hasGotoAmbiguousColon(pathValue)
+    ) {
+      spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, '--goto', pathValue]
+    } else {
+      spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, pathValue]
+    }
     // Cursor may reuse the last workbench; a new window preserves this workspace target.
     if (isCursorLauncherExecutable(editorCommand)) {
       spawnArgs.unshift('--new-window')

@@ -1,4 +1,5 @@
 import { CheckpointAdmission } from '../checkpointing/daemon-checkpoint-admission'
+import { DeepSaveSlot } from '../checkpointing/daemon-deep-save-slot'
 import { CheckpointNeeds } from '../checkpointing/daemon-checkpoint-needs'
 import { CheckpointSessionQueue } from '../checkpointing/daemon-checkpoint-session-queue'
 import { DaemonPtyBufferSnapshots } from '../checkpointing/daemon-pty-buffer-snapshots'
@@ -58,6 +59,8 @@ export function createDaemonPtyAdapterParts(
     : null
   const historyReader = opts.historyPath ? new HistoryReader(opts.historyPath) : null
 
+  const needs = new CheckpointNeeds()
+
   // Every part's constructor names the few of these it may use.
   const shared = {
     client,
@@ -69,7 +72,8 @@ export function createDaemonPtyAdapterParts(
     focusTracker: new DaemonPtyFocusTracker(),
     producers: new DaemonPtyProducers(client),
     locks: new DaemonPtyHistoryLocks(historyManager !== null),
-    needs: new CheckpointNeeds(),
+    needs,
+    deepSaves: new DeepSaveSlot(needs.savedRows),
     admission: new CheckpointAdmission(),
     queue: new CheckpointSessionQueue(),
     ensureConnected: (deadlineMs?: number): Promise<void> => connection.ensureConnected(deadlineMs),
@@ -87,7 +91,6 @@ export function createDaemonPtyAdapterParts(
       auditContext: {
         protocolGeneration: client.protocolVersion,
         provider: 'local-daemon',
-        endpoint: opts.socketPath,
         tokenPath: opts.tokenPath,
         endpointKind: process.platform === 'win32' ? 'windows-named-pipe' : 'unix-socket',
         profileScope: opts.profileScope ?? ''

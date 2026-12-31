@@ -58,7 +58,8 @@ export class OwnedMobileTerminals {
     pruneExpiredEntries(this.dispatchRecipes, OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS)
     const { home, holder } = holderOfTabList(worktreeId)
     const workspace = await this.host.resolveLaunchScope(`id:${home}`, undefined, {
-      wslUserAct: opts.wslUserAct === true
+      wslUserAct: opts.wslUserAct === true,
+      reopensPane: opts.reopensPane
     })
     const cwd = resolveTerminalStartupCwd(workspace.path, opts.cwd)
     // Why: an SSH sessionId means reattach; only synthesize local serve ids so SSH fresh terminals

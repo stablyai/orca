@@ -26,7 +26,7 @@ export function matchAutomationUsageSessions<T extends AutomationUsageSession>(
   sessions: readonly T[],
   run: AutomationRunMatchInput
 ): { candidates: T[]; windowEnd: number } {
-  const windowStart = run.startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
+  const earliestSessionStart = run.startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
   const windowEnd = run.completedAt + AUTOMATION_ATTRIBUTION_WINDOW_MS
   const candidates = sessions.filter((session) => {
     if (run.providerSessionId && session.sessionId !== run.providerSessionId) {
@@ -44,7 +44,12 @@ export function matchAutomationUsageSessions<T extends AutomationUsageSession>(
     if (session.sessionId === run.terminalSessionId) {
       return true
     }
-    if (first < windowStart || first > windowEnd || last > windowEnd) {
+    if (
+      first < earliestSessionStart ||
+      first > windowEnd ||
+      last < run.startedAt ||
+      last > windowEnd
+    ) {
       return false
     }
     return session.locationBreakdown.some((entry) => isRunWorktreeEntry(run.worktreeId, entry))

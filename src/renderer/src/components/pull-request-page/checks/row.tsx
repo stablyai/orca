@@ -1,6 +1,7 @@
 import React from 'react'
 import { ChevronDown, CircleDashed } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { Collapse } from '@/components/ui/collapse'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import {
   CHECK_COLOR,
@@ -9,7 +10,7 @@ import {
 import { getCheckConclusion } from '@/components/github/pr-check-counts'
 import { getCheckDetailsKey, getCheckStatusLabel } from '@/components/github/pr-check-presentation'
 import type { CheckDetailsLoadState } from '@/components/github/github-checks-tab-state'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { CheckDetailsPanel } from './details'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -61,9 +62,9 @@ export function CheckRow({
           )}
         />
       </button>
-      {expanded && (
+      <Collapse open={expanded}>
         <CheckDetailsPanel check={check} state={detailsState} onRetry={onRetryDetails} />
-      )}
+      </Collapse>
     </div>
   )
 }

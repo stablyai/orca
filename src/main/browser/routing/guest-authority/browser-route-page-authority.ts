@@ -1,7 +1,7 @@
 const MAX_PAGE_ID_LENGTH = 256
 const MAX_PAGE_HOST_GENERATION = 0xffff_ffff
 
-export type BrowserRoutePageIdentity = Readonly<{
+type BrowserRoutePageIdentity = Readonly<{
   partition: string
   browserPageId: string
   pageHostGeneration: number
@@ -34,7 +34,7 @@ export type BrowserRoutePageAuthorityRetirement = BrowserRoutePageAuthority &
     onRetired: () => void
   }>
 
-export function isValidBrowserRoutePageIdentity(value: BrowserRoutePageIdentity): boolean {
+function isValidBrowserRoutePageIdentity(value: BrowserRoutePageIdentity): boolean {
   return Boolean(
     value &&
     typeof value.partition === 'string' &&

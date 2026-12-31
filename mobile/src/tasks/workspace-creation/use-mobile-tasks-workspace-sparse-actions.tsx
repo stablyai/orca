@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { WorkspaceCreationModel } from './use-workspace-creation'
-import type { SparsePreset } from '../../../../src/shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { useCallback, useEffect } from 'react'
 import { sortSparsePresetsByName } from '../mobile-tasks-project-workspace-types'
 import {

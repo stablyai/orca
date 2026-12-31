@@ -29,6 +29,7 @@ import { stopWorkerAndHelpers } from './worker/worker-stop'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonCaller } from './access/worker-approval-access'
 import type { RpcContext } from '../../core'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 /** Clear and Stop are the person's: this computer's Orca window, or a paired window or phone that
  *  says it is one. The orca CLI, agents and a paired Orca's forwarded calls are refused. */
@@ -48,7 +49,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // Read-only: the chat's worker strip. Stop and Clear stay on the desktop (the host refuses a phone).
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockRead,
     handler: (request, { runtime }) => {
@@ -90,7 +91,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     name: 'orchestration.workerDockResult',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     access: { kind: 'localOnly', targets: { party: 'party', dispatch: 'dispatch' } },
     params: WorkerDockResultRead,
     handler: ({ party, dispatch }, { runtime }) =>
@@ -133,7 +134,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
     name: 'orchestration.workerDockSubscribe',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     access: { kind: 'localOnly', targets: { party: 'party' } },
     params: WorkerDockSubscribe,
     handler: (

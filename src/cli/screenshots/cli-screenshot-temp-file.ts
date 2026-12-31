@@ -16,7 +16,7 @@ const SCREENSHOT_CLEANUP_INTERVAL_MS = 60 * 60 * 1000
 const SCREENSHOT_CLEANUP_MARKER = '.last-cleanup'
 const SCREENSHOT_FILE_SUFFIX = /-(screenshot\.(png|jpg|img)|page\.pdf)$/
 
-export type CliScreenshotTempDir = { envVar: string; dirName: string }
+type CliScreenshotTempDir = { envVar: string; dirName: string }
 
 /** Saves a base64 capture (screenshot or PDF) where the CLI runs, so the agent can open the file. */
 export function writeCliScreenshotTempFile(

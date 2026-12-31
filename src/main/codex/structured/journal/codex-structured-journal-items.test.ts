@@ -18,7 +18,7 @@ import {
   messageFixture,
   target
 } from '../../../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { savedTurnTiming } from '../threads/codex-kept-turn-seeding'
 import { createCodexJournalTranslator } from './codex-structured-journal-translation'
 
@@ -124,6 +124,27 @@ it('preserves a refused opener across reattach without failing a refused steer',
   expect(turns).toMatchObject([
     { turnId: 'turn-1', outcome: 'success' },
     { turnId: 'turn-2', outcome: 'failure' }
+  ])
+})
+
+it('keeps a terminal refusal distinct from the disconnect Codex retried', () => {
+  const { send, rows } = textTurnRecorder()
+  const message =
+    'stream disconnected before completion: example-model refused this request (safety filter: cyber_policy)'
+  send('error', {
+    willRetry: true,
+    error: {
+      message: 'Reconnecting... 1/5',
+      additionalDetails: message,
+      codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }
+    }
+  })
+  const error = { message, codexErrorInfo: 'other' }
+  send('error', { error, willRetry: false })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  expect([...rows.values()].map((row) => JSON.parse(row).failure?.kind).filter(Boolean)).toEqual([
+    'providerRetrying',
+    'providerSafetyStopped'
   ])
 })
 
@@ -386,6 +407,66 @@ it('says the context is full only once compacting has failed too', () => {
   expect(refuse('turn-3')).toBe(full)
 })
 
+it('tells only people with their own Codex to update, and only when the version is refused', () => {
+  const refusal = (
+    ownCliVersion: string | undefined,
+    message: string,
+    codexErrorInfo: unknown = 'badRequest'
+  ) => {
+    const rows: unknown[] = []
+    const translator = createCodexJournalTranslator({
+      ownCliVersion: () => ownCliVersion,
+      sink: {
+        appendItem: (_identity, body) => {
+          if (body.kind === 'status') {
+            rows.push(body)
+          }
+        },
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const send = (method: string, params: Record<string, unknown>) =>
+      translator.handle({ type: 'notification', sessionId: 's', threadId: 't', method, params })
+    send('turn/started', { threadId: 't', turn: { id: 'turn-1' } })
+    const error = { message, codexErrorInfo }
+    send('error', { threadId: 't', turnId: 'turn-1', error, willRetry: false })
+    translator.flush()
+    return rows
+  }
+  const tooOld =
+    '{"type":"error","status":400,"error":{"message":"The \'gpt-6.3-astra\' model requires a newer version of Codex. Please upgrade to the latest app or CLI and try again."}}'
+  const denied =
+    "The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account."
+  expect(refusal('0.170.0', tooOld)).toEqual([
+    {
+      kind: 'status',
+      tone: 'error',
+      text: 'GPT-6.3 Astra requires a newer Codex CLI.',
+      failure: {
+        kind: 'modelUnavailable',
+        cliTooOld: { model: 'GPT-6.3 Astra', agent: 'codex', cliVersion: '0.170.0' }
+      }
+    }
+  ])
+  expect(refusal(undefined, tooOld)).toEqual([
+    {
+      kind: 'status',
+      tone: 'error',
+      text: "Codex couldn't use GPT-6.3 Astra. Pick another model and send again.",
+      failure: { kind: 'modelUnavailable', cliTooOld: { model: 'GPT-6.3 Astra' } }
+    }
+  ])
+  const quoted = `Model 'x' does not exist. Previous error: ${tooOld}`
+  for (const other of [
+    refusal('0.170.0', denied),
+    refusal('0.170.0', quoted),
+    refusal('0.170.0', tooOld, 'modelNotFound')
+  ]) {
+    expect(JSON.stringify(other)).not.toContain('cliTooOld')
+  }
+})
+
 it.each(['on its start', 'in a piece without a start'])(
   'saves the end of a thought whose words came %s',
   (words) => {
@@ -422,3 +503,41 @@ it.each(['on its start', 'in a piece without a start'])(
     })
   }
 )
+
+it.each([
+  'stream disconnected before completion: stream closed before response.completed',
+  'stream disconnected before completion: websocket closed by server before response.completed'
+])('keeps the earlier HTTP failure in just the turn that ends with %s', (disconnect) => {
+  const { send, rows, translator } = textTurnRecorder()
+  const cause =
+    'unexpected status 503 Service Unavailable: Audio processing is temporarily unavailable.'
+  const retry = (status: number | null, additionalDetails: string, turnId = 'turn-1') =>
+    send('error', {
+      turnId,
+      willRetry: true,
+      error: {
+        message: 'Reconnecting...',
+        additionalDetails,
+        codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: status } }
+      }
+    })
+  retry(503, `${cause} password=example`)
+  retry(null, disconnect)
+  const error = { message: disconnect, codexErrorInfo: 'other' }
+  send('error', { willRetry: false, error })
+  send('turn/completed', { turn: { id: 'turn-1', status: 'failed', error } })
+  send('turn/started', { turnId: 'turn-2', turn: { id: 'turn-2' } })
+  send('turn/completed', { turnId: 'turn-2', turn: { id: 'turn-2', status: 'failed', error } })
+  // Output after the 503 means the service recovered, so the later closure is its own failure.
+  send('turn/started', { turnId: 'turn-3', turn: { id: 'turn-3' } })
+  retry(503, cause, 'turn-3')
+  send('item/started', { turnId: 'turn-3', item: { type: 'agentMessage', id: 'reply', text: '' } })
+  retry(null, disconnect, 'turn-3')
+  send('turn/completed', { turnId: 'turn-3', turn: { id: 'turn-3', status: 'failed', error } })
+  translator.dispose()
+  const details = [...rows.values()]
+    .map((row) => JSON.parse(row).failure)
+    .filter((failure) => failure?.kind === 'providerResponseFailed')
+    .map((failure) => failure.detail.text)
+  expect(details).toEqual([`${disconnect}\n${cause} password=[redacted]`, disconnect, disconnect])
+})

@@ -1,10 +1,9 @@
-import { withRequestedStartupPolicy } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import type {
   CreateWorktreeResult,
   SetupDecision,
   SetupTrustMismatch
-} from '../../../../shared/worktree/create-types'
-import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/worktree/create-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getCommittedStoreTrustedOrcaHooks } from '../../../runtime/client/mutate-trusted-orca-hooks'
 import {
   buildChainedTaskFolderSetupScript,
@@ -181,7 +180,7 @@ async function createSetupRunner(
   })
   return setupScript
     ? createSetupRunnerScript(
-        withRequestedStartupPolicy(repo, args.setupAgentStartupPolicy),
+        repo,
         worktreePath,
         setupScript,
         wsl ?? gitOptions,

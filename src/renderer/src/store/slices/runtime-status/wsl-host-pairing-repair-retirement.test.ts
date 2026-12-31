@@ -6,9 +6,9 @@ import {
   getRuntimeEnvironmentRegistration
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { Repo } from '#shared/repository/repo-types'
 import { createTestStore, seedStore } from '../../testing/app-store-test-fixture'
 
 const DISTRO_ID = '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0'

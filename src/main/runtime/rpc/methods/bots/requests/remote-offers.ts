@@ -1,11 +1,11 @@
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BotOfferKey,
   BotRemoteOfferReceipt,
   BotRemoteOfferReservation,
   BotRemoteOfferReserve,
   BotRemoteOfferSubmit
-} from '../../../../../../shared/rpc-contract/bot-remote-offer-params'
+} from '#shared/rpc-contract/bot-remote-offer-params'
 import {
   botOfferCreateDigest,
   readBotOfferSource,

@@ -3,7 +3,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useAddProjectFlow } from '../../project-admission/use-add-project-flow'
@@ -39,13 +39,14 @@ export function useMobileTasksAddProject(
     | 'hostId'
     | 'desktopClient'
     | 'hostCapabilities'
-    | 'projectRepoNotInOrca'
-    | 'setProjectRepoNotInOrca'
     | 'repoListReload'
     | 'repos'
     | 'githubProjectRepoSlugReady'
   > &
-    Pick<ProjectRowOwner, 'createWorkspaceFromProjectRow'>,
+    Pick<
+      ProjectRowOwner,
+      'createWorkspaceFromProjectRow' | 'projectRepoNotInOrca' | 'setProjectRepoNotInOrca'
+    >,
   workspaceFormTarget: WorkspaceCreation['form']['target']
 ) {
   const {
@@ -74,6 +75,7 @@ export function useMobileTasksAddProject(
     active: false
   })
   const flow = useAddProjectFlow<AddFor>({
+    cloneScope: `tasks:${hostId}`,
     hosts,
     // `tag` is the item that started this add, even when a clone left running lands after another opens.
     onAdded: (repo, host, tag, current) => {

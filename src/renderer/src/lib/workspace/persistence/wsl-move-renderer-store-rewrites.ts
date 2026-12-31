@@ -12,11 +12,11 @@ import {
   WSL_MOVE_RENDERER_REWRITE_STORE_IDS,
   type WslMovePendingRendererRewrite,
   type WslMoveRendererRewriteStoreId
-} from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-types'
 import {
   wslMoveRendererRewriteScope,
   type WslMoveRendererRewriteScope
-} from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-scope'
+} from '#shared/wsl-move/wsl-move-renderer-rewrite-scope'
 import {
   listPendingWslMoveRendererRewrites,
   recordWslMoveRendererStoreRewritten

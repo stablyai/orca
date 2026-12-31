@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import * as fsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { Socket } from 'node:net'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { Server, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -37,10 +37,14 @@ import { DaemonRelayServer } from '../../server/daemon-relay-server'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
+import { startDaemon } from '../../server/daemon-main'
+import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
-  createRecordingMockSubprocess,
-  mockLocalShellSpawn
-} from '../testing/daemon-pty-adapter-harness.test-fixture'
+  loadDaemonSocketBindRefusal,
+  SOCKET_BIND_REFUSED_MARKER
+} from '../../endpoint/publication/daemon-unix-socket-path'
+import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
+import { checkPreservedReconnect, serveDaemon } from '../testing/daemon-reconnect.test-fixture'
 import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
 import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
 import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-retry'
@@ -529,132 +533,10 @@ it.each([
   60_000
 )
 
-async function serveDaemon(
-  servers: DaemonServer[],
-  protocolVersion: number,
-  launchNonce: string
-): Promise<void> {
-  const dir = getDaemonRuntimeDir()
-  const server = new DaemonServer({
-    protocolVersion,
-    socketPath: getDaemonSocketPath(dir, protocolVersion),
-    tokenPath: getDaemonTokenPath(dir, protocolVersion),
-    pidPath: getDaemonPidPath(dir, protocolVersion),
-    launchNonce,
-    hostTerminalLedgerDir: join(dir, `terminals-${protocolVersion}`),
-    spawnSubprocess: () => createRecordingMockSubprocess(),
-    ptySpawnHealthCheck: async () => {}
-  })
-  servers.push(server)
-  await server.start()
-}
-
 it.each(['unavailable', 'degraded', 'restoring'] as const)(
   'reconnects a kept daemon after %s startup without losing local terminals',
   checkPreservedReconnect
 )
-
-async function checkPreservedReconnect(state: 'unavailable' | 'degraded' | 'restoring') {
-  const { startOrcadDaemon, stopOrcadDaemon } =
-    await import('../../../orcad/daemon/orcad-daemon-supervision')
-  const dir = getDaemonRuntimeDir()
-  const fallback = getLocalPtyProvider()
-  const servers: DaemonServer[] = []
-  const client = new DaemonClient({
-    socketPath: getDaemonSocketPath(dir),
-    tokenPath: getDaemonTokenPath(dir)
-  })
-  const size = { cols: 80, rows: 24 }
-  const older = new DaemonClient({
-    protocolVersion: PROTOCOL_VERSION - 1,
-    socketPath: getDaemonSocketPath(dir, PROTOCOL_VERSION - 1),
-    tokenPath: getDaemonTokenPath(dir, PROTOCOL_VERSION - 1)
-  })
-  // Exercise the local provider without depending on the test runner's native PTY or login shell.
-  const shell = createRecordingMockSubprocess()
-  const sessionId = state === 'restoring' ? 'restore-terminal' : undefined
-  const resume = sessionId ? Promise.withResolvers<void>() : undefined
-  using _spawn = mockLocalShellSpawn(shell, size, resume?.promise)
-  let silent = true
-  const createLauncher = launcher.createOutOfProcessLauncher
-  using _launch = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockImplementation((...args) => {
-    const launch = createLauncher(...args)
-    return (options) => {
-      if (silent) {
-        throw new DaemonEndpointOwnershipError('The running daemon did not answer')
-      }
-      return launch(options)
-    }
-  })
-  vi.stubEnv('ORCA_SERVE_PRESERVE_DAEMON_WORK', '1')
-  try {
-    await serveDaemon(servers, PROTOCOL_VERSION, 'kept')
-    await client.ensureConnected()
-    await client.request('createOrAttach', { ...size, sessionId: 'kept-terminal' })
-    if (sessionId) {
-      await client.request('createOrAttach', { ...size, sessionId })
-    } else if (state === 'degraded') {
-      await serveDaemon(servers, PROTOCOL_VERSION - 1, 'older')
-      await older.ensureConnected()
-      await older.request('createOrAttach', { ...size, sessionId: 'older-terminal' })
-    }
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const startup = sessionId ? 'unavailable' : state
-    await expect(startOrcadDaemon()).resolves.toMatchObject({ state: startup })
-    const installed = getDaemonProvider()
-    const pending = getLocalPtyProvider().spawn({ ...size, cwd: dir, sessionId })
-    expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(false)
-    if (!sessionId) {
-      expect(getLocalPtyProvider().getPtyAvailability?.((await pending).id)).toBe(true)
-    }
-    silent = false
-    await vi.advanceTimersByTimeAsync(5_000)
-    vi.useRealTimers()
-    await vi.waitFor(() =>
-      expect(getLocalPtyProvider().getPtyAvailability?.('kept-terminal')).toBe(true)
-    )
-    const provider = getLocalPtyProvider()
-    resume?.resolve()
-    const local = await pending
-    if (state === 'degraded') {
-      expect(provider).toBe(installed)
-      await expect(
-        provider.spawn({ ...size, sessionId: 'older-terminal', attachOnly: true })
-      ).resolves.toMatchObject({ isReattach: true })
-    }
-    await expect(
-      provider.spawn({ ...size, sessionId: 'kept-terminal', attachOnly: true })
-    ).resolves.toMatchObject({ isReattach: true })
-    expect(provider.getPtyAvailability?.(local.id)).toBe(true)
-    await provider.attach(local.id)
-    await expect(
-      provider.spawn({ ...size, sessionId: local.id, attachOnly: true })
-    ).resolves.toMatchObject({ isReattach: true, incarnationId: local.incarnationId })
-    expect(provider.write(local.id, '\r')).toBe(true)
-    expect(shell.writes).toContain('\r')
-    await provider.spawn({ ...size, sessionId: 'after-reconnect', isNewSession: true })
-    await expect(client.request('listSessions', undefined)).resolves.toMatchObject({
-      sessions: expect.arrayContaining([
-        expect.objectContaining({ sessionId: 'after-reconnect', isAlive: true })
-      ])
-    })
-    await expect(provider.listProcesses()).resolves.toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: local.id }),
-        expect.objectContaining({ id: 'kept-terminal' })
-      ])
-    )
-  } finally {
-    vi.useRealTimers()
-    vi.unstubAllEnvs()
-    shell.kill()
-    await stopOrcadDaemon()
-    older.disconnect()
-    client.disconnect()
-    setLocalPtyProvider(fallback)
-    await Promise.all(servers.map((server) => server.shutdown()))
-  }
-}
 
 it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {
   const fallback = getLocalPtyProvider()
@@ -831,3 +713,62 @@ it('settles a missing worker while the daemon start is deferred and no daemon ru
     await shutdownDaemon()
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'connects on first start when the runtime dir filesystem refuses socket binds (#63885)',
+  async () => {
+    const fallback = getLocalPtyProvider()
+    const dir = getDaemonRuntimeDir()
+    const preferred = getDaemonSocketPath(dir)
+    const listen = Server.prototype.listen
+    // No test filesystem refuses AF_UNIX binds, so only the syscall result is faked.
+    using _listen = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (
+      this: Server,
+      ...args
+    ) {
+      if (!String(args[0]).startsWith(`${dir}/`)) {
+        return Reflect.apply(listen, this, args)
+      }
+      const refused = Object.assign(new Error('listen ENOTSUP'), {
+        code: 'ENOTSUP',
+        syscall: 'listen'
+      })
+      process.nextTick(() => this.emit('error', refused))
+      return this
+    })
+    // The real launcher forks, which would escape the faked bind.
+    using _launcher = vi
+      .spyOn(launcher, 'createOutOfProcessLauncher')
+      .mockReturnValue(async ({ socketPath, tokenPath }) => {
+        ensureDaemonSocketDir(socketPath)
+        const daemon = await startDaemon({
+          socketPath,
+          tokenPath,
+          spawnSubprocess: () => {
+            throw new Error('Unexpected session')
+          }
+        })
+        return { shutdown: () => daemon.shutdown() }
+      })
+    try {
+      await initDaemonPtyProvider()
+      expect(preferred.startsWith(`${dir}/`)).toBe(true)
+      expect(getDaemonSocketPath(dir)).toMatch(/^\/tmp\/\.orca-daemon-/)
+      await expect(listLiveDaemonPtyIds()).resolves.toEqual([])
+
+      // A later app start holds nothing in memory and has only the marker to go on.
+      const marker = join(dir, SOCKET_BIND_REFUSED_MARKER)
+      await rename(marker, `${marker}.aside`)
+      await loadDaemonSocketBindRefusal(dir)
+      await rename(`${marker}.aside`, marker)
+      await expect(hasLiveOrUnprovenDaemonInDir(dir)).resolves.toBe(true)
+    } finally {
+      const relocated = getDaemonSocketPath(dir)
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await rm(join(dir, SOCKET_BIND_REFUSED_MARKER), { force: true })
+      await loadDaemonSocketBindRefusal(dir)
+      await rm(dirname(relocated), { recursive: true, force: true })
+    }
+  }
+)
