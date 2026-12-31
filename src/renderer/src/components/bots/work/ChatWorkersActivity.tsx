@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
@@ -27,6 +28,19 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
   const t = useTranslate()
   const { tab, target, workers: feed } = useFocusedChatWorkers(true)
   const { pinned, workers } = useWorkerPins(tab?.entityId, target, feed)
+  const list = useRef<HTMLDivElement>(null)
+  const pinnedByKey = useRef<string | null>(null)
+  // A pinned row moves to another group, which drops keyboard focus: put it back on that row's pin.
+  useLayoutEffect(() => {
+    const id = pinnedByKey.current
+    pinnedByKey.current = null
+    if (id) {
+      const buttons = [...(list.current?.querySelectorAll<HTMLElement>('[data-worker-pin]') ?? [])]
+      // An unpinned worker too old for the list has no row left.
+      const next = buttons.find((button) => button.dataset.workerPin === id) ?? buttons[0]
+      next?.focus()
+    }
+  }, [pinned])
   const opened = useOpenedWorker(tab?.entityId)
   const search = useWorkerSearch(tab?.entityId, target, workers)
   const openedWorker = opened
@@ -70,7 +84,12 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       target={target}
       pin={{
         pinned: pinned.has(worker.dispatchId),
-        toggle: () => toggleWorkerPin(tab.entityId, worker)
+        toggle: (byKeyboard) => {
+          pinnedByKey.current = byKeyboard ? worker.dispatchId : null
+          if (!toggleWorkerPin(tab.entityId, worker.dispatchId)) {
+            pinnedByKey.current = null
+          }
+        }
       }}
       onOpen={
         sessionWorkerNeverStarted(worker)
@@ -95,7 +114,10 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
         onQueryChange={search.setQuery}
         onOpenFirst={openFirst}
       />
-      <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3">
+      <div
+        ref={list}
+        className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-3"
+      >
         {CHAT_WORKER_GROUPS.map((group) =>
           groups[group].length > 0 ? (
             <ActivitySection

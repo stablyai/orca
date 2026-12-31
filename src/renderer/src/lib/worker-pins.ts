@@ -8,13 +8,12 @@ import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorker
 } from '#shared/orchestration-session-workers'
-import { WORKER_TITLE_QUERY_MAX } from '#shared/orchestration/workers/worker-title-search'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const KEY = 'orca.workerPins.v1'
+const RETRY_MS = 10_000
 
-/** The title finds a finished worker again once it is too old for the chat's feed. */
-type WorkerPin = { chat: string; dispatchId: string; title: string }
+type WorkerPin = { chat: string; dispatchId: string }
 
 const NONE: readonly WorkerPin[] = []
 const changes = createListenerSet()
@@ -27,9 +26,7 @@ function isPin(value: unknown): value is WorkerPin {
     'chat' in value &&
     typeof value.chat === 'string' &&
     'dispatchId' in value &&
-    typeof value.dispatchId === 'string' &&
-    'title' in value &&
-    typeof value.title === 'string'
+    typeof value.dispatchId === 'string'
   )
 }
 
@@ -49,6 +46,8 @@ function subscribe(listener: () => void): () => void {
       listener()
     }
   }
+  // Another window may have changed the pins while nothing here listened.
+  pins = read()
   window.addEventListener('storage', onStorage)
   const unsubscribe = changes.subscribe(listener)
   return () => {
@@ -59,25 +58,21 @@ function subscribe(listener: () => void): () => void {
 
 const snapshot = (): readonly WorkerPin[] => (pins ??= read())
 
-export function toggleWorkerPin(
-  chat: string,
-  worker: Pick<OrchestrationSessionWorker, 'dispatchId' | 'title'>
-): void {
+/** False when it could not be saved. */
+export function toggleWorkerPin(chat: string, dispatchId: string): boolean {
   // From storage, so a pin made in another window is never written over.
   const saved = read()
-  const rest = saved.filter((pin) => pin.dispatchId !== worker.dispatchId)
-  const next =
-    rest.length < saved.length
-      ? rest
-      : [...saved, { chat, dispatchId: worker.dispatchId, title: worker.title }]
+  const rest = saved.filter((pin) => pin.dispatchId !== dispatchId)
+  const next = rest.length < saved.length ? rest : [...saved, { chat, dispatchId }]
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
   } catch {
     toast.error(translate('bots.pins.saveFailed', 'Could not save pins on this device.'))
-    return
+    return false
   }
   pins = next
   changes.notify()
+  return true
 }
 
 type PinnedWorkers = {
@@ -95,24 +90,24 @@ export function useWorkerPins(
   const saved = useSyncExternalStore(subscribe, snapshot)
   const own = useMemo(() => saved.filter((pin) => pin.chat === chat), [saved, chat])
   const [older, setOlder] = useState<readonly OrchestrationSessionWorker[]>([])
+  const [failures, setFailures] = useState(0)
+  const [attempt, setAttempt] = useState(0)
   const missing = useMemo(() => {
     const inFeed = new Set(feed.map((worker) => worker.dispatchId))
     // An empty feed has not loaded yet: the panel shows only for a chat with workers.
     return feed.length === 0 ? NONE : own.filter((pin) => !inFeed.has(pin.dispatchId))
   }, [own, feed])
   // The feed changes on every status update; the pins it lacks rarely do.
-  const missingTitles = JSON.stringify([
-    ...new Set(missing.map((pin) => pin.title.trim().slice(0, WORKER_TITLE_QUERY_MAX)))
-  ])
+  const missingIds = JSON.stringify(missing.map((pin) => pin.dispatchId))
 
   useEffect(() => {
-    const titles: string[] = JSON.parse(missingTitles)
-    if (!chat || titles.length === 0) {
+    const ids: string[] = JSON.parse(missingIds)
+    if (!chat || ids.length === 0) {
       return
     }
     let current = true
     void Promise.allSettled(
-      titles.map((query) =>
+      ids.map((query) =>
         callRuntimeRpc(
           target,
           ORCHESTRATION_SESSION_WORKERS_METHOD,
@@ -122,15 +117,31 @@ export function useWorkerPins(
       )
     ).then((answers) => {
       if (current) {
-        setOlder(
-          answers.flatMap((answer) => (answer.status === 'fulfilled' ? answer.value.workers : []))
+        if (answers.some((answer) => answer.status === 'rejected')) {
+          setFailures((count) => count + 1)
+        }
+        setOlder((before) =>
+          answers.flatMap((answer, index) =>
+            (answer.status === 'fulfilled' ? answer.value.workers : before).filter(
+              (worker) => worker.dispatchId === ids[index]
+            )
+          )
         )
       }
     })
     return () => {
       current = false
     }
-  }, [chat, target, missingTitles])
+  }, [chat, target, missingIds, attempt])
+
+  // A feed whose workers did not change says nothing on reconnect, so a failed lookup asks again on a timer.
+  useEffect(() => {
+    if (failures === 0) {
+      return
+    }
+    const timer = setTimeout(() => setAttempt(failures), RETRY_MS)
+    return () => clearTimeout(timer)
+  }, [failures])
 
   return useMemo(() => {
     const byId = new Map(older.map((worker) => [worker.dispatchId, worker]))

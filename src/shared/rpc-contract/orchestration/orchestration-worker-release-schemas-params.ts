@@ -36,7 +36,7 @@ export const WorkerListParams = lazyZodSchema(() =>
 export const SessionWorkersParams = lazyZodSchema(() =>
   z.object({
     session: requiredString('Missing --session'),
-    /** Only workers whose title matches, of any age. Older hosts ignore it and answer the recent list. */
+    /** Only workers whose title matches, or the one with this Dispatch id, of any age. Older hosts ignore it and answer the recent list. */
     query: z.string().max(WORKER_TITLE_QUERY_MAX).optional()
   })
 )

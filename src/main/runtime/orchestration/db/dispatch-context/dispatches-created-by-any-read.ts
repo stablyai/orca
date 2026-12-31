@@ -54,7 +54,7 @@ const TITLED_DISPATCHES_CREATED_BY_ANY_SQL = `
   ORDER BY d.rowid DESC`
 
 /** In one query: every unsettled Dispatch these chats or panes created, and their newest `recentLimit` of any status, newest first.
- *  With `titleQuery`, instead their newest `recentLimit` of any age whose title matches. */
+ *  With `titleQuery`, instead their newest `recentLimit` of any age whose title matches, or the one with that id. */
 export function listDispatchesCreatedByAny(
   connection: OrchestrationDbConnection,
   creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] },
@@ -75,9 +75,8 @@ export function listDispatchesCreatedByAny(
           (row) =>
             typeof row === 'object' &&
             row !== null &&
-            'title' in row &&
-            typeof row.title === 'string' &&
-            matches(row.title)
+            (('id' in row && row.id === titleQuery) ||
+              ('title' in row && typeof row.title === 'string' && matches(row.title)))
         )
         .slice(0, recentLimit)
     : all

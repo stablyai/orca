@@ -65,7 +65,7 @@ type WorkerActivityRowProps = {
   target: RuntimeClientTarget
   onStopped?: () => void
   /** Offers to pin the worker to the top of its list. */
-  pin?: { pinned: boolean; toggle: () => void }
+  pin?: { pinned: boolean; toggle: (byKeyboard: boolean) => void }
 }
 
 function Elapsed({
@@ -111,11 +111,13 @@ function Detail({
 function PinButton({
   pinned,
   toggle,
-  title
+  title,
+  dispatchId
 }: {
   pinned: boolean
-  toggle: () => void
+  toggle: (byKeyboard: boolean) => void
   title: string
+  dispatchId: string
 }): React.JSX.Element {
   const t = useTranslate()
   const label = pinned
@@ -123,7 +125,15 @@ function PinButton({
     : t('bots.activity.pinWorker', 'Pin {{value0}}', { value0: title })
   return (
     <span className="mt-1.5 mr-1 flex h-5 items-center opacity-0 transition-opacity group-hover/worker:opacity-100 focus-within:opacity-100">
-      <Button type="button" variant="ghost" size="icon-xs" aria-label={label} onClick={toggle}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={label}
+        data-worker-pin={dispatchId}
+        // A key press clicks with no pointer count.
+        onClick={(event) => toggle(event.detail === 0)}
+      >
         {pinned ? <PinOff /> : <Pin />}
       </Button>
     </span>
@@ -241,7 +251,9 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             </Button>
           </span>
         ) : null}
-        {props.pin ? <PinButton {...props.pin} title={props.title} /> : null}
+        {props.pin ? (
+          <PinButton {...props.pin} title={props.title} dispatchId={props.dispatchId} />
+        ) : null}
       </div>
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
