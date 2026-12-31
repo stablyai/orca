@@ -92,12 +92,10 @@ export async function readSnapshotFileRange(
       opened.ino !== current.ino ||
       opened.size !== current.size ||
       opened.mtimeNs !== current.mtimeNs ||
-      opened.ctimeNs !== current.ctimeNs
+      opened.ctimeNs !== current.ctimeNs ||
+      opened.size > BigInt(maxBytes)
     ) {
       throw new Error('Attachment changed. Close it and try again.')
-    }
-    if (opened.size > BigInt(maxBytes)) {
-      throw new Error('file_too_large')
     }
     return {
       size: Number(opened.size),
