@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type {
   RelayedWslHostMachine,
   RelayedWslHostView
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import { RelayedWslHostCatalog } from './relayed-wsl-host-catalog'
 
 const view = (pairedEnvironmentId: string, distro: string): RelayedWslHostView => ({

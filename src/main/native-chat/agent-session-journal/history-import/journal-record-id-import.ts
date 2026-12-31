@@ -1,6 +1,6 @@
 import { trackDshImportOrder } from '#shared/agent-session/journal/agent-session-journal-dsh-results'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'

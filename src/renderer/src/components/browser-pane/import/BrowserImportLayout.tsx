@@ -208,6 +208,11 @@ export function SourceRow({
           className="size-4 text-muted-foreground opacity-55 group-hover:opacity-100"
         />
       </Button>
+      {error !== undefined && (
+        <span role="alert" className="sr-only">
+          {error ? detail : null}
+        </span>
+      )}
     </li>
   )
 }

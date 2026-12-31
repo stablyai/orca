@@ -5,18 +5,18 @@ import {
   refuseUnclassified,
   withAgentSessionRefusalFacts,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type {
   AgentSessionAttachResult,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionRefusalDetailsByCode } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionRefusalDetailsByCode } from '#shared/agent-session/failures/agent-session-refusal-details'
 import type {
   AgentSessionOperationOutcome,
   AgentSessionOperationRow
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import { agentSessionLeaseOwnerVerdict } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAcquisitionExitProof } from '../../../runtime/agent-session/ownership/agent-session-acquisition-failure-settlement'
 import {
   AgentSessionAcquisitionExitProvenError,
@@ -43,8 +43,8 @@ import {
 } from '../../../provider-process/provider-executable-missing'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
-import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { agentCliInstallationFacts } from '#shared/agent-launch/catalog/agent-cli-installation-problem'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type FailedAcquisitionWording = {
   record: AgentSessionRecord | null

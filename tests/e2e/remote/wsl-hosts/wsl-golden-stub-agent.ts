@@ -5,7 +5,7 @@ import {
   filterUserWslDistros,
   parseWslDistros
 } from '../../../../src/main/wsl/discovery/wsl-distro-list-output'
-import { buildWslExecArgs } from '../../../../src/shared/shell/wsl/wsl-login-shell-command'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 
 /** A WSL-only path makes the stub marker proof that the pane ran in the distro. */
 const WSL_STUB_PATH = '/usr/local/bin/golden-stub-agent'

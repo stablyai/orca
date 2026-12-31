@@ -65,7 +65,8 @@ export function createBackendShutdownCheckpointService(
             senderId: writer?.webContentsId ?? 0,
             args: [capture, senderWindowKey, writer]
           },
-          controller.signal
+          controller.signal,
+          { holdUntilBack: true }
         )
         .then((result): ShutdownCheckpointResult =>
           isShutdownCheckpointResult(result) ? result : { ok: false }
@@ -133,6 +134,14 @@ export function createBackendShutdownCheckpointService(
       }
       return { ok: true }
     }
+  }
+}
+
+export function flushBackendOnSessionEnd(backend: BackendSupervisor | null): void {
+  if (backend?.getConnectionState().connected) {
+    void createBackendDesktopCoreCalls(backend)
+      .settleCloudSessions()
+      .catch((error: unknown) => console.warn('[quit] Session end flush failed:', error))
   }
 }
 

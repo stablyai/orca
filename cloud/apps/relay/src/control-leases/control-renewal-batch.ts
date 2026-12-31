@@ -2,9 +2,9 @@ import { performance } from 'node:perf_hooks'
 import type { ControlRenewalOutcome, ControlRenewalRequest } from './control-renewal-statement.js'
 
 // One flush per cell/sec replaces ~10 per-host transactions; missed windows remain within the 105s lease runway.
-export const CONTROL_RENEWAL_BATCH_INTERVAL_MS = 1_000
+const CONTROL_RENEWAL_BATCH_INTERVAL_MS = 1_000
 // Bound row locks/parameters: 200 rows measured ~11.5ms on 20k rows and ~9.4ms with one host wedged.
-export const CONTROL_RENEWAL_BATCH_MAX_ROWS = 200
+const CONTROL_RENEWAL_BATCH_MAX_ROWS = 200
 // A flush slower than this is the only latency worth a line; the metrics event
 // carries the distribution.
 const CONTROL_RENEWAL_SLOW_FLUSH_MS = 250

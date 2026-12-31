@@ -244,8 +244,7 @@ export const BotLinkedAccount = lazyZodSchema(() =>
 const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN))
 /** Bounded JPEG profile photo for new one-tap Telegram creation (fits paired 1 MB RPC frame). */
 export const TELEGRAM_INITIAL_PHOTO_MAX_BYTES = 512 * 1024
-export const TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS =
-  Math.ceil(TELEGRAM_INITIAL_PHOTO_MAX_BYTES / 3) * 4
+const TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS = Math.ceil(TELEGRAM_INITIAL_PHOTO_MAX_BYTES / 3) * 4
 
 /** `replaceTelegramBotId`: Reconnect; that link and its people move to the new bot once it pairs. */
 export const BotTelegramStartPairing = lazyZodSchema(() =>

@@ -52,7 +52,7 @@ export const closedTerminalTabTombstoneSchema = lazyZodSchema(() =>
 
 /** Prune within host partitions so one host’s churn cannot evict another’s records. */
 export const CLOSED_TERMINAL_TAB_TOMBSTONE_TTL_MS = 30 * 24 * 60 * 60 * 1000
-export const MAX_CLOSED_TERMINAL_TAB_TOMBSTONES = 500
+const MAX_CLOSED_TERMINAL_TAB_TOMBSTONES = 500
 
 /** Also bounds main's closed-pane records (closed-terminal-panes.ts), under the same TTL and cap. */
 export function pruneClosedTerminalTabTombstones<Closed extends { closedAt: number }>(

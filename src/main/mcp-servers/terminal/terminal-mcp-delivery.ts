@@ -174,7 +174,7 @@ export function launchFileBasename(path: string | null): string | undefined {
 /** `args` after the executable (or `subcommand`), or with `beforeTerminatorOf` after the launch's
  *  own args, before that agent's `--`. */
 export function withArgs(
-  launch: TerminalMcpLaunch,
+  launch: Pick<TerminalMcpLaunch, 'command' | 'shell'>,
   executables: readonly string[],
   args: readonly string[],
   subcommand?: string,

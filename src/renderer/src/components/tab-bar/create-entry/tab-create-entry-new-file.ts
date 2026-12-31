@@ -2,7 +2,7 @@ import { joinPath } from '@/lib/path'
 import type { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { getTabEntryParentNotDirectoryMessage } from './tab-create-entry-copy'
 
 type NewTabEntryFile = {

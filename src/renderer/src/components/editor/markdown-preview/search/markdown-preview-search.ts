@@ -1,5 +1,5 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
@@ -68,13 +68,7 @@ export function applyMarkdownPreviewSearchHighlights(
 export function setActiveMarkdownPreviewSearchMatch(
   instanceId: MarkdownPreviewSearchInstance,
   matches: readonly Range[],
-  activeIndex: number,
-  options: { scrollIntoView?: boolean } = {}
+  activeIndex: number
 ): void {
-  const active = activeIndex >= 0 ? matches[activeIndex] : undefined
-  previewHighlights.setActive(instanceId, active)
-
-  if (active && options.scrollIntoView !== false) {
-    active.startContainer.parentElement?.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }
+  previewHighlights.setActive(instanceId, activeIndex >= 0 ? matches[activeIndex] : undefined)
 }

@@ -43,6 +43,7 @@ import { createClaudeFinalOutputCoverage } from './claude-final-output-coverage'
 import { withClaudeConversationContent } from './claude-internal-message-content'
 import { observeClaudeRootCycleFrame } from './claude-root-cycle-observation'
 import * as pluginInput from './claude-plugin-input-failure-journal'
+import { createClaudeReplyBoundary } from './claude-reply-boundary'
 
 export function createClaudeJournalTranslator(
   deps: contract.ClaudeJournalTranslatorDeps
@@ -75,6 +76,7 @@ export function createClaudeJournalTranslator(
     onContextUsagePersisted: () => context.clearLiveIfIdle()
   })
   const context = new ClaudeContextFacts(turn, deps.sink)
+  const markFinishedReply = createClaudeReplyBoundary({ sink: deps.sink, turn })
   const turnActivity = createClaudeTurnActivityPublisher(turn, deps.sink)
   const promptCache = new ClaudePromptCacheClock()
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
@@ -195,6 +197,7 @@ export function createClaudeJournalTranslator(
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
       promptCache.observe(event)
       usageLimits.observe(event.message, at, turn.usageLimitAttempt, event.startedSend)
+      markFinishedReply(event.message)
       if (absorbClaudeCommandFrame(messageContext, event.message, at)) {
         return
       }

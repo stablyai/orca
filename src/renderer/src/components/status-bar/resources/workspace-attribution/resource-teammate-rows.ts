@@ -1,4 +1,4 @@
-import type { TeammateMemory } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { TeammateMemory } from '#shared/diagnostics/process-stats-types'
 import type { Translate } from '@/i18n/use-translate'
 import type { UnifiedWorktreeRow } from './resource-usage-merge-types'
 
