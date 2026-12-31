@@ -492,6 +492,11 @@ describe('rich markdown heading line breaks', () => {
     expect(roundTripMarkdown(source)).toBe(expected)
     expect(roundTripMarkdown(expected)).toBe(expected)
   })
+
+  it('stays in code mode when no node reads an HTML line back', () => {
+    // Why: saving would write the internal envelope into the file in place of `<br>`.
+    expect(getMarkdownRichModeUnsupportedReason('Thanks  \n<br>\n---')).toBe('html-or-jsx')
+  })
 })
 
 describe('rich markdown table cell pipes', () => {
