@@ -130,7 +130,7 @@ export async function getPRCheckDetails(
 
     const workflowRunId = args.workflowRunId ?? getWorkflowRunIdFromCheckRun(checkRun)
     const detailsUrl = nullableString(checkRun?.details_url) ?? args.url ?? null
-    let jobs: PRCheckRunDetails['jobs'] = []
+    let jobs: PRCheckRunDetails['jobs'] | undefined
     if (workflowRunId) {
       try {
         // Why: a refused check-run read already fetched the opened job itself.
@@ -154,6 +154,9 @@ export async function getPRCheckDetails(
         })
       } catch (err) {
         rethrowCheckDetailsAbort(controller.signal, err)
+        if (!checkRun && jobs === undefined) {
+          throw err
+        }
         console.warn('getPRCheckDetails', 'workflow_jobs_failed')
       }
       await waitPrevious()
@@ -171,7 +174,7 @@ export async function getPRCheckDetails(
       summary: nullableString(output?.summary),
       text: nullableString(output?.text),
       annotations,
-      jobs
+      jobs: jobs ?? []
     }
   } catch {
     console.warn(
