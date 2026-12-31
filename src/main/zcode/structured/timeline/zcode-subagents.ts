@@ -28,7 +28,7 @@ type TrackedSubagent = {
   lastMessage?: string
   operation?: AgentChildWorkOperation | null
   waitingPrompts: number
-  hydratedMessageIds: Set<string>
+  hydratedItemKeys: Set<string>
 }
 
 export type ZcodeSubagentObserver = (evidence: AgentChildWorkEvidence) => void
@@ -75,8 +75,9 @@ function projectChildAssistantParts(input: {
   msgId: string
   rootSessionId: string
   producer: AgentJournalProducerLinkage
+  hydratedItemKeys: Set<string>
 }): { events: ProviderTimelineEvent[]; lastText: string | null } {
-  const { parts, childSessionId, msgId, rootSessionId, producer } = input
+  const { parts, childSessionId, msgId, rootSessionId, producer, hydratedItemKeys } = input
   const events: ProviderTimelineEvent[] = []
   const textChunks: string[] = []
   const reasoningChunks: string[] = []
@@ -92,6 +93,11 @@ function projectChildAssistantParts(input: {
       const state = asRecord(part?.state)
       const status = readString(state?.status)
       if (callId && (status === 'completed' || status === 'error')) {
+        const item = `subagent-tool:${childSessionId}:${callId}`
+        if (hydratedItemKeys.has(item)) {
+          continue
+        }
+        hydratedItemKeys.add(item)
         const output =
           typeof state?.output === 'string'
             ? state.output
@@ -100,7 +106,7 @@ function projectChildAssistantParts(input: {
               : undefined
         events.push({
           type: 'item.close',
-          item: `subagent-tool:${childSessionId}:${callId}`,
+          item,
           producer,
           join: { thread: rootSessionId },
           body: {
@@ -116,26 +122,35 @@ function projectChildAssistantParts(input: {
     }
   }
   if (reasoningChunks.length > 0) {
-    events.push({
-      type: 'item.close',
-      item: `subagent-reasoning:${childSessionId}:${msgId}`,
-      producer,
-      join: { thread: rootSessionId },
-      body: {
-        kind: 'message',
-        role: 'reasoning',
-        state: 'completed',
-        blocks: [{ type: 'text', text: reasoningChunks.join('\n') }]
-      }
-    })
+    const item = `subagent-reasoning:${childSessionId}:${msgId}`
+    if (!hydratedItemKeys.has(item)) {
+      hydratedItemKeys.add(item)
+      events.push({
+        type: 'item.close',
+        item,
+        producer,
+        join: { thread: rootSessionId },
+        body: {
+          kind: 'message',
+          role: 'reasoning',
+          state: 'completed',
+          blocks: [{ type: 'text', text: reasoningChunks.join('\n') }]
+        }
+      })
+    }
   }
   if (textChunks.length === 0) {
     return { events, lastText: null }
   }
+  const msgItem = `subagent-msg:${childSessionId}:${msgId}`
+  if (hydratedItemKeys.has(msgItem)) {
+    return { events, lastText: null }
+  }
+  hydratedItemKeys.add(msgItem)
   const fullText = textChunks.join('\n')
   events.push({
     type: 'item.close',
-    item: `subagent-msg:${childSessionId}:${msgId}`,
+    item: msgItem,
     producer,
     join: { thread: rootSessionId },
     body: {
@@ -208,7 +223,7 @@ export class ZcodeSubagentTracker {
         background: input.background ?? false,
         state: 'working',
         waitingPrompts: 0,
-        hydratedMessageIds: new Set()
+        hydratedItemKeys: new Set()
       }
       this.children.set(input.childSessionId, child)
     } else {
@@ -461,7 +476,7 @@ export class ZcodeSubagentTracker {
       const info = asRecord(msg?.info) ?? msg
       const role = readString(info?.role)
       const msgId = readString(info?.messageId) ?? readString(info?.id)
-      if (!msgId || role !== 'assistant' || child.hydratedMessageIds.has(msgId)) {
+      if (!msgId || role !== 'assistant') {
         continue
       }
       const parts = Array.isArray(msg?.parts) ? msg.parts : []
@@ -470,12 +485,12 @@ export class ZcodeSubagentTracker {
         childSessionId,
         msgId,
         rootSessionId: this.rootSessionId,
-        producer
+        producer,
+        hydratedItemKeys: child.hydratedItemKeys
       })
       events.push(...projected.events)
       if (projected.lastText) {
         child.lastMessage = projected.lastText.slice(0, 500)
-        child.hydratedMessageIds.add(msgId)
       }
     }
     return events
