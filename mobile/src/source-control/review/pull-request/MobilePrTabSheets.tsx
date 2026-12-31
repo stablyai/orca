@@ -8,6 +8,7 @@ import type { GitHubPRMergeMethod, PRInfo } from '#shared/github/pull-requests/p
 import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
+import { ReadFirst } from '../../../components/bottom-drawer/ReadFirst'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
@@ -214,14 +215,16 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
         ) : !merge.enabled && merge.hint ? (
           <Text style={sheetStyles.note}>{merge.hint}</Text>
         ) : null}
-        <SheetPrimaryButton
-          tone="merge"
-          icon={GitMerge}
-          label={merge.label}
-          busy={busy}
-          disabled={!merge.enabled}
-          onPress={() => void run()}
-        />
+        <ReadFirst>
+          <SheetPrimaryButton
+            tone="merge"
+            icon={GitMerge}
+            label={merge.label}
+            busy={busy}
+            disabled={!merge.enabled}
+            onPress={() => void run()}
+          />
+        </ReadFirst>
       </View>
     </View>
   )

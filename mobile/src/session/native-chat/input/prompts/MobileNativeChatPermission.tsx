@@ -13,6 +13,7 @@ import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-ac
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileEdgeFadeScrollView } from '../../../../components/list/MobileEdgeFadeScrollView'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
@@ -271,10 +272,10 @@ function MobileNativeChatPermissionImpl({
         <View testID="native-chat-approval-actions" style={styles.answers}>
           {decline.hint}
           {!decline.typed ? (
-            <View style={styles.twoButtonRow}>
+            <ReadFirst style={styles.twoButtonRow}>
               {renderChoice(twoButton.deny, { primary: false, opensUrl: false, split: true })}
               {renderChoice(twoButton.allow, { primary: true, opensUrl: false, split: true })}
-            </View>
+            </ReadFirst>
           ) : null}
         </View>
       ) : (
@@ -289,14 +290,17 @@ function MobileNativeChatPermissionImpl({
           {!decline.typed &&
           (stackedOptions.length > 0 || (permission.options.length === 0 && onAnswerInTerminal)) ? (
             <View style={styles.options}>
-              {stackedOptions.map((option, index) =>
-                renderChoice(option, {
-                  opensUrl:
-                    url !== null &&
-                    structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID,
-                  primary: index === 0 && !permission.neutralOptions && !option.declines
-                })
-              )}
+              {/* Each its own: one can still lie below what the card shows. */}
+              {stackedOptions.map((option, index) => (
+                <ReadFirst key={`${option.send}:${option.label}`}>
+                  {renderChoice(option, {
+                    opensUrl:
+                      url !== null &&
+                      structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID,
+                    primary: index === 0 && !permission.neutralOptions && !option.declines
+                  })}
+                </ReadFirst>
+              ))}
               {permission.options.length === 0 && onAnswerInTerminal ? (
                 <Pressable
                   key="terminal"
