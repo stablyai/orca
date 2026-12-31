@@ -3496,6 +3496,11 @@
     },
     "bottomBar": {
       "new": "Neu"
+    },
+    "beside": {
+      "opensFullScreen": "Das öffnet sich im Vollbild",
+      "nothingOpen": "Nichts geöffnet",
+      "pickFromList": "Wähle etwas aus der Liste, um es hier zu öffnen."
     }
   },
   "hooks": {
@@ -4713,7 +4718,8 @@
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
-      "items": "Einträge"
+      "items": "Einträge",
+      "tabsAndFiles": "Tabs und Dateien"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
