@@ -2340,6 +2340,10 @@
     },
     "projects": {
       "showCheckouts": "{{name}} のチェックアウトを表示",
+      "thisComputer": "このコンピュータ",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "ほか {{count}} 台",
+      "checkoutsOnMachines": "チェックアウト {{count}} 件: {{machines}}",
       "scripts": "スクリプト",
       "overviewDescription": "プロジェクトを選択して、リポジトリ、シークレット、フック、ワークスペースの既定値を編集します。"
     },
@@ -5380,7 +5384,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub はまだこの PR のマージステータスを計算中です",
+              "a80132573b": "GitHub はこの PR をマージできるか確認しています。再確認するには更新してください。",
               "f958920f3a": "確認中",
               "9bd983ce8f": "GitHub によると、この PR はマージ可能ですが、チェックはまだ実行中です",
               "4e2507176b": "保留中のチェック",

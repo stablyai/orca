@@ -1,6 +1,5 @@
 import { useLayoutEffect, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import {
   BottomDrawer,
   OptionPager,
@@ -181,15 +180,6 @@ function WorkspaceOptionsContent({
       forget()
     }
   }, [activePage, pageControl, forget])
-  // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
-  useBackClaim(
-    pageOption
-      ? () => {
-          pager.close()
-          return true
-        }
-      : null
-  )
   const title = t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
   const done = {
     label: t('hostScreen.workspaceOptionsSheet.done', 'Done'),
