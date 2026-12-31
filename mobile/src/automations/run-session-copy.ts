@@ -1,12 +1,12 @@
 import type {
   AutomationRunSessionClose,
   AutomationRunSessionState
-} from '../../../src/shared/automations/history/automation-run-session'
+} from '#shared/automations/history/automation-run-session'
 import {
   exactRunSessionDurationPart,
   runSessionDurationPart,
   runSessionTimerView
-} from '../../../src/shared/automations/history/automation-run-session'
+} from '#shared/automations/history/automation-run-session'
 import type { Translate } from '../i18n/mobile-i18n'
 
 function duration(ms: number, intlLocale: string, exact = false): string {
