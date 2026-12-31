@@ -28,7 +28,7 @@ import {
 } from '#shared/browser/client-hosting/runtime-browser-placement'
 
 /** Frames own browser tabs; session.tabs gives a streamed page's handle its profile, and client-hosted pages the placement: a staged handle's landing, a handle for a page the frame drew without one, and each placement the server gives the page after that. */
-export function adoptFrameDrawnBrowserHandles(
+export function adoptFrameDrawnClientHostedBrowserHandles(
   state: WebSessionTabsSyncState,
   snapshot: RuntimeMobileSessionTabsResult,
   environmentId: string,

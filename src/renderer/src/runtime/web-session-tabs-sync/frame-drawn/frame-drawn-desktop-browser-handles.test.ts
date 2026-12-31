@@ -3,7 +3,7 @@ import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { WebSessionTabsSyncState } from '../state'
-import { adoptFrameDrawnBrowserHandles } from './frame-drawn-desktop-browser-handles'
+import { adoptFrameDrawnClientHostedBrowserHandles } from './frame-drawn-desktop-browser-handles'
 
 const mocks: { ownHostId: string | null; reclaimed: string[] } = vi.hoisted(() => ({
   ownHostId: 'desktop-own',
@@ -107,16 +107,41 @@ function makeSnapshot(
   }
 }
 
-describe('adoptFrameDrawnBrowserHandles', () => {
+describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
   afterEach(() => {
     mocks.reclaimed.length = 0
     mocks.ownHostId = 'desktop-own'
   })
 
+  it('keeps a streamed page in the profile its server row names, and leaves it alone when an older server names none', () => {
+    const streamed = (browserProfileId?: string): RuntimeMobileSessionTabsResult => {
+      const snapshot = makeSnapshot('desktop-own', 0, 0)
+      return {
+        ...snapshot,
+        tabs: snapshot.tabs.map((tab) =>
+          tab.type === 'browser' ? { ...tab, placement: undefined, browserProfileId } : tab
+        )
+      }
+    }
+    const state = makeState({ environmentId: ENV, remotePageId: 'page-dev' })
+    const patch = adoptFrameDrawnClientHostedBrowserHandles(state, streamed('work'), ENV, WT)
+    expect(patch).toEqual({
+      remoteBrowserPageHandlesByPageId: {
+        'page-dev': { environmentId: ENV, remotePageId: 'page-dev', browserProfileId: 'work' }
+      }
+    })
+    const inWork: WebSessionTabsSyncState = { ...state, ...patch }
+    expect(adoptFrameDrawnClientHostedBrowserHandles(inWork, streamed(), ENV, WT)).toEqual({})
+    expect(
+      adoptFrameDrawnClientHostedBrowserHandles(inWork, streamed('default'), ENV, WT)
+        .remoteBrowserPageHandlesByPageId?.['page-dev']?.browserProfileId
+    ).toBe('default')
+  })
+
   it('recovers a placement-less or restored client-hosted handle, reclaims hosting, hydrates URL/title, and advances generation', () => {
     // 1. Stale placement-less handle + server restart publishing RESTORED_BROWSER_CLIENT_HOST_ID (gen 0).
     const initial = makeState({ environmentId: ENV, remotePageId: 'page-dev' })
-    const firstPatch = adoptFrameDrawnBrowserHandles(
+    const firstPatch = adoptFrameDrawnClientHostedBrowserHandles(
       initial,
       makeSnapshot(RESTORED_BROWSER_CLIENT_HOST_ID, 0, 0),
       ENV,
@@ -145,7 +170,7 @@ describe('adoptFrameDrawnBrowserHandles', () => {
 
     // 2. Host reclaims and server publishes the recovered live generation.
     const afterFirst: WebSessionTabsSyncState = { ...initial, ...firstPatch }
-    const secondPatch = adoptFrameDrawnBrowserHandles(
+    const secondPatch = adoptFrameDrawnClientHostedBrowserHandles(
       afterFirst,
       makeSnapshot('desktop-own', 2, 2),
       ENV,
@@ -161,7 +186,7 @@ describe('adoptFrameDrawnBrowserHandles', () => {
 
   it('ignores non-staged handles belonging to another environment or remote page', () => {
     const otherEnvState = makeState({ environmentId: 'env-other', remotePageId: 'page-dev' })
-    const patch = adoptFrameDrawnBrowserHandles(
+    const patch = adoptFrameDrawnClientHostedBrowserHandles(
       otherEnvState,
       makeSnapshot(RESTORED_BROWSER_CLIENT_HOST_ID, 0, 0),
       ENV,
@@ -169,30 +194,5 @@ describe('adoptFrameDrawnBrowserHandles', () => {
     )
     expect(patch).toEqual({})
     expect(mocks.reclaimed).toEqual([])
-  })
-
-  it('keeps a streamed page in the profile its server row names, and leaves it alone when an older server names none', () => {
-    const streamed = (browserProfileId?: string): RuntimeMobileSessionTabsResult => {
-      const snapshot = makeSnapshot('desktop-own', 0, 0)
-      return {
-        ...snapshot,
-        tabs: snapshot.tabs.map((tab) =>
-          tab.type === 'browser' ? { ...tab, placement: undefined, browserProfileId } : tab
-        )
-      }
-    }
-    const state = makeState({ environmentId: ENV, remotePageId: 'page-dev' })
-    const patch = adoptFrameDrawnBrowserHandles(state, streamed('work'), ENV, WT)
-    expect(patch).toEqual({
-      remoteBrowserPageHandlesByPageId: {
-        'page-dev': { environmentId: ENV, remotePageId: 'page-dev', browserProfileId: 'work' }
-      }
-    })
-    const inWork: WebSessionTabsSyncState = { ...state, ...patch }
-    expect(adoptFrameDrawnBrowserHandles(inWork, streamed(), ENV, WT)).toEqual({})
-    expect(
-      adoptFrameDrawnBrowserHandles(inWork, streamed('default'), ENV, WT)
-        .remoteBrowserPageHandlesByPageId?.['page-dev']?.browserProfileId
-    ).toBe('default')
   })
 })

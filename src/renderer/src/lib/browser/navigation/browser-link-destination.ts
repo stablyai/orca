@@ -1,3 +1,4 @@
+import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { createBrowserLinkHostMatcher } from './browser-link-owner'
 import { createBrowserLinkSessionMatcher } from './browser-link-session'
 import { browserLinkUrlIdentity } from './browser-link-url-identity'
@@ -92,6 +93,14 @@ function createBrowserLinkPageMatcher(
         ? inferredRuntimeId
         : page.browserRuntimeEnvironmentId)
     if (runtimeId !== destination.browserRuntimeEnvironmentId) {
+      return false
+    }
+    // Frames never refresh a streamed page's address, so the page may have moved on.
+    if (
+      runtimeId &&
+      handle?.placement?.kind !== 'client' &&
+      isFrameDrawnServerWorkspace(runtimeId, destination.worktreeId)
+    ) {
       return false
     }
     // Mirrored workspace metadata cannot prove which login the host's page actually uses.
