@@ -19,6 +19,7 @@ import {
 } from '../../../filesystem/host-tree-removal'
 import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
+import type { GitWorktreeExecOptions } from '../../../git/worktrees/worktree-operation-options'
 import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'
 import {
   assertRegisteredCheckoutUnchanged,
@@ -113,6 +114,43 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   discardSubmoduleWork: boolean
 }
 
+/** A force the user gave before Orca closed does not cover what was edited since. */
+function mustKeepNewEdits({ mode, record }: InterruptedLocalWorktreeRemovalArgs): boolean {
+  return mode === 'startup' && record.force
+}
+
+async function assertNoNewEdits(
+  args: InterruptedLocalWorktreeRemovalArgs,
+  options: GitWorktreeExecOptions
+): Promise<void> {
+  if (!mustKeepNewEdits(args)) {
+    return
+  }
+  const { record, removedMeta, stopSignal } = args
+  const { assertCheckoutUneditedSince } =
+    await import('../../../git/worktrees/removal/changes-since-removal-request')
+  await assertCheckoutUneditedSince(record.worktreePath, record.requestedAt, options)
+  for (const member of removedMeta?.taskFolderMembers ?? []) {
+    if (member.kind === 'git' && member.checkoutPath !== record.worktreePath) {
+      await assertCheckoutUneditedSince(member.checkoutPath, record.requestedAt, {
+        signal: stopSignal
+      })
+    }
+  }
+}
+
+async function assertLeftoverUnchanged(args: InterruptedLocalWorktreeRemovalArgs): Promise<void> {
+  if (!mustKeepNewEdits(args)) {
+    return
+  }
+  const { record, stopSignal } = args
+  const { leftoverChangedSince } =
+    await import('../../../git/worktrees/removal/changes-since-removal-request')
+  if (await leftoverChangedSince(record.worktreePath, record.requestedAt, stopSignal)) {
+    throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
+  }
+}
+
 /** Finish from current Git/disk evidence; delete only moved-aside trash for unregistered folders. */
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
@@ -155,6 +193,14 @@ async function finishInterruptedLocalWorktreeRemoval(
     localOptions,
     force: record.force,
     keepCompanionChanges: record.keepCompanionChanges,
+    // Companions can change while the primary goes. No signal: a quit must not strand the ones left.
+    beforeCompanionDelete: mustKeepNewEdits(args)
+      ? async (path) => {
+          const { assertCheckoutUneditedSince } =
+            await import('../../../git/worktrees/removal/changes-since-removal-request')
+          await assertCheckoutUneditedSince(path, record.requestedAt, {})
+        }
+      : undefined,
     allowUnverifiedPtyStop: args.discardSubmoduleWork,
     backgroundBranchProof,
     deleteBranch: record.deleteBranch,
@@ -240,6 +286,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   // Check before teardown so refused folders retain terminals/watchers.
   if (deletable) {
     await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
+    await assertNoNewEdits(args, optionsWithSignal)
   }
   const leftover =
     !deletable && (await assertUnregisteredLeftoverRemovable(repo.path, record, worktrees))
@@ -248,6 +295,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   }
   if (leftover) {
     await assertLeftoverIsRecordedCheckout(record, localOptions)
+    await assertLeftoverUnchanged(args)
   }
   throwIfSignalAborted(args.stopSignal)
   const gate = await args.acquireWatcherRemoval(record.worktreePath)
@@ -282,6 +330,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       args.stopSignal,
       async () => {
         await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
+        await assertNoNewEdits(args, optionsWithSignal)
         await assertRegisteredCheckoutUnchanged(repo.path, accepted, optionsWithSignal)
         await checkNotReplaced()
       },
@@ -296,6 +345,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       leftover &&
       (await isLeftoverStillRemovable(repo.path, record, localOptions, args.stopSignal))
     ) {
+      await assertLeftoverUnchanged(args)
       const rootState = await readCheckoutRootState(record.worktreePath, localOptions)
       throwIfSignalAborted(args.stopSignal)
       if (rootState.kind === 'directory') {
