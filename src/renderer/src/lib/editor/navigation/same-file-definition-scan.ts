@@ -4,6 +4,7 @@ import {
   findGoPackageQualifier,
   type GoPackageQualifier
 } from './go-package-qualifier'
+import { findJavaLocalDeclaration } from './java-local-definition'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
   findNameBindings,
@@ -18,6 +19,7 @@ import type {
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
+import { findRustLocalDeclaration } from './rust-local-definition'
 import {
   bindsPythonName,
   collectSymbolCaptures,
@@ -148,6 +150,11 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
+      const rustLocal =
+        grammarId === 'rust' ? findRustLocalDeclaration(tree, symbolName, lineNumber, column) : null
+      if (rustLocal) {
+        return { sites: [], importStatementsText: null, localBinding: nodeToSite(rustLocal) }
+      }
       const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
         return unavailable
@@ -177,6 +184,13 @@ export async function scanSameFileDefinitions(
             ? { sites: [nodeToSite(local)], importStatementsText: null }
             : { sites: [], importStatementsText: null, localBinding: nodeToSite(local) }
         }
+      }
+      const javaLocal =
+        grammarId === 'java' && !moduleScopeOnly
+          ? findJavaLocalDeclaration(tree, symbolName, lineNumber, column)
+          : null
+      if (javaLocal) {
+        return { sites: [], importStatementsText: null, localBinding: nodeToSite(javaLocal) }
       }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =
