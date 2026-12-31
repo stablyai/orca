@@ -82,6 +82,16 @@ export function joinPath(basePath: string, relativePath: string): string {
   return `${normalizedBasePath}${separator}${normalizedRelativePath}`
 }
 
+// Git uses '/' on every platform. A backslash can be part of a POSIX file name.
+export function getGitPathDisplay(path: string): { fileName: string; dirPath: string } {
+  const trimmed = path.replace(/\/+$/, '')
+  const slash = trimmed.lastIndexOf('/')
+  return {
+    fileName: trimmed.slice(slash + 1),
+    dirPath: slash === -1 ? '' : trimmed.slice(0, slash)
+  }
+}
+
 /** Join a git-reported path onto its worktree; a WSL UNC worktree names it as the share does. */
 export function joinGitFilePath(worktreePath: string, gitRelativePath: string): string {
   return joinWslUncGitPath(worktreePath, gitRelativePath) ?? joinPath(worktreePath, gitRelativePath)
