@@ -148,12 +148,12 @@ function afterKeptMessages(
   target: { sessionId: string; epoch: string },
   rejection: unknown
 ): number | undefined {
-  // The newest is the last one ahead of the queue, so the order index finds it first.
+  // A returned message can still have the positive position it held in the queue.
   const last =
     waitsForChatAccount(rejection) === 'kept' &&
     db
       .prepare(`SELECT position FROM journal_queue_cards INDEXED BY journal_queue_order
-        WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='returned' AND position<1
+        WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='returned'
           AND json_extract(payload_json,'$.returnedRejection.keptAccount') IN ('removed','signed_out')
         ORDER BY position DESC,message_id DESC LIMIT 1`)
       .get(target.sessionId, target.epoch)
