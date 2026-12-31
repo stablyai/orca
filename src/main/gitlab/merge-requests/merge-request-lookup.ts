@@ -151,8 +151,6 @@ type BranchMergeRequestLookup = {
   options: BranchReviewOptions
   /** Set once a merge request is found, so a later failure can drop what was cached about its project. */
   foundTargetProjectId?: number
-  /** `projectRef` is the parent of the fork that both origin and the branch's push point to. */
-  inForkParent?: boolean
 }
 
 type SourceProject = Awaited<ReturnType<typeof resolveReviewSourceProject>>
@@ -212,14 +210,12 @@ async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promi
     })
   for (const isRetry of [false, true]) {
     const sourceProject = await readSourceProject(source.urls, isRetry)
-    const discover = (target: BranchMergeRequestLookup) =>
-      discoverBranchReview(target, source, sourceProject, (urls) =>
+    try {
+      const candidate = await discoverBranchReview(lookup, source, sourceProject, (urls) =>
         readSourceProject(urls, isRetry)
       )
-    try {
-      const candidate = await discover(lookup)
-      if (sourceProject.forkParentPath && !(candidate && isActiveGitLabReview(candidate))) {
-        const inParent = await findOpenInForkParent(lookup, sourceProject.forkParentPath, discover)
+      if (!(candidate && isActiveGitLabReview(candidate))) {
+        const inParent = await findOpenInForkParent(lookup, sourceProject, source)
         if (inParent) {
           return inParent
         }
@@ -235,23 +231,36 @@ async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promi
   return null
 }
 
+/** Never asks for a tracked or uncertain push name: it can be the base, whose merge request is not this branch's. */
 async function findOpenInForkParent(
   lookup: BranchMergeRequestLookup,
-  path: string,
-  discover: (target: BranchMergeRequestLookup) => Promise<GitLabBranchReview | null>
+  { id, forkParentPath }: SourceProject,
+  { branchName, pushBranchName }: GitReviewBranchSource
 ): Promise<MRInfo | null> {
-  const projectRef = { host: lookup.projectRef.host, path }
-  const parentLookup = { ...lookup, projectRef, inForkParent: true }
+  // `pushBranchName` is set only when `git push` updates another branch or none.
+  if (!forkParentPath || pushBranchName !== undefined) {
+    return null
+  }
+  const parentLookup = {
+    ...lookup,
+    projectRef: { host: lookup.projectRef.host, path: forkParentPath }
+  }
+  const discover = createGitLabBranchDiscovery({
+    repoPath: lookup.repoPath,
+    project: parentLookup.projectRef,
+    sourceProjectId: id,
+    connectionId: lookup.connectionId,
+    localGitOptions: lookup.localGitOptions,
+    openOnly: true
+  })
   try {
-    const candidate = await discover(parentLookup)
+    const candidate = await discover(branchName)
     if (!candidate) {
       return null
     }
     const { info, raw } = await fetchMergeRequest(parentLookup, candidate.iid)
     // Compare and rebase put a review's base on origin's remote, where a parent's branch may be stale.
-    return raw.state === 'opened' && raw.source_project_id === candidate.source_project_id
-      ? { ...info, baseRefName: undefined }
-      : null
+    return raw.state === 'opened' ? { ...info, baseRefName: undefined } : null
   } catch (error) {
     // A parent that refuses this user has nothing to show; other failures leave the answer open.
     if (/\bHTTP 40[34]\b/.test(glabErrorText(error))) {
@@ -263,7 +272,7 @@ async function findOpenInForkParent(
 
 /** Looks under the branch's push name, then under the differently named branch it tracks. */
 async function discoverBranchReview(
-  { repoPath, projectRef, connectionId, localGitOptions, inForkParent }: BranchMergeRequestLookup,
+  { repoPath, projectRef, connectionId, localGitOptions }: BranchMergeRequestLookup,
   source: GitReviewBranchSource,
   sourceProject: SourceProject,
   readSourceProject: (urls: string[]) => Promise<SourceProject>
@@ -273,8 +282,7 @@ async function discoverBranchReview(
     project: projectRef,
     sourceProjectId: sourceProject.id,
     connectionId,
-    localGitOptions,
-    openOnly: inForkParent
+    localGitOptions
   })
   const candidate = await discover(source.branchName)
   if (candidate || !source.trackedBranchName || !source.trackedUrls) {
@@ -288,7 +296,7 @@ async function discoverBranchReview(
   // A branch that only tracks the default branch does not own that branch's merge requests.
   const tracksDefaultBranch =
     source.trackedBranchName === (await readDefaultBranch()) &&
-    (inForkParent || trackedProject.project.path === projectRef.path)
+    trackedProject.project.path === projectRef.path
   if (trackedProject.id !== sourceProject.id || tracksDefaultBranch) {
     return null
   }

@@ -81,6 +81,8 @@ beforeEach(() => {
   }
   git('init', '-b', 'demo')
   git('remote', 'add', 'origin', 'https://gitlab.com/me/orca.git')
+  git('config', 'branch.demo.remote', 'origin')
+  git('config', 'branch.demo.merge', 'refs/heads/demo')
   isFork = true
   forkPath = 'me/orca'
   reviews = []
@@ -162,18 +164,21 @@ it('leaves completed merge requests of the parent alone', async () => {
   })
 })
 
-it('never shows the merge request of the default branch on a branch that only tracks it', async () => {
+it('never shows the merge request of the default branch on a branch started from it', async () => {
   forkPath = 'Me/orca'
   git('config', 'user.email', 'test@example.com')
   git('config', 'user.name', 'Test')
   git('commit', '--allow-empty', '-m', 'demo')
-  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
-  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+  git('update-ref', 'refs/remotes/origin/trunk', 'HEAD')
   git('config', 'push.default', 'current')
-  git('config', 'branch.demo.remote', 'origin')
-  git('config', 'branch.demo.merge', 'refs/heads/main')
-  reviews = [{ project: 'team/orca', iid: 7, state: 'opened', branch: 'main' }]
+  git('config', 'branch.demo.merge', 'refs/heads/trunk')
+  reviews = [{ project: 'team/orca', iid: 7, state: 'opened', branch: 'trunk' }]
   expect((await look()).found).toBe('none')
+  for (const pushDefault of ['upstream', 'simple', 'nothing']) {
+    git('config', 'push.default', pushDefault)
+    expect((await look()).asked).not.toContain('team/orca list')
+  }
+  git('config', 'push.default', 'current')
   reviews = [{ project: 'team/orca', iid: 7, state: 'opened' }]
   expect((await look()).found).toBe('team/orca !7 base withheld')
 })
