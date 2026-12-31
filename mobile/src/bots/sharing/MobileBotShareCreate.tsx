@@ -193,6 +193,7 @@ export function MobileBotShareCreate(props: {
         }}
         trailing={{
           label: t('bots.new.create', 'Create'),
+          symbol: 'check',
           onPress: () => void create(),
           disabled: !canCreate,
           busy: creating

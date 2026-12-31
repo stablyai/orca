@@ -1,4 +1,5 @@
 // Builds the in-place status-card updater, turn-end settlement, and Stop helper for Lark status cards.
+import { isSystemNote } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -85,7 +86,7 @@ export async function deliverLarkTurnReply(params: {
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
     buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
-  if (outcome === 'cancelled' || outcome === 'withdrawn') {
+  if (!isSystemNote(fill) && (outcome === 'cancelled' || outcome === 'withdrawn')) {
     const settled = resolveLarkSettledTurnFields(fill, claimed)
     const update = updater()
     if (update && (await update(buildSettledStatusCard({ kind: 'stopped', ...settled })))) {
@@ -97,7 +98,7 @@ export async function deliverLarkTurnReply(params: {
   }
   // Before the fold, so the answer follows it at once.
   const answer =
-    outcome === 'no_answer' || markdown === null
+    outcome === 'no_answer' || isSystemNote(fill) || markdown === null
       ? undefined
       : await larkMentionText(client, target, markdown, fill.larkPlain)
   if (params.worksOn && !claimed) {

@@ -5,23 +5,42 @@ import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 
-function saved(write: (editor: Editor) => void): string {
+function withEditor<T>(markdown: string, run: (editor: Editor) => T): T {
   const codec = createRichMarkdownEditorCodec()
   const element = document.createElement('div')
   document.body.append(element)
   const editor = new Editor({
     element,
     extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor('', codec),
+    content: encodeRawMarkdownHtmlForRichEditor(markdown, codec),
     contentType: 'markdown'
   })
   try {
-    write(editor)
-    return editor.getMarkdown().trimEnd()
+    return run(editor)
   } finally {
     editor.destroy()
     element.remove()
   }
+}
+
+function saved(write: (editor: Editor) => void, markdown = ''): string {
+  return withEditor(markdown, (editor) => {
+    write(editor)
+    return editor.getMarkdown().trimEnd()
+  })
+}
+
+function openedLinks(markdown: string): string[] {
+  return withEditor(markdown, (editor) => {
+    const links: string[] = []
+    editor.state.doc.descendants((node) => {
+      const link = node.marks.find((mark) => mark.type.name === 'link')
+      if (link) {
+        links.push(`${node.text} -> ${link.attrs.href}`)
+      }
+    })
+    return links
+  })
 }
 
 function typed(text: string): string {
@@ -123,5 +142,61 @@ describe('rich markdown typed urls left unlinked', () => {
       '## Install *it*\n\nSee [a **b**](https://example.com/a), ' +
         '[c](https://example.com/c), ++d++ and **e**'
     )
+  })
+
+  it('keeps text typed beside a link out of it, and a replaced label in it', () => {
+    const type = (editor: Editor, text: string) => {
+      for (const char of text) {
+        editor.view.dispatch(editor.state.tr.insertText(char))
+      }
+    }
+    const edited = (markdown: string, from: number, to: number, text: string) =>
+      saved((editor) => {
+        editor.commands.setContent(markdown, { contentType: 'markdown' })
+        editor.commands.setTextSelection({ from, to })
+        type(editor, text)
+      })
+    const url = 'https://a.b/c'
+    const afterPaste = saved((editor) => {
+      editor.view.pasteText(url)
+      type(editor, ', ok')
+    })
+    expect(afterPaste).toBe(`[${url}](${url}), ok`)
+    expect(edited(`- [guide](${url})`, 8, 8, '、次')).toBe(`- [guide](${url})、次`)
+    expect(edited(`- [guide](${url})`, 3, 3, 'The ')).toBe(`- The [guide](${url})`)
+    expect(edited(`- [guide](${url})`, 3, 8, 'docs')).toBe(`- [docs](${url})`)
+    expect(edited(`- [the guide](${url})`, 7, 12, 'docs')).toBe(`- [the docs](${url})`)
+  })
+})
+
+describe('rich markdown autolinks in an opened file', () => {
+  it('leaves package versions as text, as GitHub and the preview do', () => {
+    for (const text of [
+      'react@18.2.0',
+      'Tested with react@18.2.0, vite@5.0.1.',
+      'pnpm add @scope/pkg@1.2.3',
+      'node@v20.1',
+      'git clone git@10.0.0.1:repo',
+      'x@foo.com_',
+      'x@foo.com-'
+    ]) {
+      expect(openedLinks(text), text).toEqual([])
+    }
+  })
+
+  it('still links email addresses', () => {
+    expect(openedLinks('Mail a.b+c@d.co.uk, me@foo_bar.com or react@18.2.0-beta.x.')).toEqual([
+      'a.b+c@d.co.uk -> mailto:a.b+c@d.co.uk',
+      'me@foo_bar.com -> mailto:me@foo_bar.com',
+      'react@18.2.0-beta.x -> mailto:react@18.2.0-beta.x'
+    ])
+  })
+
+  it('saves an edited version without a mailto link', () => {
+    const markdown = saved((editor) => {
+      const start = 1 + 'Requires react@18.'.length
+      editor.view.dispatch(editor.state.tr.insertText('3.1', start, start + '2.0'.length))
+    }, 'Requires react@18.2.0 or later.')
+    expect(markdown).toBe('Requires react@18.3.1 or later.')
   })
 })
