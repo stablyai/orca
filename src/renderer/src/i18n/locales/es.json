@@ -8693,7 +8693,7 @@
           "29c56f30ee": "Buscar actualizaciones",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
-          "5f83d86d92": "Changelog",
+          "5f83d86d92": "Registro de cambios",
           "cdc87f897e": "Documentación",
           "e565171a7c": "Atajos de teclado",
           "4cf5b868d7": "Enviar comentarios",
@@ -8702,7 +8702,7 @@
           "4e8f5710d3": "No se pudo reiniciar Orca.",
           "5161eef55d": "Reiniciando Orca...",
           "f8a2c91d4e": "Hitos",
-          "b7e4d2a19c": "Onboarding",
+          "b7e4d2a19c": "Configuración inicial",
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
@@ -10049,7 +10049,7 @@
         },
         "AgentsPane": {
           "d83834f5e6": "Detectando agentes instalados…",
-          "024bd95089": "agents",
+          "024bd95089": "agentes",
           "e8da2af684": "Disponibles para instalar",
           "ed3e110e61": "detectado",
           "02e0143be5": "Instalados",
@@ -26620,6 +26620,7 @@
       "undoCreateKeptContent": "Se conservó el elemento '{{name}}' al deshacer porque se añadió contenido después de crearlo.",
       "fileMoveFailed": "No se pudo mover '{{name}}'.",
       "fileRenameFailed": "No se pudo cambiar el nombre de '{{name}}'.",
+      "orcaRestartedMayBeDone": "Orca se reinició antes de poder confirmarlo. Es posible que se haya realizado.",
       "worktreeCreateFailed": "No se pudo crear el worktree.",
       "missingBaseBranchHelp": "Crea un commit inicial (por ejemplo, en main) o selecciona una rama existente en Crear desde y vuelve a intentarlo.",
       "baseBranchLookupFailedTitle": "No se pudo buscar la rama base",

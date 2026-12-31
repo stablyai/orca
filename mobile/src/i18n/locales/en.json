@@ -1186,6 +1186,11 @@
     },
     "bottomBar": {
       "new": "New"
+    },
+    "beside": {
+      "opensFullScreen": "This opens full screen",
+      "nothingOpen": "Nothing open",
+      "pickFromList": "Pick something from the list to open it here."
     }
   },
   "hooks": {
@@ -3206,7 +3211,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
-      "items": "Items"
+      "items": "Items",
+      "tabsAndFiles": "Tabs and files"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent history",

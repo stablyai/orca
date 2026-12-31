@@ -16197,7 +16197,7 @@
           "29c56f30ee": "Verificar Atualizações",
           "eb9884e55b": "Discord",
           "5687ab246a": "GitHub",
-          "5f83d86d92": "Changelog",
+          "5f83d86d92": "Registro de alterações",
           "cdc87f897e": "Documentação",
           "e565171a7c": "Atalhos de Teclado",
           "4cf5b868d7": "Enviar Feedback",
@@ -28949,6 +28949,7 @@
       }
     },
     "toastFallbacks": {
+      "orcaRestartedMayBeDone": "O Orca reiniciou antes de confirmar isto. A ação pode ter sido concluída.",
       "worktreeCreateFailed": "Não foi possível criar a worktree.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
       "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
