@@ -55,6 +55,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.addMembers !== undefined ||
     u.removeMember !== undefined ||
     u.removeMembers !== undefined ||
+    u.larkGroupDenials !== undefined ||
+    u.larkApps !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
     u.projectSecretGrants !== undefined ||
@@ -75,8 +77,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       u.linearWorkspaces !== undefined ||
       u.github !== undefined ||
       u.discordServers !== undefined ||
-      u.telegramBots !== undefined ||
-      u.larkApps !== undefined)
+      u.telegramBots !== undefined)
   ) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'

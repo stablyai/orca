@@ -324,6 +324,12 @@ export async function saveAndConnectLarkApp(
       {
         appId: saved.appId,
         region: saved.region,
+        ...(existing.larkApps?.some(
+          (app) =>
+            app.appId === saved.appId && app.region === saved.region && app.silentGroupDenials
+        )
+          ? { silentGroupDenials: true }
+          : {}),
         ...(saved.botName ? { botName: saved.botName } : {}),
         ...(saved.tenantName ? { tenantName: saved.tenantName } : {}),
         ...(saved.ownerOpenId ? { ownerOpenId: saved.ownerOpenId } : {}),

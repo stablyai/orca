@@ -252,6 +252,16 @@ export class LarkRouter {
       writtenFor: event.writtenFor?.openId
     })
     if (decision.kind === 'notice') {
+      if (
+        decision.noticeKind === 'not_allowed' &&
+        isGroup &&
+        mentionedBot &&
+        botLarkApps(bot).some((link) => link.appId === app.appId && link.silentGroupDenials)
+      ) {
+        // Silence only the reply. Leave the cooldown available for a later, visible refusal.
+        decision.releaseNotice()
+        return
+      }
       if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
         decision.releaseNotice()
       }

@@ -79,17 +79,22 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
       connector: service,
       workspace: tenant,
       outsiders: ready
-        ? listedGroupNames.length > 0
+        ? app.silentGroupDenials
           ? t(
-              'bots.lark.whoCanAsk.outsidersWithGroups',
-              'Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.',
-              { org: place, groups: listedGroupNames.join(', ') }
+              'bots.lark.whoCanAsk.silentGroupDenials',
+              'People without access get a notice in direct messages. Group @mentions from them get no reply.'
             )
-          : t(
-              'bots.lark.whoCanAsk.outsiders',
-              'Everyone else in {{org}} is told that only the owner or invited people can ask.',
-              { org: place }
-            )
+          : listedGroupNames.length > 0
+            ? t(
+                'bots.lark.whoCanAsk.outsidersWithGroups',
+                'Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.',
+                { org: place, groups: listedGroupNames.join(', ') }
+              )
+            : t(
+                'bots.lark.whoCanAsk.outsiders',
+                'Everyone else in {{org}} is told that only the owner or invited people can ask.',
+                { org: place }
+              )
         : null,
       notYet: t('bots.lark.whoCanAsk.notYet', 'Reconnect {{service}} to add people from {{org}}.', {
         service,
@@ -99,6 +104,7 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
   }, [
     app.appId,
     app.region,
+    app.silentGroupDenials,
     bot.hostId,
     bot.members,
     bot.name,

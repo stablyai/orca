@@ -139,7 +139,9 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
     botName: z.string().optional(),
     tenantName: z.string().optional(),
     ownerOpenId: z.string().optional(),
-    ownerName: z.string().optional()
+    ownerName: z.string().optional(),
+    /** Keep denying uninvited group @mentions, but don't post a refusal in the group. */
+    silentGroupDenials: z.boolean().optional()
   })
 )
 

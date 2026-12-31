@@ -59,6 +59,7 @@ describe('LarkRouter', () => {
       ]
     })
     const routed: LarkRoutedMessage[] = []
+    const unasked: string[] = []
     const notices: { appId: string; sender: string; text: string }[] = []
     const notes: { appId: string; sender: string; text: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
@@ -72,6 +73,7 @@ describe('LarkRouter', () => {
       getBot: (id) => (id === bot.id ? bot : null),
       isMessageGone: async (ev) => ev.messageId === 'om_grp_recalled',
       onAuthorizedMessage: async (msg) => void routed.push(msg),
+      onUnaskedMessage: async ({ event }) => void unasked.push(event.messageId),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
       sendNote: async (app, ev, text) =>
@@ -90,6 +92,8 @@ describe('LarkRouter', () => {
     })
     return {
       router,
+      bot,
+      unasked,
       stateStore,
       routed,
       notices,
@@ -136,6 +140,50 @@ describe('LarkRouter', () => {
     expect(routed[0]?.app.appId).toBe(APP_A)
     expect(notices).toHaveLength(1)
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
+  })
+
+  it('keeps a silently denied group mention out of both conversations and automations', async () => {
+    const { router, bot, routed, notices, unasked } = setup([
+      makeApp({}),
+      makeApp({ appId: APP_B })
+    ])
+    bot.larkApps = [
+      { appId: APP_A, region: 'feishu', silentGroupDenials: true },
+      { appId: APP_B, region: 'feishu' }
+    ]
+    const mention = {
+      appId: APP_A,
+      messageId: 'om_denied',
+      chatId: 'oc_group',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 hello' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    }
+    await router.handleMessage(mention)
+    expect(notices).toEqual([])
+    await router.handleMessage({
+      ...mention,
+      messageId: 'om_member',
+      senderOpenId: 'ou_member_sam'
+    })
+    await router.handleMessage({ ...mention, messageId: 'om_ordinary', mentions: [] })
+    await router.handleMessage({ ...mention, messageId: 'om_other_app', appId: APP_B })
+    await router.handleMessage({
+      ...mention,
+      messageId: 'om_dm',
+      chatId: 'oc_dm',
+      chatType: 'p2p',
+      mentions: []
+    })
+    // A silent denial must not consume the next notice's cooldown.
+    bot.larkApps[0].silentGroupDenials = false
+    await router.handleMessage({ ...mention, messageId: 'om_denied_again' })
+    expect(routed.map(({ event }) => event.messageId)).toEqual(['om_member'])
+    expect(unasked).toEqual(['om_ordinary'])
+    expect(notices.map(({ appId }) => appId)).toEqual([APP_B, APP_A, APP_A])
   })
 
   it('routes authorized attachment-only DMs while refusing strangers', async () => {

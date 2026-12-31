@@ -255,6 +255,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     removeMember,
     removeMembers,
     addMembers,
+    larkGroupDenials,
     lookAround,
     tidyUp,
     offerAnswer,
@@ -355,6 +356,13 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   if (rest.larkApps) {
     const appIds = rest.larkApps.map((app) => app.appId)
     next.members = membersStillIn(next.members, 'lark', appIds)
+  }
+  if (larkGroupDenials && next.larkApps) {
+    next.larkApps = next.larkApps.map((app) =>
+      app.appId === larkGroupDenials.appId
+        ? { ...app, silentGroupDenials: larkGroupDenials.silent }
+        : app
+    )
   }
   if (permissionMode === null) {
     delete next.permissionMode

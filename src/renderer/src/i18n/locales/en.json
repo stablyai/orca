@@ -36094,7 +36094,8 @@
         "groupNoteOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group. They can’t message it directly or approve actions.",
         "groupNoteMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups. They can’t message it directly or approve actions.",
         "hearAppsFeishu": "To hear {{names}}, turn on “Receive mentions from other bots and users” in <permissions>Feishu permissions</permissions>",
-        "hearAppsLark": "To hear {{names}}, turn on “Receive mentions from other bots and users” in <permissions>Lark permissions</permissions>"
+        "hearAppsLark": "To hear {{names}}, turn on “Receive mentions from other bots and users” in <permissions>Lark permissions</permissions>",
+        "silentGroupDenials": "People without access get a notice in direct messages. Group @mentions from them get no reply."
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copied to clipboard",
@@ -36128,7 +36129,8 @@
         "openPermissions": "Open {{service}} permissions",
         "planLimitReached": "{{service}} plan limit reached",
         "planLimitDetail": "Your company’s {{service}} plan has no app usage left this month.",
-        "openAdmin": "Open {{service}} admin"
+        "openAdmin": "Open {{service}} admin",
+        "silentGroupDenials": "Stay silent when someone without access @mentions this bot in a group"
       }
     },
     "toolOauth": {

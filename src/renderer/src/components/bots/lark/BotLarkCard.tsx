@@ -5,13 +5,17 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { refreshBotHost } from '@/lib/bot-catalog'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { callBotRpc } from '@/lib/bot-hosts'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '#shared/bot-types'
+import { BOTS_LARK_SILENT_GROUP_DENIALS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { larkEndpoints } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
@@ -84,6 +88,22 @@ export function BotLarkCard(p: {
       : t('bots.lark.service.lark', 'Lark')
   const place = face.live?.tenantName || app.tenantName || service
   const people = useLarkWhoCanAsk(bot, app)
+  const canSilence = useBotHostHas(bot.hostId, BOTS_LARK_SILENT_GROUP_DENIALS_CAPABILITY)
+  const [savingDenials, setSavingDenials] = useState(false)
+
+  const setSilentGroupDenials = async (silent: boolean): Promise<void> => {
+    setSavingDenials(true)
+    try {
+      await callBotRpc(bot, 'bots.update', {
+        botId: bot.id,
+        updates: { larkGroupDenials: { appId: app.appId, silent } }
+      })
+      await refreshBotHost(bot.hostId)
+    } catch (error: unknown) {
+      toast.error(botErrorMessage(error))
+    }
+    setSavingDenials(false)
+  }
 
   const copyAdminApprovalLink = async (): Promise<void> => {
     await copyClipboardText({
@@ -405,6 +425,20 @@ export function BotLarkCard(p: {
             </div>
           </BotConnectorSection>
           <BotWhoCanAskInsetList bot={bot} service={people} />
+          {canSilence && !bot.shareViewer && people.outsiders !== null ? (
+            <label className="mt-3 flex items-center justify-between gap-3 text-xs leading-5">
+              {t(
+                'bots.lark.connection.silentGroupDenials',
+                'Stay silent when someone without access @mentions this bot in a group'
+              )}
+              <Switch
+                checked={app.silentGroupDenials ?? false}
+                disabled={savingDenials}
+                pending={savingDenials ? 'saving' : undefined}
+                onCheckedChange={(silent) => void setSilentGroupDenials(silent)}
+              />
+            </label>
+          ) : null}
           <LarkHearAppsNote
             bot={bot}
             app={app}
