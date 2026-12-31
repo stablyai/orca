@@ -125,12 +125,10 @@ export class CodexAccountRegistration {
       undefined,
       account.id
     )
-    await this.loginThroughStagingHome(managedHomePath, account.id, login)
-    const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
+    const loginFields = await this.loginThroughStagingHome(managedHomePath, account.id, login)
 
     const settings = this.dependencies.store.getSettings()
-    const now = Date.now()
-    const loginFields = codexLoginFields(identity, now)
+    const now = loginFields.lastAuthenticatedAt
     const updatedAccounts = settings.codexManagedAccounts.map((entry) =>
       entry.id === accountId ? { ...entry, ...loginFields, updatedAt: now } : entry
     )
@@ -178,7 +176,7 @@ export class CodexAccountRegistration {
     managedHomePath: string,
     accountId: string,
     login: (managedHomePath: string) => Promise<void>
-  ): Promise<void> {
+  ) {
     const stagingHomePath = join(managedHomePath, REAUTH_STAGING_DIR_NAME)
     removeStagingHome(stagingHomePath)
     mkdirSync(stagingHomePath, { recursive: true })
@@ -192,7 +190,7 @@ export class CodexAccountRegistration {
     }
     try {
       await login(stagingHomePath)
-      await replaceCodexAuth(managedHomePath, () =>
+      return await replaceCodexAuth(managedHomePath, () =>
         this.dependencies.managedHomes.importAuthFromHome(
           stagingHomePath,
           managedHomePath,
