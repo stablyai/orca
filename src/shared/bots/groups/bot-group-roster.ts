@@ -74,6 +74,35 @@ export function botGroupHostMemberBots<B extends ListedBotRef>(
   return group.members.flatMap((member) => listedBotOnHost(bots, hostId, member.botId) ?? [])
 }
 
+type GroupRoster = Pick<BotGroup, 'id' | 'members' | 'remoteMembers'> & { hostId: string }
+
+/** Only the group's own host can delete its bots. Other groups may use them as guests. */
+export function botGroupDeletionCandidates<B extends ListedBotRef>(
+  group: GroupRoster,
+  bots: readonly B[],
+  groups: readonly GroupRoster[]
+): B[] {
+  const members = botGroupHostMemberBots(group, bots)
+  const kept = new Set<string>()
+  for (const other of groups) {
+    if (other.hostId === group.hostId) {
+      if (other.id !== group.id) {
+        for (const member of other.members) {
+          kept.add(member.botId)
+        }
+      }
+    } else {
+      for (const guest of other.remoteMembers ?? []) {
+        const bot = resolveRemoteMemberInCatalog(other, guest, members)
+        if (bot) {
+          kept.add(bot.id)
+        }
+      }
+    }
+  }
+  return members.filter((bot) => !kept.has(bot.id))
+}
+
 /** The listed bot a saved remote member names. `environmentId` is the group's computer's own pairing, so
  *  any other viewer matches by bot id alone, its own bot first; the saved Home Chat id goes stale. */
 export function resolveRemoteMemberInCatalog<B extends ListedBotRef>(
