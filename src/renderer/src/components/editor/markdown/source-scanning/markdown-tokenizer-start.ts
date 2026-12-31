@@ -66,28 +66,41 @@ export function registerMarkdownOutsideCodeTokenizerStart(
   lookbehindLength: number
 ) {
   startCursorFactories.set(start, (input) => {
-    let codeSpans: MarkdownCodeSpanScanner | undefined
+    const createInlineCodeCheck = createInlineCodeCheckFactory(input)
     return createMarkdownTokenizerStartSearchCursor((source) => {
-      codeSpans ??= createMarkdownCodeSpanScanner(input)
       const offset = input.length - source.length
       // Marked passes a block without its first character, which can open a code span.
-      const isInlineCode = createInlineCodeCheck(input, codeSpans, Math.max(0, offset - 1))
+      const isInlineCode = createInlineCodeCheck(Math.max(0, offset - 1))
       return start(source, (position) => isInlineCode(offset + position))
     }, lookbehindLength)
   })
   return registerMarkdownTokenizerStart(marker, start)
 }
 
-function createInlineCodeCheck(input: string, codeSpans: MarkdownCodeSpanScanner, from: number) {
-  let run = input.indexOf('`', from)
-  let codeEnd = from
-  return (position: number): boolean => {
-    while (run !== -1 && run < position && codeEnd <= position) {
-      const end = codeSpans.findSpanEnd(run)
-      codeEnd = end ?? codeEnd
-      run = input.indexOf('`', end ?? skipMarkdownBacktickRun(input, run))
+function createInlineCodeCheckFactory(input: string) {
+  let codeSpans: MarkdownCodeSpanScanner | undefined
+  let searchedFrom = 0
+  let nextBacktick = input.indexOf('`')
+  // Keep the last hit, so formulas before a distant backtick do not each search up to it.
+  const findBacktick = (from: number): number => {
+    if (from < searchedFrom || (nextBacktick !== -1 && nextBacktick < from)) {
+      searchedFrom = from
+      nextBacktick = input.indexOf('`', from)
     }
-    return position < codeEnd
+    return nextBacktick
+  }
+  return (from: number) => {
+    let run = findBacktick(from)
+    let codeEnd = from
+    return (position: number): boolean => {
+      while (run !== -1 && run < position && codeEnd <= position) {
+        codeSpans ??= createMarkdownCodeSpanScanner(input)
+        const end = codeSpans.findSpanEnd(run)
+        codeEnd = end ?? codeEnd
+        run = findBacktick(end ?? skipMarkdownBacktickRun(input, run))
+      }
+      return position < codeEnd
+    }
   }
 }
 

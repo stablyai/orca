@@ -4,27 +4,38 @@ import { registerMarkdownOutsideCodeTokenizerStart } from '../../markdown/source
 import { typesetMathOnceMounted } from './rich-markdown-inline-math'
 
 const FORMULA = /\$\$([^$]+)\$\$/y
+// Nothing follows the opener on its line, and the closer has a line of its own.
+const FORMULA_ON_OWN_LINES = /\$\$[ \t]*\n[^$]*\n[ \t]*\$\$[ \t]*(?:\n|$)/y
 const BLANK_LINE = /\n[ \t]*\n/
 // A backtick in `\text{…}` is a quote mark, so it opens no code span over the closing `$$`.
 const QUOTE_IN_BRACES = /\{[^{}]*`/
 const INDENT = /^ {1,3}(?=\$\$)/
 
+function matchAt(pattern: RegExp, source: string, position: number): RegExpExecArray | null {
+  pattern.lastIndex = position
+  return pattern.exec(source)
+}
+
 /** Marked cuts the paragraph here and saves the cut as a line break, so skip a `$$` that opens no formula. */
 function findBlockMathStart(source: string, isInlineCode = (_position: number) => false): number {
   let position = source.indexOf('$$')
   while (position !== -1) {
-    FORMULA.lastIndex = position
-    const latex = isInlineCode(position) ? undefined : FORMULA.exec(source)?.[1]
-    if (
-      latex !== undefined &&
-      (!isInlineCode(FORMULA.lastIndex - 2) || QUOTE_IN_BRACES.test(latex))
-    ) {
-      const lineBreak = source.lastIndexOf('\n', position)
-      if (lineBreak !== -1 && /^ {0,3}$/.test(source.slice(lineBreak + 1, position))) {
-        return lineBreak + 1
+    const formula = matchAt(FORMULA, source, position)
+    if (formula) {
+      let lineStart = position
+      while (position - lineStart < 3 && source[lineStart - 1] === ' ') {
+        lineStart--
       }
-      // Mid-line, both markers belong to one paragraph; two paragraphs that each mention `$$` hold no formula.
-      if (!BLANK_LINE.test(latex)) {
+      if (source[lineStart - 1] === '\n') {
+        return lineStart
+      }
+      const [raw, latex] = formula
+      if (
+        !isInlineCode(position) &&
+        (!isInlineCode(position + raw.length - 2) || QUOTE_IN_BRACES.test(latex)) &&
+        // Two paragraphs that each mention `$$` hold no formula.
+        (!BLANK_LINE.test(latex) || matchAt(FORMULA_ON_OWN_LINES, source, position))
+      ) {
         return position
       }
     }

@@ -68,6 +68,18 @@ it('still reads display math after prose', () => {
   expect(openAndSave('Rows:\n  $$\na\n\nb\n  $$').saved).toBe('Rows:\n\n$$\na\n\nb\n$$')
   expect(openAndSave('  $$\na\n\nb\n  $$').saved).toBe('$$\na\n\nb\n$$')
   expect(openAndSave('Energy $$E = mc^2$$').saved).toBe('Energy \n\n$$\nE = mc^2\n$$')
+  // The closing `$$` of a formula opened after prose must not open one over the next heading.
+  expect(
+    openAndSave('First: $$\nx = 1\n\ny = 2\n$$\n\nLong prose.\n\n## Heading\n\n$$\nz\n$$\n\nEnd.')
+      .saved
+  ).toBe('First: \n\n$$\nx = 1\n\ny = 2\n$$\n\nLong prose.\n\n## Heading\n\n$$\nz\n$$\n\nEnd.')
+  expect(openAndSave('Eq: $$\n\na*b*c = \\{x\\} \\\\ \\, y_1\n\n$$').saved).toBe(
+    'Eq: \n\n$$\na*b*c = \\{x\\} \\\\ \\, y_1\n$$'
+  )
+  // Backticks around a formula on its own lines are quote marks.
+  expect(openAndSave("The ``set'' is\n$$\nx = 1\ny = 2\n$$\nand the ``ring'' is not.").saved).toBe(
+    "The ``set'' is\n\n$$\nx = 1\ny = 2\n$$\n\nand the ``ring'' is not."
+  )
 })
 
 it.each([

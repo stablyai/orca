@@ -22,6 +22,7 @@ import {
   getItemContentIndent,
   ORDERED_LIST_MARKER_PATTERN
 } from '../lists/rich-markdown-ordered-list-lines'
+import { paragraphInlineTokens } from '../schema/rich-markdown-paragraph-tokens'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 
@@ -125,6 +126,14 @@ class RichMarkdownTokenizer extends Tokenizer {
     return headingFromTail === undefined
       ? undefined
       : super.lheading(source.slice(0, source.length - headingFromTail))
+  }
+
+  paragraph(source: string): Tokens.Paragraph | undefined {
+    const token = super.paragraph(source)
+    if (token?.tokens) {
+      paragraphInlineTokens.add(token.tokens)
+    }
+    return token
   }
 
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
