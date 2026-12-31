@@ -157,7 +157,7 @@ export class StructuredAgentSessionIdleSweep {
 
   /** Updates only inspect the child. History refresh may retire it after revalidation. */
   retireIdleChild = async (
-    tasks: StructuredAgentSessionTaskQueue,
+    tasks: Pick<StructuredAgentSessionTaskQueue, 'retireIfIdle'>,
     id: string,
     current: () => boolean,
     action: HistoryCheck | ((idle: () => boolean) => void)
