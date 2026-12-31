@@ -10,7 +10,7 @@ export type PaneRestartSession = {
   manualMove?: {
     readonly busy: boolean
     stopBegan: boolean
-    current: () => boolean
+    /** The last word on the pick: once the agent is stopped, its start uses whatever is selected. */
     beforeStop: () => AgentPaneRestartRefusal | null
     signal: AbortSignal
     unconfirmed: () => void
