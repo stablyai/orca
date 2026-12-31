@@ -7239,7 +7239,29 @@
       "nextRun": "Läuft bei Ereignissen"
     },
     "eventsWontFire": "Läuft nur nach Zeitplan: braucht den Konnektor {{connectors}}",
-    "wontFire": "Läuft nicht: braucht den Konnektor {{connectors}}"
+    "wontFire": "Läuft nicht: braucht den Konnektor {{connectors}}",
+    "results": {
+      "ownerDm": "Deine Direktnachrichten",
+      "linearIssueAsk": "Linear-Issue…",
+      "useTyped": "„{{place}}“ verwenden",
+      "connectChatApp": "Verbinde {{name}} mit einer Chat-App, um Ergebnisse an einen Kanal zu senden.",
+      "loading": "Kanäle werden geladen…",
+      "searching": "Suche läuft…",
+      "typeChannel": "Gib einen Kanal ein oder füge einen Link ein.",
+      "more": "Es werden nicht alle Kanäle angezeigt. Gib für die übrigen einen Namen ein oder füge einen Link ein.",
+      "noMatch": "Keine Kanäle entsprechen deiner Suche.",
+      "noChannels": "{{name}} ist noch in keinem Kanal und keiner Gruppe. Füge den Bot in der Chat-App hinzu und öffne diese Liste dann erneut.",
+      "issueHelp": "Gib einen Schlüssel wie ENG-123 ein oder füge einen Link ein.",
+      "channels": "Kanäle",
+      "joins": "{{name}} tritt beim Senden bei",
+      "gone": "{{name}} kann in diesem Kanal nicht mehr posten. Wähle einen anderen.",
+      "noLinear": "{{name}} ist nicht mehr mit Linear verbunden.",
+      "threadNeeds": "Das funktioniert nur, wenn ein Ereignis den Lauf startet, jedes Mal in einer neuen Unterhaltung.",
+      "threadNeedsCloud": "Orca Cloud unterstützt das noch nicht.",
+      "issueSearch": "Issue-Schlüssel oder Link",
+      "search": "Suchen oder Link einfügen",
+      "failed": "Die Kanäle aus {{app}} konnten nicht geladen werden"
+    }
   },
   "auto": {
     "components": {

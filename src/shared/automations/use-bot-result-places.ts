@@ -69,7 +69,8 @@ export function createBotResultPlacesHook({
     botId,
     canList,
     saved,
-    search
+    search,
+    startsOpen = false
   }: {
     /** Must keep its identity while its bot's computer does. */
     ask: AskResultPlaces
@@ -79,8 +80,10 @@ export function createBotResultPlacesHook({
     saved: string
     /** Words to look for among channels the bot isn't in, or ''. */
     search: string
+    /** The list is shown from the start, not first at `load`. */
+    startsOpen?: boolean
   }) {
-    const [asked, setAsked] = useState({ opening: 0, saved })
+    const [asked, setAsked] = useState({ opening: startsOpen ? 1 : 0, saved })
     const list = useAnswer(
       ask,
       { botId, ...asked },
@@ -157,6 +160,7 @@ export function createBotResultsHook<Source>(
       ...botResultsView({ ...shown, apps, places, query, asksIssue }),
       query,
       setQuery,
+      asksIssue,
       askIssue,
       load: places.load
     }

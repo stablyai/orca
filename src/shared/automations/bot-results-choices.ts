@@ -342,6 +342,7 @@ export function botResultsView({
   query,
   asksIssue,
   match,
+  most = Infinity,
   t
 }: {
   target: AutomationBotTarget
@@ -360,6 +361,8 @@ export function botResultsView({
   asksIssue: boolean
   /** matchingPlaces, with the app's own order. */
   match: MatchPlaces
+  /** The most channels to list at once, for an app that draws every row; the rest are found by typing. */
+  most?: number
   t: CopyTranslate
 }) {
   const typed = query.trim()
@@ -371,14 +374,25 @@ export function botResultsView({
   const issueLabel = t('automations.botTarget.linearIssueLabel', 'Linear issue')
 
   const plain = plainRows(resultsTo, name, { threadReady, offersIssue, issueLabel }, t)
-  const { savedRow, gone, joined, others } = channelRows(places, resultsTo, typed, match)
+  const { savedRow, gone, joined: all, others } = channelRows(places, resultsTo, typed, match)
+  const joined = all.slice(0, most)
+  const isCut = joined.length < all.length
+  if (isCut && savedRow && !typed && !joined.some(({ id }) => id === savedRow.id)) {
+    joined.unshift(savedRow)
+  }
   const typedText = typedRows(typed, issue, { asksIssue, offersIssue, mayType, issueLabel }, t)
   const searchQuery = toComposedSearchQuery(foldSearchText(typed))
   const first = plain.filter(({ title }) =>
     includesComposedSearchText(foldSearchText(title), searchQuery)
   )
   const found = joined.length + others.length + (typed ? first.length + typedText.length : 0) > 0
-  const note = channelNote(places, typed, name, { mayType, found }, t)
+  const note = channelNote(
+    isCut ? { ...places, hasMore: true } : places,
+    typed,
+    name,
+    { mayType, found },
+    t
+  )
   const sections: ResultsSection[] = asksIssue
     ? [
         {

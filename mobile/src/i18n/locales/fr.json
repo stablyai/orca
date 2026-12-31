@@ -7409,7 +7409,29 @@
       "nextRun": "S’exécute sur événements"
     },
     "eventsWontFire": "S’exécute uniquement selon sa planification : nécessite le connecteur {{connectors}}",
-    "wontFire": "Ne s’exécutera pas : nécessite le connecteur {{connectors}}"
+    "wontFire": "Ne s’exécutera pas : nécessite le connecteur {{connectors}}",
+    "results": {
+      "ownerDm": "Vos messages privés",
+      "linearIssueAsk": "Issue Linear…",
+      "useTyped": "Utiliser « {{place}} »",
+      "connectChatApp": "Connectez {{name}} à une application de chat pour envoyer les résultats dans un canal.",
+      "loading": "Chargement des canaux…",
+      "searching": "Recherche…",
+      "typeChannel": "Saisissez un canal ou collez un lien.",
+      "more": "Tous les canaux ne sont pas affichés. Saisissez un nom ou collez un lien pour les autres.",
+      "noMatch": "Aucun canal ne correspond à votre recherche.",
+      "noChannels": "{{name}} n’est encore dans aucun canal ni groupe. Ajoutez-le dans l’application de chat, puis rouvrez cette liste.",
+      "issueHelp": "Saisissez une clé comme ENG-123 ou collez un lien.",
+      "channels": "Canaux",
+      "joins": "{{name}} rejoint le canal en publiant",
+      "gone": "{{name}} ne peut plus publier dans ce canal. Choisissez-en un autre.",
+      "noLinear": "{{name}} n’est plus connecté à Linear.",
+      "threadNeeds": "Cela ne fonctionne que lorsqu’un événement le déclenche, dans une nouvelle conversation à chaque fois.",
+      "threadNeedsCloud": "Orca Cloud ne le prend pas encore en charge.",
+      "issueSearch": "Clé d’issue ou lien",
+      "search": "Rechercher ou coller un lien",
+      "failed": "Impossible de charger les canaux de {{app}}"
+    }
   },
   "auto": {
     "components": {

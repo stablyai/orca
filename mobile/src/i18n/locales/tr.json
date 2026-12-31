@@ -7167,6 +7167,28 @@
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
       "nextRun": "Olaylarda çalışır"
+    },
+    "results": {
+      "ownerDm": "Size özel mesaj",
+      "linearIssueAsk": "Linear kaydı…",
+      "useTyped": "“{{place}}” kullan",
+      "connectChatApp": "Sonuçları bir kanala göndermek için {{name}} botunu bir sohbet uygulamasına bağlayın.",
+      "loading": "Kanallar yükleniyor…",
+      "searching": "Aranıyor…",
+      "typeChannel": "Bir kanal yazın veya bağlantı yapıştırın.",
+      "more": "Kanalların tümü gösterilmiyor. Diğerleri için bir ad yazın veya bağlantı yapıştırın.",
+      "noMatch": "Aramanızla eşleşen kanal yok.",
+      "noChannels": "{{name}} henüz bir kanalda veya grupta değil. Sohbet uygulamasında birine ekleyin, ardından bu listeyi yeniden açın.",
+      "issueHelp": "ENG-123 gibi bir anahtar yazın veya bağlantı yapıştırın.",
+      "channels": "Kanallar",
+      "joins": "{{name}} gönderirken katılır",
+      "gone": "{{name}} artık bu kanala gönderemiyor. Başka bir kanal seçin.",
+      "noLinear": "{{name}} artık Linear’a bağlı değil.",
+      "threadNeeds": "Bu yalnızca bir olay başlattığında ve her seferinde yeni bir sohbette çalışır.",
+      "threadNeedsCloud": "Orca Cloud bunu henüz desteklemiyor.",
+      "issueSearch": "Kayıt anahtarı veya bağlantı",
+      "search": "Arayın veya bağlantı yapıştırın",
+      "failed": "{{app}} kanalları yüklenemedi"
     }
   },
   "auto": {

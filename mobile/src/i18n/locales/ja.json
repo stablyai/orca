@@ -7232,7 +7232,29 @@
       "nextRun": "イベント時に実行"
     },
     "eventsWontFire": "スケジュールでのみ実行されます：{{connectors}} コネクターが必要です",
-    "wontFire": "実行されません：{{connectors}} コネクターが必要です"
+    "wontFire": "実行されません：{{connectors}} コネクターが必要です",
+    "results": {
+      "ownerDm": "あなたへの DM",
+      "linearIssueAsk": "Linear Issue…",
+      "useTyped": "「{{place}}」を使う",
+      "connectChatApp": "結果をチャンネルに送信するには、{{name}} をチャットアプリに接続してください。",
+      "loading": "チャンネルを読み込み中…",
+      "searching": "検索中…",
+      "typeChannel": "チャンネル名を入力するか、リンクを貼り付けてください。",
+      "more": "一部のチャンネルは表示されていません。ほかのチャンネルは名前を入力するか、リンクを貼り付けてください。",
+      "noMatch": "検索に一致するチャンネルはありません。",
+      "noChannels": "{{name}} はまだどのチャンネルやグループにも参加していません。チャットアプリで追加してから、このリストを開き直してください。",
+      "issueHelp": "ENG-123 のようなキーを入力するか、リンクを貼り付けてください。",
+      "channels": "チャンネル",
+      "joins": "{{name}} が投稿時に参加",
+      "gone": "{{name}} はこのチャンネルに投稿できなくなりました。別のチャンネルを選んでください。",
+      "noLinear": "{{name}} は Linear に接続されていません。",
+      "threadNeeds": "イベントで起動し、毎回新規の会話を使う場合にのみ機能します。",
+      "threadNeedsCloud": "Orca Cloud はまだ対応していません。",
+      "issueSearch": "Issue キーまたはリンク",
+      "search": "検索またはリンクを貼り付け",
+      "failed": "{{app}} のチャンネルを読み込めませんでした"
+    }
   },
   "auto": {
     "components": {

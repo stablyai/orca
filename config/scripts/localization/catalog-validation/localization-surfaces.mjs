@@ -201,6 +201,7 @@ export const LOCALIZATION_SURFACES = {
       HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
+      BOT_RESULTS_LIST,
       ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),

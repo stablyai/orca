@@ -7409,7 +7409,29 @@
       "nextRun": "Se ejecuta con eventos"
     },
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector de {{connectors}}",
-    "wontFire": "No se ejecutará: necesita el conector de {{connectors}}"
+    "wontFire": "No se ejecutará: necesita el conector de {{connectors}}",
+    "results": {
+      "ownerDm": "Tus mensajes directos",
+      "linearIssueAsk": "Issue de Linear…",
+      "useTyped": "Usar «{{place}}»",
+      "connectChatApp": "Conecta {{name}} a una app de chat para enviar resultados a un canal.",
+      "loading": "Cargando canales…",
+      "searching": "Buscando…",
+      "typeChannel": "Escribe un canal o pega un enlace.",
+      "more": "No se muestran todos los canales. Escribe un nombre o pega un enlace para los demás.",
+      "noMatch": "Ningún canal coincide con tu búsqueda.",
+      "noChannels": "{{name}} aún no está en ningún canal ni grupo. Añádelo a uno en la app de chat y vuelve a abrir esta lista.",
+      "issueHelp": "Escribe una clave como ENG-123 o pega un enlace.",
+      "channels": "Canales",
+      "joins": "{{name}} se une al publicar",
+      "gone": "{{name}} ya no puede publicar en este canal. Elige otro.",
+      "noLinear": "{{name}} ya no está conectado a Linear.",
+      "threadNeeds": "Esto solo funciona cuando lo inicia un evento, con una conversación nueva cada vez.",
+      "threadNeedsCloud": "Orca Cloud aún no admite esto.",
+      "issueSearch": "Clave del issue o enlace",
+      "search": "Busca o pega un enlace",
+      "failed": "No se pudieron cargar los canales de {{app}}"
+    }
   },
   "auto": {
     "components": {

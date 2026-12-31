@@ -7163,7 +7163,29 @@
       "nextRun": "依事件執行"
     },
     "eventsWontFire": "只會依排程執行：需要 {{connectors}} 連接器",
-    "wontFire": "不會執行：需要 {{connectors}} 連接器"
+    "wontFire": "不會執行：需要 {{connectors}} 連接器",
+    "results": {
+      "ownerDm": "你的私訊",
+      "linearIssueAsk": "Linear 議題…",
+      "useTyped": "使用「{{place}}」",
+      "connectChatApp": "將 {{name}} 連線到聊天應用程式後，才能把結果傳送到頻道。",
+      "loading": "正在載入頻道…",
+      "searching": "正在搜尋…",
+      "typeChannel": "輸入頻道名稱或貼上連結。",
+      "more": "未顯示所有頻道。其他頻道請輸入名稱或貼上連結。",
+      "noMatch": "沒有符合搜尋的頻道。",
+      "noChannels": "{{name}} 還不在任何頻道或群組中。請先在聊天應用程式中加入它，再重新開啟此清單。",
+      "issueHelp": "輸入 ENG-123 這類編號，或貼上連結。",
+      "channels": "頻道",
+      "joins": "{{name}} 傳送時會加入",
+      "gone": "{{name}} 已無法在此頻道傳送訊息。請選擇其他頻道。",
+      "noLinear": "{{name}} 已不再連線 Linear。",
+      "threadNeeds": "僅在由事件觸發且每次使用新對話時有效。",
+      "threadNeedsCloud": "Orca Cloud 尚不支援。",
+      "issueSearch": "議題編號或連結",
+      "search": "搜尋或貼上連結",
+      "failed": "無法載入 {{app}} 的頻道"
+    }
   },
   "auto": {
     "components": {

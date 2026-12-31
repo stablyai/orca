@@ -7238,7 +7238,29 @@
       "nextRun": "이벤트 발생 시 실행"
     },
     "eventsWontFire": "일정에 따라서만 실행됨: {{connectors}} 커넥터가 필요합니다",
-    "wontFire": "실행되지 않음: {{connectors}} 커넥터가 필요합니다"
+    "wontFire": "실행되지 않음: {{connectors}} 커넥터가 필요합니다",
+    "results": {
+      "ownerDm": "내 DM",
+      "linearIssueAsk": "Linear 이슈…",
+      "useTyped": "“{{place}}” 사용",
+      "connectChatApp": "결과를 채널로 보내려면 {{name}}을(를) 채팅 앱에 연결하세요.",
+      "loading": "채널 불러오는 중…",
+      "searching": "검색 중…",
+      "typeChannel": "채널을 입력하거나 링크를 붙여 넣으세요.",
+      "more": "일부 채널만 표시됩니다. 다른 채널은 이름을 입력하거나 링크를 붙여 넣으세요.",
+      "noMatch": "검색과 일치하는 채널이 없습니다.",
+      "noChannels": "{{name}}이(가) 아직 채널이나 그룹에 없습니다. 채팅 앱에서 추가한 다음 이 목록을 다시 여세요.",
+      "issueHelp": "ENG-123 같은 키를 입력하거나 링크를 붙여 넣으세요.",
+      "channels": "채널",
+      "joins": "{{name}}이(가) 게시할 때 참여",
+      "gone": "{{name}}이(가) 더 이상 이 채널에 게시할 수 없습니다. 다른 채널을 선택하세요.",
+      "noLinear": "{{name}}이(가) 더 이상 Linear에 연결되어 있지 않습니다.",
+      "threadNeeds": "이벤트로 시작되고 매번 새 대화를 사용할 때만 작동합니다.",
+      "threadNeedsCloud": "Orca Cloud는 아직 지원하지 않습니다.",
+      "issueSearch": "이슈 키 또는 링크",
+      "search": "검색하거나 링크 붙여넣기",
+      "failed": "{{app}}의 채널을 불러오지 못했습니다"
+    }
   },
   "auto": {
     "components": {

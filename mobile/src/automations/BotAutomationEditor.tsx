@@ -432,6 +432,7 @@ export function BotAutomationEditor(props: {
         ) : null}
         {target && bot ? (
           <BotAutomationTargetRows
+            client={client}
             target={target}
             bot={bot}
             botRow={botRow}

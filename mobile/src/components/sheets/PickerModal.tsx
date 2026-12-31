@@ -16,6 +16,7 @@ import { MobileSearchField } from '../controls/MobileSearchField'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 import { SheetBarGround } from '../nav-bar/SheetBarGround'
 import { filterPickerOptions } from './picker-option-search'
+import { SettingsNote } from '../../settings/settings-screen-frame'
 import { WaitSpinner } from '../feedback/WaitSpinner'
 
 export type PickerOption<T extends string = string> = {
@@ -28,6 +29,23 @@ export type PickerOption<T extends string = string> = {
   fontFamily?: string
   /** Options sharing a section are grouped under its header, in the order they appear. */
   section?: string
+  /** Picking it leaves the sheet open. */
+  staysOpen?: boolean
+}
+
+type PickerSection<T extends string> = {
+  title?: string
+  options: PickerOption<T>[]
+  note?: string | null
+}
+
+/** Rows somebody else searches, which may still be arriving. */
+type LivePicker<T extends string = string> = {
+  sections: PickerSection<T>[]
+  query: string
+  onQueryChange: (query: string) => void
+  /** Moves the cursor to the search once it turns true. */
+  focusSearch?: boolean
 }
 
 type Props<T extends string = string> = {
@@ -53,7 +71,7 @@ type Props<T extends string = string> = {
   onRetry?: () => void
 }
 
-type PickerModalContentProps<T extends string = string> = Pick<
+type PickerModalContentProps<T extends string = string> = { live?: LivePicker<T> } & Pick<
   Props<T>,
   | 'title'
   | 'subtitle'
@@ -109,7 +127,7 @@ export function PickerModal<T extends string = string>({
   )
 }
 
-function PickerModalContent<T extends string = string>({
+export function PickerModalContent<T extends string = string>({
   title,
   subtitle,
   options,
@@ -122,11 +140,13 @@ function PickerModalContent<T extends string = string>({
   toSearchQuery,
   loading,
   error,
-  onRetry
+  onRetry,
+  live
 }: PickerModalContentProps<T>) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const [query, setQuery] = useState('')
+  const [typed, setTyped] = useState('')
+  const query = live?.query ?? typed
   // Opens with the chosen row in view, unless that would scroll the search away.
   const reveal = useContext(RevealInDrawerContext)
   const chosenRow = useRef<HostInstance>(null)
@@ -138,13 +158,15 @@ function PickerModalContent<T extends string = string>({
       reveal(chosenRow.current, HEADER_STAYS ? header.current : null)
     }
   })
-  const visibleOptions = searchable
-    ? filterPickerOptions(options, toSearchQuery?.(query) ?? query)
-    : options
+  const visibleOptions = live
+    ? live.sections.flatMap((section) => section.options)
+    : searchable
+      ? filterPickerOptions(options, toSearchQuery?.(query) ?? query)
+      : options
   // Put option rows in shown child; closed BottomDrawer returns null, avoiding hidden-content rebuilds on parent renders.
   const hasIcons = visibleOptions.some((opt) => opt.renderIcon !== undefined)
-  const sections: { title: string | undefined; options: PickerOption<T>[] }[] = []
-  for (const opt of visibleOptions) {
+  const sections: PickerSection<T>[] = live ? live.sections : []
+  for (const opt of live ? [] : visibleOptions) {
     const last = sections.at(-1)
     if (last && last.title === opt.section) {
       last.options.push(opt)
@@ -152,6 +174,22 @@ function PickerModalContent<T extends string = string>({
       sections.push({ title: opt.section, options: [opt] })
     }
   }
+  const failure =
+    // A transport drop can carry an empty message; it is still a failure, so test for null.
+    !loading && error != null ? (
+      <View style={styles.errorBlock}>
+        <Text style={styles.errorText}>{error}</Text>
+        {onRetry ? (
+          <Pressable
+            style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
+            accessibilityRole="button"
+            onPress={onRetry}
+          >
+            <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    ) : null
   return (
     <View style={styles.content}>
       <View ref={header} style={styles.header}>
@@ -161,34 +199,21 @@ function PickerModalContent<T extends string = string>({
           <MobileSearchField
             value={query}
             onChangeText={(text) => {
-              setQuery(text)
+              ;(live?.onQueryChange ?? setTyped)(text)
               reveal(null)
             }}
             placeholder={
               searchPlaceholder ?? t('automations.mobile.searchOptions', 'Search options')
             }
+            autoFocus={live?.focusSearch}
           />
         ) : null}
       </View>
       {loading ? <WaitSpinner style={styles.status} /> : null}
-      {/* A transport drop can carry an empty message; it is still a failure, so test for null. */}
-      {!loading && error != null ? (
-        <View style={styles.errorBlock}>
-          <Text style={styles.errorText}>{error}</Text>
-          {onRetry ? (
-            <Pressable
-              style={({ pressed }) => [styles.retryButton, pressed && pressedStyle]}
-              accessibilityRole="button"
-              onPress={onRetry}
-            >
-              <Text style={styles.retryText}>{t('common.retry', 'Retry')}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
+      {live ? null : failure}
       {sections.map((section, index) => (
-        <View key={section.options[0]?.value}>
-          {section.title !== undefined ? (
+        <View key={section.options[0]?.value ?? 'note'}>
+          {section.title !== undefined && section.options.length > 0 ? (
             <SectionHeader title={section.title} first={index === 0} />
           ) : null}
           <ListGroup separatorInset={hasIcons ? LIST_LEADING_INSET : LIST_ROW_PADDING}>
@@ -198,6 +223,9 @@ function PickerModalContent<T extends string = string>({
                 <View key={opt.value} ref={isSelected ? chosenRow : undefined} collapsable={false}>
                   <ListRow
                     title={opt.label}
+                    // Names from elsewhere may differ only at their end.
+                    wrapTitle={live !== undefined}
+                    titleLines={2}
                     titleContent={
                       opt.fontFamily === undefined ? undefined : (
                         <Text style={{ fontFamily: opt.fontFamily }}>{opt.label}</Text>
@@ -210,7 +238,9 @@ function PickerModalContent<T extends string = string>({
                     accessibilityRole="button"
                     onPress={() => {
                       onSelect(opt.value)
-                      onClose()
+                      if (!opt.staysOpen) {
+                        onClose()
+                      }
                     }}
                     onLongPress={
                       onLongSelect
@@ -225,8 +255,11 @@ function PickerModalContent<T extends string = string>({
               )
             })}
           </ListGroup>
+          {section.note ? <SettingsNote>{section.note}</SettingsNote> : null}
         </View>
       ))}
+      {/* Under rows that may be in use: above them it would push them from under a finger. */}
+      {live ? failure : null}
     </View>
   )
 }
