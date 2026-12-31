@@ -46,8 +46,8 @@ export type StructuredAgentSessionReadOwner = {
   trimHistory: () => void
   /** Where the page a reader left at the end starts, or null for one left scrolled up; a release keeps it. */
   keepPageFrom: (sequence: number | null) => void
-  /** Gives up a released chat's rows above the page it last showed; false when none could go. */
-  trimToLeftPage: () => boolean
+  /** Gives up a released chat's rows above the page it last showed. */
+  trimToLeftPage: () => void
   subscribe: (listener: () => void) => () => void
   subscribeCommandsChanged: (listener: () => void) => () => void
   /** This reader's exact-command credit; openings are created only from it. */

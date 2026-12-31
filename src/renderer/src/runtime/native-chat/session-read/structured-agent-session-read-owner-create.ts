@@ -265,19 +265,13 @@ export function createReadOwner(
         }
       ),
     trimToLeftPage: () => {
-      if (disposed || !isUnused()) {
-        return false
+      const { latestTurn, currentRequests } = getWorkingSnapshot().state
+      // An older host leaves the running turn and open questions to the rows, so none of those go.
+      if (disposed || !isUnused() || latestTurn === undefined || currentRequests === undefined) {
+        return
       }
       parked = false
-      const before = getWorkingSnapshot().state
-      // Without these fields from an older host, the running turn and open questions are read off the rows.
-      const hostReportsState =
-        (before.latestTurn !== undefined || before.working !== undefined) &&
-        before.currentRequests !== undefined
-      trimUnusedHistory(
-        releasedOwnLimit(hostReportsState ? AGENT_SESSION_HISTORY_DEFAULT_LIMIT : undefined)
-      )
-      return getWorkingSnapshot().state !== before
+      trimUnusedHistory(releasedOwnLimit(AGENT_SESSION_HISTORY_DEFAULT_LIMIT))
     },
     retainHistory: () =>
       fwd.whenActive(

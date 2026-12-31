@@ -32,20 +32,29 @@ export function subscribeStructuredReadOwner(
   }
 }
 
-// Why: a chat you come back to paints its kept transcript at once and resumes from its cursor. Memory, not the number
-// of chats, is what keeping them costs, so the ones left longest ago give up older rows first and only then go.
+// Why: a chat you come back to paints its kept transcript at once and resumes from its cursor. The ones left last stay
+// whole whatever they weigh; one left before them is shortened once, then kept while everything fits the budget.
+const KEPT_WHOLE_RELEASED_READ_OWNERS = 6
 const RELEASED_TRANSCRIPT_BUDGET_BYTES = 8 * 1024 * 1024
-/** What each kept chat nothing shows holds, oldest first. */
-const releasedBytes = new Map<string, number>()
+/** What each kept chat nothing shows holds, oldest first; a chat is in one of the two. */
+const wholeBytes = new Map<string, number>()
+const shortenedBytes = new Map<string, number>()
 let releasedTotalBytes = 0
 
-function setReleasedBytes(key: string, bytes: number | undefined): void {
-  releasedTotalBytes += (bytes ?? 0) - (releasedBytes.get(key) ?? 0)
-  if (bytes === undefined) {
-    releasedBytes.delete(key)
-  } else {
-    releasedBytes.set(key, bytes)
-  }
+function addReleased(
+  kept: Map<string, number>,
+  key: string,
+  owner: StructuredAgentSessionReadOwner
+): void {
+  const bytes = retainedGraphBytes(owner.getSnapshot())
+  kept.set(key, bytes)
+  releasedTotalBytes += bytes
+}
+
+function removeReleased(key: string): void {
+  releasedTotalBytes -= wholeBytes.get(key) ?? shortenedBytes.get(key) ?? 0
+  wholeBytes.delete(key)
+  shortenedBytes.delete(key)
 }
 
 export function structuredReadOwnerKey(
@@ -74,7 +83,7 @@ export function retireStructuredAgentSessionReadOwner(
   const key = structuredReadOwnerKey(sessionId, target, unroutableHost)
   const owner = owners.get(key)
   setOwner(key, undefined)
-  setReleasedBytes(key, undefined)
+  removeReleased(key)
   try {
     owner?.dispose()
   } catch (error) {
@@ -111,7 +120,7 @@ function adoptStructuredReadOwner(
     return owner
   }
   if (current === owner) {
-    setReleasedBytes(key, undefined)
+    removeReleased(key)
   }
   return current
 }
@@ -183,7 +192,7 @@ export function createStructuredReadOwnerForwarder(
     ): (() => void) => onLive(() => noop, forwarded, local)
   }
 }
-/** An owner nothing holds any more: kept while the budget lasts when it has a transcript to show. */
+/** An owner nothing holds any more: kept when it has a transcript to show. */
 export function forgetStructuredReadOwner(
   key: string,
   owner: StructuredAgentSessionReadOwner,
@@ -192,33 +201,36 @@ export function forgetStructuredReadOwner(
   if (owners.get(key) !== owner) {
     return
   }
-  setReleasedBytes(key, undefined)
+  removeReleased(key)
   if (!keepWarm) {
     setOwner(key, undefined)
     return
   }
-  setReleasedBytes(key, retainedGraphBytes(owner.getSnapshot()))
-  for (const giveBack of [shortenReleased, dropReleased]) {
-    for (const oldKey of releasedBytes.keys()) {
-      // The chat just left stays whole, so going straight back never reads again.
-      if (releasedTotalBytes <= RELEASED_TRANSCRIPT_BUDGET_BYTES || oldKey === key) {
-        break
-      }
-      giveBack(oldKey)
+  addReleased(wholeBytes, key, owner)
+  const [oldestWhole] = wholeBytes.keys()
+  if (wholeBytes.size > KEPT_WHOLE_RELEASED_READ_OWNERS && oldestWhole !== undefined) {
+    shortenReleased(oldestWhole)
+  }
+  for (const oldKey of shortenedBytes.keys()) {
+    if (releasedTotalBytes <= RELEASED_TRANSCRIPT_BUDGET_BYTES) {
+      break
     }
+    dropReleased(oldKey)
   }
 }
 
 function shortenReleased(key: string): void {
+  removeReleased(key)
   const owner = owners.get(key)
-  if (owner?.trimToLeftPage()) {
-    setReleasedBytes(key, retainedGraphBytes(owner.getSnapshot()))
+  if (owner) {
+    owner.trimToLeftPage()
+    addReleased(shortenedBytes, key, owner)
   }
 }
 
 function dropReleased(key: string): void {
   const owner = owners.get(key)
-  setReleasedBytes(key, undefined)
+  removeReleased(key)
   setOwner(key, undefined)
   try {
     owner?.evict()
@@ -241,6 +253,7 @@ export function resetStructuredAgentSessionReadOwnersForTests(): void {
   }
   owners.clear()
   ownerListeners.clear()
-  releasedBytes.clear()
+  wholeBytes.clear()
+  shortenedBytes.clear()
   releasedTotalBytes = 0
 }

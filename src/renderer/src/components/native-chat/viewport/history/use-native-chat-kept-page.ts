@@ -1,6 +1,11 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useContext, useLayoutEffect, useRef } from 'react'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { MAX_RETAINED_OWN_ITEMS } from '#shared/agent-session/view/structured-agent-session-item-retention'
+import { NATIVE_CHAT_INITIAL_LIMIT } from '@/runtime/native-chat/session-read/native-chat-pagination'
+import {
+  hasNativeChatViewMemoryPrefix,
+  NativeChatViewTabContext
+} from '../../pane/ownership/native-chat-view-memory'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptWindow } from '../virtualization/native-chat-transcript-window-types'
 
@@ -37,6 +42,7 @@ export function useNativeChatKeptPage(
   isVisible: boolean,
   page: LeftPage
 ): void {
+  const tab = useContext(NativeChatViewTabContext)
   const committed = useRef(page)
   useLayoutEffect(() => {
     committed.current = page
@@ -46,7 +52,21 @@ export function useNativeChatKeptPage(
     if (!isVisible || !keepPageFrom) {
       return
     }
-    return () =>
-      keepPageFrom(committed.current.readerAtEnd() ? pageStartSequence(committed.current) : null)
-  }, [isVisible, keepPageFrom])
+    return () => {
+      const left = committed.current
+      if (!left.readerAtEnd()) {
+        keepPageFrom(null)
+        return
+      }
+      const pageStart = pageStartSequence(left)
+      // A failed restore ends at the end but keeps its bookmark, which the next one must still reach.
+      const waitingBookmark =
+        tab !== null && hasNativeChatViewMemoryPrefix(tab, 'reading-position:')
+      keepPageFrom(
+        waitingBookmark
+          ? Math.min(pageStart, left.journalItems?.at(-NATIVE_CHAT_INITIAL_LIMIT)?.sequence ?? 0)
+          : pageStart
+      )
+    }
+  }, [isVisible, keepPageFrom, tab])
 }

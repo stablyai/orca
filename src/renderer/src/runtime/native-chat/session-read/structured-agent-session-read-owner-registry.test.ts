@@ -19,15 +19,19 @@ vi.mock('./structured-agent-session-read-transport', () => ({
 }))
 
 const LOCAL = { kind: 'local' } as const
-const ROWS = 100
-const ROW_TEXT = 'x'.repeat(10_000)
-
 function row(sequence: number, body: AgentJournalRenderItem['body']): AgentJournalRenderItem {
   return { itemId: `row-${sequence}`, sequence, revision: 1, observedAt: sequence, body }
 }
 
-/** Shows a chat of about 2 MB from an older host, scrolled to its end, then leaves it. */
-function visitChat(sessionId: string, openQuestionAt?: number): void {
+/** Shows a chat from an older host, whose open questions only its rows hold, then leaves it. */
+function visitChat(
+  sessionId: string,
+  {
+    rows,
+    textLength,
+    openQuestionAt
+  }: { rows: number; textLength: number; openQuestionAt?: number }
+): void {
   const owner = getStructuredAgentSessionReadOwner(sessionId, LOCAL)
   const leave = owner.activate({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: transport start only reads settings from AppState.
@@ -35,13 +39,14 @@ function visitChat(sessionId: string, openQuestionAt?: number): void {
     subscribeRetryNow: () => () => {},
     showsReplyText: true
   })
-  const newest = { epoch: 'epoch-1', sequence: ROWS }
+  const leaveHistory = owner.retainHistory()
+  const newest = { epoch: 'epoch-1', sequence: rows }
   owner.publishCreated({
     sessionId,
     epoch: 'epoch-1',
     fence: 1,
     direction: 'tail',
-    items: Array.from({ length: ROWS }, (_, index) =>
+    items: Array.from({ length: rows }, (_, index) =>
       index + 1 === openQuestionAt
         ? row(index + 1, {
             kind: 'question',
@@ -57,7 +62,7 @@ function visitChat(sessionId: string, openQuestionAt?: number): void {
         : row(index + 1, {
             kind: 'message',
             role: 'assistant',
-            blocks: [{ type: 'text', text: ROW_TEXT }]
+            blocks: [{ type: 'text', text: 'x'.repeat(textLength) }]
           })
     ),
     removedItemIds: [],
@@ -68,33 +73,38 @@ function visitChat(sessionId: string, openQuestionAt?: number): void {
     hasNewer: false,
     latestTurn: null
   })
-  owner.keepPageFrom(ROWS - 5)
+  // Left scrolled up when a question waits there, else at the end.
+  owner.keepPageFrom(openQuestionAt === undefined ? rows - 5 : null)
+  leaveHistory(openQuestionAt !== undefined)
   leave()
 }
 
 afterEach(resetStructuredAgentSessionReadOwnersForTests)
 
-it('keeps one reader for a chat that is dropped while its view is opening', () => {
-  visitChat('reopened')
+it('keeps six large chats whole, and one reader for a chat dropped while its view is opening', () => {
+  const large = { rows: 40, textLength: 23_000 }
+  const lastSix = Array.from({ length: 6 }, (_, index) => `large-${index}`)
+  visitChat('reopened', large)
   const opening = getSpeculativeStructuredAgentSessionReadOwner('reopened', LOCAL)
-  for (let index = 0; index < 20; index += 1) {
-    visitChat(`later-${index}`)
-  }
-  expect(findStructuredAgentSessionReadOwner('reopened', LOCAL)).toBeUndefined()
+  lastSix.forEach((sessionId) => visitChat(sessionId, large))
+
+  const keptRows = (sessionId: string): number | undefined =>
+    findStructuredAgentSessionReadOwner(sessionId, LOCAL)?.getSnapshot().state.items.length
+  expect(lastSix.map(keptRows)).toEqual([40, 40, 40, 40, 40, 40])
+  expect(keptRows('reopened')).toBeUndefined()
 
   const close = opening.retain()
 
   expect(findStructuredAgentSessionReadOwner('reopened', LOCAL)).toBe(opening)
-  expect(opening.getSnapshot().state.items.at(-1)?.sequence).toBe(ROWS)
+  expect(opening.getSnapshot().state.items).toHaveLength(40)
   close()
 })
 
-it('keeps an open question of an older host, which only its rows hold, when shortened', () => {
-  visitChat('asking', 10)
-  const owner = findStructuredAgentSessionReadOwner('asking', LOCAL)
+it('keeps a question waiting over 300 rows up when a large chat is left after it', () => {
+  visitChat('asking', { rows: 1000, textLength: 10, openQuestionAt: 11 })
+  visitChat('large', { rows: 85, textLength: 47_500 })
+  visitChat('small', { rows: 5, textLength: 10 })
 
-  owner?.trimToLeftPage()
-
-  const items = owner?.getSnapshot().state.items
-  expect(items?.some((item) => item.body.kind === 'question')).toBe(true)
+  const state = findStructuredAgentSessionReadOwner('asking', LOCAL)?.getSnapshot().state
+  expect(state?.items.find((item) => item.body.kind === 'question')?.sequence).toBe(11)
 })

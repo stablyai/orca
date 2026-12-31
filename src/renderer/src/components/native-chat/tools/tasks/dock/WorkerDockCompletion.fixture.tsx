@@ -87,7 +87,7 @@ function completionFixture(isBot: boolean) {
         keepPageFrom: () => {},
         evict: () => {},
         dispose: () => {},
-        trimToLeftPage: () => false,
+        trimToLeftPage: () => {},
         loadOlder: async () => 'exhausted',
         admit: async () => {},
         trackSend: () => ({ issue: () => {}, settle: () => {} }),
