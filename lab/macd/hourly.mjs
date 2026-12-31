@@ -1,6 +1,7 @@
-// SCRATCH, CI only: hourly.mjs <panes|cleanup>. RULE.txt PANES 3 and CLEANUP; NEW is a signed hourly with its own Bun file.
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+// SCRATCH, CI only: hourly.mjs <panes|cleanup|moved>. RULE.txt PANES 3, CLEANUP and MOVED; NEW is a signed hourly with its own Bun file.
+import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { connect } from 'node:net'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
@@ -346,10 +347,210 @@ async function cleanup() {
   await cleanupFrom('1.4.327')
 }
 
+const PROTOCOL = 77
+const daemonFile = (name) => join(UD, 'daemon', name)
+
+function link(path, token, role) {
+  return new Promise((ok, no) => {
+    const s = connect({ path })
+    let text = ''
+    s.on('error', no)
+    s.on('data', (b) => {
+      text += b
+      const lines = text.split('\n')
+      text = lines.pop()
+      for (const line of lines.map((l) => JSON.parse(l))) {
+        if (line.type === 'hello') {
+          ok(s)
+        } else {
+          s.emit('answer', line)
+        }
+      }
+    })
+    s.write(
+      `${JSON.stringify({ type: 'hello', version: PROTOCOL, token, clientId: 'lab-chat', role })}\n`
+    )
+  })
+}
+
+const ask = (s, id, type, payload) =>
+  new Promise((ok) => {
+    s.on('answer', (x) => {
+      if (x.id === id) {
+        ok(x)
+      }
+    })
+    setTimeout(() => ok({ error: 'no answer' }), 30_000)
+    s.write(`${JSON.stringify({ id, type, payload })}\n`)
+  })
+
+/** A chat's agent in this service, started as the app does it, so it works on after the app quits. */
+async function chat(service) {
+  const command = sh(`/bin/ps -ww -o args= -p ${exact(service)}`)
+  const path = /--socket (.+?\.sock)/.exec(command)[1]
+  const token = readFileSync(daemonFile(`daemon-v${PROTOCOL}.token`), 'utf8').trim()
+  const owner = sh(`find "${m.APP}" -name orca-provider-exec -type f | head -1`)
+  const control = await link(path, token, 'control')
+  const stream = await link(path, token, 'stream')
+  const spec = {
+    command: '/bin/cat',
+    args: [],
+    cwd: m.HOME,
+    env: { PATH: '/usr/bin:/bin' },
+    ownerExecutable: owner
+  }
+  const made = await ask(control, 'lab-1', 'relaySpawn', { spec, chatKey: 'lab', agent: 'lab' })
+  const { relayId, pid } = made.payload ?? made.result ?? {}
+  say('chat started:', JSON.stringify(made).slice(0, 300))
+  // Read once: a chat nobody ever read ends after a minute.
+  const read = await ask(control, 'lab-2', 'relayAttach', { relayId, fromSeq: 0 })
+  say('chat read:', JSON.stringify(read).slice(0, 300))
+  control.destroy()
+  stream.destroy()
+  return pid
+}
+
+const press = (at) =>
+  at
+    .first()
+    .click({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false
+    )
+
+/** Presses the real button in Settings, as a user does. */
+async function pressRestartDaemon(p) {
+  const button = (name, scope = p) => scope.getByRole('button', { name })
+  await press(button(/not now/i))
+  await press(button(/got it/i))
+  // A second card lies over the Settings button for 10 s.
+  await press(
+    p
+      .locator('[aria-labelledby=unified-sidebar-outro-heading]')
+      .getByRole('button', { name: 'Close', exact: true })
+  )
+  await p.getByRole('button', { name: 'Settings', exact: true }).first().click({ timeout: 20_000 })
+  await delay(2000)
+  await press(button(/^terminal$/i, p.locator('[data-settings-sidebar]')))
+  await delay(2000)
+  const restart = button(/^restart daemon$/i, p.locator('#terminal-manage-sessions'))
+  if (!(await restart.count())) {
+    await p.getByPlaceholder('Search settings').first().fill('Manage Sessions', { timeout: 5000 })
+    await delay(1500)
+    await press(p.getByText(/manage sessions/i))
+    await delay(2000)
+  }
+  await restart.first().scrollIntoViewIfNeeded({ timeout: 5000 })
+  return press(restart)
+}
+
+/** Answers every question with Restart; returns all the window said. */
+async function answerRestart(p, tag) {
+  const questions = []
+  const toasts = new Set()
+  const readToasts = async () => {
+    for (const t of await p.locator('[data-sonner-toast]').allInnerTexts()) {
+      toasts.add(t.replace(/\s+/g, ' '))
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    await delay(1200)
+    const box = p.locator('[role=dialog]:visible,[role=alertdialog]:visible').last()
+    const text = await box.innerText({ timeout: 2000 }).catch(() => '')
+    await p
+      .screenshot({ path: join(LAB, `moved-${tag}-${i}.png`), timeout: 15_000 })
+      .catch(() => say('no picture'))
+    if (!text) {
+      break
+    }
+    questions.push(text.replace(/\s+/g, ' '))
+    if (!(await press(box.getByRole('button', { name: /^restart$/i })))) {
+      break
+    }
+    await until(
+      async () => {
+        await readToasts()
+        return !(await p.getByText('Restarting…').count())
+      },
+      90_000,
+      100
+    )
+    await delay(700)
+    await readToasts()
+  }
+  return { questions, toasts: [...toasts] }
+}
+
+const NOTICE = /older terminal service/i
+const LOGGED = 'Restart left older terminal services running'
+const asideNow = () => {
+  const record = daemonFile(`daemon-v${PROTOCOL - 1}.pid`)
+  return existsSync(record)
+    ? Number(/"pid"\s*:\s*(\d+)/.exec(readFileSync(record, 'utf8'))?.[1])
+    : 0
+}
+
+async function moved() {
+  installBefore()
+  const old = await serveOn('bun', ['t1'])
+  const agent = await chat(old.pid)
+  verdict(agent && alive(agent), 'a chat runs in the old service', agent)
+  await m.quit()
+  installNew()
+  await m.open()
+  await m.same('after the update with a chat')
+  const aside = await until(() => asideNow() === old.pid, 60_000)
+  const row = () =>
+    `old ${old.pid} ${alive(old.pid)}, chat ${agent} ${alive(agent)}, record ${asideNow()}, services ${JSON.stringify(m.daemons())}`
+  verdict(
+    aside && alive(old.pid) && alive(agent) && m.daemons().length === 2,
+    'UNANSWERED unless true: the old service moved aside with its chat',
+    row()
+  )
+  // A service younger than 10 s is never named.
+  await delay(12_000)
+  const logged = statSync(join(LAB, 'app-log.txt')).size
+  const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+  const p = browser
+    .contexts()[0]
+    .pages()
+    .find((x) => !/devtools/.test(x.url()))
+  const before = m.daemons().find((d) => d.pid !== old.pid)?.pid
+  const pressed = await pressRestartDaemon(p)
+  const said = await answerRestart(p, 'healthy')
+  await delay(8000)
+  const text = readFileSync(join(LAB, 'app-log.txt')).subarray(logged).toString()
+  say(`MOVED ${JSON.stringify(said)}; ${row()}`)
+  verdict(
+    pressed && said.questions.length > 0,
+    'the real Restart button asked',
+    said.questions.length
+  )
+  verdict(
+    before && !alive(before) && m.daemons().some((d) => d.pid !== old.pid),
+    'Restart replaced the current service',
+    `was ${before}`
+  )
+  verdict(
+    said.toasts.some((t) => /Daemon restarted\./.test(t)),
+    'the usual message',
+    said.toasts.join(' | ')
+  )
+  verdict(
+    ![...said.questions, ...said.toasts].some((t) => NOTICE.test(t)) && !text.includes(LOGGED),
+    'neither question, message nor log names an older service'
+  )
+  verdict(alive(old.pid) && alive(agent), 'the moved service and its chat run on', row())
+  await browser.close()
+  m.forget()
+  await m.term('after')
+}
+
 const part = process.argv[2]
 say(`#### hourly ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { panes, cleanup }[part]()
+  await { panes, cleanup, moved }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

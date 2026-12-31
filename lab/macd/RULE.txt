@@ -444,15 +444,8 @@ PANES 2 Added before any run, asked for by the coordinator: PANES again on a sig
           recovers      after Cancel the pane has its same shell WITHOUT a click on Retry.
           dismissed     Node: as silent, but the pane's message is closed first and Restart pressed in the sidebar's box: the pane works by itself with a new shell.
 
-PANES 3 Added before any run, asked for by the coordinator: PANES 2 again after the merge, on the first signed hourly that contains #93937 (23f22fb88b86). arm64. Same rules, limits and names.
-          The build's number is right this time. Added: "own", silent and recovers on the hourly's own signed Bun service, by the PANES rules; the hang is counted once, for this version.
-          If a row fails, the coordinator is told at once, with the log; a revert of #93937 is their decision.
-CLEANUP Same request, same job. v1.4.327 with its own Bun service and two terminals, updated to the hourly.
-          While the old service lives: its file stays, both terminals are the same shells. After Restart the old service is gone and the new one runs on the hourly's own Bun file.
-          At the latest 120 s after the next start: v1.4.327's Bun file is gone, only this version's is left, the terminal is the same shell, no failure marked.
-          Other folders (Node copies) are recorded, not judged. A failure here isn't a failure of PANES; whether #93937 caused it is checked on v1.4.329 before anything is concluded.
-
-PANES 3 Added before any run, asked for by the coordinator: PANES 2 again after the merge, on the first signed hourly that contains #93937 (23f22fb88b86). arm64. Same rules, limits and names.
+PANES 3 Added before any run, asked for by the coordinator: PANES 2 again after the merge, on the first signed hourly that contains
+          all three PRs (#98456, #93937 and #94528, 2867fc3ce31f) and has its Bun file. arm64. Same rules, limits and names.
           The build's number is right this time. "bun" is updated from v1.4.329 instead of v1.4.327: only that one speaks the hourly's service protocol (77), so its service is the current
           one, as in PANES 2, where both spoke 75. The hang then marks v1.4.329 only. Added: "own", silent and recovers on the hourly's own signed Bun service; the hang marks the hourly only.
           Runs from lab/macd/hourly.mjs, the same steps and limits as "panes" in bun-app.mjs. A failed row goes to the coordinator at once, with the log; a revert is their decision.
@@ -460,6 +453,10 @@ CLEANUP Same request, same job. v1.4.329, then v1.4.327, each with its own Bun s
           As long as the old service lives its file stays (it may hand over and end; recorded), and both terminals are the same shells. After Restart the old service is gone and the new one
           runs from the hourly's own Bun file. At the latest 120 s after the next start: the old Bun file is gone, only the hourly's is left, the terminal is the same shell, no failure
           marked. Other folders (Node copies) are recorded, not judged. A failure here isn't one of PANES; before it is blamed on #93937 the same row runs on the hourly before it.
+MOVED   Same request, same job, added before any run. v1.4.329's Bun service with a terminal and a chat, updated to the hourly: it moves aside for its chat (its record names it, two services;
+          otherwise UNANSWERED). 12 s later the real Restart button in Settings: it asks, the current service is replaced, "Daemon restarted."; neither question, message nor log names an
+          older service; the moved service and its chat run on, same PIDs. The terminal is the same shell after the update.
+          (A first draft of PANES 3 and CLEANUP, with v1.4.327 only, stood here beside this one by mistake; removed before any run.)
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one
           terminal A, protocol 75 is Orca's own with one terminal B. "missed" = the older service's socket file is moved away while the app starts, and put back later.
