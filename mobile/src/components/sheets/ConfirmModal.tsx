@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View, Text } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -124,6 +124,46 @@ export function ConfirmContent({
       </RisenSheetRows>
     </>
   )
+}
+
+/** For a sheet that holds unsaved text: `leave` and every other way out ask first, in the sheet's own place.
+ *  Leaving the question any way but Discard goes back to the text. */
+export function useDiscardQuestion({
+  unsaved,
+  subject,
+  onClose
+}: {
+  unsaved: boolean
+  subject: string
+  onClose: () => void
+}) {
+  const t = useMobileTranslation()
+  const [discard, setDiscard] = useState<{ run: () => void } | null>(null)
+  if (discard && !unsaved) {
+    setDiscard(null)
+  }
+  const keep = () => setDiscard(null)
+  const question = discard ? (
+    <ConfirmContent
+      title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+      message={subject}
+      confirmLabel={t('automations.mobile.discard', 'Discard')}
+      cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+      destructive
+      confirmInSheet={{ ready: true, busy: false }}
+      // It stays up as the sheet leaves, and goes with the text.
+      onConfirm={discard.run}
+      onCancel={keep}
+    />
+  ) : null
+  return {
+    leave: (run: () => void) => (unsaved ? setDiscard({ run }) : run()),
+    question,
+    dismissProps: {
+      dismissible: !unsaved,
+      onDismissBlocked: discard ? keep : () => setDiscard({ run: onClose })
+    }
+  }
 }
 
 function keyedMessageLines(lines: readonly string[]): { key: string; text: string }[] {
