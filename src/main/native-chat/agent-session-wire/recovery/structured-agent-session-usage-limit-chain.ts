@@ -143,6 +143,10 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   codexModelLimit?: true
 }
 
+/** Whether a limit wait can end by itself: one with neither a reset nor an end time holds no automation. */
+export const usageLimitWaitEnds = (cut: HostUsageLimitCut | null): boolean =>
+  cut?.resetsAt !== undefined || cut?.turnEndedAt !== undefined
+
 export const usageLimitReplyTurns = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'signedOut' | 'replyTurnItemId'>
 ) => ({

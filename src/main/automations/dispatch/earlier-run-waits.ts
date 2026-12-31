@@ -12,7 +12,8 @@ import {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   readUsageLimitCandidateSessions,
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  usageLimitWaitEnds
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveLineageRunningSession } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -121,16 +122,19 @@ export async function earlierRunWaitsInChat(
       return false
     }
     const messageId = automationRunOperationId(last, 'run-message')
-    const { queuedMessages } = (await host.conversation(sessionId)).journal
+    const { queuedMessages, reads } = (await host.conversation(sessionId)).journal
     const card = await queuedMessages.get(messageId)
     if (card?.state === 'waiting') {
       const { store, usageLimitAutoContinue: auto } = host.deps
       const pauses = await queuedMessages.pauses()
-      const awake =
+      const waitEnds =
         isUsageLimitChatOpen(store, sessionId) &&
-        !usageLimitAsleep(auto, store.getRecord(sessionId))
+        !usageLimitAsleep(auto, store.getRecord(sessionId)) &&
+        // No cut is read while a send, such as the Continue, is on its way.
+        (usageLimitWaitEnds(await reads.usageLimitCut()) ||
+          (await reads.pendingSubmissions()).length > 0)
       const limits = pauses.filter(
-        (pause) => awake && (failureHoldsMail(pause) || (pause.released && !pause.eventsRun))
+        (pause) => waitEnds && (failureHoldsMail(pause) || (pause.released && !pause.eventsRun))
       )
       const limit = queuePauseHolding(limits, card)
       // A restart during the limit wait adds its own pause, which does not end that wait.

@@ -251,7 +251,7 @@ it('runs ten automation events once each in order across a mid-wait restart with
   const t = await limitedBotChat()
   try {
     const queueEvent = async (liveHost: typeof t.host, index: number) => {
-      const sent = t.rig.send(`ev-${index}`, undefined, {
+      const sent = t.rig.send(`ev-${index}`, 'queue-if-active', {
         internal: true,
         origin: 'automation-run',
         fence: t.fence()
@@ -338,7 +338,7 @@ it('keeps the waiting run on manual Continue (tagging manual telemetry), while a
   try {
     const watched = watchEventRun(t1.host, 'run-1', t1.send)
     await t1.complete(t1.host, t1.id, 'a', 'limit', NOW + 500)
-    const ev = await t1.rig.send('ev-held', undefined, {
+    const ev = await t1.rig.send('ev-held', 'queue-if-active', {
       internal: true,
       origin: 'automation-run',
       fence: t1.fence()
@@ -392,7 +392,7 @@ it('keeps the waiting run on manual Continue (tagging manual telemetry), while a
       followsLimit: t2.host
     }).next({ ...t2.send })
     await t2.complete(t2.host, t2.id, 'a', 'limit', NOW + 500)
-    const ev = await t2.rig.send('ev-after-typed', undefined, {
+    const ev = await t2.rig.send('ev-after-typed', 'queue-if-active', {
       internal: true,
       origin: 'automation-run',
       fence: t2.fence()
@@ -458,6 +458,38 @@ it('keeps skipping schedule slots behind a limit across two crashes and a reopen
     await t.rig.dispose()
   }
 })
+
+it.each(['no restart', 'a crash'])(
+  'lets later schedule slots run behind a usage limit with neither reset nor end time, after %s',
+  async (restart) => {
+    const { current, journal, fence, pass } = await manualPickChat({
+      reset: null,
+      endUnknown: true,
+      continueOn: false
+    })
+    setStructuredAgentSessionHost(current.host)
+    try {
+      const asks = await queueSlot(await journal(), 'run-slot-untimed')
+      if (restart === 'a crash') {
+        await current.crashRestartHostFromDisk()
+        setStructuredAgentSessionHost(current.host)
+        await current.host.tabs.setSessionTabVisibility(SESSION, true)
+      }
+      for (const day of [1, 2, 3]) {
+        await pass(day * 24 * HOUR)
+        expect(await asks()).toBe(false)
+      }
+      const next = await current.send('slot 2', undefined, {
+        internal: true,
+        origin: 'automation-run',
+        fence: fence()
+      }).result
+      expect(next).toMatchObject({ ok: true, value: { submission: expect.anything() } })
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  }
+)
 
 it('keeps automation runs held on a hand-picked account until Continue or the reset', async () => {
   const { current, host, fence, journal, pickB, pass } = await manualPickChat({

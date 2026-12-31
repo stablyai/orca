@@ -17,6 +17,7 @@ import {
   type QueuePauseContext,
   type QueuePauseFacts
 } from './queued-message-pause'
+import { usageLimitWaitEnds } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from '../submissions/journal-sql-accepted-inputs'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
@@ -264,10 +265,11 @@ export function journalFailureHoldsSend(
   if (body.origin !== 'automation-run') {
     return true
   }
-  const cut = readJournalSqlUsageLimitCut(
-    new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch))
+  return usageLimitWaitEnds(
+    readJournalSqlUsageLimitCut(
+      new JournalSqlStatusContext(new JournalSqlScope(db, target.sessionId, target.epoch))
+    )
   )
-  return cut?.resetsAt !== undefined || cut?.turnEndedAt !== undefined
 }
 
 export function journalFailureHoldsMail(
