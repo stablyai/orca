@@ -2,6 +2,7 @@ import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-side
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
+import { goToNextWaitingWorkspace } from './next-waiting-workspace'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
@@ -157,6 +158,22 @@ export function createAppCommandHandlers(
             store.setSidebarOpen(true)
           }
         })
+    ],
+    [
+      'workspace.nextWaiting',
+      () => {
+        const store = useAppStore.getState()
+        if (
+          activeView === 'settings' ||
+          store.activeModal !== 'none' ||
+          selectPendingCreationShown(store) ||
+          floatingWorkspaceFocused ||
+          hasVisibleOverlay()
+        ) {
+          return false
+        }
+        return claim('workspace.nextWaiting', () => goToNextWaitingWorkspace(store))
+      }
     ],
     [
       'sidebar.childWorkspaces.toggle',
