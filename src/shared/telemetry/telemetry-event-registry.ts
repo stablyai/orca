@@ -19,6 +19,7 @@ import {
 } from './schemas/telemetry-agent-dashboard-event-schemas'
 import {
   agentErrorSchema,
+  terminalAccountRefusedSchema,
   agentPromptSentSchema,
   agentStartedSchema,
   terminalAgentWakeOutcomeSchema,
@@ -185,6 +186,7 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  terminal_account_refused: terminalAccountRefusedSchema,
   terminal_agent_wake_outcome: terminalAgentWakeOutcomeSchema,
   ...agentHookEventSchemas,
   ...agentHookControlsEventSchemas,
