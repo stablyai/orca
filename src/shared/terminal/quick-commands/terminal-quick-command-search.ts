@@ -2,7 +2,7 @@ import { getTerminalQuickCommandBody, isTerminalAgentQuickCommand } from './term
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import type { TerminalQuickCommand } from './terminal-quick-command-types'
 import { isWhitespaceCode } from '../../text/whitespace-code'
-import { foldSearchText } from '#shared/locale-lowercase-index'
+import { foldSearchText } from '../../locale-lowercase-index'
 import {
   composeQuickOpenText,
   NON_ASCII,
