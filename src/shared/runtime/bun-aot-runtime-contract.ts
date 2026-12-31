@@ -1,4 +1,4 @@
-export type BunAotRuntimeInstallState =
+type BunAotRuntimeInstallState =
   | 'not-installed'
   | 'downloading'
   | 'stalled'

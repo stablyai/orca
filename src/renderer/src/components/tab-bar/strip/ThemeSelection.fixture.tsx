@@ -1,5 +1,5 @@
 import { Files, GitBranch, House, LayoutGrid, MessagesSquare } from 'lucide-react'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   makeRepo,
   makeTerminalTab,

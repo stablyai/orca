@@ -220,7 +220,7 @@ export class ChatAppQuestions {
     deliveryId: string,
     { asker, reply }: ConnectorStartInput,
     message: ChatIncoming,
-    mayAnswer: boolean
+    mayAnswer: () => boolean
   ): Promise<boolean> {
     const { replyTo, sender, sentAt, addressed } = message
     const { kind, account } = parsePluginConversation(key.externalId)
@@ -235,7 +235,7 @@ export class ChatAppQuestions {
       replyTo.id === card?.at.message &&
       message.chat.id === card.at.chat
     const answers = (card: Card) =>
-      mayAnswer &&
+      mayAnswer() &&
       !sender.bot &&
       (replyTo
         ? isReplyTo(card)
@@ -277,6 +277,7 @@ export class ChatAppQuestions {
       deliveryId,
       message: { text, asker, reply },
       mayAnswer: answers,
+      mayStillAnswer: mayAnswer,
       sendsItself: ({ isAside }) => isAside,
       choice,
       retire: this.retire,
@@ -299,7 +300,8 @@ export class ChatAppQuestions {
     seam: ExternalConversationSeam,
     { id: account, appName, binding }: ChatAppInboxAccount,
     { id, at, button, sender }: ChatPress,
-    roleNow: () => SenderRole | null
+    roleNow: () => SenderRole | null,
+    mayStillAnswer: () => boolean
   ): Promise<ChatPressed> {
     const [token = ''] = button.split('-')
     const card = this.cards.find(token) ?? (await this.onTheWay.get(token))
@@ -340,7 +342,8 @@ export class ChatAppQuestions {
           text: choice.label,
           context: []
         },
-        reply: { account: localReplyAccount(key)!, bindingId: binding }
+        reply: { account: localReplyAccount(key)!, bindingId: binding },
+        mayStillAnswer
       })
       if (result.outcome !== 'accepted') {
         // Whoever was faster says so in the post.

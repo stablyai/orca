@@ -5,9 +5,9 @@ import type {
 } from '../automation-page-state'
 
 /** A request whose run never shows up (history read failed) releases Run now after this. */
-export const RUN_NOW_PENDING_MAX_MS = 20_000
+const RUN_NOW_PENDING_MAX_MS = 20_000
 /** A dispatch that has not answered at all is released after this long, measured from the click. */
-export const RUN_NOW_DISPATCH_MAX_MS = 60_000
+const RUN_NOW_DISPATCH_MAX_MS = 60_000
 
 /** When a request stops holding Run now busy, whatever row is selected. */
 export function automationRunNowPendingDeadline(pending: AutomationRunNowPending): number {

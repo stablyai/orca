@@ -42,6 +42,8 @@ A metric fails when every NEW run is worse than every OLD run by more than the m
 A run that didn't do what it measures can't pass. If any run of either build had a workload that didn't happen, or a required probe or metric that's missing, the result is `INCOMPLETE` and each gap is printed as an `incomplete:` line. Examples:
 
 - the store probe could not attach;
+- backend mode (`--new-mode backend`) ran without a backend process the gate can see;
+- the build does not have the message ownership refusals are counted by;
 - fewer than 80% of the planned workspace switches landed;
 - more than 20% of the hook posts failed;
 - no typed key reached main;

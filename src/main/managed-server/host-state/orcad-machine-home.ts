@@ -1,6 +1,6 @@
 // Shared-home hosts need per-machine state and runtime GC: a PID can prove ownership only on the machine that issued it (#29059).
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
   machineKeyOf,

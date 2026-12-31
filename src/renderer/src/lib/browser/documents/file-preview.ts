@@ -41,7 +41,7 @@ import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-sli
 export const filePreviewKeys = [...workspaceOwnerKeys, 'sshTargetLabels'] as const
 type FilePreviewState = Pick<AppState, (typeof filePreviewKeys)[number]>
 
-export type PreviewableLanguage = 'html'
+type PreviewableLanguage = 'html'
 
 export function localFilePreviewUrl(filePath: string, hash?: string): string {
   const url = absolutePathToFileUri(filePath)

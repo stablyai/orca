@@ -6,7 +6,7 @@ import { openOpenCodeDatabaseReadonly } from '../opencode/sqlite/session-scanner
 import type {
   AiVaultSession,
   AiVaultSessionPreviewMessage
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
   finalizeSession,

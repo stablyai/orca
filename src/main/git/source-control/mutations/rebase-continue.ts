@@ -5,10 +5,10 @@ import type {
   ContinueRebaseRequest,
   ContinueRebaseResult,
   RebaseStopToken
-} from '../../../../shared/git/status/git-status-types'
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
-import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+} from '#shared/git/status/git-status-types'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree

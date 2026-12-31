@@ -10,7 +10,10 @@ import {
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
 import type { PluginErrorCode } from '#shared/plugins/frames/plugin-protocol'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import {
+  PluginHostCallError,
+  type PluginHostCallScope
+} from '../workers/host-api/plugin-host-call-scope'
 
 type WslHosts = readonly PluginViewWslHost[] | null
 
@@ -36,7 +39,9 @@ export type PluginHostRendererActions = {
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
-  body: PluginViewRequestBody
+  body: PluginViewRequestBody,
+  pluginKey: string,
+  scope: PluginHostCallScope
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -46,25 +51,26 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function askForReply(body: PluginViewRequestBody): Promise<PluginViewReply & { ok: true }> {
-  const pending = request?.(body) ?? null
-  if (!pending) {
-    throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
+export function getPluginHostRendererActions(
+  pluginKey: string,
+  scope: PluginHostCallScope
+): PluginHostRendererActions | null {
+  async function askForReply(body: PluginViewRequestBody): Promise<PluginViewReply & { ok: true }> {
+    const pending = request?.(body, pluginKey, scope) ?? null
+    if (!pending) {
+      throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
+    }
+    const reply = await pending.catch((error: unknown) => {
+      throw new PluginHostCallError('unavailable', errorMessage(error))
+    })
+    if (!reply.ok) {
+      throw new PluginHostCallError(FAILURE_CODES.get(reply.code) ?? 'action_failed', reply.message)
+    }
+    return reply
   }
-  const reply = await pending.catch((error: unknown) => {
-    throw new PluginHostCallError('unavailable', errorMessage(error))
-  })
-  if (!reply.ok) {
-    throw new PluginHostCallError(FAILURE_CODES.get(reply.code) ?? 'action_failed', reply.message)
+  async function ask(body: PluginViewRequestBody): Promise<void> {
+    await askForReply(body)
   }
-  return reply
-}
-
-async function ask(body: PluginViewRequestBody): Promise<void> {
-  await askForReply(body)
-}
-
-export function getPluginHostRendererActions(): PluginHostRendererActions | null {
   return request
     ? {
         openFile: (worktreeId, relativePath, wslHosts) =>

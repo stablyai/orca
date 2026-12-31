@@ -73,6 +73,8 @@ export class FakePlugin {
   onChange: () => ChatDone = () => ({ kind: 'done' })
   /** Turned off by the owner. */
   isOff = false
+  /** Its version of now still brings the app. */
+  hasApp = true
   /** Given up, or refused by Orca. */
   isErrored = false
   private version = 'version 1'
@@ -88,7 +90,13 @@ export class FakePlugin {
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
     getDiscovered: () => [INSTALLED],
     findApprovedPlugin: () =>
-      this.isOff ? null : { ...INSTALLED, consentFingerprint: this.version },
+      this.isOff
+        ? null
+        : {
+            ...INSTALLED,
+            manifest: this.hasApp ? INSTALLED.manifest : { contributes: {} },
+            consentFingerprint: this.version
+          },
     workerState: () => ({ state: this.isErrored ? 'errored' : 'restarting', restarts: 0 }),
     activationError: () => null,
     captureLog: () => () => undefined

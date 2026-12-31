@@ -5,6 +5,7 @@ import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import { setPluginFrameGuestLogSink } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
 import type { PluginService } from '../plugin-service'
+import { UNSCOPED_PLUGIN_HOST_CALL } from '../workers/host-api/plugin-host-call-scope'
 import {
   getPluginHostRendererActions,
   setPluginHostRendererRequest
@@ -36,7 +37,7 @@ it('tells a plugin whether trying a failed chat again can help', async () => {
     const reply = { requestId: 'r', ok: false, code, message: 'why' } as const
     vi.mocked(requestPluginViewFromRenderer).mockResolvedValueOnce(reply)
     const chat = { workspaceId: 'repo-1::/work/a', sessionId: 'chat-1' }
-    return getPluginHostRendererActions()!
+    return getPluginHostRendererActions('p', UNSCOPED_PLUGIN_HOST_CALL)!
       .openChat(chat, null)
       .catch((error: unknown) => error)
   }
@@ -75,7 +76,10 @@ it('asks the window that holds the chat, for the workspace ids plugins are given
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opening a chat calls no plugin service method.
   bindPluginDesktopViews(false, {} as PluginService, () => null, runtime)
   const open = (workspaceId: string) =>
-    getPluginHostRendererActions()!.openChat({ workspaceId, sessionId: 'chat-1' }, null)
+    getPluginHostRendererActions('p', UNSCOPED_PLUGIN_HOST_CALL)!.openChat(
+      { workspaceId, sessionId: 'chat-1' },
+      null
+    )
 
   await open('identity:wt2:env-1:uuid-1')
   expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'second' })

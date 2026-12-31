@@ -16,7 +16,7 @@ import { cn } from '@/lib/class-names'
 import { buildAutomationPromptEditorOptions } from './automation-editor-prompt-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
-export const AUTOMATION_PROMPT_EDITOR_SLOT = 'automation-prompt-editor'
+const AUTOMATION_PROMPT_EDITOR_SLOT = 'automation-prompt-editor'
 
 export function getAutomationPromptEditorRoot(
   dialog: EventTarget | null | undefined

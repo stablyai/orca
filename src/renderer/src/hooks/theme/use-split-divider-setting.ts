@@ -6,7 +6,7 @@ import {
   DEFAULT_TERMINAL_DIVIDER_LIGHT
 } from '@/lib/terminal/appearance/terminal-theme'
 import { paintableColor } from '#shared/terminal-themes/terminal-color-overrides'
-import { selectTerminalTheme } from '../../../../shared/terminal-themes/terminal-theme-selection'
+import { selectTerminalTheme } from '#shared/terminal-themes/terminal-theme-selection'
 
 /**
  * A divider color changed from its default also paints tab-group splits, above any theme token;

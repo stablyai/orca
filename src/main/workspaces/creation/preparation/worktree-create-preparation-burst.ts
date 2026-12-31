@@ -1,6 +1,6 @@
 import { setBoundedMapEntry } from '../../../runtime/repositories/remote-fetch-cache'
 
-export const WORKTREE_CREATE_BURST_MS = 5 * 60_000
+const WORKTREE_CREATE_BURST_MS = 5 * 60_000
 const WORKTREE_CREATE_PREPARATION_CONSUME_MAX = 64
 
 const lastConsumedAt = new Map<string, number>()

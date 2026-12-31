@@ -15,7 +15,7 @@ type ScanCtx = {
   simple: boolean
 }
 
-export const isTableCellNode = (node: ProseMirrorNode | null | undefined): boolean =>
+const isTableCellNode = (node: ProseMirrorNode | null | undefined): boolean =>
   node?.type.name === 'tableCell' || node?.type.name === 'tableHeader'
 
 export function isFirstParagraphInTableCell($pos: ResolvedPos): boolean {

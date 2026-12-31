@@ -167,7 +167,7 @@ async function attemptJournalSqlWorkAnswer<K extends JournalWorkRead['kind']>(
   return { result: answer.result as JournalWorkAnswer<K> }
 }
 
-export type JournalSqlWorkFrame<T> = {
+type JournalSqlWorkFrame<T> = {
   answer: JournalSqlWorkResult
   value: T
   /** Whether live authority and the adopted cursor still match this frame. */
