@@ -2,6 +2,7 @@ import { mayBeCappedPartialEscapeTail } from '#shared/terminal/protocol/escape/t
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
+import { resumeParserTail } from '../protocol/terminal-snapshot'
 import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
@@ -253,23 +254,6 @@ export function createFallbackEmulatorFromCheckpoint(
     emulator.setLastTitle(checkpoint.lastTitle)
   }
   return emulator
-}
-
-function resumeParserTail(tail: string): string {
-  let pending = '\x1b'
-  let inEscape = true
-  for (let i = 1; i < tail.length; i += 1) {
-    const code = tail.charCodeAt(i)
-    if (inEscape && ']PX^_'.includes(tail[i])) {
-      return pending + tail.slice(i)
-    }
-    // C0 already ran on the old host. DEL keeps the same prefix without executing it again.
-    pending += code < 32 ? '\x7f' : tail[i]
-    if (code >= 32 && code !== 127) {
-      inEscape = false
-    }
-  }
-  return pending
 }
 
 export function rehydrateHeadlessEmulatorFromCheckpoint(

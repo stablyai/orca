@@ -19334,6 +19334,14 @@
           "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
           "removed": "Téléphone retiré",
           "notRemoved": "Impossible de retirer le téléphone"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca n’a pas pu se connecter au service Relay. Vérifiez votre connexion réseau ou le DNS, ou utilisez le LAN.",
+          "timeout": "Le service Relay n’a pas répondu à temps. Vérifiez votre connexion réseau ou utilisez le LAN.",
+          "proxy": "Orca n’a pas pu appliquer vos paramètres de proxy et ne s’est donc pas connecté à Relay. Vérifiez vos paramètres de proxy ou utilisez le LAN.",
+          "serverError": "Le service Relay a renvoyé une erreur (HTTP {{status}}). Réessayez plus tard ou utilisez le LAN.",
+          "connectionClosed": "La connexion d’Orca au service Relay s’est fermée. Réessayez plus tard ou utilisez le LAN.",
+          "unknown": "Orca Relay n’est pas connecté pour le moment. Réessayez plus tard ou utilisez le LAN."
         }
       },
       "gitlab": {
@@ -28486,6 +28494,16 @@
         "insert": "Insérer",
         "codeBlock": "Bloc de code",
         "math": "Mathématiques"
+      },
+      "page": {
+        "titlePlaceholder": "Page sans titre",
+        "starterTodo": "Liste de tâches",
+        "starterTracker": "Suivi de projet",
+        "starterWeekly": "Point hebdomadaire",
+        "starterFeedback": "Suivi des retours",
+        "moreTemplates": "Plus de modèles",
+        "templateReadError": "Impossible de lire le modèle.",
+        "templatesDescription": "Choisissez un modèle Markdown à insérer."
       }
     },
     "fileLoad": {
@@ -32916,6 +32934,7 @@
       "emptySubtitle": "Posez n’importe quelle question à {{name}}. Il se souvient de l’essentiel d’un chat à l’autre.",
       "nothingToReport": "Rien à signaler",
       "mentionPaused": "En pause",
+      "mentionNameOnHost": "{{name}} sur {{host}}",
       "mentionUnreachable": "Injoignable",
       "mentionPlaceholder": "Posez une question, @ ou /",
       "mentionLabel": "Bot mentionné : {{name}}",
@@ -36050,7 +36069,7 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
-        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
+        "workspaceLimit": "Ce bot a atteint la limite de {{count}} espaces de travail Slack, y compris ceux où il n’est pas encore installé. Retirez-le d’un espace de travail à la fois, en réessayant après chacun.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "signedOut": "Connectez-vous à Orca Cloud pour connecter Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",

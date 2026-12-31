@@ -1263,6 +1263,16 @@
         "insert": "Einfügen",
         "codeBlock": "Codeblock",
         "math": "Formel"
+      },
+      "page": {
+        "titlePlaceholder": "Unbenannte Seite",
+        "starterTodo": "To-do-Liste",
+        "starterTracker": "Projektübersicht",
+        "starterWeekly": "Wochenbericht",
+        "starterFeedback": "Feedback-Übersicht",
+        "moreTemplates": "Weitere Vorlagen",
+        "templateReadError": "Vorlage konnte nicht gelesen werden.",
+        "templatesDescription": "Wähle eine Markdown-Vorlage zum Einfügen aus."
       }
     },
     "markdownPreview": {
@@ -19587,6 +19597,14 @@
           "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
           "removed": "Smartphone entfernt",
           "notRemoved": "Smartphone konnte nicht entfernt werden"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca konnte keine Verbindung zum Relay-Dienst herstellen. Prüfe deine Netzwerkverbindung oder DNS, oder verwende LAN.",
+          "timeout": "Der Relay-Dienst hat nicht rechtzeitig geantwortet. Prüfe deine Netzwerkverbindung oder verwende LAN.",
+          "proxy": "Orca konnte deine Proxy-Einstellungen nicht anwenden und hat sich daher nicht mit Relay verbunden. Prüfe deine Proxy-Einstellungen oder verwende LAN.",
+          "serverError": "Der Relay-Dienst hat einen Fehler zurückgegeben (HTTP {{status}}). Versuche es später erneut oder verwende LAN.",
+          "connectionClosed": "Die Verbindung von Orca zum Relay-Dienst wurde geschlossen. Versuche es später erneut oder verwende LAN.",
+          "unknown": "Orca Relay ist momentan nicht verbunden. Versuche es später erneut oder verwende LAN."
         }
       },
       "gitlab": {
@@ -32142,6 +32160,7 @@
       "emptySubtitle": "Frag {{name}} alles Mögliche. Der Bot merkt sich das Wichtige über Chats hinweg.",
       "nothingToReport": "Nichts zu melden",
       "mentionPaused": "Pausiert",
+      "mentionNameOnHost": "{{name}} auf {{host}}",
       "mentionUnreachable": "Nicht erreichbar",
       "mentionPlaceholder": "Frag, was du möchtest, @ oder /",
       "mentionLabel": "Erwähnter Bot: {{name}}",
@@ -33905,7 +33924,7 @@
         "slackRefusedReason": "Slack hat die Einrichtung der App abgelehnt: {{reason}}",
         "unknownBot": "Orca Cloud kennt diesen Bot noch nicht. Versuche es in einer Minute erneut.",
         "wrongWorkspace": "Die Slack-App dieses Bots befindet sich in einem anderen Workspace. Entferne sie zuerst aus Slack.",
-        "workspaceLimit": "Dieser Bot ist bereits in {{count}} Slack-Workspaces, mehr sind nicht möglich. Entferne ihn aus einem davon und versuche es dann erneut.",
+        "workspaceLimit": "Dieser Bot hat das Limit von {{count}} Slack-Workspaces erreicht, einschließlich solcher, in denen er noch nicht installiert ist. Entferne ihn aus einem Workspace nach dem anderen und versuche es jedes Mal erneut.",
         "notInstalled": "Füge diesen Bot zuerst zu Slack hinzu.",
         "signedOut": "Melde dich bei Orca Cloud an, um Slack zu verbinden.",
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",

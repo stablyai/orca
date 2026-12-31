@@ -2,6 +2,7 @@ import type { AgentJournalCursor } from '../../journal/agent-session-journal-ide
 import type { AgentJournalThreadGoal } from '../../journal/agent-session-journal-types'
 import type { AgentSessionConversationCommand } from '../../conversation-context/agent-session-conversation-command'
 import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
+import type { AgentSessionRecord } from '../../lifecycle/agent-session-record'
 import type { AgentSessionRewindSupport } from '../../lifecycle/rewind/agent-session-rewind'
 import type {
   AgentSessionFastModeState,
@@ -20,6 +21,10 @@ export type AgentSessionAcceptedInputSources = Partial<
 /** Provider-reported choices and effective next-turn values. Additive read-only
  *  surface so older hosts can reject it without changing structured v1 writes. */
 export type AgentSessionOptionsResult = {
+  /** Provider these options belong to; absent from older hosts. */
+  agent?: AgentSessionRecord['provider']
+  /** Switch fence of `agent` (`0` for a known never-switched record). Absent from older hosts. */
+  providerSwitchedAtFence?: number
   /** This host verified that account selection moves this chat with its history intact. */
   canSwitchAccount?: boolean
   /** Picking another of this host's saved Antigravity accounts moves this usage-limited chat to it.

@@ -1,6 +1,6 @@
 import { gitExecutableBitChange } from './git-executable-bit-change'
 import type { GitStatusEntry } from './git-status-types'
-import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import { isAtOrInsideLink } from '../paths/git-shared-link-rows'
 
 /** Parse porcelain v2 incrementally so callers can stop Git at the entry limit instead of buffering output past V8’s string ceiling.
