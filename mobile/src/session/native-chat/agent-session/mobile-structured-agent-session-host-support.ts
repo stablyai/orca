@@ -59,7 +59,7 @@ import {
   SKILL_DISCOVER_WORKSPACE_CAPABILITY
 } from '../../../../../src/shared/skills/capabilities/skill-install-capability'
 import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
-import { KEPT_CLAUDE_CREATE } from '../../../../../src/shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 
 export type StructuredAgentSessionHostSupport = {
