@@ -1,5 +1,5 @@
 import type { editor } from 'monaco-editor'
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 
 function countOf(content: string, search: string): number {
   let count = 0

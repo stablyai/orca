@@ -7,7 +7,7 @@ import { foldSearchText } from '../../locale-lowercase-index'
 export type BotSearchRange = { start: number; end: number }
 
 /** Text folded for matching, with each folded unit's source span; null spans mean the same offsets. */
-export type FoldedBotSearchText = {
+type FoldedBotSearchText = {
   folded: string
   starts: readonly number[] | null
   ends: readonly number[] | null
@@ -238,7 +238,7 @@ export function matchBotSearchText(text: string, query: string): BotSearchRange[
 }
 
 /** Sorted, with overlapping or touching ranges joined, for marking. */
-export function mergeBotSearchRanges(ranges: readonly BotSearchRange[]): BotSearchRange[] {
+function mergeBotSearchRanges(ranges: readonly BotSearchRange[]): BotSearchRange[] {
   const sorted = [...ranges].sort((left, right) => left.start - right.start)
   const merged: BotSearchRange[] = []
   for (const range of sorted) {
@@ -264,7 +264,7 @@ export type BotSearchMatch<E> = {
   purpose: { text: string; ranges: BotSearchRange[] } | null
 }
 
-export type BotSidebarSearchResult<E> = {
+type BotSidebarSearchResult<E> = {
   /** Name matches, then purpose-only matches, each in the list's own order. */
   matches: BotSearchMatch<E>[]
   /** Paused bots the list leaves out that match by name. */

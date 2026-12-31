@@ -1,7 +1,7 @@
 // This window's Orca account, signed in or out, for tests and screenshots of what waits on sign-in.
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import type { NativeChatBotKickoffView } from '../../native-chat/native-chat-bot-kickoff-view'
 
 export const ORCA_CONNECTED: OrcaProfileAuthStatus = {

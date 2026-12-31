@@ -3,22 +3,22 @@ import { dirname, join } from 'node:path'
 import { forkProcess, type ForkSpec } from '@orca/process-host/fork-process'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,
   isBunStandaloneRuntime
-} from '../../../shared/runtime/bun-compiled-executable'
-import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+} from '#shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import {
   desktopAppResourcesPathEnv,
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV
-} from '../../../shared/runtime/desktop-bun-aot-runtime'
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import {
   buildOrcaInternalChildArgs,
   resolveOrcaInternalChildName
-} from '../../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
 import {
@@ -41,7 +41,7 @@ import {
 import type { NodePartnerDaemonHost } from '../executable-host/linux/orcad-node-partner-daemon'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
-import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import { runningAppImageGenerationEnv } from '../../cli/appimage/appimage-running-generation'
 
 export { resolveAotDaemonExecutablePath }

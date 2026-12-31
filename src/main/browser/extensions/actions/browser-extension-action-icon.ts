@@ -19,7 +19,7 @@ const ICON_MIME_BY_SUFFIX: Record<string, string> = {
 }
 
 /** ImageData as the preload sends it: the main world flattens `data` to a plain array. */
-export type SerializedImageData = { width: number; height: number; data: number[] }
+type SerializedImageData = { width: number; height: number; data: number[] }
 
 function pngChunk(type: string, data: Buffer): Buffer {
   const length = Buffer.alloc(4)
@@ -31,7 +31,7 @@ function pngChunk(type: string, data: Buffer): Buffer {
 }
 
 /** Encodes straight RGBA pixels (ImageData's layout) as a PNG. */
-export function encodeRgbaPng(width: number, height: number, rgba: ArrayLike<number>): Buffer {
+function encodeRgbaPng(width: number, height: number, rgba: ArrayLike<number>): Buffer {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
@@ -88,7 +88,7 @@ export function iconFromImageData(input: unknown): BrowserExtensionActionIcon | 
 }
 
 /** The smallest icon at least toolbar-sized, else the largest. */
-export function pickToolbarSize<T>(entries: { size: number; value: T }[]): T | null {
+function pickToolbarSize<T>(entries: { size: number; value: T }[]): T | null {
   const sorted = [...entries].sort((a, b) => a.size - b.size)
   return (sorted.find((entry) => entry.size >= TOOLBAR_ICON_PIXELS) ?? sorted.at(-1))?.value ?? null
 }

@@ -1,7 +1,7 @@
 import {
   JIRA_STATUS_FILTER_RUNTIME_CAPABILITY,
   JIRA_STATUS_FILTER_UPDATE_REQUIRED
-} from '../../../../shared/jira/jira-quick-filters'
+} from '#shared/jira/jira-quick-filters'
 import type {
   JiraConnectArgs,
   JiraConnectionStatus,
@@ -13,8 +13,8 @@ import type {
   JiraProject,
   JiraProjectStatusOrder,
   JiraSiteSelection
-} from '../../../../shared/jira/jira-types'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/jira/jira-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { searchLocalJiraIssues } from './local-jira-search-cancellation'
 import { assertRuntimeEnvironmentCapability } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
@@ -34,9 +34,9 @@ import {
 
 import { jiraGetIssueForTarget } from './runtime-jira-detail-client'
 
-import { JIRA_CURRENT_SPRINT_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-detail-capabilities'
+import { JIRA_CURRENT_SPRINT_RUNTIME_CAPABILITY } from '#shared/jira/jira-detail-capabilities'
 
-import type { JiraConnectResult } from '../../../../shared/rpc-contract/jira/jira-rpc-results'
+import type { JiraConnectResult } from '#shared/rpc-contract/jira/jira-rpc-results'
 import { translate } from '@/i18n/i18n'
 
 export async function jiraStatus(settings: RuntimeJiraSettings): Promise<JiraConnectionStatus> {

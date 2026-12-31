@@ -1,5 +1,5 @@
-import { StyleSheet } from 'react-native'
-import { radii, spacing, type } from '../../../../theme/mobile-theme'
+import { Platform, StyleSheet } from 'react-native'
+import { concentricRadius, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
 
@@ -9,7 +9,7 @@ export const ASK_CARD_PADDING = spacing.md
 export const PROMPT_CARD_MARK_SLOT = 20
 /** Where a row's text starts inside the group, and its hairline with it. */
 export const PROMPT_CARD_TEXT_INSET = LIST_ROW_PADDING + PROMPT_CARD_MARK_SLOT + spacing.md
-const FOOTER_HEIGHT = 36
+const FOOTER_HEIGHT = 44
 
 // One card for every question and approval: a title row, one inset group of rows, Not now (+ Send).
 export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
@@ -20,45 +20,16 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     marginHorizontal: spacing.lg,
     marginBottom: spacing.xsm,
     backgroundColor: colors.composerSurface,
-    borderRadius: radii.floating,
+    borderRadius: radii.menu,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.floatingCardBorder,
     overflow: 'hidden'
   },
-  tabs: {
-    flexGrow: 0,
-    paddingTop: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.separator
-  },
-  tabsContent: {
-    paddingHorizontal: ASK_CARD_PADDING,
-    gap: spacing.xs,
-    alignItems: 'center'
-  },
-  tab: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: 36,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent'
-  },
-  tabActive: {
-    borderBottomColor: colors.textPrimary
-  },
-  tabText: {
-    ...type.buttonCompact,
-    color: colors.textSecondary
-  },
-  tabTextActive: {
-    color: colors.textPrimary
-  },
+  tabs: { marginHorizontal: ASK_CARD_PADDING, marginTop: ASK_CARD_PADDING },
+  // The scroll view brings the side padding.
+  tabsInScroll: { marginHorizontal: 0 },
   scroll: {
-    paddingHorizontal: ASK_CARD_PADDING,
-    paddingTop: ASK_CARD_PADDING
+    paddingHorizontal: ASK_CARD_PADDING
   },
   // The question starts on the rows' radio edge.
   titleRow: {
@@ -74,6 +45,14 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingHorizontal: 0,
     paddingVertical: 0
+  },
+  // The card's top padding, inside what holds still, so no row shows above it.
+  pinnedTitle: {
+    paddingTop: ASK_CARD_PADDING,
+    zIndex: 1,
+    backgroundColor: colors.composerSurface,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this CSS value through; web only.
+    ...Platform.select({ web: { position: 'sticky' as 'relative' } })
   },
   titleText: { flex: 1 },
   // 44×44 touch target aligned with the title's first line; mirrors the strip's expand chevron.
@@ -96,7 +75,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   },
   group: {
     marginTop: spacing.sm,
-    borderRadius: radii.surface,
+    // Parallel to the card's own corners.
+    borderRadius: concentricRadius(radii.menu, ASK_CARD_PADDING),
     // The mock's group colour in both schemes: sheetGroup is white in light, the card's own colour.
     backgroundColor: colors.bgRaised,
     overflow: 'hidden'
@@ -105,7 +85,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    minHeight: 48,
+    minHeight: 52,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.sm
   },
@@ -130,7 +110,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   other: {
     marginTop: spacing.sm,
     borderWidth: 0,
-    borderRadius: radii.surface,
+    borderRadius: concentricRadius(radii.menu, ASK_CARD_PADDING),
     backgroundColor: colors.translucentFill
   },
   footer: {
@@ -145,8 +125,19 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: ASK_CARD_PADDING,
     gap: spacing.sm
   },
-  // 44×44 minimum touch target, centred vertically in the 36 pt bar.
+  // Not now with the count beside it, or under it when the words leave no room.
+  footerStart: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.sm
+  },
+  footerWords: { marginRight: 'auto' },
+  // 44×44 minimum touch target, centred vertically in the bar.
   notNow: {
+    marginRight: 'auto',
     minWidth: MIN_TOUCH_TARGET,
     minHeight: MIN_TOUCH_TARGET,
     marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
@@ -176,7 +167,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   confirm: {
     marginLeft: 'auto'
   },
-  // 44 tall to the touch, centred in the 36 pt bar.
+  // 44 tall to the touch, centred in the bar.
   sendTarget: {
     minHeight: MIN_TOUCH_TARGET,
     marginVertical: (FOOTER_HEIGHT - MIN_TOUCH_TARGET) / 2,
@@ -190,8 +181,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg,
     borderRadius: radii.pill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.surfaceBright,
-    backgroundColor: colors.surfaceBright
+    borderColor: colors.accentBlue,
+    backgroundColor: colors.accentBlue
   },
   // An outline, not a grey fill: Skip is a real choice and must not read as disabled.
   nextSkip: {
@@ -200,7 +191,7 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
   },
   nextText: {
     ...type.button,
-    color: colors.bgBase
+    color: colors.onAccent
   },
   nextSkipText: {
     color: colors.textPrimary

@@ -22,6 +22,7 @@ import { DialogCancel, DialogError } from '../../ui/dialog-parts'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
+import { useMcpHostPlatform } from '../mcp-servers/mcp-server-agents'
 import {
   hasCustomAcpAdvancedFields,
   initialCustomAcpAgentFormState,
@@ -46,7 +47,7 @@ type CustomAcpAgentDialogProps = {
   onSave: (agent: CustomAcpAgentConfig) => Promise<void> | void
 }
 
-export type CustomAcpAgentFormProps = {
+type CustomAcpAgentFormProps = {
   initial?: CustomAcpAgentConfig | null
   existingIds: readonly string[]
   target?: RuntimeClientTarget
@@ -229,6 +230,7 @@ export function CustomAcpAgentForm({
   embedded = false
 }: CustomAcpAgentFormProps): React.JSX.Element {
   const t = useTranslate()
+  const platform = useMcpHostPlatform(target ?? { kind: 'local' })
   const baseId = useId()
   const isEditing = Boolean(initial)
   const [form, setForm] = useState<CustomAcpAgentFormState>(() =>
@@ -267,7 +269,7 @@ export function CustomAcpAgentForm({
     if (saving) {
       return
     }
-    const result = parseCustomAcpAgentForm(form, derivedId, otherIds, t, initial)
+    const result = parseCustomAcpAgentForm(form, derivedId, otherIds, t, platform, initial)
     if (!result.ok) {
       setError(result.error)
       return

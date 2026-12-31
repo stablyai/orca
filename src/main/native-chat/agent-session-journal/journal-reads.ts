@@ -77,7 +77,7 @@ export type JournalContinuedPayload = {
   bytes: number
 }
 
-export type JournalContinuedField = 'output' | 'patch'
+type JournalContinuedField = 'output' | 'patch'
 
 export const MAX_CONTINUATION_EXCERPTS = 32
 
