@@ -61,6 +61,8 @@ export async function dragElement(
   const start = await findMiddle(from, source, false)
   const drop = await findMiddle(to, target, false)
   try {
+    // The page may have moved the source since the hover.
+    await moveTo(start.x, start.y)
     await run(['mouse', 'down'])
     // The drag must begin while the source is still under the pointer.
     await moveTo(start.x + DRAG_START_PIXELS, start.y)
