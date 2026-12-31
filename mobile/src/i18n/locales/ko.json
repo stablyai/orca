@@ -1462,6 +1462,7 @@
       "autoContinue": "자동 재개",
       "autoContinueFailed": "자동 재개 설정을 변경하지 못했습니다. 다시 시도하세요.",
       "providerAccounts": "{{agent}} 계정",
+      "claudeAccountNote": "이 채팅을 옮기고 새 Claude 채팅에 사용할 계정을 설정합니다.",
       "providerAccountsNote": "이 컴퓨터의 모든 {{agent}} 채팅에서 사용하는 계정이 변경됩니다.",
       "accountOutUntil": "한도 소진 · {{time}}부터 사용 가능",
       "continuesAt": "{{time}}에 재개 예정",

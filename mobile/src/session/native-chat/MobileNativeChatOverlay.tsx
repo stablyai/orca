@@ -206,7 +206,13 @@ export function MobileNativeChatOverlayContent({
   const t = useMobileTranslation()
   const continuation = controller.nativeChatInterruptedContinue
   const usageLimit = controller.nativeChatUsageLimit
-  const host = { hostId, client: imageSource?.client ?? null, connState }
+  const host = {
+    hostId,
+    limitedChat:
+      sessionId && usageLimit ? { sessionId, turnItemId: usageLimit.turnItemId } : undefined,
+    client: imageSource?.client ?? null,
+    connState
+  }
   const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
   const backgroundWork = controller.nativeChatBackgroundTasks?.view.holdsWork === true

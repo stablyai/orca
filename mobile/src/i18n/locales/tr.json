@@ -1057,6 +1057,7 @@
       "autoContinue": "Otomatik devam et",
       "autoContinueFailed": "Otomatik devam ayarı değiştirilemedi. Yeniden deneyin.",
       "providerAccounts": "{{agent}} hesabı",
+      "claudeAccountNote": "Bu sohbeti taşır ve yeni Claude sohbetleri için hesabı belirler.",
       "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
       "accountOutUntil": "Sınır doldu · Yenilenme: {{time}}",
       "continuesAt": "Devam edecek · {{time}}",

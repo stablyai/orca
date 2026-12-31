@@ -1097,6 +1097,7 @@
       "autoContinue": "Продолжать автоматически",
       "autoContinueFailed": "Не удалось изменить настройку автоматического продолжения. Повторите попытку.",
       "providerAccounts": "Учётная запись {{agent}}",
+      "claudeAccountNote": "Переносит этот чат и задаёт аккаунт для новых чатов Claude.",
       "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
       "accountOutUntil": "Лимит исчерпан до {{time}}",
       "continuesAt": "Продолжится · {{time}}",

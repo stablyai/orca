@@ -1034,6 +1034,7 @@
       "autoContinue": "自动继续",
       "autoContinueFailed": "无法更改自动继续设置。请重试。",
       "providerAccounts": "{{agent}} 账户",
+      "claudeAccountNote": "移动此对话，并设置新 Claude 对话使用的账号。",
       "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",
       "accountOutUntil": "额度已用完，{{time}} 恢复",
       "continuesAt": "将于 {{time}} 继续",

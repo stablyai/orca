@@ -1144,6 +1144,7 @@
       "autoContinue": "Continuar automaticamente",
       "autoContinueFailed": "Não foi possível alterar a opção de continuar automaticamente. Tente novamente.",
       "providerAccounts": "Conta do {{agent}}",
+      "claudeAccountNote": "Move esta conversa e define a conta para novas conversas do Claude.",
       "providerAccountsNote": "Altera a conta de todos os chats com {{agent}} neste computador.",
       "accountOutUntil": "Cota esgotada até {{time}}",
       "continuesAt": "Retomada prevista · {{time}}",

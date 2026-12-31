@@ -1152,6 +1152,7 @@
       "autoContinue": "Continuer automatiquement",
       "autoContinueFailed": "Impossible de modifier la reprise automatique. Réessayez.",
       "providerAccounts": "Compte {{agent}}",
+      "claudeAccountNote": "Déplace cette discussion et définit le compte des nouvelles discussions Claude.",
       "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
       "accountOutUntil": "Quota épuisé jusqu’à {{time}}",
       "continuesAt": "Reprise prévue · {{time}}",

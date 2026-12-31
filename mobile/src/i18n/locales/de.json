@@ -1110,6 +1110,7 @@
       "autoContinue": "Automatisch fortsetzen",
       "autoContinueFailed": "Die Einstellung für die automatische Fortsetzung konnte nicht geändert werden. Versuche es erneut.",
       "providerAccounts": "{{agent}}-Konto",
+      "claudeAccountNote": "Verschiebt diesen Chat und legt das Konto für neue Claude-Chats fest.",
       "providerAccountsNote": "Ändert das Konto für alle Chats mit {{agent}} auf diesem Computer.",
       "accountOutUntil": "Limit erreicht bis {{time}}",
       "continuesAt": "Geht weiter · {{time}}",

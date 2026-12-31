@@ -4644,6 +4644,7 @@
       "autoContinue": "Auto-continue",
       "autoContinueFailed": "Couldn't change auto-continue. Try again.",
       "providerAccounts": "{{agent}} account",
+      "claudeAccountNote": "Moves this chat and sets the account for new Claude chats.",
       "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
       "accountOutUntil": "Out until {{time}}",
       "accountPercentUsed": "{{value}}% used",
