@@ -104,3 +104,39 @@ it('keeps a tool call on its own turn when the agent starts two turns in a row b
     ['turn-2', ['Second answer']]
   ])
 })
+
+it('folds only successful worker commands with their own step, including its frozen fallback', () => {
+  const start = 'orca orchestration worker-start --spec "read a && b"'
+  const messages: NativeChatMessage[] = []
+  for (const [id, label, state] of [
+    ['start', start, 'done'],
+    ['wait', 'orca orchestration check --wait', 'done'],
+    ['failed', start, 'blocked'],
+    ['mixed', `npm test && ${start}`, 'done'],
+    ['late', start, 'done']
+  ] as const) {
+    messages.push({
+      ...work(id),
+      blocks: [{ type: 'tool-call', name: 'execute', callId: id, input: { command: label } }]
+    })
+    const task = row(`task-${id}`, 'system', 'Report')
+    task.blocks.push({
+      type: 'background-task',
+      taskId: id,
+      parentToolUseId: id,
+      label,
+      state,
+      kind: 'command',
+      summary: 'Report'
+    })
+    messages.push(task)
+  }
+  const rows = messages.map((message) =>
+    nativeChatTurnFoldRow(message, message.id === 'task-late' ? 'next' : 'turn', undefined)
+  )
+  const folded = (expandedTurnKeys: Set<string>) =>
+    nativeChatTurnFold({ rows, settledTurnKeys: new Set(['turn', 'next']), expandedTurnKeys })
+      .foldedRows
+  expect(folded(new Set())).toEqual(new Set([0, 1, 2, 3, 4, 6, 8]))
+  expect(folded(new Set(['turn']))).toEqual(new Set([1, 3]))
+})

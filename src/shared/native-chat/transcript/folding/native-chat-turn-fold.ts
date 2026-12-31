@@ -2,6 +2,7 @@
 // Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error, under the words it cut short.
 // Failed hooks never fail the turn: those that end it stay visible below the answer, earlier ones fold as work.
 
+import { onlyWorkerCommands } from '../../../cli/orca-cli-invocations'
 import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../agent-session/conversation-context/agent-session-compaction'
 import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-session/journal/agent-session-hook-outcome'
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/thread-goals/agent-session-goal-check-display'
@@ -20,6 +21,7 @@ import { isQuietBotResult } from '../../../bot-quiet-result'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
+  type NativeChatRowContent,
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../row-content/native-chat-row-content'
@@ -50,7 +52,9 @@ export type NativeChatTurnFoldRow = {
   rendersProse: boolean
   /** Invisible rows cannot justify a disclosure: they hide nothing. */
   draws: boolean
-  /** Spawn/task rows outlive their turn and may be the only outcome report; never fold them. */
+  tools?: readonly NativeChatBlock[]
+  workerCommandParent?: string
+  /** Durable rows may be the only outcome report. */
   outlivesTurn: boolean
   /** System failures compete as final answers so failed turns end on visible errors. */
   reportsFailure: boolean
@@ -133,6 +137,18 @@ export function nativeChatTurnFoldRow(
   }
 }
 
+// A successful command report alone repeats a step of the turn. Keep any adjacent content.
+function workerCommandParent(content: NativeChatRowContent): string | undefined {
+  const { backgroundTasks, tools, prose, subagentGroups } = content
+  if (backgroundTasks.length !== 1 || tools.length || prose.length || subagentGroups.length) {
+    return undefined
+  }
+  const task = backgroundTasks[0]!
+  return task.kind === 'command' && task.state === 'done' && onlyWorkerCommands(task.label)
+    ? task.parentToolUseId
+    : undefined
+}
+
 function deriveTurnFoldRow(
   message: NativeChatMessage,
   turnKey: string | undefined,
@@ -143,6 +159,8 @@ function deriveTurnFoldRow(
     isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : []
   )
   const facts = {
+    tools: content.tools,
+    workerCommandParent: workerCommandParent(content),
     goalCheckAnswer: message.goalCheckAnswer === true,
     turnKey,
     role: message.role,
@@ -382,10 +400,15 @@ export function nativeChatTurnFold({
   expandedTurnKeys: ReadonlySet<string>
 }): NativeChatTurnFold {
   const answers = nativeChatTurnAnswerRows(rows, markerAnswers)
+  let reports: Map<string, number> | undefined
   const lastWorkByTurn = new Map<string, number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
     if (row.turnKey !== undefined && row.draws && !row.failedHook) {
+      if (row.outlivesTurn && row.workerCommandParent) {
+        reports ??= new Map()
+        reports.set(row.workerCommandParent, index)
+      }
       lastWorkByTurn.set(row.turnKey, index)
     }
   }
@@ -394,6 +417,15 @@ export function nativeChatTurnFold({
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
     const { turnKey } = row
+    // Keep late or unpaired reports. An expanded turn already shows the originating call.
+    if (reports && row.draws && row.tools?.length) {
+      for (const tool of row.tools) {
+        const report = isToolCallBlock(tool) && tool.callId ? reports.get(tool.callId) : undefined
+        if (report !== undefined && rows[report]!.turnKey === turnKey) {
+          foldedRows.add(report)
+        }
+      }
+    }
     // User anchors, durable task/roster reports and turn explanations remain outside the fold.
     if (
       turnKey === undefined ||
