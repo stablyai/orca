@@ -33,6 +33,7 @@ type ClaudePaneIdentity = 'launchAgent' | 'launchCommandAgent'
 function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const runtime = new OrcaRuntimeService()
   const writes: { data: string; at: number }[] = []
+  let foreground = 'claude'
   const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
     runtime.parts.ingestion.onPtyData('pty-claude', chunk, Date.now())
@@ -49,6 +50,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     kill: () => true,
     // `node` names no agent, so the launch command stays the pane's only identity.
     getForegroundProcess: async () => (identity === 'launchAgent' ? 'claude' : 'node'),
+    confirmForegroundProcess: async () => foreground,
     getSize: () => ({ cols: 100, rows: 30 })
   })
   runtime.parts.registry.registerPty('pty-claude', 'wt-claude')
@@ -59,9 +61,17 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const [handle = ''] = records.handles.keys()
   return {
     runtime,
-    handle,
     writes,
     feed,
+    setForeground: (name: string) => {
+      foreground = name
+    },
+    submit: (text?: string) =>
+      runtime.parts.input.sendTerminal(
+        handle,
+        { text, enter: true },
+        { inputKind: 'driving', waitForLaunchComposer: true }
+      ),
     settleScreen: () => screens.headlessTerminals.get('pty-claude')!.writeChain,
     send: (prompt: string, observationSignal?: AbortSignal) =>
       runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
@@ -167,41 +177,49 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
     expect(submit).toMatchObject({ renderWait: 'cap' })
   })
 
-  // Catches a send pasting into an unanswered Claude startup question once the 8 s hold expires.
-  it('refuses sends when the launch watch is not ready after 8 s, while a lone Enter still passes', async () => {
+  // Catches a send typed into an unanswered Claude startup question, and a terminal shut for good after Claude quits there.
+  it('refuses text at a startup question, then lets it in once Claude has quit', async () => {
     vi.useFakeTimers()
     const pane = openClaudePane([], 'launchCommandAgent')
     pane.runtime.parts.startupPrompts.watchLaunchComposer('pty-claude', 'claude')
     try {
       pane.feed('\x1b[?2004hSelect workspace profile:\r\n  1. Standard\r\n  2. Compact\r\n')
-      const promptSend = pane.send(PROMPT).catch((error: unknown) => error)
-      const textSend = pane.runtime.parts.input.sendTerminal(
-        pane.handle,
-        { text: 'fix the bug', enter: true },
-        { inputKind: 'driving', waitForLaunchComposer: true }
-      )
+      const refusals = Promise.allSettled([pane.send(PROMPT), pane.submit('fix the bug')])
       await vi.advanceTimersByTimeAsync(9_000)
       expect(pane.writes).toEqual([])
-      expect(await promptSend).toBeInstanceOf(Error)
-      expect(await textSend).toMatchObject({ accepted: false, bytesWritten: 0 })
+      const blocked = { status: 'rejected', reason: { message: 'agent_prompt_blocked' } }
+      expect(await refusals).toMatchObject([blocked, blocked])
 
-      // Past 8 s the watch is still held: a lone Enter passes, while a later message is still refused.
-      const loneEnter = await pane.runtime.parts.input.sendTerminal(
-        pane.handle,
-        { enter: true },
-        { inputKind: 'driving', waitForLaunchComposer: true }
-      )
-      expect(loneEnter).toMatchObject({ accepted: true })
+      expect(await pane.submit()).toMatchObject({ accepted: true })
       expect(pane.writes.map((write) => write.data)).toEqual(['\r'])
 
-      const laterSend = pane.runtime.parts.input.sendTerminal(
-        pane.handle,
-        { text: 'second message', enter: true },
-        { inputKind: 'driving', waitForLaunchComposer: true }
-      )
+      pane.setForeground('bash')
+      pane.feed('\r\n$ ')
+      const command = pane.submit('ls -la')
       await vi.advanceTimersByTimeAsync(9_000)
-      expect(await laterSend).toMatchObject({ accepted: false, bytesWritten: 0 })
-      expect(pane.writes.map((write) => write.data)).toEqual(['\r'])
+      expect(await command).toMatchObject({ accepted: true })
+      expect(pane.writes.map((write) => write.data).join('')).toBe('\rls -la\r')
+    } finally {
+      await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
+    }
+  })
+
+  // Catches an Enter sent apart from its text being lost while Claude boots (#34580).
+  it('holds a lone Enter until a booting Claude draws its input box', async () => {
+    const pane = openClaudePane([], 'launchCommandAgent')
+    // Loads the lazy writer first, so an Enter let through early is seen early.
+    await pane.submit()
+    vi.useFakeTimers()
+    pane.runtime.parts.startupPrompts.watchLaunchComposer('pty-claude', 'claude')
+    try {
+      pane.feed('\x1b[?25h')
+      const enter = pane.submit()
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(pane.writes).toHaveLength(1)
+      pane.feed(EMPTY)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(await enter).toMatchObject({ accepted: true })
+      expect(pane.writes.map((write) => write.data)).toEqual(['\r', '\r'])
     } finally {
       await pane.runtime.parts.exits.onPtyExit('pty-claude', 0)
     }

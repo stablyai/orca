@@ -209,12 +209,10 @@ export function hasQuietReadyScreen(
 
 /** The one place the tiers are combined; every settle site branches only on the verdict. */
 export function evaluateTuiIdle(input: TuiIdleEvaluationInput): TuiIdleVerdict {
-  const ranked = rankTuiIdleEvidence(input)
+  const rank = rankTuiIdleEvidence(input)
   // A shell names the agent before its input box exists; its own marker or rest title must answer a launch.
-  const verdict =
-    input.launchReadiness && ranked.kind === 'ready-weak' && agentPaintSignal(input.agent)
-      ? PENDING_CLOSED
-      : ranked
+  const weak = input.launchReadiness && rank.kind === 'ready-weak' && agentPaintSignal(input.agent)
+  const verdict = weak ? PENDING_CLOSED : rank
   const ready = isTuiIdleReadyVerdict(verdict)
   // Why over the verdict rather than per lane: an overlay or sign-in splash refuses input whichever lane
   // would settle, and only a ready verdict pays for the screen read.

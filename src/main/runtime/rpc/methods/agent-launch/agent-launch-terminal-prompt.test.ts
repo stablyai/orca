@@ -9,6 +9,19 @@ import {
   type TerminalPromptRuntime
 } from './agent-launch-terminal-prompt'
 
+const nextRealTick = setImmediate
+
+/** Runs the fake clock until `work` settles; the runtime loads its wait code lazily, in real time. */
+async function settle<T>(work: Promise<T>): Promise<T> {
+  let settled = false
+  void work.finally(() => (settled = true)).catch(() => {})
+  while (!settled) {
+    await vi.advanceTimersByTimeAsync(50)
+    await new Promise((resolve) => nextRealTick(resolve))
+  }
+  return work
+}
+
 afterEach(() => {
   vi.useRealTimers()
 })
@@ -219,8 +232,7 @@ it('holds a fresh Claude launch prompt during an unknown quiet question until th
     expect(pane.writes).toEqual([])
 
     pane.feed('\x1b[?2031h❯\u00a0')
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(await delivered).toBe(true)
+    expect(await settle(delivered)).toBe(true)
     expect(pane.writes.filter((chunk) => chunk.includes('fix the bug'))).toHaveLength(1)
   } finally {
     await pane.close()
@@ -240,8 +252,7 @@ it('sends a fresh Claude launch prompt when Claude sets its rest title without a
       text: 'fix the bug'
     })
     pane.feed('\x1b[?2004h\x1b]0;✳ Claude Code\x07$ ')
-    await vi.advanceTimersByTimeAsync(5_000)
-    expect(await delivered).toBe(true)
+    expect(await settle(delivered)).toBe(true)
     expect(pane.writes.filter((chunk) => chunk.includes('fix the bug'))).toHaveLength(1)
   } finally {
     await pane.close()
@@ -262,8 +273,7 @@ it('keeps a Claude launch tui-idle wait pending on a name-only shell title witho
       })
       .then((result) => result.satisfied)
       .catch((error: Error) => error.message)
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(await outcome).toBe('timeout')
+    expect(await settle(outcome)).toBe('timeout')
   } finally {
     await pane.close()
   }

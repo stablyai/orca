@@ -19,7 +19,6 @@ import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-ki
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
 import {
   deliverTerminalAgentLaunchPrompt,
-  waitThroughBlockingPrompts,
   writePrePastePrefix,
   type TerminalPromptRuntime
 } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
@@ -58,6 +57,9 @@ export async function deliverStartupFollowupPrompt(
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
   const { signal, assertContinuation, manualContinuation } = options
+  const automatic = !options.agentLaunch && !manualContinuation
+  // Claude's box and rest title prove its launch where the host can't, so its prompt waits for them.
+  const claude = automatic && TUI_AGENT_CONFIG[agent].workerStartReadsComposerMarker
   try {
     assertAgentPromptRequestActive(signal)
     const write = (id: string, data: string) => {
@@ -74,23 +76,8 @@ export async function deliverStartupFollowupPrompt(
         return false
       }
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
-      const typed = !options.agentLaunch && !manualContinuation
+      const typed = automatic && !claude
       if (typed && runtime.parts.agents.launchedAgentHostProvesShellAlone(ptyId) !== true) {
-        if (TUI_AGENT_CONFIG[agent].workerStartReadsComposerMarker) {
-          const wait = await waitThroughBlockingPrompts(
-            runtime,
-            handle,
-            agent,
-            true,
-            undefined,
-            signal,
-            options.terminalCreation
-          ).catch(() => null)
-          if (!wait?.satisfied) {
-            options.onHold?.(wait?.blockedReason ? 'launch_dialog' : 'launch_unready')
-            return false
-          }
-        }
         await writePrePastePrefix({
           beforePaste,
           ptyId,
@@ -111,7 +98,7 @@ export async function deliverStartupFollowupPrompt(
       agent,
       freshLaunch: true,
       text: prompt,
-      unprovableHost: 'write-if-shell-provable',
+      unprovableHost: claude ? 'write-unless-shell' : 'write-if-shell-provable',
       beforePaste,
       writeBeforePaste: write
     })
@@ -170,8 +157,6 @@ type StartupDraftReadinessOptions = {
   signal?: AbortSignal
   /** Veto unsafe screen input while continuing to scan for the next marker or quiet window. */
   accept?: (ptyId: string) => boolean | Promise<boolean>
-  /** Require extra evidence (e.g. Claude's own rest title) before silence can count as ready. */
-  acceptQuiet?: (ptyId: string) => boolean
   /** Ignore shell-owned bracketed paste before the last ?2004l and reject signals while a shell is proven in front. */
   isShellInFront?: (ptyId: string) => Promise<boolean>
   /** Enter follows the paste, so the agent's submit signal is waited for instead of its draft one. */
@@ -315,11 +300,7 @@ export function waitForWorktreeStartupDraft(
       }
       if (result.armQuietTimer && !options.requireComposerMarker) {
         quietTimer = clear(quietTimer)
-        quietTimer = setTimeout(() => {
-          if (!options.acceptQuiet || options.acceptQuiet(ptyId)) {
-            onSignal()
-          }
-        }, BRACKETED_PASTE_QUIET_MS)
+        quietTimer = setTimeout(onSignal, BRACKETED_PASTE_QUIET_MS)
       }
     }
     options.signal?.addEventListener('abort', onAbort)
@@ -339,9 +320,7 @@ export function waitForWorktreeStartupDraft(
     const armDeadline = (
       ms = options.timeoutMs ?? resolveDraftPasteReadyTimeoutMs(agent ?? undefined)
     ): void => {
-      if (ms > 0) {
-        hardTimer = setTimeout(onDeadline, ms)
-      }
+      hardTimer = ms === Infinity ? null : setTimeout(onDeadline, ms)
     }
     /** Output before Setup ended was the wrapper's, so its scan and timers start over. */
     function restartForSetupPhase(phase: SetupWaitPhase): void {

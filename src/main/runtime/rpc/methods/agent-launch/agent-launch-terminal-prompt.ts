@@ -44,13 +44,13 @@ const REAL_CLOCK: ReadinessClock = {
 }
 
 /** Wait through user-dismissable trust/update prompts within one budget; never paste while a dialog remains. */
-export async function waitThroughBlockingPrompts(
+async function waitThroughBlockingPrompts(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
   agent: TuiAgent,
   freshLaunch: boolean,
-  clock: ReadinessClock = REAL_CLOCK,
-  signal?: AbortSignal,
+  clock: ReadinessClock,
+  signal: AbortSignal | undefined,
   terminalCreation?: TerminalReadinessCreation
 ): Promise<RuntimeTerminalWait | undefined> {
   const deadline = clock.now() + AGENT_READY_TIMEOUT_MS

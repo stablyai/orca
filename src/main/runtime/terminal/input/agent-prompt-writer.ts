@@ -38,7 +38,7 @@ export class AgentPromptWriter {
     pastePayload: string,
     options: RuntimeAgentPromptWriteOptions
   ): Promise<WrittenAgentPrompt> {
-    const { records, agents } = this.deps
+    const { records, agents, startupPrompts } = this.deps
     const { writability, permissionGuards, promptFiles } = this.controls
     const observationSignal = agentPromptObservationSignal(options)
     assertAgentPromptRequestActive(observationSignal)
@@ -46,12 +46,15 @@ export class AgentPromptWriter {
     const lifecycleSignal = records.ptyGenerations.signal(ptyId)
     const signals = createAgentPromptSignals(observationSignal, options.signal, lifecycleSignal)
     const incarnationId = records.ptysById.get(ptyId)?.incarnationId
+    const hold = options.composerReady ? undefined : startupPrompts().launchComposerReady(ptyId)
     const prePasteSignal = await holdForLaunchComposer(
-      options.composerReady ? undefined : this.deps.startupPrompts().launchComposerReady(ptyId),
+      hold?.catch(() => {}),
       signals,
       () => writability.assertGeneration(ptyId, generation)
     )
     const permission = await permissionGuards.create(handle, ptyId, prePasteSignal, options)
+    // Its refusal comes after the guards', which a sender may wait out.
+    await hold
     const attempt = new AgentPromptAttempt(
       this.deps,
       this.controls,

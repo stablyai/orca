@@ -251,9 +251,7 @@ export const TERMINAL_SEND_METHODS = [
                   ...(params.requireWriteSettlement || params.inputSequence
                     ? { requireWriteSettlement: true as const }
                     : {}),
-                  ...(params.enter === true && params.requireStartupDialog === undefined
-                    ? { waitForLaunchComposer: true as const }
-                    : {}),
+                  ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
                   ...(params.submitsPrompt || params.requireAgentStatus === 'sendable'
                     ? { submitsPrompt: true as const }
                     : {}),
