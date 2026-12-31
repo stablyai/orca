@@ -77,6 +77,7 @@ export async function buildRuntimePtySpawnOptions(
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
     historyIsolationEnabled,
     headlessHost: ctx.deps.runtime?.parts.host.servesWithoutWindow() === true,
+    launchConfig: args.launchConfig,
     launchSessionOptions: args.appliedSessionOptions,
     authoredAgentArgs: args.authoredAgentArgs,
     extraAgentArgs: args.extraAgentArgs,
@@ -91,6 +92,9 @@ export async function buildRuntimePtySpawnOptions(
     ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.launchConfig !== undefined) {
+    ctx.args = { ...ctx.args, launchConfig: launch.launchConfig }
+  }
   if (launch.resumeArgvDropped) {
     // Only saved restores drop, so a manual restart's exact-resume check never sees this.
     ctx.codexResumeArgvDropped = true

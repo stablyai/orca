@@ -103,7 +103,8 @@ export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
       .max(32 * 1024)
       .refine((value) => !hasUnsafeLaunchEnvChars(value))
       .optional(),
-    forkParentSessionId: forkParentSessionIdSchema.optional()
+    forkParentSessionId: forkParentSessionIdSchema.optional(),
+    explicitPermission: z.boolean().optional()
   })
 )
 

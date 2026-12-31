@@ -70,6 +70,8 @@ export function buildAgentResumeStartupPlan(requested: {
   keepForkArg?: boolean
   /** Claude only: the session this pane's fork opened from, replayed so a transcript-less fork can reopen it (#72389). */
   forkParentSessionId?: string | null
+  /** True when the original launch's permission came from an explicit per-launch choice. */
+  explicitPermission?: boolean
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
   /** Claude only: the folder this one launch runs in, over the pane's selected account. */

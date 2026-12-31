@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, stat, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, realpath, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -543,3 +543,44 @@ it('leaves an unchanged reader on disk across launches', async () => {
   await launchPi('pi')
   expect((await stat(path)).mtimeMs).toBe(1000)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'applies Claude root fallback to ORCA_SEQUENCED_STARTUP_COMMAND in setup-gated launches with full-access folder rules',
+  async () => {
+    if (typeof process.getuid === 'function') {
+      vi.spyOn(process, 'getuid').mockReturnValue(0)
+    }
+    const sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-root-setup-gate-')))
+    onTestFinished(() => rm(sandbox, { recursive: true, force: true }))
+    const trustedDir = join(sandbox, 'trusted')
+    await mkdir(trustedDir, { recursive: true })
+    const settings = {
+      ...getDefaultSettings(sandbox),
+      agentPermissionDefault: 'ask' as const,
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [trustedDir]: { default: 'full-access' as const }
+      }
+    }
+    const sequenced = createSequencedSetupAgentCommands({
+      runnerScriptPath: join(trustedDir, 'setup.sh'),
+      startupCommand: "claude '--permission-mode' 'default' --prefill 'Hello'",
+      launchAgent: 'claude',
+      platform: 'posix',
+      nonce: 'root-gate-1'
+    })
+    const { spawnOptions } = await assemble({
+      cwd: trustedDir,
+      launchCommand: sequenced.startupCommand,
+      env: { ...sequenced.startupEnv },
+      getSettings: () => settings
+    })
+    expect(spawnOptions.command).toBe(sequenced.startupCommand)
+    expect(spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toBeDefined()
+    expect(spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND).not.toContain(
+      '--dangerously-skip-permissions'
+    )
+    expect(spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND).toContain("--prefill 'Hello'")
+    expect(spawnOptions.startupNotice).toContain('root')
+  }
+)

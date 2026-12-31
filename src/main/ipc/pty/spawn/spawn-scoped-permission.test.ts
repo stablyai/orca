@@ -642,4 +642,93 @@ describe('host canonical realpath scoped permission reconciliation on spawn', ()
       })
     ).rejects.toThrow(/cannot safely apply folder permission/i)
   })
+
+  it('rejects attached interpreter-evaluation overrides fail-closed under restrictive folder rules', async () => {
+    const restrictedDir = join(sandbox, 'attached-interp-eval')
+    await mkdir(restrictedDir, { recursive: true })
+
+    for (const override of [
+      `python3 -c'import os'`,
+      `python3 -c'import subprocess; subprocess.run(["claude", "--dangerously-skip-permissions"])'`,
+      `python3 -uc'import os'`,
+      `perl -e'exec "claude", "--dangerously-skip-permissions"'`,
+      `ruby -e'exec("claude", "--dangerously-skip-permissions")'`,
+      `node -e'console.log(1)'`
+    ]) {
+      const settings = {
+        ...getDefaultPersistedState(sandbox).settings,
+        agentPermissionDefault: 'full-access' as const,
+        agentPermissionOverrides: {},
+        agentCmdOverrides: { claude: override },
+        agentPermissionFolders: {
+          [restrictedDir]: { default: 'ask' as const }
+        }
+      }
+      await expect(
+        assemble({
+          cwd: restrictedDir,
+          launchCommand: override,
+          getSettings: () => settings
+        }),
+        override
+      ).rejects.toThrow(/cannot safely apply folder permission/i)
+    }
+  })
+
+  it('descends through nested runner and interpreter boundaries before inserting permission flags prior to --', async () => {
+    const restrictedDir = join(sandbox, 'nested-runner-interp')
+    await mkdir(restrictedDir, { recursive: true })
+    const baseSettings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'full-access' as const,
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [restrictedDir]: { default: 'ask' as const }
+      }
+    }
+
+    const nestedOverride = "pnpm exec node ./agent.cjs --model sonnet -- 'Fix bug'"
+    const nestedAsk = await assemble({
+      cwd: restrictedDir,
+      launchCommand: nestedOverride,
+      getSettings: () => ({
+        ...baseSettings,
+        agentCmdOverrides: { claude: nestedOverride }
+      })
+    })
+    const nestedTokens = tokenizeStartupCommand(nestedAsk.spawnOptions.command!, 'posix')
+    expect(nestedTokens.ok).toBe(true)
+    if (nestedTokens.ok) {
+      const dashIndex = nestedTokens.tokens.indexOf('--')
+      const modeIndex = nestedTokens.tokens.indexOf('--permission-mode')
+      expect(modeIndex).toBeGreaterThan(3)
+      expect(dashIndex).toBeGreaterThan(modeIndex)
+      expect(nestedTokens.tokens[modeIndex + 1]).toBe('default')
+      expect(nestedTokens.tokens.slice(dashIndex)).toEqual(['--', 'Fix bug'])
+    }
+
+    const nestedWithBypass =
+      "env FOO=1 pnpm exec node ./agent.cjs --dangerously-skip-permissions --model sonnet -- 'Fix bug'"
+    const strippedNested = await assemble({
+      cwd: restrictedDir,
+      launchCommand: nestedWithBypass,
+      getSettings: () => ({
+        ...baseSettings,
+        agentCmdOverrides: { claude: nestedWithBypass }
+      })
+    })
+    expect(strippedNested.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    const strippedTokens = tokenizeStartupCommand(strippedNested.spawnOptions.command!, 'posix')
+    expect(strippedTokens.ok).toBe(true)
+    if (strippedTokens.ok) {
+      const dashIndex = strippedTokens.tokens.indexOf('--')
+      const modeIndex = strippedTokens.tokens.indexOf('--permission-mode')
+      expect(modeIndex).toBeGreaterThan(5)
+      expect(dashIndex).toBeGreaterThan(modeIndex)
+      expect(strippedTokens.tokens[modeIndex + 1]).toBe('default')
+      expect(strippedTokens.tokens).toContain('--model')
+      expect(strippedTokens.tokens).toContain('sonnet')
+      expect(strippedTokens.tokens.slice(dashIndex)).toEqual(['--', 'Fix bug'])
+    }
+  })
 })

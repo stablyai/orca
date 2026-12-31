@@ -3,7 +3,16 @@ import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-c
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
-import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  resolveStartupShell,
+  type AgentStartupShell
+} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  detectSequencedSetupAgentGateShell,
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   resolveAvailableWindowsTerminalShell,
   resolveLocalWindowsAgentStartupShell
@@ -81,6 +90,8 @@ export type PtySpawnLaunchOptionsInput = {
   /** Host history is sampled before preparation; otherwise read it after OpenCode preparation. */
   historyIsolationEnabled?: boolean
   headlessHost?: boolean
+  /** Effective launchConfig to reconcile with host scoped permissions (defaults to `args.launchConfig`). */
+  launchConfig?: SleepingAgentLaunchConfig
   /** Explicit per-launch session options, used to preserve explicit permission picks over folder rules. */
   launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   /** Per-launch authored CLI arguments override (`null` means no args; `undefined` means Settings default). */
@@ -100,10 +111,38 @@ export type PtySpawnLaunchOptionsInput = {
   claudeAuth: TrustInput['claudeAuth']
 }
 
+function planScopedClaudeRootLaunch(params: {
+  scopedCommand: string | undefined
+  agent: TuiAgent | undefined
+  shell: AgentStartupShell
+  isRoot: boolean
+  env: Record<string, string>
+}): { launchCommand: string | undefined; rootLaunch: ReturnType<typeof planClaudeRootLaunch> } {
+  const { scopedCommand, agent, shell, isRoot, env } = params
+  const rootOptions = { agent, isRoot, env: [env, process.env] }
+  const outerRootLaunch = planClaudeRootLaunch({ ...rootOptions, command: scopedCommand, shell })
+  // A setup gate runs the inner command after setup, so root handling must also cover it.
+  const sequencedCommand = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  const gateShell =
+    sequencedCommand && scopedCommand ? detectSequencedSetupAgentGateShell(scopedCommand) : null
+  const innerRootLaunch =
+    sequencedCommand && gateShell
+      ? planClaudeRootLaunch({ ...rootOptions, command: sequencedCommand, shell: gateShell })
+      : null
+  if (innerRootLaunch) {
+    env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = innerRootLaunch.command
+  }
+  return {
+    launchCommand: outerRootLaunch?.command ?? scopedCommand,
+    rootLaunch: outerRootLaunch ?? innerRootLaunch
+  }
+}
+
 export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptionsInput): Promise<{
   spawnOptions: PtySpawnOptions
   env: Record<string, string> | undefined
   launchCommand: string | undefined
+  launchConfig: SleepingAgentLaunchConfig | undefined
   /** What the host's MCP server list gave the pane; null when it was left as main leaves it. */
   terminalMcp: TerminalMcpPaneLaunch | null
   /** Run again right before the provider starts it: a team rule can arrive while it waits. */
@@ -193,20 +232,19 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       ? withClaudeAgentViewPlugin(draftCommand, pluginDir, shell)
       : draftCommand
   // Reconcile inherited folder permissions before Claude root handling so root hosts never regain bypass flags.
-  const scopedCommand = await applyScopedPermissionToLaunch(
-    input,
+  const scoped = await applyScopedPermissionToLaunch(
+    { ...input, launchConfig: input.launchConfig ?? args.launchConfig },
     { launchAgent, command: viewedCommand, env },
     shell
   )
   // Claude exits as root on its bypass switch; only a shell on this host shares main's uid.
-  const rootLaunch = planClaudeRootLaunch({
-    command: scopedCommand,
+  const { launchCommand, rootLaunch } = planScopedClaudeRootLaunch({
+    scopedCommand: scoped.command,
     agent: launchAgent,
     shell,
     isRoot: !connectionId && input.codexRuntime !== 'wsl' && process.getuid?.() === 0,
-    env: [env, process.env]
+    env
   })
-  const launchCommand = rootLaunch?.command ?? scopedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const startupIngress = getStartupTerminalIngressIntent(args)
   const spawnOptions: PtySpawnOptions = {
@@ -323,6 +361,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     spawnOptions,
     env,
     launchCommand,
+    launchConfig: scoped.launchConfig,
     terminalMcp: mcp.pane,
     applyTeamRules,
     resumeArgvDropped: neverPrompted.resumeArgvDropped

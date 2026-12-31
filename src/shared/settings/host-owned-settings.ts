@@ -290,6 +290,20 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'agentPermissionFolders'
 ]
 
+const PAIRED_DESKTOP_ONLY_AGENT_LAUNCH_MUTATION_TYPES = [
+  'project-permission',
+  'project-permission-remove',
+  'folder-permission',
+  'folder-permission-remove'
+] as const
+
+export function isPairedDesktopOnlyAgentLaunchMutationType(type: unknown): boolean {
+  return (
+    typeof type === 'string' &&
+    PAIRED_DESKTOP_ONLY_AGENT_LAUNCH_MUTATION_TYPES.some((value) => value === type)
+  )
+}
+
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
 export function settingScope(key: keyof GlobalSettings): SettingScope {

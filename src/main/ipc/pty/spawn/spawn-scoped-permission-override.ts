@@ -106,13 +106,13 @@ const INTERPRETER_VALUE_FLAGS = new Set([
   '--env-file',
   '--config'
 ])
-const INLINE_EVAL_INTERPRETER_FLAGS: Record<string, ReadonlySet<string>> = {
-  node: new Set(['-e', '--eval', '-p', '--print']),
-  bun: new Set(['-e', '--eval', '-p', '--print']),
-  python: new Set(['-c']),
-  python3: new Set(['-c']),
-  ruby: new Set(['-e']),
-  perl: new Set(['-e', '-E'])
+const INLINE_EVAL_INTERPRETER_MATCHERS: Record<string, (arg: string, name: string) => boolean> = {
+  node: (arg, name) => name === '--eval' || name === '--print' || /^-[ep]/.test(arg),
+  bun: (arg, name) => name === '--eval' || name === '--print' || /^-[ep]/.test(arg),
+  python: (arg) => /^-[BEIOQSbdhisuvx]*c/.test(arg),
+  python3: (arg) => /^-[BEIOQSbdhisuvx]*c/.test(arg),
+  ruby: (arg) => /^-[SWadlnpsvw]*e/.test(arg),
+  perl: (arg) => /^-[0-7CSUVWXaclnpstuvw]*[eE]/.test(arg)
 }
 
 function executableStem(token: string): string {
@@ -136,7 +136,13 @@ function hasShellEvalFlags(stem: string, args: readonly string[]): boolean {
         return false
       }
       const lower = arg.toLowerCase()
-      if (lower === '-c' || lower === '--command' || /^-[A-Za-z]*c$/.test(arg)) {
+      if (
+        lower === '-c' ||
+        lower === '--command' ||
+        lower.startsWith('--command=') ||
+        /^-[A-Za-z]*c$/.test(arg) ||
+        (stem === 'fish' && /^-[A-Za-z]*c/.test(arg))
+      ) {
         return true
       }
     }
@@ -272,7 +278,22 @@ function resolveRunnerSubcommandTarget(
       return skipRunnerFlags(tokens, subIdx + 2, PACKAGE_RUNNER_VALUE_FLAGS)
     }
   }
+  if (stem === 'bun' || stem === 'deno') {
+    const { targetIndex: subIdx } = skipRunnerFlags(
+      tokens,
+      commandIndex + 1,
+      INTERPRETER_VALUE_FLAGS
+    )
+    if (tokens[subIdx] === 'run') {
+      return skipRunnerFlags(tokens, subIdx + 1, INTERPRETER_VALUE_FLAGS)
+    }
+  }
   return null
+}
+
+function isDenoEvalCommand(tokens: readonly string[], commandIndex: number): boolean {
+  const { targetIndex: subIdx } = skipRunnerFlags(tokens, commandIndex + 1, INTERPRETER_VALUE_FLAGS)
+  return tokens[subIdx] === 'eval'
 }
 
 function inspectCommandFrom(
@@ -315,10 +336,10 @@ function inspectCommandFrom(
       }
       return { unsafe: false, commandIndex: index }
     }
-    const evalFlags = INLINE_EVAL_INTERPRETER_FLAGS[stem]
+    const evalMatcher = INLINE_EVAL_INTERPRETER_MATCHERS[stem]
     if (
-      (evalFlags && hasInterpreterEvalFlag(tokens, index + 1, evalFlags)) ||
-      (stem === 'deno' && tokens[index + 1] === 'eval')
+      (evalMatcher && hasInterpreterEvalFlag(tokens, index + 1, evalMatcher)) ||
+      (stem === 'deno' && isDenoEvalCommand(tokens, index))
     ) {
       return { unsafe: true }
     }
@@ -330,7 +351,7 @@ function inspectCommandFrom(
 function hasInterpreterEvalFlag(
   tokens: readonly string[],
   startIndex: number,
-  evalFlags: ReadonlySet<string>
+  matchesEvalFlag: (arg: string, name: string) => boolean
 ): boolean {
   let index = startIndex
   while (index < tokens.length) {
@@ -339,7 +360,7 @@ function hasInterpreterEvalFlag(
       return false
     }
     const name = arg.split('=', 1)[0]!
-    if (evalFlags.has(name)) {
+    if (matchesEvalFlag(arg, name)) {
       return true
     }
     index += INTERPRETER_VALUE_FLAGS.has(arg) ? 2 : 1
@@ -395,24 +416,84 @@ export function isSafeCommandOverride(
   return true
 }
 
+function isNestedWrapperOrInterpreterToken(
+  tokens: readonly string[],
+  index: number,
+  shell: AgentStartupShell
+): boolean {
+  const token = tokens[index]
+  if (!token) {
+    return false
+  }
+  if (isPosixStartupShell(shell) && POSIX_ENV_ASSIGNMENT.test(token)) {
+    return true
+  }
+  const stem = executableStem(token)
+  if (
+    stem === 'env' ||
+    stem in LEADING_WRAPPER_SPECS ||
+    SCRIPT_INTERPRETERS.has(stem) ||
+    resolveRunnerSubcommandTarget(tokens, index, stem) !== null
+  ) {
+    return true
+  }
+  return stem === 'mise' && (tokens[index + 1] === 'exec' || tokens[index + 1] === 'x')
+}
+
 function resolvePackageRunnerHeadEnd(
   tokens: readonly string[],
-  commandIndex: number
+  commandIndex: number,
+  shell: AgentStartupShell
 ): number | null {
   const stem = executableStem(tokens[commandIndex]!)
   const runner = resolveRunnerSubcommandTarget(tokens, commandIndex, stem)
   if (runner) {
-    return Math.min(runner.targetIndex, tokens.length - 1)
+    const targetIndex = Math.min(runner.targetIndex, tokens.length - 1)
+    if (
+      runner.targetIndex < tokens.length &&
+      isNestedWrapperOrInterpreterToken(tokens, runner.targetIndex, shell)
+    ) {
+      return resolveWrapperBoundaryFrom(tokens, runner.targetIndex, shell)
+    }
+    return targetIndex
   }
   if (SCRIPT_INTERPRETERS.has(stem)) {
     const { targetIndex } = skipRunnerFlags(tokens, commandIndex + 1, INTERPRETER_VALUE_FLAGS)
     return Math.min(targetIndex, tokens.length - 1)
   }
-  if (stem === 'deno' && tokens[commandIndex + 1] === 'run') {
-    const { targetIndex } = skipRunnerFlags(tokens, commandIndex + 2, INTERPRETER_VALUE_FLAGS)
-    return Math.min(targetIndex, tokens.length - 1)
-  }
   return null
+}
+
+function resolveWrapperBoundaryFrom(
+  wrapperTokens: readonly string[],
+  startIndex: number,
+  shell: AgentStartupShell
+): number {
+  const inspected = inspectCommandFrom(wrapperTokens, startIndex, shell)
+  if (inspected.unsafe || inspected.commandIndex >= wrapperTokens.length) {
+    return wrapperTokens.length - 1
+  }
+  const { commandIndex } = inspected
+  const stem = executableStem(wrapperTokens[commandIndex]!)
+  if (
+    stem === 'mise' &&
+    (wrapperTokens[commandIndex + 1] === 'exec' || wrapperTokens[commandIndex + 1] === 'x')
+  ) {
+    const dashIndex = wrapperTokens.indexOf('--', commandIndex + 2)
+    if (dashIndex !== -1 && dashIndex + 1 < wrapperTokens.length) {
+      return resolveWrapperBoundaryFrom(wrapperTokens, dashIndex + 1, shell)
+    }
+  }
+  const runnerEnd = resolvePackageRunnerHeadEnd(wrapperTokens, commandIndex, shell)
+  if (runnerEnd !== null) {
+    return runnerEnd
+  }
+  // Generic wrapper binary: advance over leading non-flag subcommand tokens until the first option.
+  let boundary = commandIndex
+  while (boundary + 1 < wrapperTokens.length && !wrapperTokens[boundary + 1]!.startsWith('-')) {
+    boundary += 1
+  }
+  return boundary
 }
 
 /**
@@ -427,31 +508,5 @@ export function resolveWrapperOverrideHeadEnd(
   if (wrapperTokens.length <= 1) {
     return 0
   }
-  const inspected = inspectCommandFrom(wrapperTokens, 0, shell)
-  if (inspected.unsafe || inspected.commandIndex >= wrapperTokens.length) {
-    return wrapperTokens.length - 1
-  }
-  const { commandIndex } = inspected
-  const stem = executableStem(wrapperTokens[commandIndex]!)
-  if (
-    stem === 'mise' &&
-    (wrapperTokens[commandIndex + 1] === 'exec' || wrapperTokens[commandIndex + 1] === 'x')
-  ) {
-    const dashIndex = wrapperTokens.indexOf('--', commandIndex + 2)
-    if (dashIndex !== -1 && dashIndex + 1 < wrapperTokens.length) {
-      return (
-        dashIndex + 1 + resolveWrapperOverrideHeadEnd(wrapperTokens.slice(dashIndex + 1), shell)
-      )
-    }
-  }
-  const runnerEnd = resolvePackageRunnerHeadEnd(wrapperTokens, commandIndex)
-  if (runnerEnd !== null) {
-    return runnerEnd
-  }
-  // Generic wrapper binary: advance over leading non-flag subcommand tokens until the first option.
-  let boundary = commandIndex
-  while (boundary + 1 < wrapperTokens.length && !wrapperTokens[boundary + 1]!.startsWith('-')) {
-    boundary += 1
-  }
-  return boundary
+  return resolveWrapperBoundaryFrom(wrapperTokens, 0, shell)
 }

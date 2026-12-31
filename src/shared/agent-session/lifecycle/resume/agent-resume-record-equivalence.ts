@@ -13,7 +13,8 @@ export function launchConfigsEqual(
     a.agentCommand !== b.agentCommand ||
     a.agentArgs !== b.agentArgs ||
     a.ompResumeFilePath !== b.ompResumeFilePath ||
-    a.forkParentSessionId !== b.forkParentSessionId
+    a.forkParentSessionId !== b.forkParentSessionId ||
+    Boolean(a.explicitPermission) !== Boolean(b.explicitPermission)
   ) {
     return false
   }

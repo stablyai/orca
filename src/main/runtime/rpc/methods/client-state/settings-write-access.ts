@@ -4,7 +4,10 @@ import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { assertTeamAllowsBots } from '../../../../bots/access/bot-team-policy'
 import type { RuntimeClientSettingsUpdate } from '../../../client/settings/runtime-client-settings-shape'
-import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import {
+  isPairedDesktopOnlyAgentLaunchMutationType,
+  PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS
+} from '../../../../../shared/settings/host-owned-settings'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 
 export const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
@@ -12,6 +15,26 @@ export const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
   !ctx.callerScope.browser &&
   ctx.caller?.kind === 'paired-device' &&
   isPersonCaller(ctx)
+
+/**
+ * Gates per-project and per-folder `settings.mutateAgentLaunch` mutations to the local desktop
+ * window or a person at a paired desktop app, matching `settings.update` desktop-only enforcement.
+ */
+export function assertAgentLaunchMutationAllowed(
+  params: { type: string },
+  context: RpcContext
+): void {
+  if (!isPairedDesktopOnlyAgentLaunchMutationType(params.type)) {
+    return
+  }
+  if (context.plugin) {
+    throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
+  }
+  if (context.caller?.kind === 'desktop' || isPairedDesktopPerson(context)) {
+    return
+  }
+  throw new InvalidArgumentError('Change this setting from the Orca desktop app.')
+}
 
 export async function assertSettingsWriteAllowed(
   params: RuntimeClientSettingsUpdate,

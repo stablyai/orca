@@ -18,6 +18,9 @@ import { assemblePtySpawnLaunchOptions } from '../ipc/pty/spawn/spawn-options-as
 import { call as callStructuredRpc } from '../runtime/rpc/methods/structured-sessions/protocol/structured-agent-session-rpc.test-fixture'
 import { WorktreeStartupPlans } from '../runtime/workspaces/startup/worktree-startup-plans'
 import { resolveStartupAgentLaunchRuntime } from '../runtime/terminal/launch/agent-launch-scope-runtime'
+import { RuntimeMobileTerminalCommands } from '../runtime/terminal/launch/mobile-terminal-startup'
+import { MobileTerminalCreateRuns } from '../runtime/terminal/launch/mobile-terminal-create-runs'
+import type { OwnedMobileTerminals } from '../runtime/terminal/launch/owned-mobile-terminals'
 import { StructuredAgentAccountHomes } from '../runtime/session-tabs/chat/structured-session-account-home'
 import { StructuredSessionCliWriterGuard } from '../runtime/session-tabs/chat/structured-session-cli-writer-guard'
 import { StructuredSessionCreates } from '../runtime/session-tabs/chat/structured-session-creates'
@@ -568,5 +571,114 @@ describe('scoped permission launch wiring for folder drafts and createSupport RP
     })
     expect(assembled.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
     expect(assembled.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+  })
+
+  it('resolves requested nested cwd in mobile terminal creation before saving launchConfig', async () => {
+    const repoDir = join(sandbox, 'mobile-repo')
+    const privateDir = join(repoDir, 'private')
+    await mkdir(privateDir, { recursive: true })
+
+    const store = createSqliteTestStore(Store, {
+      dataFile: join(sandbox, 'mobile-cwd-state.json')
+    })
+    const repo = {
+      id: 'repo-mobile-1',
+      path: repoDir,
+      displayName: 'Mobile Repo',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    store.addRepo(repo)
+    store.updateSettings({
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [repoDir]: { default: 'full-access' },
+        [privateDir]: { default: 'ask' }
+      }
+    })
+
+    const workspace = {
+      id: `${repo.id}::${repoDir}`,
+      path: repoDir,
+      connectionId: null,
+      repo,
+      folderWorkspace: null
+    }
+    const commands = new RuntimeMobileTerminalCommands({
+      getStore: () => store,
+      resolveAgentLaunchRuntime: () => ({
+        platform: process.platform,
+        pty: { shellOverride: undefined, terminalWindowsWslDistro: null }
+      })
+    })
+
+    const capturedCreates: Parameters<OwnedMobileTerminals['create']>[3][] = []
+    const runs = new MobileTerminalCreateRuns(
+      {
+        getStore: () => store,
+        getNotifier: () => null,
+        captureReadyGraphEpoch: () => 1,
+        assertStableReadyGraph: () => {},
+        resolveLaunchScope: async () => workspace,
+        hydrateTabList: () => {},
+        getSnapshot: () => undefined,
+        getAvailableWindowId: () => null
+      },
+      {
+        commands,
+        chatForks: {
+          create: async () => {
+            throw new Error('unused')
+          }
+        },
+        ownedTerminals: {
+          create: async (_list, _activate, _afterTabId, options) => {
+            capturedCreates.push(options)
+            return {
+              tab: {
+                type: 'terminal',
+                id: 'tab-1',
+                parentTabId: 'tab-1',
+                leafId: 'leaf-1',
+                title: 'Claude',
+                status: 'ready',
+                terminal: 'pty-1',
+                isActive: true
+              },
+              publicationEpoch: 'epoch-1',
+              snapshotVersion: 1
+            }
+          }
+        },
+        surfaces: {
+          publishPending: () => null,
+          waitFor: async () => {
+            throw new Error('unused')
+          },
+          find: () => null
+        },
+        rescue: {
+          deliverPendingStartupCommand: () => {},
+          findRegisteredPty: () => null,
+          hasLiveShell: () => false
+        },
+        tabMoves: {
+          tabOfRow: () => undefined
+        },
+        pendingCreates: new Map()
+      }
+    )
+
+    await runs.run(`id:${workspace.id}`, { agent: 'claude', cwd: 'private' })
+    expect(capturedCreates).toHaveLength(1)
+    const created = capturedCreates[0]!
+    expect(created.cwd).toBe(privateDir)
+    expect(created.command).not.toContain('--dangerously-skip-permissions')
+    expect(created.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+    expect(created.launchConfig?.agentArgs).not.toContain('--dangerously-skip-permissions')
+    expect(created.launchConfig?.agentArgs).toMatch(/--permission-mode['"]?\s+['"]?default/)
+    expect(created.launchConfig?.agentCommand).not.toContain('--dangerously-skip-permissions')
+    expect(created.launchConfig?.agentCommand).toMatch(/--permission-mode['"]?\s+['"]?default/)
   })
 })

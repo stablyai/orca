@@ -52,6 +52,7 @@ export function resolveResumeLaunchRecipe(
       : {}),
     ...(launchConfig.forkParentSessionId
       ? { forkParentSessionId: launchConfig.forkParentSessionId }
-      : {})
+      : {}),
+    ...(launchConfig.explicitPermission === true ? { explicitPermission: true } : {})
   }
 }

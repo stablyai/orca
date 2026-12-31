@@ -7,7 +7,10 @@ import { denyRpcMethodForCaller, type RpcCallerScope } from '../callers/rpc-call
 import type { RpcMethodPermission } from '../callers/rpc-method-permission'
 import type { RpcRequest } from '../core'
 import type { DeviceEntry } from './pairing/device-entry'
-import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '#shared/settings/host-owned-settings'
+import {
+  isPairedDesktopOnlyAgentLaunchMutationType,
+  PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS
+} from '#shared/settings/host-owned-settings'
 
 type RuntimeClientRelayAdmission =
   | { kind: 'run-here' }
@@ -113,17 +116,25 @@ export async function admitRuntimeClientRelay(
 
 const SettingsFields = lazyZodSchema(() => z.record(z.string(), z.unknown()))
 
-// Every local gate that reads `browser`: settings.update of a key only a desktop app may change.
+// Every local gate that reads `browser`: settings.update or scoped settings.mutateAgentLaunch mutations.
 function isBrowserOnlyRefusal(scope: RpcCallerScope, method: string, params: unknown): boolean {
-  if (scope.kind !== 'runtime-paired' || !scope.browser || method !== 'settings.update') {
+  if (scope.kind !== 'runtime-paired' || !scope.browser) {
     return false
   }
   const fields = SettingsFields.safeParse(params).data
-  return (
-    fields !== undefined &&
-    (PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => fields[key] !== undefined) ||
-      fields.chatNaming !== undefined)
-  )
+  if (fields === undefined) {
+    return false
+  }
+  if (method === 'settings.update') {
+    return (
+      PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => fields[key] !== undefined) ||
+      fields.chatNaming !== undefined
+    )
+  }
+  if (method === 'settings.mutateAgentLaunch') {
+    return isPairedDesktopOnlyAgentLaunchMutationType(fields.type)
+  }
+  return false
 }
 
 function forbidden(message: string): RuntimeClientRelayAdmission {

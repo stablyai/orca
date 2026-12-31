@@ -17,7 +17,10 @@ import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { applyScopedAgentPermissionSettingsOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
+import {
+  applyScopedAgentPermissionSettingsOnHost,
+  resolveHostStartupPermissionCwdAsync
+} from '../../../agent-launch/resolve-scoped-agent-permission'
 import {
   resolveWslHostAgentLaunchInputs,
   resolveWslHostAgentResumeInputs
@@ -31,6 +34,7 @@ import type { SessionOptionValue } from '../../../../shared/native-chat/input/na
 
 export type MobileTerminalCommandOptions = {
   command?: string
+  cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
@@ -178,6 +182,11 @@ export class RuntimeMobileTerminalCommands {
     }
     const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, opts.agent)
     const isRemote = Boolean(workspace.connectionId)
+    const permissionCwd = await resolveHostStartupPermissionCwdAsync(
+      workspace.path,
+      opts.cwd,
+      isRemote
+    )
     const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
       opts.agent,
       settings,
@@ -185,7 +194,7 @@ export class RuntimeMobileTerminalCommands {
         projectId: workspace.repo?.id,
         projectRootPath: workspace.repo?.path,
         projectName: workspace.repo?.displayName,
-        cwd: workspace.path,
+        cwd: permissionCwd,
         platform: launchRuntime.platform
       },
       { isRemoteFs: isRemote }

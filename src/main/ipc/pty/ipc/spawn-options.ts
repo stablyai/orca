@@ -48,6 +48,7 @@ export async function buildPtyIpcSpawnOptions(
     sessionId: ctx.effectiveSessionId,
     // Window callers may declare restore intents only; other intents belong to the host.
     spawnIntent: isRestoreSpawnIntent(args.spawnIntent) ? args.spawnIntent : undefined,
+    launchConfig: ctx.effectiveLaunchConfig,
     launchSessionOptions: ctx.launchSessionOptions,
     authoredAgentArgs: ctx.authoredAgentArgs,
     extraAgentArgs: ctx.extraAgentArgs,
@@ -68,6 +69,9 @@ export async function buildPtyIpcSpawnOptions(
     ctx.deps.runtime?.parts.crew.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
+  if (launch.launchConfig !== undefined) {
+    ctx.effectiveLaunchConfig = launch.launchConfig
+  }
   if (launch.resumeArgvDropped) {
     // Commit then treats the fresh Claude like a dropped Codex resume: nothing restored, nothing held.
     ctx.codexResumeLaunch = { ...ctx.codexResumeLaunch, droppedResumeArgv: true }

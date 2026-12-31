@@ -1,4 +1,8 @@
-import { assertSettingsWriteAllowed, isPairedDesktopPerson } from './settings-write-access'
+import {
+  assertAgentLaunchMutationAllowed,
+  assertSettingsWriteAllowed,
+  isPairedDesktopPerson
+} from './settings-write-access'
 import type { HostUiReply } from '#shared/rpc-contract/client-ui/client-ui-rpc-results'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
@@ -130,12 +134,12 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentLaunchSettingsMutation,
-    handler: async (
-      params,
-      { runtime }
-    ): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => ({
-      settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
-    })
+    handler: async (params, context): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => {
+      assertAgentLaunchMutationAllowed(params, context)
+      return {
+        settings: await context.runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
+      }
+    }
   }),
   defineMethod({
     name: 'settings.get',

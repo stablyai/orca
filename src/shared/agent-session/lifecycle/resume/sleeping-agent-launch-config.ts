@@ -5,6 +5,8 @@ export type SleepingAgentLaunchConfig = {
   ompResumeFilePath?: string
   /** Claude only: the session its fork opened from; a fork nothing was sent in writes no transcript to resume (#72389). */
   forkParentSessionId?: string
+  /** True when this launch's permission came from an explicit per-launch choice rather than host defaults. */
+  explicitPermission?: boolean
 }
 
 export function buildSleepingAgentLaunchConfig(args: {
@@ -13,6 +15,7 @@ export function buildSleepingAgentLaunchConfig(args: {
   agentEnv?: Record<string, string> | null
   ompResumeFilePath?: string | null
   forkParentSessionId?: string | null
+  explicitPermission?: boolean
 }): SleepingAgentLaunchConfig {
   return {
     ...(args.agentCommand?.trim() ? { agentCommand: args.agentCommand } : {}),
@@ -22,6 +25,7 @@ export function buildSleepingAgentLaunchConfig(args: {
     ...(args.ompResumeFilePath?.trim() ? { ompResumeFilePath: args.ompResumeFilePath.trim() } : {}),
     ...(args.forkParentSessionId?.trim()
       ? { forkParentSessionId: args.forkParentSessionId.trim() }
-      : {})
+      : {}),
+    ...(args.explicitPermission === true ? { explicitPermission: true } : {})
   }
 }
