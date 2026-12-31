@@ -36841,7 +36841,11 @@
       "noTrash": "Leurs dossiers, avec leur âme et leur mémoire, restent : cet ordinateur n'a pas de Corbeille.",
       "inUse": "Leurs dossiers restent : ils contiennent un projet ou un espace de travail.",
       "notTheirOwn": "Leurs dossiers restent : ils n'appartiennent peut-être pas qu'à ces bots.",
-      "deletedSoFar": "Supprimés : {{deleted}}. Non supprimés : {{kept}}."
+      "deleted": "Supprimés : {{names}}.",
+      "notDeleted": "Non supprimés : {{names}}.",
+      "unclear_other": "Impossible de confirmer la suppression de {{names}}.",
+      "unclear_one": "Impossible de confirmer la suppression de {{names}}.",
+      "unclear_many": "Impossible de confirmer la suppression de {{names}}."
     },
     "sideChats": "Chats annexes",
     "imessage": {

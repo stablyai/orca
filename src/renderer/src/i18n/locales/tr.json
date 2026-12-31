@@ -35933,7 +35933,10 @@
       "noTrash": "Klasörleri, ruhları ve bellekleriyle birlikte kalır: o bilgisayarda Çöp Sepeti yok.",
       "inUse": "Klasörleri kalır: içinde bir proje veya çalışma alanı var.",
       "notTheirOwn": "Klasörleri kalır: yalnızca bu botlara ait olmayabilir.",
-      "deletedSoFar": "Silindi: {{deleted}}. Silinmedi: {{kept}}."
+      "deleted": "Silindi: {{names}}.",
+      "notDeleted": "Silinmedi: {{names}}.",
+      "unclear_other": "Silindikleri doğrulanamadı: {{names}}.",
+      "unclear_one": "Silindiği doğrulanamadı: {{names}}."
     },
     "sideChats": "Yan sohbetler",
     "imessage": {

@@ -3,7 +3,8 @@ import { joinSentences } from '#shared/text/sentence-joining'
 import type { BotDeletePlan } from './bot-delete-plan'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
-type AgentLabel = (agent: string) => string
+/** The agents' names as one list, joined the way the language does it. */
+type NameAgents = (agents: readonly string[]) => string
 
 function folderSentence(t: Translate, folder: BotDeletePlan['folder']): string {
   switch (folder) {
@@ -31,12 +32,12 @@ function folderSentence(t: Translate, folder: BotDeletePlan['folder']): string {
 export function agentCopiesText(
   t: Translate,
   agents: readonly string[],
-  agentLabel: AgentLabel
+  nameAgents: NameAgents
 ): string {
   return agents.length === 0
     ? ''
     : t('bots.delete.agentCopies', '{{agents}} keep their own copies of the chats.', {
-        agents: agents.map(agentLabel).join(', '),
+        agents: nameAgents(agents),
         count: agents.length,
         defaultValue_one: '{{agents}} keeps its own copy of the chats.'
       })
@@ -45,7 +46,7 @@ export function agentCopiesText(
 export function botDeleteText(
   t: Translate,
   plan: BotDeletePlan,
-  agentLabel: AgentLabel,
+  nameAgents: NameAgents,
   /** The first answer no longer held, so the person is asked again. */
   again = false
 ): string {
@@ -63,6 +64,6 @@ export function botDeleteText(
         )
       : t('bots.delete.chats', 'Its chats are deleted for good.'),
     folderSentence(t, plan.folder),
-    agentCopiesText(t, plan.agentsKeepingCopies, agentLabel)
+    agentCopiesText(t, plan.agentsKeepingCopies, nameAgents)
   ])
 }

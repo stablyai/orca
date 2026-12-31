@@ -29,7 +29,7 @@ import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
-import { BotBatchDeleteText, deletedSoFarText } from './BotBatchDeleteText'
+import { BotBatchDeleteText, deletedSoFarText, type BotDeleteOutcomes } from './BotBatchDeleteText'
 import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { deleteConfirmedBot, readBotToDelete, type BotToDelete } from '../../core/use-delete-bot'
@@ -128,15 +128,16 @@ export function BotBatchContextMenuContent({
       let asked = (await Promise.all(botsToDelete.map(readBotToDelete))).filter(
         (entry) => entry !== null
       )
-      const gone: string[] = []
-      const failed: string[] = []
+      // Kept unless told otherwise, so one never asked about or cancelled later is named too.
+      const outcomes: BotDeleteOutcomes = new Map(botsToDelete.map((bot) => [bot, 'kept']))
+      let tried = false
       while (asked.length > 0) {
         const confirmed = await confirm({
           title: t('bots.batchMenu.deleteTitle', 'Delete {{count}} bots?', {
             count: asked.length,
             defaultValue_one: 'Delete {{count}} bot?'
           }),
-          details: <BotBatchDeleteText asked={asked} deleted={[...gone]} />,
+          details: <BotBatchDeleteText asked={asked} soFar={tried ? new Map(outcomes) : null} />,
           confirmLabel: t('bots.batchMenu.deleteConfirm', 'Delete {{count}} bots', {
             count: asked.length,
             defaultValue_one: 'Delete {{count}} bot'
@@ -147,19 +148,19 @@ export function BotBatchContextMenuContent({
         if (!confirmed) {
           break
         }
+        tried = true
         const changedBots: BotToDelete[] = []
         for (const entry of asked) {
-          const { deleted, changed } = await deleteConfirmedBot(entry)
+          const { deleted, unclear, changed } = await deleteConfirmedBot(entry)
           if (changed) {
             changedBots.push({ bot: entry.bot, plan: changed, again: true })
-          } else {
-            ;(deleted ? gone : failed).push(entry.bot.name)
           }
+          outcomes.set(entry.bot, deleted ? 'deleted' : unclear ? 'unclear' : 'kept')
         }
         asked = changedBots
       }
-      if (gone.length > 0 && failed.length > 0) {
-        toast.info(deletedSoFarText(t, gone, failed))
+      if (tried && [...outcomes.values()].some((outcome) => outcome !== 'deleted')) {
+        toast.info(deletedSoFarText(t, outcomes))
       }
     })()
   }

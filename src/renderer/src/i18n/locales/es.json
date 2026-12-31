@@ -36841,7 +36841,11 @@
       "noTrash": "Sus carpetas, con su alma y su memoria, se quedan: ese ordenador no tiene Papelera.",
       "inUse": "Sus carpetas se quedan: contienen un proyecto o espacio de trabajo.",
       "notTheirOwn": "Sus carpetas se quedan: puede que no sean solo de estos bots.",
-      "deletedSoFar": "Eliminados: {{deleted}}. No eliminados: {{kept}}."
+      "deleted": "Eliminados: {{names}}.",
+      "notDeleted": "No eliminados: {{names}}.",
+      "unclear_other": "No se pudo confirmar que {{names}} se hayan eliminado.",
+      "unclear_one": "No se pudo confirmar que {{names}} se haya eliminado.",
+      "unclear_many": "No se pudo confirmar que {{names}} se hayan eliminado."
     },
     "sideChats": "Chats laterales",
     "imessage": {

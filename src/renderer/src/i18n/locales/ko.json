@@ -36186,7 +36186,10 @@
       "noTrash": "그 컴퓨터에는 휴지통이 없어 소울과 메모리가 있는 폴더는 남습니다.",
       "inUse": "안에 프로젝트나 워크스페이스가 있어 폴더는 남습니다.",
       "notTheirOwn": "이 봇들만의 폴더가 아닐 수 있어 폴더는 남습니다.",
-      "deletedSoFar": "삭제됨: {{deleted}}. 삭제되지 않음: {{kept}}."
+      "deleted": "삭제됨: {{names}}.",
+      "notDeleted": "삭제되지 않음: {{names}}.",
+      "unclear_other": "{{names}} 삭제 여부를 확인할 수 없습니다.",
+      "unclear_one": "{{names}} 삭제 여부를 확인할 수 없습니다."
     },
     "sideChats": "사이드 채팅",
     "imessage": {

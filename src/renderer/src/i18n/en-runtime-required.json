@@ -1828,7 +1828,9 @@
       "pauseCount_one": "Pause {{count}} Bot",
       "pauseCount_other": "Pause {{count}} Bots",
       "resumeCount_one": "Resume {{count}} Bot",
-      "resumeCount_other": "Resume {{count}} Bots"
+      "resumeCount_other": "Resume {{count}} Bots",
+      "unclear_one": "Couldn't confirm that {{names}} was deleted.",
+      "unclear_other": "Couldn't confirm that {{names}} were deleted."
     },
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",

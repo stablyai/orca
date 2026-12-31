@@ -36084,7 +36084,10 @@
       "noTrash": "它们的文件夹会保留，连同其灵魂与记忆：那台电脑没有废纸篓",
       "inUse": "它们的文件夹会保留：其中有项目或工作区",
       "notTheirOwn": "它们的文件夹会保留：它们可能不只属于这些机器人",
-      "deletedSoFar": "已删除：{{deleted}}。未删除：{{kept}}"
+      "deleted": "已删除：{{names}}",
+      "notDeleted": "未删除：{{names}}",
+      "unclear_other": "无法确认 {{names}} 已被删除",
+      "unclear_one": "无法确认 {{names}} 已被删除"
     },
     "sideChats": "支线聊天",
     "imessage": {

@@ -36042,7 +36042,10 @@
       "noTrash": "Ihre Ordner bleiben mit Seele und Gedächtnis erhalten: Dieser Computer hat keinen Papierkorb.",
       "inUse": "Ihre Ordner bleiben: Darin liegt ein Projekt oder Arbeitsbereich.",
       "notTheirOwn": "Ihre Ordner bleiben: Sie gehören vielleicht nicht nur diesen Bots.",
-      "deletedSoFar": "Gelöscht: {{deleted}}. Nicht gelöscht: {{kept}}."
+      "deleted": "Gelöscht: {{names}}.",
+      "notDeleted": "Nicht gelöscht: {{names}}.",
+      "unclear_other": "Es ließ sich nicht bestätigen, dass {{names}} gelöscht wurden.",
+      "unclear_one": "Es ließ sich nicht bestätigen, dass {{names}} gelöscht wurde."
     },
     "sideChats": "Neben-Chats",
     "imessage": {

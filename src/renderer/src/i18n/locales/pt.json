@@ -36748,7 +36748,11 @@
       "noTrash": "As pastas deles, com a alma e a memória, continuam lá: esse computador não tem Lixeira.",
       "inUse": "As pastas deles continuam: há um projeto ou espaço de trabalho dentro.",
       "notTheirOwn": "As pastas deles continuam: talvez não sejam só destes bots.",
-      "deletedSoFar": "Excluídos: {{deleted}}. Não excluídos: {{kept}}."
+      "deleted": "Excluídos: {{names}}.",
+      "notDeleted": "Não excluídos: {{names}}.",
+      "unclear_other": "Não foi possível confirmar que {{names}} foram excluídos.",
+      "unclear_one": "Não foi possível confirmar que {{names}} foi excluído.",
+      "unclear_many": "Não foi possível confirmar que {{names}} foram excluídos."
     },
     "sideChats": "Chats paralelos",
     "imessage": {

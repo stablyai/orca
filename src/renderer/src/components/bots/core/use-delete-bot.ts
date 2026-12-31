@@ -11,7 +11,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { botAgentLabel, botErrorMessage, botFolderDisplay } from './bot-presentation'
+import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
+import { botAgentNames, botErrorMessage, botFailureOf, botFolderDisplay } from './bot-presentation'
 
 /** A bot with what its Delete question says; a null plan is a host that only knows how to keep the
  *  folder and chats. */
@@ -22,8 +23,17 @@ const homeOf = (bot: Bot) =>
 
 const failed = (bot: Bot, error: unknown) => toast.error(`${bot.name}: ${botErrorMessage(error)}`)
 
-/** Deletes one bot as confirmed, and cleans up its home folder workspace. */
-export async function deleteConfirmedBot({ bot, plan }: BotToDelete): Promise<BotDeleted> {
+/** Whether the host said that the bot is still whole. A lost answer or a half-done delete doesn't. */
+const surelyKept = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error.message === UNSAVED_DRAFTS_REMOVAL_REFUSAL ||
+    ![undefined, 'deleteUnfinished'].includes(botFailureOf(error)?.code))
+
+/** Deletes one bot as confirmed, and cleans up its home folder workspace. `unclear`: it may be gone. */
+export async function deleteConfirmedBot({
+  bot,
+  plan
+}: BotToDelete): Promise<BotDeleted & { unclear?: boolean }> {
   let answer: BotDeleted = { deleted: false }
   const remove = async () => {
     answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
@@ -53,11 +63,12 @@ export async function deleteConfirmedBot({ bot, plan }: BotToDelete): Promise<Bo
     )
     if (deleted === false && !answer.changed) {
       failed(bot, removeError)
+      return { deleted: false, unclear: !surelyKept(removeError) }
     }
     return { ...answer, deleted: deleted === true }
   } catch (error) {
     failed(bot, error)
-    return { deleted: false }
+    return { deleted: false, unclear: !surelyKept(error) }
   }
 }
 
@@ -76,7 +87,7 @@ export function deleteQuestionText(
   { bot, plan, again }: BotToDelete
 ): string {
   if (plan) {
-    return botDeleteText(t, plan, botAgentLabel, again)
+    return botDeleteText(t, plan, botAgentNames, again)
   }
   const path =
     homeOf(bot)?.folderPath ??

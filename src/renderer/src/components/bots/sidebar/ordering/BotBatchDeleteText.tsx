@@ -3,10 +3,11 @@ import type React from 'react'
 import { DialogDescription } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
+import type { Bot } from '#shared/bot-types'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { groupedBy } from '#shared/collections/grouped-by'
 import { joinSentences } from '#shared/text/sentence-joining'
-import { botAgentLabel } from '../../core/bot-presentation'
+import { botAgentNames } from '../../core/bot-presentation'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
 
 type Translate = ReturnType<typeof useTranslate>
@@ -19,16 +20,28 @@ function namesText(t: Translate, all: readonly string[]): string {
     : names
 }
 
-/** Which bots are gone and which are not, after some of them could not be deleted. */
-export function deletedSoFarText(
-  t: Translate,
-  deleted: readonly string[],
-  kept: readonly string[]
-): string {
-  return t('bots.batchMenu.deletedSoFar', 'Deleted: {{deleted}}. Not deleted: {{kept}}.', {
-    deleted: namesText(t, deleted),
-    kept: namesText(t, kept)
-  })
+export type BotDeleteOutcomes = Map<Bot, 'deleted' | 'kept' | 'unclear'>
+
+/** Names every bot, after some of them could not be deleted. */
+export function deletedSoFarText(t: Translate, outcomes: BotDeleteOutcomes): string {
+  const named = (which: 'deleted' | 'kept' | 'unclear') =>
+    [...outcomes].flatMap(([bot, outcome]) => (outcome === which ? bot.name : []))
+  const [deleted, kept, unclear] = [named('deleted'), named('kept'), named('unclear')]
+  return joinSentences([
+    deleted.length > 0
+      ? t('bots.batchMenu.deleted', 'Deleted: {{names}}.', { names: namesText(t, deleted) })
+      : '',
+    kept.length > 0
+      ? t('bots.batchMenu.notDeleted', 'Not deleted: {{names}}.', { names: namesText(t, kept) })
+      : '',
+    unclear.length > 0
+      ? t('bots.batchMenu.unclear', "Couldn't confirm that {{names}} were deleted.", {
+          names: namesText(t, unclear),
+          count: unclear.length,
+          defaultValue_one: "Couldn't confirm that {{names}} was deleted."
+        })
+      : ''
+  ])
 }
 
 function manyFoldersText(t: Translate, folder: BotDeletePlan['folder']): string {
@@ -76,11 +89,11 @@ function groupText(t: Translate, group: readonly BotToDelete[]): string {
 
 export function BotBatchDeleteText({
   asked,
-  deleted
+  soFar
 }: {
   asked: readonly BotToDelete[]
-  /** Those already gone when the person is asked again about the rest. */
-  deleted: readonly string[]
+  /** What became of all of them, when the person is asked again about some. */
+  soFar: BotDeleteOutcomes | null
 }): React.JSX.Element {
   const t = useTranslate()
   // A bot asked about again, or on a host that keeps everything, has words of its own.
@@ -92,7 +105,7 @@ export function BotBatchDeleteText({
   return (
     <DialogDescription asChild>
       <div className="scrollbar-sleek max-h-60 space-y-2 overflow-y-auto">
-        {deleted.length > 0 ? <p>{deletedSoFarText(t, deleted, names(asked))}</p> : null}
+        {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
         <ul className="space-y-2">
           {[...groups].map(([key, group]) => (
             <li key={key}>
@@ -101,7 +114,7 @@ export function BotBatchDeleteText({
             </li>
           ))}
         </ul>
-        {agents.length > 0 ? <p>{agentCopiesText(t, agents, botAgentLabel)}</p> : null}
+        {agents.length > 0 ? <p>{agentCopiesText(t, agents, botAgentNames)}</p> : null}
       </div>
     </DialogDescription>
   )

@@ -4,7 +4,9 @@ import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { failToast } from '../../components/feedback/fail-toast'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { formatList } from '../../i18n/list-format'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -34,6 +36,9 @@ export function useMobileBotDelete(props: {
     shownPage.current = page
   }, [page])
 
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const nameAgents = (agents: readonly string[]) =>
+    formatList(t, agents.map(botAgentLabel), intlLocale, { type: 'conjunction' })
   const deleteErrorMessage = (error: unknown) =>
     isHostNotConnectedError(error)
       ? botSaveErrorMessage(error, props.hostName)
@@ -92,7 +97,7 @@ export function useMobileBotDelete(props: {
         title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
         message={
           deleting?.plan
-            ? botDeleteText(t, deleting.plan, botAgentLabel, deleting.again)
+            ? botDeleteText(t, deleting.plan, nameAgents, deleting.again)
             : props.home.folderPath
               ? t(
                   'bots.settings.deleteDetail',

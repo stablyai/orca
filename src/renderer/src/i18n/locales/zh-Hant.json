@@ -35608,7 +35608,10 @@
       "noTrash": "它們的資料夾會保留，包含靈魂和記憶：那台電腦沒有垃圾桶。",
       "inUse": "它們的資料夾會保留：裡面有專案或工作區。",
       "notTheirOwn": "它們的資料夾會保留：它們可能不只屬於這些機器人。",
-      "deletedSoFar": "已刪除：{{deleted}}。未刪除：{{kept}}。"
+      "deleted": "已刪除：{{names}}。",
+      "notDeleted": "未刪除：{{names}}。",
+      "unclear_other": "無法確認 {{names}} 已被刪除。",
+      "unclear_one": "無法確認 {{names}} 已被刪除。"
     },
     "discord": {
       "errors": {

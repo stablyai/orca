@@ -35773,7 +35773,10 @@
       "noTrash": "Their folders, with soul and memory, stay: that computer has no Trash.",
       "inUse": "Their folders stay: a project or workspace is inside.",
       "notTheirOwn": "Their folders stay: they may not be only these bots'.",
-      "deletedSoFar": "Deleted: {{deleted}}. Not deleted: {{kept}}."
+      "deleted": "Deleted: {{names}}.",
+      "notDeleted": "Not deleted: {{names}}.",
+      "unclear_other": "Couldn't confirm that {{names}} were deleted.",
+      "unclear_one": "Couldn't confirm that {{names}} was deleted."
     },
     "discord": {
       "connect": {
