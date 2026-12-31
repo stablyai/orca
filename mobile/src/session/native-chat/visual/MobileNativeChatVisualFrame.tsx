@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { StyleSheet } from 'react-native'
 import {
@@ -6,10 +6,8 @@ import {
   nativeChatVisualThemeMessage,
   newNativeChatVisualChannel
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
-import {
-  readNativeChatVisualOpenImage,
-  type NativeChatVisualOpenImage
-} from '#shared/native-chat/visuals/native-chat-visual-open-image'
+import { readNativeChatVisualOpenImage } from '#shared/native-chat/visuals/native-chat-visual-open-image'
+import { MobileNativeChatRowOverlaysContext } from '../transcript/message-actions/mobile-native-chat-row-overlays'
 import { MotionView } from '../../../components/motion/css-transition'
 import { MOTION_ROLES } from '../../../components/motion/motion-roles'
 import { useMotionState } from '../../../components/motion/page-motion'
@@ -32,8 +30,6 @@ type MobileNativeChatVisualFrameProps = {
   title: string
   mode: MobileNativeChatVisualHostMode
   onFailed: () => void
-  /** The reader tapped a picture in the visual. */
-  onOpenImage: (image: NativeChatVisualOpenImage) => void
 }
 
 const FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT } as const
@@ -42,8 +38,7 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
   html,
   hasLocalImages,
   title,
-  mode,
-  onOpenImage
+  mode
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
   const allowExternalOrigins = hasLocalImages === false
@@ -57,7 +52,7 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
       style={[mode === 'inline' ? styles.inline : styles.fullscreen, arrival.style]}
     >
       {scripted ? (
-        <ScriptedVisualFrame {...{ html, allowExternalOrigins, title, onLoad, onOpenImage }} />
+        <ScriptedVisualFrame {...{ html, allowExternalOrigins, title, onLoad }} />
       ) : (
         <SealedVisualFrame {...{ html, allowExternalOrigins, title }} />
       )}
@@ -76,10 +71,8 @@ function ScriptedVisualFrame({
   html,
   allowExternalOrigins,
   title,
-  onLoad,
-  onOpenImage
-}: VisualFrameProps &
-  Pick<MobileNativeChatVisualFrameProps, 'onOpenImage'> & { onLoad: () => void }) {
+  onLoad
+}: VisualFrameProps & { onLoad: () => void }) {
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const loadedRef = useRef(false)
@@ -88,26 +81,22 @@ function ScriptedVisualFrame({
     () => recomputeOn([html, allowExternalOrigins], () => newNativeChatVisualChannel()),
     [html, allowExternalOrigins]
   )
-
-  const openImageKey = useMemo(
-    () => recomputeOn([channel], () => newNativeChatVisualChannel()),
-    [channel]
-  )
+  const [openImageKey] = useState(newNativeChatVisualChannel)
+  const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       // The visual itself, nested in the shell's document, whose key only its shell script knows.
-      if (event.source === null || event.source !== frameRef.current?.contentWindow?.[0]) {
-        return
-      }
-      const image = readNativeChatVisualOpenImage(event.data, openImageKey)
-      if (image) {
-        onOpenImage(image)
+      if (event.source === frameRef.current?.contentWindow?.[0]) {
+        const image = readNativeChatVisualOpenImage(event.data, openImageKey)
+        if (image) {
+          openImage?.({ uri: image.src, label: image.alt || title })
+        }
       }
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [openImageKey, onOpenImage])
+  }, [openImageKey, openImage, title])
 
   useEffect(() => {
     if (loadedRef.current) {

@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Maximize2 } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
@@ -7,8 +7,6 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
-import type { NativeChatVisualOpenImage } from '#shared/native-chat/visuals/native-chat-visual-open-image'
-import { MobileNativeChatRowOverlaysContext } from '../transcript/message-actions/mobile-native-chat-row-overlays'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
@@ -52,12 +50,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   const { state, retry } = useMobileNativeChatVisual(source, directive.file)
   const [frameFailed, setFrameFailed] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
-  const { openImage } = useContext(MobileNativeChatRowOverlaysContext)
   const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
-  const onOpenImage = useCallback(
-    ({ src, alt }: NativeChatVisualOpenImage) => openImage?.({ uri: src, label: alt || title }),
-    [openImage, title]
-  )
   const onFrameFailed = useCallback(() => {
     setFrameFailed(true)
     setFullscreen(false)
@@ -94,7 +87,6 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
         title={title}
         mode="inline"
         onFailed={onFrameFailed}
-        onOpenImage={onOpenImage}
       />
       <Pressable
         onPress={() => setFullscreen(true)}
@@ -125,7 +117,6 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
           title={title}
           mode="fullscreen"
           onFailed={onFrameFailed}
-          onOpenImage={onOpenImage}
         />
       </BottomDrawer>
     </View>

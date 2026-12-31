@@ -242,7 +242,7 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${visualBaseCss(true)}</style>
-${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}${nativeChatVisualOpenImageScript(args.openImageKey)}</script>
+${scriptOpen}${NATIVE_CHAT_VISUAL_STORAGE_SCRIPT}${bootstrapScript(args.channel)}${args.openImageKey ? nativeChatVisualOpenImageScript(args.openImageKey) : ''}</script>
 </head>
 ${args.html}`
 }

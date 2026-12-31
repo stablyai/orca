@@ -20,15 +20,14 @@ const OPEN_IMAGE_CSS =
  * It posts past the phone shell's frame document, which passes nothing up, to the page that embeds it.
  * A picture whose tap the visual uses itself is left to the visual.
  */
-function openImageScript(key: string): string {
-  return `(function () {
+export function nativeChatVisualOpenImageScript(key: string): string {
+  return `;(function () {
 'use strict'
-var key = ${JSON.stringify(key)}, LONG_PRESS_MS = 400
+var key = ${JSON.stringify(key)}
 // The visual can read the document, so take the key out of it.
-if (document.currentScript) document.currentScript.textContent = ''
-var page = window.parent.parent
-// Kept from before the visual can replace it: holding the callback would let it send one tap again and again.
-var later = window.setTimeout
+document.currentScript.textContent = ''
+// Kept from before the visual can replace them: with the callback it could send one tap again and again.
+var page = window.parent.parent, later = window.setTimeout
 var style = document.createElement('style')
 style.textContent = ${JSON.stringify(OPEN_IMAGE_CSS)}
 document.head.appendChild(style)
@@ -36,62 +35,43 @@ var TAPS = ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointer
 var listening = new WeakSet()
 var addListener = EventTarget.prototype.addEventListener
 EventTarget.prototype.addEventListener = function (type) {
-  if (this && this.nodeType === 1 && TAPS.indexOf(String(type)) !== -1) listening.add(this)
+  if (this && TAPS.indexOf(type) !== -1) listening.add(this)
   return addListener.apply(this, arguments)
 }
 // Body and document listeners often serve the whole visual, so they only count when they act on the tap.
 function hasOwnTap(node) {
-  for (; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+  for (; node && node !== document.body; node = node.parentElement) {
     if (listening.has(node) || node.matches('a,button,label,summary,[role=button],[role=link]')) return true
     for (var i = 0; i < TAPS.length; i++) if (node['on' + TAPS[i]]) return true
   }
   return false
 }
-function describe(image) {
-  // The attribute, unless srcset chose another source: a parsed URL drops a newline that markup may hold.
-  var src = image.currentSrc && image.currentSrc !== image.src ? image.currentSrc : image.getAttribute('src') || ''
-  return { src: src.trim(), alt: image.alt || '' }
-}
-var tapped = null, picture = null, changes = null, changed = false, pressedAt = null
-window.addEventListener('pointerdown', function (event) { pressedAt = event.timeStamp }, { capture: true, passive: true })
-window.addEventListener('pointercancel', function () { pressedAt = null }, { capture: true, passive: true })
+var tapped, src, alt, changed, pressedAt = Infinity
+var changes = new MutationObserver(function () { changed = true })
+window.addEventListener('pointerdown', function (event) { pressedAt = event.timeStamp }, true)
 window.addEventListener('click', function (event) {
-  if (!event.isTrusted) return
+  var image = event.target, longPress = event.timeStamp - pressedAt >= 400
   tapped = null
-  var held = pressedAt === null ? 0 : event.timeStamp - pressedAt, image = event.target
-  pressedAt = null
-  if (held >= LONG_PRESS_MS || event.button !== 0 || !image || image.tagName !== 'IMG' || hasOwnTap(image)) return
+  changes.disconnect()
+  if (!event.isTrusted || longPress || image.tagName !== 'IMG' || hasOwnTap(image)) return
   // Read it now, because the visual may swap the source as it handles the tap.
-  picture = describe(image)
-  if (!/^data:image\\//i.test(picture.src)) return
   tapped = event
-  if (changes) changes.disconnect()
-  changes = new MutationObserver(function () { changed = true })
+  // The attribute, unless srcset chose another source: a parsed URL writes a line break in base64 as %0A.
+  src = image.currentSrc === image.src ? (image.getAttribute('src') || '').trim() : image.currentSrc
+  alt = image.alt
   changed = false
   changes.observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
 }, true)
 window.addEventListener('click', function (event) {
   if (tapped !== event) return
-  tapped = null
-  var src = picture.src, alt = picture.alt
   // After every handler of the visual: one that cancelled the tap or changed the page has used it.
   later(function () {
-    if (!changes) return
-    var used = event.defaultPrevented || changed || changes.takeRecords().length > 0
     changes.disconnect()
-    changes = null
-    if (!used) page.postMessage({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, channel: key, src: src, alt: alt }, '*')
+    if (!event.defaultPrevented && !changed) page.postMessage({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, channel: key, src: src, alt: alt }, '*')
   }, 0)
 })
 })()`
 }
-
-/** The shell script's addition for a host that opens pictures; empty for one that does not. */
-export function nativeChatVisualOpenImageScript(key: string | undefined): string {
-  return key === undefined ? '' : `\n;${openImageScript(key)}`
-}
-
-export type NativeChatVisualOpenImage = { src: string; alt: string }
 
 /**
  * The tapped picture, or null for anything else. Only inline image data passes, so a visual cannot point
@@ -100,12 +80,13 @@ export type NativeChatVisualOpenImage = { src: string; alt: string }
 export function readNativeChatVisualOpenImage(
   data: unknown,
   key: string
-): NativeChatVisualOpenImage | null {
-  if (typeof data !== 'object' || data === null || !('channel' in data) || !('type' in data)) {
-    return null
-  }
+): { src: string; alt: string } | null {
   if (
+    typeof data !== 'object' ||
+    data === null ||
+    !('channel' in data) ||
     data.channel !== key ||
+    !('type' in data) ||
     data.type !== NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE ||
     !('src' in data) ||
     typeof data.src !== 'string' ||
