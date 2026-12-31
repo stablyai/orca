@@ -9,7 +9,7 @@ import {
 import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
 
 // These envelopes wrap what a lead agent asked for; the rest of the harness markup names nothing.
-const MESSAGE_ENVELOPE = /^\s*<(teammate-message|agent-message)(?:\s[^>]*)?>([\s\S]*?)(?:<\/\1>|$)/
+const MESSAGE_ENVELOPE = /\s*<(teammate-message|agent-message)(?:\s[^>]*)?>([\s\S]*?)(?:<\/\1>|$)/gy
 // One turn can deliver several messages; sticky, so malformed text is not searched again and again.
 const NEXT_MESSAGE_ENVELOPE =
   /\s*(?:(?:Another Claude session sent a message|A message arrived from )[^\n]*?:\s*)?<(teammate-message|agent-message|cross-session-message|channel(?=\s+source=))(?:\s([^>]*))?>([\s\S]*?)(?:<\/\1>|$)/gy
@@ -47,8 +47,20 @@ function claudeMessageTexts(text: string): string {
 
 /** Stand-in title for a harness turn: a command as "/name args", or a teammate or agent message's body. */
 export function claudeHarnessTurnTitle(text: string): string | null {
-  const shown = claudeCommandText(text) ?? MESSAGE_ENVELOPE.exec(text)?.[2]
-  return shown === undefined ? null : normalizeTitleText(shown)
+  const command = claudeCommandText(text)
+  if (command !== null) {
+    return normalizeTitleText(command)
+  }
+  for (const [, , message] of text.matchAll(MESSAGE_ENVELOPE)) {
+    if (TEAMMATE_STATUS.test(message)) {
+      continue
+    }
+    const title = normalizeTitleText(message)
+    if (title !== null) {
+      return title
+    }
+  }
+  return null
 }
 
 /** What a harness turn says without its markup; empty when nobody wrote any of it. */
