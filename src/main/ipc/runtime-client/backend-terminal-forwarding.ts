@@ -17,6 +17,7 @@ import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bi
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { coreIpcError } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+import { isPersonsAct } from './backend-repeatable-reads'
 
 type BackendTerminalForwarder = {
   register(): void
@@ -52,7 +53,7 @@ function isTrustedTerminalAttentionSender(
 /**
  * Forwards terminal process identity, spawn/attach, inspection, and restoration IPC channels
  * from Electron main to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
- * In-flight calls fail once when the backend dies and are never replayed.
+ * A call already sent when the backend dies fails once and is never replayed; an unsent one waits.
  */
 export function createBackendTerminalForwarder(
   backend: BackendRuntimeControlClient,
@@ -110,7 +111,8 @@ export function createBackendTerminalForwarder(
           ...(watchedResourceWindow ? { resourceViewVisible: true } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
-        controller.signal
+        controller.signal,
+        { holdUntilBack: isPersonsAct(channel, args) }
       )
     } catch (error) {
       if (
