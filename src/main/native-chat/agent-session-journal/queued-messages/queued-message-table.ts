@@ -10,7 +10,7 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 export type QueuedMessageState = 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
 
 /** Pre-switch queued cards require explicit Send on the new harness; publish as a plain hold. */
-export const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
+const QUEUED_MESSAGE_HELD_PROVIDER_SWITCH = 'provider_switch' as const
 
 /** Per-card conversion hold; unknown reasons remain held, retired reasons derive from queue pauses. */
 export type QueuedMessageHoldReason =

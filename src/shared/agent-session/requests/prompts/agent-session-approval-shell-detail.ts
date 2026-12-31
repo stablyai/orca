@@ -2,7 +2,7 @@ import { isCommandToolName } from '../../../native-chat/tools/native-chat-tool-a
 import { normalizeToolInput } from '../../../native-chat/tools/native-chat-tool-summary'
 import { isPlainRecord } from '../../../validation/plain-record'
 
-export type ShellApprovalDetail = {
+type ShellApprovalDetail = {
   command: string
   /** With the space around it, which can count. */
   rawCommand: string

@@ -4,9 +4,11 @@ import { Check, Copy } from 'lucide-react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { triggerError } from '../../platform/haptics/haptics'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ControlSwap } from '../motion/ControlSwap'
 
 type CopyFeedback = { status: 'copied'; text: string } | { status: 'failed' }
 
@@ -22,8 +24,8 @@ export const paddedIconButton = {
 
 const MIRRORED = { transform: [{ scaleX: -1 }] } as const
 
-export const CHAT_ACTION_GLYPH = 16
-export const CHAT_ACTION_GAP = spacing.lg
+const CHAT_ACTION_GLYPH = 16
+const CHAT_ACTION_GAP = spacing.lg
 export const chatActionIcon = {
   size: CHAT_ACTION_GLYPH,
   strokeWidth: 1.5,
@@ -116,6 +118,7 @@ export function MobileSourceCopyButton({
       if (latestAttempt.current !== attempt) {
         return
       }
+      triggerError()
       if (Platform.OS === 'web') {
         showFeedback({ status: 'failed' }, attempt)
       } else {
@@ -169,10 +172,12 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      {/* Copy mirrored, so its back sheet trails to the right. */}
-      <View style={copied ? undefined : MIRRORED}>
-        <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
-      </View>
+      <ControlSwap swapKey={copied ? 'copied' : 'copy'} icon>
+        {/* Copy mirrored, so its back sheet trails to the right. */}
+        <View style={copied ? undefined : MIRRORED}>
+          <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
+        </View>
+      </ControlSwap>
       {partial ? <Text style={styles.label}>{label}</Text> : null}
     </Pressable>
   )

@@ -1,5 +1,5 @@
 // Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and attachments.
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { isOwnLarkMessage } from './lark-action-context'
@@ -59,7 +59,8 @@ export async function prepareLarkDispatchInput(
   if (event.msgType === 'merge_forward') {
     return expandLarkMergeForward(input)
   }
-  let parentId = event.threadId || routed.existingThreadId ? undefined : event.parentId
+  // Every follow-up in a group's stream quotes, so it always says which message is meant.
+  let parentId = event.threadId ? undefined : event.parentId
   // A topic in a direct message sits under a message of the main chat, which the topic's new chat hasn't seen.
   if (event.threadId && !routed.isGroup) {
     const topicId = larkConversationExternalId(event.appId, event.threadId)

@@ -4,6 +4,7 @@ import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-se
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
+import { getFollowUpDispatch } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 
 const { startedWorkIsFor, startFederatedWorker } = vi.hoisted(() => ({
   startedWorkIsFor: vi.fn(),
@@ -63,3 +64,40 @@ it('keeps whom the turn is for on the worker it starts, here and on another comp
     db.close()
   }
 })
+
+it.each([
+  ['the asker', [DANA], [{ kind: 'owner' }]],
+  ['the owner, as no note says', undefined, [DANA]]
+])(
+  'goes on with a finished worker’s waiting answer for %s, whoever the turn is for now',
+  async (_whom, worked, turn) => {
+    const { db, call, startWorker: start } = createWorkerReleaseFixture()
+    startedWorkIsFor.mockResolvedValue(turn)
+    try {
+      const { taskId, dispatchId } = await start()
+      await call('orchestration.send', {
+        from: 'term_worker',
+        subject: 'Completed',
+        type: 'worker_done',
+        payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+      })
+      await call('orchestration.ask', {
+        from: 'term_worker',
+        timeoutMs: 20,
+        question: 'Which map?'
+      })
+      db.db
+        .prepare('UPDATE dispatch_contexts SET acts_for = ? WHERE id = ?')
+        .run(worked ? JSON.stringify(worked) : null, dispatchId)
+      const id = String(db.db.prepare('SELECT message_id FROM question_threads').get()?.message_id)
+      await call('orchestration.reply', { from: 'term_coord', id, body: 'The old one' })
+
+      await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+      expect(JSON.parse(getFollowUpDispatch(db, dispatchId)!.acts_for!)).toEqual(
+        worked ?? [{ kind: 'owner' }]
+      )
+    } finally {
+      db.close()
+    }
+  }
+)

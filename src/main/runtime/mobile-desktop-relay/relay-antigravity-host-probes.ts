@@ -11,12 +11,12 @@ import type { RelayedPhoneReplies } from './relayed-phone-replies'
 /** Total budget for relayed Antigravity preflight probes, leaving ample headroom inside mobile's 30s RPC deadline. */
 export const RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS = 12_000
 
-export const PREFLIGHT_CANCELED_MSG = 'The relayed request was cancelled.'
-export const PREFLIGHT_TIMEOUT_MSG = 'Timed out confirming the executing Orca server.'
+const PREFLIGHT_CANCELED_MSG = 'The relayed request was cancelled.'
+const PREFLIGHT_TIMEOUT_MSG = 'Timed out confirming the executing Orca server.'
 export const PREFLIGHT_CONFIRM_FAILED_MSG =
   'Unable to confirm the executing Orca server. Try again.'
 
-export type HostAntigravitySupport = {
+type HostAntigravitySupport = {
   supported: boolean
   runtimeId: string | null
 }

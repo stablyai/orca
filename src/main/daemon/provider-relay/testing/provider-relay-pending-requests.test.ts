@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PassThrough } from 'node:stream'
+import { PassThrough, Writable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import { ProviderRelay } from '../provider-relay'
@@ -203,7 +203,12 @@ describe('provider relay pending requests', () => {
     const big = 'z'.repeat(3 * 1024 * 1024)
     stdout.write(`{"type":"control_request","request_id":"p","request":{"input":"${big}"}}\n`)
     await vi.waitFor(() => expect(relay.info().pendingCount).toBe(1))
-    const slow = new PassThrough()
+    const slow = new PassThrough({
+      // Never completes a write, like a full socket.
+      transform(chunk) {
+        this.push(chunk)
+      }
+    })
     Object.defineProperty(slow, 'writableNeedDrain', { value: true })
     let slowWrites = 0
     slow.on('data', () => slowWrites++)
@@ -221,6 +226,46 @@ describe('provider relay pending requests', () => {
     expect(slowWrites).toBe(1)
     // 4 held-request pieces plus 4 replayed spool pieces, each once, then one ask to ack the 3 MiB it now holds.
     expect(fastWrites).toBe(9)
+    await relay.dispose()
+  })
+
+  it('finishes a replay while a terminal keeps the shared stream from ever draining', async () => {
+    const { managed, stdout } = fakeManaged()
+    const relay = new ProviderRelay({
+      relayId: 'r-7',
+      chatKey: 'chat',
+      managed,
+      spoolPath: join(dir, 'r-7.ndjson'),
+      onSettled: () => {},
+      onDetached: () => {}
+    })
+    for (let n = 1; n <= 200; n++) {
+      stdout.write(`{"method":"note","params":{"n":${n},"text":"${'x'.repeat(1024)}"}}\n`)
+    }
+    await vi.waitFor(() => expect(relay.info().nextSeq).toBe(201))
+    let received = ''
+    let printing = true
+    const socket = new Writable({
+      highWaterMark: 1,
+      write: (chunk: Buffer, _encoding, done) => {
+        received += chunk.toString('utf8')
+        setImmediate(done)
+      }
+    })
+    const print = (): void => void socket.write('terminal\n', () => printing && print())
+    print()
+    print()
+    try {
+      expect((await relay.attach('app-1', { socket }, 0)).replayThroughSeq).toBe(200)
+      const seqs = (): number[] =>
+        [...received.matchAll(/"event":"relayData".*?"seq":(\d+)/g)].map((match) =>
+          Number(match[1])
+        )
+      await vi.waitFor(() => expect(seqs().at(-1)).toBe(200))
+      expect(seqs()).toEqual(Array.from({ length: 200 }, (_, index) => index + 1))
+    } finally {
+      printing = false
+    }
     await relay.dispose()
   })
 

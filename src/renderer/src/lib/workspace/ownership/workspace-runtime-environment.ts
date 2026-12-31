@@ -1,6 +1,6 @@
 import { useAppStoreFieldsWhen } from '../../../store/use-app-store-keys'
 import type { AppState } from '../../../store/types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { workspaceOwnerHostId, workspaceRowOwnerKeys } from './workspace-row-owner-host'
 
 export function selectWorkspaceRuntimeEnvironmentId(

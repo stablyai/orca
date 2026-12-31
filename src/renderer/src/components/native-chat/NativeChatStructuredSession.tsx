@@ -38,6 +38,11 @@ import { useStructuredNativeChatHostFind } from './viewport/find/use-structured-
 import { NativeChatSurface, NativeChatSurfaceFindBar } from './NativeChatSurface'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
 import { useNativeChatInterruptedContinuation } from './usage/NativeChatInterruptedContinue'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import {
+  useNativeChatComposerImeHold,
+  useNativeChatHeldComposerHandoff
+} from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
 import { NativeChatPromptSlotNotices } from './composer/controls/NativeChatComposerNotices'
 import { NativeChatAntigravityAuthProvider } from './antigravity-auth/native-chat-antigravity-auth'
 import { useNativeChatInstallSlot } from './host-access/NativeChatInstallSlot'
@@ -86,6 +91,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     useNativeChatStructuredSessionController(props, provisionalLaunch)
   const activeAgent = hostExecution.agent ?? props.agent
   const { stagedTargetSelection: staged } = hostExecution
+  const switchesAgent = staged ? staged.agent !== activeAgent : undefined
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
@@ -112,7 +118,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   )
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
-  const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
+  const submits = useSubmitReveal(
+    controller,
+    provisionalLaunch.retry,
+    hostHeld,
+    focusComposer,
+    switchesAgent
+  )
   const { steerHead, editNewest } = submits.queuedMessages
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
   const needsFailureFacts =
@@ -156,7 +168,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // Unknown prompts leave the composer usable; a send starts a turn whose cancel can resolve them.
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
   const subagents = useStructuredNativeChatSubagents({ ...activeProps, paneKey, controller })
-  const composerShown = (prompt === null || promptsUnanswerable) && readFailure?.final !== true
+  const answerable = prompt !== null && !promptsUnanswerable
+  const draftScopeKey = structuredAgentSessionDraftScopeKey(props.sessionId)
+  const imeHoldsComposer = useNativeChatComposerImeHold(draftScopeKey, answerable)
+  const composerShown = (!answerable || imeHoldsComposer) && readFailure?.final !== true
   // An owned prompt keeps its card; otherwise a missing program leaves the composer disabled.
   const sessionActive = hostExecution.phase === 'ready' || controller.turnId !== null
   const installLayout = viewState.kind === 'empty' ? 'hero' : 'strip'
@@ -184,11 +199,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
     fileLinkContext: imageOwner?.wslMovedFileLinkContext ?? fileLinkContext,
-    composerReady: composerShown && install.unavailableHint === undefined,
-    surfaceReady: !composerShown || install.unavailableHint !== undefined,
+    // A held box is not ready, so it claims focus once the card above it is answered.
+    composerReady: composerShown && !imeHoldsComposer && install.unavailableHint === undefined,
+    surfaceReady: !composerShown || imeHoldsComposer || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
+  useNativeChatHeldComposerHandoff(surface.rootRef, draftScopeKey, imeHoldsComposer)
   const hostFind = useStructuredNativeChatHostFind(
     props.target,
     props.sessionId,
@@ -253,7 +270,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     dock: {
       shown: !readFailure?.final,
       composerShown,
-      answerablePrompt: prompt !== null && !promptsUnanswerable,
+      answerablePrompt: answerable,
       rootRef: surface.rootRef,
       questionAnswerInputRef,
       focusComposer
@@ -270,7 +287,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             className="relative"
           >
             <NativeChatSubagentSheetLayer {...subagents.layer}>
-              {nativeChatPaneHeader(activeProps, ownerWorktreeId, surface.appearance.colorScheme)}
+              {nativeChatPaneHeader(
+                activeProps,
+                ownerWorktreeId,
+                surface.appearance.colorScheme,
+                handOff
+              )}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
               <NativeChatDockTranscript>
                 <NativeChatWorkerChipHost chip={subagents.chip}>
@@ -355,7 +377,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     awaitingAuthority={controller.awaitingPromptAuthority}
                     declineReply={{ ...transport, agentLabel }}
                     onCancel={() => cancelStructuredPrompt(controller, prompt)}
-                    shouldFocus={!promptsUnanswerable && props.isVisible && props.isFocusedGroup}
+                    shouldFocus={
+                      !promptsUnanswerable &&
+                      !imeHoldsComposer &&
+                      props.isVisible &&
+                      props.isFocusedGroup
+                    }
+                    takesFocusedKeys={imeHoldsComposer}
                     answerInputRef={questionAnswerInputRef}
                     attachTo={{
                       target: props.target,
@@ -385,7 +413,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     statedFailures: startFailures,
                     steerHeld: bot.stopControls.stopping || hostHeld,
                     hideSwitchBadge: hidePreWorkSwitchUi,
-                    retrySwitches: staged ? staged.agent !== activeAgent : undefined,
+                    retrySwitches: switchesAgent,
                     focusComposer,
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}

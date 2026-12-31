@@ -136,6 +136,7 @@ export function NewWorkspaceComposerNameSection({
             onBaseBranchChange={onBaseBranchChange}
             resetHint={startFromResetHint}
             readOnly={selectedRepoRequiresConnection}
+            focusAfterPickRef={nameInputRef}
           />
         ) : null}
       </div>

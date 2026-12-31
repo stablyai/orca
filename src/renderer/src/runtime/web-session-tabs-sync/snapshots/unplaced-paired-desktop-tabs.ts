@@ -1,4 +1,4 @@
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { reconcileClientOwnedTabPlacement } from '../placement/web-session-client-owned-tab-placement'
 import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
 

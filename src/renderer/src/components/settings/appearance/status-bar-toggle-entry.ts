@@ -1,4 +1,4 @@
-import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
 
 export type StatusBarToggleEntry = {
   id: StatusBarItem
