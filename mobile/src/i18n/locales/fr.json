@@ -46,9 +46,8 @@
     "signedInAs": "Connecté en tant que",
     "start": {
       "scan": "Scanner le QR code",
-      "or": "ou",
-      "title": "Vos agents,\nsur votre téléphone",
-      "message": "Scannez le code dans Orca sur votre ordinateur, ou connectez-vous."
+      "moving": "Gardez vos agents actifs, où que vous soyez",
+      "connect": "Connectez-vous pour relier tous vos ordinateurs, ou scannez un QR code."
     },
     "workEmail": {
       "placeholder": "E-mail",

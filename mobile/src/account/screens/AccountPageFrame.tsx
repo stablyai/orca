@@ -16,7 +16,8 @@ export function AccountPageFrame({
   centred = false,
   onTouchStart,
   foot,
-  children
+  children,
+  backdrop
 }: {
   onBack?: () => void
   /** In place of the bar with Back. */
@@ -26,6 +27,8 @@ export function AccountPageFrame({
   onTouchStart?: () => void
   foot: ReactNode
   children: ReactNode
+  /** Drawn behind the whole screen, the header included. */
+  backdrop?: ReactNode
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -34,6 +37,7 @@ export function AccountPageFrame({
   const scroll = useRef<ScrollViewInstance>(null)
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      {backdrop}
       {onBack ? (
         <NavBar
           grouped

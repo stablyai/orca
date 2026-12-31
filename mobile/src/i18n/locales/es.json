@@ -46,9 +46,8 @@
     "signedInAs": "Sesión iniciada como",
     "start": {
       "scan": "Escanear código QR",
-      "or": "o",
-      "title": "Tus agentes,\nen tu teléfono",
-      "message": "Escanea el código en Orca en tu equipo o inicia sesión."
+      "moving": "Tus agentes en marcha, estés donde estés",
+      "connect": "Inicia sesión para conectar todos tus equipos o escanea un código QR."
     },
     "workEmail": {
       "placeholder": "Correo electrónico",
