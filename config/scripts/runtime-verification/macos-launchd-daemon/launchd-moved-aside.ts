@@ -1,5 +1,6 @@
 // A service that hosts a chat, and where to find it once it gave its address to a successor.
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getDaemonRuntimeDir } from '../../../../src/main/daemon/launch/daemon-launch-paths'
 import {
@@ -32,13 +33,7 @@ export function below(pid: number): number[] {
 export async function startChat(): Promise<ChatHost> {
   const session = new Session({} as never)
   await session.client.ensureConnected()
-  const ownerExecutable = run('/usr/bin/find', [
-    appPath,
-    '-name',
-    'orca-provider-exec',
-    '-type',
-    'f'
-  ]).split('\n')[0]!
+  const ownerExecutable = join(appPath, 'Contents', 'MacOS', 'orca-provider-exec')
   const env = { PATH: '/usr/bin:/bin' }
   const spec = { command: '/bin/cat', args: [], cwd: homedir(), env, ownerExecutable }
   const made = await session.client.request<{ relayId?: string; pid?: number }>('relaySpawn', {

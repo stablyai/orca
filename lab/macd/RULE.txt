@@ -373,6 +373,9 @@ SILENT 3 Added before any run, asked for by the coordinator: main got #97423 (pr
           Chat ends around the start, judged: the current service has ended by itself, the moved one still holds the normal slot. Its chat is closed just before the next launch looks at
           that slot (round 1, also BASE), at that look (round 2), or 30 ms after it (round 3), so the slot gets free meanwhile. Then the moved service is gone, exactly one service runs
           and a new terminal works, whichever slot was taken. No launch, or a moved service still there after 20 s, FAILS.
+          Frozen before the run: BASE = main 722da8f66595, FIX = ce13f5b72380 = that main + #98456 (3d1e2e0f8025) + #93937 (bf135c0ed405) + #94528 (05a0291dbf05). Signed files: published
+          v1.4.329, protocol 77. #93937 got one small fix after a review comment: a second window asking the same silent question no longer makes the first one's answer invalid.
+          The chat steps (start, move aside, close, service gone 210 ms after closing) were tried on Linux with v1.4.329's own service code; not on a Mac.
           Afterwards the frozen main is compared with the then current one: only files that any of the three PRs touches and the start and replacement code.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
