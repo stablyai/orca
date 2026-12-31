@@ -29,7 +29,7 @@ export type MobileNativeChatRowKeys = {
 export type MobileNativeChatRowSources = { identity: string[]; content: string[] }
 type Sources = MobileNativeChatRowSources
 
-export type MobileNativeChatAssignedRows = {
+type MobileNativeChatAssignedRows = {
   rows: readonly NativeChatMessage[]
   messages: readonly NativeChatMessage[]
   keyById: ReadonlyMap<string, string>
@@ -70,7 +70,7 @@ function sourcesOf(row: NativeChatMessage, owners: Map<NativeChatBlock, string>)
   return { identity, content: content.length > 0 ? content : identity }
 }
 
-export function prepareMobileNativeChatRowSources(messages: readonly NativeChatMessage[]) {
+function prepareMobileNativeChatRowSources(messages: readonly NativeChatMessage[]) {
   let owners: Map<NativeChatBlock, string> | undefined
   const cache = new WeakMap<NativeChatMessage, Sources>()
   return (row: NativeChatMessage): Sources => {
@@ -118,7 +118,7 @@ function sameRowIds(
   )
 }
 
-export function assignMobileNativeChatRowKeys(
+function assignMobileNativeChatRowKeys(
   previous: Assigned | null,
   rows: readonly NativeChatMessage[],
   messages: readonly NativeChatMessage[],

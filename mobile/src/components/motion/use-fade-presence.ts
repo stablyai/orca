@@ -11,10 +11,10 @@ const PRESENCE_FADE = {
 
 /**
  * A floating element that fades in when it comes and out when it goes, on the compositor on
- * pages. Render while `mounted`; spread `motion.style` and pass `motion.ref` to its MotionView.
+ * pages, growing from `fromScale` as it does. Render while `mounted`; spread `motion.style` and pass `motion.ref` to its MotionView.
  * `visible` turns false as it leaves, so it stops taking touches before it has gone.
  */
-export function useFadePresence(shown: boolean) {
+export function useFadePresence(shown: boolean, fromScale = 1) {
   const [mounted, setMounted] = useState(shown)
   if (shown && !mounted) {
     setMounted(true)
@@ -30,6 +30,9 @@ export function useFadePresence(shown: boolean) {
     const leave = setTimeout(() => setMounted(false), PRESENCE_FADE.duration)
     return () => clearTimeout(leave)
   }, [shown])
-  const motion = useMotionState({ opacity: visible ? 1 : 0 }, PRESENCE_FADE)
+  const motion = useMotionState(
+    { opacity: visible ? 1 : 0, scale: visible ? 1 : fromScale },
+    PRESENCE_FADE
+  )
   return { mounted, visible, motion }
 }

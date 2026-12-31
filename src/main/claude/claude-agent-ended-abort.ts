@@ -6,7 +6,7 @@ import type { ManagedProviderProcess } from '../provider-process/managed-provide
 export const CLAUDE_AGENT_ENDED_ABORT = new Error('the Claude agent ended')
 
 /** Re-raises `signal`'s abort with the agent-ended reason when `ended` holds at that moment. */
-export function claudeAgentEndedSignal(signal: AbortSignal, ended: () => boolean): AbortSignal {
+function claudeAgentEndedSignal(signal: AbortSignal, ended: () => boolean): AbortSignal {
   const marked = new AbortController()
   const abort = (): void => marked.abort(ended() ? CLAUDE_AGENT_ENDED_ABORT : signal.reason)
   if (signal.aborted) {

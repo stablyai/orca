@@ -10,6 +10,7 @@ import type {
   MobileNativeChatPinScroller,
   MobileNativeChatSendPin
 } from './mobile-native-chat-send-pin'
+import type { MobileNativeChatRowSlide } from './mobile-native-chat-row-slide'
 import { resetDrawnToTail } from './mobile-native-chat-windowing'
 import type { MobileNativeChatDrawn } from './use-mobile-native-chat-place-keeper'
 import type { MobileNativeChatCommittedWindow } from './use-mobile-native-chat-send-pin'
@@ -32,24 +33,13 @@ export function useMobileNativeChatPageListHandle<
     unhold: () => void
     redraw: () => void
     notePlace: (s: S) => void
+    slide: MobileNativeChatRowSlide
     /** Going to the end ends a status-bar tap's trip to the top. */
     cancelTopTrip: () => void
   }
 ): void {
-  const {
-    scroller,
-    write,
-    sendPin,
-    notePlace,
-    onEndDistance,
-    latest,
-    setDrawn,
-    touching,
-    isFollowing,
-    unhold,
-    redraw,
-    cancelTopTrip
-  } = args
+  const { scroller, write, sendPin, latest, setDrawn, touching, isFollowing, unhold, redraw } = args
+  const { cancelTopTrip, notePlace, onEndDistance, slide } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
@@ -81,7 +71,7 @@ export function useMobileNativeChatPageListHandle<
           const s = scroller()
           if (s) {
             onEndDistance(Math.max(0, -s.scrollTop), false)
-            notePlace(s)
+            slide.still(() => notePlace(s))
           }
         }
       },
@@ -101,8 +91,12 @@ export function useMobileNativeChatPageListHandle<
       notePlace: () => {
         const s = scroller()
         if (s) {
-          notePlace(s)
+          slide.still(() => notePlace(s))
         }
+      },
+      markRows: () => {
+        slide.mark()
+        return scroller()
       },
       scrollToOffset: ({ offset }) => {
         const s = scroller()
@@ -121,6 +115,7 @@ export function useMobileNativeChatPageListHandle<
     scroller,
     sendPin,
     setDrawn,
+    slide,
     touching,
     unhold,
     write

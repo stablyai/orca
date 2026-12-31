@@ -19,6 +19,11 @@ class OrcaMobileWebShellPackage : Package {
   ): List<ReactActivityLifecycleListener> = listOf(
     object : ReactActivityLifecycleListener {
       override fun onCreate(activity: Activity, savedInstanceState: Bundle?) {
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.TIRAMISU) {
+          // Android 13 can hand the app a null splash surface during a custom exit animation.
+          activity.splashScreen.clearOnExitAnimationListener()
+        }
+        MobileWebShellKeyboardMotion.observe(activity)
         val intent = activity.intent
         val fromIcon = intent?.action == Intent.ACTION_MAIN && intent.data == null && intent.extras == null
         val coldStart = firstActivity

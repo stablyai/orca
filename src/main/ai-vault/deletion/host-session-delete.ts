@@ -1,8 +1,8 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import type { AiVaultPrepareSessionResumeArgs } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import type { AiVaultPrepareSessionResumeArgs } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { prepareAntigravitySlotResumeForTerminal } from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { getAiVaultWslHomeDirs } from '../discovery/ai-vault-scan-roots'
@@ -14,15 +14,15 @@ import {
   antigravitySiblingTranscriptPath,
   isAntigravitySessionSlotTranscriptPath
 } from '../scanners/antigravity/session-scanner-antigravity-paths'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isAiVaultDatabaseRowAgent } from '#shared/ai-vault/contracts/ai-vault-session-deletion'
+import { buildOpenCodeSqliteCandidatePath } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { errorMessage } from '#shared/errors/error-message'
 import { deleteHostCodexSession } from './codex-session-delete'
 import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import {

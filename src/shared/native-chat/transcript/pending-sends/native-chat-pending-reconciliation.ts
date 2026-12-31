@@ -29,7 +29,7 @@ type PreparedUserRow = {
   lines?: readonly string[]
 }
 
-export type PendingReconcileEntry = {
+type PendingReconcileEntry = {
   readonly index: number
   readonly contentKey: string
   readonly matchKey: string
@@ -242,6 +242,9 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     if (!matchedWholeSend && rejectedMatch && !claimedExactRows.has(row.id)) {
       rejectedMatch.matchedRowId = row.id
       rejectedMatch.retired = true
+      if (skillKeys) {
+        rejectedMatch.foldedMatchId = row.id
+      }
       claimedGluedRows.add(row.id)
       continue
     }

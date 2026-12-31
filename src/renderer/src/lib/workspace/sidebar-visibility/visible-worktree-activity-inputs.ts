@@ -11,10 +11,10 @@ import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-ha
 import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 
-export type TerminalActivityTab = Pick<TerminalTab, 'id'>
+type TerminalActivityTab = Pick<TerminalTab, 'id'>
 export type BrowserActivityTab = Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>
 
-export function createVisibleWorktreeTerminalActivityProjection(
+function createVisibleWorktreeTerminalActivityProjection(
   onInspectBucket?: (worktreeId: string) => void
 ) {
   return createWorktreeTabBucketProjection<TerminalTab, TerminalActivityTab>({
@@ -44,7 +44,7 @@ export function getVisibleWorktreeBrowserActivityTabs(
   return browserProjection.project(browserTabsByWorktree)
 }
 
-export const EMPTY_STRUCTURED_CHAT_WORKTREE_IDS: ReadonlySet<string> = new Set()
+const EMPTY_STRUCTURED_CHAT_WORKTREE_IDS: ReadonlySet<string> = new Set()
 const EMPTY_SLEPT_CHATS: StructuredChatSleptAtByPaneKey = {}
 const structuredChatWorktreeIds = new WeakMap<
   readonly StructuredTab[],

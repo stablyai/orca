@@ -3,8 +3,8 @@
 import { detectFramesFromImageData, type DetectedFrame } from './sprite-frame-detection'
 
 // Sandboxed renderers cannot read user files; cache IPC-loaded blob URLs to avoid refetching on pet switches.
-export const blobUrlCache = new Map<string, string>()
-export const CUSTOM_PET_BLOB_CACHE_MAX = 16
+const blobUrlCache = new Map<string, string>()
+const CUSTOM_PET_BLOB_CACHE_MAX = 16
 
 export type DetectedSpriteCacheEntry = {
   frames: DetectedFrame[]

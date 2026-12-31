@@ -21,7 +21,7 @@ export const WORKTREE_BASE_BACKSTOP_TICKS = 15
 const PENDING_MARKER_MAX_TICKS = 300
 
 // Bound metadata fanout to match Git-common polling without flooding libuv (#17828).
-export const MARKER_PROBE_CONCURRENCY = 8
+const MARKER_PROBE_CONCURRENCY = 8
 
 // Carry confirmed `.git` markers forward across backstop ticks and re-probe a bounded rotating slice.
 const MARKER_REPROBE_SLICE = 64

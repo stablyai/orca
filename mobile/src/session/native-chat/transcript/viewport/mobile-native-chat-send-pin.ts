@@ -5,6 +5,10 @@ import {
   userRowCount,
   type CommittedChatRows
 } from './mobile-native-chat-user-rows'
+import {
+  liftMobileNativeChatSentRow,
+  type MobileNativeChatSentRowLift
+} from './mobile-native-chat-sent-row-lift'
 
 /** A sent row that has not drawn by then went elsewhere (a queue, a waiting row): follow as before. */
 const EXPECT_MS = 4_000
@@ -53,6 +57,8 @@ export type MobileNativeChatSendPin<
   pinnedRow: () => string | null
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
+  /** The next layout reads where rows are, for a sent row or the room below it. */
+  placing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
   dropRoom: (s: S) => boolean
   dispose: () => void
@@ -60,6 +66,8 @@ export type MobileNativeChatSendPin<
 
 const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
+const bottomPadding = (content: Box): number =>
+  Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
 
 function sentRoom(
   key: string,
@@ -117,6 +125,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   let room: Room | null = null
   let scope = ''
   let frame: number | null = null
+  let lift: MobileNativeChatSentRowLift | null = null
   // How far the content reached past the view at the last layout, to undo this layout's push at the end.
   let extent: number | null = null
   const reach = (s: S): number => s.scrollHeight - s.clientHeight
@@ -186,6 +195,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       frame = null
     }
   }
+  const endEase = (): void => {
+    ease = null
+    stopFrames()
+    lift?.drop()
+    lift = null
+  }
 
   // One frame of the ease; growth or a resize mid-ease only changes where it aims.
   const step = (s: S): void => {
@@ -210,12 +225,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         const y = ease.from + (ease.to - ease.from) * at
         const now = found.el.getBoundingClientRect().top - s.getBoundingClientRect().top
         deps.write(s, s.scrollTop + now - y)
+        lift?.follow(found.el)
       }
     }
     if (p >= 1) {
       const kind = ease.kind
-      ease = null
-      stopFrames()
+      endEase()
       if (kind === 'row') {
         deps.onSettled(s)
       }
@@ -250,6 +265,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     room = sentRoom(key, content, deps.latest(), expected)
     expected = null
     fitRoom(s)
+    endEase()
     ease = {
       kind: 'row',
       key,
@@ -262,14 +278,15 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     deps.anchorWindow()
     step(s)
     if (ease) {
+      lift = liftMobileNativeChatSentRow(el, s, bottomPadding(content))
+      lift?.follow(el)
       run()
     }
   }
 
   const reset = (): void => {
     expected = null
-    ease = null
-    stopFrames()
+    endEase()
     clearRoom()
   }
 
@@ -312,8 +329,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     }
     const gliding = ease?.kind === 'row'
     if (gliding) {
-      ease = null
-      stopFrames()
+      endEase()
     }
     clearRoom()
     deps.write(s, gliding ? 0 : s.scrollTop)
@@ -408,7 +424,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     },
     // Keeps a pending expectation: a send follows the end until its echo draws, then pins it.
     easeToEnd: (s) => {
-      ease = null
+      endEase()
       const far = -s.clientHeight
       if (s.scrollTop < far) {
         deps.write(s, far)
@@ -428,13 +444,13 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     interrupt: () => {
       const stopped = ease?.kind ?? null
       if (ease) {
-        ease = null
-        stopFrames()
+        endEase()
       }
       return stopped
     },
     pinnedRow,
     easing: () => ease !== null,
+    placing: () => expected !== null || room !== null || ease !== null,
     dropRoom,
     dispose: reset
   }

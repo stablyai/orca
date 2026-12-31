@@ -7,10 +7,11 @@ import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browse
 import type {
   BrowserCookiesImportCategoryResult,
   BrowserDataImportCategoryResults,
+  BrowserDataImportRequest,
   BrowserDataImportSelection,
   BrowserHistoryImportCategoryResult
-} from '../../../../../shared/browser/import/browser-data-import-types'
-import type { BrowserCookieImportSummary } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/import/browser-data-import-types'
+import type { BrowserCookieImportSummary } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
 
 export class ImportSourceExpiredError extends Error {}
@@ -119,8 +120,9 @@ export async function runBrowserDataImport(args: {
   pageRoute?: BrowserPageCookieImportRoute
   sshTargetId?: string
   cookiesOnlyRemote: boolean
-  runId?: string
+  runId: string
   extensionIds?: string[]
+  sourceStep?: BrowserDataImportRequest['sourceStep']
   /** Registrable domains to import cookies for; undefined imports every site. */
   sites?: readonly string[]
 }): Promise<RunBrowserDataImportResult> {
@@ -171,6 +173,7 @@ export async function runBrowserDataImport(args: {
     ...(args.sshTargetId ? { sshTargetId: args.sshTargetId } : {}),
     categories: args.categoriesToRun,
     runId: args.runId,
+    ...(args.sourceStep ? { sourceStep: args.sourceStep } : {}),
     extensionIds: args.extensionIds,
     ...(args.sites && args.categoriesToRun.cookies ? { sites: [...args.sites] } : {})
   })

@@ -5,13 +5,13 @@ import {
   iosTerminationReasonLine,
   WITHHELD_MESSAGE
 } from './crash-message-line'
-import { formatMobileCrashReportText } from './mobile-crash-report'
+import { formatMobileCrashReportText, metricKitDetails } from './mobile-crash-report'
 import { createMobileCrashStore } from './mobile-crash-store'
 
 // A fixed clock: the store stamps reports and judges how fresh a hold is.
 const NOW = Date.parse('2026-12-01T10:00:00Z')
 
-function memoryStore() {
+function memoryStore(platform: 'android' | 'ios' = 'android') {
   let text: string | null = null
   let id = 0
   return createMobileCrashStore({
@@ -19,9 +19,9 @@ function memoryStore() {
     environment: () => ({
       appVersion: '0.0.40',
       appBuild: '212',
-      platform: 'android',
-      osRelease: '35',
-      device: 'Pixel 8'
+      platform,
+      osRelease: platform === 'ios' ? '18.3' : '35',
+      device: platform === 'ios' ? 'iPhone' : 'Pixel 8'
     }),
     newId: () => `report-${++id}`,
     now: () => new Date(NOW)
@@ -29,6 +29,43 @@ function memoryStore() {
 }
 
 describe('mobile crash reports', () => {
+  it('keeps diagnostic OS metadata separate when a later launch saves a crash', () => {
+    const store = memoryStore('ios')
+    const entry = {
+      crashOS: 'iPhone OS 18.2 (22C152)',
+      crashArchitecture: 'arm64e',
+      stackSelection: 'fallback'
+    }
+    store.record({
+      source: 'mobile-native',
+      processType: 'ios',
+      reason: 'native-crash',
+      details: metricKitDetails(entry)
+    })
+    const [saved] = store.pending()
+    expect(saved.osRelease).toBe('18.3')
+    expect(saved.details).toEqual({
+      crash_os: 'iPhone OS 18.2 (22C152)',
+      crash_architecture: 'arm64e',
+      stack_selection: 'fallback'
+    })
+  })
+
+  it('omits absent or malformed diagnostic metadata without rejecting legacy entries', () => {
+    const store = memoryStore('ios')
+    const legacy = { stack: 'legacy' }
+    store.record({
+      source: 'mobile-native',
+      processType: 'ios',
+      reason: 'native-crash',
+      details: { native_stack: legacy.stack, ...metricKitDetails(legacy) }
+    })
+    expect(store.pending()[0].details).toEqual({ native_stack: 'legacy' })
+    expect(
+      metricKitDetails({ crashOS: 'private text', crashArchitecture: {}, stackSelection: 'other' })
+    ).toEqual({})
+  })
+
   it('withholds a message that might name a computer and leaves other messages alone', () => {
     for (const withheld of [
       // Connection failures, as Android, Node, iOS and OpenSSH word them.
