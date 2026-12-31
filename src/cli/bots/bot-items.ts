@@ -3,10 +3,11 @@
 import { access } from 'node:fs/promises'
 import { z } from 'zod'
 import type { BotItemStatus } from '../../shared/bots/items/bot-items'
+import { terminalWorkerTargetOfRef } from '#shared/bots/items/bot-item-terminal-ref'
 import {
   BOTS_ITEM_ADD_OPTIONS_RUNTIME_CAPABILITY,
   BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY
-} from '../../shared/bots/items/bot-item-version-capability'
+} from '#shared/bots/items/bot-item-version-capability'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -136,10 +137,14 @@ function linkFilePath(ref: string, cwd: string): string | undefined {
 
 /** A file goes with its full path: the host would read a relative one from the folder of the item's bot,
  *  not from the caller's. `file:` keeps one whose name looks like a terminal handle from being refused. */
-async function linkRefArg(ref: string, cwd: string): Promise<string> {
+async function linkRefArg(ref: string, cwd: string, keyed = false): Promise<string> {
   const path = linkFilePath(ref, cwd)
   if (path === undefined) {
     return ref
+  }
+  // A file appearing or disappearing must not change the retry. Still refuse bare worker handles.
+  if (keyed && terminalWorkerTargetOfRef(ref) === null) {
+    return `file:${path}`
   }
   try {
     await access(path)
@@ -153,13 +158,16 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
   'bot item add': async (ctx) => {
     const { flags, cwd } = ctx
     const status = getOptionalStringFlag(flags, 'status')
+    const idempotencyKey = getPresentStringFlag(flags, 'idempotency-key')
     const links = await Promise.all(
-      getPresentNonBlankRepeatedStringFlag(flags, 'link').map((ref) => linkRefArg(ref, cwd))
+      getPresentNonBlankRepeatedStringFlag(flags, 'link').map((ref) =>
+        linkRefArg(ref, cwd, idempotencyKey !== undefined)
+      )
     )
     const ask = botItemAskFromFlags(ctx, BOT_ITEM_ASK_BOOLEAN_FLAGS)
     const comment = await readTextOrFileFlag(flags, cwd, 'comment', false)
     await write(ctx, 'bots.items.add', {
-      ...optional('idempotencyKey', getPresentStringFlag(flags, 'idempotency-key')),
+      ...optional('idempotencyKey', idempotencyKey),
       ...(ask ? botItemAskParams(ask, comment) : optional('comment', comment)),
       title: getRequiredStringFlag(flags, 'title'),
       ...optional('description', await readTextOrFileFlag(flags, cwd, 'description', false)),

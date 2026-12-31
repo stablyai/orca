@@ -84,7 +84,7 @@ import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable
 import {
   BOTS_ITEM_ADD_OPTIONS_RUNTIME_CAPABILITY,
   BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY
-} from '../../../shared/bots/items/bot-item-version-capability'
+} from '#shared/bots/items/bot-item-version-capability'
 
 type Capabilities = NonNullable<RuntimeStatus['capabilities']>
 

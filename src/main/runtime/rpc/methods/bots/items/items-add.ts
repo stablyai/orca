@@ -29,7 +29,8 @@ import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { keptAskers } from './close-acts-for'
-import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
+import { botChatAddress, parseBotChatId } from '../../orchestration/messaging/bot-chat-address'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
 import {
   botNamed,
@@ -98,9 +99,9 @@ function creationKey(
   params: BotItemsAddParams,
   ownerBotId: string,
   links: BotItemLinkInput[],
-  chat: string | undefined,
   keyHash: string
 ): BotItemAddKey {
+  const chatId = params.chat && parseBotChatId(params.chat)
   return {
     keyHash,
     // Only caller inputs are stable across retries. The current turn's origin can change.
@@ -111,7 +112,7 @@ function creationKey(
       params.status ?? 'planned',
       uniqueBotItemLinks(links).map(linkWords).sort(),
       ownerBotId,
-      chat,
+      chatId ? formatOrcaSessionAddress(chatId) : params.chat,
       params.ask ?? params.comment
     ]),
     ...botItemListScope(itemsAccess(context))
@@ -166,18 +167,17 @@ async function addToBot(
       itemLinkInBotFolder(parseWritableItemLink(ref, '<n>'), target)
     )
   )
-  const chat = params.chat
-    ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
-    : undefined
-  const idempotency = keyHash
-    ? creationKey(context, params, target.id, typed, chat, keyHash)
-    : undefined
+  const idempotency = keyHash ? creationKey(context, params, target.id, typed, keyHash) : undefined
   if (idempotency) {
     const replay = await store.replayAdd(target.id, idempotency, writer.actor)
     if (replay) {
       return writeResult(context, replay, writer)
     }
   }
+  // A retained item can outlive the chat that accepted the request.
+  const chat = params.chat
+    ? await botChatAddress(runtime, `bot:${target.name}`, params.chat)
+    : undefined
   const admitted = idempotency && (await acceptedHandoff(context, writer, target.id, idempotency))
   // Before the first item is there, which would read as earlier use.
   await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())

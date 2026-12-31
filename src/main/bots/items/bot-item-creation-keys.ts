@@ -17,15 +17,18 @@ export class BotItemCreationKeys {
     identity: BotItemAddKey,
     actor: BotItemBotActor
   ): BotItemWriteOutcome | null {
+    // A teammate's handoff can land in the owner's Home Chat, outside the sender's list scope.
     const scope = peopleScope(identity)
     const row = this.db
       .prepare(
         `SELECT k.request_hash, k.maker_bot_id, ${this.tables.columns.items}
        FROM item_add_keys k
-       LEFT JOIN items ON items.uid = k.item_uid AND items.owner_bot_id = k.owner_bot_id${scope.sql}
+       LEFT JOIN items ON items.uid = k.item_uid AND items.owner_bot_id = k.owner_bot_id
+         AND ((1${scope.sql}) OR (json_extract(items.made_by, '$.botId') = k.maker_bot_id
+           AND json_extract(items.made_by, '$.chatId') = ?))
        WHERE k.owner_bot_id = ? AND k.key_hash = ?`
       )
-      .get(...scope.args, ownerBotId, identity.keyHash)
+      .get(...scope.args, actor.chatId, ownerBotId, identity.keyHash)
     if (!row) {
       return null
     }
