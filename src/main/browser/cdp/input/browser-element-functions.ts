@@ -150,7 +150,8 @@ export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
   // A hollow element is hit only through its parent. Its other ancestors are hit even when a panel clips it.
   const isInView = (node, x, y) => {
     const parent = node.ownerSVGElement ?? node.parentElement;
-    return node.getRootNode().elementsFromPoint(x, y).some((hit) => node.contains(hit) || hit === parent);
+    const hit = node.getRootNode().elementFromPoint(x, y);
+    return hit !== null && (node.contains(hit) || hit === parent);
   };
   const locate = () => {
     // The box around a wrapped link can have its middle beside every line.
@@ -174,6 +175,10 @@ export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
   if (this.getClientRects().length === 0) return 'it is not visible';
   const place = locate();
   if (place.inView || !mayScroll) return place;
+  // The least scrolling first: centering can push the other element of a drag under a sticky header.
+  this.scrollIntoViewIfNeeded(true);
+  const nearest = locate();
+  if (nearest.inView) return nearest;
   this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
   return locate();
 }`

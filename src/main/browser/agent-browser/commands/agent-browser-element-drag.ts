@@ -51,32 +51,42 @@ export async function dragElement(
     }
   }
 
-  const dragInOneStep = async (): Promise<void> => {
-    // What the source opens on hover may cover the target.
-    await moveTo(-1, -1)
-    await run(['drag', from, to])
+  const measure = async (
+    mayScrollToSource: boolean
+  ): Promise<{
+    target: CapturedTarget
+    start: Point
+    drop: Point & { inView: boolean }
+  } | null> => {
+    const target = await capture(to)
+    const source = await capture(from)
+    // Points in a frame of another site or origin count from that frame, not from the page.
+    if (target.captured.sessionId || source.captured.sessionId) {
+      return null
+    }
+    const start = await findMiddle(from, source, mayScrollToSource)
+    const drop = await findMiddle(to, target, false)
+    return start.reachesPage && drop.reachesPage ? { target, start, drop } : null
   }
 
-  // Hover scrolls to the element and refuses a covered one. The target goes first, so that the
-  // pointer ends on the source; scrolling again would move the source away from it.
-  await run(['hover', to])
-  // Off the page first: what the target opens on hover may cover the source.
-  await moveTo(-1, -1)
-  await run(['hover', from])
-  // Kept for the whole drag: once it starts, the page may change what the selector matches.
-  const target = await capture(to)
-  const source = await capture(from)
-  // Points in a frame of another site or origin count from that frame, not from the page.
-  if (target.captured.sessionId || source.captured.sessionId) {
-    await dragInOneStep()
+  const before = await measure(true)
+  if (before && !before.drop.inView) {
+    // Hover scrolls to the target and refuses a covered one. Not done for a target in view: what it
+    // opens on hover may cover the source, and may close too slowly.
+    await run(['hover', to])
+    await moveTo(-1, -1)
+  }
+  if (before) {
+    await run(['hover', from])
+  }
+  // Measured again, as the hover may have scrolled or redrawn the page. The target is kept for the
+  // whole drag: once it starts, the page may change what the selector matches.
+  const places = before && (await measure(false))
+  if (!places) {
+    await run(['drag', from, to])
     return
   }
-  const start = await findMiddle(from, source, false)
-  const drop = await findMiddle(to, target, false)
-  if (!start.reachesPage || !drop.reachesPage) {
-    await dragInOneStep()
-    return
-  }
+  const { target, start, drop } = places
   const distance = Math.hypot(drop.x - start.x, drop.y - start.y)
   const startShare = Math.min(1, DRAG_START_PIXELS / distance)
   try {
