@@ -100,4 +100,14 @@ describe('known secret redaction', () => {
       'cwd [redacted:path]'
     )
   })
+
+  it('keeps a stack frame whose folders hold spaces masked to its end once a value is known', () => {
+    rememberKnownSecret('FRAME_CANARY', 'frame-secret-canary')
+    expect(
+      redactString(
+        'Error: x\n    at fn (/home/alice smith/my proj/a.ts:1:2)\n    at C:\\Users\\carol\\my stuff\\y.js:5:6',
+        'server'
+      )
+    ).toBe('Error: x\n    at fn ([redacted:path])\n    at [redacted:path]')
+  })
 })

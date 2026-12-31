@@ -93,12 +93,31 @@ export function isServerPathKey(key: string): boolean {
 
 /** Every path span in the original text, for a merge with remembered values that could hide a path's root. */
 export function findServerPathSpans(input: string): RedactionSpan[] {
-  return SERVER_PATH_PATTERNS.flatMap((pattern) =>
-    [...input.matchAll(pattern)].map((m) => ({
-      start: m.index,
-      end: m.index + m[0].length,
-      mask: '[redacted:path]'
-    }))
+  return [
+    ...findStackFramePathSpans(input),
+    ...SERVER_PATH_PATTERNS.flatMap((pattern) =>
+      [...input.matchAll(pattern)].map((m) => ({
+        start: m.index,
+        end: m.index + m[0].length,
+        mask: '[redacted:path]'
+      }))
+    )
+  ]
+}
+
+// The spans `redactStackFramePaths` masks: a frame's path may hold spaces the other rules stop at.
+function findStackFramePathSpans(input: string): RedactionSpan[] {
+  return [...input.matchAll(STACK_FRAME_LINE)].flatMap((frame) =>
+    [...frame[0].matchAll(STACK_FRAME_PATH)]
+      .filter((path) => !path[1])
+      .map((path) => {
+        const start = frame.index + path.index
+        return {
+          start,
+          end: start + path[0].length - (path[2]?.length ?? 0),
+          mask: '[redacted:path]'
+        }
+      })
   )
 }
 
