@@ -56,6 +56,7 @@ export function resolveDefaultAgentForNewTab(args: {
   detectedAgentIds: readonly TuiAgent[] | null | undefined
   disabledTuiAgents: readonly TuiAgent[] | null | undefined
   chatIn?: { store: AgentLaunchRouteStore; worktreeId: string }
+  settledOnly?: boolean
 }): TuiAgent | null {
   const { chatIn } = args
   return resolveDefaultAgentForWorkspace({
@@ -115,7 +116,8 @@ export async function resolveDefaultAgentForWorktreeNewTab(
   return resolveDefaultAgentForNewTab({
     ...preferences,
     detectedAgentIds,
-    chatIn: { store: getState(), worktreeId }
+    chatIn: { store: getState(), worktreeId },
+    settledOnly: true
   })
 }
 
@@ -138,6 +140,7 @@ export async function resolveDefaultAgentForWorktree(
   return resolveDefaultAgentForWorkspace({
     ...preferences,
     detectedAgentIds,
-    chatIn: { store: getState(), workspace }
+    chatIn: { store: getState(), workspace },
+    settledOnly: true
   })
 }

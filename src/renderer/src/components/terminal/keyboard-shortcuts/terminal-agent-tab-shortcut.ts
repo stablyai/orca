@@ -27,7 +27,8 @@ export type TerminalAgentTabShortcut = {
 
 export function readAgentTabShortcutActions(
   activeWorktreeId: string,
-  keybindings: KeybindingOverrides
+  keybindings: KeybindingOverrides,
+  settledOnly = false
 ) {
   const state = useAppStore.getState()
   const preferences = readAgentLaunchPreferencesForWorktree(state, activeWorktreeId)
@@ -36,15 +37,19 @@ export function readAgentTabShortcutActions(
     {
       actionId: 'tab.newAgent' as const,
       get agent() {
-        return readNewAgentTabDefault(state, activeWorktreeId)
+        return readNewAgentTabDefault(state, activeWorktreeId, settledOnly)
       }
     },
     ...listBoundAgentTabActions(keybindings, preferences.disabledTuiAgents)
   ]
 }
 
-/** The agent New Agent opens right now, or null while the workspace's host hasn't answered. */
-export function readNewAgentTabDefault(state: AppState, worktreeId: string): TuiAgent | null {
+/** The agent New Agent opens right now, or null while the workspace's host hasn't answered; launches pass settledOnly, labels may be early. */
+export function readNewAgentTabDefault(
+  state: AppState,
+  worktreeId: string,
+  settledOnly = false
+): TuiAgent | null {
   const workspace = worktreeLaunchWorkspace(worktreeId)
   const preferences = readAnsweredAgentLaunchPreferencesForWorkspace(state, workspace)
   if (!preferences) {
@@ -54,10 +59,17 @@ export function readNewAgentTabDefault(state: AppState, worktreeId: string): Tui
   const agent = resolveDefaultAgentForNewTab({
     ...preferences,
     detectedAgentIds,
-    chatIn: { store: state, worktreeId }
+    chatIn: { store: state, worktreeId },
+    settledOnly
   })
   return agent &&
-    !chosenAgentChatUnlearned(state, preferences.defaultTuiAgent, detectedAgentIds, workspace)
+    !chosenAgentChatUnlearned(
+      state,
+      preferences.defaultTuiAgent,
+      detectedAgentIds,
+      workspace,
+      settledOnly
+    )
     ? agent
     : null
 }
@@ -81,7 +93,7 @@ export function resolveTerminalAgentTabShortcut({
   includeTerminal?: boolean
 }): TerminalAgentTabShortcut {
   const action = resolveAgentTabShortcutAction(
-    readAgentTabShortcutActions(activeWorktreeId, keybindings),
+    readAgentTabShortcutActions(activeWorktreeId, keybindings, true),
     (actionId) => (includeTerminal || actionId !== 'tab.newTerminal') && matchShortcut(actionId)
   )
   if (!action) {
