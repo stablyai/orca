@@ -9,6 +9,8 @@ export type MobileNativeChatDeliveryNotice = {
   waiting: boolean
   /** Resolves false when it couldn't be sent again. */
   onSendAgain?: () => Promise<boolean>
+  /** Puts the words back in the box. */
+  onEdit?: () => void
 }
 
 export type MobileNativeChatDelivery = {

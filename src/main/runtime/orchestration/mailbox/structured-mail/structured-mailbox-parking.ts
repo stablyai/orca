@@ -1,7 +1,7 @@
 /** Mailboxes waiting for their chat's next journal edge, indexed by that chat, and the journal watch each
  *  such chat keeps only while it has one. */
 
-export type ParkedMailbox = {
+type ParkedMailbox = {
   sessionId: string
   reservedTypes: ReadonlySet<string> | undefined
 }

@@ -1,5 +1,6 @@
 import { getMarkRange } from '@tiptap/core'
 import type { Editor } from '@tiptap/react'
+import type { Attrs } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import { getLinkBubblePosition, type LinkBubbleState } from './RichMarkdownLinkBubble'
 import { scrollToAnchorInEditor } from '../../markdown/navigation/markdown-anchor-scroll'
@@ -25,6 +26,16 @@ export function createEditableMarkdownLinkBubble(
   }
 }
 
+// A caret at a link's edge types outside the link, so isActive('link') is false there.
+export function getRichMarkdownSelectedLinkAttributes(editor: Editor): Attrs | undefined {
+  if (editor.isActive('link')) {
+    return editor.getAttributes('link')
+  }
+  const { empty, $from } = editor.state.selection
+  const adjacent = empty ? ($from.nodeBefore ?? $from.nodeAfter) : null
+  return adjacent?.marks.find((mark) => mark.type.name === 'link')?.attrs
+}
+
 export function getRichMarkdownSelectionLinkBubble(
   editor: Editor,
   root: HTMLElement | null
@@ -33,8 +44,8 @@ export function getRichMarkdownSelectionLinkBubble(
   if (!position) {
     return null
   }
-  if (editor.isActive('link')) {
-    const attrs = editor.getAttributes('link')
+  const attrs = getRichMarkdownSelectedLinkAttributes(editor)
+  if (attrs) {
     const linkMarkType = editor.state.schema.marks.link
     const targetRange = linkMarkType
       ? getMarkRange(editor.state.selection.$from, linkMarkType, attrs) || undefined

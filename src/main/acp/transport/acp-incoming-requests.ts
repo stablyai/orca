@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
 import { AcpRpcError } from './acp-errors'
 import type { AcpJsonRpcMessage } from './acp-rpc-envelope'
 import type { AcpPeerHandlers } from './acp-json-rpc-peer'

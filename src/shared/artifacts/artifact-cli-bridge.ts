@@ -4,13 +4,13 @@ export function sshArtifactSourceKey(targetId: string, sourceKey: string): strin
   return JSON.stringify(['ssh', targetId, sourceKey])
 }
 
-export type RemoteArtifactInput = {
+type RemoteArtifactInput = {
   sourceKey: string
   fileName: string
   contentType?: 'text/html' | 'text/markdown'
 }
 
-export function normalizeRemoteArtifactInput(value: unknown): RemoteArtifactInput | null {
+function normalizeRemoteArtifactInput(value: unknown): RemoteArtifactInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }

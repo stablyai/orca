@@ -1,16 +1,16 @@
 // What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
-import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
 import {
   BotShareEmailSchema,
   botShareUnemailed,
   normalizeShareEmail,
   type BotShare
-} from '../../../../../shared/bots/sharing/bot-team-shares'
+} from '#shared/bots/sharing/bot-team-shares'
 
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
-export type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
+type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
 
 export type TeamSharePerson =
   | {

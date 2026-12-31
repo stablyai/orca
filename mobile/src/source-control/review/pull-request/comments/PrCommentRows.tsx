@@ -1,10 +1,10 @@
-import type { ReactElement, Ref } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { Fragment, type ReactNode } from 'react'
+import { Pressable, Text } from 'react-native'
 import {
   getPRCommentGroupId,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { visibleWithOverflow } from '#shared/list-overflow'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -18,25 +18,21 @@ export function PrCommentRows({
   row,
   pages,
   onMore,
-  keep,
-  rowRef
+  keep
 }: {
   groups: readonly PRCommentGroup[]
-  row: (group: PRCommentGroup) => ReactElement
+  row: (group: PRCommentGroup) => ReactNode
   pages: number
   onMore: () => void
   /** Rows shown even past the page. */
   keep?: (group: PRCommentGroup) => boolean
-  rowRef?: (group: PRCommentGroup) => Ref<HostInstance> | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const limit = pages * COMMENT_PAGE
   const { visible, hiddenCount } = visibleWithOverflow(groups, limit, keep)
   const rows = visible.map((group) => (
-    <View key={getPRCommentGroupId(group)} ref={rowRef?.(group)}>
-      {row(group)}
-    </View>
+    <Fragment key={getPRCommentGroupId(group)}>{row(group)}</Fragment>
   ))
   if (hiddenCount > 0) {
     rows.splice(

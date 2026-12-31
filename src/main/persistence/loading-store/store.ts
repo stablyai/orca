@@ -69,6 +69,7 @@ export class Store {
   readonly onSettingsChanged: Preferences['onSettingsChanged'] = (...args) =>
     this.parts.preferences.onSettingsChanged(...args)
   readonly getUI: Preferences['getUI'] = (...args) => this.parts.preferences.getUI(...args)
+  readonly getRawUI: Preferences['getRawUI'] = () => this.parts.preferences.getRawUI()
   readonly updateUI: Preferences['updateUI'] = (...args) => this.parts.preferences.updateUI(...args)
   readonly onUIChanged: Preferences['onUIChanged'] = (...args) =>
     this.parts.preferences.onUIChanged(...args)

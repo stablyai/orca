@@ -1,6 +1,6 @@
 import type { AccountBoundLinks } from '../../orca-profiles/orca-account-service'
 import type { BotController } from '../core/bot-controller'
-import { botLinkOwners } from '../../../shared/bot-link-owners'
+import { botLinkOwners } from '#shared/bot-link-owners'
 
 /** A bot's Slack, Discord, Teams, Linear and GitHub links belong to the account that made them, so no
  * other account may become the host's account while they exist. Sign-out stays allowed. */

@@ -5,15 +5,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
 import { Send } from 'lucide-react-native'
-import {
-  botRequestCardView,
-  sentRequestHeading
-} from '../../../../../../src/shared/bots/requests/bot-request-card-view'
-import type { SentSessionRequest } from '../../../../../../src/shared/native-chat/transcript/events/sent-session-request'
-import type {
-  BotRequestCard,
-  BotRequestCardReading
-} from '../../../../../../src/shared/bots/requests/bot-request-card'
+import { botRequestCardView, sentRequestHeading } from '#shared/bots/requests/bot-request-card-view'
+import type { SentSessionRequest } from '#shared/native-chat/transcript/events/sent-session-request'
+import type { BotRequestCard, BotRequestCardReading } from '#shared/bots/requests/bot-request-card'
 import type { PhoneBot } from '../../../../bots/core/host-bots-operations'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { useHostBotStatus } from '../../../../bots/core/host-bot-store'

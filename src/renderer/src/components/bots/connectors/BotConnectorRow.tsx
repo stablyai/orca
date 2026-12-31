@@ -2,7 +2,7 @@ import { BotMemberLimited } from '../BotMemberLimited'
 import React, { useContext, useId, useRef } from 'react'
 import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { BotConnectorSection } from './bot-connector-people'
 import { BotHowToAsk } from './BotHowToAsk'
 import { BotWhoCanAskList, type BotWhoCanAskService } from '../access/BotWhoCanAskList'
@@ -146,7 +146,7 @@ export function BotConnectorDetails({
 export function BotConnectorRow(props: {
   bot: Bot
   /** Drawn with the same brand logo as Add to <bot>. */
-  connector: Pick<BotConnector, 'id' | 'Icon'>
+  connector: Pick<BotConnector, 'Icon'> & { id: BotConnector['id'] | 'plugin' }
   name: string | BotConnectorTitle
   description: React.ReactNode
   /** Null while all is well: a row shows a status only when something needs the owner. */
@@ -214,7 +214,12 @@ export function BotConnectorRow(props: {
               <BotHowToAsk text={props.howToAsk} />
             </p>
           </BotConnectorSection>
-          <BotWhoCanAskList bot={bot} service={people} />
+          {/* A teammate's page, and a Slack page without its app, keep the chips. */}
+          <BotWhoCanAskList
+            bot={bot}
+            service={people}
+            rows={people.kind !== 'slack' && !bot.shareViewer}
+          />
         </>
       )}
       <BotConnectorPageSections.Provider value={false}>

@@ -1,5 +1,5 @@
 import { Pressable, Text } from 'react-native'
-import { searchMatchLineParts } from '../../../../src/shared/file-search/search-match-line-parts'
+import { searchMatchLineParts } from '#shared/file-search/search-match-line-parts'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../theme/mobile-theme'

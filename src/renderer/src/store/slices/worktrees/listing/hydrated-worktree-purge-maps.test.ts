@@ -4,10 +4,10 @@ import { createTestStore, seedStore } from '../../../testing/app-store-test-fixt
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/workspace/identity/workspace-scope'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { noteLiveRepoCatalogApplied } from '../../../repos/saved-host-catalog-rows'
 import { makeWorktree } from '../worktree.test-fixture'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'

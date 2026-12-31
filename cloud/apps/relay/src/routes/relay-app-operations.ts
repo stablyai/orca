@@ -30,7 +30,7 @@ import type {
   AssignmentUnavailableCause,
   RegionalRehomeSafetySnapshot,
   RelayRuntimeCounts
-} from '../observability/relay-observability.js'
+} from '../observability/relay-runtime-observer.js'
 import type { RelayJWKSet } from '../authentication/stale-if-error-jwks.js'
 import type { StickySlotSample } from '../database/sticky-slot-statements.js'
 

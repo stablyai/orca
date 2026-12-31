@@ -32,7 +32,7 @@ export function isDroidAskUserTool(toolName: string | undefined): boolean {
   return toolName.replaceAll(/[^a-z0-9]/gi, '').toLowerCase() === 'askuser'
 }
 
-export function readDroidToolRiskLevel(hookPayload: Record<string, unknown>): string | undefined {
+function readDroidToolRiskLevel(hookPayload: Record<string, unknown>): string | undefined {
   const directRisk = readString(hookPayload, 'riskLevel') ?? readString(hookPayload, 'risk_level')
   if (directRisk) {
     return directRisk

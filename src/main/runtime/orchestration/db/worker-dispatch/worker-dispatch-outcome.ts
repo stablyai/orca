@@ -107,7 +107,7 @@ function storedWorkerDispatch(
   const row = db
     .prepare(`SELECT ${WORKER_DISPATCH_COLUMN_LIST} FROM worker_dispatches WHERE dispatch_id = ?`)
     .get(dispatchId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerDispatchRow, and projected-row-getters.test.ts verifies the returned row.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_DISPATCH_COLUMN_LIST names every column of WorkerDispatchRow.
   return row as WorkerDispatchRow | undefined
 }
 

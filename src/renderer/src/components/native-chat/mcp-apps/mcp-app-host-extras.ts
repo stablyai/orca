@@ -1,6 +1,6 @@
 // The MCP Apps requests a host may offer: messages, model context, downloads and display modes.
 
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 type Params = Record<string, unknown>
@@ -56,7 +56,7 @@ function downloadName(uri: unknown, name: unknown): string {
 }
 
 /** Embedded resources or links to them; undefined when any entry is neither. */
-export function readMcpAppDownloads(contents: unknown): McpAppDownload[] | undefined {
+function readMcpAppDownloads(contents: unknown): McpAppDownload[] | undefined {
   if (!Array.isArray(contents) || contents.length === 0 || contents.length > 16) {
     return undefined
   }

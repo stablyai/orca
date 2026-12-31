@@ -14,7 +14,7 @@ import type { JournalDomainSubmissionStoredFacts } from '../submissions/journal-
 import { journalDomainQueueRow } from '../journal-domain-queue-rows'
 import type { JournalDomainHistoryHeader } from '../history/journal-domain-history-window'
 
-export type JournalDomainSourceHeader = JournalDomainHistoryHeader & {
+type JournalDomainSourceHeader = JournalDomainHistoryHeader & {
   source: {
     id: string
     placement: Omit<AgentJournalRenderItem, 'body'>

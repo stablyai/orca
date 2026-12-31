@@ -1,5 +1,5 @@
 import type { ClaudeEnvPatch } from './environment'
-import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageReadingAccount } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export type ClaudeRuntimeAuthPreparation = {
   configDir: string

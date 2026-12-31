@@ -4,7 +4,7 @@ import {
   hostedReviewPushTargetLookupsInFlight
 } from './hosted-review-push-target'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { canonicalHostedReviewBranchIdentity } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createEnsureHostedReviewPushTarget(

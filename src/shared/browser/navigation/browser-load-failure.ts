@@ -5,7 +5,7 @@ import { classifyRemotePairingHostname } from '../../remote-runtime/pairing/remo
 import { isWildcardBindHost } from './browser-url'
 import { isChromiumCertificateErrorCode } from '../certificate-trust/browser-certificate-errors'
 
-export type BrowserLoadFailureKind =
+type BrowserLoadFailureKind =
   | 'not-running'
   | 'refused'
   | 'dns'
@@ -73,7 +73,7 @@ const KIND_COPY: Record<
   other: { title: 'otherTitle', description: null }
 }
 
-export type BrowserLoadFailureCopyRender = (
+type BrowserLoadFailureCopyRender = (
   id: BrowserLoadFailureCopyId,
   values: { host: string }
 ) => string

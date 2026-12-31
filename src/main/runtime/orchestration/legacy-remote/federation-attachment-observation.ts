@@ -1,10 +1,10 @@
 import type {
   RuntimeTerminalInteractiveWait,
   RuntimeTerminalShow
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { OrchestrationError } from '../orchestration-error'
-import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/worker/output/worker-output'
 

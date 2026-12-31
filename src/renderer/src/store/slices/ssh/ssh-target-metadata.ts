@@ -1,8 +1,5 @@
-import type {
-  SshTarget,
-  SshTargetSummary
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { sanitizeSshTargetGeneration } from '../../../../../shared/remote-runtime/ssh/ssh-target-generation'
+import type { SshTarget, SshTargetSummary } from '#shared/remote-runtime/ssh/ssh-types'
+import { sanitizeSshTargetGeneration } from '#shared/remote-runtime/ssh/ssh-target-generation'
 
 export function sshTargetLabelsEqual(
   labels: Map<string, string>,

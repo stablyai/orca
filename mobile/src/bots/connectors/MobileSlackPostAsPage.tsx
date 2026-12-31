@@ -4,10 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { ArrowUpRight, Laptop } from 'lucide-react-native'
-import type {
-  ConnectorBotSlackState,
-  SlackPostAs
-} from '../../../../src/shared/connector-bot-slack-contract'
+import type { ConnectorBotSlackState, SlackPostAs } from '#shared/connector-bot-slack-contract'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -21,6 +18,7 @@ import { slackCall, slackSetPostAs } from './bot-slack-operations'
 import { useFollowHost } from './MobileConnectorAccountParts'
 import { slackErrorMessage } from './mobile-slack-copy'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type Installed = Extract<ConnectorBotSlackState, { state: 'installed' }>
 
@@ -100,7 +98,7 @@ export function MobileSlackPostAsPage(props: {
       slackSetPostAs.interpret
     )
     if (!result.ok) {
-      props.showToast(slackErrorMessage(result, props.hostName, t), 2400)
+      failToast(props.showToast, slackErrorMessage(result, props.hostName, t), 2400)
     }
     const link = result.ok && result.value && 'authorizeUrl' in result.value ? result.value : null
     // Left meanwhile: no link opens from a page that is gone.

@@ -13,11 +13,14 @@ export function previewWorkspaceHistory(
     return {}
   }
   // Only real workspace visits advance this stack. Preview pages cannot truncate its Forward entries.
-  const { history, workspaceIdAtCursor } = preview
+  const { history, workspaceEntryAtCursor } = preview
   const current = preview.workspaceHistory ?? {
     worktreeNavHistory: history.worktreeNavHistory,
-    worktreeNavHistoryIndex: workspaceIdAtCursor
-      ? history.worktreeNavHistory.lastIndexOf(workspaceIdAtCursor, history.worktreeNavHistoryIndex)
+    worktreeNavHistoryIndex: workspaceEntryAtCursor
+      ? history.worktreeNavHistory.lastIndexOf(
+          workspaceEntryAtCursor,
+          history.worktreeNavHistoryIndex
+        )
       : -1
   }
   const { worktreeNavHistory: visits, worktreeNavHistoryIndex: cursor } = current

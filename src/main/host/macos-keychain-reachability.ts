@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 
-export type KeychainReachability =
+type KeychainReachability =
   | { kind: 'reachable' }
   | { kind: 'unavailable'; reason: 'no_default_keychain' | 'interaction_not_allowed' | 'timeout' }
   /** Inconclusive: preserve existing behavior. */

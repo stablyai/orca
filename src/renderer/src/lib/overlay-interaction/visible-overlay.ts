@@ -98,6 +98,13 @@ export function isModalShownAboveDefaultLayer(): boolean {
   )
 }
 
+/** Search's own backdrop still reads as open in the tick that runs the picked command. */
+export function isModalShownBehindPalette(): boolean {
+  return hasShownModalBackdrop(
+    (backdrop) => backdrop.getAttribute('data-command-dialog-surface') !== 'palette'
+  )
+}
+
 function hasShownModalBackdrop(matches: (backdrop: Element) => boolean): boolean {
   // Why: read only body-level layers; a document-wide selector scan costs ms on a large DOM.
   for (const layer of document.body.children) {

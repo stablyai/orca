@@ -2,8 +2,8 @@ import type { PairedDeviceIds } from './paired-device-id-slot'
 import type {
   RuntimeEnvironmentStatus,
   RuntimeHostStatusSnapshot
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { AppState } from '../../types'
 
 export type RuntimeStatusSlice = {

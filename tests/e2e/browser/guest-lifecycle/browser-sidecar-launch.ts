@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { spawnProcess } from '@orca/process-host'
-import { BROWSER_SIDECAR_OWNER_ENV } from '../../../../src/shared/browser/runtime/browser-sidecar-lifetime'
+import { BROWSER_SIDECAR_OWNER_ENV } from '#shared/browser/runtime/browser-sidecar-lifetime'
 import { resolveElectronExecutable } from '../../desktop/daemon-lifecycle/daemon-generation-runtime-fixture'
 import { getOrcaElectronLaunchArgs } from '../../desktop/electron-fixtures/electron-launch-args'
 import { isolatedServeProfile } from '../../remote/paired-runtime/client-hosts/orca-serve-cli-host'

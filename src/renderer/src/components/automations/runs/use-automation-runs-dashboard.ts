@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { useTranslate } from '@/i18n/use-translate'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
 import {
   capturedAutomationOwner,
   capturedAutomationOwnerKey
@@ -62,6 +63,7 @@ export function useAutomationRunsDashboard({
   reloadToken: number
   setRelativeNow: (now: number) => void
 }): DashboardState {
+  const t = useTranslate()
   const inputRef = useRef({ rows, context, legacyTarget, authorityForRow })
   useEffect(() => {
     inputRef.current = { rows, context, legacyTarget, authorityForRow }
@@ -82,7 +84,7 @@ export function useAutomationRunsDashboard({
         .join('|'),
     [authorityForRow, context.capturedOwners, legacyTarget, rows]
   )
-  const [state, setState] = useState<DashboardState>(EMPTY_STATE)
+  const [state, setState] = useState<DashboardState>({ ...EMPTY_STATE, loading: true })
   const stateRef = useRef(state)
   useEffect(() => {
     stateRef.current = state
@@ -99,6 +101,8 @@ export function useAutomationRunsDashboard({
   useEffect(() => {
     if (!enabled) {
       generationRef.current = null
+      // Why: re-entry shows these entries until its reload starts; they must not count as loaded.
+      setState((current) => (current.loading ? current : { ...current, loading: true }))
       return
     }
     const input = inputRef.current
@@ -197,8 +201,8 @@ export function useAutomationRunsDashboard({
       runs.push(entry.run)
       runsByRowKey.set(entry.row.key, runs)
     }
-    return buildAutomationRunsDashboardEntries(rows, runsByRowKey)
-  }, [rows, state.entries])
+    return buildAutomationRunsDashboardEntries(rows, runsByRowKey, t)
+  }, [rows, state.entries, t])
   const currentFailures = useMemo(() => {
     const rowsByKey = new Map(rows.map((row) => [row.key, row]))
     return state.failures.map((failure) => ({

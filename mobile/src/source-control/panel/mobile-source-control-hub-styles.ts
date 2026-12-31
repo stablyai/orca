@@ -6,8 +6,7 @@ export const hubStylesSheet = themedStyleSheet((colors) => ({
   // On the page's edge, with the branch line and section headers under it.
   segments: {
     marginHorizontal: layout.screenInset,
-    marginTop: spacing.sm,
-    backgroundColor: colors.bgPanel
+    marginTop: spacing.sm
   },
   chip: {
     flexDirection: 'row',

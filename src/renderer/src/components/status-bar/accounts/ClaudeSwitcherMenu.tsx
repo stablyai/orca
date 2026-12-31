@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type React from 'react'
 import { useMemo } from 'react'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   accountOwnerFor,
   wslHostDistroForTarget

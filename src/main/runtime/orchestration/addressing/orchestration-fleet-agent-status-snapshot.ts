@@ -32,7 +32,7 @@ type FleetAgentStatusRows = {
 }
 
 /** Convert pane-keyed hooks to terminal evidence; callers must redact payload text. */
-export function readOrchestrationFleetAgentStatusSnapshot(
+function readOrchestrationFleetAgentStatusSnapshot(
   runtime: FleetAgentStatusRows & AgentStatusRuntimeEnrichment
 ): readonly FleetAgentStatusEvidence[] {
   return (runtime.getAgentStatusSnapshotFn?.() ?? []).map((entry) =>

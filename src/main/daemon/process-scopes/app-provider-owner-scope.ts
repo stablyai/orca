@@ -7,7 +7,7 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 import { DAEMON_SCOPE_UNIT_PREFIX } from './daemon-cgroup-scope'
 import {
   findSystemFirstExecutableAsync,
-  OOM_CONTINUE_PROPERTY,
+  PROVIDER_SCOPE_ARGS,
   probeNoExpandEnvironmentAsync,
   terminalLaunchId,
   terminalSliceName,
@@ -18,7 +18,7 @@ const STANDALONE_SCOPE_PROBE_TIMEOUT_MS = 1_500
 let probeSequence = 0
 
 /** Top-level and unbound: an agent the app launched must not stop when the daemon does. */
-export const APP_PROVIDER_SLICE = 'orca_agents.slice'
+const APP_PROVIDER_SLICE = 'orca_agents.slice'
 
 export type ProviderOwnerScopeRuntime = Pick<
   TerminalScopeRuntime,
@@ -84,7 +84,7 @@ async function pathExistsAsync(path: string): Promise<boolean> {
   }
 }
 
-export type AppProviderScopeDeps = {
+type AppProviderScopeDeps = {
   platform?: NodeJS.Platform
   env?: NodeJS.ProcessEnv
   uid?: number
@@ -168,7 +168,7 @@ export async function resolveAppProviderOwnerScope(
   }
 }
 
-export type StandaloneAppProviderScopeDeps = Omit<
+type StandaloneAppProviderScopeDeps = Omit<
   AppProviderScopeDeps,
   'readDaemonScopeUnit' | 'sliceExists'
 > & {
@@ -236,7 +236,7 @@ export async function resolveStandaloneAppProviderOwnerScope(
     ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
     `--slice=${APP_PROVIDER_SLICE}`,
     `--unit=orca_provider_probe_${pid}_${++probeSequence}.scope`,
-    ...(oomContinue ? [`--property=${OOM_CONTINUE_PROPERTY}`] : []),
+    ...(oomContinue ? PROVIDER_SCOPE_ARGS : []),
     '--',
     trueBinary
   ]

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { PluginDeclaredSettingsSnapshot } from '../../../../../shared/plugins/contributions/plugin-settings-values'
-import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginDeclaredSettingsSnapshot } from '#shared/plugins/contributions/plugin-settings-values'
+import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api'
 
 export type PluginDeclaredSettingsState = {
   snapshot: PluginDeclaredSettingsSnapshot | null

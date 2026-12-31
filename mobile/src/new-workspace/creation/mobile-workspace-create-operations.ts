@@ -2,7 +2,7 @@ import * as z from 'zod'
 import {
   isAgentLaunchResult,
   type AgentLaunchResult
-} from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { connectionHostStatusRead } from '../../query/host-status-query'

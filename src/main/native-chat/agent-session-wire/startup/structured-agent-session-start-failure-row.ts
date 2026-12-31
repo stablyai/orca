@@ -7,7 +7,11 @@ import {
 } from './structured-agent-session-failure-text'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionStartFailureRowIdentity } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import {
+  isStructuredAgentSessionStartFailureRow,
+  structuredAgentSessionStartFailureRowIdentity
+} from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import type { JournalWriterPublication } from '../../agent-session-journal/writing/journal-writer-changes'
 import { journalStartFailureRow } from '../../agent-session-journal/writing/journal-start-failure-settlement'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
@@ -110,6 +114,20 @@ export async function recordStructuredAgentSessionStartFailure(
   }
 }
 
+/** A start's failure row and the rejection it explains share one commit. */
+export function notePublishedStartFailure(
+  session: Pick<StructuredAgentSessionHostSession, 'startFailureSavedFor'>,
+  { promptDispatches, items }: JournalWriterPublication
+): void {
+  const rejected = promptDispatches?.filter(({ state }) => state === 'rejected')
+  if (
+    rejected?.length &&
+    items.some(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))
+  ) {
+    session.startFailureSavedFor = rejected.map(({ clientMessageId }) => clientMessageId)
+  }
+}
+
 /** A direct attach's failed open, recorded for the oldest queued send. Reading that send and
  *  wording the row happen inside this one promise, so any of them failing only rejects it. */
 export async function recordStructuredAgentSessionOpenFailure(
@@ -148,7 +166,8 @@ export async function recordStructuredAgentSessionDeliveryFailure(
 }
 
 export async function failedStructuredAgentSessionInputContinuation(
-  journal: StructuredAgentSessionHostSession['journal'],
+  session: Pick<StructuredAgentSessionHostSession, 'journal' | 'startFailureSavedFor'>,
+  clientMessageId: string,
   context: AgentSessionFailureWordsContext,
   cause: StructuredAgentSessionStartFailureCause,
   fence: number,
@@ -156,12 +175,13 @@ export async function failedStructuredAgentSessionInputContinuation(
 ) {
   const words = structuredAgentSessionStartFailure(cause, context)
   if (!('failure' in cause && cause.failure.kind === 'cancelled')) {
-    await journal.appendLifecycleBatch({
+    await session.journal.appendLifecycleBatch({
       settlementId: `start-failure:${startKey}`,
       fence,
       recovered: true,
       mutations: [journalStartFailureRow(startKey, words)]
     })
+    session.startFailureSavedFor = [clientMessageId]
   }
   return { kind: 'failed' as const, fence, outcome: { state: 'rejected' as const, ...words } }
 }

@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { FileWriteDiskConflict } from '../../../../src/shared/file-write/file-write-disk-precondition'
+import type { FileWriteDiskConflict } from '#shared/file-write/file-write-disk-precondition'
 import { translate } from '../../i18n/mobile-i18n'
+import { lostWriteText } from '../../query/offline-refusal'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { editorTextOfFileText, fileTextOfEditorText } from './mobile-file-preview-line-endings'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import {
@@ -40,6 +42,8 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const saveRevisionRef = useRef(0)
+  // What saves sent when the connection took their answer: the file may hold one of them already.
+  const lostSavesRef = useRef<readonly string[]>([])
   // Written with the state, so a save finishing before the next render compares against the latest draft.
   const draftContentRef = useRef(draftContent)
   const savedContentRef = useRef(savedContent)
@@ -66,6 +70,7 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
       setSavedContent(editorText)
       setSavedFileText(fileText)
       setConflict(null)
+      lostSavesRef.current = []
     },
     [setDraftContent, setSavedContent]
   )
@@ -74,6 +79,7 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
   const revertDraft = useCallback(() => {
     setDraftContent(savedContentRef.current)
     setConflict(null)
+    lostSavesRef.current = []
   }, [setDraftContent])
 
   const { client, source, canWrite, supportsStagedSave, onSourceRefreshed, onSaved } = target
@@ -134,15 +140,28 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
                   })
                 : current
         } else {
-          outcome = await saveMobileWorktreeFile(client, source, fileText, savedFileText, {
-            ...saveOptions,
-            allowMissing: mode === 'overwrite'
-          })
+          const write = (baseline: string) =>
+            saveMobileWorktreeFile(client, source, fileText, baseline, {
+              ...saveOptions,
+              allowMissing: mode === 'overwrite'
+            })
+          outcome = await write(savedFileText)
+          for (const lost of lostSavesRef.current) {
+            if (
+              !isCurrentSave() ||
+              outcome.status !== 'conflict' ||
+              outcome.conflict !== 'changed'
+            ) {
+              break
+            }
+            outcome = await write(lost)
+          }
         }
         if (!isCurrentSave()) {
           return
         }
         if (outcome.status === 'saved') {
+          lostSavesRef.current = []
           setSavedContent(draft)
           setSavedFileText(fileText)
           setConflict(null)
@@ -158,6 +177,9 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
         }
       } catch (err) {
         if (isCurrentSave()) {
+          if (isRpcDeliveryUnknown(err)) {
+            lostSavesRef.current = [...lostSavesRef.current, fileText]
+          }
           setSaveError(saveFailureMessage(err))
         }
       } finally {
@@ -204,7 +226,10 @@ function saveFailureMessage(err: unknown): string {
     return translate('files.filePreviewScreen.tooLargeToSave', 'Too large to save from your phone')
   }
   // The host's staged-save codes (staged_save_limit) aren't sentences.
-  return err instanceof Error && !err.message.startsWith('staged_save_')
-    ? err.message
-    : translate('files.filePreviewScreen.saveFailed', 'Unable to save file')
+  return (
+    lostWriteText(err) ??
+    (err instanceof Error && !err.message.startsWith('staged_save_')
+      ? err.message
+      : translate('files.filePreviewScreen.saveFailed', 'Unable to save file'))
+  )
 }

@@ -34,8 +34,13 @@ export class StatusRowWriter {
       rowBefore,
       onCommitted,
       fromAgentHook,
-      authorityRestartId
-    }: RowWrite & { fromAgentHook: boolean; authorityRestartId?: string }
+      authorityRestartId,
+      sessionCleared
+    }: RowWrite & {
+      fromAgentHook: boolean
+      authorityRestartId?: string
+      sessionCleared?: boolean
+    }
   ): Row | undefined {
     // Other restored children can still hold the aggregate open; keep liveness reconciliation eligible.
     if (row.restoredUnconfirmed) {
@@ -52,13 +57,26 @@ export class StatusRowWriter {
     if (!row.structuredHost) {
       this.parts.persistence.schedule()
     }
-    this.parts.publisher.publish(authorityRestartId ? { ...row, authorityRestartId } : row)
+    this.parts.publisher.publish(
+      authorityRestartId || sessionCleared
+        ? {
+            ...row,
+            ...(authorityRestartId ? { authorityRestartId } : {}),
+            ...(sessionCleared ? { sessionCleared: true as const } : {})
+          }
+        : row
+    )
     return row
   }
 
   /** A provider session with no status of its own: it claims no live work. */
   writeResumeIdentity(row: Row, rowBefore: Row | undefined): Row | undefined {
     this.parts.observedPanes.forget(row.paneKey)
+    return this.writeSessionSettings(row, rowBefore)
+  }
+
+  /** The row keeps its turn and times; only what a resume replays changed. */
+  writeSessionSettings(row: Row, rowBefore: Row | undefined): Row | undefined {
     if (!this.parts.rows.write(row)) {
       return undefined
     }

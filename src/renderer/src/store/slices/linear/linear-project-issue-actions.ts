@@ -1,5 +1,5 @@
 import type { LinearSlice } from './linear-slice-contract'
-import { clampLinearIssueListLimit } from '../../../../../shared/linear/issue-read-limits'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import { linearListProjectIssues } from '@/runtime/linear/runtime-linear-project-client'
 import {
   collectionWithWorkspaceError,

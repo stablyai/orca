@@ -1,9 +1,10 @@
 import { useContext, useLayoutEffect, useRef } from 'react'
-import { Modal, type HostInstance, type ModalProps } from 'react-native'
+import { Modal, type HostInstance } from 'react-native'
+import type { RouteModalProps } from './route-modal'
 import { RouteBackActiveContext } from './route-shown'
 
 /** A Modal the page shows only while its own screen is in front; covered, it is hidden and keeps its state. */
-export function RouteModal({ onRequestClose, ...props }: ModalProps) {
+export function RouteModal({ onRequestClose, ...props }: RouteModalProps) {
   const front = useContext(RouteBackActiveContext)
   const contentRef = useRef<HostInstance>(null)
   useLayoutEffect(() => {

@@ -3,8 +3,8 @@ import {
   hookRowAgentPhase,
   hookRowTransition,
   nextAgentPhase
-} from '../../../../../../shared/agent-status/lifecycle/agent-transitions'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+} from '#shared/agent-status/lifecycle/agent-transitions'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { AgentStatusChange } from '../../agent-status/contracts/agent-status-contract'
 import { tryRuntimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import { noteWorktreeAgentActivity } from './worktree-agent-activity'

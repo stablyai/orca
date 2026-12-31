@@ -11,7 +11,7 @@ import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel,
   type MarkdownCarouselImage
-} from '../../../../shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import { MarkdownImageCarousel } from '@/components/editor/document-images/MarkdownImageCarousel'
 import { getMarkdownPreviewTreeText } from '@/components/editor/markdown-preview/render-tree/markdown-preview-tree-content'
 

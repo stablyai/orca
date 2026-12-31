@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api-workspace-context'
-import { PLUGIN_HOST_ID_MAX_LENGTH } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
+import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '#shared/plugins/workers/plugin-host-api-workspace-context'
+import { PLUGIN_HOST_ID_MAX_LENGTH } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import type { PluginHostServices } from './plugin-host-method-bindings'
 import { forgetPluginOpenedTerminal, isPluginOpenedTerminal } from './plugin-opened-terminals'
@@ -35,7 +35,7 @@ const terminalFocusAnswer = lazyZodSchema(() =>
   z.object({ focus: z.object({ navigated: z.boolean().optional() }) })
 )
 
-export const TERMINAL_CLOSE_REFUSAL =
+const TERMINAL_CLOSE_REFUSAL =
   'terminal.close closes only terminals of the focused workspace or ones this plugin opened'
 
 /** Whether the terminal belongs to the focused workspace now, as `terminal.sendText` checks. */

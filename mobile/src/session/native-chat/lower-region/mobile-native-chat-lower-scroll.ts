@@ -1,4 +1,5 @@
 import { freezeDuringInteractiveKeyboardDrag } from '../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
+import { KEYBOARD_RIDE_LAID } from '../../../components/motion/keyboard-ride-laid'
 import { createMobileNativeChatReadingHold } from '../transcript/viewport/mobile-native-chat-reading-hold'
 import { connectMobileNativeChatScrollGesture } from '../transcript/viewport/mobile-native-chat-scroll-gesture'
 import {
@@ -145,6 +146,15 @@ export function connectMobileNativeChatLowerScroll(
     }
     schedule()
   }
+  // Fits the box to its new room before it is drawn there; a tall card would else settle a frame late.
+  const onRideLaid = () => {
+    layoutPending = true
+    reveal(undefined, 'edit')
+    if (frame !== null) {
+      cancelAnimationFrame(frame)
+    }
+    reconcile()
+  }
   const settleLater = () => {
     if (settle !== null) {
       clearTimeout(settle)
@@ -265,6 +275,7 @@ export function connectMobileNativeChatLowerScroll(
   window.addEventListener('scroll', onPageScroll, true)
   window.visualViewport?.addEventListener('resize', gatedLayout.run)
   window.visualViewport?.addEventListener('scroll', gatedLayout.run)
+  root?.addEventListener(KEYBOARD_RIDE_LAID, onRideLaid)
   viewport.addEventListener('focusin', onFocus)
   viewport.addEventListener('input', onInput)
   viewport.addEventListener('scroll', onScroll, true)
@@ -284,6 +295,7 @@ export function connectMobileNativeChatLowerScroll(
       window.visualViewport?.removeEventListener('resize', gatedLayout.run)
       window.visualViewport?.removeEventListener('scroll', gatedLayout.run)
       viewport.style.overflowAnchor = priorAnchoring
+      root?.removeEventListener(KEYBOARD_RIDE_LAID, onRideLaid)
       viewport.removeEventListener('focusin', onFocus)
       viewport.removeEventListener('input', onInput)
       viewport.removeEventListener('scroll', onScroll, true)

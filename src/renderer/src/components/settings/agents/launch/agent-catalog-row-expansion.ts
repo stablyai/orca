@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { AgentCatalogRowProps } from './AgentCatalogRow'
 import { stringifyAgentDefaultEnvDraft } from '../../../agent/launch-settings/agent-default-env-draft'
-import { resolveTuiAgentPermissionMode } from '../../../../../../shared/agent-launch/permissions/tui-agent-permissions'
+import { resolveTuiAgentPermissionMode } from '#shared/agent-launch/permissions/tui-agent-permissions'
 import { scheduleSettingsListReveal } from '../../section-layout/settings-list-scroll'
 
 export function agentCatalogRowInitiallyExpanded(row: AgentCatalogRowProps): boolean {

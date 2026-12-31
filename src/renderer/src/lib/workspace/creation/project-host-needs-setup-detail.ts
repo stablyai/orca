@@ -1,4 +1,4 @@
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import { translate } from '@/i18n/i18n'
 
 export function getNeedsSetupDetail(

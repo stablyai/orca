@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import * as fsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { Socket } from 'node:net'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { Server, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -24,6 +24,7 @@ import {
 } from '../../launch/daemon-replacement-preflight'
 import * as launcher from '../../launch/daemon-out-of-process-launcher'
 import { getDaemonRuntimeDir } from '../../launch/daemon-launch-paths'
+import { noteSilentDaemonKept } from '../../launch/silent-daemon'
 import {
   DaemonSpawner,
   getDaemonPidPath,
@@ -37,6 +38,13 @@ import { DaemonRelayServer } from '../../server/daemon-relay-server'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
+import { startDaemon } from '../../server/daemon-main'
+import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  loadDaemonSocketBindRefusal,
+  SOCKET_BIND_REFUSED_MARKER
+} from '../../endpoint/publication/daemon-unix-socket-path'
+import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
 import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
 import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
@@ -415,12 +423,12 @@ it('answers a restart asked for during the startup launch once that launch ended
   const failed = { success: false, reason: 'failed' }
   using _errors = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
-    await expect(createDaemonRestartHandler(async () => {})(null)).resolves.toEqual(failed)
+    await expect(createDaemonRestartHandler(async () => {}).restart(null)).resolves.toEqual(failed)
 
     const startup = initDaemonPtyProvider()
     await reached.promise
     const settled = Promise.withResolvers<void>()
-    const restart = createDaemonRestartHandler(() => settled.promise)
+    const { restart } = createDaemonRestartHandler(() => settled.promise)
     const first = restart(null)
     gate.resolve()
     await startup
@@ -441,10 +449,16 @@ it('answers a restart asked for during the startup launch once that launch ended
 it.each([
   ['silent', 'createServer(() => {}).listen(process.argv[2], ready)'],
   ['unreachable', 'createServer(() => {}).listen(0, ready)'],
-  ['non-accepting', 'createServer(() => {}).listen(process.argv[2], ready)', true]
+  ['non-accepting', 'createServer(() => {}).listen(process.argv[2], ready)', true],
+  [
+    'silent (beside an older one)',
+    'createServer(() => {}).listen(process.argv[2], ready)',
+    false,
+    true
+  ]
 ])(
   'asks before replacing a %s daemon that startup kept, then replaces it',
-  async (_, listen, holdsConnects = false) => {
+  async (_, listen, holdsConnects = false, isBesideOlder = false) => {
     const fallback = getLocalPtyProvider()
     const dir = getDaemonRuntimeDir()
     const servers: DaemonServer[] = []
@@ -506,6 +520,15 @@ it.each([
         getDaemonPidPath(dir),
         JSON.stringify({ pid: silent.pid, startedAtMs, launchNonce })
       )
+      if (isBesideOlder) {
+        const older = await adoptOnlyOlder(servers)
+        noteSilentDaemonKept({ pid: silent.pid!, startedAtMs, launchNonce })
+        const { confirmSilent, restart } = createDaemonRestartHandler()
+        await expect(restart(null, confirmSilent()!)).resolves.toEqual({ success: true })
+        expect(isRunning()).toBe(false)
+        await expectSessionAlive(older)
+        return
+      }
       registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
       const asked = await restartDaemon()
       expect(asked).toMatchObject({ status: 'confirmation-required', adopted: { launchNonce } })
@@ -525,6 +548,48 @@ it.each([
   },
   60_000
 )
+
+it('asks again, and stops nothing, when a daemon confirmed as silent answers beside an older one', async () => {
+  const fallback = getLocalPtyProvider()
+  const servers: DaemonServer[] = []
+  using _launch = vi.spyOn(launcher, 'createOutOfProcessLauncher').mockImplementation(() => () => {
+    throw new DaemonEndpointOwnershipError('The running daemon did not answer')
+  })
+  try {
+    await serveDaemon(servers, PROTOCOL_VERSION, 'recovered')
+    const recovered = await openSession(PROTOCOL_VERSION)
+    await adoptOnlyOlder(servers)
+    noteSilentDaemonKept(recovered.getDaemonIdentity()!)
+    const { confirmSilent, restart } = createDaemonRestartHandler()
+    expect(await restart(null, confirmSilent()!)).toMatchObject({ reason: 'confirmation-required' })
+    await expectSessionAlive(recovered)
+  } finally {
+    await shutdownDaemon()
+    setLocalPtyProvider(fallback)
+    await Promise.all(servers.map((server) => server.shutdown()))
+  }
+})
+
+async function openSession(protocolVersion: number): Promise<DaemonClient> {
+  const socketPath = getDaemonSocketPath(getDaemonRuntimeDir(), protocolVersion)
+  const tokenPath = getDaemonTokenPath(getDaemonRuntimeDir(), protocolVersion)
+  const client = new DaemonClient({ protocolVersion, socketPath, tokenPath })
+  await client.ensureConnected()
+  await client.request('createOrAttach', { sessionId: 'kept', cols: 80, rows: 24 })
+  return client
+}
+
+async function adoptOnlyOlder(servers: DaemonServer[]): Promise<DaemonClient> {
+  await serveDaemon(servers, PROTOCOL_VERSION - 1, 'older')
+  const older = await openSession(PROTOCOL_VERSION - 1)
+  await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted: () => {} })
+  return older
+}
+
+async function expectSessionAlive(client: DaemonClient): Promise<void> {
+  const sessions = [{ sessionId: 'kept', isAlive: true }]
+  await expect(client.request('listSessions', undefined)).resolves.toMatchObject({ sessions })
+}
 
 async function serveDaemon(
   servers: DaemonServer[],
@@ -548,7 +613,6 @@ async function serveDaemon(
 
 it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {
   const fallback = getLocalPtyProvider()
-  const dir = getDaemonRuntimeDir()
   const servers: DaemonServer[] = []
   let failing = true
   const launch = vi
@@ -560,12 +624,7 @@ it('keeps an older daemon terminal attached when the current daemon fails to sta
       await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
       return { launchNonce, inheritedSessions: true, shutdown: () => servers.at(-1)!.shutdown() }
     })
-  const session = { sessionId: 'older-session', cols: 80, rows: 24 }
-  const client = new DaemonClient({
-    protocolVersion: PROTOCOL_VERSION - 1,
-    socketPath: getDaemonSocketPath(dir, PROTOCOL_VERSION - 1),
-    tokenPath: getDaemonTokenPath(dir, PROTOCOL_VERSION - 1)
-  })
+  const session = { sessionId: 'kept', cols: 80, rows: 24 }
   const failures: unknown[] = []
   const onOnlyOlderDaemonsAdopted = (error: unknown) => void failures.push(error)
   try {
@@ -573,8 +632,7 @@ it('keeps an older daemon terminal attached when the current daemon fails to sta
       'protocol-mismatch'
     )
     await serveDaemon(servers, PROTOCOL_VERSION - 1, 'older')
-    await client.ensureConnected()
-    await client.request('createOrAttach', session)
+    await openSession(PROTOCOL_VERSION - 1)
 
     await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted })
     expect(failures).toEqual([new Error('protocol-mismatch')])
@@ -583,7 +641,7 @@ it('keeps an older daemon terminal attached when the current daemon fails to sta
       throw new Error('Expected the older daemon to be adopted alone')
     }
     await expect(provider.spawn({ ...session, attachOnly: true })).resolves.toMatchObject({
-      id: 'older-session',
+      id: 'kept',
       isReattach: true
     })
     // The daemon that never answered may run others: this list must not authorize cleanup.
@@ -592,9 +650,8 @@ it('keeps an older daemon terminal attached when the current daemon fails to sta
     failing = false
     await expect(restartDaemon()).resolves.toMatchObject({ status: 'confirmation-required' })
     await expect(provider.recoverFreshSpawnRouting()).resolves.toBe(true)
-    await expect(listLiveDaemonPtyIds()).resolves.toEqual(['older-session'])
+    await expect(listLiveDaemonPtyIds()).resolves.toEqual(['kept'])
   } finally {
-    client.disconnect()
     launch.mockRestore()
     await shutdownDaemon()
     setLocalPtyProvider(fallback)
@@ -721,3 +778,62 @@ it('settles a missing worker while the daemon start is deferred and no daemon ru
     await shutdownDaemon()
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'connects on first start when the runtime dir filesystem refuses socket binds (#63885)',
+  async () => {
+    const fallback = getLocalPtyProvider()
+    const dir = getDaemonRuntimeDir()
+    const preferred = getDaemonSocketPath(dir)
+    const listen = Server.prototype.listen
+    // No test filesystem refuses AF_UNIX binds, so only the syscall result is faked.
+    using _listen = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (
+      this: Server,
+      ...args
+    ) {
+      if (!String(args[0]).startsWith(`${dir}/`)) {
+        return Reflect.apply(listen, this, args)
+      }
+      const refused = Object.assign(new Error('listen ENOTSUP'), {
+        code: 'ENOTSUP',
+        syscall: 'listen'
+      })
+      process.nextTick(() => this.emit('error', refused))
+      return this
+    })
+    // The real launcher forks, which would escape the faked bind.
+    using _launcher = vi
+      .spyOn(launcher, 'createOutOfProcessLauncher')
+      .mockReturnValue(async ({ socketPath, tokenPath }) => {
+        ensureDaemonSocketDir(socketPath)
+        const daemon = await startDaemon({
+          socketPath,
+          tokenPath,
+          spawnSubprocess: () => {
+            throw new Error('Unexpected session')
+          }
+        })
+        return { shutdown: () => daemon.shutdown() }
+      })
+    try {
+      await initDaemonPtyProvider()
+      expect(preferred.startsWith(`${dir}/`)).toBe(true)
+      expect(getDaemonSocketPath(dir)).toMatch(/^\/tmp\/\.orca-daemon-/)
+      await expect(listLiveDaemonPtyIds()).resolves.toEqual([])
+
+      // A later app start holds nothing in memory and has only the marker to go on.
+      const marker = join(dir, SOCKET_BIND_REFUSED_MARKER)
+      await rename(marker, `${marker}.aside`)
+      await loadDaemonSocketBindRefusal(dir)
+      await rename(`${marker}.aside`, marker)
+      await expect(hasLiveOrUnprovenDaemonInDir(dir)).resolves.toBe(true)
+    } finally {
+      const relocated = getDaemonSocketPath(dir)
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await rm(join(dir, SOCKET_BIND_REFUSED_MARKER), { force: true })
+      await loadDaemonSocketBindRefusal(dir)
+      await rm(dirname(relocated), { recursive: true, force: true })
+    }
+  }
+)

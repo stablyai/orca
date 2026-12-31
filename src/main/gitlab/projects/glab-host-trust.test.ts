@@ -10,6 +10,7 @@ import { resolveAuthorizedGlabHost, resolveAuthorizedGlabProjectRef } from './gl
 import { glabRepoFlag, stopNamingGitLabCom } from './ssh-aliased-glab-hosts'
 import { glabHostnameArgs, glabProjectExecOptions } from './gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../work-items/work-item-queries'
+import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
 
 describe('glab host trust', () => {
   const originalGitLabHost = process.env.GITLAB_HOST
@@ -188,5 +189,118 @@ describe('glab host trust', () => {
     await vi.waitFor(() => expect(answers).toHaveLength(2))
     answers[1]()
     expect(await authorized).toBeNull()
+  })
+
+  it('isolates in-flight default-host lookups across contexts and clears them on settlement', async () => {
+    let nativeHost = 'native-first.example'
+    glabMock.mockImplementation(
+      async (
+        args: string[],
+        options?: { wslDistro?: string; allowDefaultWslFallback?: boolean }
+      ) => {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const command = args.join(' ')
+        if (command === 'auth status') {
+          return { stdout: 'gitlab.corp\n', stderr: '' }
+        }
+        if (command === 'config get host') {
+          if (options?.wslDistro === 'Ubuntu') {
+            return { stdout: 'wsl.example\n', stderr: '' }
+          }
+          if (options?.allowDefaultWslFallback === undefined) {
+            return { stdout: 'ssh.example\n', stderr: '' }
+          }
+          return { stdout: `${nativeHost}\n`, stderr: '' }
+        }
+        return { stdout: 'corp-token\n', stderr: '' }
+      }
+    )
+
+    const [nativeFirst, nativeSecond, wslHit, wslMiss, sshHit] = await Promise.all([
+      resolveAuthorizedGlabHost('native-first.example'),
+      resolveAuthorizedGlabHost('native-first.example'),
+      resolveAuthorizedGlabHost('wsl.example', null, { wslDistro: 'Ubuntu' }),
+      resolveAuthorizedGlabHost('native-first.example', null, { wslDistro: 'Ubuntu' }),
+      resolveAuthorizedGlabHost('ssh.example', 'ssh-1')
+    ])
+    expect([nativeFirst, nativeSecond, wslHit, wslMiss, sshHit]).toEqual([
+      'native-first.example',
+      'native-first.example',
+      'wsl.example',
+      null,
+      'ssh.example'
+    ])
+    const configHostCalls = () =>
+      glabMock.mock.calls.filter(([args]) => args.join(' ') === 'config get host').length
+    expect(configHostCalls()).toBe(3)
+
+    // Once settled, a subsequent lookup reads the updated default host fresh.
+    nativeHost = 'native-updated.example'
+    expect(await resolveAuthorizedGlabHost('native-updated.example')).toBe('native-updated.example')
+    expect(configHostCalls()).toBe(4)
+  })
+
+  it('re-evaluates glabHostnameArgs on later pages when stopNamingGitLabCom fires mid-list', async () => {
+    let envToken = ''
+    const localGitOptions = { wslDistro: 'Ubuntu' }
+    const project = { host: 'gitlab.com', path: 'team/repo' }
+    const apiCalls: string[][] = []
+
+    glabMock.mockImplementation(async (args: string[]) => {
+      const command = args.join(' ')
+      if (command === 'auth status') {
+        return { stdout: 'gitlab.corp\n', stderr: '' }
+      }
+      if (command === 'config get host') {
+        return { stdout: 'gitlab.corp\n', stderr: '' }
+      }
+      if (command.startsWith('config get token')) {
+        return { stdout: `${envToken}\n`, stderr: '' }
+      }
+      if (command === 'auth status --hostname=gitlab.com') {
+        return { stdout: 'gitlab.com\n  ✓ Logged in to gitlab.com as alice (config)\n', stderr: '' }
+      }
+      if (args[0] === 'api') {
+        apiCalls.push(args)
+        const endpoint = args.at(-1) ?? ''
+        if (endpoint.endsWith('&page=1')) {
+          envToken = 'corp-token'
+          _resetKnownHostsCache()
+          expect(await resolveAuthorizedGlabHost('gitlab.com', null, localGitOptions)).toBeNull()
+          return {
+            stdout: 'HTTP/1.1 200 OK\r\nX-Next-Page: 2\r\n\r\n[{"id":1}]',
+            stderr: ''
+          }
+        }
+        if (endpoint.endsWith('&page=2')) {
+          return {
+            stdout: 'HTTP/1.1 200 OK\r\nX-Next-Page: 3\r\n\r\n[{"id":2}]',
+            stderr: ''
+          }
+        }
+        return {
+          stdout: 'HTTP/1.1 200 OK\r\nX-Next-Page: \r\n\r\n[{"id":3}]',
+          stderr: ''
+        }
+      }
+      throw new Error(`unexpected glab call: ${command}`)
+    })
+
+    expect(await resolveAuthorizedGlabHost('gitlab.com', null, localGitOptions)).toBe('gitlab.com')
+
+    const items = await fetchAllGitLabPages<{ id: number }>(
+      '/repo',
+      project,
+      'projects/team%2Frepo/labels',
+      null,
+      localGitOptions
+    )
+
+    expect(items).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
+    expect(apiCalls).toHaveLength(3)
+    expect(apiCalls[0]).toContain('--hostname')
+    expect(apiCalls[0]).toContain('gitlab.com')
+    expect(apiCalls[1]).not.toContain('--hostname')
+    expect(apiCalls[2]).not.toContain('--hostname')
   })
 })

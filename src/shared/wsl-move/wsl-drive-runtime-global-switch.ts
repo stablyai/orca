@@ -15,7 +15,7 @@ import {
   type WslDriveRuntimeAskState
 } from './wsl-drive-runtime-ask'
 
-export type GlobalSwitchPin = { projectId: string; preference: LocalWindowsRuntimePreference }
+type GlobalSwitchPin = { projectId: string; preference: LocalWindowsRuntimePreference }
 
 type AccountSettings = Pick<
   GlobalSettings,
@@ -52,7 +52,7 @@ function localRepos(project: AskProject, reposById: ReadonlyMap<string, AskRepo>
 }
 
 /** Null when the default isn't WSL with a distro, which has nothing to switch from. */
-export function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan | null {
+function planGlobalSwitchToWindows(input: SwitchInput): GlobalSwitchPlan | null {
   const normalized = normalizeGlobalWindowsRuntimeDefault(
     input.settings?.localWindowsRuntimeDefault
   )

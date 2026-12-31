@@ -4,7 +4,7 @@ import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-securit
 
 const KEYRING_TIMEOUT_MS = 5_000
 
-export type KeyringLookupResult =
+type KeyringLookupResult =
   | { status: 'found'; value: string }
   | { status: 'missing' }
   | { status: 'tool-missing' }

@@ -15,13 +15,13 @@ export const ARCHIVE_HOOK_FAILED_REMOVAL_CODE = 'worktree_archive_hook_failed'
 export const ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX = 'Archive hook failed for worktree:'
 
 // Name both desktop and CLI waivers so each surface offers an actionable override.
-export const ARCHIVE_HOOK_OVERRIDE_HINT =
+const ARCHIVE_HOOK_OVERRIDE_HINT =
   'Nothing was stopped, deleted or deregistered. Fix the hook and retry, or delete anyway with an explicit waiver — "Delete Anyway" in the app, or --allow-failed-archive-hook on the CLI.'
 
 /** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable; both block removal. Use the UnstoppedPtyVerdict vocabulary (docs/agents-md-refs/ssh-execution-boundary.md). */
-export type ArchiveHookOutcome = 'exited' | 'unverifiable'
+type ArchiveHookOutcome = 'exited' | 'unverifiable'
 
-export type ArchiveHookFailure = {
+type ArchiveHookFailure = {
   worktreePath: string
   outcome: ArchiveHookOutcome
   /** Only ever set for `exited` — an absent code is not a zero code. */
@@ -34,11 +34,7 @@ export type ArchiveHookOverride = ArchiveHookFailure & { overridden: true }
 
 /** Why a configured archive hook was not attempted before deletion finished. `checkout-only`: the
  *  project root, which removal reads, has no orca.yaml; the deleted checkout's named the script. */
-export type ArchiveHookSkipReason =
-  | 'skipped'
-  | 'checkout-missing'
-  | 'not-attempted'
-  | 'checkout-only'
+type ArchiveHookSkipReason = 'skipped' | 'checkout-missing' | 'not-attempted' | 'checkout-only'
 
 export type ArchiveHookSkipped = {
   reason: ArchiveHookSkipReason
@@ -84,6 +80,10 @@ export function formatArchiveHookOverride(override: ArchiveHookOverride): string
 export function isArchiveHookRemovalError(error: string): boolean {
   return error.includes(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)
 }
+
+// Clients recognize this text at the start of the error to translate it.
+export const ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR =
+  "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
 
 /** Shape both the local and the SSH archive runners answer with. */
 export type ArchiveHookRunResult = {

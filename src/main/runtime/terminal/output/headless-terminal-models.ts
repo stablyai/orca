@@ -17,7 +17,7 @@ import type { XtermConptyOptions } from '#shared/terminal/pty/native-process/xte
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 
-export type HeadlessTerminalModelsHost = {
+type HeadlessTerminalModelsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined
   getController(): RuntimePtyController | null
@@ -93,7 +93,7 @@ export class HeadlessTerminalModels {
     }
     const constructed: RuntimeHeadlessTerminal = {
       emulator,
-      placeholderImages: new KittyPlaceholderImages(emulator.responderParser),
+      placeholderImages: new KittyPlaceholderImages(emulator),
       outputSequence: 0,
       writeChain: Promise.resolve(),
       providerOwnsScrollback,
@@ -191,8 +191,7 @@ export class HeadlessTerminalModels {
     }
   }
 
-  // Public: desktop-initiated clears (ipc/pty.ts) must also drop this mobile
-  // mirror or a resubscribing mobile client resurrects the cleared scrollback.
+  // The desktop's own clear calls this too, or a phone that resubscribes brings the scrollback back.
   async clear(ptyId: string): Promise<void> {
     const state = this.live.get(ptyId)
     if (!state) {

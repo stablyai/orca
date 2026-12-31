@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
   agentMessageShownName
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
-import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
+import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import { useAccessibilityAnnouncer } from '../../../../platform/accessibility/accessibility-announcer'
 import { useMobileScreenReaderOn } from '../../../../platform/accessibility/use-mobile-screen-reader-on'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

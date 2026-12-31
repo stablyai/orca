@@ -1,5 +1,5 @@
-import { wslSetVersion2Command } from '../../../src/shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import { wslBridgeOfflineRefusal } from '../../../src/shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { Translate } from '../i18n/mobile-i18n'
 
 // The phone cannot move, convert or remove these projects, so it does not reuse the shared copy.
