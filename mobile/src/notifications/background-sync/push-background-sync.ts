@@ -22,7 +22,9 @@ import {
 } from '../../query/host-query-persistence'
 import { keepNativeHostQueries } from '../../query/native-query-persistence'
 import { createOrcaQueryClient, getActiveNativeQueryClient } from '../../query/orca-query-client'
+import { withRememberedNativeChatIdentity } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { sessionTabsFamily, sessionTabsKey } from '../../session/tabs/mobile-session-last-tabs'
+import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import { sessionTabsListRead } from '../../session/tabs/mobile-session-tab-read-operations'
 import { prepareMobileDeviceKeyAuthSession } from '../../transport/encryption/mobile-device-key-auth-session'
 import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay-rpc-session'
@@ -261,7 +263,12 @@ export async function syncPushNotificationInBackground(payload: OrcaPushPayload)
               queryKey: key,
               meta: { streamBacked: true, persist: tabsPersist }
             })
-            targetQueryClient.setQueryData(key, parsed.data.tabs)
+            const previous = targetQueryClient.getQueryData<MobileSessionTab[]>(key)
+            targetQueryClient.setQueryData(
+              key,
+              // The stored strip drops live state, which alone says which chat a terminal holds.
+              withRememberedNativeChatIdentity(parsed.data.tabs, previous ?? [])
+            )
           })
       )
     }

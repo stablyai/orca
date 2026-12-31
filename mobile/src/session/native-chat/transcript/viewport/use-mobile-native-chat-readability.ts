@@ -17,10 +17,11 @@ type ReadabilityState = {
   readable: boolean
 }
 
+/** Whether the computer can read this workspace's transcripts itself; null until it has said. */
 export function useMobileNativeChatReadability(
   client: RpcClient | null,
   worktreeId: string
-): boolean {
+): boolean | null {
   const isFloatingWorkspace = isFloatingWorkspaceWorktreeId(worktreeId)
   const [state, setState] = useState<ReadabilityState>({
     client: null,
@@ -28,11 +29,7 @@ export function useMobileNativeChatReadability(
     readable: false
   })
   useEffect(() => {
-    if (isFloatingWorkspace) {
-      return
-    }
-    if (!client) {
-      setState({ client, worktreeId, readable: false })
+    if (isFloatingWorkspace || !client) {
       return
     }
     const reading = new AbortController()
@@ -87,5 +84,5 @@ export function useMobileNativeChatReadability(
     return true
   }
   // Route reuse precedes effect completion; never expose the prior repo’s verdict under a new scope.
-  return state.client === client && state.worktreeId === worktreeId ? state.readable : false
+  return state.client === client && state.worktreeId === worktreeId ? state.readable : null
 }
