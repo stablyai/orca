@@ -139,6 +139,7 @@ const changesOutsideTheHold = new Set<string>([
   'git:continueRebase',
   'git:abortMerge',
   'git:abortRebase',
+  'worktrees:create',
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'folderWorkspaces:create',
@@ -166,7 +167,8 @@ const answersAsValue = new Set<string>([
   'gh:markPRReadyForReview',
   'gitlab:closeMR',
   'gitlab:reopenMR',
-  'gitlab:updateMR'
+  'gitlab:updateMR',
+  'worktrees:create'
 ])
 
 export const answersLossAsValue = (name: string): boolean => answersAsValue.has(name)

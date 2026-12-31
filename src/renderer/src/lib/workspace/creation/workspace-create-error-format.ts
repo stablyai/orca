@@ -1,3 +1,4 @@
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 export type WorkspaceCreateErrorDisplay = {
@@ -6,6 +7,8 @@ export type WorkspaceCreateErrorDisplay = {
   help?: string
   /** `help` in the start page's words; it has no field called Create From. */
   startPageHelp?: string
+  /** It may exist, so making it again is not offered. */
+  outcomeUnknown?: true
 }
 
 const MISSING_BASE_REF_ANCHOR = 'could not resolve a default base ref'
@@ -57,7 +60,8 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
 
   return {
     title: message,
-    message
+    message,
+    ...(isBackendOutcomeUnknown(error) ? { outcomeUnknown: true } : {})
   }
 }
 
