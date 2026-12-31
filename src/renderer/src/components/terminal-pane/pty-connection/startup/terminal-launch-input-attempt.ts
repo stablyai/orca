@@ -41,7 +41,7 @@ export class TerminalLaunchInputAttempt {
   }
 }
 
-export type ProcessExitState = {
+type ProcessExitState = {
   startup: PtyPaneStartup
   detector: GitBashConsoleCapacityDetector | undefined
   wslDistroNotFound: WslDistroNotFoundDetector | undefined

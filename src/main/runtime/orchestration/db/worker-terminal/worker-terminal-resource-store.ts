@@ -141,7 +141,7 @@ export class WorkerTerminalStore extends OrchestrationStore {
         WHERE process_incarnation = +? ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL}`
       )
       .get(processIncarnation)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list is checked against WorkerTerminalResourceRow, and projected-row-getters.test.ts verifies the returned row.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
     return row as WorkerTerminalResourceRow | undefined
   }
 

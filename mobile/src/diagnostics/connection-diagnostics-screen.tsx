@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
+import { useTransientToast } from '../components/feedback/TransientToast'
 import { ConnectionDiagnosticsView } from './connection-diagnostics-view'
 import {
   diagnoseConnection,
@@ -7,6 +8,7 @@ import {
 import {
   getDiagnosticsSubmissionState,
   updateDiagnosticsSubmissionState,
+  type DiagnosticsSubmissionState,
   type DiagnosticsSubmissionStates
 } from './connection-diagnostics-screen-data'
 import type { DiagnosticsDeviceOperations } from './diagnostics-device-operations'
@@ -16,6 +18,7 @@ import type {
 } from './connection/connection-log-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { triggerError } from '../platform/haptics/haptics'
 
 export function ConnectionDiagnosticsScreen({
   device,
@@ -44,7 +47,7 @@ export function ConnectionDiagnosticsScreen({
   onSelectHost?: (hostId: string) => void
 }) {
   const t = useMobileTranslation()
-  const [copiedScope, setCopiedScope] = useState<{ hostId: string | null } | null>(null)
+  const { message, action, showToast, showActionToast, dismissToast } = useTransientToast()
   const [submissionStates, setSubmissionStates] = useState<DiagnosticsSubmissionStates>({})
 
   const diagnosisArgs = host
@@ -55,41 +58,49 @@ export function ConnectionDiagnosticsScreen({
   const hostId = host?.id ?? null
   const submissionKey = hostId && incidentId ? `${hostId}:${incidentId}` : null
   const submissionState = getDiagnosticsSubmissionState(submissionStates, submissionKey)
-  const copied = copiedScope !== null && copiedScope.hostId === hostId
 
-  const copyDiagnostics = useCallback(async () => {
+  const copyDiagnostics = async () => {
     if (!device) {
       return
     }
-    const { report } = await device.report()
-    await writeClipboard(report)
-    setCopiedScope({ hostId })
-    setTimeout(
-      () => setCopiedScope((current) => (current?.hostId === hostId ? null : current)),
-      2000
-    )
-  }, [device, hostId, writeClipboard])
+    try {
+      const { report } = await device.report()
+      await writeClipboard(report)
+      showToast(t('diagnostics.connectionDiagnosticsView.copied', 'Report copied'))
+    } catch {
+      triggerError()
+      showToast(t('diagnostics.connectionDiagnosticsView.copyFailed', 'Couldn’t copy the report'))
+    }
+  }
 
-  const sendDiagnostics = useCallback(async () => {
-    if (!device || !hostId || !submissionKey || submissionState === 'sending') {
+  const sendDiagnostics = async (): Promise<void> => {
+    if (!device || !submissionKey) {
       return
     }
-    const startedKey = submissionKey
-    setSubmissionStates((states) => updateDiagnosticsSubmissionState(states, startedKey, 'sending'))
-    const fresh = await device.report()
-    if (`${hostId}:${fresh.incidentId ?? ''}` !== startedKey) {
-      setSubmissionStates((states) => updateDiagnosticsSubmissionState(states, startedKey, null))
+    const mark = (next: DiagnosticsSubmissionState | null) =>
+      setSubmissionStates((states) => updateDiagnosticsSubmissionState(states, submissionKey, next))
+    mark('sending')
+    // An older Retry would hold this back, and could send twice.
+    dismissToast()
+    showToast(t('diagnostics.connectionDiagnosticsView.sending', 'Sending…'))
+    const sent = await device
+      .report()
+      .then((fresh) => device.submit(fresh))
+      .then(
+        (result) => result.ok,
+        () => false
+      )
+    mark(sent ? 'sent' : null)
+    if (sent) {
+      showToast(t('diagnostics.connectionDiagnosticsView.sent', 'Report sent to Orca'))
       return
     }
-    const result = await device.submit({
-      report: fresh.report,
-      appVersion: fresh.appVersion,
-      platform: fresh.platform
-    })
-    setSubmissionStates((states) =>
-      updateDiagnosticsSubmissionState(states, startedKey, result.ok ? 'sent' : 'failed')
+    triggerError()
+    showActionToast(
+      t('diagnostics.connectionDiagnosticsView.sendFailed', 'Couldn’t send the report'),
+      { label: t('common.retry', 'Retry'), onPress: () => void sendDiagnostics() }
     )
-  }, [device, hostId, submissionKey, submissionState])
+  }
 
   return (
     <ConnectionDiagnosticsView
@@ -99,10 +110,10 @@ export function ConnectionDiagnosticsScreen({
       reconnectAttempts={reconnectAttempts}
       entries={entries}
       diagnosis={diagnosis}
-      copied={copied}
       copyDiagnostics={copyDiagnostics}
       submissionState={submissionState}
       sendDiagnostics={sendDiagnostics}
+      toast={{ message, action }}
       onBack={onBack}
       hosts={hosts}
       selectedHostId={hostId}

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
-import { createStructuredSessionSelectionController } from '../../../../../../src/shared/agent-session/options/selection/structured-agent-session-selection-operations'
+import { createStructuredSessionSelectionController } from '#shared/agent-session/options/selection/structured-agent-session-selection-operations'
 import { persistMobileStructuredOptionPicks } from './mobile-native-chat-session-option-persistence'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 

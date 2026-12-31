@@ -10,7 +10,7 @@ import {
   localConnectorStartupStatus
 } from '../connectors/bot-connector-status'
 
-export type LarkCardKind =
+type LarkCardKind =
   | 'connected'
   | 'reconnecting'
   | 'pending-admin'
@@ -25,7 +25,7 @@ export type LarkCardKind =
   | 'pairing-needed'
   | 'loading'
 
-export type LarkCardFace = {
+type LarkCardFace = {
   kind: LarkCardKind
   description: string
   status: BotConnectorStatus | null

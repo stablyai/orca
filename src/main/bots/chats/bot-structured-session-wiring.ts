@@ -109,6 +109,8 @@ export function botStructuredSessionWiring(
     imessageBotId?: () => string | null
     /** Whether Orca Cloud lists Teams for this host's account. */
     cloudHasTeams?: () => boolean
+    /** Whether it hands a bot's post in Teams to the bots it names. */
+    teamsBotsHear?: () => boolean
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
   }
@@ -138,7 +140,8 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const withChoices = (bot: Bot) => ({
     ...bot,
-    choices: botWorkChoices(bot, deps.store().getSettings?.())
+    choices: botWorkChoices(bot, deps.store().getSettings?.()),
+    teamsBotsHear: deps.teamsBotsHear?.()
   })
   const rulesOwner = (botId: string) => {
     const bot = botById(botId)
@@ -365,9 +368,9 @@ export function botStructuredSessionWiring(
         ),
       mentions,
       writerLine: deps.writerLines?.line,
-      compacted: (sessionId, held) => {
+      compacted: (sessionId, ...context) => {
         deps.writerLines?.forget(sessionId)
-        turnContext.compacted?.(sessionId, held)
+        turnContext.compacted?.(sessionId, ...context)
       },
       unrun: (sessionId, id) => {
         deps.writerLines?.forget(sessionId)

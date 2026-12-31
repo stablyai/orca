@@ -15,7 +15,7 @@ export function journalDispatchRowApplies(
 }
 
 /** Requeue only proven-undelivered cards; ambiguous handoffs stay spent. */
-export type QueuedHandOffOutcome = 'returned' | 'waiting' | 'inDoubt'
+type QueuedHandOffOutcome = 'returned' | 'waiting' | 'inDoubt'
 
 export function queuedHandOffOutcome(
   rejected: Pick<

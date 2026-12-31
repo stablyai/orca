@@ -1,12 +1,12 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../repositories/github-repository-identity'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 
-import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { getPRChecksObservation } from '../client/check/get-pr-checks'
 import type { PRChecksObservation } from '../client/check/pr-checks-last-outcome'
 import { ownerRepoFromPullRequestUrl } from '../client/github-exec-scope'
@@ -18,7 +18,7 @@ import {
 import { acquire, release } from '../execution/github-operation-slots'
 
 import { resolveGitHubRepoExecution } from '../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { isValidGitHubApiRepository } from '../repositories/github-api-repository-validation'
 import {
   getIssueBodyAndComments,

@@ -27,7 +27,7 @@ function stepIndex(step: WslMoveProgressStep): number {
 }
 
 /** Main honours a cancel only until it asks the host to commit, which follows copying. */
-export function wslMoveCancellable(progress: WslMoveProgressEvent | null): boolean {
+function wslMoveCancellable(progress: WslMoveProgressEvent | null): boolean {
   return progress === null || stepIndex(progress.step) < STEPS.indexOf('switching')
 }
 

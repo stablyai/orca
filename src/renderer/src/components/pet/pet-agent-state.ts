@@ -6,14 +6,14 @@ import {
 } from '@/attention/agent-attention-acknowledgement'
 import type { PetAgentBaseAnimation } from '#shared/pets/pet-window-types'
 
-export type PetAgentBaseAnimationInput = {
+type PetAgentBaseAnimationInput = {
   entries: Iterable<AgentStatusEntry>
   acknowledgedAgentsByPaneKey: Record<string, number>
   now: number
   staleAfterMs: number
 }
 
-export function selectPetAgentBaseAnimation({
+function selectPetAgentBaseAnimation({
   entries,
   acknowledgedAgentsByPaneKey,
   now,
@@ -52,7 +52,7 @@ export function selectPetAgentBaseAnimation({
   return 'idle'
 }
 
-export type PetBaseAnimationStoreSlice = {
+type PetBaseAnimationStoreSlice = {
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry>
   acknowledgedAgentsByPaneKey: Record<string, number>
   agentStatusEpoch: number

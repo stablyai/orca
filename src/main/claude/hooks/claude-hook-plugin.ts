@@ -1,9 +1,9 @@
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { CLAUDE_HOOK_PLUGIN_NAME } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { CLAUDE_HOOK_PLUGIN_NAME } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   HookCommandConfig,
   HooksConfig

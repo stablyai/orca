@@ -40,7 +40,7 @@ function sharedAgentOf(
  * frame needs no verdict from the computer, which may be off. None does before the phone's shared
  * agents are loaded: until then a frame waits for the computer's verdict, or for the load.
  */
-export function namesPhoneSharedAgent(
+function namesPhoneSharedAgent(
   agents: Pick<PhoneSharedAgents, 'loaded' | 'find'>,
   pairedHostId: string,
   envelope: RpcEnvelopeFields | undefined

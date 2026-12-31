@@ -9,7 +9,7 @@ import { notifyWebhooksChanged } from './use-webhook-data'
 import { webhookErrorMessage } from './webhook-copy'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
 
-export type WebhookActions = {
+type WebhookActions = {
   busy: boolean
   sendSample: () => void
   setPaused: (paused: boolean) => void

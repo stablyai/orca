@@ -42,10 +42,10 @@ export type NativeChatPendingSend = {
   claimedGluedRowIds?: readonly string[]
 }
 
-export function rejectNativeChatPendingSend(
-  entries: NativeChatPendingSend[],
+export function rejectNativeChatPendingSend<T extends NativeChatPendingSend>(
+  entries: T[],
   id: string
-): NativeChatPendingSend[] {
+): T[] {
   const index = entries.findIndex((entry) => entry.id === id)
   const failed = entries[index]
   if (!failed || failed.delivery === 'rejected') {
