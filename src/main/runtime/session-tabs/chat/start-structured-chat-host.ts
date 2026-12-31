@@ -1,3 +1,4 @@
+import { scheduleLazyCompileCacheRelease } from '../../../shutdown-hooks/compile-cache-release'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
@@ -39,6 +40,7 @@ export async function startStructuredChatHost(
   )
   // Starts watches not yet running once the host has served: a failed first start or a teardown retries here.
   deps.commands().startPullRequestWatches()
+  scheduleLazyCompileCacheRelease()
 }
 
 function storageDeps({ host, orchestration, chats, commands, agents }: StructuredChatHostDeps) {

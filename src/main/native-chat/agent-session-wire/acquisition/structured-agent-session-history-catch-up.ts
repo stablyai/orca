@@ -25,9 +25,7 @@ export {
   type HistoryCatchUpPlan
 } from './structured-agent-session-history-catch-up-batch'
 
-export function continuedOutsideRecordId(anchor: string): string {
-  return `continued-outside:${anchor}`
-}
+export { continuedOutsideRecordId } from '../../agent-session-journal/items/continued-outside-record-id'
 
 export function continuedOutsideNotice(rewound: boolean): AgentJournalItemBody {
   return agentSessionHostStatusBody(rewound ? 'continued-outside-rewound' : 'continued-outside')
