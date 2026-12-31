@@ -1,11 +1,11 @@
 import { LogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { useCallback } from 'react'
 import { peerBoundRpcClient } from '../../worktree/execution-hosts/peer-bound-rpc-client'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   mobileSessionAccessTarget,
   mobileSessionItemsListTarget
@@ -23,7 +23,7 @@ import {
 } from '../core/host-bots-read'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { Alert } from 'react-native'
-import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
+import { botItemPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
 import { translate } from '../../i18n/mobile-i18n'
 import { botLinkUnreachableLine } from '../links/bot-link-copy'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'

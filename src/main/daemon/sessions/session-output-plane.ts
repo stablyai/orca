@@ -32,7 +32,7 @@ export type AttachedClient = {
   onExit: (code: number, incarnationId: string, cause?: TerminalExitCause) => void
 }
 
-export type SessionOutputPlaneOptions = {
+type SessionOutputPlaneOptions = {
   cols: number
   rows: number
   scrollback?: number | undefined

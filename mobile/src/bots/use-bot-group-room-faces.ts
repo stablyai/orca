@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { PhoneBot } from './core/host-bots-operations'
 import { mobileBotGroupFaces } from './host-bot-row-facts'
 import type { ListedBotGroup } from './listed-bot-group'

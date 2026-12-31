@@ -27,6 +27,8 @@ type SheetProps = {
   /** Part of the text selected when the field opens, e.g. a file's name without its extension; wins over selectTextOnFocus. */
   initialSelection?: { start: number; end: number }
   allowEmpty?: boolean
+  /** A name gets capitals and spell check; code (a file, a link, a pairing code) is left as typed. */
+  kind?: 'name' | 'code'
   keyboardType?: KeyboardTypeOptions
   /** A control in the field, after the text. */
   trailing?: ReactNode
@@ -98,6 +100,7 @@ export function TextInputSheetContent({
   selectTextOnFocus = false,
   initialSelection,
   allowEmpty = false,
+  kind = 'code',
   keyboardType,
   trailing,
   error,
@@ -130,9 +133,15 @@ export function TextInputSheetContent({
       <SheetHeader
         title={title}
         {...(subtitle !== undefined ? { subtitle } : {})}
-        leading={{ label: cancelLabel ?? t('common.cancel', 'Cancel'), onPress: onCancel }}
+        leading={{
+          label: cancelLabel ?? t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: onCancel
+        }}
         trailing={{
           label: submitLabel ?? t('common.save', 'Save'),
+          // A word of its own, e.g. Retry, says more than the tick.
+          ...(submitLabel === undefined && { symbol: 'check' as const }),
           onPress: handleSubmit,
           disabled: !filled,
           busy
@@ -143,8 +152,8 @@ export function TextInputSheetContent({
         onChangeText={onChangeText}
         placeholder={placeholder}
         autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
+        autoCapitalize={kind === 'name' ? 'sentences' : 'none'}
+        autoCorrect={kind === 'name'}
         selectTextOnFocus={selectTextOnFocus && !initialSelection}
         selection={selection}
         onSelectionChange={selection ? () => setSelection(undefined) : undefined}

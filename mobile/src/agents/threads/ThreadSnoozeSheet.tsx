@@ -3,7 +3,7 @@ import { StyleSheet, Text } from 'react-native'
 import {
   threadSnoozeChoices,
   type ThreadSnoozeChoiceId
-} from '../../../../src/shared/threads/thread-snooze-choices'
+} from '#shared/threads/thread-snooze-choices'
 import { formatPhoneSnoozeTime } from '../../bots/items/bot-item-snooze-time'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
@@ -34,7 +34,7 @@ function choiceLabel(id: ThreadSnoozeChoiceId, t: Translate): string {
 
 type SheetProps = {
   visible: boolean
-  /** The thread's workspace. */
+  /** The thread's title. */
   subtitle: string
   onClose: () => void
   onSnooze: (until: number) => void

@@ -11,6 +11,7 @@ import {
   RotateCw,
   SquareChevronRight
 } from 'lucide-react-native'
+import { useAgentHistoryReadAhead } from '../agent-history/use-agent-history-read-ahead'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
@@ -32,6 +33,7 @@ import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/term
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { mobileNativeChatHoldsUnsent } from './native-chat/composer/drafts/mobile-native-chat-unsent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
 import {
@@ -96,6 +98,11 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
+  const readHistoryAhead = useAgentHistoryReadAhead(
+    hostId,
+    controller.connection.client,
+    worktreeId
+  )
   const { presentedConnState } = controller.connection
   const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
   const menu = resolveMobileSessionHeaderMenu({
@@ -161,6 +168,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
             renderIcon: () => (
               <MobileAgentSessionHistoryIcon size={17} color={colors.textPrimary} strokeWidth={2} />
             ),
+            readAhead: readHistoryAhead,
             onPress: openAgentSessionHistory
           }
         ]
@@ -365,7 +373,8 @@ function useHeaderClose(
     }
     const stop = mobileSessionTabStopPrompt(
       tabs.filter((row) => row.tab.id === tab.id),
-      keepsRunningOnClose
+      keepsRunningOnClose,
+      (closing) => mobileNativeChatHoldsUnsent(controller.route, closing.id)
     )
     return controller.bulkClose.closeWithBulkActions(tab, stop ? () => ask(stop) : undefined)
   }

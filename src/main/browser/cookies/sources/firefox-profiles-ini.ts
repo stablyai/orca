@@ -4,7 +4,7 @@ import { join, posix, win32 } from 'node:path'
 
 export const MAX_PROFILES_INI_BYTES = 1024 * 1024
 
-export type FirefoxInstallLocation = {
+type FirefoxInstallLocation = {
   iniDir: string
   profilesRoot: string
   isPrimary: boolean

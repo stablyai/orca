@@ -5,6 +5,7 @@ import {
   type WorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { isTransientEditorContentType } from '#shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { withSavedStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { AppState } from '@/store/types'
@@ -310,7 +311,16 @@ export function applyMovedInSessionRehydration(params: {
     )
     // Shown but not drawn yet: nothing to clobber, and hydrating first lets it draw the saved tabs.
     const isDrawn = (state.groupsByWorktree[ws]?.length ?? 0) > 0
-    if ((ws === state.activeWorktreeId && isDrawn) || splitWorkspaceKeys.has(ws) || hasLivePty) {
+    // A session holds no diff, conflict or check tabs: hydrating would drop the drawn ones.
+    const drawsUnsavedTabs = state.unifiedTabsByWorktree[ws]?.some((tab) =>
+      isTransientEditorContentType(tab.contentType)
+    )
+    if (
+      (ws === state.activeWorktreeId && isDrawn) ||
+      splitWorkspaceKeys.has(ws) ||
+      hasLivePty ||
+      drawsUnsavedTabs
+    ) {
       activeOrLiveOrSplit.push(ws)
     } else {
       unvisitedNonSplit.push(ws)

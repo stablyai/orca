@@ -59,7 +59,7 @@ export function matchesActivityInboxStatusFilter(
   if (entry.kind === 'access' || entry.kind === 'item') {
     return filter === 'attention'
   }
-  const status = activityThreadStatusId(entry.thread)
+  const status = activityThreadStatusId(entry.result ?? entry.thread)
   switch (filter) {
     case 'attention':
       return entry.todo === true || entry.ask || agentListStatusNeedsYou(status)
@@ -108,7 +108,7 @@ function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string)
       const { thread, bot } = entry
       return (
         includesQuery(searchQuery, [bot?.name]) ||
-        includesComposedSearchText(inboxThreadText(thread), searchQuery)
+        includesComposedSearchText(inboxThreadText(entry.result ?? thread), searchQuery)
       )
     }
     case 'item': {

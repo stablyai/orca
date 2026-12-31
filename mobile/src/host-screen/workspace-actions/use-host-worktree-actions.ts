@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { useRouter } from 'expo-router'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { floatingWorkspaceSessionPath } from '../../session/floating-workspace'
@@ -48,8 +48,8 @@ export function useHostWorktreeActions(args: {
   hostCapabilities: readonly string[]
   hostId: string | undefined
   leaveHostList: () => void
+  listElsewhere: boolean
   onRowPatched?: OnRowPatched
-  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   pathname: string
   router: ReturnType<typeof useRouter>
   state: HostScreenState
@@ -63,8 +63,8 @@ export function useHostWorktreeActions(args: {
     hostCapabilities,
     hostId,
     leaveHostList,
+    listElsewhere,
     onRowPatched,
-    onRowTaken,
     pathname,
     router,
     state
@@ -144,21 +144,21 @@ export function useHostWorktreeActions(args: {
 
   // A list drawn elsewhere holds its own rows, so only the pressed one says what the desktop has.
   const isRowPinned = useCallback(
-    (row: Worktree) => (onRowTaken ? row.isPinned : isWorktreePinned(row, pinnedIds)),
-    [onRowTaken, pinnedIds]
+    (row: Worktree) => (listElsewhere ? row.isPinned : isWorktreePinned(row, pinnedIds)),
+    [listElsewhere, pinnedIds]
   )
 
   const togglePin = useCallback(
     (item: Worktree) => {
       // A list drawn elsewhere leaves this one unread, so the pressed row decides.
       const worktree =
-        onRowTaken || item.hostId?.startsWith('runtime:')
+        listElsewhere || item.hostId?.startsWith('runtime:')
           ? item
           : worktrees.find((w) => isSameWorktreeRow(w, item))
       const isPinned = worktree ? isRowPinned(worktree) : pinnedIds.has(item.worktreeId)
       setWorktreePin(item, !isPinned, isPinned)
     },
-    [isRowPinned, onRowTaken, worktrees, pinnedIds, setWorktreePin]
+    [isRowPinned, listElsewhere, worktrees, pinnedIds, setWorktreePin]
   )
 
   const sleptRowExpiries = useRef(new Map<string, ReturnType<typeof setTimeout>>())
@@ -229,7 +229,8 @@ export function useHostWorktreeActions(args: {
     client,
     clientForRow,
     fetchWorktrees,
-    onRowTaken,
+    hostId,
+    listElsewhere,
     state
   })
 
