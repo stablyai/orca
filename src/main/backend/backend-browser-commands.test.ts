@@ -288,3 +288,32 @@ it('stops a capture that finishes starting after its viewer cancelled', async ()
     main.close()
   }
 })
+
+it('cancels only the newest armed picker of a page when the backend dies', async () => {
+  const cancelled: unknown[] = []
+  const done = Promise.withResolvers<void>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The channel invokes only these two commands.
+  const commands = {
+    browserGrabSetMode: async () => ({ ok: true }),
+    browserGrabCancel: async (params: unknown) => {
+      cancelled.push(params)
+      done.resolve()
+      return { cancelled: true }
+    }
+  } as unknown as RuntimeBrowserCommands
+  const { main, backend, proxy } = connect(commands)
+  try {
+    await proxy.browserGrabSetMode({ page: 'dismissed', enabled: true, requestId: 'a' })
+    await proxy.browserGrabSetMode({ page: 'dismissed', enabled: false, requestId: 'a' })
+    await proxy.browserGrabSetMode({ page: 'armed', enabled: true, requestId: 'b' })
+    await proxy.browserGrabSetMode({ page: 'armed', enabled: true, requestId: 'c' })
+    // A late dismissal from the first computer must not keep the second one's picker armed.
+    await proxy.browserGrabSetMode({ page: 'armed', enabled: false, requestId: 'b' })
+    backend.close()
+    await done.promise
+    expect(cancelled).toEqual([{ page: 'armed', worktree: undefined, requestId: 'c' }])
+  } finally {
+    backend.close()
+    main.close()
+  }
+})
