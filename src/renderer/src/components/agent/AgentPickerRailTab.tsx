@@ -7,6 +7,7 @@ export type AgentPickerRailVariant = 'launch' | 'switcher'
 export function AgentPickerRailTab({
   label,
   selected,
+  tabStop = selected,
   missing,
   dimmed,
   matched,
@@ -19,6 +20,8 @@ export function AgentPickerRailTab({
 }: ComponentProps<'button'> & {
   label: string
   selected: boolean
+  /** Tab lands here; another than `selected` when no tab is. */
+  tabStop?: boolean
   missing?: boolean
   dimmed?: boolean
   matched?: boolean
@@ -55,7 +58,7 @@ export function AgentPickerRailTab({
           ref={setButtonRef}
           type="button"
           role="tab"
-          tabIndex={selected ? 0 : -1}
+          tabIndex={tabStop ? 0 : -1}
           aria-selected={selected}
           aria-disabled={disabledReason ? true : undefined}
           aria-label={label}

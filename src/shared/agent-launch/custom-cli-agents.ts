@@ -44,6 +44,13 @@ function isValidCustomCliIconUrl(value: string): boolean {
 
 /** Names the custom CLI agent a pane was opened for. */
 export const CUSTOM_CLI_AGENT_ID_ENV = 'ORCA_CUSTOM_CLI_AGENT_ID'
+
+/** Presentation only. A launch environment cannot attest an agent or authorize its hooks. */
+export function customCliAgentIdFromEnv(env?: Record<string, string>): string | undefined {
+  const id = env?.[CUSTOM_CLI_AGENT_ID_ENV]
+  return id && isValidCustomCliAgentId(id) ? id : undefined
+}
+
 export const MAX_CUSTOM_CLI_AGENTS = 32
 const MAX_CUSTOM_CLI_ARGS = 64
 const MAX_CUSTOM_CLI_ENV = 64
