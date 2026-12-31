@@ -16,6 +16,7 @@ import {
 } from '../../worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { readWorktreeListShortcut } from '../../worktree-list/navigation/use-keyboard'
 import type { SidebarThread } from '../thread-record'
+import { handleThreadDoneShortcut } from './use-thread-done-shortcut'
 import type { ThreadListRow } from './unified-thread-rows'
 import {
   currentThread,
@@ -31,6 +32,7 @@ type ShortcutArgs = {
   threads: readonly SidebarThread[]
   selectedKey: string | undefined
   open: (thread: SidebarThread) => void
+  archive: UnifiedThreadActions['archive']
 }
 
 /** `open` is false when the row can't open yet, so the step moves on to the next one. */
@@ -90,6 +92,9 @@ export function useThreadListShortcuts(args: ShortcutArgs): void {
   useLayoutEffect(() => () => setVisibleWorktreeShortcutTargets(null), [])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.target instanceof Element && event.target.matches(TARGET)) {
+        handleThreadDoneShortcut(event, latest.current.archive)
+      }
       const shortcut = readWorktreeListShortcut(event)
       if (!shortcut) {
         return

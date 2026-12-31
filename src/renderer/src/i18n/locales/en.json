@@ -30801,6 +30801,7 @@
       "worktreePalette": "Search everything",
       "worktreeNavigateUp": "Previous worktree",
       "worktreeNavigateDown": "Next worktree",
+      "threadMarkAsDone": "Mark thread as done",
       "workspaceCreate": "Create worktree",
       "workspaceRename": "Rename worktree",
       "voiceDictation": "Dictation",

@@ -63,6 +63,15 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     runsInChatPrompt: true
   },
   {
+    id: 'thread.markAsDone',
+    title: 'Mark Thread as Done',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'sidebar', 'thread', 'done', 'archive'],
+    defaultBindings: platformBindings([]),
+    runsInChatPrompt: true
+  },
+  {
     id: 'workspace.create',
     title: 'Create worktree',
     group: 'Global',
