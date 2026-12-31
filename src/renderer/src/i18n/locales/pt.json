@@ -37885,7 +37885,9 @@
     },
     "looseFilesAcrossDrives": "O Orca não conseguiu vincular alguns arquivos fora do Git entre unidades diferentes. Abra-os na pasta do projeto ou crie um espaço de trabalho na mesma unidade do projeto.",
     "looseFilesUnavailable": "O Orca não conseguiu vincular alguns arquivos fora do Git a este espaço de trabalho. Abra-os na pasta do projeto.",
-    "memberOnOtherFilesystem": "“{{member}}” está em {{memberPlace}}, mas a pasta deste espaço de trabalho está em {{rootPlace}}, onde o checkout dele não funcionaria. Escolha uma pasta de espaços de trabalho em {{memberPlace}} nas configurações deste projeto ou deixe “{{member}}” de fora e tente novamente."
+    "memberOnOtherFilesystem": "“{{member}}” está em {{memberPlace}}, mas a pasta deste espaço de trabalho está em {{rootPlace}}, onde o checkout dele não funcionaria. Escolha uma pasta de espaços de trabalho em {{memberPlace}} nas configurações deste projeto ou deixe “{{member}}” de fora e tente novamente.",
+    "wslHomeUnreadable": "Não foi possível ler a pasta pessoal da distribuição WSL {{distro}}, onde ficam as novas worktrees deste projeto. Tente novamente ou, nas configurações do projeto, informe em “Local da Worktree” um caminho relativo, como ../worktrees.",
+    "wslHomeUnreadableRetry": "Não foi possível ler a pasta pessoal da distribuição WSL {{distro}}, onde ficam as novas worktrees deste projeto. Tente novamente."
   },
   "orchestration": {
     "progressNote": {

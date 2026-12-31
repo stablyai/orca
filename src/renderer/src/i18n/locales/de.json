@@ -37194,7 +37194,9 @@
     },
     "looseFilesAcrossDrives": "Orca konnte einige Dateien außerhalb von Git nicht laufwerksübergreifend verknüpfen. Öffne sie im Projektordner oder erstelle einen Arbeitsbereich auf demselben Laufwerk wie das Projekt.",
     "looseFilesUnavailable": "Orca konnte einige Dateien außerhalb von Git nicht mit diesem Arbeitsbereich verknüpfen. Öffne sie im Projektordner.",
-    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Arbeitsbereichs liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Arbeitsbereichsordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut."
+    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Arbeitsbereichs liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Arbeitsbereichsordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut.",
+    "wslHomeUnreadable": "Der Home-Ordner der WSL-Distribution {{distro}}, in den neue Worktrees dieses Projekts kommen, konnte nicht gelesen werden. Versuche es erneut oder gib in den Projekteinstellungen unter „Worktree-Speicherort“ einen relativen Pfad wie ../worktrees an.",
+    "wslHomeUnreadableRetry": "Der Home-Ordner der WSL-Distribution {{distro}}, in den neue Worktrees dieses Projekts kommen, konnte nicht gelesen werden. Versuche es erneut."
   },
   "orchestration": {
     "progressNote": {
