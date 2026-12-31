@@ -330,7 +330,7 @@ export function retainHookRootContext(
       ? previousRoot
       : statusHarnessOf(incoming.payload) === 'claude' &&
           sameTerminalOwner &&
-          statusHarnessOf(previous?.payload) === 'claude'
+          previous?.payload.agentType === incoming.payload.agentType
         ? previous
         : undefined
   const model = incoming.payload.model ? undefined : modelSource?.payload.model

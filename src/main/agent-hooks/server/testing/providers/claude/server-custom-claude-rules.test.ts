@@ -6,6 +6,8 @@ import type { AgentHookRelayEnvelope } from '#shared/agent-hook-listener/transpo
 import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { RelayAgentHookServer } from '../../../../../../wsl-guest/agent-hooks/server/agent-hook-server'
 import { AgentHookServer } from '../../../agent-hook-server'
+import { setClaudeApprovalHookRetired } from '../../../program-status/claude-approval-hook-state'
+import { CLAUDE_WAIT_HOOK_GRACE_MS } from '../../../program-status/claude-dialog-wait'
 import { HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS } from '../../../program-status/hook-precedence'
 import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../../server.test-fixtures'
 
@@ -37,6 +39,7 @@ afterEach(() => {
     relay.stop()
   }
   server.stop()
+  setClaudeApprovalHookRetired(false)
   vi.useRealTimers()
   syncCustomCliProcessConfigs([])
   rmSync(root, { recursive: true, force: true })
@@ -94,6 +97,12 @@ it('applies Claude Code rules to a custom Claude agent while keeping its custom 
     { hook_event_name: 'SessionStart', source: 'startup', model: 'claude-opus-5-6' },
     CUSTOM_CLAUDE_PATH
   )
+  // A sign-in block right after SessionStart shows immediately under the custom name.
+  ingestProgramStatusOsc(server, '\x1b]7501;state=blocked:kind=auth:app=claude-code\x07')
+  expect(currentRow()?.state).toBe('blocked')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
+
   await postHook(
     server,
     { hook_event_name: 'UserPromptSubmit', prompt: 'ship fix' },
@@ -473,4 +482,214 @@ it('leaves HTTP-status custom agents and built-in Claude unchanged', async () =>
   expect(currentRow()?.state).toBe('working')
   expect(currentRow()?.agentType).toBe('claude')
   expect(currentRow()?.harness).toBeUndefined()
+
+  // Ending a custom Claude run never leaks its model onto a built-in Claude SessionStart that omits model.
+  await postHook(
+    server,
+    { hook_event_name: 'Stop', last_assistant_message: 'Done.' },
+    BUILTIN_CLAUDE_PATH
+  )
+  await postHook(
+    server,
+    {
+      hook_event_name: 'SessionStart',
+      source: 'startup',
+      session_id: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+      model: 'glm-5'
+    },
+    CUSTOM_CLAUDE_PATH
+  )
+  server.reconcileEndedProcessForPaneKeys([PANE], { preserveResumeIdentity: true })
+  await postHook(
+    server,
+    {
+      hook_event_name: 'SessionStart',
+      source: 'startup',
+      session_id: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
+    },
+    BUILTIN_CLAUDE_PATH
+  )
+  expect(currentRow()?.agentType).toBe('claude')
+  expect(currentRow()?.model).toBeUndefined()
+})
+
+it('clears a relayed custom Claude permission approved while the link is down on reconnect', async () => {
+  let connected = true
+  const relay = new RelayAgentHookServer({
+    endpointDir: join(root, 'relay-reconnect'),
+    env: 'production',
+    forward: (envelope) => {
+      if (connected) {
+        server.ingestRemote(envelope, 'ssh:remote-1')
+      }
+    }
+  })
+  relays.push(relay)
+  await relay.start({ publishEndpoint: false })
+
+  await postHook(
+    relay,
+    { hook_event_name: 'SessionStart', source: 'startup', model: 'claude-opus-5-6' },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    relay,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'run tests remotely' },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    relay,
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: COMMAND,
+      tool_use_id: 'toolu_offline_perm'
+    },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    relay,
+    { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: COMMAND },
+    CUSTOM_CLAUDE_PATH
+  )
+  expect(currentRow()?.state).toBe('waiting')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
+
+  // Link drops while the person approves the permission and another tool starts.
+  connected = false
+  await postHook(
+    relay,
+    {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      tool_input: COMMAND,
+      tool_use_id: 'toolu_offline_perm'
+    },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    relay,
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Read',
+      tool_input: { file_path: 'a.ts' },
+      tool_use_id: 'toolu_after_perm'
+    },
+    CUSTOM_CLAUDE_PATH
+  )
+
+  // Reconnect replays the latest row with retained settled request IDs and releases the held wait.
+  connected = true
+  relay.replayCachedPayloadsForPanes()
+  expect(currentRow()?.state).toBe('working')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
+  expect(currentRow()?.toolName).toBe('Read')
+})
+
+it('does not carry a hidden custom Claude resume row name onto a subsequent built-in Claude run', async () => {
+  await postHook(
+    server,
+    { hook_event_name: 'SessionStart', source: 'startup', model: 'claude-opus-5-6' },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    server,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'custom turn' },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    server,
+    { hook_event_name: 'Stop', last_assistant_message: 'Custom finished.' },
+    CUSTOM_CLAUDE_PATH
+  )
+  // Simulate a dismissed/unconfirmed hidden resume row with no recorded exit.
+  server.dropStatusEntry(PANE)
+  expect(currentRow()?.providerSessionOnly).toBe(true)
+
+  // Built-in Claude reports working via OSC 7501 before its SessionStart hook arrives.
+  ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x07')
+  expect(currentRow()?.state).toBe('working')
+  expect(currentRow()?.agentType).toBe('claude')
+  expect(currentRow()?.harness).toBeUndefined()
+
+  // Built-in Claude's hooks are accepted (not dropped as a nested agent under the custom name).
+  const builtinSession = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+  await postHook(
+    server,
+    { hook_event_name: 'SessionStart', source: 'startup', session_id: builtinSession },
+    BUILTIN_CLAUDE_PATH
+  )
+  await postHook(
+    server,
+    {
+      hook_event_name: 'Stop',
+      session_id: builtinSession,
+      last_assistant_message: 'Built-in finished.'
+    },
+    BUILTIN_CLAUDE_PATH
+  )
+  expect(currentRow()?.state).toBe('done')
+  expect(currentRow()?.agentType).toBe('claude')
+  expect(currentRow()?.harness).toBeUndefined()
+  expect(currentRow()?.lastAssistantMessage).toBe('Built-in finished.')
+})
+
+it('shows an OSC 7501 wait promptly for custom Claude when the approval hook is retired and keeps it past a sibling tool hook', async () => {
+  setClaudeApprovalHookRetired(true)
+  await postHook(
+    server,
+    { hook_event_name: 'SessionStart', source: 'startup', model: 'claude-opus-5-6' },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    server,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'ask question' },
+    CUSTOM_CLAUDE_PATH
+  )
+  ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x07')
+  await postHook(
+    server,
+    {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'cat a.txt' },
+      tool_use_id: 'toolu_sibling'
+    },
+    CUSTOM_CLAUDE_PATH
+  )
+  vi.advanceTimersByTime(60)
+
+  // Question arrives only via OSC 7501: custom Claude enters waiting after the short grace, not 2 minutes.
+  ingestProgramStatusOsc(server, '\x1b]7501;state=blocked:kind=question:app=claude-code\x07')
+  vi.advanceTimersByTime(CLAUDE_WAIT_HOOK_GRACE_MS + 100)
+  expect(currentRow()?.state).toBe('waiting')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
+
+  // A sibling tool finishing must not hide the open wait.
+  await postHook(
+    server,
+    {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: 'cat a.txt' },
+      tool_use_id: 'toolu_sibling'
+    },
+    CUSTOM_CLAUDE_PATH
+  )
+  expect(currentRow()?.state).toBe('waiting')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
+
+  // Ending the turn releases the dialog cleanly (claudeHookEndsDialog recognizes the custom row).
+  await postHook(
+    server,
+    { hook_event_name: 'Stop', last_assistant_message: 'Answered.' },
+    CUSTOM_CLAUDE_PATH
+  )
+  expect(currentRow()?.state).toBe('done')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
 })

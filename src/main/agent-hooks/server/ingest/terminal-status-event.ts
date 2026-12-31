@@ -77,29 +77,32 @@ export function payloadForRow(
   if (payload.agentType === 'opencode' && recorded?.payload.agentType === 'opencode2') {
     return { ...payload, agentType: 'opencode2' }
   }
-  // Claude's OSC 7501 reports `claude`; a live custom Claude row keeps its own agentType and harness.
-  const effectivePayload =
-    payload.agentType === 'claude' && previous?.payload.harness === 'claude'
-      ? { ...payload, agentType: previous.payload.agentType, harness: previous.payload.harness }
-      : payload
   // Copilot's reports name no prompt or tool, so a row they take over mid-turn keeps the hooks'.
   if (
-    effectivePayload.agentType === 'copilot' &&
+    payload.agentType === 'copilot' &&
     previous?.payload.agentType === 'copilot' &&
     previous.payload.state !== 'done'
   ) {
     const { prompt, toolName, toolInput } = previous.payload
     // A waiting row's tool may be the one just approved; Escape's idle report ends the turn's tool.
-    return effectivePayload.state === 'waiting' || effectivePayload.sessionBoundary === true
-      ? { ...effectivePayload, prompt }
-      : { ...effectivePayload, prompt, toolName, toolInput }
+    return payload.state === 'waiting' || payload.sessionBoundary === true
+      ? { ...payload, prompt }
+      : { ...payload, prompt, toolName, toolInput }
   }
+  // Claude's OSC 7501 reports `claude`; a live custom Claude row keeps its own agentType and harness.
+  const effectivePayload =
+    payload.agentType === 'claude' &&
+    previous?.providerSessionOnly !== true &&
+    previous?.payload.harness === 'claude'
+      ? { ...payload, agentType: previous.payload.agentType, harness: previous.payload.harness }
+      : payload
   // Claude's reports name no prompt, model or reply either; its hooks list its helpers in more detail.
   if (
     isClaudeApprovalHookRetired() &&
     statusHarnessOf(effectivePayload) === 'claude' &&
     previous !== undefined &&
-    statusHarnessOf(previous.payload) === 'claude' &&
+    previous.providerSessionOnly !== true &&
+    previous.payload.agentType === effectivePayload.agentType &&
     previous.payload.state !== 'done'
   ) {
     const { prompt, model, lastAssistantMessage, lastAssistantMessageIsToolOutput, subagents } =

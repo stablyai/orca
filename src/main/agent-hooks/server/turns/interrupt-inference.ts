@@ -12,7 +12,7 @@ import {
 import { isClaudePluginToolUseId } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-events'
 import { foldMainAgentWithRowChildWork } from '#shared/agent-hook-listener/state/agent-hook-row-child-work-fold'
 import type { RemoteAgentInterruptDispatch } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import { statusHarnessOf, type AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
 import {
   type AgentInterruptInferenceRequest,
   isAgentInterruptInputIntent,
@@ -169,7 +169,7 @@ export class InterruptInference {
       return false
     }
     const payload = existing.payload
-    const harness: AgentType | undefined = statusHarnessOf(payload)
+    const harness = statusHarnessOf(payload)
     if (shouldIgnoreInterruptIntent(harness, request.intent)) {
       return false
     }
@@ -253,7 +253,7 @@ export class InterruptInference {
       // Relayed interrupts are adjudicated on the relay, which sees the input this host does not.
       !row.connectionId &&
       this.state.lastStatusByPaneKey.get(row.paneKey) === row &&
-      statusHarnessOf(row.payload) === 'claude' &&
+      row.payload.agentType === 'claude' &&
       row.payload.mainAgent?.state === 'working' &&
       !row.restoredUnconfirmed &&
       !row.providerSessionOnly
