@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, type ClipboardEvent } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { basename } from '@/lib/path'
-import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { clipboardEventImageFile } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { clipboardEventImageFile } from '#shared/native-chat/input/composer/native-chat-clipboard-event'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
@@ -21,7 +21,7 @@ import {
 import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from '../paste/native-chat-context-paste-limit'
 
 /** One file on a question's answer; `path` is null while it uploads to the chat's host. */
-export type NativeChatQuestionAttachment = {
+type NativeChatQuestionAttachment = {
   id: string
   question: number
   name: string

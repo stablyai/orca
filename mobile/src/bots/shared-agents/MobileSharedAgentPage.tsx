@@ -1,7 +1,7 @@
 // A shared agent's page on a teammate's phone: New chat, then their own chats with it. It opens while
 // the owner's computer is away too, saying so; a message sent then waits for it.
 import { useCallback, useMemo } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,13 +10,14 @@ import { useRouteShown } from '../../navigation/route-shown'
 import { useLastConnectedAt } from '../../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { feedback, spacing } from '../../theme/mobile-theme'
+import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { botSessionStart } from '../core/bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { hostBotsKey, openBotHomeChat } from '../core/host-bots-read'
-import type { BotChatTreeChat } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import { MobileBotChatTree, type BotChatTreeNote } from '../chat-tree/MobileBotChatTree'
 import { usePhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
 import {
@@ -27,7 +28,7 @@ import {
 import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
 import { sharedAgentChatHeld, sharedAgentChats } from './shared-agent-chat-held'
 import { useSharedAgentPage } from './use-shared-agent-page'
-import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
+import type { BotChatSearchAsk } from '#shared/bots/chats/use-bot-chat-search'
 
 export function sharedAgentChatHref(
   hostId: string,
@@ -45,7 +46,7 @@ export function MobileSharedAgentPage() {
   const colors = useMobileColors()
   const insets = useSafeAreaInsets()
   const router = useRouteHandoff()
-  const params = useLocalSearchParams<{ hostId: string; environmentId: string }>()
+  const params = useLocalSearchParams<{ hostId: string; environmentId: string; name?: string }>()
   const page = useSharedAgentPage(params.hostId, params.environmentId)
   const agent = page.kind === 'agent' ? page : null
   const shown = useRouteShown()
@@ -116,7 +117,7 @@ export function MobileSharedAgentPage() {
       .catch(() => {})
   }
   if (page.kind !== 'agent') {
-    return <MobileSharedAgentUnavailable page={page} onBack={back} />
+    return <MobileSharedAgentUnavailable page={page} name={params.name} onBack={back} />
   }
   const { view, bot } = page
   const name = bot?.name ?? view.botName
@@ -127,21 +128,18 @@ export function MobileSharedAgentPage() {
         avatar={mobileBotAvatarSource(bot ?? { id: view.botId, name, avatar: null })}
         subtitle={t('bots.share.sharedBy', 'Shared by {{name}}', { name: view.ownerName })}
         onBack={back}
-        labeledBack
       />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}>
         {page.live ? null : <MobileSharedAgentOfflineLine view={view} />}
-        <Pressable
-          accessibilityRole="button"
-          // Away, a new chat can only wait for the host when its messages are held.
-          disabled={!page.live && !view.holds}
-          accessibilityState={{ disabled: !page.live && !view.holds }}
-          style={[styles.newChat, !page.live && !view.holds ? styles.newChatDisabled : null]}
-          onPress={() => void startChat().catch(() => {})}
-        >
-          <SquarePen size={18} color={colors.accentBlue} />
-          <Text style={styles.newChatText}>{t('bots.shared.newChat', 'New chat')}</Text>
-        </Pressable>
+        <ListGroup style={styles.newChat}>
+          <ListRow
+            title={t('bots.shared.newChat', 'New chat')}
+            leading={<SquarePen size={22} color={colors.accentBlue} strokeWidth={1.8} />}
+            // Away, a new chat can only wait for the host when its messages are held.
+            disabled={!page.live && !view.holds}
+            onPress={() => void startChat().catch(() => {})}
+          />
+        </ListGroup>
         {chats.length > 0 ? (
           <View style={styles.chats}>
             <MobileBotChatTree
@@ -167,18 +165,6 @@ const NO_SEARCH: BotChatSearchAsk = async () => ({ chats: [], matches: [], more:
 
 const stylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1, backgroundColor: colors.bgBase },
-  newChat: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    marginHorizontal: spacing.lg,
-    marginVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: 12,
-    backgroundColor: colors.bgPanel
-  },
-  newChatText: { fontSize: 16, color: colors.accentBlue },
-  newChatDisabled: { opacity: feedback.disabledOpacity },
+  newChat: { marginHorizontal: spacing.lg, marginVertical: spacing.md },
   chats: { marginHorizontal: spacing.lg }
 }))

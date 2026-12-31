@@ -486,6 +486,52 @@ describe('Feishu / Lark local actions', () => {
     expect(delOther).toMatchObject({ ok: false, refusal: 'not_own' })
   })
 
+  it('pins and unpins a message, and says why a group takes no pin', async () => {
+    const asked: string[] = []
+    let refusal: { code: number; msg: string } | null = null
+    const { context, host } = makeFakeRig()
+    const client = new LarkRestClient({
+      appId: APP_ID,
+      appSecret: 'sec_test',
+      region: 'lark',
+      fetchImpl: async (input, init) => {
+        const { pathname } = new URL(String(input))
+        if (pathname.endsWith('/internal')) {
+          return Response.json({ code: 0, tenant_access_token: 't', expire: 7200 })
+        }
+        asked.push(
+          `${init?.method} ${pathname} ${typeof init?.body === 'string' ? init.body : ''}`.trim()
+        )
+        return refusal
+          ? Response.json(refusal, { status: 400 })
+          : Response.json({ code: 0, data: {} })
+      }
+    })
+    Object.assign(host, { getRestClient: () => client })
+    const pin = (args: { remove?: true }) =>
+      larkChatActions.act({ verb: 'pin', ref: `lark:${APP_ID}:${CHAT_ID}::om_own`, args }, context)
+
+    expect(await pin({})).toMatchObject({ ok: true, result: { target: { label: 'pinned' } } })
+    expect(await pin({ remove: true })).toMatchObject({
+      ok: true,
+      result: { target: { label: 'unpinned' } }
+    })
+    expect(asked).toEqual([
+      'POST /open-apis/im/v1/pins {"message_id":"om_own"}',
+      'DELETE /open-apis/im/v1/pins/om_own'
+    ])
+
+    refusal = { code: 230046, msg: 'No Permission to Pin/Unpin messages in the chat.' }
+    expect(await pin({})).toMatchObject({
+      message:
+        'Only the owner and admins of that Feishu / Lark group can pin messages. Nothing changed.'
+    })
+    refusal = { code: 230027, msg: 'Lack of necessary permissions.' }
+    expect(await pin({})).toMatchObject({
+      message: expect.stringContaining('groups with people from outside the company')
+    })
+  })
+
   it.each([
     [
       'the group listing fails',

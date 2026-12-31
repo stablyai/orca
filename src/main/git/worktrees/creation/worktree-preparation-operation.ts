@@ -4,7 +4,7 @@ import {
 } from './worktree-preparation-disposal'
 import type { PreparationRemovalOutcome } from './worktree-preparation-discard'
 import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lock'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { getLocalRepoRefMaintenance } from '../../refs/maintenance/local-repo-ref-maintenance'
 import {
   WORKTREE_CREATE_PREPARATION_TTL_MS,
@@ -15,6 +15,8 @@ import {
 export class WorktreePreparationOperation extends WorktreePreparationDisposal {
   readonly controller = new AbortController()
   readonly signal: AbortSignal
+  /** Git's checkout settings when the files were written; null when they could not be read. */
+  checkoutConfig?: string | null
   private readonly transferred = Promise.withResolvers<void>()
   private readonly writers = new Set<Promise<unknown>>()
   private raw: Promise<void> = Promise.resolve()

@@ -6,7 +6,7 @@
 import {
   nativeChatActivityEdges,
   type NativeChatActivityEdges
-} from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
+} from '#shared/native-chat/transcript/events/native-chat-activity-rows'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
   nativeChatMetricsDrawProse,

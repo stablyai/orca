@@ -3,7 +3,7 @@ import {
   GOOGLE_SETUP_ALLOW_NAMES_UP_TO,
   type GoogleSetupAction,
   type GoogleSetupBlocker
-} from '../../../../../../src/shared/google/google-setup-blocker'
+} from '#shared/google/google-setup-blocker'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { googleServicesList, googleSetupStepTitle } from './mobile-google-setup-copy'
 

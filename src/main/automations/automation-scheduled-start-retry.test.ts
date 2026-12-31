@@ -1,4 +1,4 @@
-import { closeTestStores, testState } from '../persistence/persistence-test-harness'
+import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,8 +7,10 @@ import { AutomationService } from './automation-service'
 import { runScheduledOccurrence } from './automation-trigger-runs'
 import { resolveAutomationRunTarget } from './ownership/run-target-resolution'
 import { updatedAutomationSchedule } from '../persistence/scheduling-automations/automation-schedule-operations'
-import { bot, storeWith } from './automation-launch.test-fixture'
+import { AGENT_HOME, bot, storeWith } from './automation-launch.test-fixture'
 import type { AutomationCreateInput } from '#shared/automations/automation-definition'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import { WAIT_EXPIRY_MS } from '#shared/automation-once'
 import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
 import { wslMoveCutoverFixture } from '../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
@@ -309,5 +311,188 @@ describe('a recurring run whose agent fails to start', () => {
     expect(launch).not.toHaveBeenCalled()
     expect(store.listAutomationRuns(automation.id)).toEqual([])
     expect(store.listAutomations()[0].nextRunAt).toBe(automation.nextRunAt)
+  })
+
+  describe('changed to run once', () => {
+    const on = [{ id: 'ci', source: 'github', event: 'ci_finished', subject: 'o/r#1' }] as const
+    const ciFinished = (key: string) => ({
+      triggerId: 'ci',
+      source: 'github' as const,
+      event: 'ci_finished' as const,
+      key,
+      subject: 'o/r#1',
+      occurredAt: Date.now()
+    })
+
+    /** The daily automation with a finished run, on a service that removes ended waits. */
+    async function ranOnSchedule(outcomeOf: (attempt: number) => Outcome = () => 'starts') {
+      const made = await scheduledBotAutomation(outcomeOf)
+      const { store, service, automation } = made
+      const end = vi.fn(async (id: string) => store.deleteAutomation(id))
+      service.once = {
+        expire: async ({ id }) => await end(id),
+        remove: async (id) => await end(id)
+      }
+      await made.runFor(2)
+      expect(made.launches).toHaveLength(1)
+      const saved = () => store.listAutomations().find((entry) => entry.id === automation.id)
+      return { ...made, saved }
+    }
+
+    it('runs at its new time after earlier runs, then goes', async () => {
+      const { store, automation, service, launches, runFor, saved } = await ranOnSchedule()
+      const by = Date.now() + 10 * MINUTE
+      store.updateAutomation(automation.id, { ...EVENT_ONLY_SCHEDULE, once: { by } })
+      await runFor(5)
+      expect(saved()).toBeDefined()
+      expect(store.listAutomationRuns(automation.id)).toHaveLength(1)
+      // Sending it again must not start the wait anew.
+      const since = saved()?.once?.since
+      store.updateAutomation(automation.id, { once: { by } })
+      expect(saved()?.once).toEqual({ by, since })
+      await runFor(8)
+      service.stop()
+      expect(launches.map(({ scheduledFor }) => scheduledFor).slice(1)).toEqual([by])
+      expect(saved()).toBeUndefined()
+    })
+
+    it('outlives the scheduled run that was still working when it changed', async () => {
+      const { store, automation, service, slot, saved } = await ranOnSchedule()
+      const next = slot + 24 * 60 * MINUTE
+      vi.setSystemTime(next + MINUTE)
+      const run = store.parts.automations.createAutomationRun(automation, next)
+      store.parts.automations.updateAutomationRun({ runId: run.id, status: 'dispatched' })
+      store.updateAutomation(automation.id, {
+        ...EVENT_ONLY_SCHEDULE,
+        on: [...on],
+        once: { by: Date.now() + 60 * MINUTE }
+      })
+      store.parts.automations.updateAutomationRun({ runId: run.id, status: 'completed' })
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      expect(saved()).toBeDefined()
+
+      // Its own run still ends it.
+      const own = store.parts.automations.createAutomationRun(
+        saved()!,
+        Date.now(),
+        'event',
+        ciFinished('own')
+      )
+      store.parts.automations.updateAutomationRun({ runId: own.id, status: 'dispatched' })
+      store.updateAutomation(automation.id, { once: { by: Date.now() + 90 * MINUTE } })
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      expect(saved()).toBeDefined()
+      store.parts.automations.updateAutomationRun({ runId: own.id, status: 'completed' })
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      service.stop()
+      expect(saved()).toBeUndefined()
+    })
+
+    it('starts on an event while an event run from before the change still works', async () => {
+      const { store, automation, service, launches, saved } = await ranOnSchedule()
+      store.updateAutomation(automation.id, { on: [...on] })
+      const before = store.parts.automations.createAutomationRun(
+        store.listAutomations()[0]!,
+        Date.now(),
+        'event',
+        ciFinished('before')
+      )
+      store.parts.automations.updateAutomationRun({ runId: before.id, status: 'dispatched' })
+      await vi.advanceTimersByTimeAsync(1_000)
+      store.updateAutomation(automation.id, { ...EVENT_ONLY_SCHEDULE, once: {} })
+      const late = ciFinished('late')
+      late.occurredAt -= 500
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(await service.runForEvent(automation.id, late)).toBeNull()
+      const started = await service.runForEvent(automation.id, ciFinished('after'))
+      expect(started?.id).not.toBe(before.id)
+      const statusOf = (id?: string) =>
+        store.listAutomationRuns(automation.id).find((run) => run.id === id)?.status
+      await vi.waitFor(() => expect(statusOf(started?.id)).toBe('completed'))
+
+      // Removing it now would drop the run still working.
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      expect(statusOf(before.id)).toBe('dispatched')
+      expect(await service.runForEvent(automation.id, ciFinished('again'))).toBeNull()
+      store.parts.automations.updateAutomationRun({ runId: before.id, status: 'completed' })
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      service.stop()
+      expect(saved()).toBeUndefined()
+      expect(launches.map(({ trigger }) => trigger)).toEqual(['scheduled', 'event'])
+    })
+
+    it('counts its 7 days without a deadline from the change', async () => {
+      const { store, automation, service, launches, runFor, saved } = await ranOnSchedule()
+      service.stop()
+      vi.setSystemTime(automation.createdAt + 2 * WAIT_EXPIRY_MS)
+      const changedAt = Date.now()
+      store.updateAutomation(automation.id, { ...EVENT_ONLY_SCHEDULE, on: [...on], once: {} })
+      await runFor(2)
+      service.stop()
+      expect(saved()).toBeDefined()
+      expect(launches).toHaveLength(1)
+      vi.setSystemTime(changedAt + WAIT_EXPIRY_MS)
+      await runFor(2)
+      service.stop()
+      expect(launches.map(({ scheduledFor }) => scheduledFor).slice(1)).toEqual([
+        changedAt + WAIT_EXPIRY_MS
+      ])
+    })
+
+    it('retries only its own failed start', async () => {
+      const { store, automation, service, launches, runFor, saved } = await ranOnSchedule(
+        (attempt) => (attempt < 3 ? 'transient failure' : 'starts')
+      )
+      const by = Date.now() + 10 * MINUTE
+      store.updateAutomation(automation.id, { ...EVENT_ONLY_SCHEDULE, once: { by } })
+      await runFor(9)
+      expect(launches).toHaveLength(1)
+      await runFor(8)
+      service.stop()
+      expect(launches.map(({ scheduledFor }) => scheduledFor).slice(1)).toEqual([by, by])
+      expect(saved()).toBeUndefined()
+    })
+
+    it('keeps the wait over a restart, and never launches a run held from before the change', async () => {
+      const { store, automation, service } = await ranOnSchedule()
+      service.stop()
+      const held = store.parts.automations.createAutomationRun(automation, Date.now())
+      await vi.advanceTimersByTimeAsync(1_000)
+      const by = Date.now() + 10 * MINUTE
+      store.updateAutomation(automation.id, { ...EVENT_ONLY_SCHEDULE, once: { by } })
+      await store.flushOrThrow()
+      await closeTestStores()
+
+      const reopened = createStore()
+      vi.spyOn(reopened, 'getBots').mockReturnValue([bot])
+      vi.spyOn(reopened, 'getFolderWorkspaces').mockReturnValue([AGENT_HOME])
+      const launched: number[] = []
+      const restarted = new AutomationService(reopened, {
+        botDispatcher: async ({ run }) => {
+          launched.push(run.scheduledFor)
+          return {
+            sessionKind: 'chat',
+            chatSessionId: 'home-chat',
+            workspaceId: 'f1',
+            terminalSessionId: null,
+            completion: Promise.resolve({ status: 'completed' })
+          }
+        }
+      })
+      const remove = async (id: string) => reopened.deleteAutomation(id)
+      restarted.once = { expire: async ({ id }) => await remove(id), remove }
+      restarted.start()
+      await vi.advanceTimersByTimeAsync(3 * MINUTE)
+      expect(launched).toEqual([])
+      expect(
+        reopened.listAutomationRuns(automation.id).find((run) => run.id === held.id)?.status
+      ).toBe('dispatch_failed')
+      expect(reopened.listAutomations()[0]?.once?.by).toBe(by)
+      await vi.advanceTimersByTimeAsync(8 * MINUTE)
+      await vi.waitFor(() => expect(launched).toEqual([by]))
+      await vi.advanceTimersByTimeAsync(2 * MINUTE)
+      restarted.stop()
+      expect(reopened.listAutomations()).toEqual([])
+    })
   })
 })

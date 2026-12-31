@@ -28,7 +28,11 @@ type WaitingCall = {
   detachWait?: () => void
 }
 
-type WaitingQueue = { items: Set<WaitingCall>; iterator: IterableIterator<WaitingCall> }
+type WaitingQueue = {
+  visibility?: WaitingCall
+  items: Set<WaitingCall>
+  iterator: IterableIterator<WaitingCall>
+}
 
 type OutgoingHooks = {
   isClosed(): boolean
@@ -111,7 +115,14 @@ export class BackendRpcOutgoing {
       return Promise.reject(tooManyRequests(channel))
     }
     let queue = this.waiting.get(channel)
-    if (queue && queue.items.size >= this.maxWaiting) {
+    if (options?.windowVisibility && queue?.visibility) {
+      const previous = queue.visibility
+      this.dequeueWaiter(queue, previous)
+      this.cleanupWaiter(previous)
+      previous.reject(cancelled())
+      queue = this.waiting.get(channel)
+    }
+    if (!options?.windowVisibility && queue && queue.items.size >= this.maxWaiting) {
       if (!this.fullWarned.has(channel)) {
         this.fullWarned.add(channel)
         const label = channel === DEFAULT_CHANNEL_BUCKET ? 'default' : channel
@@ -136,6 +147,9 @@ export class BackendRpcOutgoing {
         ...(idleExempt ? { idleExempt } : {}),
         resolve,
         reject
+      }
+      if (options?.windowVisibility) {
+        queue.visibility = entry
       }
       queue.items.add(entry)
       this.totalWaiting += 1
@@ -279,6 +293,9 @@ export class BackendRpcOutgoing {
   private dequeueWaiter(queue: WaitingQueue, entry: WaitingCall): boolean {
     if (!queue.items.delete(entry)) {
       return false
+    }
+    if (queue.visibility === entry) {
+      queue.visibility = undefined
     }
     this.totalWaiting -= 1
     if (queue.items.size === 0) {

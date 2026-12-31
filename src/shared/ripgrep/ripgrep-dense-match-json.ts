@@ -45,7 +45,7 @@ type RipgrepJsonFrame = {
 }
 
 /** Dense rg records retain only the requested ranges while validating the entire record. */
-export function parseDenseRipgrepMatchJson(
+function parseDenseRipgrepMatchJson(
   line: string,
   maxMatches: number,
   nestingDepth: number
