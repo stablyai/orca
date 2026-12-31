@@ -52,7 +52,8 @@ export class RuntimeTerminalWriter {
     ) => WriteSettlement | Promise<WriteSettlement>,
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
     private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
-      AGENT_PROMPT_SUBMIT
+      AGENT_PROMPT_SUBMIT,
+    private readonly getGeneration: (ptyId: string) => number = () => 0
   ) {}
 
   async writeAction(
@@ -97,11 +98,16 @@ export class RuntimeTerminalWriter {
     const text = typeof action.text === 'string' ? action.text : ''
     const interruptsOnly = action.interrupt && !text && !action.enter
     if (action.interrupt && !interruptsOnly) {
+      const generation = this.getGeneration(ptyId)
       const settlement = await this.writeChunks(ptyId, TERMINAL_INTERRUPT, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
       }
       await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
+      // The terminal can restart during the wait; the text was not meant for the new process.
+      if (this.getGeneration(ptyId) !== generation) {
+        throw new Error('terminal_handle_stale')
+      }
     }
     if (text) {
       const settlement = await this.writeChunks(ptyId, text, options)

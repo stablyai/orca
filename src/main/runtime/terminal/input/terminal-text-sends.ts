@@ -40,7 +40,8 @@ export class TerminalTextSends {
         ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
         writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
-      (ptyId) => readAgentSubmitInput(this.deps, ptyId)
+      (ptyId) => readAgentSubmitInput(this.deps, ptyId),
+      (ptyId) => records.ptyGenerations.of(ptyId)
     ])
   }
 
