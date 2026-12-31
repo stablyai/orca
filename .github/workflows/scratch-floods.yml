@@ -56,6 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           five="5.4 5.6 5.8 6.0 6.2"; if [ "$SET$GROUP" = end0 ]; then export LENGTHS="$five $five $five $five"; fi
+          if [ "$SET" = more ]; then export LENGTHS="$five $five"; fi
           if [ "$SET" = long ] || { [ "$SET" = end ] && [ "$GROUP" -ge 2 ]; }; then export LENGTHS="14 14.3 14.6 14.9 15.2"; fi
           python3 lab/flood/groups.py "$SET" "$GROUP" | tee "$OUT/rows-$GROUP.txt"
           bash lab/flood/rows.sh "$OUT/flood-$GROUP.out" "$OUT/rows-$GROUP.txt" > /dev/null

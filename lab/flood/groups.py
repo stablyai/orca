@@ -19,6 +19,10 @@ elif sys.argv[1] == "end":
 elif sys.argv[1] == "long":
     # Long enough that no wait on the slow link is cut off by the end of the flood.
     groups = [[(s, r, 1000, "node", 125000) for r in (1, 6)] for s in ("reveal", "visible")] + [[(s, r, 50, "node", 125000) for r in (1, 6)] for s in ("reveal", "visible")]
+elif sys.argv[1] == "more":
+    # Rule B of set 6: rows named in plan.json, each length twice.
+    rows = [tuple(row) for row in json.load(open("lab/plan.json"))["rows"]]
+    groups = [rows[i : i + 3] for i in range(0, len(rows), 3)]
 else:
     groups = [[(s, r, d, t) for d in (50, 300, 1000) for t in ("node", "bun")] for s in ("visible", "reveal") for r in (1, 6, 15, 60)]
 if len(sys.argv) > 2:
