@@ -5,7 +5,10 @@ import type {
   SessionOptionValue
 } from '../../../native-chat/input/native-chat-session-options'
 import { encodeStructuredAgentSessionOptionValue } from '../selection/structured-agent-session-option-codec'
-import { canSetStructuredAgentSessionOption } from '../view/structured-agent-session-option-snapshot'
+import {
+  canSetStructuredAgentSessionOption,
+  structuredAgentSessionDescribedModel
+} from '../view/structured-agent-session-option-snapshot'
 import {
   structuredAgentSessionOptionPicks,
   type StructuredAgentSessionOptionState
@@ -21,6 +24,8 @@ type WriteContext = {
   record: StructuredAgentSessionOptionState['record']
   view: StructuredAgentSessionOptionState
   snapshot: SessionOptionDescriptor[]
+  /** The effort the host's status last reported saved, even one the current model lacks. */
+  savedEffort?: () => string | undefined
   ready: boolean
   providerStarting: boolean
   /** Reopened, or past its first turn or send: its value picks never adopt a new-chat model. */
@@ -57,7 +62,7 @@ type WriteAdmissionContext = Pick<
   'controller' | 'view' | 'snapshot' | 'ready' | 'providerStarting' | 'isCurrentContext'
 >
 
-export function admitsStructuredAgentSessionOption(
+function admitsStructuredAgentSessionOption(
   context: WriteAdmissionContext,
   id: string,
   value: SessionOptionValue
@@ -100,10 +105,41 @@ export function structuredAgentSessionOptionAvailability(
   )
 }
 
+/** The effort the host will answer with for `model`: the saved one if listed, else its default. */
+function effortShownWithModel(
+  { controller, view, savedEffort }: WriteContext,
+  model: string
+): string | undefined {
+  const kind = structuredAgentSessionDescribedModel(view, model)?.options.find(
+    (option) => option.id === 'effort'
+  )?.kind
+  if (kind?.type !== 'select') {
+    return undefined
+  }
+  const saved =
+    controller.current('effort')?.value ??
+    (view.acceptedInputSources?.effort === 'saved'
+      ? view.record.values.effort?.value
+      : savedEffort?.())
+  const listed = (level: unknown) => kind.choices.find(({ value }) => value === level)?.value
+  // A saved effort the host did not answer with may give way to the launch arguments, not to a default.
+  const takesDefault =
+    saved !== 'none' && view.acceptedInputSources?.effort && kind.defaultIsCliDefault
+  return listed(saved) ?? (saved && takesDefault ? listed(kind.defaultValue) : undefined)
+}
+
+export type StructuredAgentSessionOptionWriteOptions = {
+  requireConfirmed?: boolean
+  onUnconfirmed?: () => void
+  /** Queued and held writes can settle after setOption returns. */
+  onIssued?: (result: Promise<SelectionOutcome>) => void
+}
+
 /** One action transaction over the existing finite operation controller. */
 export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteContext) {
   let receipt: IssueReceipt | undefined
   let attachment = 0
+  const queued = new Map<SelectionOperation, StructuredSessionSelectionController>()
   return {
     admits: (id: string, value: SessionOptionValue) =>
       admitsStructuredAgentSessionOption(read(), id, value),
@@ -140,11 +176,27 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       }
       context.flush(() => issuedAttachment === attachment && context.isCurrentContext(), true)
     },
-    async setOption(id: string, value: SessionOptionValue): Promise<boolean> {
+    /** Withdraws this writer's unsent queued picks, leaving picks others issued on the controller. */
+    dropQueued(): void {
+      for (const [operation, controller] of queued) {
+        if (!operation.transmitted) {
+          controller.settle(operation, { kind: 'superseded' })
+        }
+      }
+    },
+    async setOption(
+      id: string,
+      value: SessionOptionValue,
+      options?: StructuredAgentSessionOptionWriteOptions
+    ): Promise<boolean> {
       const context = read()
       const { controller, view } = context
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
-      if (!admitsStructuredAgentSessionOption(context, id, value) || encoded === null) {
+      if (
+        !admitsStructuredAgentSessionOption(context, id, value) ||
+        encoded === null ||
+        (options?.requireConfirmed && context.queues)
+      ) {
         return false
       }
       const issuedAttachment = attachment
@@ -172,6 +224,9 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       }
       if (context.hold) {
         const held = context.hold(id, encoded, view)
+        if (held) {
+          options?.onIssued?.(held)
+        }
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
         return held !== null
@@ -188,6 +243,9 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         pick?.modelId ?? null,
         undefined,
         (operation) => {
+          if (id === 'model' && view.record.agent === 'codex') {
+            operation.showsEffort = effortShownWithModel(context, encoded)
+          }
           receipt = {
             operation,
             controller,
@@ -197,13 +255,24 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         },
         pick?.adoptModelAsLaunchDefault === false ? false : undefined
       )
+      options?.onIssued?.(operation.result)
       context.flush(isCurrent)
       if (context.queues) {
-        void operation.result.then((outcome) => settled(outcome, presents?.() ?? true))
+        queued.set(operation, controller)
+        void operation.result.then((outcome) => {
+          queued.delete(operation)
+          settled(outcome, presents?.() ?? true)
+        })
         return operation.outcome?.kind !== 'refused'
       }
       const outcome = await operation.result
       settled(outcome, presents?.() ?? true)
+      if (options?.requireConfirmed) {
+        if (outcome.kind === 'unknown') {
+          options.onUnconfirmed?.()
+        }
+        return outcome.kind === 'accepted'
+      }
       return outcome.kind !== 'refused'
     }
   }

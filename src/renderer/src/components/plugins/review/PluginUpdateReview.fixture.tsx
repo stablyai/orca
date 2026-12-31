@@ -1,20 +1,12 @@
-import { useEffect } from 'react'
 import { XIcon } from 'lucide-react'
-import { toast } from 'sonner'
-import { Toaster } from '@/components/ui/sonner'
-import { usePluginUpdateReviewNoticesStore } from '@/store/plugins/updates/plugin-update-review-toast'
-import { PluginUpdateReviewHost } from '../dialogs/PluginUpdateReviewHost'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
-import type { PluginUpdateAccessGrowth } from '../../../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginUpdateAccessGrowth } from '#shared/plugins/approval/plugin-update-access-growth'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Button } from '../../ui/button'
 import { pluginListEntryFromInstalled } from '../list/plugin-list-entries'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import type { PluginUpdateReviewNotice } from '../../../../../shared/plugins/catalog/plugin-update-policy'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginUpdateReviewNotice } from '#shared/plugins/catalog/plugin-update-policy'
 import { PluginUpdateReview } from './PluginUpdateReview'
 import { PluginUpdateReviewToast } from './PluginUpdateReviewToast'
 
@@ -243,12 +235,16 @@ export const grouped = defineFixture({
   )
 })
 
-const notice = (installed: PluginHostListEntry, version: string): PluginUpdateReviewNotice => ({
+const notice = (
+  installed: PluginHostListEntry,
+  version: string,
+  reason: PluginUpdateReviewNotice['reason'] = 'access'
+): PluginUpdateReviewNotice => ({
   pluginKey: installed.pluginKey,
   name: installed.name,
   publisher: installed.publisher ?? '',
   version,
-  reason: 'access'
+  reason
 })
 
 function toastSetup(): void {
@@ -305,36 +301,40 @@ export const communityHover = defineFixture({
   }
 })
 
-/** The real host over a status bar, with another toast already up so the update toast lands in front. */
-function HoverCorner(): React.JSX.Element {
-  useEffect(() => {
-    const id = 'fixture-plugin-hover-other'
-    toast('Copied demo-branch to the clipboard', { id, duration: Infinity })
-    return () => {
-      toast.dismiss(id)
-    }
-  }, [])
-  // transform pins the app's fixed-position toaster to this frame instead of the viewport.
-  return (
-    <div
-      className="relative h-[26rem] overflow-hidden bg-background"
-      style={{ transform: 'translateZ(0)' }}
-    >
-      <div className="absolute inset-x-0 bottom-0 h-10 border-t border-border bg-sidebar" />
-      <Toaster />
-      <PluginUpdateReviewHost />
+// Wants nothing new, and is asked about all the same.
+const chatAppNext = preview(
+  mermaidManifest('0.5.0'),
+  { capabilities: [], execution: null, contributions: [], chatApp: true },
+  false
+)
+
+export const chatApp = defineFixture({
+  width: 560,
+  setup,
+  render: () => (
+    <Frame title="Review update to Mermaid Live">
+      <PluginUpdateReview
+        entry={mermaidEntry}
+        preview={chatAppNext}
+        installedManifest={mermaidManifest('0.4.0')}
+      />
+    </Frame>
+  )
+})
+
+export const toastChatApp = defineFixture({
+  width: 420,
+  setup: () => {
+    toastSetup()
+    window.api.plugins.previewMarketplaceUpdate = async () => chatAppNext
+  },
+  render: () => (
+    <div className="p-6">
+      <PluginUpdateReviewToast
+        notices={[notice(installedMermaid, '0.5.0', 'chat-app')]}
+        onResolved={() => undefined}
+        onResize={() => undefined}
+      />
     </div>
   )
-}
-
-function hoverSetup(): void {
-  toastSetup()
-  usePluginUpdateReviewNoticesStore.setState({ notices: [notice(installedExcalidraw, '2.3.1')] })
-}
-
-// Scene for tests/component-fixtures/plugin-update-toast-hover.spec.ts at a 600px viewport.
-export const toastHoverStacked = defineFixture({
-  width: 600,
-  setup: hoverSetup,
-  render: () => <HoverCorner />
 })

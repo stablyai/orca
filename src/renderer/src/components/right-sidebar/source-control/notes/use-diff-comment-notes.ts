@@ -1,11 +1,10 @@
 import type { AppState } from '@/store/types'
 import { useOwnedDiffComments } from '../../../diff-comments/use-diff-comment-owner'
 import { useCallback, useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatDiffComments } from '../../../../../../shared/file-review/diff-comments-format'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import {
   countPendingDiffCommentsClear,
@@ -15,6 +14,8 @@ import {
 } from './diff-comments-clear-dialog-state'
 import { useCopyFeedbackState } from './copy-feedback'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { countPathSpellings } from '../../../../../../shared/git/status/git-path-decoration'
 import {
   dismissClearNotesFailedToast,
   showClearNotesFailedToast
@@ -34,13 +35,14 @@ export function useSourceControlDiffCommentNotes({
   )
   const diffCommentCount = diffCommentsForActive.length
   // Index counts once so each row need not refilter every comment.
-  const diffCommentCountByPath = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const c of diffCommentsForActive) {
-      map.set(c.filePath, (map.get(c.filePath) ?? 0) + 1)
-    }
-    return map
-  }, [diffCommentsForActive])
+  const getDiffCommentCount = useMemo(
+    () =>
+      countPathSpellings(
+        diffCommentsForActive.map((c) => c.filePath),
+        lazyWorktreeHostFoldsUnicodeSpellings(activeWorktreeId)
+      ),
+    [activeWorktreeId, diffCommentsForActive]
+  )
   const diffCommentsPrompt = useMemo(
     () => formatDiffComments(diffCommentsForActive),
     [diffCommentsForActive]
@@ -61,18 +63,15 @@ export function useSourceControlDiffCommentNotes({
     if (diffCommentsForActive.length === 0) {
       return
     }
-    try {
-      await window.api.ui.writeClipboardText(diffCommentsPrompt)
-      showDiffCommentsCopied(true)
-    } catch (error) {
-      // Report rejected writes (sender/size guards) so failed copies cannot look successful until paste.
-      toast.error(
-        translate(
-          'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
-          'Failed to copy notes'
-        ),
-        { description: describeClipboardWriteFailure(error) }
+    const copied = await copyClipboardText({
+      text: diffCommentsPrompt,
+      failureMessage: translate(
+        'auto.components.right.sidebar.SourceControl.diffCommentNotesCopyFailed',
+        'Failed to copy notes'
       )
+    })
+    if (copied) {
+      showDiffCommentsCopied(true)
     }
   }, [diffCommentsForActive, diffCommentsPrompt, showDiffCommentsCopied])
 
@@ -138,7 +137,7 @@ export function useSourceControlDiffCommentNotes({
 
   return {
     diffCommentCount,
-    diffCommentCountByPath,
+    getDiffCommentCount,
     diffCommentsCopied,
     diffCommentsExpanded,
     diffCommentsForActive,
@@ -152,5 +151,3 @@ export function useSourceControlDiffCommentNotes({
     setPendingDiffCommentsClear
   }
 }
-
-export type SourceControlDiffCommentNotes = ReturnType<typeof useSourceControlDiffCommentNotes>

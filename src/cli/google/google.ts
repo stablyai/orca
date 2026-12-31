@@ -2,33 +2,32 @@
 // may use them. The host runs the sign-in; this command shows its link and relays a pasted address.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import type { GoogleClientView } from '../../shared/google/google-client-config'
-import { googleEmailKey } from '../../shared/google/google-bot-accounts'
+import { googleEmailKey } from '#shared/google/google-bot-accounts'
 import { clientLine, formatGoogleAccount, formatGoogleStatus } from './google-status-format'
-import {
-  GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY,
-  type GoogleSignInStatus,
-  type GoogleStatusView
-} from '../../shared/google/google-connect-types'
-import { GOOGLE_SERVICE_CHOICES, type GoogleServiceChoice } from '../../shared/google/google-scopes'
+import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
+import { GOOGLE_SERVICE_CHOICES, type GoogleServiceChoice } from '#shared/google/google-scopes'
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-interrupts'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { driveHostSignIn } from '../accounts/host-sign-in-driver'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 export function prepare(ctx: HandlerContext, command: string): void {
   rejectRemoteSelectionFlags(
@@ -39,9 +38,7 @@ export function prepare(ctx: HandlerContext, command: string): void {
 
 /** An older host drops --accounts and grants every account, so the list never goes to one. */
 async function assertGoogleBotAccounts(ctx: HandlerContext): Promise<void> {
-  const status = await ctx.client.call<{ machineName?: string; capabilities?: string[] }>(
-    'status.get'
-  )
+  const status = await ctx.client.call('status.get')
   if (!status.result.capabilities?.includes(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -86,7 +83,7 @@ export function readAccounts(value: string | undefined): string[] | undefined {
   if (invalid.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--accounts takes Google account emails, comma-separated, not ${invalid.join(', ') || 'an empty one'}. \`orca google status\` lists the accounts here.`
+      `--accounts takes Google account emails, comma-separated, not ${invalid.join(', ') || 'an empty one'}. \`${resolveInvokedCliCommand()} google status\` lists the accounts here.`
     )
   }
   return emails
@@ -109,13 +106,13 @@ function relayPastes(
       return
     }
     void ctx.client
-      .call<GoogleSignInStatus>('google.finishSignIn', { flowId, address: callbackUrl })
+      .call('google.finishSignIn', { flowId, address: callbackUrl })
       .then(() => {
         sent = true
         process.stderr.write('Got it. Finishing…\n')
       })
       .catch((error: unknown) => {
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+        process.stderr.write(`${errorMessage(error)}\n`)
       })
   })
   return () => lines.close()
@@ -127,13 +124,14 @@ export async function runGoogleConnect(
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
   prepare(ctx, 'orca google connect')
-  const account = getOptionalStringFlag(ctx.flags, 'account')
-  const services = readServices(getOptionalStringFlag(ctx.flags, 'services'))
-  const started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
+  const account = getPresentNonBlankStringFlag(ctx.flags, 'account')
+  const services = readServices(getPresentNonBlankStringFlag(ctx.flags, 'services'))
+  const started = await ctx.client.call('google.signIn.start', {
     ...caller(),
     ...(account ? { account } : {}),
     ...(services ? { services } : {})
   })
+  const cli = resolveInvokedCliCommand()
   const done = await driveHostSignIn(ctx, {
     flow: started.result,
     methods: { wait: 'google.signIn.wait', cancel: 'google.signIn.cancel' },
@@ -159,10 +157,8 @@ export async function runGoogleConnect(
       return relayPastes(ctx, flowId, input)
     },
     interrupted: {
-      finished:
-        'Interrupted, but Google had already connected. See it with `orca google status`; `orca google disconnect` undoes it.',
-      unconfirmed:
-        "Interrupted, and this computer didn't confirm the sign-in stopped. Run `orca google status` to check."
+      finished: `Interrupted, but Google had already connected. See it with \`${cli} google status\`; \`${cli} google disconnect\` undoes it.`,
+      unconfirmed: `Interrupted, and this computer didn't confirm the sign-in stopped. Run \`${cli} google status\` to check.`
     }
   })
   if (done.phase !== 'signedIn' || !done.account) {
@@ -186,7 +182,7 @@ export async function runGoogleConnect(
 export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
   'google status': async (ctx) => {
     prepare(ctx, 'orca google status')
-    const status = await ctx.client.call<GoogleStatusView>('google.status', {
+    const status = await ctx.client.call('google.status', {
       ...caller(),
       ...(ctx.flags.get('check') === true ? { check: true } : {})
     })
@@ -201,36 +197,35 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
     } catch {
       throw new RuntimeClientError('invalid_argument', `Can't read ${path}.`)
     }
-    const result = await ctx.client.call<{ client: GoogleClientView }>('google.client.import', {
+    const result = await ctx.client.call('google.client.import', {
       ...caller(),
       file: decodeInputText(bytes, path)
     })
     printResult(result, ctx.json, ({ client }) =>
-      [`Saved. ${clientLine(client)}`, 'Next: `orca google connect`.'].join('\n')
+      [
+        `Saved. ${clientLine(client)}`,
+        `Next: \`${resolveInvokedCliCommand()} google connect\`.`
+      ].join('\n')
     )
   },
   'google client export': async (ctx) => {
     prepare(ctx, 'orca google client export')
     const path = resolveCallerFilePath(getRequiredStringFlag(ctx.flags, 'out'), ctx.cwd)
-    const result = await ctx.client.call<{ file: string }>('google.client.export', caller())
+    const result = await ctx.client.call('google.client.export', caller())
     writeFileSync(path, result.result.file, { mode: 0o600 })
     printResult(
       { ...result, result: { path } },
       ctx.json,
       ({ path: saved }) =>
-        `Saved to ${saved}. A teammate adds it with \`orca google client import ${saved}\`.`
+        `Saved to ${saved}. A teammate adds it with \`${resolveInvokedCliCommand()} google client import ${quoteCliCommandArgument(saved)}\`.`
     )
   },
   'google connect': (ctx) => runGoogleConnect(ctx),
   'google disconnect': async (ctx) => {
     prepare(ctx, 'orca google disconnect')
-    const account = getOptionalStringFlag(ctx.flags, 'account')
+    const account = getPresentStringFlag(ctx.flags, 'account')
     const revoke = ctx.flags.get('revoke') === true
-    const result = await ctx.client.call<{
-      removed: string
-      revoked: boolean | null
-      defaultAccount?: string | null
-    }>('google.disconnect', {
+    const result = await ctx.client.call('google.disconnect', {
       ...caller(),
       ...(account ? { account } : {}),
       ...(revoke ? { revoke } : {})
@@ -264,10 +259,7 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
       await assertGoogleBotAccounts(ctx)
     }
     // --on is every account; without allAccounts the host keeps a list the bot already has.
-    const result = await ctx.client.call<{
-      bot: { name: string; google: boolean; accounts?: string[] }
-      warning?: string
-    }>('google.bot.set', {
+    const result = await ctx.client.call('google.bot.set', {
       ...caller(),
       botId: bot.id,
       on,
@@ -276,7 +268,7 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
     if (accounts && result.result.bot.google && !result.result.bot.accounts) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        `This Orca didn't keep the account list: ${result.result.bot.name} now has every Google account. Run \`orca google bot --bot ${bot.id} --off\`, update Orca, then try again.`
+        `This Orca didn't keep the account list: ${result.result.bot.name} now has every Google account. Run \`${resolveInvokedCliCommand()} google bot --bot ${bot.id} --off\`, update Orca, then try again.`
       )
     }
     printResult(result, ctx.json, ({ bot: saved, warning }) =>

@@ -1,8 +1,8 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   PLUGIN_APP_THEME_TOKENS,
   type PluginThemeRegistration
-} from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
+} from '#shared/plugins/artifacts/plugin-theme-artifact'
 import {
   browserColorProbe,
   HOST_PILL_OUTLINE_MIX_TOKEN,
@@ -16,11 +16,11 @@ import { CHAT_HINT_MIX_TOKEN, chatHintMix } from './chat-hint-mix'
 import { noticeSurfaceTokens } from './notice-surface-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
 import { themeAccentButtonTokens } from './theme-accent-button-tokens'
-import { isPaintableThemeColorValue } from '../../../../shared/theme/theme-color-value-policy'
+import { isPaintableThemeColorValue } from '#shared/theme/theme-color-value-policy'
 
-export type DocumentThemePreference = GlobalSettings['theme']
+type DocumentThemePreference = GlobalSettings['theme']
 
-export const THEME_TRANSITION_DISABLED_CLASS = 'theme-transition-disabled'
+const THEME_TRANSITION_DISABLED_CLASS = 'theme-transition-disabled'
 
 const DARK_MODE_QUERY = '(prefers-color-scheme: dark)'
 
@@ -119,7 +119,7 @@ type PluginThemeRoot = {
   toggleAttribute?: (name: string, force?: boolean) => boolean
 }
 
-export type CachedPluginAppTheme = {
+type CachedPluginAppTheme = {
   id: string
   revision: string
   base: 'light' | 'dark'
@@ -169,9 +169,13 @@ function documentBuiltIns(): Record<string, string> {
   }
 }
 
-// Why: menus and dialogs paint a fixed glass tint, which would ignore the theme's --popover
-// (a true-black theme got grey dialogs).
-const FLOATING_SURFACE_TOKENS = ['--floating-surface', '--dialog-surface'] as const
+// Why: menus, dialogs and panel popovers paint a fixed tint, which would ignore the theme's --popover
+// (a true-black theme got grey dialogs, and panel text lost contrast on the fixed fill).
+const FLOATING_SURFACE_TOKENS = [
+  '--floating-surface',
+  '--dialog-surface',
+  '--panel-surface'
+] as const
 
 function withFloatingSurfaces(tokens: Record<string, string>): Record<string, string> {
   const popover = tokens['--popover']

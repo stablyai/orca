@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { deserialize } from 'node:v8'
 import type { Worker } from 'node:worker_threads'
-import { unrefTimer } from '../../shared/timers/unref-timer'
+import { parseStructuredJson } from '#shared/runtime/structured-json-codec'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import type {
   UtilityWorkerFailure,
   UtilityWorkerPort,
@@ -22,9 +23,16 @@ function restoreFailure(failure: UtilityWorkerFailure): Error {
   return error
 }
 
+export function isResourceStartFailure(
+  code?: string
+): code is 'ERR_WORKER_INIT_FAILED' | 'ERR_WORKER_OUT_OF_MEMORY' {
+  return code === 'ERR_WORKER_INIT_FAILED' || code === 'ERR_WORKER_OUT_OF_MEMORY'
+}
+
 export type HostedWorkerSupervisor = {
   startFailed(error: NodeJS.ErrnoException | undefined): void
   portLost(): void
+  terminating(): void
   outOfMemory(): void
   exited(worker: HostedWorker): void
   /** Main consumed a reply the host held against its relay budget. */
@@ -35,6 +43,7 @@ export type HostedWorkerSupervisor = {
 export class HostedWorker extends EventEmitter {
   private local?: Worker
   private chunks: Uint8Array[] = []
+  private jsonChunks: string[] = []
   private exitCode?: number
   private readonly exited = Promise.withResolvers<number>()
   /** Posts a worker hasn't answered yet, replayed if it moves in-process. */
@@ -42,8 +51,9 @@ export class HostedWorker extends EventEmitter {
   /** The host's process exited; replies it sent first are still on the port until it closes. */
   private draining?: { error: Error; code: number; timer: ReturnType<typeof setTimeout> }
   /** Loaded (or answered): a death now may be real work dying, never a reason to move in-process. */
-  heard = false
+  private heard = false
   terminating = false
+  private readonly spawnedAt = Date.now()
   lastReplyType: string | null = null
   receivedBytes = 0
   unreleasedBytes = 0
@@ -51,11 +61,18 @@ export class HostedWorker extends EventEmitter {
   constructor(
     readonly id: number,
     readonly spawn: UtilityWorkerSpawn,
-    private readonly port: UtilityWorkerPort<UtilityWorkerPortEvent>,
+    private port: UtilityWorkerPort<UtilityWorkerPortEvent> | undefined,
     hostName: string,
     private readonly supervisor: HostedWorkerSupervisor
   ) {
     super()
+    if (port) {
+      this.attach(port, hostName)
+    }
+  }
+
+  attach(port: UtilityWorkerPort<UtilityWorkerPortEvent>, hostName: string): void {
+    this.port = port
     port.on('message', ({ data }) => this.receive(data))
     // A host that dies takes the port's other end with it, often before main hears of its exit.
     port.on('close', () => {
@@ -67,6 +84,13 @@ export class HostedWorker extends EventEmitter {
       }
     })
     port.start()
+    if (this.terminating) {
+      this.send({ type: 'terminate' })
+    } else {
+      for (const message of this.unheardPosts) {
+        this.send({ type: 'post', message })
+      }
+    }
   }
 
   /** Null while the worker runs in the utility process. */
@@ -93,6 +117,10 @@ export class HostedWorker extends EventEmitter {
     this.local?.unref()
   }
 
+  get unanswered(): boolean {
+    return !this.heard && Date.now() - this.spawnedAt >= 5_000
+  }
+
   terminate(): Promise<number> {
     this.terminating = true
     if (this.local) {
@@ -100,13 +128,14 @@ export class HostedWorker extends EventEmitter {
     }
     if (this.exitCode === undefined) {
       this.send({ type: 'terminate' })
+      this.supervisor.terminating()
     }
     return this.exited.promise
   }
 
   adopt(local: Worker): void {
     this.local = local
-    this.port.close()
+    this.port?.close()
     local.on('message', (message: unknown) => this.emit('message', message))
     local.on('error', (error) => this.emit('error', error))
     local.once('exit', (code) => this.finish(code))
@@ -146,12 +175,15 @@ export class HostedWorker extends EventEmitter {
   }
 
   private send(request: UtilityWorkerPortRequest): void {
-    this.port.postMessage(request)
+    this.port?.postMessage(request)
   }
 
   private receive(event: UtilityWorkerPortEvent): void {
     // A whole reply that never reaches a listener frees its relay charge at once.
-    const charged = event.type === 'message' && !event.more ? event.seq : undefined
+    const charged =
+      (event.type === 'message' || event.type === 'json-message') && !event.more
+        ? event.seq
+        : undefined
     if (this.local || this.exitCode !== undefined) {
       this.ackNow(charged)
       return
@@ -181,22 +213,45 @@ export class HostedWorker extends EventEmitter {
       this.finish(event.code)
       return
     }
-    this.chunks.push(event.bytes)
-    this.receivedBytes += event.bytes.byteLength
-    if (event.more) {
-      return
-    }
-    const bytes = this.chunks.length === 1 ? this.chunks[0]! : Buffer.concat(this.chunks)
-    this.chunks = []
     let message: unknown
-    try {
-      message = deserialize(bytes)
-    } catch (error) {
-      this.ackNow(charged)
-      if (!this.terminating) {
-        this.emit('error', error)
+    let size: number
+    if (event.type === 'json-message') {
+      this.jsonChunks.push(event.json)
+      const chunkBytes = Buffer.byteLength(event.json, 'utf8')
+      this.receivedBytes += chunkBytes
+      if (event.more) {
+        return
       }
-      return
+      const joined = this.jsonChunks.length === 1 ? this.jsonChunks[0]! : this.jsonChunks.join('')
+      this.jsonChunks = []
+      size = Buffer.byteLength(joined, 'utf8')
+      try {
+        message = parseStructuredJson(joined)
+      } catch (error) {
+        this.ackNow(charged)
+        if (!this.terminating) {
+          this.emit('error', error)
+        }
+        return
+      }
+    } else {
+      this.chunks.push(event.bytes)
+      this.receivedBytes += event.bytes.byteLength
+      if (event.more) {
+        return
+      }
+      const bytes = this.chunks.length === 1 ? this.chunks[0]! : Buffer.concat(this.chunks)
+      this.chunks = []
+      size = bytes.byteLength
+      try {
+        message = deserialize(bytes)
+      } catch (error) {
+        this.ackNow(charged)
+        if (!this.terminating) {
+          this.emit('error', error)
+        }
+        return
+      }
     }
     this.lastReplyType =
       message &&
@@ -206,7 +261,6 @@ export class HostedWorker extends EventEmitter {
         ? message.type
         : null
     let acked = false
-    const size = bytes.byteLength
     if (charged !== undefined) {
       this.unreleasedBytes += size
     }
@@ -236,10 +290,11 @@ export class HostedWorker extends EventEmitter {
     }
     this.exitCode = code
     this.chunks = []
+    this.jsonChunks = []
     clearTimeout(this.draining?.timer)
     this.draining = undefined
     if (!this.local) {
-      this.port.close()
+      this.port?.close()
     }
     this.supervisor.exited(this)
     this.emit('exit', code)

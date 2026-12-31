@@ -13,15 +13,22 @@ import {
 } from './markdown-toc-collapse-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
-import { useAppStore } from '@/store/index'
+import {
+  markdownTocCollapsedIdsCache,
+  setWithLRU
+} from '@/lib/editor/view-state/editor-view-state-cache'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MARKDOWN_TOC_RESIZE_HANDLE_CLASS_NAME } from './markdown-toc-resize-handle'
 import {
   MARKDOWN_TOC_PANEL_MIN_WIDTH,
   clampMarkdownTocPanelWidth,
   computeMaxMarkdownTocPanelWidth
-} from '../../../../../../shared/editor/markdown/markdown-toc-panel-width'
+} from '#shared/editor/markdown/markdown-toc-panel-width'
+import { appStoreActions } from '@/store/actions'
 
 type MarkdownTableOfContentsPanelProps = {
+  stateKey: string
+  itemsReady: boolean
   virtualized?: boolean
   items: MarkdownTocItem[]
   onClose: () => void
@@ -32,6 +39,8 @@ const TOC_LEVELS: MarkdownTocLevel[] = [1, 2, 3, 4, 5]
 const TOC_EXPAND_ALL_LEVEL: MarkdownTocLevel = 5
 
 export function MarkdownTableOfContentsPanel({
+  stateKey,
+  itemsReady,
   virtualized = false,
   items,
   onClose,
@@ -40,9 +49,11 @@ export function MarkdownTableOfContentsPanel({
   const t = useTranslate()
   // Nested headings always hang off a root, so checking the roots is enough.
   const reserveDisclosureSlot = items.some((item) => item.children.length > 0)
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set())
-  const markdownTocPanelWidth = useAppStore((s) => s.markdownTocPanelWidth)
-  const setMarkdownTocPanelWidth = useAppStore((s) => s.setMarkdownTocPanelWidth)
+  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
+    () => markdownTocCollapsedIdsCache.get(stateKey) ?? new Set()
+  )
+  const markdownTocPanelWidth = useAppStoreKey('markdownTocPanelWidth')
+  const setMarkdownTocPanelWidth = appStoreActions.setMarkdownTocPanelWidth
   const [layoutWidth, setLayoutWidth] = useState<number | null>(null)
   const maxPanelWidth = computeMaxMarkdownTocPanelWidth(layoutWidth ?? 0)
   const renderedPanelWidth = clampMarkdownTocPanelWidth(
@@ -59,8 +70,8 @@ export function MarkdownTableOfContentsPanel({
   })
 
   // Prune on change, not in a derivation, so a heading that is retyped does not resurrect its collapse.
-  const [prevItems, setPrevItems] = useState(items)
-  if (prevItems !== items) {
+  const [prevItems, setPrevItems] = useState<MarkdownTocItem[] | null>(null)
+  if (itemsReady && prevItems !== items) {
     setPrevItems(items)
     setCollapsedIds((current) => pruneMarkdownTocCollapsedIds(current, items))
   }
@@ -84,7 +95,16 @@ export function MarkdownTableOfContentsPanel({
     return () => observer.disconnect()
   }, [containerRef])
 
+  useEffect(() => {
+    if (itemsReady) {
+      setWithLRU(markdownTocCollapsedIdsCache, stateKey, collapsedIds)
+    }
+  }, [stateKey, collapsedIds, itemsReady])
+
   const collapseToLevel = (level: MarkdownTocLevel): void => {
+    if (!itemsReady) {
+      return
+    }
     const apply = (): void => {
       setCollapsedIds(collapseMarkdownTocToLevel(items, level))
     }

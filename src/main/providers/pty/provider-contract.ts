@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   PtyFencedTerminationRequest,
@@ -51,9 +52,18 @@ export type PtyProviderBufferSnapshot = {
   terminalOwner?: TerminalOwner
 }
 
+export type PtyHistorySeed = {
+  data: string
+  scrollbackAnsi?: string
+  alternateScreen?: boolean
+  cols: number
+  rows: number
+}
+
 export type PtySpawnOptions = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   /** Exact per-spawn cwd already proven by main; providers validate any other resolved path. */
   prevalidatedCwd?: string
@@ -80,8 +90,8 @@ export type PtySpawnOptions = {
   sessionId?: string
   /** Freshly minted session only; attaching a live PTY must not authorize daemon replacement. */
   isNewSession?: boolean
-  /** Seed a new session's scrollback from this stopped session's kept history, then discard it. */
-  historySeedFromSessionId?: string
+  /** In-memory terminal buffer carried across an in-place restart to seed the new session. */
+  historySeed?: PtyHistorySeed
   /** Host setting forwarded additively to the process owner; old owners ignore it. */
   historyIsolationEnabled?: boolean
   /** SSH only: workspace the relay pre-trusts for `launchAgent` before spawning; old relays ignore it. */
@@ -157,8 +167,12 @@ export type IPtyProvider = {
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
-  writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  resize(id: string, cols: number, rows: number): void
+  writeWithSettlement: (
+    id: string,
+    data: string,
+    policy?: 'typing'
+  ) => WriteSettlement | Promise<WriteSettlement>
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
   resumeProducer?: (id: string) => void
@@ -195,8 +209,6 @@ export type IPtyProvider = {
       expectedOwnerClientInstanceId?: string
     }
   ): Promise<void>
-  /** Discard history kept by a keepHistory stop when its replacement never dispatched. */
-  discardKeptHistory?: (id: string) => Promise<void>
   sendSignal(id: string, signal: string): Promise<void>
   getCwd(id: string): Promise<string>
   getInitialCwd(id: string): Promise<string>
@@ -205,12 +217,15 @@ export type IPtyProvider = {
   resetInputModes(id: string): Promise<void>
   /** Sends ESC [ O to a ?1004 program once no viewer is left to blur; hosts that own no viewers omit it. */
   reportFocusLost?(id: string): Promise<void>
+  prepareInput?(id: string): Promise<void> | void
   /** Redraws the program without input; hosts that cannot leave it alone. */
   requestRepaint?(id: string): Promise<void>
   /** Ends the startup Kitty-query window; OSC 10/11 authority stays with the owner for life. */
   closeStartupQueryAuthority?: (id: string) => Promise<number> | number
   /** Host-wide viewer colours the PTY owner answers OSC 10/11 from. */
   setColorQueryReplyColors?: (colors: TerminalOscColorQueryReplyColors) => void
+  /** Sends an owner in another process one paired device's changed theme, or without an id every device's. */
+  syncDeviceThemes?: (deviceId?: string) => void
   acknowledgeDataEvent(id: string, charCount: number): void
   hasChildProcesses(id: string): Promise<boolean>
   supportsForegroundObservation?(id: string): boolean
@@ -219,6 +234,8 @@ export type IPtyProvider = {
   confirmForegroundProcess?: (id: string) => Promise<string | null>
   /** Fresh execution-host proof that the spawned shell owns the PTY foreground. */
   confirmShellForeground?: (id: string) => Promise<boolean>
+  /** Proof that armed mouse tracking was left by a dead program; hosts that cannot tell leave it out. */
+  confirmMouseTrackingStale?: (id: string) => Promise<boolean>
   /** Persist main's live launch where the PTY outlives main; only the daemon keeps one. */
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
@@ -255,6 +272,8 @@ export type IPtyProvider = {
       replacedByRestart?: true
       /** The session's host went away; its pane and history stay to cold-restore. */
       hostLost?: true
+      /** With `hostLost`: this whole host is going down, so nothing should respawn the session now. */
+      hostStopping?: true
       /** The emitting provider already reported this exit to the runtime through configure().onExit. */
       runtimeFed?: true
     }) => void

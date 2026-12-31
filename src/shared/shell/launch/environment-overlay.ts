@@ -3,6 +3,27 @@ export function isValidEnvironmentVariableName(name: string): boolean {
   return name.length > 0 && !name.includes('=') && !name.includes('\0')
 }
 
+/** Reads an env var case-insensitively on Windows and exact-case elsewhere. */
+export function readEnvironmentVariable(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  if (env[name] !== undefined) {
+    return env[name]
+  }
+  if (platform !== 'win32') {
+    return undefined
+  }
+  const upper = name.toUpperCase()
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === upper && env[key] !== undefined) {
+      return env[key]
+    }
+  }
+  return undefined
+}
+
 /** Windows children select the first sorted alias, so configured names must replace every alias. */
 export function overlayEnvironmentVariables<T extends string | undefined>(
   base: Readonly<Record<string, T>>,
@@ -24,6 +45,28 @@ export function overlayEnvironmentVariables<T extends string | undefined>(
     }
   }
   return { ...merged, ...normalized }
+}
+
+/** Like `overlayEnvironmentVariables`, but keeps override spellings: WSL and Terraform read names with case. */
+export function overlayEnvironmentKeepingNames(
+  base: NodeJS.ProcessEnv,
+  overrides: NodeJS.ProcessEnv | undefined,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const kept = { ...base }
+  if (platform === 'win32' && overrides) {
+    const overridden = new Set(
+      Object.keys(overrides)
+        .filter((key) => overrides[key] !== undefined)
+        .map((key) => key.toUpperCase())
+    )
+    for (const key of Object.keys(kept)) {
+      if (!Object.hasOwn(overrides, key) && overridden.has(key.toUpperCase())) {
+        delete kept[key]
+      }
+    }
+  }
+  return { ...kept, ...overrides }
 }
 
 /** Apply launch-env overrides and clear their written keys from `envToDelete` so a later finalize step keeps them. */

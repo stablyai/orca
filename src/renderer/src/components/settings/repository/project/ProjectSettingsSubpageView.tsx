@@ -7,6 +7,8 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { getDefaultRepoDisplayName } from '#shared/repository/repo-display-name'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
@@ -63,7 +65,7 @@ type ProjectSettingsSubpageViewProps = {
   ) => void | Promise<unknown>
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
   refreshRepoWorktrees: (repoId: string) => void | Promise<unknown>
-  onBack: () => void
+  onBack?: () => void
 }
 
 export function ProjectSettingsSubpageView(
@@ -96,6 +98,7 @@ export function ProjectSettingsSubpageView(
                 id={`repo-display-name-${repo.id}`}
                 repoId={repo.id}
                 storeValue={repo.displayName}
+                blankReplacement={getDefaultRepoDisplayName(repo)}
                 onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
                 className="h-9 text-sm"
               />
@@ -195,7 +198,9 @@ export function ProjectSettingsSubpageView(
           {!isFolder && !repo.connectionId ? (
             <WorktreeSymlinksSection repo={repo} updateRepo={updateSelectedRepo} />
           ) : null}
-          {!isFolder ? <SparsePresetSettingsSection repoId={repo.id} /> : null}
+          {!isFolder ? (
+            <SparsePresetSettingsSection key={getRepoHostIdentity(repo)} repo={repo} />
+          ) : null}
           <RepositoryFormatterSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />
         </>
       )
@@ -257,13 +262,15 @@ export function ProjectSettingsSubpageView(
 
   return (
     <div className="space-y-6">
-      <div>
-        <Button type="button" variant="ghost" size="sm" onClick={props.onBack}>
-          <ChevronLeft className="size-4" />
-          {projectName}
-        </Button>
-      </div>
-      <div className="space-y-8">{content}</div>
+      {props.onBack ? (
+        <div>
+          <Button type="button" variant="ghost" size="sm" onClick={props.onBack}>
+            <ChevronLeft className="size-4" />
+            {projectName}
+          </Button>
+        </div>
+      ) : null}
+      <div className="space-y-10">{content}</div>
     </div>
   )
 }

@@ -1,7 +1,9 @@
 import {
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
-  type AutomaticAccountSwitchFloors
-} from '../../settings/host-owned-settings'
+  isAutomaticSwitchingOn,
+  switchProviderForAgent,
+  type AutomaticSwitchPreferences
+} from '../../settings/automatic-account-switching'
+import type { AutomaticAccountSwitchFloors } from '../../settings/host-owned-settings'
 
 export type NativeChatUsageLimitAutoContinueSettings = {
   /** On by default: when a chat stops on a usage limit with a known reset time, send it
@@ -13,15 +15,18 @@ export type NativeChatUsageLimitAutoContinueSettings = {
 }
 
 type UsageLimitContinueSettingsInput =
-  | (Partial<NativeChatUsageLimitAutoContinueSettings> & { automaticAccountSwitching?: boolean })
+  | (NativeChatUsageLimitAutoContinueSettings & AutomaticSwitchPreferences)
   | null
   | undefined
 
 /** A chat continues by itself after a usage limit when either auto-continue or automatic switching is on. */
-export function continuesAfterUsageLimit(settings: UsageLimitContinueSettingsInput): boolean {
+export function continuesAfterUsageLimit(
+  settings: UsageLimitContinueSettingsInput,
+  provider?: string
+): boolean {
   return (
     settings?.nativeChatAutoContinueAfterUsageLimit === true ||
-    settings?.automaticAccountSwitching === true
+    isAutomaticSwitchingOn(settings, provider)
   )
 }
 
@@ -29,18 +34,18 @@ export function continuesAfterUsageLimit(settings: UsageLimitContinueSettingsInp
 export function lowerSwitchFloorForCut(
   provider: string,
   settings:
-    | {
-        automaticAccountSwitching?: boolean
+    | (AutomaticSwitchPreferences & {
         automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
-      }
+      })
     | undefined,
   turnEndedAt: number | undefined
 ): AutomaticAccountSwitchFloors | undefined {
-  const switchProvider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((p) => p === provider)
+  const switchProvider = switchProviderForAgent(provider)
   if (
     !switchProvider ||
     turnEndedAt === undefined ||
-    settings?.automaticAccountSwitching !== true
+    !settings ||
+    !isAutomaticSwitchingOn(settings, switchProvider)
   ) {
     return undefined
   }

@@ -1,9 +1,9 @@
 // #57993: reads of a relayed server that heard no change since the last fetch share that worktree.ps;
 // a change heard after it, or the reuse window passing, fetches again.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
-import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
@@ -51,7 +51,8 @@ function relayedServer(capabilities: string[]) {
       watches.push(callbacks)
       return { close: () => {}, current: () => true }
     },
-    onStatusChanged: () => () => {}
+    onStatusChanged: () => () => {},
+    onEnvironmentRetired: () => () => {}
   } as unknown as MobileDesktopRelayHosts
   const catalog = new MobileRelayHostCatalog({
     hosts,
@@ -107,12 +108,5 @@ describe('relayed server row reads', () => {
     vi.advanceTimersByTime(RELAYED_ROWS_REUSE_MS)
     await server.read('phone-1')
     expect(server.call).toHaveBeenCalledTimes(4)
-  })
-
-  it('fetches on every read from a server that announces no row changes', async () => {
-    const server = relayedServer([])
-    await server.read('phone-1')
-    await server.read('phone-2')
-    expect(server.call).toHaveBeenCalledTimes(2)
   })
 })

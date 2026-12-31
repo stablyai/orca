@@ -1,8 +1,8 @@
-import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { resolveRuntimeWorktreeByPath } from '../workspaces/web-runtime-worktree-catalog'
+import { callGitWriteRpc } from './web-git-write-rpc'
 
 export function createGitCommitActionsApi(): Pick<
   PreloadApi['git'],
@@ -18,14 +18,7 @@ export function createGitCommitActionsApi(): Pick<
       })
     },
     sequencerContinue: async ({ worktreePath, operation }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      const result = await callRuntimeResult<GitCommitActionResult | { ok: boolean }>(
-        'git.sequencerContinue',
-        {
-          worktree: toRuntimeWorktreeSelector(worktree.id),
-          operation
-        }
-      )
+      const result = await callGitWriteRpc('git.sequencerContinue', worktreePath, { operation })
       return typeof result === 'object' && result !== null && 'outcome' in result
         ? result
         : undefined
@@ -37,19 +30,9 @@ export function createGitCommitActionsApi(): Pick<
         operation
       })
     },
-    cherryPick: async ({ worktreePath, commitId }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      return callRuntimeResult('git.cherryPick', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        commitId
-      })
-    },
-    revert: async ({ worktreePath, commitId }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      return callRuntimeResult('git.revert', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        commitId
-      })
-    }
+    cherryPick: ({ worktreePath, commitId }) =>
+      callGitWriteRpc('git.cherryPick', worktreePath, { commitId }),
+    revert: ({ worktreePath, commitId }) =>
+      callGitWriteRpc('git.revert', worktreePath, { commitId })
   }
 }

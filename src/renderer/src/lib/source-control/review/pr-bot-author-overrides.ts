@@ -2,16 +2,17 @@ import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   createBotAuthorOverrideSet,
   MAX_PR_BOT_AUTHOR_OVERRIDES,
   normalizePRCommentAuthorLogin
-} from '../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
+} from '#shared/source-control/review-comments/pr-bot-author-overrides'
 
 let overrideUpdateQueue = Promise.resolve()
 
 export function usePRBotAuthorOverrides(): ReadonlySet<string> {
-  const overrides = useAppStore((s) => s.settings?.prBotAuthorOverrides)
+  const overrides = useAppStoreKey('settings', (settings) => settings?.prBotAuthorOverrides)
   return useMemo(() => createBotAuthorOverrideSet(overrides), [overrides])
 }
 
@@ -40,5 +41,9 @@ export function setPRBotAuthorOverride(author: string, isBot: boolean): void {
       }
     })
     // A failed write must not poison later override updates.
-    .catch(() => undefined)
+    .catch(() => {
+      toast.error(
+        translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again.")
+      )
+    })
 }

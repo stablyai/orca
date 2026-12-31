@@ -1,50 +1,20 @@
-import type {
-  GitHubPRMergeMethod,
-  PRState
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import { githubRepoIdentityKey } from '../../../../../../src/shared/github/repositories/repository-identity-key'
+import type { GitHubPRMergeMethod, PRState } from '#shared/github/pull-requests/pull-request-types'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
-import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
-import type { PrActionMutations } from './pr-action-mutation-contract'
+import {
+  busyKeyEquals,
+  prActionsIdentity,
+  type PrActionBusyKey,
+  type PrActionsEngineConfig
+} from './pr-action-mutation-contract'
 import { translate } from '../../../../i18n/mobile-i18n'
 import * as haptics from '../../../../platform/haptics/haptics'
 
+export type { PrActionBusyKey }
+
 const mergeFailureMessage = (): string =>
   translate('session.prActionsEngine.mergeFailed', 'Failed to merge pull request.')
-
-export type PrActionBusyKey =
-  | { kind: 'merge' }
-  | { kind: 'autoMerge' }
-  | { kind: 'state' }
-  | { kind: 'reviewer'; login: string }
-  | { kind: 'rerun' }
-
-export function busyKeyEquals(a: PrActionBusyKey | null, b: PrActionBusyKey): boolean {
-  if (!a || a.kind !== b.kind) {
-    return false
-  }
-  if (a.kind === 'reviewer' && b.kind === 'reviewer') {
-    return a.login === b.login
-  }
-  return true
-}
-
-export type PrActionsEngineConfig = {
-  mutations: PrActionMutations
-  prNumber: number
-  headSha?: string | null
-  prRepo?: GitHubPrRepoSlug | null
-  /** Re-reads what the settled action changed. */
-  refetch: (action: PrActionBusyKey) => void | Promise<void>
-  onChange: () => void
-}
-
-function prActionsIdentity(cfg: PrActionsEngineConfig): string {
-  const repo = cfg.prRepo ? githubRepoIdentityKey(cfg.prRepo) : ''
-  return `${cfg.prNumber}:${repo}`
-}
 
 export class PrActionsEngine {
   private cfg: PrActionsEngineConfig
@@ -186,15 +156,26 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  /** `expectedHeadSha`: the PR head the user saw when choosing to merge; GitHub refuses if it moved. */
-  async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<boolean> {
+  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved; a GitLab rebase checks just before.
+   *  `onDone` runs as the host says yes, to the merge or to a queued one; the promise also waits for the reread. */
+  async merge(
+    method?: GitHubPRMergeMethod,
+    expectedHeadSha?: string | null,
+    onDone?: (queued: boolean) => void
+  ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
       const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
       // Landing a PR is one of the few outcomes that buzzes success.
-      this.settle(identity, outcome, { onSuccess: haptics.triggerSuccess, onRevert: () => {} })
+      this.settle(identity, outcome, {
+        onSuccess: () => {
+          haptics.triggerSuccess()
+          onDone?.(outcome.ok && outcome.queued === true)
+        },
+        onRevert: () => {}
+      })
       return outcome.ok
     } catch (err) {
       if (this.identity === identity) {

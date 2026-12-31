@@ -1,7 +1,7 @@
 import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { lstat } from 'node:fs/promises'
-import { isUnsupportedWorktreeAddLockReasonError } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { isUnsupportedWorktreeAddLockReasonError } from '#shared/git/worktrees/git-worktree-command-capabilities'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -19,8 +19,10 @@ import {
 } from './worktree-preparation-discard'
 import {
   lockWorktreePreparation,
+  readPreparationCheckoutIdentity,
   verifyWorktreePreparationLock,
-  WorktreePreparationLockOwnershipError
+  WorktreePreparationLockOwnershipError,
+  writePreparationCheckoutIdentity
 } from './worktree-preparation-lock'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 
@@ -81,7 +83,16 @@ export async function addLockedWorktreePreparation(
         options.signal?.throwIfAborted()
         try {
           await gitExecFileAsync(
-            ['worktree', 'add', '--detach', '--no-checkout', ...lockArgs, worktreePath, baseRef],
+            [
+              'worktree',
+              'add',
+              '--detach',
+              '--no-checkout',
+              ...lockArgs,
+              '--',
+              worktreePath,
+              baseRef
+            ],
             {
               ...gitExecOptions(repoPath, options),
               observeChildTermination: (terminated, writes) => {
@@ -112,10 +123,16 @@ export async function addLockedWorktreePreparation(
           try {
             await add(['--lock', '--reason', lockReason])
             added = true
+            const identity = await readPreparationCheckoutIdentity(worktreePath, options)
             const lockPath = await verifyWorktreePreparationLock(worktreePath, lockReason, options)
             operation.setDiscard((cleanupOptions) =>
               discardPreparedWorktree(repoPath, worktreePath, cleanupOptions, lockReason, lockPath)
             )
+            await writePreparationCheckoutIdentity(lockPath, identity, operation, {
+              worktreePath,
+              lockReason,
+              options
+            })
             return lockPath
           } catch (error) {
             if (!issued) {

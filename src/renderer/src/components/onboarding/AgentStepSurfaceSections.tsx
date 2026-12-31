@@ -12,19 +12,6 @@ import { TerminalLaunchDemo } from './TerminalLaunchDemo'
 
 const emphasis = { em: <span className="font-medium text-foreground" /> }
 
-/** Terminal mode marks which agents could also open in Chat UI. */
-export function chatAvailableDetail(
-  opensAsChat: boolean,
-  t: Translate = translate
-): React.ReactNode {
-  return opensAsChat ? (
-    <>
-      <MessagesSquare />
-      {t('components.onboarding.agentStep.chatAvailable', 'Chat available')}
-    </>
-  ) : undefined
-}
-
 const surfacePillClass =
   'inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 font-medium text-foreground'
 
@@ -87,7 +74,7 @@ export function AgentSurfaceModeRow({
   )
 }
 
-export function AgentStepNotice({
+function AgentStepNotice({
   tone = 'neutral',
   children,
   actionLabel,
@@ -206,7 +193,7 @@ export function ChatModeTerminalTip() {
                 )
               : t(
                   'components.onboarding.agentStep.terminalTip',
-                  'Switch back any time in <em>Settings → Chat UI</em>. You can also start any agent in a terminal from the <em>+</em> menu.'
+                  'Switch back any time in <em>Settings → Chat & voice → Chat UI</em>. You can also start any agent in a terminal from the <em>+</em> menu.'
                 )
           }
           components={emphasis}
@@ -260,7 +247,7 @@ export function TerminalModeChatTip({ onUseChat }: { onUseChat: () => void }) {
           i18n={i18n}
           defaults={t(
             'components.onboarding.agentStep.chatTip',
-            'Want chat too? Turn it on any time in <em>Settings → Chat UI</em>.'
+            'Want chat too? Turn it on any time in <em>Settings → Chat & voice → Chat UI</em>.'
           )}
           components={emphasis}
         />

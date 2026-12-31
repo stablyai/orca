@@ -5,29 +5,16 @@ import type {
   LinearProjectListRequest,
   LinearIssueTaskUpdateRequest,
   LinearStatusSetRequest
-} from '../../shared/linear/agent-access'
-import type {
-  LinearAttachResult,
-  LinearCreateResult,
-  LinearIssueListResult,
-  LinearIssueContextResult,
-  LinearProjectListResult,
-  LinearIssueTaskUpdateResult,
-  LinearSearchResult,
-  LinearStatusSetResult,
-  LinearTeamLabelsResult,
-  LinearTeamListResult,
-  LinearTeamMembersResult,
-  LinearTeamStatesResult
-} from '../../shared/linear/agent-result-types'
-import { clampLinearSearchLimit } from '../../shared/linear/agent-access'
+} from '#shared/linear/agent-access'
+import { clampLinearSearchLimit } from '#shared/linear/agent-access'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import {
@@ -43,7 +30,7 @@ import {
   getRequiredNonNegativeIntegerFlag,
   getRequiredRepeatedStringFlag,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 import {
   formatLinearAttach,
@@ -83,7 +70,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
   ...LINEAR_VIEW_HANDLERS,
   'linear issue': async ({ flags, client, cwd, json }) => {
     const request = buildIssueRequest(flags, cwd, client.isRemote)
-    const response = await client.call<LinearIssueContextResult>('linear.issueContext', request, {
+    const response = await client.call('linear.issueContext', request, {
       timeoutMs: flags.get('full') === true ? ISSUE_CONTEXT_TIMEOUT_MS : undefined
     })
     if (!json) {
@@ -93,7 +80,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
   },
   'linear search': async ({ flags, client, json }) => {
     const limit = clampLinearSearchLimit(getOptionalPositiveIntegerFlag(flags, 'limit'))
-    const response = await client.call<LinearSearchResult>('linear.agentSearchIssues', {
+    const response = await client.call('linear.agentSearchIssues', {
       query: getRequiredStringFlag(flags, 'query'),
       limit,
       workspaceId: getOptionalStringFlag(flags, 'workspace')
@@ -104,7 +91,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearSearch)
   },
   'linear team list': async ({ flags, client, json }) => {
-    const response = await client.call<LinearTeamListResult>('linear.agentTeamList', {
+    const response = await client.call('linear.agentTeamList', {
       workspaceId: getOptionalStringFlag(flags, 'workspace')
     })
     if (!json) {
@@ -113,21 +100,21 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, formatLinearTeamList)
   },
   'linear team members': async ({ flags, client, json }) => {
-    const response = await client.call<LinearTeamMembersResult>('linear.agentTeamMembers', {
+    const response = await client.call('linear.agentTeamMembers', {
       teamInput: getRequiredStringFlag(flags, 'team'),
       workspaceId: getOptionalStringFlag(flags, 'workspace')
     })
     printResult(response, json, formatLinearTeamMembers)
   },
   'linear team states': async ({ flags, client, json }) => {
-    const response = await client.call<LinearTeamStatesResult>('linear.agentTeamStates', {
+    const response = await client.call('linear.agentTeamStates', {
       teamInput: getRequiredStringFlag(flags, 'team'),
       workspaceId: getOptionalStringFlag(flags, 'workspace')
     })
     printResult(response, json, formatLinearTeamStates)
   },
   'linear team labels': async ({ flags, client, json }) => {
-    const response = await client.call<LinearTeamLabelsResult>('linear.agentTeamLabels', {
+    const response = await client.call('linear.agentTeamLabels', {
       teamInput: getRequiredStringFlag(flags, 'team'),
       workspaceId: getOptionalStringFlag(flags, 'workspace')
     })
@@ -139,7 +126,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
       workspaceId: getOptionalStringFlag(flags, 'workspace')
     }
-    const response = await client.call<LinearProjectListResult>('linear.agentProjectList', request)
+    const response = await client.call('linear.agentProjectList', request)
     if (!json) {
       printLinearProjectListWarnings(response.result)
     }
@@ -154,7 +141,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       limit,
       workspaceId: getOptionalStringFlag(flags, 'workspace')
     }
-    const response = await client.call<LinearIssueListResult>('linear.agentIssueList', request)
+    const response = await client.call('linear.agentIssueList', request)
     if (!json) {
       printLinearListWarnings(response.result)
     }
@@ -165,7 +152,7 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       ...buildWriteTargetRequest(flags, cwd, client.isRemote),
       to: getRequiredStringFlag(flags, 'to')
     }
-    const response = await client.call<LinearStatusSetResult>('linear.issueSetState', request, {
+    const response = await client.call('linear.issueSetState', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
     })
     printResult(response, json, formatLinearStatusSet)
@@ -224,14 +211,15 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
       title: getOptionalStringFlag(flags, 'title'),
       writeId: getOptionalWriteId(flags)
     }
-    const response = await client.call<LinearAttachResult>('linear.issueAttachLink', request, {
+    const response = await client.call('linear.issueAttachLink', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
     })
     printResult(response, json, formatLinearAttach)
   },
   'linear create': async ({ flags, client, cwd, json }) => {
-    rejectAllWorkspaceForWrite(flags)
-    const parentInput = getOptionalStringFlag(flags, 'parent')
+    const workspaceId = getWriteWorkspaceId(flags)
+    // An empty --parent must fail: create reads a missing parent as "top-level issue".
+    const parentInput = getPresentStringFlag(flags, 'parent')
     const parentCurrent = flags.get('parent-current') === true
     if (parentInput && parentCurrent) {
       throw new RuntimeClientError(
@@ -243,23 +231,24 @@ export const LINEAR_HANDLERS: Record<string, CommandHandler> = {
     const request: LinearCreateRequest = {
       title: getRequiredStringFlag(flags, 'title'),
       ...(body !== undefined ? { body } : {}),
-      teamInput: getOptionalStringFlag(flags, 'team'),
-      projectInput: getOptionalStringFlag(flags, 'project'),
+      // An empty value must fail: a missing team means the parent's, the others leave the field unset.
+      teamInput: getPresentStringFlag(flags, 'team'),
+      projectInput: getPresentStringFlag(flags, 'project'),
       state: getOptionalStringFlag(flags, 'state'),
-      assignee: getOptionalStringFlag(flags, 'assignee'),
+      assignee: getPresentStringFlag(flags, 'assignee'),
       priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
       estimate: flags.has('estimate')
         ? getRequiredNonNegativeIntegerFlag(flags, 'estimate')
         : undefined,
       dueDate: flags.has('due-date') ? getDueDateFlag(flags, 'due-date') : undefined,
-      labels: getRepeatedStringFlag(flags, 'label'),
+      labels: getPresentNonBlankRepeatedStringFlag(flags, 'label'),
       parentInput,
       parentCurrent,
-      workspaceId: getOptionalStringFlag(flags, 'workspace'),
+      workspaceId,
       writeId: getOptionalWriteId(flags),
       context: buildLinearCurrentContext(cwd, client.isRemote)
     }
-    const response = await client.call<LinearCreateResult>('linear.issueCreate', request, {
+    const response = await client.call('linear.issueCreate', request, {
       timeoutMs: LINEAR_WRITE_TIMEOUT_MS
     })
     printResult(response, json, formatLinearCreate)
@@ -270,13 +259,9 @@ async function runTaskUpdate(
   { client, json }: Parameters<CommandHandler>[0],
   request: LinearIssueTaskUpdateRequest
 ): Promise<void> {
-  const response = await client.call<LinearIssueTaskUpdateResult>(
-    'linear.issueUpdateTask',
-    request,
-    {
-      timeoutMs: LINEAR_WRITE_TIMEOUT_MS
-    }
-  )
+  const response = await client.call('linear.issueUpdateTask', request, {
+    timeoutMs: LINEAR_WRITE_TIMEOUT_MS
+  })
   printResult(response, json, formatLinearTaskUpdate)
 }
 

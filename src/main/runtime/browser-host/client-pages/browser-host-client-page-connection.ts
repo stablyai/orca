@@ -12,7 +12,7 @@ import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { requireBrowserHostLeaseState } from '../leases/browser-host-lease-state-resolution'
 import { pendingBrowserHostProfileSwitches } from '../profiles/browser-host-client-profile-switch'
 
@@ -21,7 +21,7 @@ export function requireBrowserClientPageConnection(
   dependencies: {
     authorityRuntimeId: string
     authorityEpoch: string
-    leasesByClientId: Map<string, BrowserHostLeaseState>
+    leasesByKey: Map<string, BrowserHostLeaseState>
     pagePlacements: BrowserHostPagePlacementRegistry
   }
 ): RuntimeBrowserClientPlacement {
@@ -43,7 +43,7 @@ export function requireBrowserClientPageConnection(
   }
   const state = requireBrowserHostLeaseState(
     dependencies.authorityEpoch,
-    dependencies.leasesByClientId,
+    dependencies.leasesByKey,
     {
       authorityEpoch: dependencies.authorityEpoch,
       browserHostClientId: input.placement.browserHostClientId,

@@ -7,21 +7,41 @@ import {
   assertSshConnectsNotFenced,
   connectInFlight,
   runSshTestConnectionProbe
-} from './ssh-connect-attempt-registry'
-import { connectTarget } from './ssh-connect-flow'
-import { connectionManager } from './ssh-ipc-context'
-import { getPublicSshState } from './ssh-renderer-broadcast'
-import { disconnectSshHostForUser } from './ssh-host-user-disconnect'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '../../ssh/connection/ssh-connect-attempt-registry'
+import { connectTarget, legacyRelayBridgeRecoveryHooks } from './ssh-connect-flow'
+import { connectionManager } from '../../ssh/application/ssh-application-context'
+import { installManagedOrcadMigrationRecoveryHost } from '../../runtime/environments/managed-orcad/managed-orcad-migration-recovery'
+import { publishHostServerStatus } from '../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
+import { noteAutomationsLeftDisabled } from '../../runtime/environments/managed-orcad/managed-server-notes-over-setup'
+import { getPublicSshState } from '../../ssh/application/ssh-renderer-broadcast'
+import { disconnectSshHostForUser } from '../../ssh/application/ssh-host-user-disconnect'
+import { describeRejectedSshConnect } from '../../ssh/connection/ssh-connect-failure-next-step'
 import {
   clearSshCredentialDeclined,
   isSshCredentialDeclined
 } from '../../ssh/authentication/ssh-credential-decline'
 
 export function registerSshConnectionHandlers(handle: RegisterSshRequest): void {
+  const dialTarget: typeof connectTarget = (targetId, options) => connectTarget(targetId, options)
   setSshTargetRegistryHandlers({
-    connect: connectTarget,
+    connect: dialTarget,
     getState: (targetId: string) => getPublicSshState(targetId)
+  })
+  installManagedOrcadMigrationRecoveryHost({
+    ...legacyRelayBridgeRecoveryHooks(),
+    isConnectInFlight: (targetId) => connectInFlight.has(targetId),
+    isTransportConnected: (targetId) =>
+      connectionManager?.getState(targetId)?.status === 'connected',
+    connectAutomatic: (targetId) => dialTarget(targetId, { automatic: true }),
+    publishAutomationsLeftDisabled: (targetId, environmentId, automationsLeftDisabled) => {
+      if (connectionManager?.getState(targetId)?.status === 'disconnected') {
+        return
+      }
+      const status = noteAutomationsLeftDisabled(targetId, environmentId, automationsLeftDisabled)
+      if (status) {
+        publishHostServerStatus(targetId, status)
+      }
+    }
   })
 
   handle('ssh:connect', async (args: { targetId: string; automatic?: boolean }) => {
@@ -62,7 +82,7 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
         const state = await inFlight.promise
         return { success: true, state }
       } catch (err) {
-        return { success: false, error: errorMessage(err) }
+        return { success: false, error: describeRejectedSshConnect(err) }
       }
     }
 
@@ -79,7 +99,7 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
     try {
       return { success: true, state: await probe }
     } catch (err) {
-      return { success: false, error: errorMessage(err) }
+      return { success: false, error: describeRejectedSshConnect(err) }
     }
   })
 }

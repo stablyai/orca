@@ -1,15 +1,20 @@
+import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import type { AppState } from '../../../store/types'
-import { titleHasAgentName } from '../../../../../shared/agent-status/title/agent-name-token-match'
+import {
+  resolveWorktreeConnectionFromRoutingIndex,
+  type AgentStatusPaneRoutingIndex
+} from './agent-status-pane-routing-index'
+import { titleHasAgentName } from '#shared/agent-status/title/agent-name-token-match'
 import type {
   AgentStatusEntry,
   AgentType,
   ParsedAgentStatusPayload
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { resolveAgentStatusIdentity } from '../../../../../shared/agent-status/identity/agent-status-identity'
-import { sameAgentStatusTerminalOwner } from '../../../../../shared/agent-status/identity/agent-status-terminal-owner'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { resolveAgentStatusIdentity } from '#shared/agent-status/identity/agent-status-identity'
+import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { useAppStore } from '../../../store/index'
 
 export function isAgentStatusForRecentlyClosedTab(
@@ -175,4 +180,41 @@ export function isInheritedFromActivePane(
       now: data.receivedAt
     }).inheritedFromActivePane
   )
+}
+
+export function resolveFallbackAgentStatusOwnership(
+  data: AgentStatusIpcPayload,
+  authorityRestartId: string | undefined,
+  routingIndex: AgentStatusPaneRoutingIndex
+): {
+  readonly owningWorktreeId: string
+  readonly repoConnectionId: string | null
+  readonly repoConnectionResolved: boolean
+} | null {
+  if (
+    authorityRestartId ||
+    !data.worktreeId ||
+    (!hasRuntimeBackedWorktreeAttribution(data) && data.ownerWindowClosed !== true)
+  ) {
+    return null
+  }
+  const fallbackOwnership = resolveWorktreeConnectionFromRoutingIndex(routingIndex, data.worktreeId)
+  if (fallbackOwnership.worktreeExists) {
+    return {
+      owningWorktreeId: data.worktreeId,
+      repoConnectionId: fallbackOwnership.repoConnectionId,
+      repoConnectionResolved: fallbackOwnership.repoConnectionResolved
+    }
+  }
+  if (data.ownerWindowClosed === true) {
+    // Delegated closed-main workspace (e.g. folder workspace or unhydrated worktree): main already validated the hook.
+    return {
+      owningWorktreeId: data.worktreeId,
+      repoConnectionId: isWslHookRelayConnectionId(data.connectionId)
+        ? null
+        : (data.connectionId ?? null),
+      repoConnectionResolved: true
+    }
+  }
+  return null
 }

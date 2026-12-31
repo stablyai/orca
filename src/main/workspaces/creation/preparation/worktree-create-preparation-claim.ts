@@ -1,9 +1,57 @@
+import { randomUUID } from 'node:crypto'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { worktreeBaseRefFamily } from '../../../../shared/worktree/base-refs/base-ref'
-import type { PreparedCheckoutMissReason } from '../../../../shared/worktree/creation/create-timing-vocabulary'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { worktreeBaseRefFamily } from '#shared/worktree/base-refs/base-ref'
+import {
+  WORKTREE_CREATE_PREPARATION_DIRECTORY,
+  createWorktreePreparationLockReason
+} from '#shared/worktree/creation/create-preparation'
+import type { PreparedCheckoutMissReason } from '#shared/worktree/creation/create-timing-vocabulary'
+import type { AddWorktreeOptions } from '../../../git/worktrees/worktree-operation-options'
+import type { WorktreePreparationOperation } from '../../../git/worktrees/creation/worktree-preparation-operation'
+import type { PreparationActivity } from './worktree-create-preparation-activity'
 
-export type PreparationSelectionMissReason = Extract<
+export type PreparationEntry = {
+  key: string
+  repoPath: string
+  repoPathKey: string
+  workspaceRoot: string
+  workspaceRootKey: string
+  wslDistro: string
+  baseBranch: string
+  canonicalBase: string
+  preparedPath: string
+  lockReason: string
+  lockPath?: string
+  options: AddWorktreeOptions
+  canPrepare?: () => boolean
+  createdAt: number
+  ready: Promise<void>
+  operation: WorktreePreparationOperation
+  checkoutStarted: boolean
+  activity: PreparationActivity
+}
+
+export function allocatePreparationLocation(
+  workspaceRoot: string,
+  machineIdentity: string | null
+): {
+  preparationRoot: string
+  preparedPath: string
+  lockReason: string
+} {
+  const preparationId = `${process.pid}-${randomUUID()}`
+  const lockReason = createWorktreePreparationLockReason(preparationId, machineIdentity)
+  const paths = isWindowsAbsolutePathLike(workspaceRoot) ? win32 : posix
+  const preparationRoot = paths.join(workspaceRoot, WORKTREE_CREATE_PREPARATION_DIRECTORY)
+  return {
+    preparationRoot,
+    preparedPath: paths.join(preparationRoot, preparationId),
+    lockReason
+  }
+}
+
+type PreparationSelectionMissReason = Extract<
   PreparedCheckoutMissReason,
   | 'none_armed'
   | 'repo_mismatch'
@@ -12,7 +60,7 @@ export type PreparationSelectionMissReason = Extract<
   | 'wsl_distro_mismatch'
 >
 
-export type PreparationCandidate = {
+type PreparationCandidate = {
   repoPathKey: string
   workspaceRootKey: string
   wslDistro: string
@@ -23,7 +71,7 @@ export type PreparationCandidate = {
   createdAt: number
 }
 
-export type PreparationRequest = {
+type PreparationRequest = {
   repoPathKey: string
   workspaceRootKey: string
   wslDistro: string
@@ -49,7 +97,7 @@ export function preparationEntryKey(
   return `${repoPathKey}\0${workspaceRootKey}\0${canonicalBase}\0${wslDistro}`
 }
 
-export type PreparationSelection<T> =
+type PreparationSelection<T> =
   /** Reuse this canonical base when re-arming to avoid a second ref probe. */
   | { kind: 'exact'; candidate: T; canonicalBase: string }
   | { kind: 'retarget'; candidate: T; canonicalBase: string }

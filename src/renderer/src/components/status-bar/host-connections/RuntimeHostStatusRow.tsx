@@ -11,12 +11,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type {
   RuntimeHostBlockedCopy,
   RuntimeHostBlockedRecovery
@@ -66,7 +65,7 @@ function runtimeStatusTone(state: RuntimeHostConnectionState): string {
     state === 'workspace-window-closed' ||
     state === 'runtime-unavailable'
   ) {
-    return 'text-yellow-500'
+    return 'text-status-warning-text'
   }
   return 'text-muted-foreground'
 }
@@ -227,8 +226,7 @@ export function RuntimeHostStatusRow({
         )
       : null
   const diagnosticLabel = [lastConnectedLabel, reconnectAttemptLabel].filter(Boolean).join(' · ')
-  const rawDetail =
-    blocked?.detail ?? diagnostics?.lastError ?? diagnostics?.lastClose?.reason ?? detail
+  const rawDetail = diagnostics?.lastError ?? diagnostics?.lastClose?.reason ?? detail
   const failureSummary = blocked?.summary ?? runtimeFailureSummary(state, t)
   const failureExplanation = blocked ? blocked.explanation : runtimeFailureExplanation(state, t)
   const dotColor = blocked ? 'bg-destructive' : runtimeDotColor(state)
@@ -241,7 +239,7 @@ export function RuntimeHostStatusRow({
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12px] font-medium">{label}</div>
         <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-          <span>
+          <span className="shrink-0">
             {t('auto.components.status.bar.SshStatusSegment.remote_server', 'Remote Server')}
           </span>
           <span aria-hidden="true">·</span>

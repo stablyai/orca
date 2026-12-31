@@ -1,21 +1,22 @@
-import type { StructuredTab } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { Translate } from '@/i18n/use-translate'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
+import { agentRowStateDecaysAfter } from '#shared/agent-status/presentation/agent-row-decay-state'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { resolvePaneBuild, type ActivityEventBuildCache } from './activity-event-build-cache'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
 import {
   attributedActivityTabContext,
   resolveActivityEventOwner,
   type ActivityEventOwner,
-  type ActivityTabContext,
-  type ActivityTabHostIndex
+  type ActivityTabContext
 } from './activity-event-builder-context'
+import type { ActivityTabHostIndex } from '@/lib/workspace/activity/activity-tab-hosts'
 import { activityLiveAgentState } from './activity-event-state'
+import { isOrphanedCompletedActivityChat } from './activity-orphaned-chat'
 import { isOrphanedActivityWorktree } from './activity-standalone-worktree'
 import type { LivePaneCacheSlot } from './activity-live-pane-slot-cache'
 
@@ -150,6 +151,18 @@ export function buildLiveActivityPaneSlot(
     ctx.cache,
     seenCacheKeys
   )
+  const orphanedChat = isOrphanedCompletedActivityChat({
+    missingWorktree: owner.missingWorktree,
+    isChatPane,
+    entry,
+    worktreeId: context.worktreeId,
+    tabHostId: tabHostIndex.get(context.worktreeId)?.get(context.tab.id),
+    worktreeMap: args.worktreeMap,
+    repos: args.repos,
+    hasLivePty,
+    orchestration,
+    rowOrchestration: build.rowEntry.orchestration
+  })
   const rawDecaysAfter = agentRowStateDecaysAfter(entry)
   return {
     cacheKey,
@@ -170,6 +183,6 @@ export function buildLiveActivityPaneSlot(
     // Already-stale rows stay stale while the clock moves forward.
     decaysAfter:
       rawDecaysAfter !== undefined && rawDecaysAfter >= args.now ? rawDecaysAfter : undefined,
-    build
+    build: orphanedChat ? null : build
   }
 }

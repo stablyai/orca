@@ -1,4 +1,4 @@
-export type InitialSessionTerminalAutoCreateInput = {
+type InitialSessionTerminalAutoCreateInput = {
   newlyCreatedWorkspace: boolean
   connected: boolean
   tabsLoaded: boolean

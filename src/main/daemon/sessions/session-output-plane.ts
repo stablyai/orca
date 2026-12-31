@@ -1,18 +1,19 @@
+import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
-} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { XtermConptyOptions } from '../../../shared/terminal/pty/native-process/xterm-conpty-options'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { XtermConptyOptions } from '#shared/terminal/pty/native-process/xterm-conpty-options'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import { StartupDeviceAttributesQueryFilter } from '../emulation/startup-device-attributes-responder'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
-import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import type { PtyIngressEmission } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
 import { SessionEmulatorSlot } from './session-emulator-slot'
@@ -31,7 +32,7 @@ export type AttachedClient = {
   onExit: (code: number, incarnationId: string, cause?: TerminalExitCause) => void
 }
 
-export type SessionOutputPlaneOptions = {
+type SessionOutputPlaneOptions = {
   cols: number
   rows: number
   scrollback?: number | undefined
@@ -54,7 +55,10 @@ export class SessionOutputPlane {
   private readonly canSuspendExternal: (() => boolean) | undefined
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
   private attachedClients: AttachedClient[] = []
-  private readonly pendingOutput = new SessionPendingOutputBuffer()
+  private readonly pendingOutput = new SessionPendingOutputBuffer(
+    () => this.emulatorSlot.getSnapshot({ scrollbackRows: 0 }),
+    () => this.emulatorSlot.isAlternateScreen()
+  )
   private _outputSequence = 0
   // Main counts a new session's stream from its first attach, so bytes emitted before it (ConPTY's startup preamble) stay out of the sequence.
   private streamOpened = false
@@ -77,13 +81,13 @@ export class SessionOutputPlane {
       this.historySeedShellPosition = h.historySeedShellPosition
       this._outputSequence = h.outputSequence
       this.streamOpened = h.streamOpened
-      this.pendingOutput.hydrate(h)
       this.emulatorSlot = new SessionEmulatorSlot({
         initialCheckpoint: h.checkpoint,
         recreateOptions,
         canSuspend: this.canSuspendEmulator,
         idleSuspendMs: opts.idleSuspendMs
       })
+      this.pendingOutput.hydrate(h)
       return
     }
     const seeded = createSeededHeadlessEmulator({
@@ -111,6 +115,7 @@ export class SessionOutputPlane {
       pendingOutputRecords: this.pendingOutput.records,
       pendingOutputSeq: this.pendingOutput.seq,
       pendingOutputOverflowed: this.pendingOutput.overflowed,
+      pendingOutputClearSeq: this.pendingOutput.lastClearSeq,
       historySeeded: this.historySeeded,
       historySeedShellPosition: this.historySeedShellPosition
     })
@@ -171,14 +176,15 @@ export class SessionOutputPlane {
     this.record({ kind: 'resize', cols, rows })
   }
 
-  clearScrollback(subprocess: SubprocessHandle, isGatingWrites: boolean): void {
+  /** Returns whether PowerShell's Ctrl+L already asked the program to redraw. */
+  clearScrollback(subprocess: SubprocessHandle, isGatingWrites: boolean): boolean {
     if (this.disposed) {
-      return
+      return false
     }
     this.emulatorSlot.clearScrollback()
     this.record({ kind: 'clear' })
     subprocess.clear?.()
-    nudgePowerShellPromptRepaint({
+    return nudgePowerShellPromptRepaint({
       subprocess,
       isGatingWrites,
       isCursorOnEmptyPromptLine: () => this.isCursorOnEmptyPromptLine()
@@ -190,7 +196,7 @@ export class SessionOutputPlane {
     if (this.disposed) {
       return
     }
-    this.emulatorSlot.write(ground)
+    this.emulatorSlot.writeFireAndForget(ground)
     this.record({ kind: 'output', data: ground })
   }
 
@@ -203,7 +209,7 @@ export class SessionOutputPlane {
     return this.disposed ? Promise.resolve() : this.emulatorSlot.flushParsedWrites()
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     const base = this.disposed ? null : this.emulatorSlot.getSnapshot(opts)
     if (!base) {
       return null
@@ -266,7 +272,7 @@ export class SessionOutputPlane {
       this._outputSequence += rawLength
     }
     if (data.length > 0) {
-      this.emulatorSlot.write(data)
+      this.emulatorSlot.writeFireAndForget(data)
       data = this.deviceAttributesQueryFilter?.accept(data) ?? data
     }
     if (data.length > 0) {
@@ -290,9 +296,15 @@ export class SessionOutputPlane {
   takePendingOutput(
     includeSnapshot: boolean,
     releasedHeldBytes: string,
-    takeSnapshot: () => TerminalSnapshot | null
+    takeSnapshot: (besideBytes: () => number) => TerminalSnapshot | null,
+    wantsOverflowTail?: boolean
   ): TakePendingOutputResult {
-    return this.pendingOutput.take(includeSnapshot, releasedHeldBytes, takeSnapshot)
+    return this.pendingOutput.take(
+      includeSnapshot,
+      releasedHeldBytes,
+      takeSnapshot,
+      wantsOverflowTail
+    )
   }
 
   /** Invalidate the read surface without freeing the emulator yet. */

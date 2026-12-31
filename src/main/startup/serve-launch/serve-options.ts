@@ -1,9 +1,9 @@
 import {
   getServeFlagTypoError,
   getServeOptionValidationError
-} from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
-import { resolveOrcadBindHost } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
-import { isCliSwitchValueOn } from '../../../shared/cli/cli-argument-boundary'
+} from '#shared/remote-runtime/serve-supervisor/serve-option-validation'
+import { resolveOrcadBindHost } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+import { isCliSwitchValueOn } from '#shared/cli/cli-argument-boundary'
 
 export type ServeOptions = {
   json: boolean
@@ -105,7 +105,7 @@ export function getServeOptions(argv: readonly string[]): ServeOptions {
   const rawPort = valueAfter(optionsArgv, ['--serve-port', '--port'], true, '--serve-port')
   let wsPort: number | undefined
   if (rawPort) {
-    const parsedPort = Number(rawPort)
+    const parsedPort = rawPort.trim().length > 0 ? Number(rawPort) : Number.NaN
     if (!Number.isInteger(parsedPort) || parsedPort < 0 || parsedPort > 65535) {
       throw new Error(`Invalid --serve-port value: ${rawPort}`)
     }

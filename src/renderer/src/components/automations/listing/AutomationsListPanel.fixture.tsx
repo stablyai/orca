@@ -63,6 +63,7 @@ const hostCatalog: AutomationHostCatalogView = {
   resolution: { effective: { kind: 'all' }, entry: null, status: 'all', announceFallback: false },
   desktopAliasEnvironmentId: null,
   rows: { rows: [], automations: [], capturedOwners: new Map(), groups: [], answered: true },
+  hostKeysWithRows: new Set(),
   loadCounts: { failedHostCount: 0, totalHostCount: 1 },
   selectHost: noop,
   recover: noop,

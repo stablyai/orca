@@ -4,14 +4,9 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import type {
-  GetGitLabRateLimitResult,
-  GitLabRateLimitSnapshot
-} from '../../../../shared/gitlab/gitlab-types'
-import { useProviderRateLimitScope } from '@/components/provider-accounts/use-provider-host-scope'
-import { ProviderHostScopeControl } from '@/components/provider-accounts/ProviderHostScopeControl'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { GetGitLabRateLimitResult, GitLabRateLimitSnapshot } from '#shared/gitlab/gitlab-types'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'
@@ -46,7 +41,7 @@ export function toneForGitLabBucket(remaining: number, limit: number): 'ok' | 'w
   return 'ok'
 }
 
-export function useGitLabRateLimitSnapshot(
+function useGitLabRateLimitSnapshot(
   target: RuntimeClientTarget,
   options?: { autoRefresh?: boolean }
 ): {
@@ -73,12 +68,7 @@ export function useGitLabRateLimitSnapshot(
         const params = force ? { force: true } : undefined
         const res =
           target.kind === 'environment'
-            ? await callRuntimeRpc<GetGitLabRateLimitResult>(
-                target,
-                'gitlab.rateLimit',
-                params ?? {},
-                { timeoutMs: 30_000 }
-              )
+            ? await callRuntimeRpc(target, 'gitlab.rateLimit', params ?? {}, { timeoutMs: 30_000 })
             : ((await window.api.gl.rateLimit(params)) as GetGitLabRateLimitResult | undefined)
         if (token !== latestToken.current) {
           return
@@ -173,7 +163,6 @@ export function GitLabRateLimitPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { snapshot, hasError, isFetching, refresh } = useGitLabRateLimitSnapshot(target)
-  const budgetScope = useProviderRateLimitScope(target, 'GitLab')
 
   return (
     <div className={cn('space-y-3 rounded-md border border-border/60 p-3', className)}>
@@ -189,14 +178,6 @@ export function GitLabRateLimitPanel({
               'Orca uses REST through the GitLab CLI.'
             )}
           </p>
-          <ProviderHostScopeControl
-            labelPrefix={t(
-              'auto.components.gitlab.gitlab.rate.limit.display.budget_scope_prefix',
-              'Budget scope'
-            )}
-            scope={budgetScope}
-            className="text-xs"
-          />
         </div>
         <Button
           type="button"

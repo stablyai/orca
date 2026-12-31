@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import { readForeignBrowserHistory } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type { BrowserHistorySqliteFormat } from '../../foreign-sqlite-readers/browser-history-result'
 import {
@@ -8,14 +8,15 @@ import {
   isSafeBrowserProfileDirectory,
   type DetectedBrowser
 } from '../cookies/sources/browser-cookie-source-profiles'
+import { translateMain } from '../../i18n/main-i18n'
 
-export type BrowserHistoryReadResult =
+type BrowserHistoryReadResult =
   | { ok: true; entries: BrowserHistoryEntry[]; skippedCount: number }
   | { ok: false; error: string }
 
-function resolveHistorySource(
+async function resolveHistorySource(
   browser: DetectedBrowser
-): { dbPath: string; format: BrowserHistorySqliteFormat } | null {
+): Promise<{ dbPath: string; format: BrowserHistorySqliteFormat } | null> {
   if (browser.family === 'firefox') {
     const folder = browser.profileFolders?.get(browser.selectedProfile)
     return folder ? { dbPath: join(folder, 'places.sqlite'), format: 'firefox' } : null
@@ -25,34 +26,86 @@ function resolveHistorySource(
     return home ? { dbPath: join(home, 'Library', 'Safari', 'History.db'), format: 'safari' } : null
   }
   const def = CHROMIUM_BROWSERS.find((entry) => entry.family === browser.family)
-  const root = def ? browserRootPath(def) : null
+  const root = def ? (browser.rootPath ?? (await browserRootPath(def))) : null
   if (!def || !root || !isSafeBrowserProfileDirectory(browser.selectedProfile)) {
     return null
   }
   return { dbPath: join(root, browser.selectedProfile, 'History'), format: 'chromium' }
 }
 
-export async function readBrowserHistory(
-  browser: DetectedBrowser
-): Promise<BrowserHistoryReadResult> {
-  const source = resolveHistorySource(browser)
+export async function countBrowserHistory(
+  browser: DetectedBrowser,
+  rendererId: number
+): Promise<number | undefined> {
+  const source = await resolveHistorySource(browser)
   if (!source) {
-    return { ok: false, error: `Browsing history import is not supported for ${browser.label}.` }
+    return undefined
   }
-  const result = await readForeignBrowserHistory(source.dbPath, source.format)
+  const result = await readForeignBrowserHistory(source.dbPath, source.format, undefined, {
+    rendererId,
+    purpose: 'preview'
+  })
+  return result.status === 'count' ? result.count : undefined
+}
+
+export async function readBrowserHistory(
+  browser: DetectedBrowser,
+  rendererId: number
+): Promise<BrowserHistoryReadResult> {
+  const source = await resolveHistorySource(browser)
+  if (!source) {
+    return {
+      ok: false,
+      error: translateMain(
+        'browser.import.historyUnsupported',
+        'Browsing history import is not supported for {{browser}}.',
+        { browser: browser.label }
+      )
+    }
+  }
+  const result = await readForeignBrowserHistory(source.dbPath, source.format, undefined, {
+    rendererId,
+    purpose: 'import'
+  })
   switch (result.status) {
     case 'ok':
       return { ok: true, entries: result.entries, skippedCount: result.skippedCount }
     case 'missing':
-      return { ok: false, error: `No browsing history found in ${browser.label}.` }
+      return {
+        ok: false,
+        error: translateMain(
+          'browser.import.historyNotFound',
+          'No browsing history found in {{browser}}.',
+          { browser: browser.label }
+        )
+      }
     case 'locked':
-      return { ok: false, error: `Make sure ${browser.label} is fully closed` }
+      return {
+        ok: false,
+        error: translateMain(
+          'browser.import.closeBrowserFirst',
+          'Make sure {{browser}} is fully closed',
+          { browser: browser.label }
+        )
+      }
     case 'permission-denied':
       return {
         ok: false,
-        error: `macOS denied access to ${browser.label} history. Grant Full Disk Access to Orca in System Settings.`
+        error: translateMain(
+          'browser.import.historyPermissionDenied',
+          'macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.',
+          { browser: browser.label }
+        )
       }
+    case 'count':
     case 'error':
-      return { ok: false, error: `Could not read ${browser.label} browsing history.` }
+      return {
+        ok: false,
+        error: translateMain(
+          'browser.import.historyReadFailed',
+          'Could not read {{browser}} browsing history.',
+          { browser: browser.label }
+        )
+      }
   }
 }

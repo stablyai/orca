@@ -7,7 +7,6 @@ import React, {
   useSyncExternalStore
 } from 'react'
 import { flushSync } from 'react-dom'
-import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react'
 import type { NodeViewProps } from '@tiptap/react'
@@ -22,7 +21,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
-} from '../../../../../../shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import {
   getRichMarkdownImageResolverContextVersion,
   readRichMarkdownImageResolverContext,
@@ -31,6 +30,7 @@ import {
 import {
   getCodeBlockLanguageLabel,
   getCodeBlockLanguages,
+  getCodeBlockLanguageValue,
   isKnownCodeBlockLanguage
 } from './rich-markdown-code-block-languages'
 
@@ -85,8 +85,8 @@ export function RichMarkdownCodeBlock({
   updateAttributes
 }: NodeViewProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const language = (node.attrs.language as string) || ''
+  const languageValue = getCodeBlockLanguageValue(language)
   const [copied, setCopied] = useState(false)
   // ProseMirror mounts every node view; defer full language options so large documents avoid per-block DOM cost on each keystroke.
   const [languageListMounted, setLanguageListMounted] = useState(false)
@@ -95,7 +95,7 @@ export function RichMarkdownCodeBlock({
   const isMountedRef = useRef(false)
   const expandMermaidDiagram = useMermaidDiagramExpand()
 
-  const isMermaid = language === 'mermaid'
+  const isMermaid = languageValue === 'mermaid'
   const isCarousel = isMarkdownCarouselLanguage(language)
 
   const clearCopiedResetTimer = useCallback((): void => {
@@ -158,7 +158,8 @@ export function RichMarkdownCodeBlock({
       <select
         className="rich-markdown-code-block-lang"
         contentEditable={false}
-        value={language}
+        aria-label={t('components.native-chat.composer.codeLanguagePick', 'Code block language')}
+        value={languageValue}
         onChange={onChange}
         onMouseDown={mountLanguageList}
         onFocus={mountLanguageList}
@@ -171,7 +172,7 @@ export function RichMarkdownCodeBlock({
           ))
         ) : (
           // Closed selects need only their selected option until the user requests the list.
-          <option value={language}>{getCodeBlockLanguageLabel(language)}</option>
+          <option value={languageValue}>{getCodeBlockLanguageLabel(language)}</option>
         )}
         {/* Preserve document languages absent from the built-in list. */}
         {languageListMounted && language && !isKnownCodeBlockLanguage(language) ? (
@@ -200,7 +201,7 @@ export function RichMarkdownCodeBlock({
           <Copy size={14} />
         )}
       </button>
-      <NodeViewContent<'pre'> as="pre" />
+      <NodeViewContent<'pre'> as="pre" spellCheck={false} />
       {/* Keep Mermaid and carousel source editable; the rendered view below is read-only output. */}
       {isMermaid && node.textContent.trim() && (
         <div contentEditable={false} className="mermaid-preview">

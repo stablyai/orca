@@ -3,8 +3,9 @@ import { View } from 'react-native'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
-import { getProviderDisplayName } from '../../../src/shared/agent-usage/display/usage-provider-windows'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { hostRpcErrorText } from '../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ProviderUsageWindows } from './ProviderUsageWindows'
 import { UsageStatusNote } from './usage/UsageStatusNote'
@@ -83,7 +84,7 @@ export function ProviderAccountSections({
       lastMissingReloadId.current = null
       return
     }
-    if (lastMissingReloadId.current !== missingActiveAccountId) {
+    if (reloadAntigravity && lastMissingReloadId.current !== missingActiveAccountId) {
       lastMissingReloadId.current = missingActiveAccountId
       reloadAntigravity()
     }
@@ -107,10 +108,7 @@ export function ProviderAccountSections({
       await onSwitched()
     } catch (e) {
       triggerError()
-      onNotice({
-        title: failedTitle,
-        message: e instanceof Error ? e.message : String(e)
-      })
+      onNotice({ title: failedTitle, message: hostRpcErrorText(e, t) })
     } finally {
       onBusyAccountId(null)
     }
@@ -137,7 +135,7 @@ export function ProviderAccountSections({
   return (
     <>
       {accountSwitch.supported
-        ? (['opencode', 'devin'] as const).map((provider) => (
+        ? (['opencode', 'devin', 'muse'] as const).map((provider) => (
             <ManagedDataAccountSection
               key={provider}
               provider={provider}

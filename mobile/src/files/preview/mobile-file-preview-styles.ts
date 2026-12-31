@@ -29,6 +29,7 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
   },
   scroll: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: colors.bgBase
   },
   textContent: {
@@ -60,9 +61,6 @@ export const filePreviewStylesSheet = themedStyleSheet((colors) => ({
   modeBar: {
     paddingHorizontal: layout.screenInset,
     paddingTop: spacing.xs
-  },
-  modeSwitch: {
-    backgroundColor: colors.bgPanel
   },
   truncatedNote: {
     marginBottom: spacing.md,

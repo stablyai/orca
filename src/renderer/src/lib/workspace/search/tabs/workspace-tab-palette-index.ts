@@ -1,12 +1,12 @@
-import { shallow } from 'zustand/shallow'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { shallow } from '@/store/shallow'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { collectAgentMetadataFromIndex, getPaneKeyTabId } from './workspace-tab-agent-metadata'
 import {
   buildPaletteTabDocument,
   type PaletteTabDocumentInput
-} from '../../../../../../shared/palette-match/tab-document'
-import type { PaletteDocument } from '../../../../../../shared/palette-match/palette-document'
+} from '#shared/palette-match/tab-document'
+import type { PaletteDocument } from '#shared/palette-match/palette-document'
 import { buildWorktreeTabEntries } from './workspace-tab-palette-entry-builder'
 import {
   createWorkspaceTabBuildScope,
@@ -78,6 +78,35 @@ function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index])
 }
 
+/** The terminals whose agent, layout or foreground agent may have changed; null when that is not known. */
+function changedTerminalIds(
+  before: BuildSearchableWorkspaceTabsOptions,
+  after: BuildSearchableWorkspaceTabsOptions,
+  agentTabs: Iterable<string>
+): Set<string> | null {
+  const tabIds = new Set(agentTabs)
+  for (const [recordBefore, recordAfter, paneKeys] of [
+    [before.terminalLayoutsByTabId, after.terminalLayoutsByTabId, false],
+    [before.paneForegroundAgentByPaneKey, after.paneForegroundAgentByPaneKey, true]
+  ] as const) {
+    if (recordBefore === recordAfter) {
+      continue
+    }
+    const changes =
+      recordBefore && recordAfter ? readRecordChanges(recordAfter, recordBefore) : null
+    if (changes?.kind !== 'addressed') {
+      return null
+    }
+    for (const key of changes.keys) {
+      const tabId = paneKeys ? getPaneKeyTabId(key) : key
+      if (tabId) {
+        tabIds.add(tabId)
+      }
+    }
+  }
+  return tabIds
+}
+
 /** One open palette owns the derived index; closing it drops every cached entry. */
 export function createWorkspaceTabPaletteIndex() {
   const agents = createWorkspaceTabAgentIndex()
@@ -137,132 +166,113 @@ export function createWorkspaceTabPaletteIndex() {
     return next
   }
 
-  return (
+  const rebuildWorkspaces = (
     options: BuildSearchableWorkspaceTabsOptions,
-    extraChangedWorkspaces?: ReadonlySet<string> | null
+    fullScope: WorkspaceTabBuildScope,
+    worktreeIds: ReadonlySet<string>
   ): SearchableWorkspaceTab[] => {
-    const agentTabs = agents.update(options)
-    const dirtyTabs = agentTabs && new Set(agentTabs)
-    let addressed = dirtyTabs !== null
-    if (previous && dirtyTabs) {
-      for (const [before, after, paneKeys] of [
-        [previous.terminalLayoutsByTabId, options.terminalLayoutsByTabId, false],
-        [previous.paneForegroundAgentByPaneKey, options.paneForegroundAgentByPaneKey, true]
-      ] as const) {
-        if (before === after) {
-          continue
-        }
-        if (!before || !after) {
-          addressed = false
-          break
-        }
-        const changes = readRecordChanges(after, before)
-        if (changes?.kind !== 'addressed') {
-          addressed = false
-          break
-        }
-        for (const key of changes.keys) {
-          const tabId = paneKeys ? getPaneKeyTabId(key) : key
-          if (tabId) {
-            dirtyTabs.add(tabId)
-          }
-        }
-      }
+    const partialScope: WorkspaceTabBuildScope = {
+      ...fullScope,
+      documentFor: (identity, input) => cachedDocument(documents, documents, identity, input)
     }
-    const changedWorkspaces = previous ? workspaceScopedChanges(previous, options) : null
-    if (changedWorkspaces && extraChangedWorkspaces) {
-      for (const worktreeId of extraChangedWorkspaces) {
-        changedWorkspaces.add(worktreeId)
+    let rebuilt = false
+    options.worktrees.forEach((worktree, position) => {
+      if (!worktreeIds.has(worktree.id)) {
+        return
       }
+      const before = segments[position]
+      const prior = new Map(before.map((entry) => [entryIdentity(entry), entry]))
+      const after = buildSegment(options, partialScope, position, prior)
+      if (sameItems(before, after)) {
+        return
+      }
+      const kept = new Set(after.map(entryIdentity))
+      for (const identity of prior.keys()) {
+        if (!kept.has(identity)) {
+          documents.delete(identity)
+        }
+      }
+      if (!rebuilt) {
+        segments = segments.slice()
+        rebuilt = true
+      }
+      segments[position] = after
+    })
+    for (const worktreeId of worktreeIds) {
+      indexTerminalTabs(options, worktreeId)
     }
-    previous = options
-    if (scope && changedWorkspaces && addressed && dirtyTabs !== null) {
-      let next = entries
-      if (changedWorkspaces.size > 0) {
-        const partialScope: WorkspaceTabBuildScope = {
-          ...scope,
-          documentFor: (identity, input) => cachedDocument(documents, documents, identity, input)
-        }
-        let rebuilt = false
-        options.worktrees.forEach((worktree, position) => {
-          if (!changedWorkspaces.has(worktree.id)) {
-            return
-          }
-          const before = segments[position]
-          const prior = new Map(before.map((entry) => [entryIdentity(entry), entry]))
-          const after = buildSegment(options, partialScope, position, prior)
-          if (sameItems(before, after)) {
-            return
-          }
-          const kept = new Set(after.map(entryIdentity))
-          for (const identity of prior.keys()) {
-            if (!kept.has(identity)) {
-              documents.delete(identity)
-            }
-          }
-          if (!rebuilt) {
-            segments = segments.slice()
-            rebuilt = true
-          }
-          segments[position] = after
-        })
-        for (const worktreeId of changedWorkspaces) {
-          indexTerminalTabs(options, worktreeId)
-        }
-        if (rebuilt) {
-          // A rebuilt workspace whose entries all stay hidden behind earlier copies keeps the published list.
-          const flattened = flatten()
-          if (!sameItems(entries, flattened)) {
-            next = flattened
-          }
-        }
-      }
-      for (const tabId of dirtyTabs) {
-        for (const [segmentIndex, offset] of terminalEntries.get(tabId) ?? []) {
-          const entry = segments[segmentIndex][offset]
-          const terminal = terminalTabs.get(entry.worktree.id)?.get(tabId)
-          const updated = {
-            ...entry,
-            agentMetadata: collectAgentMetadataFromIndex(
-              agents.index,
-              tabId,
-              entry.worktree,
-              scope.ambiguousWorktreeIds
-            ),
-            occupantAgent: resolveOpenTabOccupantAgent({
-              tabId,
-              title: entry.title,
-              defaultTitle: terminal?.defaultTitle,
-              launchAgent: terminal?.launchAgent,
-              layout: options.terminalLayoutsByTabId?.[tabId],
-              agentStatusByPaneKey: options.agentStatusByPaneKey,
-              sleepingAgentSessionsByPaneKey: options.sleepingAgentSessionsByPaneKey,
-              paneForegroundAgentByPaneKey: options.paneForegroundAgentByPaneKey
-            })
-          }
-          if (sameEntry(entry, updated)) {
-            continue
-          }
-          segments[segmentIndex][offset] = updated
-          const position = flatPositions[segmentIndex][offset]
-          if (position >= 0) {
-            if (next === entries) {
-              next = entries.slice()
-            }
-            next[position] = updated
-          }
-        }
-      }
-      entries = next
+    if (!rebuilt) {
       return entries
     }
+    // A rebuilt workspace whose entries all stay hidden behind earlier copies keeps the published list.
+    const flattened = flatten()
+    return sameItems(entries, flattened) ? entries : flattened
+  }
+
+  const withCurrentAgent = (
+    entry: SearchableWorkspaceTab,
+    tabId: string,
+    options: BuildSearchableWorkspaceTabsOptions,
+    fullScope: WorkspaceTabBuildScope
+  ): SearchableWorkspaceTab => {
+    const terminal = terminalTabs.get(entry.worktree.id)?.get(tabId)
+    return {
+      ...entry,
+      agentMetadata: collectAgentMetadataFromIndex(
+        agents.index,
+        tabId,
+        entry.worktree,
+        fullScope.ambiguousWorktreeIds
+      ),
+      occupantAgent: resolveOpenTabOccupantAgent({
+        tabId,
+        title: entry.title,
+        defaultTitle: terminal?.defaultTitle,
+        launchAgent: terminal?.launchAgent,
+        layout: options.terminalLayoutsByTabId?.[tabId],
+        agentStatusByPaneKey: options.agentStatusByPaneKey,
+        sleepingAgentSessionsByPaneKey: options.sleepingAgentSessionsByPaneKey,
+        paneForegroundAgentByPaneKey: options.paneForegroundAgentByPaneKey
+      })
+    }
+  }
+
+  // Changes `list` in place unless it is the published one, which is copied first.
+  const patchTerminals = (
+    list: SearchableWorkspaceTab[],
+    options: BuildSearchableWorkspaceTabsOptions,
+    fullScope: WorkspaceTabBuildScope,
+    tabIds: ReadonlySet<string>
+  ): SearchableWorkspaceTab[] => {
+    let next = list
+    for (const tabId of tabIds) {
+      for (const [segmentIndex, offset] of terminalEntries.get(tabId) ?? []) {
+        const entry = segments[segmentIndex][offset]
+        const updated = withCurrentAgent(entry, tabId, options, fullScope)
+        if (sameEntry(entry, updated)) {
+          continue
+        }
+        segments[segmentIndex][offset] = updated
+        const position = flatPositions[segmentIndex][offset]
+        if (position >= 0) {
+          if (next === entries) {
+            next = entries.slice()
+          }
+          next[position] = updated
+        }
+      }
+    }
+    return next
+  }
+
+  const rebuildAll = (options: BuildSearchableWorkspaceTabsOptions): SearchableWorkspaceTab[] => {
     const nextDocuments: PaletteDocumentCache = new Map()
-    scope = createWorkspaceTabBuildScope(options, {
+    const fullScope = createWorkspaceTabBuildScope(options, {
       agentIndex: agents.index,
       document: (identity, input) => cachedDocument(documents, nextDocuments, identity, input)
     })
+    scope = fullScope
     const priorEntries = new Map(entries.map((entry) => [entryIdentity(entry), entry]))
-    const fullScope = scope
     segments = options.worktrees.map((_worktree, position) =>
       buildSegment(options, fullScope, position, priorEntries)
     )
@@ -274,8 +284,27 @@ export function createWorkspaceTabPaletteIndex() {
       }
     }
     const next = flatten()
-    if (!sameItems(entries, next)) {
-      entries = next
+    return sameItems(entries, next) ? entries : next
+  }
+
+  return (
+    options: BuildSearchableWorkspaceTabsOptions,
+    extraChangedWorkspaces?: ReadonlySet<string> | null
+  ): SearchableWorkspaceTab[] => {
+    const agentTabs = agents.update(options)
+    const changedTerminals =
+      previous && agentTabs ? changedTerminalIds(previous, options, agentTabs) : null
+    const changedWorkspaces = previous ? workspaceScopedChanges(previous, options) : null
+    for (const worktreeId of extraChangedWorkspaces ?? []) {
+      changedWorkspaces?.add(worktreeId)
+    }
+    previous = options
+    if (scope && changedWorkspaces && changedTerminals) {
+      const list =
+        changedWorkspaces.size > 0 ? rebuildWorkspaces(options, scope, changedWorkspaces) : entries
+      entries = patchTerminals(list, options, scope, changedTerminals)
+    } else {
+      entries = rebuildAll(options)
     }
     return entries
   }

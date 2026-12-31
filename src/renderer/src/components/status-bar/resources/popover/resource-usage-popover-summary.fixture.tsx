@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { renderResourceUsageSummary } from './resource-usage-popover-summary'
 import { ResourceUsageStatusSegment } from '../ResourceUsageStatusSegment'
-import type { MemorySnapshot } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { MemorySnapshot } from '#shared/diagnostics/process-stats-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -79,7 +79,7 @@ export const overRamUsage = defineFixture({
       ownerSplit: overRamOwnerSplit,
       hostTotalMemory: HOST_36_GB,
       commitBadgeLabel: '34.20 GB',
-      commitToneClass: 'text-red-500'
+      commitToneClass: 'text-destructive'
     })
 })
 

@@ -9,20 +9,28 @@ import {
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type {
   AttributedProviderUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** Apply only the refreshed provider's fields so overlapping Claude/Codex refreshes never revert each other. */
+export type RemoteMergedUsageProvider =
+  | 'claude'
+  | 'codex'
+  | 'grok'
+  | 'cursor'
+  | 'copilot'
+  | 'mistral-vibe'
+
+/** Apply only the refreshed provider's fields so overlapping refreshes never revert each other. */
 export function mergeRemoteProviderUsage(
   current: RateLimitState | null,
-  provider: 'claude' | 'codex',
+  provider: RemoteMergedUsageProvider,
   next: RateLimitState | null
 ): RateLimitState | null {
   if (!next) {
@@ -39,12 +47,24 @@ export function mergeRemoteProviderUsage(
       inactiveClaudeAccounts: next.inactiveClaudeAccounts
     }
   }
-  return {
-    ...current,
-    codex: next.codex,
-    codexTarget: next.codexTarget,
-    inactiveCodexAccounts: next.inactiveCodexAccounts
+  if (provider === 'codex') {
+    return {
+      ...current,
+      codex: next.codex,
+      codexTarget: next.codexTarget,
+      inactiveCodexAccounts: next.inactiveCodexAccounts
+    }
   }
+  if (provider === 'grok') {
+    return { ...current, grok: next.grok, grokAuthConfigured: next.grokAuthConfigured }
+  }
+  if (provider === 'mistral-vibe') {
+    return { ...current, mistralVibe: next.mistralVibe }
+  }
+  if (provider === 'cursor') {
+    return { ...current, cursor: next.cursor, cursorAuthConfigured: next.cursorAuthConfigured }
+  }
+  return { ...current, copilot: next.copilot, copilotAuthConfigured: next.copilotAuthConfigured }
 }
 
 export type LocalTargetUsageState = {
@@ -66,6 +86,7 @@ export function applyLocalTargetReading(
     !next.weekly &&
     failureKind !== 'stale-token' &&
     failureKind !== 'missing-credentials' &&
+    failureKind !== 'no-subscription' &&
     previous?.status === 'ok' &&
     isSameUsageSlot(previous.usageMetadata?.readingAccount, next.usageMetadata?.attemptedAccount)
   ) {
@@ -112,9 +133,11 @@ export function stampTargetUsageReading(
 
 export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
   const [rosterRevision, reloadRoster] = useReducer((revision: number) => revision + 1, 0)
+  const [rosterFailed, setRosterFailed] = useState(false)
   const [ownerCodexAccounts, setCodexAccounts] =
     useState<CodexRateLimitAccountsState>(emptyCodexAccountsState)
   const [codexAccountsLoaded, setCodexAccountsLoaded] = useState(false)
+  const [claudeAccountsLoaded, setClaudeAccountsLoaded] = useState(false)
   const [ownerClaudeAccounts, setClaudeAccounts] =
     useState<ClaudeRateLimitAccountsState>(emptyClaudeAccountsState)
   // A remote host's usage comes only from its own stream; this desktop's polls describe other logins.
@@ -134,6 +157,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     // Keep remote watchers open for streamed usage after the initial snapshot; local watchers resolve once.
     const watcher = watchProviderAccounts(owner, {
       onSnapshot: (snapshot) => {
+        setRosterFailed(Boolean(snapshot.failedProviders?.length))
         // Failed-provider rosters are substituted empty data; retain prior state and keep the loaded gate shut.
         if (!snapshot.failedProviders?.includes('codex')) {
           setCodexAccounts(snapshot.codex)
@@ -141,13 +165,22 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
         }
         if (!snapshot.failedProviders?.includes('claude')) {
           setClaudeAccounts(snapshot.claude)
+          setClaudeAccountsLoaded(true)
         }
         if (scopeEnvironmentId) {
           setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: snapshot.rateLimits })
         }
       },
-      onClosedAfterSnapshot: () => setOwnerUsage(null),
+      onClosedAfterSnapshot: () => {
+        if (scopeEnvironmentId) {
+          setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: null })
+        }
+      },
       onError: (error) => {
+        setRosterFailed(true)
+        if (scopeEnvironmentId) {
+          setOwnerUsage({ environmentId: scopeEnvironmentId, rateLimits: null })
+        }
         toast.error(
           translate(
             'auto.components.settings.AccountsPane.loadAccountsFailed',
@@ -164,7 +197,7 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
 
   const applyRemoteUsageSnapshot = (
     environmentId: string,
-    provider: 'claude' | 'codex',
+    provider: RemoteMergedUsageProvider,
     rateLimits: RateLimitState | null
   ): void => {
     if (scopeEnvironmentId !== environmentId || !rateLimits) {
@@ -192,11 +225,17 @@ export function useAccountsPaneRoster(scopeEnvironmentId: string | null) {
     codexAccountsLoaded,
     setCodexAccountsLoaded,
     ownerClaudeAccounts,
+    claudeAccountsLoaded,
+    setClaudeAccountsLoaded,
     setClaudeAccounts,
     ownerUsage,
     localTargetUsage,
     applyRemoteUsageSnapshot,
     applyLocalTargetUsage,
-    reloadRoster
+    rosterFailed,
+    reloadRoster: () => {
+      setRosterFailed(false)
+      reloadRoster()
+    }
   }
 }

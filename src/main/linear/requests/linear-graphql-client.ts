@@ -1,8 +1,14 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
+import type { LinearWorkflowState } from '#shared/linear/workspace-types'
 import {
   AuthenticationLinearError,
   LinearError,
+  RateLimitedLinearError,
+  ResponseUnreadableLinearError,
   isAuthFailurePayload,
-  isRecord,
+  isRateLimitPayload,
   normalizeGraphQLErrors,
   parseLinearError
 } from './linear-graphql-errors'
@@ -45,13 +51,6 @@ export type LinearViewerNode = {
 }
 
 export type LinearTeamNode = { id: string; name: string; key: string }
-export type LinearTeamStateNode = {
-  id: string
-  name: string
-  type: string
-  color: string
-  position: number
-}
 export type LinearTeamLabelNode = { id: string; name: string; color: string; isGroup: boolean }
 export type LinearTeamMemberNode = {
   id: string
@@ -63,7 +62,7 @@ export type LinearTeamMemberNode = {
 
 export type LinearTeamHandle = {
   id: string
-  states: (variables?: { first?: number }) => Promise<LinearConnectionPage<LinearTeamStateNode>>
+  states: (variables?: { first?: number }) => Promise<LinearConnectionPage<LinearWorkflowState>>
   labels: (variables?: { first?: number }) => Promise<LinearConnectionPage<LinearTeamLabelNode>>
   members: (variables?: { first?: number }) => Promise<LinearConnectionPage<LinearTeamMemberNode>>
 }
@@ -106,7 +105,7 @@ export class LinearGraphQLClient {
     }
     let response: Response
     try {
-      response = await fetch(this.apiUrl, {
+      response = await mainSessionFetch(this.apiUrl, {
         ...this.requestInit,
         method: this.requestInit.method ?? 'POST',
         headers: mergedHeaders,
@@ -114,18 +113,18 @@ export class LinearGraphQLClient {
           this.requestInit.body ?? JSON.stringify({ query, ...(variables ? { variables } : {}) })
       })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       throw new LinearError(message, { cause: error })
     }
 
     let payload: Record<string, unknown> | null = null
     try {
       const parsed: unknown = await response.json()
-      payload = isRecord(parsed) ? parsed : null
+      payload = isPlainRecord(parsed) ? parsed : null
     } catch (parseError) {
       if (response.ok) {
-        const message = parseError instanceof Error ? parseError.message : String(parseError)
-        throw new LinearError(`Linear API response parse failed: ${message}`, {
+        const message = errorMessage(parseError)
+        throw new ResponseUnreadableLinearError(`Linear API response parse failed: ${message}`, {
           status: response.status,
           cause: parseError
         })
@@ -141,13 +140,16 @@ export class LinearGraphQLClient {
       if (isAuthFailurePayload(response.status, errors)) {
         throw new AuthenticationLinearError(message, details)
       }
+      if (isRateLimitPayload(response.status, errors)) {
+        throw new RateLimitedLinearError(message, details, response.headers)
+      }
       throw new LinearError(message, details)
     }
 
     return {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: GraphQL response matches caller's selected document shape.
       data: data as Data | undefined,
-      extensions: isRecord(payload?.extensions) ? payload.extensions : undefined,
+      extensions: isPlainRecord(payload?.extensions) ? payload.extensions : undefined,
       headers: response.headers,
       status: response.status
     }
@@ -194,7 +196,7 @@ function makeConnectionPage<TNode>(
 
 const VIEWER_QUERY = `query Viewer { viewer { id displayName name email avatarUrl organization { id name urlKey } } }`
 const TEAMS_QUERY = `query Teams($first: Int, $after: String) { teams(first: $first, after: $after) { nodes { id name key } pageInfo { hasNextPage endCursor } } }`
-const TEAM_STATES_QUERY = `query TeamStates($id: String!, $first: Int, $after: String) { team(id: $id) { states(first: $first, after: $after) { nodes { id name type color position } pageInfo { hasNextPage endCursor } } } }`
+const TEAM_STATES_QUERY = `query TeamStates($id: String!, $first: Int, $after: String) { team(id: $id) { defaultIssueState { id } states(first: $first, after: $after) { nodes { id name type color position } pageInfo { hasNextPage endCursor } } } }`
 const TEAM_LABELS_QUERY = `query TeamLabels($id: String!, $first: Int, $after: String) { team(id: $id) { labels(first: $first, after: $after) { nodes { id name color isGroup } pageInfo { hasNextPage endCursor } } } }`
 const TEAM_MEMBERS_QUERY = `query TeamMembers($id: String!, $first: Int, $after: String) { team(id: $id) { members(first: $first, after: $after) { nodes { id displayName name email avatarUrl } pageInfo { hasNextPage endCursor } } } }`
 const ISSUE_CREATE_MUTATION = `mutation IssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier title url } } }`
@@ -237,7 +239,7 @@ export class LinearClient {
   async team(id: string): Promise<LinearTeamHandle> {
     const loadConnection = async <TNode>(
       query: string,
-      field: 'states' | 'labels' | 'members',
+      field: 'labels' | 'members',
       first?: number
     ): Promise<LinearConnectionPage<TNode>> => {
       const load = async (after?: string) => {
@@ -250,8 +252,21 @@ export class LinearClient {
     }
     return {
       id,
-      states: (vars) =>
-        loadConnection<LinearTeamStateNode>(TEAM_STATES_QUERY, 'states', vars?.first),
+      states: async (vars) => {
+        const load = async (after?: string) => {
+          const { team } = await this.client.request<{
+            team: {
+              defaultIssueState?: { id: string } | null
+              states: RawConnection<LinearWorkflowState>
+            }
+          }>(TEAM_STATES_QUERY, { id, first: vars?.first, after })
+          const nodes = team.states.nodes.map((state) =>
+            state.id === team.defaultIssueState?.id ? { ...state, isDefault: true } : state
+          )
+          return { ...team.states, nodes }
+        }
+        return makeConnectionPage(await load(), load)
+      },
       labels: (vars) =>
         loadConnection<LinearTeamLabelNode>(TEAM_LABELS_QUERY, 'labels', vars?.first),
       members: (vars) =>

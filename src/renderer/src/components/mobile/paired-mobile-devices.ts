@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { onPairedServerChanged } from '@/lib/remote-pairing/paired-server-change'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type PairedMobileDevice = {
   deviceId: string
@@ -9,6 +11,10 @@ export type PairedMobileDevice = {
   usesLegacyEncryption?: boolean
   // Paired by an app from before single-use pairing codes.
   olderPairingMethod?: true
+  // Opened this computer by signing in to its Orca account, not with a code.
+  signedIn?: true
+  // Short 4x4 uppercase hex SHA-256 fingerprint of the device's Ed25519 public key.
+  keyFingerprint?: string
 }
 
 type PairedMobileDevicesSnapshot = {
@@ -38,20 +44,11 @@ let activeRequest: {
 } | null = null
 let latestRequestId = 0
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(nextSnapshot: PairedMobileDevicesSnapshot): void {
   snapshot = nextSnapshot
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  listeners.notify()
 }
 
 function getSnapshot(): PairedMobileDevicesSnapshot {
@@ -195,7 +192,7 @@ export function usePairedMobileDevices({
   hasPairedDevice: boolean
   refresh: typeof refreshPairedMobileDevices
 } {
-  const currentSnapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const currentSnapshot = useSyncExternalStore(listeners.subscribe, getSnapshot, getSnapshot)
   const refresh = useCallback(
     (options?: RefreshPairedMobileDevicesOptions) => refreshPairedMobileDevices(options),
     []
@@ -224,3 +221,14 @@ export function usePairedMobileDevices({
     refresh
   }
 }
+
+function resetPairedMobileDevices(): void {
+  latestRequestId += 1
+  activeRequest = null
+  publish(EMPTY_SNAPSHOT)
+  if (enabledConsumerCount > 0) {
+    void refreshPairedMobileDevices({ force: true }).catch(() => {})
+  }
+}
+
+onPairedServerChanged(resetPairedMobileDevices)

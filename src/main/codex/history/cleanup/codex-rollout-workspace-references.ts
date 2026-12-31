@@ -1,21 +1,23 @@
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import { codexRolloutThreadId } from './codex-rollout-names'
 import { readRolloutHeader, type RolloutHistoryMode } from './codex-rollout-history-base-header'
 import { createCodexRolloutForkLinks } from './codex-rollout-fork-links'
+import { isStaleEmptyRollout } from './codex-rollout-folder-relists'
 import type {
   CodexForkIndexIncompleteReason,
   CodexRolloutHistoryReferences
-} from './codex-rollout-history-references'
+} from './codex-rollout-history-references-contract'
 
 export type RolloutTarget = { agent: AiVaultAgent; filePath: string }
 
 export type CodexRolloutDeleteKeptCounts = {
   invalidStem: number
   openInCodex: number
+  noWriterLocks: number
   forkIndexIncomplete: number
   emptyPlainWithCompressedSibling: number
   archiveRestoredDuringScan: number
@@ -34,6 +36,7 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
   return {
     invalidStem: 0,
     openInCodex: 0,
+    noWriterLocks: 0,
     forkIndexIncomplete: 0,
     emptyPlainWithCompressedSibling: 0,
     archiveRestoredDuringScan: 0,
@@ -53,7 +56,7 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
  * Workspace-local fork index: reads only the target workspace's rollouts and same-thread archived
  * revert siblings by filename, never walking unrelated sessions.
  */
-export async function buildWorkspaceLocalReferences(
+async function buildWorkspaceLocalReferences(
   targets: readonly RolloutTarget[],
   homes: readonly string[],
   historyModes: Map<string, RolloutHistoryMode>,
@@ -148,8 +151,10 @@ export async function buildWorkspaceLocalReferences(
           complete = false
           incompleteReasons.add('readError')
         } else if (header.kind === 'unfinished') {
-          complete = false
-          incompleteReasons.add('archiveRestoredDuringScan')
+          if (names.includes(`${name}.zst`) || !(await isStaleEmptyRollout(resolvedPath))) {
+            complete = false
+            incompleteReasons.add('archiveRestoredDuringScan')
+          }
         } else {
           seen.add(rolloutId)
           forks.link(rolloutId, header.base, header.attachedTo, threadId)
@@ -172,7 +177,7 @@ export async function buildWorkspaceLocalReferences(
  * Checks whether all targets are explicitly `history_mode: 'legacy'` (which cannot be fork
  * ancestors); stops at the first paginated/unspecified target to avoid redundant reads.
  */
-export async function allTargetsAreExplicitlyLegacy(
+async function allTargetsAreExplicitlyLegacy(
   targets: readonly RolloutTarget[],
   historyModes: Map<string, RolloutHistoryMode>,
   signal?: AbortSignal

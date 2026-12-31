@@ -1,4 +1,4 @@
-import type { ProviderCheckSummary } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 import { PRCheckEmptyDetails } from '@/components/github/pr-check-empty-details'
 import { PRChecksTabLoading } from '@/components/github/pr-check-tab-loading'
 import React from 'react'
@@ -7,7 +7,7 @@ import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { CHECK_COLOR } from '@/components/right-sidebar/checks-panel/presentation/check-presentation'
 import { getCheckCountChips, type getCheckCounts } from '@/components/github/pr-check-counts'
 import { getCheckDetailsKey } from '@/components/github/pr-check-presentation'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function ChecksTabLayouts({
@@ -39,7 +39,7 @@ export function ChecksTabLayouts({
   counts: ReturnType<typeof getCheckCounts>
   sorted: PRCheckDetail[]
   renderCheckRow: (check: PRCheckDetail) => React.JSX.Element
-  fixChecksAgentDialog: React.JSX.Element
+  fixChecksAgentDialog: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   if (loading && listLength === 0) {

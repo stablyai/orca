@@ -3,7 +3,7 @@ import { FolderOpen, Globe, Monitor, Plus } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type AddRepoLocalStartActionHandlers = {
+type AddRepoLocalStartActionHandlers = {
   onBrowse: () => void
   onOpenCloneStep: () => void
   onOpenRemoteStep: () => void
@@ -13,7 +13,7 @@ export type AddRepoLocalStartActionHandlers = {
   offersServerSshHosts?: boolean
 }
 
-export type AddRepoLocalStartAction = {
+type AddRepoLocalStartAction = {
   kind: 'browse' | 'clone' | 'remote' | 'create'
   icon: ComponentType<{ className?: string }>
   title: string
@@ -63,8 +63,8 @@ export function getAddRepoLocalStartActions(
           "Project on this server's SSH host"
         ),
         description: t(
-          'auto.components.sidebar.add.repo.local.start.actions.serverSshAddOnThisComputer',
-          'Not available from a server. Add the SSH host on this computer to open its projects.'
+          'auto.components.sidebar.add.repo.local.start.actions.serverSshManagedServerGuidance',
+          "Not available through another server. Connect to that host's managed Orca server directly, or open a folder on this server."
         ),
         disabled: true,
         onClick: onOpenRemoteStep

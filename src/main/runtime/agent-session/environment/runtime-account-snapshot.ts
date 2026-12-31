@@ -1,18 +1,21 @@
-import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
-import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-controller'
+import type { AccountsSnapshot, RuntimeAccountServices } from './runtime-account-services'
 
 export type RuntimeAccountsStreamSnapshot = {
   snapshot: AccountsSnapshot
-  generations: readonly [number, number]
+  generations: readonly [number, number, number]
   usageRevision: number
 }
 
-export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
-  const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin'> = {}
+export function readStreamDataAccountsSnapshot(): Pick<
+  AccountsSnapshot,
+  'opencode' | 'devin' | 'muse'
+> {
+  const snapshot: Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'> = {}
   if (hasAppEnvironment()) {
     const service = getManagedDataAccountService()
-    for (const provider of ['opencode', 'devin'] as const) {
+    for (const provider of ['opencode', 'devin', 'muse'] as const) {
       try {
         snapshot[provider] = service.list(provider)
       } catch {
@@ -25,7 +28,7 @@ export function readStreamDataAccountsSnapshot(): Pick<AccountsSnapshot, 'openco
 
 export async function readRuntimeAccountsSnapshot(
   services: RuntimeAccountServices,
-  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin'>
+  dataAccounts: () => Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
 ): Promise<RuntimeAccountsStreamSnapshot> {
   const { claudeAccounts, codexAccounts, rateLimits } = services
   let revision = 0
@@ -44,7 +47,7 @@ export async function readRuntimeAccountsSnapshot(
       const generations = rateLimits.getAccountRefreshGenerations()
       const accounts = {
         ...dataAccounts(),
-        claude: claudeAccounts.listAccounts(),
+        claude: await claudeAccounts.listAccountsAsync(),
         codex: await codexAccounts.listAccounts()
       }
       const { rateLimits: usage, usageRevision } = await rateLimits.getStateForAccountStream()

@@ -1,25 +1,21 @@
+import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import {
-  BrowserWindow,
-  ipcMain,
-  type IpcMainEvent,
-  type IpcMainInvokeEvent,
-  type WebContents
-} from 'electron'
-import {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS,
   type BackendTerminalInvokeChannel,
   type BackendTerminalNotifyChannel
-} from '../../../shared/backend/backend-runtime-contract'
-import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
-import { isMainWindowPtyIpcEvent } from '../pty/ipc/write-input'
-import type { PtyRendererDelivery } from '../pty/session'
+} from '#shared/backend/backend-runtime-contract'
+import { isFullTrustWindowSender } from '../../window/app-window-registry'
+import { admitResourceView } from './backend-resource-view'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type BackendTerminalForwarder = {
+type BackendTerminalForwarder = {
   register(): void
   dispose(): void
 }
@@ -31,6 +27,21 @@ type BackendTerminalForwarderOptions = {
 
 function isCurrentMainFrame(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
   return event.senderFrame === event.sender.mainFrame
+}
+
+function isTrustedTerminalAttentionSender(
+  event: IpcMainInvokeEvent,
+  mainWindow: PtyRendererDelivery | undefined
+): boolean {
+  if (isFullTrustWindowSender(event.sender)) {
+    return true
+  }
+  return Boolean(
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    !mainWindow.webContents.isDestroyed() &&
+    event.sender === mainWindow.webContents
+  )
 }
 
 /**
@@ -54,28 +65,12 @@ export function createBackendTerminalForwarder(
     }
     options.trackSender(event.sender)
 
-    let resourceViewVisible: boolean | undefined
-    let watchedResourceWindow: BrowserWindow | null = null
-    if (channel === 'pty:listSessions') {
-      const admission = args[1]
-      if (
-        typeof admission === 'object' &&
-        admission !== null &&
-        'resourceManagerView' in admission &&
-        admission.resourceManagerView === true
-      ) {
-        const window = BrowserWindow.fromWebContents(event.sender)
-        if (!isResourceWindowVisible(window)) {
-          throw new Error('view_not_visible')
-        }
-        resourceViewVisible = true
-        watchedResourceWindow = window
-      }
-    }
+    const watchedResourceWindow =
+      channel === 'pty:listSessions' ? admitResourceView(event.sender, args[1]) : null
 
     let isMainWindow: boolean | undefined
     if (channel === 'pty:getTerminalAttention') {
-      if (!isMainWindowPtyIpcEvent(event, options.getMainWindow())) {
+      if (!isTrustedTerminalAttentionSender(event, options.getMainWindow())) {
         return {}
       }
       isMainWindow = true
@@ -104,7 +99,7 @@ export function createBackendTerminalForwarder(
           channel,
           args,
           senderId: event.sender.id,
-          ...(resourceViewVisible !== undefined ? { resourceViewVisible } : {}),
+          ...(watchedResourceWindow ? { resourceViewVisible: true } : {}),
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
         controller.signal
@@ -117,6 +112,11 @@ export function createBackendTerminalForwarder(
         controller.signal.reason.message === 'view_not_visible'
       ) {
         throw controller.signal.reason
+      }
+      if (isBackendUnavailable(error)) {
+        throw Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
+          code: BACKEND_RUNTIME_UNAVAILABLE_CODE
+        })
       }
       throw error
     } finally {

@@ -1,5 +1,5 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 import { runtimeEnvironmentIdUnlessTwin } from '../../../lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -7,7 +7,8 @@ import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-se
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   isWebRuntimeSessionActive
@@ -58,10 +59,7 @@ export async function updateWebRuntimePaneLayout(args: {
     unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ updated: true }>)
     return true
   } catch (error) {
-    console.warn(
-      '[web-runtime-session] failed to update pane layout:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] failed to update pane layout:', errorMessage(error))
     return false
   }
 }

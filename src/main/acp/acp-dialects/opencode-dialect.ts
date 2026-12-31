@@ -1,18 +1,26 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import {
   readProviderRetry,
   type AgentSessionProviderRetry
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AcpAgentError } from '../transport/acp-errors'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { AcpAgentError } from '../transport/acp-errors'
 import type {
   CompactionUpdate,
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
+import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
+import {
+  opencodeToolBackgroundTasks,
+  opencodeToolReceiptRunning
+} from './opencode-background-shells'
 import { OPENCODE_CHILD_SESSION_CAPABILITY, openCodeChildUpdate } from './opencode-child-sessions'
+import { openCodeGoalNotification } from './opencode-goal-updates'
+import { isProviderBillingRefusal } from './provider-billing-refusal'
 
 // Normalize rawOutput.metadata to the shared stdout/exitCode fields.
 const commandRawOutputSchema = lazyZodSchema(() =>
@@ -60,21 +68,9 @@ const providerErrorDataSchema = lazyZodSchema(() =>
   })
 )
 
-// ACP omits HTTP status; documented billing and entitlement instructions survive in the message.
-const NON_RESET_QUOTA_FAILURES = [
-  /\b(?:insufficient (?:balance|account funds)|credit limit exceeded|payment required|account invoice is overdue|billing_error)\b/i,
-  /\bplease add or update your payment method to continue\b/i,
-  /\b(?:GLM Coding Plan|enterprise) package has expired\b/i,
-  /\byour current subscription plan does not yet include access to\b/i
-]
-
 function promptFailure(error: AcpAgentError, at: number) {
   const parsed = promptFailureDataSchema.safeParse(error.data)
-  if (
-    !parsed.success ||
-    parsed.data.status === 402 ||
-    NON_RESET_QUOTA_FAILURES.some((pattern) => pattern.test(error.message))
-  ) {
+  if (!parsed.success || parsed.data.status === 402 || isProviderBillingRefusal(error.message)) {
     // Billing refusals and other provider errors have no reset, but stay the provider's.
     return providerErrorDataSchema.safeParse(error.data).success
       ? { stopReason: 'error', providerFailure: true }
@@ -91,9 +87,16 @@ function promptFailure(error: AcpAgentError, at: number) {
   }
 }
 
+// OpenCode 2.x refuses an unknown model write with -32602 and `{ modelId, providerId? }`.
+const invalidModelDataSchema = lazyZodSchema(() => z.looseObject({ modelId: z.string().min(1) }))
+
+function unknownModelOption(error: AcpAgentError): boolean {
+  return error.code === -32602 && invalidModelDataSchema.safeParse(error.data).success
+}
+
 // OpenCode 2.x refuses a session/load outside the session's folder with exactly this data.
 const otherFolderRefusalSchema = lazyZodSchema(() =>
-  z.strictObject({ sessionId: z.string(), cwd: z.string() })
+  z.strictObject({ sessionId: z.string(), cwd: z.string(), directory: z.string().optional() })
 )
 
 function sessionInOtherFolder(error: AcpAgentError, sessionId: string, cwd: string): boolean {
@@ -201,13 +204,64 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
   })
 }
 
+/** A CLI `model#variant` as the row that lists it: MiMo's own `model/variant` row, else the base
+ *  model and effort. Null for a listed id or a variant the base model is known not to offer. */
+const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, listed) => {
+  const model = saved.model
+  if (!model || listed.some(({ id }) => id === model)) {
+    return null
+  }
+  const hash = model.indexOf('#')
+  if (hash <= 0 || hash === model.length - 1) {
+    return null
+  }
+  const variant = model.slice(hash + 1)
+  const variantRow = `${model.slice(0, hash)}/${variant}`
+  if (listed.some(({ id }) => id === variantRow)) {
+    return { ...saved, model: variantRow }
+  }
+  const base = listed.find(({ id }) => id === model.slice(0, hash))
+  if (
+    !base ||
+    (base.effortsKnown !== false && !base.efforts.some(({ value }) => value === variant))
+  ) {
+    return null
+  }
+  const override = saved.effort
+  const effort =
+    override &&
+    (base.effortsKnown === false || base.efforts.some(({ value }) => value === override))
+      ? override
+      : variant
+  return { ...saved, model: base.id, effort }
+}
+
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
+  // Older OpenCode versions, Kilo and MiMo do not advertise steering, so they stay queue-only.
+  sessionSteering: {
+    ...ACP_EXTENSION_SESSION_STEERING,
+    live: true,
+    injectsCommandsAsText: true,
+    steer: async (...steer) => {
+      try {
+        const outcome = await ACP_EXTENSION_SESSION_STEERING.steer(...steer)
+        // Refused while its prompt runs on, maybe for subagents a cancel would stop.
+        return outcome === 'promptRequired' || outcome === 'failed' ? 'turnEndRequired' : outcome
+      } catch (error) {
+        if (error instanceof AcpAgentError) {
+          return 'turnEndRequired'
+        }
+        throw error
+      }
+    }
+  },
   clientCapabilities: {
     elicitation: { form: {} },
     _meta: { [OPENCODE_CHILD_SESSION_CAPABILITY]: true }
   },
   // The ACP server validates the variant itself.
   chatModelSplitsVariant: true,
+  listedSelection: opencodeListedModelSelection,
   childSessionStop: {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },
@@ -217,8 +271,23 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   interactionModes: { default: 'build', plan: 'plan' },
   linksFileMentions: true,
   normalizeToolUpdate,
-  notification: openCodeChildUpdate,
+  notification: (method, params) =>
+    openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
   promptFailure,
   providerRetry,
-  sessionInOtherFolder
+  sessionInOtherFolder,
+  unknownModelOption
+}
+
+/** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */
+export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
+  ...OPENCODE_ACP_DIALECT,
+  // A plugin permission hook's `message`.
+  permissionContentIsReason: true,
+  pinInitialModel: true,
+  reactiveWakeups: true,
+  // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
+  wakeSettlesBackgroundTasks: true,
+  toolBackgroundTasks: opencodeToolBackgroundTasks,
+  toolReceiptRunning: opencodeToolReceiptRunning
 }

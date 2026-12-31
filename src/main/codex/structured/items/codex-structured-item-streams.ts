@@ -1,7 +1,7 @@
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRowAttribution
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { createAgentSessionDeltaCoalescer } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import { StructuredAgentSessionLiveTextRows } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-live-text-rows'
 import {
@@ -9,7 +9,7 @@ import {
   StreamedTextCheckpointTracker
 } from '../../../native-chat/agent-session-wire/journal-ingress/streamed-text-checkpoint-gate'
 import { CodexItemStreamRetention } from './codex-item-stream-retention'
-import { bindCodexCheckpointLiveText, seedCodexKeptStreamText } from './codex-kept-item-stream-text'
+import { bindCodexCheckpointLiveText, CodexClosedStreamRows } from './codex-kept-item-stream-text'
 import { appendCodexItemAndPublish } from '../journal/codex-structured-journal-sink'
 import { codexJournalItem } from './codex-structured-item-translation'
 import { codexRunningStreamBody, codexShowsLiveText } from './codex-streamed-item-body'
@@ -41,8 +41,7 @@ export function createCodexStructuredItemStreams(
 ): CodexStructuredItemStreams {
   const states = new CodexItemStreamRetention()
   const pendingCheckpoints = new Set<string>()
-  /** Kept commands whose saved row is a truncated preview: it stays until their own end. */
-  const heldUntilEnd = new Set<string>()
+  const closedRows = new CodexClosedStreamRows()
   // Resolve attribution on each append so later-discovered parents reach existing rows.
   const producers = new Map<string, { threadId: string; turnId: string | null }>()
   const attributionOf = (key: string): AgentJournalRowAttribution => {
@@ -60,7 +59,7 @@ export function createCodexStructuredItemStreams(
     tracker.forget(key)
     states.forget(key)
     pendingCheckpoints.delete(key)
-    heldUntilEnd.delete(key)
+    closedRows.forget(key)
     producers.delete(key)
     pendingPatches.delete(key)
   }
@@ -82,13 +81,18 @@ export function createCodexStructuredItemStreams(
 
   const append = (key: string, state: CodexItemStreamState, text: string): boolean => {
     const body = codexRunningStreamBody(state.item, text)
-    const observed = state.startedAt === undefined ? {} : { observedAt: state.startedAt }
     const committed = codexShowsLiveText(state.item) ? live.committed(key) : undefined
+    const observed = state.startedAt === undefined ? {} : { observedAt: state.startedAt }
     const options = { ...attributionOf(key), ...observed }
-    return (
-      !body ||
-      appendCodexItemAndPublish(deps.sink, state.identity, body, options, committed).accepted
-    )
+    if (!body) {
+      return true
+    }
+    const admission = appendCodexItemAndPublish(deps.sink, state.identity, body, options, committed)
+    const producer = producers.get(key)
+    if (admission.accepted && producer) {
+      deps.onPersisted?.(producer.threadId, state.item.id)
+    }
+    return admission.accepted
   }
   const isText = (key: string): boolean => codexShowsLiveText(states.get(key)?.item)
   // Commands lack ephemeral live-text delivery; cap their unsaved age to 2 s so output stays responsive.
@@ -232,7 +236,7 @@ export function createCodexStructuredItemStreams(
       producers.set(key, { threadId, turnId })
       trimStates()
     },
-    handle: (threadId, method, params) => {
+    handle: (threadId, method, params, observedAt) => {
       const paramsRecord = readCodexItemStreamRecord(params)
       const itemId = readCodexItemStreamString(paramsRecord, 'itemId')
       if (method === PATCH_UPDATED_METHOD) {
@@ -272,12 +276,15 @@ export function createCodexStructuredItemStreams(
       if (!itemId) {
         return ADMITTED
       }
+      const key = codexStructuredItemKey(threadId, itemId)
+      if (closedRows.has(key)) {
+        return ADMITTED
+      }
       const state = ensureState(threadId, itemId, type ?? 'reasoning', params)
       const delta = method === REASONING_PART_METHOD ? '\n' : paramsRecord.delta
       if (typeof delta === 'string') {
-        const key = codexStructuredItemKey(threadId, state.item.id)
-        if (heldUntilEnd.has(key)) {
-          return ADMITTED
+        if (state.item.type === 'reasoning' && state.startedAt === undefined && /\S/.test(delta)) {
+          state.startedAt = observedAt
         }
         pendingCheckpoints.add(key)
         tracker.noteDirty(key)
@@ -287,16 +294,16 @@ export function createCodexStructuredItemStreams(
       }
       return ADMITTED
     },
-    seedText: (threadId, itemId, text) => {
+    end: (threadId, itemId) => {
       const key = codexStructuredItemKey(threadId, itemId)
-      seedCodexKeptStreamText(
-        key,
-        text,
-        states.get(key) !== undefined,
-        coalescer,
-        tracker.lengths,
-        heldUntilEnd
-      )
+      forgetState(key)
+      closedRows.end(key)
+    },
+    heldOutput: (threadId, itemId) =>
+      closedRows.heldOutput(codexStructuredItemKey(threadId, itemId)),
+    seedText: (threadId, itemId, output) => {
+      const key = codexStructuredItemKey(threadId, itemId)
+      closedRows.seed(key, output, states.get(key) !== undefined, coalescer, tracker.lengths)
     },
     forget: (threadId, itemId) => forgetState(codexStructuredItemKey(threadId, itemId)),
     flush,
@@ -307,10 +314,11 @@ export function createCodexStructuredItemStreams(
       tracker.dispose()
       states.clear()
       pendingCheckpoints.clear()
-      heldUntilEnd.clear()
+      closedRows.clear()
       producers.clear()
       pendingPatches.clear()
     },
+    identity: (threadId, itemId) => states.get(codexStructuredItemKey(threadId, itemId))?.identity,
     snapshot: (threadId, itemId) => coalescer.snapshot(codexStructuredItemKey(threadId, itemId))
   }
 }

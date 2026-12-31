@@ -11,13 +11,12 @@
  */
 
 import type { SessionPartyReader } from '../../addressing/session-party-reader'
-import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
-import type { OrchestrationDb } from '../../db/orchestration-db'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveOrcaSessionParty,
@@ -61,14 +60,18 @@ export type StructuredSessionMailReach =
   | { kind: 'other-host' }
   /** The lineage names a session with no record, or loops: not being able to look, not an end. */
   | { kind: 'unverifiable'; reason: string }
-  | { kind: 'ended'; reason: 'closed' | 'worker-identity-lost' }
+  | {
+      kind: 'ended'
+      reason: 'closed' | 'worker-identity-lost'
+      session: AgentSessionConversationView
+    }
 
 /** Whether mail to `record`'s conversation can reach the session that runs it now. */
 export function structuredSessionMailReach(
   store: AgentSessionRecordReader,
   record: AgentSessionConversationView,
   db: SessionPartyReader | null | undefined,
-  canonicalStore?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  canonicalStore?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): StructuredSessionMailReach {
   return deriveStructuredSessionMailReach(
     resolveLineageRunningSession(store, record.sessionId),
@@ -120,7 +123,7 @@ export type StructuredSessionReachContext = {
 
 export function createStructuredSessionReachContext(
   store: AgentSessionRecordReader | null,
-  db: OrchestrationDb | null | undefined
+  db: SessionPartyReader | null | undefined
 ): StructuredSessionReachContext {
   const parties = new Map<string, boolean>()
   return {
@@ -166,12 +169,12 @@ export function deriveStructuredSessionMailReach(
   const live = running.record
   if (isOrcaSessionId(live.sessionId) && !addressable(live.sessionId)) {
     // Lost worker identity cannot act through the caller resolver and therefore cannot read mail.
-    return { kind: 'ended', reason: 'worker-identity-lost' }
+    return { kind: 'ended', reason: 'worker-identity-lost', session: live }
   }
   const visible = visibility()
   if (visible?.present && !visible.isListed(live.sessionId)) {
     // Do not revive chats a person closed into invisible turns; their mail waits.
-    return { kind: 'ended', reason: 'closed' }
+    return { kind: 'ended', reason: 'closed', session: live }
   }
   return { kind: 'reachable', session: live }
 }
@@ -180,7 +183,7 @@ export function deriveStructuredSessionMailReach(
 export function addressableSessionParty(
   sessionId: OrcaSessionId,
   db: SessionPartyReader | null | undefined,
-  store?: Pick<AgentSessionRecordReader, 'listRecords'> | null
+  store?: Parameters<typeof resolveOrcaSessionParty>[2]
 ): OrchestrationSessionParty | null {
   try {
     return resolveOrcaSessionParty(sessionId, db, store)
@@ -190,4 +193,15 @@ export function addressableSessionParty(
     }
     throw error
   }
+}
+
+// A lost worker has no addressable party. Don't consult this host for a foreign or unverifiable chat.
+export function localSessionParty(
+  running: LineageRunningSession,
+  parties: SessionPartyReader,
+  store: AgentSessionRecordReader
+) {
+  return running.kind === 'here' && isOrcaSessionId(running.sessionId)
+    ? addressableSessionParty(running.sessionId, parties, store)
+    : undefined
 }

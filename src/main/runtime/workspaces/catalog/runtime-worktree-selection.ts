@@ -1,15 +1,16 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
 import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { VerifiedMergedBranchHead } from '../../../git/worktrees/worktree-operation-options'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
+import type { BeforeCallerStop } from '../removal/reply-before-caller-stop'
 
 export function worktreeRemovalTargetHost(
   target: RuntimeWorktreeRemovalTarget,
@@ -41,6 +42,8 @@ export type RemoveManagedWorktreeOptions = {
   runHooks?: boolean
   /** Waives proof that every PTY stopped (#11960). Set by explicit Force Delete only. */
   allowUnverifiedPtyStop?: boolean
+  /** Set for a phone: it always forces, but never lists a multi-repo workspace's other changes. */
+  keepCompanionChanges?: boolean
   /** Waives a FAILED archive hook (#19334). Never implied by `force`, never by `runHooks`. */
   allowFailedArchiveHook?: boolean
   hostId?: string
@@ -54,6 +57,27 @@ export type RemoveManagedWorktreeOptions = {
   requireMissingCheckout?: boolean
   /** Verified merged review head from automatic cleanup; branch deleted only if live ref matches. */
   verifiedMergedBranch?: VerifiedMergedBranchHead
+  /** Cleanup can veto before PTY teardown, pruning a missing checkout or recording a retry. */
+  beforePtyStop?: () => Promise<void>
+  /** Cleanup's last veto, once every terminal and chat here has stopped and before files go. */
+  afterPtyStop?: () => Promise<void>
+  /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
+   * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
+  beforeCallerStop?: BeforeCallerStop
+}
+
+export type RemovalPtyStopOptions = Pick<
+  RemoveManagedWorktreeOptions,
+  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'afterPtyStop' | 'beforeCallerStop'
+>
+
+export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) {
+  return {
+    isArchive: Boolean(options.archive),
+    // Only unattended cleanup supplies the idle veto. Manual removals keep the full proof budget.
+    backgroundBranchProof: Boolean(options.beforePtyStop && !options.archive),
+    verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch
+  }
 }
 
 export function getRuntimeWorktreeRemovalOptionsKey(
@@ -63,10 +87,13 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'runHooks'
     | 'allowUnverifiedPtyStop'
     | 'allowFailedArchiveHook'
+    | 'keepCompanionChanges'
     | 'deleteBranch'
     | 'archive'
     | 'requireMissingCheckout'
     | 'verifiedMergedBranch'
+    | 'beforePtyStop'
+    | 'beforeCallerStop'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -80,17 +107,23 @@ export function getRuntimeWorktreeRemovalOptionsKey(
       : options.deleteBranch
         ? 'delete-branch'
         : 'keep-branch'
+  // A forced delete must not inherit a phone's refusal over another repository's changes.
+  const companionKey = options.keepCompanionChanges ? ':keep-companion-changes' : ''
   const missingKey = options.requireMissingCheckout ? ':require-missing' : ''
   const mergedKey = options.verifiedMergedBranch
     ? `:merged=${options.verifiedMergedBranch.branchName}@${options.verifiedMergedBranch.headOid}`
     : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}`
+  // A removal a terminal can still veto must not answer one that cannot.
+  const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
+  // A removal that answers its caller early must not share a reply that never does, nor the reverse.
+  const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${companionKey}${mergedKey}${vetoKey}${callerKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }
 
 // Null host is host-unaware; unstamped legacy rows are adoptable, but either explicit host spelling must match exactly.
-export function runtimeRepoMatchesExecutionHost(
+function runtimeRepoMatchesExecutionHost(
   repo: Pick<Repo, 'connectionId' | 'executionHostId'>,
   executionHostId?: ExecutionHostId | null
 ): boolean {
@@ -136,8 +169,4 @@ export function getExplicitWorktreeIdSelector(selector: string | undefined): str
   }
   const id = selector.slice(3)
   return id.length > 0 ? id : null
-}
-
-export function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
 }

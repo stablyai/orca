@@ -2,7 +2,7 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   DEFAULT_LOCAL_ORCA_PROFILE_ID,
   createDefaultLocalOrcaProfile
-} from '../../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { noopUnsubscribe } from '../web-storage'
 
 export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
@@ -65,11 +65,6 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
         status: 'unconfigured',
         auth: await webOrcaProfileAuthStatus()
       }),
-      orgMembersList: async () => ({ status: 'unconfigured' }),
-      orgMemberInvite: async () => ({ status: 'unconfigured' }),
-      orgInviteRevoke: async () => ({ status: 'unconfigured' }),
-      orgMemberChangeRole: async () => ({ status: 'unconfigured' }),
-      orgMemberRemove: async () => ({ status: 'unconfigured' }),
       openCloudConsole: async () => ({ status: 'unconfigured' }),
       accountDeletionPreview: async () => ({ status: 'unconfigured' }),
       accountDeletionStart: async () => ({

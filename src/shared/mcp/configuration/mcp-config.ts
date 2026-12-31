@@ -6,9 +6,9 @@ import {
 } from './mcp-config-inspection-limits'
 import { summarizeMcpServer } from './mcp-server-inspection'
 
-export type McpConfigFormat = 'workspace' | 'cursor' | 'claude'
+type McpConfigFormat = 'workspace' | 'cursor' | 'claude'
 
-export type McpConfigCandidate = {
+type McpConfigCandidate = {
   format: McpConfigFormat
   label: string
   relativePath: string
@@ -21,7 +21,18 @@ export type McpConfigDirectoryEntry = {
 }
 
 export type McpServerTransport = 'stdio' | 'http' | 'unknown'
-export type McpServerStatus = 'enabled' | 'disabled' | 'invalid'
+type McpServerStatus = 'enabled' | 'disabled' | 'invalid'
+
+export type McpServerIssueCode =
+  | 'entry-not-object'
+  | 'command-too-long'
+  | 'url-too-long'
+  | 'env-too-large'
+  | 'missing-command-or-url'
+  | 'missing-url'
+  | 'missing-command'
+
+type McpConfigInspectionErrorCode = 'config-too-large' | 'invalid-json' | 'collection-too-large'
 
 export type McpServerSummary = {
   name: string
@@ -31,6 +42,7 @@ export type McpServerSummary = {
   url?: string
   env?: Record<string, string>
   issue?: string
+  issueCode?: McpServerIssueCode
 }
 
 export type McpConfigInspection = {
@@ -39,6 +51,8 @@ export type McpConfigInspection = {
   status: 'missing' | 'valid' | 'invalid'
   servers: McpServerSummary[]
   error?: string
+  errorCode?: McpConfigInspectionErrorCode
+  errorDetail?: string
 }
 
 export const MCP_CONFIG_CANDIDATES: McpConfigCandidate[] = [
@@ -121,7 +135,8 @@ export function inspectMcpConfigContent(
       exists: true,
       status: 'invalid',
       servers: [],
-      error: 'MCP config exceeds the inspection size limit.'
+      error: 'MCP config exceeds the inspection size limit.',
+      errorCode: 'config-too-large'
     }
   }
 
@@ -129,12 +144,15 @@ export function inspectMcpConfigContent(
   try {
     parsed = parseJsonWithoutByteOrderMark(content)
   } catch (error) {
+    const detail = error instanceof Error ? error.message.trim() : ''
     return {
       candidate,
       exists: true,
       status: 'invalid',
       servers: [],
-      error: error instanceof Error ? error.message : 'Invalid JSON'
+      error: detail || 'Invalid JSON',
+      errorCode: 'invalid-json',
+      ...(detail ? { errorDetail: detail } : {})
     }
   }
 
@@ -149,7 +167,8 @@ export function inspectMcpConfigContent(
       exists: true,
       status: 'invalid',
       servers: [],
-      error: 'MCP server collection exceeds the inspection limits.'
+      error: 'MCP server collection exceeds the inspection limits.',
+      errorCode: 'collection-too-large'
     }
   }
 

@@ -1,21 +1,21 @@
 import { useContext, useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { BotFirstScreen } from '../bots/BotFirstScreen'
+import { BotFirstScreen } from '../bots/create/BotFirstScreen'
 import { NativeChatWaitingAgentMailRows } from './queue/NativeChatWaitingAgentMailRows'
 import { NativeChatWaitingAgentMailRowsContext } from './queue/NativeChatWaitingAgentMailActions'
 import {
   NativeChatDisclosureContext,
   useNativeChatDisclosures
 } from './messages/disclosure/native-chat-disclosure-store'
-import { nativeChatFirstScreenSignIn } from '../../../../shared/bots/bot-first-screen'
+import { nativeChatFirstScreenSignIn } from '#shared/bots/create/bot-first-screen'
 import {
   NativeChatBotKickoffContext,
   useNativeChatBotKickoffView,
   type NativeChatBotKickoffView
 } from './native-chat-bot-kickoff-view'
 import { nativeChatStructuredStopControls } from './session/structured/writes/native-chat-structured-stop-controls'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import type { BotChatHome } from '../bots/bot-workspace'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { BotChatHome } from '@/lib/bots/workspaces/bot-workspace'
 import type { NativeChatStructuredComposerTransport } from './composer/submit/native-chat-structured-composer-transport'
 
 type BotHomeController = Parameters<typeof useNativeChatBotKickoffView>[1] &
@@ -66,38 +66,36 @@ export function NativeChatBotHomeScope({
   if (!kickoff) {
     return <>{children}</>
   }
+  // One tree for bot and plain chats: switching chats reuses the list, so its scroller must not remount.
   return (
     <NativeChatBotKickoffContext.Provider value={kickoff}>
-      {kickoff.bot ? (
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div
-            className={cn(
-              'flex min-h-0 flex-1 flex-col',
-              firstScreen && 'invisible',
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          className={cn(
+            'flex min-h-0 flex-1 flex-col',
+            firstScreen && 'invisible',
+            kickoff.bot &&
               !firstScreen &&
-                shownFirstScreen &&
-                'duration-300 animate-in fade-in motion-reduce:animate-none'
-            )}
-            aria-hidden={firstScreen ? true : undefined}
-          >
-            {/* While setup covers the transcript, its waiting mail is drawn once, below setup. */}
-            <NativeChatWaitingAgentMailRowsContext.Provider value={firstScreen ? null : mail}>
-              {children}
-            </NativeChatWaitingAgentMailRowsContext.Provider>
-          </div>
-          {firstScreen ? (
-            // Setup takes the room the waiting mail leaves, so the mail never covers its controls.
-            <div className="absolute inset-0 flex flex-col">
-              <div className="relative min-h-0 flex-1">
-                <BotFirstScreen firstScreen={firstScreen} isVisible={isVisible} />
-              </div>
-              {mail ? <NativeChatSetupWaitingMail shown={mail.length > 0} /> : null}
-            </div>
-          ) : null}
+              shownFirstScreen &&
+              'duration-300 animate-in fade-in motion-reduce:animate-none'
+          )}
+          aria-hidden={firstScreen ? true : undefined}
+        >
+          {/* While setup covers the transcript, its waiting mail is drawn once, below setup. */}
+          <NativeChatWaitingAgentMailRowsContext.Provider value={firstScreen ? null : mail}>
+            {children}
+          </NativeChatWaitingAgentMailRowsContext.Provider>
         </div>
-      ) : (
-        children
-      )}
+        {firstScreen ? (
+          // Setup takes the room the waiting mail leaves, so the mail never covers its controls.
+          <div className="absolute inset-0 flex flex-col">
+            <div className="relative min-h-0 flex-1">
+              <BotFirstScreen firstScreen={firstScreen} isVisible={isVisible} />
+            </div>
+            {mail ? <NativeChatSetupWaitingMail shown={mail.length > 0} /> : null}
+          </div>
+        ) : null}
+      </div>
     </NativeChatBotKickoffContext.Provider>
   )
 }

@@ -1,38 +1,46 @@
-import { app, type IpcMainInvokeEvent } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
-import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { getEphemeralVmRecipeResultConnection } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
   getEphemeralVmRecipeResultWarnings,
   type EphemeralVmRecipeResultWarning
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
-import { redactEphemeralVmRecipeDiagnosticText } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
-import { getProvisionedRootRecipeRepoUrl } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
-import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
+import { redactEphemeralVmRecipeDiagnosticText } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
+import { getProvisionedRootRecipeRepoUrl } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
+import { updateEphemeralVmRuntimeStatus } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   requireEphemeralVmRecipeResult,
   type EphemeralVmProvisionedRuntimeRecord
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { addEnvironmentFromPairingCode } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { addEnvironmentFromPairingCode } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   cleanupEphemeralVmRuntime,
   provisionEphemeralVmRuntime
 } from '../../ephemeral-vm/runtime-service'
 import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
-import { getRecipeRepo, resolveRecipeForRepo } from './ephemeral-vm-recipe-context'
+import { getRecipeRepo, resolveRecipeWithSourceForRepo } from './ephemeral-vm-recipe-context'
+import {
+  canUseRepoWideTrust,
+  isOrcaHookContentApproved
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { getVmRecipeTrustContent } from '#shared/workspace-setup/hooks/orca-hook-vm-recipe-config'
+import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
+import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import type { PluginService } from '../../plugins/plugin-service'
 import { getApprovedPluginVmRecipes } from '../../plugins/contributions/plugin-approved-vm-recipes'
 import { resolveProvisionedRootSource } from '../../ephemeral-vm/provisioned-root-source'
 import { resolveProjectRuntimeContext } from '../../runtime/project-context/project-runtime-context-resolver'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   ephemeralVmFailure,
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type EphemeralVmProvisionIpcResult =
   | {
@@ -69,6 +77,7 @@ export type EphemeralVmProvisionIpcArgs = {
   branch?: string
   ref?: string
   provisionId?: string
+  approvedRecipeHash?: string
 }
 
 const activeProvisionControllers = new Map<string, AbortController>()
@@ -84,22 +93,16 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
 }
 
 export async function handleEphemeralVmProvision(
-  event: IpcMainInvokeEvent,
+  event: { sender: { send(channel: string, ...args: unknown[]): void } },
   args: EphemeralVmProvisionIpcArgs,
   store: Store,
-  pluginService?: PluginService
+  pluginService?:
+    | PluginService
+    | (() => PluginService | undefined | Promise<PluginService | undefined>)
 ): Promise<EphemeralVmProvisionIpcResult> {
   const repo = getRecipeRepo(store, args.repoId)
   if (!repo.ok) {
     return provisionFailure(repo.failure)
-  }
-  const recipe = resolveRecipeForRepo(
-    repo.repo.path,
-    args.recipeId,
-    await getApprovedPluginVmRecipes(pluginService)
-  )
-  if (!recipe) {
-    return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
   }
   const controller = args.provisionId ? new AbortController() : null
   if (args.provisionId && controller) {
@@ -117,6 +120,36 @@ export async function handleEphemeralVmProvision(
   }
   // Retain cancellation registration until every signal-consuming provisioning phase settles.
   try {
+    const resolvedPluginService =
+      typeof pluginService === 'function' ? await pluginService() : pluginService
+    if (controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    const resolved = await resolveRecipeWithSourceForRepo(
+      repo.repo.path,
+      args.recipeId,
+      await getApprovedPluginVmRecipes(resolvedPluginService)
+    )
+    if (controller?.signal.aborted) {
+      return provisionFailure(ephemeralVmFailure('provisionCancelled'))
+    }
+    if (!resolved) {
+      return provisionFailure(ephemeralVmFailure('recipeNotFound', { recipeId: args.recipeId }))
+    }
+    const { recipe } = resolved
+    if (resolved.source === 'repo') {
+      const committedTrust = getCommittedStoreTrustedOrcaHooks(store)
+      const currentHash = hashOrcaHookTrustContent(getVmRecipeTrustContent(resolved.repoHooks))
+      const repoTrusted = canUseRepoWideTrust(committedTrust, store.getRepos(), repo.repo.id)
+      const hashApproved =
+        args.approvedRecipeHash === currentHash &&
+        isOrcaHookContentApproved(committedTrust, repo.repo.id, 'vmRecipe', currentHash)
+      if (!repoTrusted && !hashApproved) {
+        return provisionFailure(
+          ephemeralVmFailure('recipeTrustMismatch', { recipeId: args.recipeId })
+        )
+      }
+    }
     let recipeRepoUrl = repo.repo.gitRemoteIdentity?.remoteUrl
     let sourceRef = args.ref
     let expectedRefHead: string | undefined
@@ -151,7 +184,7 @@ export async function handleEphemeralVmProvision(
       timeoutMs: 5_000
     })
     const result = await provisionEphemeralVmRuntime({
-      userDataPath: app.getPath('userData'),
+      userDataPath: getAppEnvironment().getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
@@ -184,10 +217,14 @@ export async function handleEphemeralVmProvision(
           connection
         })
         const runtime = requireEphemeralVmRecipeResult(
-          updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
-            sshTargetId: ssh.targetId,
-            runtimeEnvironmentId: ssh.environmentId
-          })
+          updateEphemeralVmRuntimeStatus(
+            getAppEnvironment().getPath('userData'),
+            result.runtime.id,
+            {
+              sshTargetId: ssh.targetId,
+              runtimeEnvironmentId: ssh.environmentId
+            }
+          )
         )
         return {
           ok: true,
@@ -201,14 +238,14 @@ export async function handleEphemeralVmProvision(
         }
       } catch (error) {
         await cleanupEphemeralVmRuntime({
-          userDataPath: app.getPath('userData'),
+          userDataPath: getAppEnvironment().getPath('userData'),
           repoPath: repo.repo.path,
           recipe,
           runtimeId: result.runtime.id
         }).catch(() => undefined)
         return {
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage(error),
           stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
           stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
         }
@@ -224,20 +261,20 @@ export async function handleEphemeralVmProvision(
       })
     } catch (error) {
       await cleanupEphemeralVmRuntime({
-        userDataPath: app.getPath('userData'),
+        userDataPath: getAppEnvironment().getPath('userData'),
         repoPath: repo.repo.path,
         recipe,
         runtimeId: result.runtime.id
       }).catch(() => undefined)
       return {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
         stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
         stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
       }
     }
     const runtime = requireEphemeralVmRecipeResult(
-      updateEphemeralVmRuntimeStatus(app.getPath('userData'), result.runtime.id, {
+      updateEphemeralVmRuntimeStatus(getAppEnvironment().getPath('userData'), result.runtime.id, {
         runtimeEnvironmentId: environment.id
       })
     )

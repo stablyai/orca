@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
-import { spacing, pressedStyle, type } from '../../theme/mobile-theme'
+import { spacing, pressedStyle, type, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 const TARGET = 44
 const DISMISS_GLYPH = 16
+const ACTION_HIT_SLOP = { left: 8, right: 8 }
 
 // Monochrome notice reports vanished target; failure uses one red rule for action refusal without taking screen.
 // Announce inserted banners: failure uses alert/assertive, notice uses polite live region (RN has no status role).
@@ -30,27 +31,32 @@ export function HostRouteNoticeBanner({
   const t = useMobileTranslation()
   return (
     <View
-      style={[styles.banner, tone === 'failure' && styles.failure]}
+      style={styles.banner}
       accessibilityRole={tone === 'failure' ? 'alert' : undefined}
       accessibilityLiveRegion={tone === 'failure' ? 'assertive' : 'polite'}
     >
-      {leading}
-      <Text style={styles.text}>{message}</Text>
-      {action ? (
-        <Pressable
-          style={({ pressed }) => [styles.target, pressed && pressedStyle]}
-          onPress={action.onPress}
-          accessibilityRole="button"
-        >
-          <Text style={styles.action}>{action.label}</Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.body}>
+        <View style={styles.content}>
+          {leading}
+          <Text style={[styles.text, tone === 'failure' && styles.failure]}>{message}</Text>
+        </View>
+        {action ? (
+          <Pressable
+            style={({ pressed }) => [styles.actionTarget, pressed && pressedStyle]}
+            hitSlop={ACTION_HIT_SLOP}
+            onPress={action.onPress}
+            accessibilityRole="button"
+          >
+            <Text style={styles.action}>{action.label}</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {onDismiss ? (
         <Pressable
           onPress={onDismiss}
           accessibilityRole="button"
           accessibilityLabel={t('components.hostRouteNoticeBanner.dismissNotice', 'Dismiss notice')}
-          style={({ pressed }) => [styles.target, styles.dismiss, pressed && pressedStyle]}
+          style={({ pressed }) => [styles.dismissTarget, pressed && pressedStyle]}
         >
           <X size={DISMISS_GLYPH} color={colors.textMuted} />
         </Pressable>
@@ -64,23 +70,49 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    backgroundColor: colors.bgPanel,
-    paddingVertical: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginVertical: spacing.xs,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSubtle
+    borderRadius: radii.group,
+    backgroundColor: colors.translucentFill
   },
-  failure: { borderBottomColor: colors.statusRed },
-  text: { ...type.footnote, flex: 1, color: colors.textSecondary },
-  action: { ...type.buttonCompact, color: colors.textPrimary },
-  // 44 pt targets that overhang the band's padding, so the band stays one line tall.
-  target: {
-    minWidth: TARGET,
+  failure: { color: colors.statusRed },
+  // Wraps the action onto a left-aligned second row on narrow widths or long locales instead of crushing the message.
+  body: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: spacing.md
+  },
+  content: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '100%'
+  },
+  text: { ...type.rowSubtitle, flexShrink: 1, color: colors.textPrimary },
+  action: { ...type.button, fontSize: 15, color: colors.accentBlue },
+  // 44 pt hit areas overhang the band's padding, keeping a single-row banner compact.
+  actionTarget: {
+    flexShrink: 0,
     minHeight: TARGET,
     marginVertical: -spacing.sm,
-    alignItems: 'center',
     justifyContent: 'center'
   },
   // The ✕ keeps its glyph on the band's right edge.
-  dismiss: { marginRight: -(TARGET - DISMISS_GLYPH) / 2 }
+  dismissTarget: {
+    flexShrink: 0,
+    minWidth: TARGET,
+    minHeight: TARGET,
+    marginVertical: -spacing.sm,
+    marginRight: -(TARGET - DISMISS_GLYPH) / 2,
+    alignItems: 'center',
+    justifyContent: 'center'
+  }
 }))

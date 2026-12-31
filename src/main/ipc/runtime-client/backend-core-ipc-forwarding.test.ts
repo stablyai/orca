@@ -1,61 +1,113 @@
+import type * as Owner from '../../../shared/backend/desktop-core-owner-switch'
+import type * as AppWindowRouting from '../../window/app-window-routing'
 import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { ipcHandles, browserWindows, webContentsById, trashItem, broadcastWhenWslDistroRunning } =
-  vi.hoisted(() => {
-    const windows: {
-      isDestroyed: () => boolean
-      webContents: { send: ReturnType<typeof vi.fn> }
-    }[] = []
-    return {
-      ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
-      browserWindows: windows,
-      webContentsById: new Map<
-        number,
-        { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
-      >(),
-      trashItem: vi.fn(async (_path: string) => {}),
-      broadcastWhenWslDistroRunning: vi.fn()
-    }
-  })
+const {
+  ipcHandles,
+  ipcOnListeners,
+  browserWindows,
+  webContentsById,
+  trashItem,
+  openExternal,
+  sendToAllFullWindows,
+  ipcRendererListeners,
+  ipcRendererInvoke
+} = vi.hoisted(() => {
+  const windows: {
+    isDestroyed: () => boolean
+    webContents: { send: ReturnType<typeof vi.fn> }
+  }[] = []
+  return {
+    ipcHandles: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+    ipcOnListeners: new Map<string, (event: unknown, ...args: unknown[]) => void>(),
+    browserWindows: windows,
+    webContentsById: new Map<
+      number,
+      { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> }
+    >(),
+    trashItem: vi.fn(async (_path: string) => {}),
+    openExternal: vi.fn(async (_url: string) => {}),
+    sendToAllFullWindows: vi.fn(),
+    ipcRendererListeners: new Map<string, (...args: unknown[]) => void>(),
+    ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
+  }
+})
 
-vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
-  broadcastWhenWslDistroRunning
+vi.mock('../../../shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<typeof Owner>()),
+  ORCA_DESKTOP_CORE_OWNER: 'backend',
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+}))
+
+vi.mock('../../window/app-window-routing', async (importOriginal) => ({
+  ...(await importOriginal<typeof AppWindowRouting>()),
+  sendToAllFullWindows
+}))
+
+const pasteboard = vi.hoisted(() => ({ text: '', count: 0 }))
+vi.mock('../../emulator/simulator-host-clipboard', () => ({
+  readHostChangeCount: async () => pasteboard.count
+}))
+vi.mock('../../startup/linux-display/current-linux-wayland-session', () => ({
+  isCurrentLinuxWaylandSession: () => false
 }))
 
 vi.mock('electron', () => ({
+  clipboard: {
+    writeText(text: string) {
+      pasteboard.text = text
+      pasteboard.count++
+    }
+  },
+  ipcRenderer: {
+    on: (channel: string, listener: (...args: unknown[]) => void) => {
+      ipcRendererListeners.set(channel, listener)
+    },
+    invoke: ipcRendererInvoke
+  },
   ipcMain: {
     handle: vi.fn((channel: string, listener: (event: unknown, ...args: unknown[]) => unknown) => {
       ipcHandles.set(channel, listener)
     }),
-    on: vi.fn(),
+    on: vi.fn((channel: string, listener: (event: unknown, ...args: unknown[]) => void) => {
+      ipcOnListeners.set(channel, listener)
+    }),
     removeHandler: vi.fn((channel: string) => {
       ipcHandles.delete(channel)
     }),
-    removeAllListeners: vi.fn()
+    removeAllListeners: vi.fn((channel: string) => {
+      ipcOnListeners.delete(channel)
+    })
   },
   BrowserWindow: {
+    fromWebContents: () => null,
     getAllWindows: () => browserWindows
   },
   webContents: {
     fromId: (id: number) => webContentsById.get(id) ?? null
   },
+  dialog: { showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) },
   shell: {
-    trashItem
+    trashItem,
+    openExternal
   }
 }))
 
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
-  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_UNAVAILABLE_CODE,
   BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
+import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
+import { registerBackendNativeChatIpcHandlers } from '../../backend/backend-native-chat-ipc-registration'
+import { installBackendWindowBroadcast } from '../../backend/backend-window-broadcast'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
-import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
+import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 
 function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame?: object }) {
   const emitter = new EventEmitter()
@@ -65,6 +117,8 @@ function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame
     id,
     mainFrame,
     isDestroyed: () => destroyed,
+    getType: () => 'window',
+    getURL: () => 'file:///app/index.html',
     send: vi.fn(),
     on: emitter.on.bind(emitter),
     once: emitter.once.bind(emitter),
@@ -80,24 +134,56 @@ function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame
 describe('backend core IPC forwarding and host', () => {
   beforeEach(() => {
     ipcHandles.clear()
+    ipcOnListeners.clear()
     browserWindows.length = 0
     webContentsById.clear()
     trashItem.mockReset()
     trashItem.mockResolvedValue(undefined)
-    broadcastWhenWslDistroRunning.mockReset()
+    openExternal.mockReset()
+    openExternal.mockResolvedValue(undefined)
+    sendToAllFullWindows.mockReset()
   })
 
   afterEach(() => {
+    resetAppWindowRegistryForTests()
     vi.restoreAllMocks()
   })
 
+  it('finds saved chats whether the window asks before or after the host restores', async () => {
+    const chat = await createQueuedMessageTestRig()
+    const core = createBackendCoreIpcHost()
+    const changes: unknown[] = []
+    const stop = installBackendWindowBroadcast((_sender, channel, args) => {
+      if (channel === 'app:structuredAgentSessionsHeldChanged') {
+        changes.push(args[0])
+      }
+    })
+    const dispose = registerBackendNativeChatIpcHandlers(core)
+    const read = () =>
+      core.invoke(
+        BackendRuntimeCoreIpcInvokeParamsSchema.parse({
+          channel: 'app:holdsStructuredAgentSessions',
+          args: [],
+          senderId: 1
+        }),
+        new AbortController().signal
+      )
+    try {
+      expect(await read()).toBe(false)
+      setStructuredAgentSessionHost(chat.host)
+      expect(changes).toEqual([false, true])
+      expect(await read()).toBe(true)
+    } finally {
+      await dispose()
+      stop()
+      core.dispose()
+      setStructuredAgentSessionHost(null)
+      await chat.dispose()
+    }
+  })
+
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {
-    for (const forbidden of [
-      'skills:list',
-      'plugins:list',
-      'sharedBotHosts:list',
-      'agentStatus:getSnapshot'
-    ]) {
+    for (const forbidden of ['skills:list', 'plugins:list', 'agentStatus:unknownChannel']) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({
           channel: forbidden,
@@ -111,7 +197,7 @@ describe('backend core IPC forwarding and host', () => {
       BackendRuntimeCoreIpcHostParamsSchema.safeParse({
         op: 'send',
         senderId: null,
-        channel: 'sharedBotHosts:changed',
+        channel: 'sharedBotHosts:unknownChannel',
         args: []
       }).success
     ).toBe(false)
@@ -130,13 +216,16 @@ describe('backend core IPC forwarding and host', () => {
   it('refuses non-main-frame and destroyed senders in the main forwarder', async () => {
     const callRuntimeControl = vi.fn()
     const trackSender = vi.fn()
-    const forwarder = createBackendCoreIpcForwarder({ callRuntimeControl }, { trackSender })
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
+      { trackSender, getBackendIncarnation: () => 'runtime' }
+    )
     forwarder.register()
 
-    expect(ipcHandles.size).toBe(BACKEND_CORE_IPC_INVOKE_CHANNELS.length)
+    expect(ipcHandles.size).toBe(BACKEND_CORE_IPC_INVOKE_CHANNELS.length + 1)
 
     const sender = createFakeSender(7)
-    const handler = ipcHandles.get('stats:summary')!
+    const handler = ipcHandles.get('automations:snapshotWorkspaceName')!
     await expect(handler({ sender, senderFrame: { id: 'subframe' } })).rejects.toThrow(
       'current main frame'
     )
@@ -152,198 +241,228 @@ describe('backend core IPC forwarding and host', () => {
     expect(ipcHandles.size).toBe(0)
   })
 
-  it('forwards allow-listed invokes, handles host send/trash callbacks, and maps backend death to backend_unavailable', async () => {
-    const host = createBackendCoreIpcHost()
-    host.registrar.handle('stats:summary', () => ({ totalSessions: 42 }))
-    host.registrar.handle('aiVault:getScanProgress', (_event, key: string) => ({
-      key,
-      active: true
-    }))
-
-    let backendAlive = true
+  it('does not abort any protected file write when its window closes or reloads right after', async () => {
+    const protectedWrites = [
+      'fs:writeFile',
+      'fs:writeFileBytes',
+      'fs:deletePath',
+      'fs:createFile',
+      'fs:createDir',
+      'fs:rename',
+      'fs:copy',
+      'fs:importExternalPaths'
+    ] as const
+    const signals = new Map<string, AbortSignal>()
+    const release = Promise.withResolvers<void>()
     const callRuntimeControl = vi.fn(
-      async (method: string, params: unknown, signal?: AbortSignal) => {
-        if (!backendAlive) {
-          throw new Error('Orca disconnected. Try again after it reconnects.')
-        }
-        expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
-        const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
-        return host.invoke(parsed, signal ?? new AbortController().signal)
+      async (_method: string, params: unknown, signal?: AbortSignal) => {
+        const { channel } = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        signals.set(channel, signal!)
+        await release.promise
+        return { ok: true }
       }
     )
-
-    const runtimeForwarder = createBackendRuntimeForwarder({ callRuntimeControl })
-    const coreForwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl },
-      { trackSender: (s) => runtimeForwarder.trackSender(s) }
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
     )
-    coreForwarder.register()
+    forwarder.register()
+    const sender = createFakeSender(77)
+    const event = { sender, senderFrame: sender.mainFrame }
+    const calls = [
+      ...protectedWrites.map((ch) => ipcHandles.get(ch)!(event, {})),
+      ipcHandles.get('fs:readFile')!(event, { filePath: '/repo/a.ts' })
+    ]
+    sender.destroy()
+    for (const ch of protectedWrites) {
+      expect(signals.get(ch)?.aborted).toBe(false)
+    }
+    expect(signals.get('fs:readFile')?.aborted).toBe(true)
+    release.resolve()
+    await expect(Promise.all(calls)).resolves.toEqual(calls.map(() => ({ ok: true })))
+    forwarder.dispose()
+  })
 
-    const sender = createFakeSender(11)
-    const statsHandler = ipcHandles.get('stats:summary')!
-    await expect(statsHandler({ sender, senderFrame: sender.mainFrame })).resolves.toEqual({
-      totalSessions: 42
+  it('aborts waiting nativeChat:subscribe notifies when their window closes without cancelling agentStatus notifies', async () => {
+    const release = Promise.withResolvers<void>()
+    const waitSignals = new Map<string, AbortSignal | undefined>()
+    const callRuntimeControl = vi.fn(
+      async (
+        _method: string,
+        params: unknown,
+        _signal?: AbortSignal,
+        options?: { waitSignal?: AbortSignal }
+      ) => {
+        const channel =
+          typeof params === 'object' && params !== null && 'channel' in params
+            ? String(params.channel)
+            : ''
+        waitSignals.set(channel, options?.waitSignal)
+        await release.promise
+        return null
+      }
+    )
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(88)
+    const event = { sender, senderFrame: sender.mainFrame }
+
+    ipcOnListeners.get('nativeChat:subscribe')!(event, {
+      subscriptionId: 'sub-1',
+      agent: 'claude',
+      sessionId: 'sess-1'
     })
+    ipcOnListeners.get('agentStatus:drop')!(event, 'pane-1')
 
-    const progressHandler = ipcHandles.get('aiVault:getScanProgress')!
+    expect(waitSignals.get('nativeChat:subscribe')?.aborted).toBe(false)
+    expect(waitSignals.get('agentStatus:drop')).toBeUndefined()
+
+    sender.destroy()
+    expect(waitSignals.get('nativeChat:subscribe')?.aborted).toBe(true)
+
+    release.resolve()
+    await Promise.resolve()
+    forwarder.dispose()
+  })
+
+  it('refuses workspacePorts:kill targeting Electron main without forwarding to the backend', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ ok: true }))
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(88)
+    const event = { sender, senderFrame: sender.mainFrame }
+    const killHandler = ipcHandles.get('workspacePorts:kill')!
+
+    await expect(killHandler(event, { pid: process.pid, port: 9222 })).resolves.toEqual({
+      ok: false,
+      reason: 'Orca cannot stop its own process.',
+      reasonCode: 'workspacePortCannotStopSelf'
+    })
+    expect(callRuntimeControl).not.toHaveBeenCalled()
+
+    await expect(killHandler(event, { pid: process.pid + 1, port: 9222 })).resolves.toEqual({
+      ok: true
+    })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(1)
+    forwarder.dispose()
+  })
+
+  it('restricts account, key and rate-limit calls and pending login URL pushes to full-trust Orca windows', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ accounts: [], activeAccountId: null }))
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+
+    const fullSender = createFakeSender(101)
+    const companionSender = createFakeSender(102)
+    const fakeWindow = (sender: ReturnType<typeof createFakeSender>) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: App window registry only reads id, webContents, and lifecycle hooks.
+      ({
+        id: sender.id,
+        webContents: sender,
+        isDestroyed: () => false,
+        isFocused: () => false,
+        on: vi.fn(),
+        once: vi.fn()
+      }) as unknown as Electron.BrowserWindow
+    registerAppWindow(fakeWindow(fullSender), { kind: 'main', restore: 'none' })
+    registerAppWindow(fakeWindow(companionSender), { kind: 'dashboard', restore: 'none' })
+
+    const accountHandler = ipcHandles.get('claudeAccounts:list')!
     await expect(
-      progressHandler({ sender, senderFrame: sender.mainFrame }, 'local-key')
-    ).resolves.toEqual({ key: 'local-key', active: true })
+      ipcHandles.get('rateLimits:get')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
+    await expect(
+      ipcHandles.get('app:bunAotRuntime:remove')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
+    const keyHandler = ipcHandles.get('deepseekCredentials:saveApiKey')!
+    await expect(
+      accountHandler({ sender: companionSender, senderFrame: companionSender.mainFrame })
+    ).rejects.toThrow('full Orca window')
+    await expect(
+      keyHandler({ sender: companionSender, senderFrame: companionSender.mainFrame }, 'secret')
+    ).rejects.toThrow('full Orca window')
+    expect(callRuntimeControl).not.toHaveBeenCalled()
 
-    // Host callbacks: targeted send, broadcast send, and trash.
-    const targeted = { isDestroyed: () => false, send: vi.fn() }
-    webContentsById.set(11, targeted)
-    const winSend = vi.fn()
-    browserWindows.push({ isDestroyed: () => false, webContents: { send: winSend } })
+    await expect(
+      accountHandler({ sender: fullSender, senderFrame: fullSender.mainFrame })
+    ).resolves.toEqual({ accounts: [], activeAccountId: null })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(1)
 
-    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-      op: 'send',
-      senderId: 11,
-      channel: 'aiVault:scanProgress',
-      args: [{ scanKey: 'local-key' }]
-    })
-    expect(targeted.send).toHaveBeenCalledWith('aiVault:scanProgress', { scanKey: 'local-key' })
-
-    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-      op: 'send',
-      senderId: null,
-      channel: 'aiVault:scanProgress',
-      args: [{ scanKey: 'broadcast-key' }]
-    })
-    expect(winSend).toHaveBeenCalledWith('aiVault:scanProgress', { scanKey: 'broadcast-key' })
-
-    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-      op: 'trash',
-      path: '/tmp/session.jsonl'
-    })
-    expect(trashItem).toHaveBeenCalledWith('/tmp/session.jsonl')
-
-    // Backend death mid-call fails once with backend_unavailable and next call succeeds after restart.
-    backendAlive = false
-    const callsBefore = callRuntimeControl.mock.calls.length
-    await expect(statsHandler({ sender, senderFrame: sender.mainFrame })).rejects.toMatchObject({
-      code: BACKEND_RUNTIME_UNAVAILABLE_CODE,
-      message: expect.stringContaining(BACKEND_RUNTIME_UNAVAILABLE_CODE)
-    })
-    expect(callRuntimeControl.mock.calls.length).toBe(callsBefore + 1)
-
-    backendAlive = true
-    await expect(statsHandler({ sender, senderFrame: sender.mainFrame })).resolves.toEqual({
-      totalSessions: 42
-    })
-
-    coreForwarder.dispose()
-    runtimeForwarder.dispose()
-    host.dispose()
-  })
-
-  it('cancels in-flight aiVault:listSessions on abort and cleans up synthetic senders on destroy', async () => {
-    const cancelledTokens: string[] = []
-    let releaseList: (() => void) | undefined
-    const host = createBackendCoreIpcHost()
-
-    host.registrar.handle(
-      'aiVault:listSessions',
-      () =>
-        new Promise<string>((resolve) => {
-          releaseList = () => resolve('done')
-        })
-    )
-    host.registrar.handle(
-      'aiVault:cancelListSessions',
-      (_event, args: { requestToken?: string }) => {
-        if (args?.requestToken) {
-          cancelledTokens.push(args.requestToken)
-        }
-        releaseList?.()
-      }
-    )
-
-    const controller = new AbortController()
-    const inFlight = host.invoke(
-      { channel: 'aiVault:listSessions', args: [{ requestToken: 'tok-99' }], senderId: 21 },
-      controller.signal
-    )
-    expect(host.syntheticSenderCount()).toBe(1)
-
-    controller.abort()
-    await expect(inFlight).resolves.toBe('done')
-    expect(cancelledTokens).toEqual(['tok-99'])
-
-    host.cleanupSender(21)
-    expect(host.syntheticSenderCount()).toBe(0)
-    host.dispose()
-  })
-
-  it('registers WSL issue-command retry in main and clears active AI Vault scan progress on backend disconnect', async () => {
-    const callRuntimeControl = vi.fn<() => Promise<unknown>>(async () => ({
-      status: 'ok',
-      refusedWslDistro: 'Ubuntu'
-    }))
-    const runtimeForwarder = createBackendRuntimeForwarder({ callRuntimeControl })
-    const coreForwarder = createBackendCoreIpcForwarder(
-      { callRuntimeControl },
+    const broadcastToWindows = vi.fn()
+    routeBackendHostSend(
       {
-        trackSender: (s) => runtimeForwarder.trackSender(s),
-        noteAiVaultScanProgress: (key, active) =>
-          runtimeForwarder.noteAiVaultScanProgress(key, active)
+        op: 'send',
+        senderId: null,
+        channel: CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL,
+        args: ['https://auth.openai.com/oauth/authorize?state=secret-state']
+      },
+      {
+        broadcastToWindows,
+        noteAiVaultScanProgress: () => {},
+        translatePRRefreshEvent: (raw) => raw
       }
     )
-    coreForwarder.register()
+    expect(sendToAllFullWindows).toHaveBeenCalledWith(
+      CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL,
+      'https://auth.openai.com/oauth/authorize?state=secret-state'
+    )
+    expect(broadcastToWindows).not.toHaveBeenCalled()
+    forwarder.dispose()
+  })
 
-    const sender = createFakeSender(31)
-    const readHandler = ipcHandles.get('hooks:readIssueCommand')!
-    await expect(
-      readHandler({ sender, senderFrame: sender.mainFrame }, { repoId: 'repo-123' })
-    ).resolves.toEqual({ status: 'ok', refusedWslDistro: 'Ubuntu' })
-    expect(broadcastWhenWslDistroRunning).toHaveBeenCalledWith('Ubuntu', 'issue-command:repo-123')
-
-    // Query-loaded progress (without a prior push) is also cleared on backend disconnect.
-    callRuntimeControl.mockResolvedValueOnce({ phase: 'scanning' })
-    const queryProgress = ipcHandles.get('aiVault:getScanProgress')!
-    await expect(
-      queryProgress({ sender, senderFrame: sender.mainFrame }, 'local-queried')
-    ).resolves.toEqual({ phase: 'scanning' })
-
-    const winSend = vi.fn()
-    browserWindows.push({ isDestroyed: () => false, webContents: { send: winSend } })
-    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-      op: 'send',
-      senderId: null,
-      channel: 'aiVault:scanProgress',
-      args: [{ scanKey: 'local-active', progress: { phase: 'scanning' } }]
+  it('keeps a newer host copy queued ahead of a simulator write and reports only its own count', async () => {
+    const { publishClipboardOperation } =
+      await import('../../window/clipboard/clipboard-text-publisher')
+    const gate = Promise.withResolvers<void>()
+    pasteboard.count = 7
+    const newer = publishClipboardOperation(0, async () => {
+      await gate.promise
+      pasteboard.text = 'newer'
+      pasteboard.count++
     })
-    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-      op: 'send',
-      senderId: null,
-      channel: 'aiVault:scanProgress',
-      args: [{ scanKey: 'local-done', progress: { phase: 'scanning' } }]
-    })
-    await runtimeForwarder.handleRuntimeControl(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-      op: 'send',
-      senderId: null,
-      channel: 'aiVault:scanProgress',
-      args: [{ scanKey: 'local-done', progress: null }]
-    })
-    winSend.mockClear()
+    const copy = (expectedChangeCount: number) =>
+      handleDesktopHostAction({ op: 'deviceClipboard', text: 'simulator', expectedChangeCount })
+    const stale = copy(7)
+    gate.resolve()
+    await newer
+    await stale
+    expect(pasteboard.text).toBe('newer')
+    expect(await copy(8)).toBe(9)
+    expect(pasteboard.text).toBe('simulator')
+  })
 
-    runtimeForwarder.clearActiveAiVaultScanProgress()
-    expect(winSend).toHaveBeenCalledTimes(2)
-    expect(winSend).toHaveBeenCalledWith('aiVault:scanProgress', {
-      scanKey: 'local-queried',
-      progress: null
+  it('validates WSL sign-in links in main before calling openExternal and omits query params from warnings', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await handleDesktopHostAction({
+      op: 'openAccountSignInLink',
+      provider: 'codex',
+      signInLink: 'https://evil.example/oauth?state=super-secret-token'
     })
-    expect(winSend).toHaveBeenCalledWith('aiVault:scanProgress', {
-      scanKey: 'local-active',
-      progress: null
+    expect(openExternal).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0]?.join(' ')).not.toContain('super-secret-token')
+
+    const validCodexUrl = 'https://auth.openai.com/oauth/authorize?client_id=test'
+    await handleDesktopHostAction({
+      op: 'openAccountSignInLink',
+      provider: 'codex',
+      signInLink: validCodexUrl
     })
-
-    // Second clear is a no-op once cleared.
-    winSend.mockClear()
-    runtimeForwarder.clearActiveAiVaultScanProgress()
-    expect(winSend).not.toHaveBeenCalled()
-
-    coreForwarder.dispose()
-    runtimeForwarder.dispose()
+    expect(openExternal).toHaveBeenCalledWith(validCodexUrl)
   })
 })

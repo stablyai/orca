@@ -1,10 +1,11 @@
-import { isStructuredAgentId } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { AgentStatusEntry } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import {
   isNativeChatAgentAvailable,
   nativeChatAvailabilityAgent
-} from '../../../../../src/shared/native-chat/native-chat-availability'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-readability'
+} from '#shared/native-chat/native-chat-availability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 
 export type MobileNativeChatResolution = {
   agent: string
@@ -31,6 +32,7 @@ export type MobileNativeChatTab = {
   nativeChatIdentity?: MobileNativeChatIdentity
   launchDraft?: string
   launchDraftCreatedAt?: number
+  appliedSessionOptions?: Record<string, SessionOptionValue>
   sessionId?: string | null
   agent?: string | null
 }
@@ -114,13 +116,6 @@ export function withRememberedNativeChatIdentity<
 
 export function isMobileNativeChatAgentConfirmed(tab: MobileNativeChatTab | null): boolean {
   return resolveMobileNativeChat(tab, true)?.agentConfirmed !== false
-}
-
-export function canShowMobileNativeChat(
-  tab: MobileNativeChatTab | null,
-  nativeChatTranscriptIsLocalReadable = false
-): boolean {
-  return resolveMobileNativeChat(tab, nativeChatTranscriptIsLocalReadable) !== null
 }
 
 export function resolveMobileNativeChatSessionId(tab: MobileNativeChatTab | null): string | null {

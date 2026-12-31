@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import type { TabGroupLayoutNode } from './tab-types'
 import { buildSplitNode, replaceLeaf } from './tab-group-layout-tree'
 import type { LayoutGroup } from '../workspace-layout-model'
@@ -45,7 +44,7 @@ export function removeTabGroupLayoutLeaf(
   return { ...root, first, second }
 }
 
-export type HeadlessTabGroupMoveResult = {
+type HeadlessTabGroupMoveResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode | null
 }
@@ -81,10 +80,7 @@ export function buildHeadlessTabGroupMove(args: {
   })
 
   // Only the move's own emptied source closes; main's empty split groups stay.
-  groups = groups.filter(
-    (group) =>
-      group.tabOrder.length > 0 || (ORCA_LAYOUT_OWNER_IS_MAIN && group.id !== sourceGroup.id)
-  )
+  groups = groups.filter((group) => group.tabOrder.length > 0 || group.id !== sourceGroup.id)
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let layout: TabGroupLayoutNode | null = args.layout ?? null
   for (const groupId of collectTabGroupLayoutGroupIds(args.layout)) {
@@ -95,7 +91,7 @@ export function buildHeadlessTabGroupMove(args: {
   return { groups, layout }
 }
 
-export type HeadlessTabGroupSplitResult = {
+type HeadlessTabGroupSplitResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode
   newGroupId: string
@@ -141,10 +137,7 @@ export function buildHeadlessTabGroupSplit(args: {
   }))
   groups.push({ id: args.newGroupId, tabOrder: [args.tabId] })
   // Only the move's own emptied source closes; main's empty split groups stay.
-  groups = groups.filter(
-    (group) =>
-      group.tabOrder.length > 0 || (ORCA_LAYOUT_OWNER_IS_MAIN && group.id !== sourceGroup.id)
-  )
+  groups = groups.filter((group) => group.tabOrder.length > 0 || group.id !== sourceGroup.id)
   const liveGroupIds = new Set(groups.map((group) => group.id))
   let prunedLayout: TabGroupLayoutNode | null = layout
   for (const groupId of collectTabGroupLayoutGroupIds(layout)) {

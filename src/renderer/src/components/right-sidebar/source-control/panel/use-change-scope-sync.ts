@@ -1,7 +1,8 @@
 import { useEffect, useReducer, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import type { GitHistoryPanelState } from '../sync/use-git-history'
 import {
   ALL_CHANGES_SCOPE,
@@ -65,12 +66,11 @@ export function useChangeScopeSync({
             commitId: commit.id,
             status: 'error',
             error:
-              error instanceof Error
-                ? error.message
-                : translate(
-                    'auto.components.right.sidebar.GitHistoryPanel.6d1e0a7c3b',
-                    'Failed to load commit files'
-                  )
+              readGitCommandFailureMessage(error) ??
+              translate(
+                'auto.components.right.sidebar.GitHistoryPanel.6d1e0a7c3b',
+                'Failed to load commit files'
+              )
           })
         }
       })

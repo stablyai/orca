@@ -1,33 +1,24 @@
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
-import type {
-  SearchOptions,
-  SearchResult
-} from '../../../../../shared/file-search/code-search-types'
-import type { RuntimeFileListResult } from '../../../../../shared/file-listing/runtime-file-list'
+} from '#shared/concurrency/abort-signal-reason'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import {
   buildExcludePathPrefixes,
   shouldExcludeQuickOpenRelPath
-} from '../../../../../shared/quick-open/quick-open-filter'
+} from '#shared/quick-open/quick-open-filter'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
   createEmptyRuntimeFileSearchResult,
   getRuntimeFileSearchRejectedField
 } from './runtime-file-search-bounds'
-import {
-  hasCachedLegacyQuickOpenInventory,
-  searchLegacyQuickOpenInventory,
-  validateLegacyQuickOpenRecentCandidates
-} from './runtime-legacy-quick-open-inventory'
+import { validateLegacyQuickOpenRecentCandidates } from './runtime-legacy-quick-open-inventory'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
-const QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE =
-  'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
+// Why: the host stops at 15 s and sends the matches it has; giving up at 15 s would lose them.
+export const TEXT_SEARCH_REPLY_TIMEOUT_MS = 30_000
 
 export async function searchRuntimeFiles(
   context: RuntimeFileOperationArgs,
@@ -59,15 +50,15 @@ export async function searchRuntimeFiles(
       signal?.removeEventListener('abort', cancel)
     }
   }
-  const { rootPath: _rootPath, ...runtimeOptions } = options
-  return callRuntimeRpc<SearchResult>(
+  const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
+  return callRuntimeRpc(
     target,
     'files.search',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...runtimeOptions
     },
-    { timeoutMs: 15_000, signal }
+    { timeoutMs: 15_000, responseTimeoutMs: TEXT_SEARCH_REPLY_TIMEOUT_MS, signal }
   )
 }
 
@@ -105,7 +96,7 @@ export async function listRuntimeFiles(
   }
   let includeIgnored = args.includeIgnored
   if (includeIgnored === false || args.followSymlinks || args.candidatePaths !== undefined) {
-    const capability = await callRuntimeRpc<RuntimeFileListResult>(
+    const capability = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {
@@ -115,29 +106,22 @@ export async function listRuntimeFiles(
         mode: 'quick-open'
       },
       { timeoutMs: 5_000, signal: args.signal }
-    ).catch((error: unknown) => {
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-        return null
-      }
-      throw error
-    })
+    )
     if (
       includeIgnored === false &&
       args.allowLegacyIncludeIgnored &&
-      (capability?.quickOpenSearchVersion ?? 0) < 2
+      (capability.quickOpenSearchVersion ?? 0) < 2
     ) {
       includeIgnored = undefined
     }
-    if (
-      !(
-        typeof capability?.quickOpenSearchVersion === 'number' &&
-        capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
-      )
-    ) {
+    if (!(
+      typeof capability.quickOpenSearchVersion === 'number' &&
+      capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
+    )) {
       if (args.candidatePaths !== undefined && includeIgnored !== false && !args.followSymlinks) {
         return validateLegacyQuickOpenRecentCandidates({
           target,
-          worktreeSelector: toRuntimeWorktreeSelector(context.worktreeId),
+          worktreeId: context.worktreeId,
           worktreePath: context.worktreePath,
           excludePaths: args.excludePaths,
           candidatePaths: args.candidatePaths,
@@ -149,7 +133,7 @@ export async function listRuntimeFiles(
       }
     }
   }
-  return callRuntimeRpc<string[]>(
+  return callRuntimeRpc(
     target,
     'files.listAll',
     {
@@ -176,11 +160,14 @@ export async function searchRuntimeFilePaths(
     excludePaths?: string[]
     requestToken?: string
     signal?: AbortSignal
+    /** Root-relative folder; only paired hosts apply it. */
+    scopePath?: string
+    hideDotfiles?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
   if (target.kind !== 'environment') {
-    if (!context.connectionId || !context.worktreePath) {
+    if (!context.worktreePath) {
       return { files: [], truncated: false }
     }
     const limit = args.limit ?? 32
@@ -202,70 +189,28 @@ export async function searchRuntimeFilePaths(
   }
   const worktreeSelector = toRuntimeWorktreeSelector(context.worktreeId)
   const limit = args.limit ?? 32
-  const searchLegacy = () =>
-    searchLegacyQuickOpenInventory({
-      target,
-      worktreeSelector,
+  const result = await callRuntimeRpc(
+    target,
+    'files.searchPaths',
+    {
+      worktree: worktreeSelector,
       query: args.query,
       limit,
-      worktreePath: context.worktreePath,
       excludePaths: args.excludePaths,
-      signal: args.signal
-    })
-  const searchLegacyOrRequireUpdate = async () => {
-    try {
-      return await searchLegacy()
-    } catch (error) {
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-        throw new Error(QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE)
-      }
-      throw error
-    }
-  }
-  if (
-    args.includeIgnored !== false &&
-    !args.followSymlinks &&
-    hasCachedLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
-  ) {
-    return searchLegacy()
-  }
-  let result: RuntimeFileListResult
-  try {
-    result = await callRuntimeRpc<RuntimeFileListResult>(
-      target,
-      'files.searchPaths',
-      {
-        worktree: worktreeSelector,
-        query: args.query,
-        limit,
-        excludePaths: args.excludePaths,
-        ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
-        ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
-        ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),
-        mode: 'quick-open'
-      },
-      { timeoutMs: 15_000, ...(args.signal === undefined ? {} : { signal: args.signal }) }
-    )
-  } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      if (
-        (args.includeIgnored === false && !args.allowLegacyIncludeIgnored) ||
-        args.followSymlinks
-      ) {
-        throw new Error('Update the remote host to use Quick Open listing options.')
-      }
-      return searchLegacyOrRequireUpdate()
-    }
-    throw error
-  }
+      ...(args.scopePath ? { scopePath: args.scopePath } : {}),
+      ...(args.hideDotfiles ? { hideDotfiles: true } : {}),
+      ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
+      ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
+      ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),
+      mode: 'quick-open'
+    },
+    { timeoutMs: 15_000, ...(args.signal === undefined ? {} : { signal: args.signal }) }
+  )
   if (
     ((args.includeIgnored === false && !args.allowLegacyIncludeIgnored) || args.followSymlinks) &&
     (result.quickOpenSearchVersion ?? 0) < 2
   ) {
     throw new Error('Update the remote host to use Quick Open listing options.')
-  }
-  if (args.excludePaths?.length && (result.quickOpenSearchVersion ?? 0) < 1) {
-    return searchLegacyOrRequireUpdate()
   }
   const excludePrefixes = buildExcludePathPrefixes(
     context.worktreePath ?? result.rootPath,

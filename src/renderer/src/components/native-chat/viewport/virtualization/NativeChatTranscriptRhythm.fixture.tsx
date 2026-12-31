@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type {
-  NativeChatBlock,
-  NativeChatMessage
-} from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptRowContext } from '../../messages/rows/NativeChatTranscriptRow'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatTranscriptRowStack } from './NativeChatTranscriptItems'
@@ -17,7 +14,7 @@ import {
   nativeChatAppearanceStyle
 } from '../../appearance/native-chat-appearance-style'
 import { NativeChatTranscriptColumn } from '../../NativeChatTranscriptColumn'
-import { MAX_NATIVE_CHAT_FONT_SIZE } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { MAX_NATIVE_CHAT_FONT_SIZE } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import {
   NativeChatWorkerChipHost,
   NativeChatWorkerChipSlot,
@@ -159,7 +156,6 @@ function Rows({ expanded: initiallyExpanded }: { expanded: boolean }) {
           return next
         }),
       onScrollMessageToTop: () => {},
-      readerAtEnd: () => true,
       onRevealDiff: () => {}
     }),
     [expanded]
@@ -333,7 +329,6 @@ const staticContext: NativeChatTranscriptRowContext = {
   expandedTurnIds: new Set(),
   onToggleExpandedTurn: () => {},
   onScrollMessageToTop: () => {},
-  readerAtEnd: () => false,
   onRevealDiff: () => {}
 }
 
@@ -358,10 +353,7 @@ function PromptWithNewLine() {
   const marker = {
     key: 'new-reply',
     place: 'above-row' as const,
-    arriving: false,
-    onArrived: () => {},
-    onDismiss: () => {},
-    actedSinceArrival: () => false
+    onDismiss: () => {}
   }
   return (
     <div className="native-chat-appearance flex flex-col gap-4 bg-chat-pane p-4">

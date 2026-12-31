@@ -1,4 +1,5 @@
 import { getTerminalInputByteLength } from '../input/terminal-input'
+import { formatFileSize } from '../../text/format-bytes'
 import { structuredAgentSessionBlocksByteLength } from '../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY } from './terminal-quick-command-capabilities'
 import type {
@@ -11,12 +12,12 @@ import {
 } from './terminal-quick-commands'
 
 // Every prompt must fit the tightest path: a chat text block’s 256 KiB JSON budget, measured after escaping. Paired create/save limits are looser; tests pin this to chat.
-export const MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES = 256 * 1024
+const MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES = 256 * 1024
 // Older builds reject long saves and entire lists containing them; use only for legacy peers.
 export const LEGACY_MAX_QUICK_COMMAND_AGENT_PROMPT_LENGTH = 6000
 // Why: the whole list is one RPC reply, which a paired session closes over past 4 MiB of JSON;
 // this leaves room for the reply envelope and echoed request id.
-export const MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES = 4 * 1024 * 1024 - 128 * 1024
+const MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES = 4 * 1024 * 1024 - 128 * 1024
 
 /** Unknown capabilities must not block saves: older hosts visibly reject oversized prompts themselves. Null means long prompts are supported. */
 export function terminalQuickCommandAgentPromptMaxLength(
@@ -28,14 +29,14 @@ export function terminalQuickCommandAgentPromptMaxLength(
     : null
 }
 
-export function getTerminalQuickCommandBodyMaxLength(
+function getTerminalQuickCommandBodyMaxLength(
   action: TerminalQuickCommandAction,
   agentPromptMaxLength: number | null
 ): number | null {
   return action === 'agent-prompt' ? agentPromptMaxLength : MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH
 }
 
-export function getTerminalQuickCommandPromptMessageBytes(prompt: string): number {
+function getTerminalQuickCommandPromptMessageBytes(prompt: string): number {
   return structuredAgentSessionBlocksByteLength([{ type: 'text', text: prompt }])
 }
 
@@ -70,7 +71,7 @@ export function getTerminalQuickCommandBodySize(
   }
 }
 
-export function isTerminalQuickCommandPromptTooLong(
+function isTerminalQuickCommandPromptTooLong(
   prompt: string,
   agentPromptMaxLength: number | null
 ): boolean {
@@ -90,24 +91,16 @@ export function assertTerminalQuickCommandsStorable(
       isTerminalQuickCommandPromptTooLong(command.prompt, null)
     ) {
       throw new Error(
-        `The prompt for "${command.label}" is ${formatKilobytes(getTerminalQuickCommandPromptMessageBytes(command.prompt))}. Quick command prompts can be up to ${formatKilobytes(MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES)}.`
+        `The prompt for "${command.label}" is ${formatFileSize(getTerminalQuickCommandPromptMessageBytes(command.prompt))}. Quick command prompts can be up to ${formatFileSize(MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES)}.`
       )
     }
   }
   const bytes = getTerminalInputByteLength(JSON.stringify(commands))
   if (bytes > MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES) {
     throw new Error(
-      `Quick commands total ${formatMegabytes(bytes)}, over the ${formatMegabytes(MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES)} limit. Shorten or remove a prompt.`
+      `Quick commands total ${formatFileSize(bytes)}, over the ${formatFileSize(MAX_TERMINAL_QUICK_COMMANDS_SERIALIZED_BYTES)} limit. Shorten or remove a prompt.`
     )
   }
-}
-
-export function formatKilobytes(bytes: number): string {
-  return `${Math.ceil(bytes / 1024).toLocaleString('en-US')} KB`
-}
-
-function formatMegabytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 export function isLegacyReadableTerminalQuickCommand(command: TerminalQuickCommand): boolean {

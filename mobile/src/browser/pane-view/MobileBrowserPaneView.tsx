@@ -9,9 +9,14 @@ import {
 import { ActivityIndicator, Image, Text, TextInput, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { currentSoftKeyboardHeight } from '../../platform/keyboard/keyboard-occlusion'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { reopensFocusedInputWhenKeyboardHidden } from '../../terminal/keyboard/terminal-live-input-keyboard-reopen'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
+import { ArrivalFade } from '../../components/motion/ArrivalFade'
+import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import { useShownAfter } from '../../components/motion/use-shown-after'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
 import { useNewBrowserTabAddressFocus } from './new-browser-tab-address-focus'
 import { MobileBrowserJavaScriptDialog } from './MobileBrowserJavaScriptDialog'
@@ -46,6 +51,7 @@ type MobileBrowserPaneViewProps = {
   browserViewMode: MobileBrowserViewMode
   busy: boolean
   certificateTrustSupported: boolean
+  connected: boolean
   controlsDisabled: boolean
   dialog: BrowserDialogState | null
   pagePrompt: MobileBrowserPagePromptState | null
@@ -83,7 +89,7 @@ type MobileBrowserPaneViewProps = {
 }
 
 // Frame cap can leave viewport unpainted despite live stream; oversized frames are dropped, never fatal.
-// Area budget prevents starvation: C6.6 with budget disabled measured 299 dropped/6 applied and a persistent spinner.
+// Area budget prevents starvation: a run with the budget disabled measured 299 dropped/6 applied and a persistent spinner.
 export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -97,6 +103,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     browserViewMode,
     busy,
     certificateTrustSupported,
+    connected,
     controlsDisabled,
     dialog,
     pagePrompt,
@@ -131,7 +138,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   // Only the blank tab + just made takes the keyboard; coming back to a blank tab later doesn't.
   const addressFocus = useNewBrowserTabAddressFocus(tab.browserPageId)
-  const typing = useMobileBrowserLiveTyping({ disabled: controlsDisabled, pageInput })
+  const typing = useMobileBrowserLiveTyping({
+    disabled: controlsDisabled,
+    getKeyboardHeight: currentSoftKeyboardHeight,
+    reopenFocusedInputWhenKeyboardHidden: reopensFocusedInputWhenKeyboardHidden(),
+    pageInput
+  })
   // While typing, a tap on the page (the next field, say) keeps the keyboard up.
   const keepsKeyboard = useKeyboardPersistingTaps('always')
   const loadFailure = useMobileBrowserLoadFailure({
@@ -141,6 +153,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     certificateTrustSupported,
     onProceedCertificate: proceedCertificate
   })
+  // Keyed on received pixels, not ready status: ready streams may send no frames, and a page kept
+  // from the last visit needs no spinner over it.
+  const spinning = useShownAfter(
+    connected && (busy || (!renderedFrameSource && !error && !streamStopped)),
+    MOTION_ROLES.contentSwap.spinnerDelayMs
+  )
   const menuGroups = useMobileBrowserPageMenu({
     url: tab.url,
     canGoForward: tab.canGoForward,
@@ -219,11 +237,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
             showProceedUnsafe={bare}
           />
         ) : null}
-        {!renderedFrameSource || busy || error || streamStopped ? (
+        {spinning || error || streamStopped ? (
           <View pointerEvents={streamStopped ? 'box-none' : 'none'} style={styles.overlay}>
-            {/* Key busy indicator on received pixels, not ready status: ready streams may send no frames. */}
-            {busy || (!renderedFrameSource && !error && !streamStopped) ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
+            {spinning ? (
+              <ArrivalFade animate>
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              </ArrivalFade>
             ) : null}
             {streamStopped ? (
               <View style={styles.streamStopped}>

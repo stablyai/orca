@@ -1,4 +1,4 @@
-import type { StagedGeneration } from './generation-store'
+import type { ActiveGeneration, StagedGeneration } from './generation-store'
 
 // A mounted page reading its host's active build.
 export type GenerationHold = {
@@ -11,7 +11,7 @@ export type GenerationHold = {
 
 // How a held page reloads, how to ask its host's pages again in a fresh round right before that, and the
 // latest round any page was asked.
-export type GenerationReader = { swap(): void; askAgain(): number; latestRound(): number }
+type GenerationReader = { swap(): void; askAgain(): number; latestRound(): number }
 
 type Reader = GenerationReader & { answered: number | null }
 // The latest round heard for a host, whether it still counts, and the round asked to confirm it.
@@ -24,6 +24,8 @@ const CONFIRMING_PENDING = -1
 export type DeferredCommits = {
   // Release when the page stops reading; its swap reopens it so the waiting stage can commit.
   hold(hostKey: string, reader: GenerationReader): GenerationHold
+  hasReaders(hostKey: string): boolean
+  hasWaiting(hostKey: string, buildId: string): boolean
   // Returns a waiting stage this one replaced in another directory, for the caller to delete.
   defer(staged: StagedGeneration): StagedGeneration | null
   // Commits the waiting stage when no page reads this host's build. A stage that fails is discarded and refused:
@@ -113,6 +115,8 @@ export function createDeferredCommits(): DeferredCommits {
         }
       }
     },
+    hasReaders: (hostKey) => (readers.get(hostKey)?.size ?? 0) > 0,
+    hasWaiting: (hostKey, buildId) => waiting.get(hostKey)?.buildId === buildId,
     defer: (staged) => {
       const { hostKey } = staged
       const replaced = drop(hostKey)
@@ -164,4 +168,31 @@ export function createDeferredCommits(): DeferredCommits {
     },
     drop
   }
+}
+
+export function activateStagedGeneration(
+  staged: StagedGeneration,
+  deps: {
+    deferred: DeferredCommits
+    serialize: <T>(operation: () => Promise<T>) => Promise<T>
+    requireIssued: (staged: StagedGeneration) => StagedGeneration
+    canCommitSafely: (hostKey: string, buildId: string) => Promise<boolean>
+    commit: (staged: StagedGeneration) => Promise<ActiveGeneration>
+    deleteDirectory: (uri: string) => Promise<void>
+  }
+): Promise<ActiveGeneration | null> {
+  return deps.serialize(async () => {
+    deps.requireIssued(staged)
+    if (
+      !deps.deferred.hasReaders(staged.hostKey) ||
+      (await deps.canCommitSafely(staged.hostKey, staged.buildId))
+    ) {
+      return deps.commit(staged)
+    }
+    const replaced = deps.deferred.defer(staged)
+    if (replaced !== null) {
+      await deps.deleteDirectory(replaced.directory).catch(() => undefined)
+    }
+    return null
+  })
 }

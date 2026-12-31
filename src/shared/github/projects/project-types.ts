@@ -9,7 +9,7 @@ export function isRenderableProjectViewLayout(layout: string): boolean {
 export type GitHubProjectOwnerType = 'organization' | 'user'
 
 // Unknown data types render empty, never throw; string & {} preserves unknown wire values while retaining known discriminants.
-export type GitHubProjectFieldDataType =
+type GitHubProjectFieldDataType =
   | 'TITLE'
   | 'ASSIGNEES'
   | 'LABELS'
@@ -58,6 +58,8 @@ export type GitHubProjectField =
       name: string
       dataType: 'SINGLE_SELECT'
       options: GitHubProjectSingleSelectOption[]
+      /** Org issue-field options for sort/group order only; not project item write targets. */
+      issueFieldOptions?: Pick<GitHubProjectSingleSelectOption, 'id'>[]
     }
   | {
       kind: 'iteration'
@@ -99,7 +101,7 @@ export type GitHubProjectLabel = {
   color: string
 }
 
-export type GitHubProjectParentIssue = {
+type GitHubProjectParentIssue = {
   number: number
   title: string
   url: string

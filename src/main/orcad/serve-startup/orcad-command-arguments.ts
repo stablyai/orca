@@ -1,10 +1,10 @@
 import type { OrcadOptions } from './orcad-start-contract'
 import { DEFAULT_WS_PORT } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
-import { ORCAD_LOOPBACK_BIND_HOST } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
-import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
+import { ORCAD_LOOPBACK_BIND_HOST } from '#shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+import { getServeOptionValidationError } from '#shared/remote-runtime/serve-supervisor/serve-option-validation'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { WEB_CLIENT_INDEX_FILENAME } from '../../../shared/web-client/bundled-web-client-root'
+import { WEB_CLIENT_INDEX_FILENAME } from '#shared/web-client/bundled-web-client-root'
 
 export const ORCAD_USAGE = `orcad — the Orca runtime served without Electron.
 
@@ -36,10 +36,14 @@ Options:
   --reclaim-stale-lock [--yes]
                            Without starting the server, check whether this data root's
                            instance lock belongs to an orcad that stopped (same host,
-                           an earlier boot, nothing answering) and, with --yes, clear it.
+                           an earlier boot, nothing answering; or a replaced container
+                           whose socket is dead) and, with --yes, clear it.
 
 Environment:
   ORCA_USER_DATA           Data directory for this instance's profile and state.
+  NODE_USE_SYSTEM_CA       Set to 0 to stop orcad from adding host OS
+                           certificates to its own HTTPS calls (does not
+                           remove the runtime's own trust).
 `
 
 type OrcadCommandArguments = OrcadOptions & { help?: boolean; version?: boolean }

@@ -1,9 +1,14 @@
 import type { PtyEscapeBoundary } from './pty-escape-boundary'
-import type { SynchronizedOutputLatchState } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
-import type { Mode2031ReplyScanState } from '../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+import type { SynchronizedOutputLatchState } from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import type { Mode2031ReplyScanState } from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 export type PendingPtyData = {
   data: string
+  /** When chunks are present, data is empty and totalChars counts the remaining output. */
+  chunks?: string[]
+  headIndex?: number
+  headOffset?: number
+  totalChars?: number
   startSeq?: number
   rawLength?: number
   transformed?: true

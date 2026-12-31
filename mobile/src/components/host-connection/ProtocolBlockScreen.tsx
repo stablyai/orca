@@ -2,8 +2,10 @@ import { isGooglePlayInstall, useWallAppUpdate } from '../../app-update/use-wall
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { leaveHostRoute } from '../../host-route-exit'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { Platform, Pressable, Text, View } from 'react-native'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { Platform, Text, View } from 'react-native'
+import { SheetPrimaryButton } from '../sheets/SheetPrimaryButton'
+import { SheetSecondaryButton } from '../sheets/SheetSecondaryButton'
+import { radii, spacing, typography, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -17,10 +19,11 @@ const IOS_APP_STORE_URL = 'itms-apps://apps.apple.com/app/orca-ide/id6766130217'
 const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=dev.orca.app'
 
 // Protocol/bundle/page-route walls are terminal: no native workspace fallback; update the relevant app or bundle.
-export type BlockedVerdict =
+type BlockedVerdict =
   | Extract<CompatVerdict, { kind: 'blocked' }>
   | Extract<MobileWebBundleCompatVerdict, { kind: 'blocked' }>
   | PageRouteRefusalVerdict
+  | { readonly kind: 'blocked'; readonly reason: 'bundle-swap-deferred' }
 
 type Props = {
   verdict: BlockedVerdict
@@ -39,6 +42,8 @@ function blockRemedy(verdict: BlockedVerdict): BlockRemedy {
     case 'bundle-unavailable':
     case 'page-route-unlisted':
       return 'update-desktop'
+    case 'bundle-swap-deferred':
+      return 'refresh-bundle'
     case 'bundle-incompatible':
       return verdict.side === 'desktop' ? 'update-desktop' : 'refresh-bundle'
   }
@@ -214,28 +219,20 @@ function PhoneSideWall({
       <View style={styles.card}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.body}>{body}</Text>
-        {primaryAction ? (
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-            onPress={() => {
+        <View style={styles.actions}>
+          {primaryAction ? (
+            <SheetPrimaryButton
+              label={primaryAction.label}
               // Use external-link seam: page’s RN openURL calls window.open, which both shells refuse despite resolving.
-              openExternalLink(primaryAction.url)
-            }}
-          >
-            <Text style={styles.primaryButtonText}>{primaryAction.label}</Text>
-          </Pressable>
-        ) : null}
-        <Pressable
-          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-          onPress={() => {
+              onPress={() => openExternalLink(primaryAction.url)}
+            />
+          ) : null}
+          <SheetSecondaryButton
+            label={t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
             // Back to the Home under this screen, not a second one stacked on it (a page hands this to the shell).
-            leaveHostRoute(router)
-          }}
-        >
-          <Text style={styles.secondaryButtonText}>
-            {t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
-          </Text>
-        </Pressable>
+            onPress={() => leaveHostRoute(router)}
+          />
+        </View>
         <Text style={styles.recoveryNote}>{recoveryNote}</Text>
       </View>
     </View>
@@ -253,48 +250,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: spacing.lg
   },
-  card: {
-    backgroundColor: colors.bgPanel,
-    borderRadius: radii.surface,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle
-  },
-  title: {
-    fontSize: typography.titleSize,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: spacing.sm
-  },
-  body: {
-    fontSize: typography.bodySize,
-    color: colors.textSecondary,
-    lineHeight: 20,
-    marginBottom: spacing.lg
-  },
-  primaryButton: {
-    backgroundColor: colors.textPrimary,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    marginBottom: spacing.sm
-  },
-  primaryButtonText: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.bgBase
-  },
-  secondaryButton: {
-    backgroundColor: colors.bgRaised,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center'
-  },
-  secondaryButtonText: {
-    fontSize: typography.bodySize,
-    fontWeight: '600',
-    color: colors.textPrimary
-  },
+  card: { backgroundColor: colors.translucentFill, borderRadius: radii.sheet, padding: spacing.xl },
+  title: { ...type.detailTitle, color: colors.textPrimary, marginBottom: spacing.sm },
+  body: { ...type.body, color: colors.textSecondary, marginBottom: spacing.lg },
+  actions: { gap: spacing.sm },
   recoveryNote: {
     fontSize: typography.metaSize,
     color: colors.textMuted,

@@ -1,12 +1,19 @@
-import { net } from 'electron'
 import { parse } from 'yaml'
 import {
   getUpdateManifestNamesForPlatform,
-  WINDOWS_ARM64_UPDATE_CHANNEL
-} from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+  WINDOWS_ARM64_UPDATE_CHANNEL,
+  WINDOWS_X64_UPDATE_CHANNEL
+} from '#shared/updater/release-channel'
+import type { RemoteServerUpdateInstallMode } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { readManifestDaemonProtocolVersion } from '#shared/updater/daemon-protocol-downgrade'
+import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
+import { getMainHttpClient } from '../../network/http-client'
+import { GITHUB_RELEASE_STORAGE_HOSTS } from './github-release-storage-hosts'
 import { isWindowsArm64 } from '../../windows-arm64'
+import {
+  readLinuxPackageType,
+  type LinuxPackageType
+} from '../linux-package/linux-update-package-type'
 import { raceWithAbort } from './updater-release-delay'
 
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
@@ -18,7 +25,7 @@ export function getReleaseDownloadUrl(tag: string): string {
   return `${RELEASES_DOWNLOAD_BASE}/${encodeURIComponent(tag)}`
 }
 
-function getPlatformManifestName(): string {
+export function getPlatformManifestName(): string {
   if (process.platform === 'darwin') {
     return 'latest-mac.yml'
   }
@@ -29,7 +36,7 @@ function getPlatformManifestName(): string {
   if (isWindowsArm64()) {
     return `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`
   }
-  return 'latest.yml'
+  return `${WINDOWS_X64_UPDATE_CHANNEL}.yml`
 }
 
 function getReleaseManifestUrl(tag: string): string {
@@ -81,8 +88,33 @@ export function requestReleaseHead(
   if (signal?.aborted) {
     return Promise.resolve(null)
   }
+  const client = getMainHttpClient()
+  const requestHead = client.request
+  if (!requestHead) {
+    const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS)
+    return client
+      .fetch(assetUrl, {
+        method: 'HEAD',
+        redirect,
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout
+      })
+      .then(
+        (response) => ({
+          statusCode: response.status,
+          redirectUrl:
+            redirect === 'manual' && [301, 302, 303, 307, 308].includes(response.status)
+              ? (response.headers.get('location') ?? undefined)
+              : undefined
+        }),
+        () => null
+      )
+  }
   return new Promise((resolve) => {
-    const request = net.request({ method: 'HEAD', url: assetUrl, redirect })
+    const request = requestHead({ method: 'HEAD', url: assetUrl, redirect })
+    const proxySession = client.proxySession()
+    if (proxySession) {
+      answerProxyLoginOnce(request, proxySession)
+    }
     let settled = false
     const onAbort = (): void => {
       try {
@@ -124,6 +156,29 @@ export function requestReleaseHead(
   })
 }
 
+const manifestAssetPathname = (s: string): string =>
+  (URL.parse(s)?.pathname ?? s).split(/[?#]/, 1)[0]
+
+function filterLinuxManifestAssets(assetNames: string[], pkg: LinuxPackageType): string[] {
+  const ext =
+    pkg === 'deb' ? '.deb' : pkg === 'rpm' ? '.rpm' : pkg === 'non-root' ? '.appimage' : ''
+  const matching = ext
+    ? assetNames.filter((n) => manifestAssetPathname(n).toLowerCase().endsWith(ext))
+    : []
+  return matching.length > 0 ? matching : assetNames
+}
+
+function isExpectedGitHubAssetRedirect(redirectUrl: string, assetUrl: string): boolean {
+  const t = URL.parse(redirectUrl, assetUrl)
+  return Boolean(
+    t?.protocol === 'https:' &&
+    !t.port &&
+    !t.username &&
+    !t.password &&
+    GITHUB_RELEASE_STORAGE_HOSTS.has(t.hostname)
+  )
+}
+
 async function getReleaseAssetReadiness(
   tag: string,
   assetName: string,
@@ -141,11 +196,11 @@ async function getReleaseAssetReadiness(
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
     forceManualRedirect ||
-    (process.platform === 'win32' &&
-      (isRelativeAsset ||
-        /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)))
+    isRelativeAsset ||
+    /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)
+  const pathname = isRelativeAsset ? manifestAssetPathname(assetName) : assetName
   const assetUrl = isRelativeAsset
-    ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
+    ? getReleaseAssetUrl(tag, pathname.split('/').findLast(Boolean) ?? pathname)
     : assetName
   const load = (async (): Promise<ReleaseReadiness> => {
     // Why: net.fetch HEAD leaves its response without an error listener, so a proxy 407 would crash main.
@@ -155,7 +210,9 @@ async function getReleaseAssetReadiness(
     }
     const ready =
       response.redirectUrl !== undefined
-        ? response.statusCode >= 300 && response.statusCode < 400
+        ? response.statusCode >= 300 &&
+          response.statusCode < 400 &&
+          isExpectedGitHubAssetRedirect(response.redirectUrl, assetUrl)
         : response.statusCode >= 200 && response.statusCode < 300
     return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
   })()
@@ -184,11 +241,9 @@ export async function probeRemoteServerTagReadiness(
 ): Promise<PlatformManifestStatus> {
   const assetNames = isLinuxHeadlessServerTarget(target)
     ? [ORCA_SERVER_SHA256SUMS_ASSET]
-    : target.hostPlatform === 'win32'
-      ? ['latest.yml', `${WINDOWS_ARM64_UPDATE_CHANNEL}.yml`]
-      : target.hostPlatform
-        ? getUpdateManifestNamesForPlatform(target.hostPlatform)
-        : []
+    : target.hostPlatform
+      ? getUpdateManifestNamesForPlatform(target.hostPlatform)
+      : []
   if (assetNames.length === 0) {
     return { readiness: 'ready', daemonProtocolVersion: null }
   }
@@ -220,7 +275,7 @@ export async function getPlatformManifestStatus(
     const fetchSignal = signal
       ? AbortSignal.any([AbortSignal.timeout(FETCH_TIMEOUT_MS), signal])
       : AbortSignal.timeout(FETCH_TIMEOUT_MS)
-    const res = await net.fetch(manifestUrl, { signal: fetchSignal })
+    const res = await getMainHttpClient().fetch(manifestUrl, { signal: fetchSignal })
     if (res.status === 404) {
       return status('not-ready')
     }
@@ -231,13 +286,20 @@ export async function getPlatformManifestStatus(
     let manifest: Parameters<typeof getManifestAssetNames>[0]
     let assetNames: string[]
     try {
-      manifest = parse(manifestText)
+      manifest = parse(manifestText, { maxAliasCount: 0, logLevel: 'silent' })
       assetNames = getManifestAssetNames(manifest)
     } catch {
       return status('not-ready')
     }
     if (assetNames.length === 0) {
       return status('not-ready')
+    }
+    if (process.platform === 'linux') {
+      const pkg = await raceWithAbort(readLinuxPackageType(), signal)
+      if (pkg === null || signal?.aborted) {
+        return status('unavailable')
+      }
+      assetNames = filterLinuxManifestAssets(assetNames, pkg)
     }
     const assetResults = await Promise.all(
       assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))

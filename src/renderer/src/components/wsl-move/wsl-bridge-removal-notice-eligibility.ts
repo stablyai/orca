@@ -2,18 +2,17 @@
  * Who gets the heads-up that a future update removes the old `\\wsl.localhost` bridge, and which
  * next step it offers. Pure: decided from state the window already holds.
  */
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
-import {
-  wslBridgeDistros,
-  wslBridgeProjectCount,
-  type WslBridgeMovePrompt,
-  type WslBridgeMovePromptInput
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
+import type {
+  WslBridgeDistroProjects,
+  WslBridgeMovePrompt,
+  WslBridgeMovePromptInput
 } from './wsl-bridge-move-prompt-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 
 /** `wsl1`: convert the distro first; `switch-off`: turn WSL hosts on; `declined`: Move…. */
-export type WslBridgeRemovalCohort = 'wsl1' | 'switch-off' | 'declined'
+type WslBridgeRemovalCohort = 'wsl1' | 'switch-off' | 'declined'
 
 export type WslBridgeRemovalNotice = {
   distro: string
@@ -33,10 +32,14 @@ export type WslBridgeDistroRegistry = {
 
 export type WslBridgeRemovalNoticeInput = Pick<
   WslBridgeMovePromptInput,
-  'repos' | 'folders' | 'settings' | 'records' | 'recordsLoaded'
+  'records' | 'recordsLoaded'
 > & {
+  /** Already counted (`wslBridgeDistroProjects`), so deciding notices never walks the catalog. */
+  distroProjects: ReadonlyMap<string, WslBridgeDistroProjects>
   /** The user's WSL hosts switch. */
   settingOn: boolean
+  /** Main's bridge offline state; with the switch off, the offline indicator offers Restart instead. */
+  bridgeOffline: boolean
   /** The switch on and not serve-only, so Move… can run. */
   acceptsNewWork: boolean
   registry: WslBridgeDistroRegistry
@@ -45,10 +48,7 @@ export type WslBridgeRemovalNoticeInput = Pick<
 }
 
 /** Per cohort, so dismissing one card doesn't mute a different next step later. */
-export function wslBridgeRemovalNoticeKey(
-  distroKey: string,
-  cohort: WslBridgeRemovalCohort
-): string {
+function wslBridgeRemovalNoticeKey(distroKey: string, cohort: WslBridgeRemovalCohort): string {
   return `distro:${distroKey}:${cohort}`
 }
 
@@ -59,7 +59,7 @@ function parkedBeyondPrompt(record: WslMoveOrchestratorRecord | undefined): bool
     return false
   }
   // No automatic trigger starts an answered distro, so backoff and done stay put; a running move
-  // (moving, deferred, waiting-for-host) and the R38 states keep their own host-row copy.
+  // (moving, deferred, waiting-for-host) and the gone, replaced or restored distro states keep their own host-row copy.
   const settled = ['idle', 'pending', 'parked', 'backoff', 'done'].includes(state.kind)
   if (settled && wslMoveOrchestratorAnswerOf(record)?.choice === 'not-asked') {
     return true
@@ -70,6 +70,9 @@ function parkedBeyondPrompt(record: WslMoveOrchestratorRecord | undefined): bool
 }
 
 function cohortFor(input: WslBridgeRemovalNoticeInput, key: string): WslBridgeRemovalCohort | null {
+  if (!input.settingOn && input.bridgeOffline) {
+    return null
+  }
   // WSL 1 can't be a host whatever the switch says, so converting comes first.
   if (input.registry?.wsl1.has(key)) {
     return 'wsl1'
@@ -90,7 +93,7 @@ export function wslBridgeRemovalNotices(
 ): WslBridgeRemovalNotice[] {
   const dismissed = new Set(input.dismissed)
   const notices: WslBridgeRemovalNotice[] = []
-  for (const [distroKey, distro] of wslBridgeDistros(input)) {
+  for (const [distroKey, { distro, projects }] of input.distroProjects) {
     // An unregistered distro can't become a host, so Turn on or Move… would only fail.
     if (input.registry && !input.registry.registered.has(distroKey)) {
       continue
@@ -100,8 +103,7 @@ export function wslBridgeRemovalNotices(
       continue
     }
     const key = wslBridgeRemovalNoticeKey(distroKey, cohort)
-    const projects = dismissed.has(key) ? 0 : wslBridgeProjectCount(input, distro)
-    if (projects > 0) {
+    if (projects > 0 && !dismissed.has(key)) {
       notices.push({ distro, key, projects, cohort })
     }
   }
@@ -117,7 +119,7 @@ export function withWslBridgeRemovalDismissal(
   return current.includes(key) ? [...current] : [...current, key]
 }
 
-export type WslBridgeCard =
+type WslBridgeCard =
   | { kind: 'prompt'; prompt: WslBridgeMovePrompt }
   | { kind: 'notice'; notice: WslBridgeRemovalNotice }
 
@@ -130,6 +132,28 @@ export function wslBridgeCardToShow(
     return { kind: 'prompt', prompt: prompts[0] }
   }
   return notices[0] ? { kind: 'notice', notice: notices[0] } : null
+}
+
+/** Focus re-reads while a card could show, counting one only the registry hides, or no good read yet. */
+export function wslBridgeCardsRereadOnFocus(args: {
+  registry: WslBridgeDistroRegistry
+  /** Prompts before the registry's say. */
+  unfilteredPrompts: readonly unknown[]
+  /** Notices with the registry unknown, so none hides as gone. */
+  unknownRegistryNotices: readonly unknown[]
+  notices: readonly unknown[]
+}): boolean {
+  return (
+    // A failed first read has no WSL 1 answer yet; main's contract is "the next focus asks again".
+    args.registry === null ||
+    args.unfilteredPrompts.length > 0 ||
+    args.unknownRegistryNotices.length > 0 ||
+    args.notices.length > 0
+  )
+}
+
+function sameKeys(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((key) => b.has(key))
 }
 
 /**
@@ -145,10 +169,13 @@ export function nextWslBridgeDistroRegistry(
     return previous
   }
   const key = (name: string): string => wslMoveOrchestratorDistroKey(name)
-  return {
-    registered: new Set(distros.map((distro) => key(distro.name))),
-    wsl1: new Set(distros.filter((distro) => distro.version === 1).map((d) => key(d.name)))
+  const registered = new Set(distros.map((distro) => key(distro.name)))
+  const wsl1 = new Set(distros.filter((distro) => distro.version === 1).map((d) => key(d.name)))
+  // An unchanged answer keeps its identity, so a focus re-read doesn't re-run the cards' memos.
+  if (previous && sameKeys(previous.registered, registered) && sameKeys(previous.wsl1, wsl1)) {
+    return previous
   }
+  return { registered, wsl1 }
 }
 
 /** Where the bridge cards may mount: Windows with WSL hosts, and their server files shipped. */

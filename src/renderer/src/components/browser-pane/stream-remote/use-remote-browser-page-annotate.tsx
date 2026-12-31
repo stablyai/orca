@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
-import type { BrowserGuestDocumentEvent } from '../../../../../shared/browser/annotations/browser-guest-document-event'
-import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
+import type { BrowserPage as BrowserPageState } from '#shared/browser/workspaces/browser-workspace-types'
 import { useRemoteBrowserPageMarkup } from './use-remote-browser-page-markup'
 import { useBrowserGuestAnnotateTools } from '../annotate/use-browser-guest-annotate-tools'
 import { BrowserGuestAnnotateOverlays } from '../annotate/browser-guest-annotate-overlays'
@@ -16,7 +16,7 @@ import type {
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { createRemoteBrowserGuestToolsTransport } from './remote-browser-guest-tools-transport'
 import { useRemoteBrowserGuestDocumentWatch } from './use-remote-browser-guest-document-watch'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type { RemoteBrowserRuntimeTarget } from './remote-browser-page-input-model'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 
@@ -188,9 +188,48 @@ export function useRemoteBrowserPageAnnotate({
     notes: annotate.notes
   }
 
+  const onGrabRef = useRef<() => void>(() => {})
+  useLayoutEffect(() => {
+    onGrabRef.current = () => {
+      const grabIsInteractive = annotate.grab.state !== 'idle' && annotate.grab.state !== 'error'
+      if (
+        !isActive ||
+        !toolsAvailable ||
+        markup.isActive ||
+        toolSwitch.activeTool === 'draw' ||
+        (!canPickElements && !grabIsInteractive)
+      ) {
+        return
+      }
+      const hasSelectedElements =
+        annotate.grabAnnotations.selectedPayloads.length > 0 ||
+        annotate.grabAnnotations.pendingAnnotationPayload !== null
+      if (
+        grabIsInteractive &&
+        hasSelectedElements &&
+        annotate.grabAnnotations.handleCopySelectedElements?.()
+      ) {
+        return
+      }
+      toolSwitch.toggleTool('copy')
+    }
+  }, [
+    annotate.grab.state,
+    annotate.grabAnnotations,
+    canPickElements,
+    isActive,
+    markup.isActive,
+    toolSwitch,
+    toolsAvailable
+  ])
+  const onGrab = useCallback((): void => {
+    onGrabRef.current()
+  }, [])
+
   return {
     markup,
     pickerAvailable: toolsAvailable,
+    onGrab,
     annotateTools,
     annotateOverlays: (
       <BrowserGuestAnnotateOverlays

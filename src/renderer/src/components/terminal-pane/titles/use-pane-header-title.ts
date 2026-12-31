@@ -1,9 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import {
-  useAppStateValue,
-  useAppStateView,
-  useAppViewExternalStore
-} from '@/store/retained-views/app-state-view'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import {
   getAppLiveTabTitleStore,
   readLiveRuntimePaneTitle
@@ -15,17 +13,18 @@ import {
 import { readAgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { terminalTabActivityToAgentDotState } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
-import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
-import { isProgramStatusRow } from '../../../../../shared/program-status/program-status-row'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   resolvePaneHeaderTitle,
   type PaneHeaderTitleResult
-} from '../../../../../shared/agent-status/presentation/pane-header-title'
-import { generatedTitleReplacesExisting } from '../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/agent-status/presentation/pane-header-title'
+import { generatedTitleReplacesExisting } from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Title inputs every pane of one tab shares; read once per tab, not once per pane. */
 export type PaneHeaderTabSources = {
@@ -36,7 +35,7 @@ export type PaneHeaderTabSources = {
   leafAgentTypes: Readonly<Record<string, AgentType | undefined>>
 }
 
-export type PaneHeaderTitleView = PaneHeaderTitleResult & {
+type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
   isProgramStatus: boolean
   /** Null while idle: the header shows a glyph only for live or settled agent states. */
@@ -47,8 +46,6 @@ export type PaneHeaderTitleView = PaneHeaderTitleResult & {
 
 type StickyConversation = { identity: string | null; name: string | null }
 
-const subscribeNothing = (): (() => void) => () => {}
-
 function samePaneHeaderTitle(a: PaneHeaderTitleResult, b: PaneHeaderTitleResult): boolean {
   return a.title === b.title && a.subLabel === b.subLabel && a.source === b.source
 }
@@ -58,15 +55,21 @@ export function usePaneHeaderTabSources(tabId: string, worktreeId: string): Pane
     `terminal-types\0${tabId}`,
     useCallback((projection) => projection.terminalLeafAgentTypes(tabId), [tabId])
   )
-  const autoGenerateTitle = useAppStateValue((s) => s.settings?.tabAutoGenerateTitle === true)
-  const sessionTitle = useAppStateValue(
-    (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.aiVaultTitle ?? null
+  const autoGenerateTitle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.tabAutoGenerateTitle === true
   )
-  const shell = useAppStateValue(
-    (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.shellOverride
-  )
-  const defaultTitle = useAppStateValue(
-    (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.defaultTitle
+  const { sessionTitle, shell, defaultTitle } = useAppStoreEntry(
+    'tabsByWorktree',
+    worktreeId,
+    useShallow((tabs) => {
+      const tab = tabs?.find((candidate) => candidate.id === tabId)
+      return {
+        sessionTitle: tab?.aiVaultTitle ?? null,
+        shell: tab?.shellOverride,
+        defaultTitle: tab?.defaultTitle
+      }
+    })
   )
   return useMemo(
     () => ({ autoGenerateTitle, sessionTitle, shell, defaultTitle, leafAgentTypes }),
@@ -95,8 +98,10 @@ export function usePaneHeaderTitle({
   const stableRow = useWorktreeAgentRow(paneKey)
   const legacyRow = useWorktreeAgentRow(`${tabId}:${paneId}`)
   const row = stableRow ?? legacyRow
-  const unread = useAppStateValue(
-    (s) => readAgentAttentionUnreadReason(s.unreadAgentCompletionPanes[paneKey]) !== null
+  const unread = useAppStoreEntry(
+    'unreadAgentCompletionPanes',
+    paneKey,
+    (marker) => readAgentAttentionUnreadReason(marker) !== null
   )
 
   const agentType = row?.agentType ?? tabSources.leafAgentTypes[leafId] ?? null
@@ -111,7 +116,7 @@ export function usePaneHeaderTitle({
   const liveTitles = getAppLiveTabTitleStore()
   const subscribe = useCallback(
     (listener: () => void) =>
-      liveTitles ? liveTitles.paneTitles.subscribeKey(tabId, listener) : subscribeNothing(),
+      liveTitles ? liveTitles.paneTitles.subscribeKey(tabId, listener) : subscribeToNothing(),
     [liveTitles, tabId]
   )
   // The live pane-title key also fires when the baseline record changes, so one subscription covers both.

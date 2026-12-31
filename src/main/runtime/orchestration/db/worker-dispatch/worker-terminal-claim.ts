@@ -1,7 +1,10 @@
+import { MAIL_EXAMPLE_NOTE } from '#shared/orchestration/mailbox/agent-status-rule'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import { DISPATCH_CONTEXT_COLUMNS } from '../row-column-lists'
 
 // A starting Dispatch names its terminal only in its start options until its authority attaches.
@@ -20,7 +23,12 @@ const STARTING_ON_TERMINAL_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMNS.map((column)
     AND (${START_TERMINAL_SQL}) = ?
   ORDER BY d.rowid LIMIT 1`
 
-type ClaimRuntime = Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'getRuntimeId'>
+type ClaimRuntime = {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
+    host: Pick<RuntimeHostPart, 'getRuntimeId'>
+  }
+}
 
 type TerminalClaim = {
   dispatchId: string
@@ -86,11 +94,11 @@ function findWorkerTerminalClaim(
   runtime: ClaimRuntime,
   knownPaneKey: string | undefined
 ): TerminalClaim | undefined {
-  const paneKey = knownPaneKey ?? runtime.getTerminalPaneKey(handle) ?? undefined
+  const paneKey = knownPaneKey ?? runtime.parts.records.getTerminalPaneKey(handle) ?? undefined
   const local =
-    db.findActiveDispatchForAssignee(handle, paneKey) ??
+    db.dispatchLookup.findActiveDispatchForAssignee(handle, paneKey) ??
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection matches the Dispatch row.
-    (db.db.prepare(STARTING_ON_TERMINAL_SQL).get(runtime.getRuntimeId(), handle) as
+    (db.db.prepare(STARTING_ON_TERMINAL_SQL).get(runtime.parts.host.getRuntimeId(), handle) as
       | DispatchContextRow
       | undefined)
   if (local) {
@@ -101,7 +109,7 @@ function findWorkerTerminalClaim(
       followUpOf: local.follow_up_of_dispatch_id
     }
   }
-  const attached = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+  const attached = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (attached) {
     return {
       dispatchId: attached.dispatch_id,
@@ -132,16 +140,17 @@ function terminalBusyError(
   if (claim.holder === 'remote') {
     return new OrchestrationError(
       'terminal_busy',
-      `${busy} (task ${claim.taskId}), started from another computer, is still open on it. From that computer, give it more work with \`orchestration send --to dispatch:${claim.dispatchId} --subject "<topic>" --body "<message>"\` or stop it with \`orchestration worker-stop --dispatch ${claim.dispatchId}\`; or use another terminal. No effects were applied.`,
+      `${busy} (task ${claim.taskId}), started from another computer, is still open on it. From that computer, give it more work with \`orchestration send --to dispatch:${claim.dispatchId} --subject '<topic>' --body '<message>'\` ${MAIL_EXAMPLE_NOTE} or stop it with \`orchestration worker-stop --dispatch ${claim.dispatchId}\`; or use another terminal. No effects were applied.`,
       data
     )
   }
-  const task = db.getTask(claim.taskId)
-  const title = task?.task_title ?? task?.spec.split('\n')[0]?.slice(0, 80)
+  const task = db.tasks.getTask(claim.taskId)
+  const title =
+    task?.task_title ?? (task ? sliceAtCodeUnitLimit(task.spec.split('\n')[0], 80) : undefined)
   const followUp = claim.followUpOf ? `, the follow-up of Dispatch ${claim.followUpOf}` : ''
   return new OrchestrationError(
     'terminal_busy',
-    `${busy}${followUp} (task ${claim.taskId}${title ? ` "${title}"` : ''}) is still open on it. To answer it or give it more work, use your Orca CLI's \`orchestration send --to dispatch:${claim.dispatchId} --subject "<topic>" --body "<message>"\`; to replace it, run \`orchestration worker-stop --dispatch ${claim.dispatchId}\` and then start again. No effects were applied.`,
+    `${busy}${followUp} (task ${claim.taskId}${title ? ` "${title}"` : ''}) is still open on it. To answer it or give it more work, use your Orca CLI's \`orchestration send --to dispatch:${claim.dispatchId} --subject '<topic>' --body '<message>'\` ${MAIL_EXAMPLE_NOTE}; to replace it, run \`orchestration worker-stop --dispatch ${claim.dispatchId}\` and then start again. No effects were applied.`,
     data
   )
 }

@@ -11,8 +11,10 @@ import type { LegacyComposedGesture } from 'react-native-gesture-handler'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
+import { MobileNativeChatLeaveTailContext } from './viewport/mobile-native-chat-leave-tail-context'
 import {
   createMobileNativeChatRowVisibilityStore,
+  MobileNativeChatRowOnScreenContext,
   MobileNativeChatRowVisibilityContext
 } from './viewport/mobile-native-chat-row-visibility'
 import {
@@ -42,13 +44,17 @@ type Props = Pick<
   | 'roots'
   | 'renderItem'
   | 'runs'
+  | 'resolveRow'
   | 'layoutKey'
+  | 'turnEnds'
+  | 'onStepsLeft'
   | 'contentContainerStyle'
   | 'header'
   | 'footer'
   | 'emptyStateView'
   | 'onScroll'
   | 'onNearTop'
+  | 'onUnderfilled'
 > & {
   tail: MobileNativeChatTailFollow
   rowKeys: MobileNativeChatRowKeys
@@ -62,7 +68,9 @@ type Props = Pick<
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileNativeChatRows {...props} />
+      <MobileNativeChatLeaveTailContext value={props.tail.onRowToggle}>
+        <MobileNativeChatRows {...props} />
+      </MobileNativeChatLeaveTailContext>
     </MobileNativeChatPromptCardStateContext>
   )
 }
@@ -71,6 +79,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
   const { tail, rowKeys, rows, renderItem, contentContainerStyle, onScroll, footer } = props
   const { header, emptyStateView } = props
   const [visibility] = useState(createMobileNativeChatRowVisibilityStore)
+  const [onScreen] = useState(createMobileNativeChatRowVisibilityStore)
   const listRef = useRef({ rows, keyOf: rowKeys.keyOf })
   useLayoutEffect(() => {
     listRef.current = { rows, keyOf: rowKeys.keyOf }
@@ -95,6 +104,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
           }
         }
       }
+      onScreen.setVisible(next)
       if (anchor && maxIndex >= minIndex) {
         const { rows: currentRows, keyOf } = listRef.current
         const matched = currentRows[anchor.index]
@@ -112,52 +122,66 @@ function MobileNativeChatRows(props: Props): ReactElement {
       }
       visibility.setVisible(next)
     },
-    [visibility]
+    [visibility, onScreen]
   )
   if (Platform.OS === 'web') {
-    const { roots, runs, layoutKey, onNearTop, itemJump } = props
+    const { roots, runs, resolveRow, layoutKey, onNearTop, onUnderfilled, itemJump } = props
+    const { turnEnds, onStepsLeft } = props
     return (
       <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
         <MobileNativeChatPageList
           {...tail.pageListProps}
-          {...{ rows, rowKeys, roots, renderItem, runs, contentContainerStyle, layoutKey }}
-          {...{ header, footer, emptyStateView, onScroll, onNearTop, itemJump }}
+          {...{
+            rows,
+            rowKeys,
+            roots,
+            renderItem,
+            runs,
+            resolveRow,
+            contentContainerStyle,
+            layoutKey,
+            turnEnds,
+            onStepsLeft
+          }}
+          {...{ header, footer, emptyStateView, onScroll, onNearTop, onUnderfilled, itemJump }}
         />
       </MobileNativeChatPinchZoom>
     )
   }
   return (
     <MobileNativeChatRowVisibilityContext value={visibility}>
-      <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
-        <FlatList
-          {...tail.listProps}
-          data={rows}
-          keyExtractor={rowKeys.keyOf}
-          renderItem={renderItem}
-          initialNumToRender={16}
-          maxToRenderPerBatch={8}
-          windowSize={7}
-          updateCellsBatchingPeriod={50}
-          contentContainerStyle={contentContainerStyle}
-          // Let link/file taps land while the composer keyboard is up
-          // instead of being swallowed by the dismiss gesture.
-          keyboardShouldPersistTaps="handled"
-          onScroll={onScroll}
-          onScrollBeginDrag={tail.beginUserScroll}
-          onScrollEndDrag={tail.endUserDrag}
-          onMomentumScrollBegin={tail.beginMomentum}
-          onMomentumScrollEnd={tail.endMomentum}
-          scrollEventThrottle={32}
-          onContentSizeChange={tail.pinToTailAfterContentResize}
-          onLayout={tail.pinToTail}
-          maintainVisibleContentPosition={mobileNativeChatRowAnchor(props.hasHeader)}
-          viewabilityConfig={VIEWABILITY_CONFIG}
-          onViewableItemsChanged={onViewableItemsChanged}
-          ListHeaderComponent={header ?? undefined}
-          ListFooterComponent={footer ?? undefined}
-          ListEmptyComponent={emptyStateView ?? undefined}
-        />
-      </MobileNativeChatPinchZoom>
+      <MobileNativeChatRowOnScreenContext value={onScreen}>
+        <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
+          <FlatList
+            {...tail.listProps}
+            data={rows}
+            keyExtractor={rowKeys.keyOf}
+            renderItem={renderItem}
+            initialNumToRender={16}
+            maxToRenderPerBatch={8}
+            windowSize={7}
+            updateCellsBatchingPeriod={50}
+            contentContainerStyle={contentContainerStyle}
+            // Let link/file taps land while the composer keyboard is up
+            // instead of being swallowed by the dismiss gesture.
+            keyboardShouldPersistTaps="handled"
+            onScroll={onScroll}
+            onScrollBeginDrag={tail.beginUserScroll}
+            onScrollEndDrag={tail.endUserDrag}
+            onMomentumScrollBegin={tail.beginMomentum}
+            onMomentumScrollEnd={tail.endMomentum}
+            scrollEventThrottle={32}
+            onContentSizeChange={tail.pinToTailAfterContentResize}
+            onLayout={tail.pinToTail}
+            maintainVisibleContentPosition={mobileNativeChatRowAnchor(props.hasHeader)}
+            viewabilityConfig={VIEWABILITY_CONFIG}
+            onViewableItemsChanged={onViewableItemsChanged}
+            ListHeaderComponent={header ?? undefined}
+            ListFooterComponent={footer ?? undefined}
+            ListEmptyComponent={emptyStateView ?? undefined}
+          />
+        </MobileNativeChatPinchZoom>
+      </MobileNativeChatRowOnScreenContext>
     </MobileNativeChatRowVisibilityContext>
   )
 }

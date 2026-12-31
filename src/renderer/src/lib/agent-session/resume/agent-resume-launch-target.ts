@@ -4,16 +4,18 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from '@/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-shell'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { relayedWslHostPlatform } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
-import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { relayedWslHostPlatform } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
+import { getHostShellForProjectRuntime } from '#shared/shell/launch/local-windows-terminal-runtime'
+import { localAgentHostPlatform } from '#shared/agent-launch/startup/agent-launch-runtime'
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import type { AppState } from '@/store/types'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 export type AgentResumeLaunchTarget = {
   platform: NodeJS.Platform
@@ -150,7 +152,13 @@ function resolveResumeAgentHostPlatform(
   platform: NodeJS.Platform
 ): NodeJS.Platform | null {
   // Why: a remote host that has not reported its OS may be Windows; leave it unknown.
-  return !isRemoteResumeTarget(args) || reportedRemotePlatform(args) ? platform : null
+  if (isRemoteResumeTarget(args)) {
+    return reportedRemotePlatform(args) ? platform : null
+  }
+  // Why: a project runtime swaps a WSL shell setting for the host shell at spawn.
+  return args.projectRuntime
+    ? platform
+    : localAgentHostPlatform(platform, args.tabShellOverride?.trim() || args.terminalWindowsShell)
 }
 
 export function resolveAgentResumeLaunchTarget(
@@ -162,6 +170,14 @@ export function resolveAgentResumeLaunchTarget(
   const spawnsInServerShell =
     !REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE &&
     parseExecutionHostId(args.executionHostId)?.kind === 'runtime'
+  // Why: quote for the shell a Windows-host runtime actually spawns in place of a WSL choice.
+  const localTabShell =
+    !isRemote && args.projectRuntime?.status === 'resolved' && platform === 'win32'
+      ? getHostShellForProjectRuntime(
+          args.tabShellOverride?.trim() || undefined,
+          args.terminalWindowsShell?.trim() || undefined
+        )
+      : args.tabShellOverride
   return {
     platform,
     agentHostPlatform,
@@ -169,7 +185,7 @@ export function resolveAgentResumeLaunchTarget(
     shell: resolveHostAgentStartupShell({
       platform,
       isRemote,
-      tabShellOverride: spawnsInServerShell ? null : args.tabShellOverride,
+      tabShellOverride: spawnsInServerShell ? null : localTabShell,
       hostTerminalWindowsShell: isRemote
         ? args.connectionId
           ? null

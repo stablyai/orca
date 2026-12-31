@@ -1,4 +1,4 @@
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { CLEAN_FRAME_CAPTURE_BUDGET_MS } from '../../../browser/cdp/screencast/browser-screencast-clean-frame'
@@ -92,6 +92,7 @@ export class RuntimeBrowserScreencasts {
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
       pairedDeviceId?: string
+      isBotShare?: boolean
     }
   ): Promise<BrowserScreencastStartResult> {
     if (await this.catalog.resolveClientHostedBrowserPage(params)) {
@@ -151,7 +152,10 @@ export class RuntimeBrowserScreencasts {
         format: params.format,
         ...budget,
         ...viewport,
-        holdPaint: () => browserManager.holdPaintForCapture(guest.id),
+        holdPaint: () => browserManager.paintHolds.holdPaintForCapture(guest.id),
+        setHostViewport: (size, opts) =>
+          browserManager.setScreencastViewportInPane?.(browserPageId, guest.id, size, opts) ??
+          Promise.resolve(false),
         ...screencastLaneViewers(pendingRecord, firstLaneViewers),
         onEvent: (event) => {
           for (const subscriber of pendingRecord.subscribers.values()) {
@@ -159,7 +163,7 @@ export class RuntimeBrowserScreencasts {
           }
         },
         onError: failStream,
-        noFrameMessage: windowHost.noFrameMessage
+        ...windowHost.captureOptions
       })
       pendingRecord.lanes.push(
         createScreencastLane(
@@ -298,6 +302,7 @@ export class RuntimeBrowserScreencasts {
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
         ...(subscriber.frameCredit ? { frameAck: true as const } : {}),
+        ...(params.positionedWheel === 1 ? { positionedWheel: true as const } : {}),
         ...(binaryControlRegistered ? { binaryControl: true as const } : {}),
         ...(subscriber.pointerEvents ? { pointer: active.pointer() } : {}),
         ...(subscriber.contextMenus ? { contextMenus: true as const } : {})

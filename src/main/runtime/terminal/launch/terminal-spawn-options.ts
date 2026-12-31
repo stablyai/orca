@@ -1,7 +1,7 @@
 import type { TerminalCreateOptions } from './terminal-create-options'
-import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
-import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { PairedLauncherSpawnArgs } from '../view/terminal-view-attribute-store'
 import { newTabIn } from '../layout/runtime-terminal-spawn-placement'
 
@@ -18,6 +18,12 @@ const spawnShellInputs = ({
   ...(shellOverride ? { shellOverride } : {}),
   ...(launchRuntime ? { launchRuntime } : {})
 })
+
+export function assertCallerConnected(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) {
+    throw new Error('client_disconnected')
+  }
+}
 
 /** Abort disconnected callers, refuse sleeping workspaces, and pass fork intent and the user's act for host validation. */
 function callerSpawnScope(
@@ -82,6 +88,7 @@ export function terminalSpawnOptions({
       : {}),
     ...callerSpawnScope(launchOpts),
     ...(launchOpts.onPtySpawnCommitted ? { onPtySpawnCommitted: commit } : {}),
+    ...(launchOpts.assertManualResume && { assertManualResume: launchOpts.assertManualResume }),
     ...(launchOpts.onBeforeProviderSpawn
       ? { onBeforeProviderSpawn: launchOpts.onBeforeProviderSpawn }
       : {}),
@@ -90,9 +97,7 @@ export function terminalSpawnOptions({
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
-    ...(launchOpts.historySeedFromSessionId
-      ? { historySeedFromSessionId: launchOpts.historySeedFromSessionId }
-      : {}),
+    ...(launchOpts.historySeed ? { historySeed: launchOpts.historySeed } : {}),
     ...BACKGROUND_TERMINAL_SPAWN_FLAGS
   }
 }

@@ -6,6 +6,7 @@ import { getStatusPluginPostSource } from './status-plugin-post-source'
 import { getStatusPluginDeliverySource } from './status-plugin-delivery-source'
 import { getStatusPluginOwnershipSource } from './status-plugin-ownership-source'
 import { getStatusPluginLifecycleSource } from './status-plugin-lifecycle-source'
+import { getStatusPluginManagedXdgSource } from './status-plugin-managed-xdg-source'
 import { getStatusPluginFactorySource } from './status-plugin-factory-source'
 
 // Both major versions install as `opencode`; let the loader choose server() or setup().
@@ -41,6 +42,7 @@ export function getOpenCodeFamilyPluginSource(
     ...getStatusPluginDeliverySource(),
     ...getStatusPluginOwnershipSource(),
     ...getStatusPluginLifecycleSource(),
+    ...getStatusPluginManagedXdgSource(),
     ...getStatusPluginFactorySource(options)
   ].join('\n')
 }

@@ -1,9 +1,11 @@
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { ChildWorkFilter } from '../observations/structured-agent-session-open-child-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type {
   AgentSessionMutationEnvelope,
-  AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+  AgentSessionMutationResult,
+  AgentSessionStatusSummary
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import {
   admitAndRunAgentSessionMutation,
   type AgentSessionMutationRequest,
@@ -43,7 +45,7 @@ export type StructuredAgentSessionMutationContext = {
   sealEventSink: (sessionId: string) => void
   captureChildWorkStops: (sessionId: string, handleIds: readonly string[]) => CapturedChildWorkStops
   /** Includes running child work without records. */
-  childWorkOpen: (sessionId: string) => boolean
+  childWorkOpen: (sessionId: string, filter?: ChildWorkFilter) => boolean
   childWorkIncomplete: (sessionId: string) => boolean
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   /** Open within the caller’s existing serialization. */
@@ -60,6 +62,7 @@ export type StructuredAgentSessionMutationContext = {
   /** Join without starting a child, inside existing serialization. */
   joinChildClose: (sessionId: string) => Promise<AgentSessionMutationSessionPreparation>
   readStopping: (sessionId: string) => Promise<boolean>
+  readStatusSummary: (sessionId: string) => AgentSessionStatusSummary | undefined
   wakeDelivery: (sessionId: string) => void
   awaitDelivery?: (sessionId: string) => Promise<void>
   /** Stop the provider child inside serialization, retaining the conversation. */

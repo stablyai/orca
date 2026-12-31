@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto'
 import type { RelayDatabase } from '../database/database.js'
 
 // Batch audit writes off confirm’s round trips; unflushed rows are lost on crash/shutdown because exit flushing would race pool closure.
-export const RESUME_AUDIT_FLUSH_MS = 5_000
-export const RESUME_AUDIT_FLUSH_ROWS = 500
-export const RESUME_AUDIT_BUFFER_MAX_ROWS = 5_000
+const RESUME_AUDIT_FLUSH_MS = 5_000
+const RESUME_AUDIT_FLUSH_ROWS = 500
+const RESUME_AUDIT_BUFFER_MAX_ROWS = 5_000
 // Drop aged rows rather than reinserting erased accounts’ audit data after an outage.
-export const RESUME_AUDIT_MAX_AGE_MS = 10 * 60 * 1000
+const RESUME_AUDIT_MAX_AGE_MS = 10 * 60 * 1000
 
-export type ResumeConfirmedAudit = {
+type ResumeConfirmedAudit = {
   userId: string
   relayHostId: string
   relayDeviceId: string
@@ -18,7 +18,7 @@ export type ResumeConfirmedAudit = {
 // Keep event IDs fixed across unknown commit outcomes so ON CONFLICT prevents duplicate audit rows.
 type BufferedRow = ResumeConfirmedAudit & { id: string; at: number }
 
-export type ResumeAuditDrops = { overflow: number; aged: number }
+type ResumeAuditDrops = { overflow: number; aged: number }
 
 export class ResumeConfirmedAuditBuffer {
   private rows: BufferedRow[] = []
@@ -42,7 +42,9 @@ export class ResumeConfirmedAuditBuffer {
       this.timer.unref?.()
     }
     // Only on crossing the batch size: retries of a failing database wait for the timer.
-    if (this.rows.length === RESUME_AUDIT_FLUSH_ROWS) void this.flush()
+    if (this.rows.length === RESUME_AUDIT_FLUSH_ROWS) {
+      void this.flush()
+    }
   }
 
   // Rows lost since boot: the watcher pages on any.
@@ -56,7 +58,9 @@ export class ResumeConfirmedAuditBuffer {
 
   // One flush in flight at a time; a failed batch goes back to the front with its ids.
   async flush(): Promise<void> {
-    if (this.flushing) return await this.flushing
+    if (this.flushing) {
+      return await this.flushing
+    }
     this.flushing = this.flushOnce().finally(() => {
       this.flushing = null
     })
@@ -65,14 +69,18 @@ export class ResumeConfirmedAuditBuffer {
 
   stop(): void {
     this.stopped = true
-    if (this.timer) clearInterval(this.timer)
+    if (this.timer) {
+      clearInterval(this.timer)
+    }
     this.timer = null
   }
 
   // The oldest rows go first; rows back from a failed batch count toward the cap.
   private trimToCap(): void {
     const excess = this.rows.length - RESUME_AUDIT_BUFFER_MAX_ROWS
-    if (excess <= 0) return
+    if (excess <= 0) {
+      return
+    }
     this.rows.splice(0, excess)
     this.dropped.overflow += excess
   }
@@ -91,7 +99,12 @@ export class ResumeConfirmedAuditBuffer {
            VALUES ${batch.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}
            ON CONFLICT (id) DO NOTHING`,
           batch.flatMap((row) => [
-            row.id, row.at, 'resume-confirmed', row.userId, row.relayHostId, row.relayDeviceId,
+            row.id,
+            row.at,
+            'resume-confirmed',
+            row.userId,
+            row.relayHostId,
+            row.relayDeviceId,
             JSON.stringify(row.detail)
           ])
         )

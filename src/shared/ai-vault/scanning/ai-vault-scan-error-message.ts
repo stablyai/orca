@@ -8,6 +8,10 @@ const IPC_INVOKE_PREFIX = /^Error invoking remote method '[^']*': (?:\w*Error: )
 const RELAY_PREFIX = /^Relay (?=AI Vault )/
 /** Both the fork-based service and the legacy worker thread emit this family. */
 const SCANNER = String.raw`AI Vault (?:service|scanner worker)`
+const SCANNER_TIMEOUT_RE = new RegExp(String.raw`^${SCANNER} timed out after (\d+)ms\.$`)
+const SCANNER_QUEUE_FULL_RE = new RegExp(String.raw`^${SCANNER} (?:client )?queue is full\.$`)
+const SCANNER_ENTRY_NOT_FOUND_RE = new RegExp(String.raw`^${SCANNER} entry not found: `)
+const SCANNER_PREFIX_RE = new RegExp(String.raw`^${SCANNER}\b`)
 
 function toSeconds(ms: string): number {
   return Math.max(1, Math.round(Number(ms) / 1000))
@@ -22,7 +26,7 @@ function classify(text: string): AiVaultScanIssueText | null {
       params: { seconds: toSeconds(sshTimeout[1]!) }
     })
   }
-  const timeout = new RegExp(String.raw`^${SCANNER} timed out after (\d+)ms\.$`).exec(text)
+  const timeout = SCANNER_TIMEOUT_RE.exec(text)
   if (timeout) {
     return aiVaultScanIssueText('scanTimedOut', {
       params: { seconds: toSeconds(timeout[1]!) }
@@ -31,13 +35,13 @@ function classify(text: string): AiVaultScanIssueText | null {
   if (text === 'AI Vault service restart circuit is open.') {
     return aiVaultScanIssueText('scannerPaused')
   }
-  if (new RegExp(String.raw`^${SCANNER} (?:client )?queue is full\.$`).test(text)) {
+  if (SCANNER_QUEUE_FULL_RE.test(text)) {
     return aiVaultScanIssueText('scannerBusy')
   }
-  if (new RegExp(String.raw`^${SCANNER} entry not found: `).test(text)) {
+  if (SCANNER_ENTRY_NOT_FOUND_RE.test(text)) {
     return aiVaultScanIssueText('scannerMissing')
   }
-  if (new RegExp(String.raw`^${SCANNER}\b`).test(text)) {
+  if (SCANNER_PREFIX_RE.test(text)) {
     return aiVaultScanIssueText('scannerStopped')
   }
   return null

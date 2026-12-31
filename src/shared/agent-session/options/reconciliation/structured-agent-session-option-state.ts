@@ -12,6 +12,7 @@ export type StructuredAgentSessionOptionRecord = {
 const ANSWERED_VALUE_IDS = [
   'model',
   'effort',
+  'ultracode',
   'fastMode',
   'serviceTier',
   'interactionMode'
@@ -81,8 +82,10 @@ export function structuredAgentSessionOptionStamp(
         AgentSessionStatusSummary,
         | 'model'
         | 'fallbackModel'
+        | 'steering'
         | 'permissionMode'
         | 'effort'
+        | 'ultracode'
         | 'fastMode'
         | 'serviceTier'
         | 'interactionMode'
@@ -92,8 +95,10 @@ export function structuredAgentSessionOptionStamp(
   return [
     summary?.model,
     summary?.fallbackModel,
+    summary?.steering,
     summary?.permissionMode,
     summary?.effort,
+    summary?.ultracode,
     summary?.fastMode,
     summary?.serviceTier,
     summary?.interactionMode

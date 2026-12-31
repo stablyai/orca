@@ -1,4 +1,4 @@
-import { app, ipcMain } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { constants } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -9,11 +9,15 @@ import {
   resolveDesktopAuthorizedPath,
   resolveLocalRenamePaths,
   resolveLocalRequestPath
-} from '../access/local-file-access-resolution'
-import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+} from '../../../filesystem/access/local-file-access-resolution'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import {
+  FileWriteRefusedError,
+  type LocalFileRenameResult
+} from '#shared/file-write/file-write-disk-precondition'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { resolveLocalDroppedPathsForAgent } from './dropped-path-resolution'
-import type { SshMutationExpectation } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshMutationExpectation } from '#shared/remote-runtime/ssh/ssh-types'
 import { assertSshMutationExpectation } from '../../../ssh/connection/authority/ssh-connection-generation'
 import { renameLocalPathSerializedByDestination } from '../../../filesystem/destination-serialized-local-rename'
 import {
@@ -23,11 +27,11 @@ import {
 import type {
   ImportItemResult,
   ResolveDroppedPathsResult
-} from '../../../../shared/file-import/filesystem-import-result'
+} from '#shared/file-import/filesystem-import-result'
 import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
-} from '../../../../shared/file-import/runtime-upload-staging-contract'
+} from '#shared/file-import/runtime-upload-staging-contract'
 import { importOneSource } from '../imports/filesystem-import-local'
 import {
   stagedRuntimeUploadByteLength,
@@ -36,13 +40,11 @@ import {
 import { streamExternalFileToRuntime } from '../../runtime-transfers/runtime-upload-file-stream'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { sweepAbandonedRuntimeUploadTempPath } from '../../runtime-transfers/runtime-upload-temp-sweep'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 
-export function registerFilesystemMutationHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerFilesystemMutationHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'fs:createFile',
     async (
@@ -94,7 +96,7 @@ export function registerFilesystemMutationHandlers(
         connectionId?: string
         access?: LocalFileAccess
       } & SshMutationExpectation
-    ): Promise<void> => {
+    ): Promise<LocalFileRenameResult> => {
       assertSshMutationExpectation(
         args.connectionId,
         args.expectedSshTargetId,
@@ -111,7 +113,14 @@ export function registerFilesystemMutationHandlers(
         args.access,
         store
       )
-      await renameLocalPathSerializedByDestination(from, to)
+      try {
+        await renameLocalPathSerializedByDestination(from, to)
+      } catch (error) {
+        if (error instanceof FileWriteRefusedError) {
+          return { ok: false, message: error.message }
+        }
+        throw error
+      }
     }
   )
 
@@ -218,13 +227,15 @@ export function registerFilesystemMutationHandlers(
   ipc.handle(
     'fs:uploadExternalFileToRuntime',
     async (event, args: RuntimeUploadFileStreamRequest): Promise<{ byteLength: number }> => {
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
       const lifetime = abortWhenRendererGone(event.sender)
       let request: RuntimeUploadFileStreamRequest | undefined
       try {
         request = {
           ...args,
-          environmentId: (await resolveEnvironment(userDataPath, args.environmentId)).id
+          environmentId: parseRelayedWslHostEnvironmentId(args.environmentId)
+            ? args.environmentId
+            : (await resolveEnvironment(userDataPath, args.environmentId)).id
         }
         lifetime.signal.throwIfAborted()
         return await streamExternalFileToRuntime({

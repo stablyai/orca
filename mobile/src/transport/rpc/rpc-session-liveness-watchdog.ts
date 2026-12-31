@@ -4,9 +4,9 @@ import {
   type ScheduleTimer
 } from '../../platform/timer-scheduler'
 
-export const LIVENESS_IDLE_MS = 20_000
-export const LIVENESS_PROBE_TIMEOUT_MS = 8_000
-export const MISSED_PROBE_LIMIT = 3
+const LIVENESS_IDLE_MS = 20_000
+const LIVENESS_PROBE_TIMEOUT_MS = 8_000
+const MISSED_PROBE_LIMIT = 3
 export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
 // One miss ends a session already suspected dead; long enough for radio wake and TCP retransmit before redial.
 export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
@@ -134,16 +134,16 @@ export class RpcSessionLivenessWatchdog {
       return
     }
     const now = this.now()
-    const lastProbeAt = decisive ? this.lastDecisiveProbeAt : this.lastVoluntaryProbeAt
     const minIntervalMs = decisive
       ? Math.min(this.voluntaryProbeMinIntervalMs, decisiveTimeoutMs)
       : this.voluntaryProbeMinIntervalMs
-    if (
-      !afterBackground &&
-      this.probeId === null &&
-      lastProbeAt !== null &&
-      now - lastProbeAt < minIntervalMs
-    ) {
+    const lastProbeAt = decisive ? this.lastDecisiveProbeAt : this.lastVoluntaryProbeAt
+    const recentAt =
+      !decisive && this.lastInboundAt > 0
+        ? Math.max(this.lastInboundAt, lastProbeAt ?? 0)
+        : lastProbeAt
+    const recent = recentAt !== null && now >= recentAt && now - recentAt < minIntervalMs
+    if (!afterBackground && this.probeId === null && recent) {
       if (decisive) {
         this.clearActiveTimer()
         this.timer = this.setTimer(
@@ -151,7 +151,7 @@ export class RpcSessionLivenessWatchdog {
             this.timer = null
             this.requestProbe(identity, decisiveTimeoutMs, false, decisiveMissedLimit)
           },
-          minIntervalMs - (now - lastProbeAt)
+          minIntervalMs - (now - recentAt)
         )
       }
       return

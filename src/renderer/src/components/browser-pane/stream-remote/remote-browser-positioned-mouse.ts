@@ -1,10 +1,11 @@
+import { writeRemoteStreamedClipboardText } from './run-remote-browser-clipboard-command'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { observedRuntimeEnvironmentRuntimeId } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import type {
   RemoteBrowserImagePoint,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import type { BrowserMouseModifier } from '../../../../../shared/rpc-contract/browser/browser-params'
+import type { BrowserMouseModifier } from '#shared/rpc-contract/browser/browser-params'
 
 const MOUSE_RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true } as const
 
@@ -34,6 +35,8 @@ export async function sendPositionedMouseButtonRpc(args: {
   button: 'left' | 'middle' | 'right'
   modifiers?: readonly BrowserMouseModifier[]
   onBeforeButton?: () => void
+  shouldWriteClipboard?: () => boolean
+  onCopied?: (text: string) => void
 }): Promise<void> {
   const { target, method, worktree, pageId, point, button, modifiers, onBeforeButton } = args
   const base = { worktree, page: pageId }
@@ -42,13 +45,26 @@ export async function sendPositionedMouseButtonRpc(args: {
     await callRuntimeRpc(target, 'browser.mouseMove', { ...base, ...point }, MOUSE_RPC_OPTIONS)
   }
   onBeforeButton?.()
+  const captureClipboard = button === 'left' && args.shouldWriteClipboard?.() === true
   const result = await callRuntimeRpc(
     target,
     method,
-    { ...base, button, modifiers, ...point },
+    {
+      ...base,
+      button,
+      modifiers,
+      ...point,
+      ...(captureClipboard ? { captureClipboard: true } : {})
+    },
     MOUSE_RPC_OPTIONS
   )
-  positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
+  // An off-page cancellation reports cancelled instead of positioned.
+  if (method === 'browser.mouseDown') {
+    positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
+  }
+  if (captureClipboard && args.shouldWriteClipboard?.()) {
+    await writeRemoteStreamedClipboardText(result, args.onCopied)
+  }
 }
 
 export async function sendPositionedMouseWheelRpc(args: {

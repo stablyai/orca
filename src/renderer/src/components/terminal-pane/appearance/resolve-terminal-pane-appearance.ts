@@ -6,16 +6,16 @@ import {
 import {
   isTerminalBackgroundLight,
   resolveOpaqueTerminalBackground
-} from '../../../../../shared/terminal-themes/terminal-title-contrast'
+} from '#shared/terminal-themes/terminal-title-contrast'
 import type { CSSProperties } from 'react'
 import type { ForcedColorsPalette } from '@/lib/terminal/appearance/forced-colors-terminal-theme'
-import type { TerminalPaneMobileController } from '../controller/use-terminal-pane-mobile-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 // How far a hovered or dragged divider moves toward the mode's contrast color.
 const DIVIDER_STRONG_MIX = 40
 
 /** Divider line colors for the pane root: the setting at rest, a stronger step on hover and drag. */
-export function terminalDividerColors(
+function terminalDividerColors(
   appearance: Pick<EffectiveTerminalAppearance, 'dividerColor' | 'mode' | 'forcedColors'> | null
 ): Record<'--orca-terminal-divider-color' | '--orca-terminal-divider-color-strong', string> {
   // Why: forced colors need a system color in every state; a configured color can match the OS canvas.
@@ -34,15 +34,18 @@ export function terminalDividerColors(
 }
 
 export function resolveTerminalPaneAppearance({
-  isVisible,
-  settings,
-  shouldMeasureHiddenStartup,
-  systemPrefersDark,
+  tabSurface,
+  config,
+  launch,
+  preferences,
   forcedColors
-}: Pick<
-  TerminalPaneMobileController,
-  'isVisible' | 'settings' | 'shouldMeasureHiddenStartup' | 'systemPrefersDark'
-> & { forcedColors: ForcedColorsPalette | null }) {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'config' | 'launch' | 'preferences'> & {
+  forcedColors: ForcedColorsPalette | null
+}) {
+  const { isVisible } = tabSurface
+  const { settings } = config
+  const { shouldMeasureHiddenStartup } = launch
+  const { systemPrefersDark } = preferences
   const effectiveAppearance = settings
     ? resolveEffectiveTerminalAppearance(settings, systemPrefersDark, forcedColors)
     : null

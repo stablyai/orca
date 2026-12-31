@@ -3,7 +3,7 @@ import { buildCrewSnapshot } from './crew-party-snapshot'
 import { admitCrewWake, crewIdentityMoved, type CrewWakeSkips } from './crew-wake-admission'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 import { CrewStatusPanes } from './crew-status-panes'
-import type { OrchestrationCrewSnapshot } from '../../../../shared/orchestration/orchestration-crew'
+import type { OrchestrationCrewSnapshot } from '#shared/orchestration/orchestration-crew'
 import type { CrewHostDerivation } from './crew-host-derivation'
 import {
   applyCrewAssignmentPatches,
@@ -22,7 +22,7 @@ import {
 /** Past this many skipped Dispatches the next read rebuilds instead of tracking more. */
 const STALE_CAP = 4096
 /** How long the host outlives its last listener, so a hide/show or reconnect reuses it. */
-export const CREW_HOST_GRACE_MS = 30_000
+const CREW_HOST_GRACE_MS = 30_000
 
 export class CrewReadModel {
   private host: CrewHostDerivation | undefined

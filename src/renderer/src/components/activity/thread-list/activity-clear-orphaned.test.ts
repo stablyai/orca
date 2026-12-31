@@ -2,18 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { createActivityEventBuildCache } from '../events/activity-event-build-cache'
 import { buildActivityEvents } from '../events/activity-event-builder'
 import { buildAgentPaneThreads } from '../threads/activity-thread-builder'
 import { getActivityThreadInputs } from '../threads/activity-thread-projection'
 import { activityEventsArgsFromStoreData } from '../threads/use-agent-pane-thread-store-data'
-import {
-  BASE_NOW,
-  makeStatusEntry,
-  makeTerminalTab,
-  paneKeyForTab
-} from '../threads/activity-thread-projection.test-fixture'
 import { hasActivityInboxAgentAttention } from '../inbox/activity-inbox'
 import {
   clearActivityThread,
@@ -22,9 +19,45 @@ import {
 } from './activity-clear-completed'
 
 const initialAppState = useAppStore.getState()
+const BASE_NOW = 1_700_000_000_000
+
+function paneKeyForTab(tabId: string): string {
+  return makePaneKey(tabId, '00000000-0000-4000-8000-000000000001')
+}
+
+function makeTerminalTab(id: string, worktreeId: string, title: string): TerminalTab {
+  return {
+    id,
+    ptyId: `pty-${id}`,
+    worktreeId,
+    title,
+    customTitle: null,
+    color: null,
+    isPinned: false,
+    sortOrder: 0,
+    createdAt: BASE_NOW - 50_000
+  }
+}
+
+function makeStatusEntry(
+  paneKey: string,
+  overrides: Partial<AgentStatusEntry> = {}
+): AgentStatusEntry {
+  return {
+    state: 'working',
+    prompt: `prompt for ${paneKey}`,
+    updatedAt: BASE_NOW - 1_000,
+    stateStartedAt: BASE_NOW - 2_000,
+    agentType: 'claude',
+    paneKey,
+    terminalTitle: 'claude',
+    stateHistory: [],
+    ...overrides
+  }
+}
 
 function seedBlockedAgent(worktreeId: string): string {
-  const paneKey = paneKeyForTab('tab-orphan', 1)
+  const paneKey = paneKeyForTab('tab-orphan')
   useAppStore.setState({
     repos: [],
     worktreesByRepo: {},

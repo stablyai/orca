@@ -5,15 +5,17 @@ import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
 import { resolveMobileHostedReviewPrefill as resolveMobilePrPrefill } from './mobile-hosted-review-service'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'
-import { isBehindOnlyUpstream } from '../../../../../src/shared/git/remotes/git-upstream-status'
+import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
 import {
   commitMobileHostedReviewStagedChanges,
   fastForwardMobileHostedReviewBranch,
   mobileHostedReviewBranchStillMatches,
   readMobileHostedReviewGitStatus,
+  stageAllMobileHostedReviewChanges,
   stageMobileHostedReviewPaths
 } from './mobile-hosted-review-git-preparation'
 import { applyMobileHostedReviewRemotePrerequisite } from './mobile-hosted-review-remote-prerequisite'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
 export type MobileHostedReviewCreateIntentProgress =
@@ -34,7 +36,7 @@ type MobileHostedReviewCreateIntentFailure = {
   commitMessage?: string
 }
 
-export type MobileHostedReviewCreateIntentOutcome =
+type MobileHostedReviewCreateIntentOutcome =
   | {
       ok: true
       prefill: MobilePrPrefill
@@ -69,12 +71,14 @@ async function resolvePrefillFromStatus(
     branch: input.branch,
     title: input.title,
     ...(input.base ? { base: input.base } : {}),
-    ...getMobilePrEligibilityReadiness(status)
+    ...getMobilePrEligibilityReadiness(status),
+    // Submitting Create PR is a user act.
+    wakeWslDistro: true
   })
 }
 
 async function ensureLocalChangesCommitted(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: PrepareInput,
   currentStatus: MobileGitStatusResult | null
@@ -98,9 +102,13 @@ async function ensureLocalChangesCommitted(
   }
 
   const stagePaths = getStageablePaths(currentStatus?.entries ?? [])
-  if (stagePaths.length > 0) {
+  // A capped listing cannot name every change, so the host stages what it sees.
+  const isListingCapped = currentStatus?.didHitLimit === true
+  if (stagePaths.length > 0 || isListingCapped) {
     input.onProgress?.('staging')
-    const staged = await stageMobileHostedReviewPaths(client, worktreeId, stagePaths)
+    const staged = isListingCapped
+      ? await stageAllMobileHostedReviewChanges(client, worktreeId)
+      : await stageMobileHostedReviewPaths(client, worktreeId, stagePaths)
     if (!staged.ok) {
       return staged
     }
@@ -155,6 +163,28 @@ async function ensureLocalChangesCommitted(
         status: currentStatus
       }
     }
+    // The paired desktop may switch branches while the AI generates a message.
+    const generatedStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+    if (!generatedStatus.ok) {
+      return {
+        ok: false,
+        error: generatedStatus.error,
+        committed: false,
+        status: currentStatus
+      }
+    }
+    currentStatus = generatedStatus.status
+    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+      return {
+        ok: false,
+        error: translate(
+          'sourceControl.hostedReviewCreateIntent.branchChanged',
+          'Branch changed while preparing the pull request.'
+        ),
+        committed: false,
+        status: currentStatus
+      }
+    }
     if (input.readCommitMessage?.().trim()) {
       return {
         ok: false,
@@ -171,6 +201,10 @@ async function ensureLocalChangesCommitted(
 
   input.onProgress?.('committing')
   const committed = await commitMobileHostedReviewStagedChanges(client, worktreeId, message)
+  if (!committed.ok && committed.unconfirmed) {
+    // Neither committed nor refused, so it offers no Fix and leaves the stage alone.
+    return { ok: false, error: committed.error, status: currentStatus }
+  }
   if (!committed.ok) {
     // Hooks may rewrite files during a failed commit; restage them so a retry commits what they wrote.
     // Best effort: the commit failure, not this recovery, is what the caller reports.
@@ -211,13 +245,13 @@ async function ensureLocalChangesCommitted(
 }
 
 export async function prepareMobileHostedReviewCreateIntent(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   input: PrepareInput
 ): Promise<MobileHostedReviewCreateIntentOutcome> {
-  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId, true)
   let currentStatus = initialStatus.ok ? initialStatus.status : input.status
-  if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+  if (!initialStatus.ok || !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
     return {
       ok: false,
       error: initialStatus.ok

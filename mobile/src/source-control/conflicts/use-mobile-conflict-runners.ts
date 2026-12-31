@@ -1,17 +1,17 @@
 import { useCallback } from 'react'
-import type { ConflictResolution } from '../../../../src/shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import { isMobileGitUnavailable } from '../changes/mobile-git-status'
 import { translate } from '../../i18n/mobile-i18n'
+import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import {
   MOBILE_COMPLETE_MERGE_ACTION_ID,
   mobileConflictNeedsNewerHostMessage
 } from './mobile-source-control-conflict-actions'
 import type { MobileGitStatusEntryView } from '../changes/mobile-source-control-screen-state'
-
-type SendGitRequest = (method: string, params?: Record<string, unknown>) => Promise<unknown>
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type Params = {
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendMobileGitRequest
   runGitAction: (actionId: string, method: string, p: Record<string, unknown>) => Promise<boolean>
   runGitWorkflow: (actionId: string, runner: () => Promise<void>) => Promise<boolean>
 }
@@ -89,6 +89,6 @@ function readCompleteMergeFailure(result: unknown): string | null {
     return null
   }
   return 'error' in result && typeof result.error === 'string' && result.error
-    ? result.error
+    ? hostCopyCodedText('errorCode' in result ? result.errorCode : undefined, result.error)
     : fallback
 }

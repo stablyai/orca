@@ -1,6 +1,6 @@
+import { countMobileNativeChatDraftImagesWithRecoverableSends } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   mobileNativeChatDraftDestination,
-  readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
@@ -12,6 +12,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../../../src/shared/clipboard/clipboard-image'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { waitForRpcClientReconnected } from '../../../../transport/rpc/rpc-client-reconnect-wait'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import {
@@ -19,6 +20,7 @@ import {
   type MobileImageSource
 } from '../../../../platform/media-picking/media-picker-contract'
 import {
+  NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS,
   uploadMobileNativeChatImages,
   type PendingNativeChatImage
 } from './mobile-native-chat-image-attachment'
@@ -28,10 +30,12 @@ import {
 } from './mobile-native-chat-composer-paste'
 import { useClipboardReader } from '../../../../platform/clipboard/clipboard'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../../src/shared/agent-session/agent-session-attachments'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import {
   fitMobileAgentImages,
   MobileImageCountError
 } from '../../../../files/attachments/mobile-agent-image-fit'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
@@ -44,6 +48,7 @@ export function useMobileNativeChatImageUpload(args: {
   connState: ConnectionState
   scopeKey: string | null
   structuredNativeChat: boolean
+  attachmentSessionId?: string | null
   showToast: ShowToast
   onImagesUploaded: (
     scope: MobileNativeChatDraftDestination,
@@ -57,6 +62,7 @@ export function useMobileNativeChatImageUpload(args: {
 } {
   const {
     activeHandleRef,
+    attachmentSessionId,
     client,
     connState,
     getActiveWorktreeConnectionId,
@@ -90,12 +96,13 @@ export function useMobileNativeChatImageUpload(args: {
       const destination = mobileNativeChatDraftDestination(scope)
       const availableSlots = (): number =>
         AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
-        readMobileNativeChatDraftInputs(destination.scope).images.length -
+        countMobileNativeChatDraftImagesWithRecoverableSends(destination.scope) -
         countNativeChatDraftImagesInFlight(destination.scope)
       // Refuse before opening the picker or mutating pending state when no slot is left.
       if (availableSlots() < 1) {
         onError?.()
-        showToast(
+        failToast(
+          showToast,
           translate(
             'chat.useImageUpload.imageCountLimit',
             'Up to {{max}} images per message. Remove other images or split the screenshot.',
@@ -117,7 +124,13 @@ export function useMobileNativeChatImageUpload(args: {
         await uploadMobileNativeChatImages(source, {
           canContinue: () => destination.active,
           client,
+          attachmentSessionId,
           getConnectionId: getActiveWorktreeConnectionId,
+          waitForReconnect: async () =>
+            (await waitForRpcClientReconnected(
+              client,
+              NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
+            )) && destination.active,
           pickImages: (from) =>
             typeof from === 'string'
               ? picker.pickImages(from)
@@ -134,7 +147,9 @@ export function useMobileNativeChatImageUpload(args: {
               confirmTile: () => {
                 // Re-check in case the destination redirected to a fuller draft during save.
                 const otherInFlight = reservation.countOtherInFlight()
-                const draftCount = readMobileNativeChatDraftInputs(destination.scope).images.length
+                const draftCount = countMobileNativeChatDraftImagesWithRecoverableSends(
+                  destination.scope
+                )
                 if (
                   draftCount + otherInFlight + uploadedImages.length + 1 >
                   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
@@ -172,7 +187,7 @@ export function useMobileNativeChatImageUpload(args: {
           const publishableSlots = Math.max(
             0,
             AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
-              readMobileNativeChatDraftInputs(destination.scope).images.length -
+              countMobileNativeChatDraftImagesWithRecoverableSends(destination.scope) -
               countNativeChatDraftImagesInFlight(destination.scope)
           )
           if (uploadedImages.length > publishableSlots) {
@@ -195,24 +210,27 @@ export function useMobileNativeChatImageUpload(args: {
         pending: Math.max(0, (inputs.pending ?? 0) - 1)
       }))
       if (uploadError !== null && destination.active) {
-        const message = uploadError instanceof Error ? uploadError.message : String(uploadError)
+        const message = errorMessage(uploadError)
         onError?.()
         if (connStateRef.current !== 'connected') {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
             1500
           )
           return
         }
         if (uploadError instanceof ImageLibraryPermissionError) {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
             1500
           )
           return
         }
         if (uploadError instanceof MobileImageCountError) {
-          showToast(
+          failToast(
+            showToast,
             translate(
               'chat.useImageUpload.imageCountLimit',
               'Up to {{max}} images per message. Remove other images or split the screenshot.',
@@ -223,17 +241,19 @@ export function useMobileNativeChatImageUpload(args: {
           return
         }
         if (message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
             1500
           )
           return
         }
-        showToast(translate('chat.useImageUpload.attachFailed', 'Attach failed'), 1500)
+        failToast(showToast, translate('chat.useImageUpload.attachFailed', 'Attach failed'), 1500)
       }
     },
     [
       activeHandleRef,
+      attachmentSessionId,
       client,
       connState,
       getActiveWorktreeConnectionId,

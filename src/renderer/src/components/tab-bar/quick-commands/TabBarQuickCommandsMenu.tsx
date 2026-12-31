@@ -1,14 +1,14 @@
 import React, { useCallback, useRef, useState } from 'react'
 import { ChevronDown, Play } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import {
   getTerminalQuickCommandBody,
   isTerminalAgentQuickCommand
-} from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -39,7 +39,8 @@ type TabBarQuickCommandsMenuProps = {
   onDeleteCommand: (entry: HostedTerminalQuickCommand) => void
   onEditCommand: (entry: HostedTerminalQuickCommand) => void
   onMenuOpen: () => void
-  onRunCommand: (entry: HostedTerminalQuickCommand) => void
+  /** False when the command opened nothing. */
+  onRunCommand: (entry: HostedTerminalQuickCommand) => boolean
 }
 
 export function TabBarQuickCommandsMenu({
@@ -64,6 +65,7 @@ export function TabBarQuickCommandsMenu({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
   const interactedOutsideRef = useRef(false)
+  const commandOpenedTabRef = useRef(false)
   // Suppress tooltip reopening when closing the menu restores focus to its chevron.
   const suppressMoreCommandsTooltipRef = useRef(false)
 
@@ -83,6 +85,7 @@ export function TabBarQuickCommandsMenu({
         focusBeforeOpenRef.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null
         interactedOutsideRef.current = false
+        commandOpenedTabRef.current = false
         onMenuOpen()
         suppressMoreCommandsTooltipRef.current = false
         setMoreCommandsTooltipOpen(false)
@@ -100,7 +103,7 @@ export function TabBarQuickCommandsMenu({
   const runAndClose = useCallback(
     (entry: HostedTerminalQuickCommand): void => {
       closeMenu()
-      onRunCommand(entry)
+      commandOpenedTabRef.current = onRunCommand(entry)
     },
     [closeMenu, onRunCommand]
   )
@@ -119,7 +122,7 @@ export function TabBarQuickCommandsMenu({
         <TooltipTrigger asChild>
           <button
             type="button"
-            onClick={() => mostRecent && runAndClose(mostRecent)}
+            onClick={() => mostRecent && onRunCommand(mostRecent)}
             disabled={!mostRecent}
             className={cn(innerButtonBase, 'gap-1.5 rounded-l-md rounded-r-none px-1.5')}
             aria-label={
@@ -194,8 +197,7 @@ export function TabBarQuickCommandsMenu({
                   keys={shortcut.keys}
                   doubleTap={shortcut.doubleTap}
                   className="gap-0.5"
-                  keyCapClassName="min-w-0 border-background/30 bg-background/10 px-1 py-0 text-[10px] text-background shadow-none"
-                  separatorClassName="mx-0 text-[10px] text-background/70"
+                  size="compact"
                 />
               ))}
             </span>
@@ -215,6 +217,7 @@ export function TabBarQuickCommandsMenu({
               triggerRef={triggerRef}
               focusBeforeOpenRef={focusBeforeOpenRef}
               interactedOutsideRef={interactedOutsideRef}
+              commandOpenedTabRef={commandOpenedTabRef}
               onCloseMenu={closeMenu}
               onRunAndClose={runAndClose}
               onAddCommand={onAddCommand}

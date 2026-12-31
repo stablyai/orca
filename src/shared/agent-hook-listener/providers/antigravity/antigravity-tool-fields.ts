@@ -12,6 +12,7 @@ import { isAntigravityStopFailed, isAntigravityStopStillBusy } from './antigravi
 
 export function readAntigravityToolCall(hookPayload: Record<string, unknown>): {
   toolName?: string
+  callId?: string
   toolInputSource?: unknown
 } {
   const toolCall = hookPayload.toolCall
@@ -21,6 +22,7 @@ export function readAntigravityToolCall(hookPayload: Record<string, unknown>): {
   const record = toolCall as Record<string, unknown>
   return {
     toolName: readFirstString(record, ['name', 'toolName', 'tool_name']),
+    callId: readFirstString(record, ['id', 'callId', 'call_id', 'toolCallId', 'tool_call_id']),
     toolInputSource: record.args
   }
 }

@@ -4,7 +4,9 @@ import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
-import { HorizontalCollapse } from '@/components/ui/collapse'
+import { RichMarkdownTableOfContentsCollapse } from '../viewport/RichMarkdownTableOfContentsCollapse'
+import { useRichMarkdownCodeWrap } from '../code-blocks/rich-markdown-code-wrap'
+import { RichMarkdownEditorShell } from './RichMarkdownEditorShell'
 import { RichMarkdownToolbar } from '../commands/RichMarkdownToolbar'
 import { RichMarkdownSearchBar } from '../search/RichMarkdownSearchBar'
 import { RichMarkdownSlashMenu } from '../commands/RichMarkdownSlashMenu'
@@ -26,7 +28,7 @@ import type { NotesSendMenuScope } from '../../review-note-delivery/NotesSendMen
 import type { MarkdownReviewNote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import type { RichMarkdownAnnotationTarget } from '../review/rich-markdown-review-annotations'
 import type { RichMarkdownReviewNotePosition } from '../review/rich-markdown-review-note-layout'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { focusRichMarkdownEditorFromSearch } from '../search/rich-markdown-search-focus'
 
 function shouldFocusEmptyEditorFromSurfaceClick(
@@ -44,6 +46,7 @@ function shouldFocusEmptyEditorFromSurfaceClick(
 }
 
 type RichMarkdownEditorSurfaceProps = {
+  scrollCacheKey: string
   editor: Editor | null
   editorFontZoomLevel: number
   rootElement: HTMLDivElement | null
@@ -110,7 +113,6 @@ type RichMarkdownEditorSurfaceProps = {
     handleLinkSave: (href: string) => void
     handleLinkRemove: () => void
     handleLinkEditCancel: () => void
-    handleLinkCopy: () => void
     onBubblePointerEnter: React.PointerEventHandler<HTMLDivElement>
     onBubblePointerLeave: React.PointerEventHandler<HTMLDivElement>
     setIsEditingLink: (editing: boolean) => void
@@ -122,6 +124,7 @@ type RichMarkdownEditorSurfaceProps = {
   onCloseSlashMenu: () => void
   onCloseDocLinkMenu: () => void
   onOpenAnnotationPopover: () => void
+  onAnnotationBodyChange: (body: string) => void
   onCancelAnnotationPopover: () => void
   onSubmitAnnotation: (body: string) => Promise<void>
   onCopyReviewNotes: () => void
@@ -185,6 +188,7 @@ export function RichMarkdownEditorSurface({
   onCloseSlashMenu,
   onCloseDocLinkMenu,
   onOpenAnnotationPopover,
+  onAnnotationBodyChange,
   onCancelAnnotationPopover,
   onSubmitAnnotation,
   onCopyReviewNotes,
@@ -196,28 +200,34 @@ export function RichMarkdownEditorSurface({
   onSubmitReviewCommentEdit,
   onReviewNoteContentResize,
   onNavigateTableOfContentsItem,
-  onCloseTableOfContents
+  onCloseTableOfContents,
+  scrollCacheKey
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
+  const wrapCode = useRichMarkdownCodeWrap(editor)
   return (
-    <div className="rich-markdown-editor-layout">
-      <HorizontalCollapse
+    <div className="rich-markdown-editor-layout" data-wrap-code={wrapCode}>
+      <RichMarkdownTableOfContentsCollapse
         open={showTableOfContents}
-        className="min-h-0"
-        innerClassName="flex min-h-0"
+        editor={editor}
+        scrollContainerRef={scrollContainerRef}
       >
         <MarkdownTableOfContentsPanel
+          key={scrollCacheKey}
+          stateKey={scrollCacheKey}
+          itemsReady={showTableOfContents}
           items={tableOfContentsItems}
           onClose={onCloseTableOfContents ?? (() => {})}
           onNavigate={onNavigateTableOfContentsItem}
         />
-      </HorizontalCollapse>
-      <div
-        ref={rootRef}
-        onBlur={onFocusLeave}
-        className={`rich-markdown-editor-shell ${
-          reviewRailExpanded ? 'has-rich-markdown-review-notes' : ''
-        }`.trim()}
-        style={{ '--editor-font-zoom-level': editorFontZoomLevel } as React.CSSProperties}
+      </RichMarkdownTableOfContentsCollapse>
+      <RichMarkdownEditorShell
+        editor={editor}
+        editorFontZoomLevel={editorFontZoomLevel}
+        rootRef={rootRef}
+        onFocusLeave={onFocusLeave}
+        scrollContainerRef={scrollContainerRef}
+        reviewRailExpanded={reviewRailExpanded}
+        annotationPopoverFrom={annotationPopover?.from}
       >
         <RichMarkdownToolbar
           editor={editor}
@@ -229,7 +239,8 @@ export function RichMarkdownEditorSurface({
           <div
             ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
-            className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
+            // A zero translation reduces KaTeX hit testing without forcing a compositor layer.
+            className="relative h-full overflow-auto scrollbar-editor has-[.katex]:translate-0 [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {
@@ -240,7 +251,7 @@ export function RichMarkdownEditorSurface({
               editor?.commands.focus('start')
             }}
           >
-            <EditorContent editor={editor} />
+            <EditorContent className="h-full" editor={editor} />
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (
               <RichMarkdownReviewNoteLayer
@@ -294,7 +305,6 @@ export function RichMarkdownEditorSurface({
             onRemove={linkBubbleActions.handleLinkRemove}
             onEditStart={() => linkBubbleActions.setIsEditingLink(true)}
             onEditCancel={linkBubbleActions.handleLinkEditCancel}
-            onCopy={linkBubbleActions.handleLinkCopy}
             onPointerEnter={linkBubbleActions.onBubblePointerEnter}
             onPointerLeave={linkBubbleActions.onBubblePointerLeave}
             ownerId={linkBubbleOwnerId}
@@ -336,6 +346,7 @@ export function RichMarkdownEditorSurface({
         <RichMarkdownAnnotationOverlay
           target={annotationTarget}
           popover={annotationPopover}
+          onBodyChange={onAnnotationBodyChange}
           markdownSourceLineOffset={markdownSourceLineOffset}
           onOpenPopover={onOpenAnnotationPopover}
           onCancelPopover={onCancelAnnotationPopover}
@@ -352,7 +363,7 @@ export function RichMarkdownEditorSurface({
           onCopyNotes={onCopyReviewNotes}
           onDelivered={onReviewNotesDelivered}
         />
-      </div>
+      </RichMarkdownEditorShell>
     </div>
   )
 }

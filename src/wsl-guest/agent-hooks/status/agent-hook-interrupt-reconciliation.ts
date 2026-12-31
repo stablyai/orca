@@ -1,23 +1,23 @@
 import { randomUUID } from 'node:crypto'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { normalizeHostTurnRevision } from '../../../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { normalizeHostTurnRevision } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
 import {
   opensNewTurn,
   restatesAnotherPrompt,
   resolveCancelVerdictLatch,
   type CancelVerdictLatchDecision
-} from '../../../shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
+} from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
 import {
   markClaudeLeadTurnInterrupted,
   setClaudeMainAgentTurnState
-} from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
-import { claudeRowHasUnlistedLiveWork } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-pane-hold-evidence'
-import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+import { claudeRowHasUnlistedLiveWork } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-pane-hold-evidence'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { CachedPaneEnvelopeMeta } from './agent-hook-cached-pane-status'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type RelayInterruptHost = {
   state: HookListenerState
@@ -33,7 +33,11 @@ export type RelayInterruptHost = {
 }
 
 export function inferRelayClaudeInterrupt(host: RelayInterruptHost, request: unknown): boolean {
-  if (!isRecord(request) || request.intent !== 'ctrl-c' || typeof request.paneKey !== 'string') {
+  if (
+    !isPlainRecord(request) ||
+    request.intent !== 'ctrl-c' ||
+    typeof request.paneKey !== 'string'
+  ) {
     return false
   }
   const row = host.state.lastStatusByPaneKey.get(request.paneKey)

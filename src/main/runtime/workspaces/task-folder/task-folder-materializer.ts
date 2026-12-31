@@ -6,13 +6,14 @@ import type {
   TaskFolderMemberCheckout,
   TaskFolderMemberInput,
   TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
-import { planTaskFolderLayout } from '../../../../shared/project/task-folder/task-folder-layout-plan'
+} from '#shared/project/task-folder/task-folder-types'
+import { UNFORCED_WORKTREE_REMOVE_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import { planTaskFolderLayout } from '#shared/project/task-folder/task-folder-layout-plan'
 import { copyWorktreeIncludedFiles } from './task-folder-include-copy'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { isTaskFolderGitDirty, runTaskFolderGit, taskFolderBranchExists } from './task-folder-git'
 
-export type CreateTaskFolderOptions = {
+type CreateTaskFolderOptions = {
   id?: string
   projectId: string
   taskRootPath: string
@@ -125,6 +126,7 @@ async function rollbackCreatedItems(
           'worktree',
           'remove',
           '--force',
+          '--',
           item.checkoutPath
         ])
       } catch {
@@ -132,7 +134,7 @@ async function rollbackCreatedItems(
       }
       if (item.createdBranch) {
         try {
-          await runTaskFolderGit(item.sourcePath, ['branch', '-D', item.createdBranch])
+          await runTaskFolderGit(item.sourcePath, ['branch', '-D', '--', item.createdBranch])
         } catch {
           // Ignore if branch was already removed or never created.
         }
@@ -272,7 +274,7 @@ export async function detachTaskFolderMember(
     }
     const removeArgs = options.force
       ? ['worktree', 'remove', '--force', member.checkoutPath]
-      : ['worktree', 'remove', member.checkoutPath]
+      : [...UNFORCED_WORKTREE_REMOVE_ARGS, member.checkoutPath]
     await runTaskFolderGit(member.sourcePath, removeArgs)
   } else if (member.checkoutPath !== member.sourcePath) {
     try {
@@ -290,37 +292,4 @@ export async function detachTaskFolderMember(
     extraRoots: remainingExtraRoots,
     updatedAt: Date.now()
   }
-}
-
-/** Remove an entire TaskFolder workspace and all its member checkouts. */
-export async function removeTaskFolderWorkspace(
-  record: TaskFolderRecord,
-  options: { force?: boolean } = {}
-): Promise<void> {
-  if (!options.force) {
-    for (const member of record.members) {
-      if (member.kind === 'git' && (await isTaskFolderGitDirty(member.checkoutPath))) {
-        throw new Error(
-          `Refusing to remove TaskFolder: member "${member.displayName}" has uncommitted changes`
-        )
-      }
-    }
-  }
-
-  for (const member of record.members) {
-    if (member.kind === 'git') {
-      const removeArgs = options.force
-        ? ['worktree', 'remove', '--force', member.checkoutPath]
-        : ['worktree', 'remove', member.checkoutPath]
-      await runTaskFolderGit(member.sourcePath, removeArgs)
-    } else if (member.checkoutPath !== member.sourcePath) {
-      try {
-        await removeSymlinkOrJunction(member.checkoutPath)
-      } catch {
-        // Already removed.
-      }
-    }
-  }
-
-  await fs.rm(record.taskRootPath, { recursive: true, force: true })
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   withGitHubRepoExecution,
   ghRepoExecOptions,
@@ -5,17 +6,22 @@ import {
   getRemoteUrlForRepo,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import { isSafePushTargetRemoteUrl } from '#shared/git/remotes/git-push-target-validation'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 
 import { getGitHubApiRepositoryForRemote } from '../../repositories/github-api-repository-remote-probe'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { remoteUrlUsesSshTransport } from '../../repositories/github-remote-identity-parsing'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { isNotFoundGhError } from './../gh-error-predicates'
-import { resolvePullRequestLookupCandidates } from './../pull-request-lookup-candidates'
+import {
+  exactRepositoryCandidates,
+  resolvePullRequestLookupCandidates
+} from './../pull-request-lookup-candidates'
 export function pickPushRemoteUrl(args: {
   originUrl: string | null
   cloneUrl: string
@@ -23,11 +29,18 @@ export function pickPushRemoteUrl(args: {
 }): string {
   const { originUrl, cloneUrl, sshUrl } = args
   // Enterprise SSH-over-443 hosts can use ssh.<enterprise-host>, not just ssh.github.com.
-  if (originUrl && (/^(git@|ssh:)/.test(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./.test(originUrl))) {
+  if (
+    originUrl &&
+    (remoteUrlUsesSshTransport(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./i.test(originUrl)) &&
+    isSafePushTargetRemoteUrl(sshUrl)
+  ) {
     return sshUrl
   }
   return cloneUrl
 }
+
+// isSafeGitRemoteName allows 100 characters; ensureUniqueRemoteName can append `-99`.
+const MAX_REMOTE_NAME_LENGTH = 97
 
 export function sanitizeRemoteName(owner: string, repo: string): string {
   const slug = `${owner}-${repo}`
@@ -35,7 +48,12 @@ export function sanitizeRemoteName(owner: string, repo: string): string {
     .replace(/[^a-z0-9._-]+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^[.-]+|[.-]+$/g, '')
-  return slug ? `pr-${slug}` : 'pr-head'
+  const name = slug ? `pr-${slug}` : 'pr-head'
+  if (name.length <= MAX_REMOTE_NAME_LENGTH) {
+    return name
+  }
+  const hash = createHash('sha256').update(`${owner}/${repo}`.toLowerCase()).digest('hex')
+  return `${name.slice(0, MAX_REMOTE_NAME_LENGTH - 13)}-${hash.slice(0, 12)}`
 }
 
 /** Keep maintainer permissions outside the persisted GitPushTarget shape. */
@@ -50,17 +68,22 @@ export async function getPullRequestPushTarget(
   prNumber: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  preference?: IssueSourcePreference
+  preference?: IssueSourcePreference,
+  requireOpen?: { head: GitHubApiRepository; base?: GitHubApiRepository }
 ): Promise<PullRequestPushTarget | null> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const context = githubRepoContext(repoPath, connectionId, localGitOptions)
     const ghOptions = ghRepoExecOptions(context)
-    const candidates = await resolvePullRequestLookupCandidates(
+    const configured = await resolvePullRequestLookupCandidates(
       repoPath,
       preference,
       connectionId,
       localGitOptions
     )
+    // A linked PR URL overrides the default remote. Do not retry its number in another repository.
+    const candidates = requireOpen
+      ? exactRepositoryCandidates(configured, requireOpen.base).slice(0, 1)
+      : configured
     if (candidates.length === 0) {
       return null
     }
@@ -95,7 +118,9 @@ export async function getPullRequestPushTarget(
         connectionId,
         localGitOptions
       )
-      const pr = JSON.parse(prStdout) as {
+      const pr: {
+        number?: number
+        state?: string
         maintainer_can_modify?: boolean
         head?: {
           ref?: string
@@ -107,7 +132,7 @@ export async function getPullRequestPushTarget(
             name?: string
           } | null
         }
-      }
+      } = JSON.parse(prStdout)
       const headRepo = pr.head?.repo
       const branchName = pr.head?.ref?.trim()
       const owner = headRepo?.owner?.login?.trim()
@@ -119,11 +144,16 @@ export async function getPullRequestPushTarget(
       if (!owner || !repo || !branchName || !cloneUrl || !sshUrl) {
         return null
       }
+      const headKey = githubRepoIdentityKey({ owner, repo, host: matchedRepository.host })
       if (
-        origin &&
-        githubRepoIdentityKey(origin) ===
-          githubRepoIdentityKey({ owner, repo, host: matchedRepository.host })
+        requireOpen &&
+        (pr.number !== prNumber ||
+          pr.state !== 'open' ||
+          githubRepoIdentityKey(requireOpen.head) !== headKey)
       ) {
+        return null
+      }
+      if (origin && githubRepoIdentityKey(origin) === headKey) {
         return {
           pushTarget: { remoteName: 'origin', branchName },
           ...(maintainerCanModify !== undefined ? { maintainerCanModify } : {})

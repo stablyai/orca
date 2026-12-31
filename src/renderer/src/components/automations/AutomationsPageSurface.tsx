@@ -5,6 +5,7 @@ import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { useAppStore } from '@/store/index'
 import { resolveAutomationRunTarget } from './runs/automation-run-open-target'
+import { getAutomationRunDisplayWorktree } from './runs/automation-run-workspace-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { LazyAutomationsPageEditorDialog } from './LazyAutomationsPageEditorDialog'
@@ -86,12 +87,6 @@ export function AutomationsPageSurface({
   } = local
   const { hostCatalog, hasListItems, selected, selectedRow, selectedExternal } = list
   const selectedAutomationRunPage = setup.selectedAutomationRunPage
-  const selectedRunWorktreeMap = new Map(
-    setup.selectedRuns.flatMap((run) => {
-      const worktree = list.runTargetFor(run).worktree
-      return worktree ? [[run.id, worktree] as const] : []
-    })
-  )
   const runSelectedRowAction = (action: (row: AutomationListRow) => void): void => {
     if (selectedRow) {
       action(selectedRow)
@@ -108,7 +103,7 @@ export function AutomationsPageSurface({
             setOwnerAction(null)
             hostCatalog.recover(action, ownerAction.host)
             if (action === 'retry') {
-              void pageRefresh.refresh()
+              void pageRefresh.refresh({ refreshExternalScopeKeys: [] })
             }
           }}
           onDismiss={() => setOwnerAction(null)}
@@ -185,6 +180,8 @@ export function AutomationsPageSurface({
           )}
           <AutomationRunsDashboardSurface
             tabs={tabs('runs')}
+            filter={local.runsFilter}
+            onFilterChange={local.setRunsFilter}
             notice={ownerNotice}
             rows={list.visibleRows}
             entries={runsDashboard.entries}
@@ -194,11 +191,14 @@ export function AutomationsPageSurface({
             onLoadMore={runsDashboard.loadMore}
             now={relativeNow}
             worktreeForRun={(entry) =>
-              resolveAutomationRunTarget(
-                useAppStore.getState(),
+              getAutomationRunDisplayWorktree(
                 entry.run,
-                destination.automationAuthorityForRow(entry.row)
-              ).worktree
+                resolveAutomationRunTarget(
+                  useAppStore.getState(),
+                  entry.run,
+                  destination.automationAuthorityForRow(entry.row)
+                )
+              )
             }
             setPageView={setPageView}
             selectAutomationRow={list.selectAutomationRow}
@@ -245,6 +245,7 @@ export function AutomationsPageSurface({
     if (pageView === 'run' && selectedAutomationRunPage) {
       return (
         <AutomationRunDetailsPage
+          back={controller.back}
           nav={crumbs(rootCrumb, automationCrumb(false), {
             key: 'run',
             label: formatAutomationRunLabel(selectedAutomationRunPage, t, intlLocale)
@@ -257,6 +258,7 @@ export function AutomationsPageSurface({
           hostLabel={selectedHostLabel}
           workspaceName={runPage.selectedAutomationRunPageWorkspaceName}
           workspaceActionLabel={runPage.selectedAutomationRunPageWorkspaceActionLabel}
+          linkTarget={runPage.selectedAutomationRunPageLinkTarget}
           canRerun={runPage.canRerunSelectedAutomationRunPage}
           isRerunPending={runPage.isSelectedAutomationRunPageRerunPending}
           onRerun={() =>
@@ -306,8 +308,10 @@ export function AutomationsPageSurface({
           : crumbs(rootCrumb, automationCrumb(true))
       return (
         <AutomationsDetailPane
+          back={controller.back}
           nav={nav}
           selected={selected}
+          pausedBot={selectedRow?.pausedBot}
           selectedExternal={selectedExternal}
           selectedRuns={setup.selectedRuns}
           selectedRunsNotice={setup.selectedRunsNotice}
@@ -348,7 +352,14 @@ export function AutomationsPageSurface({
           hostLabelById={presentation.hostLabelById}
           selectedRunNowAvailability={presentation.selectedRunNowAvailability}
           isRunNowPending={isRunNowPending}
-          worktreeMap={selectedRunWorktreeMap}
+          worktreeMap={
+            new Map(
+              setup.selectedRuns.flatMap((run) => {
+                const worktree = getAutomationRunDisplayWorktree(run, list.runTargetFor(run))
+                return worktree ? [[run.id, worktree] as const] : []
+              })
+            )
+          }
           requestExternalAction={externalActions.requestExternalAction}
           runNow={() => runSelectedRowAction(runActions.runNow)}
           openEditDialog={() => runSelectedRowAction(editorActions.openEditDialog)}

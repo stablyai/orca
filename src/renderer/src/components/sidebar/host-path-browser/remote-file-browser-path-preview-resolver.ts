@@ -1,15 +1,13 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import {
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
   parsePathInput,
   resolveSegmentStep,
   type DirEntry
 } from './remote-file-browser-entry-actions'
 import type { FetchListing } from './use-remote-file-browser-listing'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type PreviewState = {
   resolvedPath: string
@@ -19,7 +17,7 @@ export type PreviewState = {
   loading: boolean
 }
 
-export type ResolvePathInputArgs = {
+type ResolvePathInputArgs = {
   raw: string
   resolvedPath: string
   pathFlavor: FilesystemPathFlavor
@@ -48,7 +46,7 @@ export async function resolvePathInput({
 
   if (parsed.invalid) {
     setPreview({
-      resolvedPath: resolvedPath,
+      resolvedPath,
       entries: [],
       filter: '',
       error: parsed.invalid,
@@ -66,7 +64,7 @@ export async function resolvePathInput({
   } else if (parsed.base === 'home') {
     if (!homePathRef.current) {
       setPreview({
-        resolvedPath: resolvedPath,
+        resolvedPath,
         entries: [],
         filter: '',
         error: null,
@@ -86,7 +84,7 @@ export async function resolvePathInput({
           resolvedPath,
           entries: [],
           filter: '',
-          error: err instanceof Error ? err.message : String(err),
+          error: readIpcErrorDetail(err) ?? String(err),
           loading: false
         })
         return
@@ -152,14 +150,15 @@ export async function resolvePathInput({
       resolvedPath: currentPath,
       entries: [],
       filter: '',
-      error: err instanceof Error ? err.message : String(err),
+      error: readIpcErrorDetail(err) ?? String(err),
       loading: false
     })
   }
 }
 
 // Portion before the final separator; distinguishes filter-only edits from committed-path changes.
+// A path with no separator (`.`, `..`, `~`, `C:`) names its own directory, so it is its own prefix.
 export function committedPrefix(raw: string): string {
   const i = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'))
-  return i === -1 ? '' : raw.slice(0, i + 1)
+  return i === -1 ? raw : raw.slice(0, i + 1)
 }

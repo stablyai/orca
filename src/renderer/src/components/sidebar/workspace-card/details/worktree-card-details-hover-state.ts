@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { afterHoverRest } from '@/lib/hover-prefetch-rest'
 
 type WorktreeCardDetailMenu = 'issue' | 'review' | 'link-actions'
 
@@ -93,10 +94,44 @@ export function useWorktreeCardDetailsHoverControl() {
     )
   }, [])
 
+  const [pointerRested, setPointerRested] = useState(false)
+  const pointerRestedRef = useRef(false)
+  const cancelRestRef = useRef<(() => void) | undefined>(undefined)
+  const trackPointer = useCallback((inside: boolean) => {
+    cancelRestRef.current?.()
+    const setRested = (rested: boolean): void => {
+      pointerRestedRef.current = rested
+      setPointerRested(rested)
+    }
+    cancelRestRef.current = inside ? afterHoverRest(() => setRested(true)) : undefined
+    if (!inside) {
+      setRested(false)
+    }
+  }, [])
+  useEffect(() => () => cancelRestRef.current?.(), [])
+
+  // Cards open at once while sweeping rows, so only one that stays open loads its details.
+  const [openRested, setOpenRested] = useState(false)
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const settle = (): void => setOpenRested(true)
+    const cancel = pointerRestedRef.current ? settle() : afterHoverRest(settle)
+    return () => {
+      cancel?.()
+      setOpenRested(false)
+    }
+  }, [open])
+
   return {
+    /** The card has stayed open or is likely about to open, so its details should load. */
+    detailsWanted: openRested || Boolean(openMenu) || pointerRested,
+    trackPointer,
     hoverOpen: open || Boolean(openMenu),
     contextMenuOpen,
     setContextMenuOpen,
+    detailMenuOpen: openMenu !== null,
     reviewMenuOpen: openMenu === 'review',
     handleHoverOpenChange,
     handleIssueMenuOpenChange: (next: boolean) => setDetailMenuOpen('issue', next),

@@ -7,7 +7,12 @@ import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launc
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
-import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { WslBridgeOfflineError } from '../../../../wsl/host-lifecycle/wsl-bridge-offline'
+import {
+  trackTerminalSpawnDispatch,
+  trackWorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
@@ -30,6 +35,8 @@ import {
   AgentLaunchReplay,
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { refuseCommandLaunchInMissingFolder } from './agent-launch-missing-folder'
+import { refuseAgentLaunchInStoppedDistro } from './agent-launch-stopped-distro'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { prepareAgentHandoffCard } from './agent-launch-handoff-card'
 import {
@@ -46,6 +53,7 @@ import {
   assertAgentLaunchTargetAuthorized,
   supportsAgentLaunch
 } from './agent-launch-target-authorization'
+import { admitLaunchListedEfforts } from './agent-launch-listed-efforts'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import {
   publishEarlyTab,
@@ -54,6 +62,7 @@ import {
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -71,12 +80,12 @@ async function runAgentLaunch(
       context,
       replaySafe?.attachOperationId,
       replaySafe?.callerKey,
-      // Worktree creation keeps host-wide chat activation, so a windowless host's other clients open the new worktree on the chat.
-      callerNavigationId !== null && intent.target.kind !== 'create-worktree',
+      // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
+      callerNavigationId !== null && intent.target.kind === 'existing',
       replaySafe?.terminalSpawn,
       view
     ),
-    workspaces: agentLaunchWorkspaceFactory(context, intent.agent),
+    workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
     onSurfacePublished: async (surface) => {
       try {
@@ -86,10 +95,39 @@ async function runAgentLaunch(
       }
       view.early?.surfacePublished(surface)
       replaySafe?.recordSurface(withPlacement(surface, view))
-      await selectLaunchedTab(context, surface, view.presentation, callerNavigationId)
+      await selectLaunchedTab(
+        context,
+        surface,
+        view.presentation,
+        callerNavigationId,
+        intent.target.kind !== 'existing'
+      )
     }
   })
   return withPlacement(result, view)
+}
+
+async function resolveCallerIntent(
+  params: AgentLaunchParams,
+  context: HostLaunchContext,
+  early: AgentLaunchView['early']
+): ReturnType<typeof resolveUnlaunchedIntent> {
+  const resolved = await resolveUnlaunchedIntent(params, context.runtime, early, {
+    callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
+  })
+  const listedEfforts = await admitLaunchListedEfforts(params, context.runtime)
+  return listedEfforts ? { ...resolved, intent: { ...resolved.intent, listedEfforts } } : resolved
+}
+
+async function refuseUnreachableFolder(
+  params: AgentLaunchParams,
+  context: HostLaunchContext
+): Promise<void> {
+  await refuseAgentLaunchInStoppedDistro(params, context, async () => {
+    const { decidedMode } = await resolveCallerIntent(params, context, null)
+    return decidedMode.mode === 'terminal'
+  })
+  await refuseCommandLaunchInMissingFolder(params, context)
 }
 
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
@@ -98,20 +136,16 @@ function runLegacyAgentLaunch(
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(
-      await resolveUnlaunchedIntent(params, context.runtime, null, {
-        callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-      }),
-      context,
-      {
-        early: null,
-        presentation: params.presentation
-      }
-    )
+  const execute = async () => {
+    await refuseUnreachableFolder(params, context)
+    return runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
+      early: null,
+      presentation: params.presentation
+    })
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
-    return context.runtime.dedupeWorktreeCreate(
+    return context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
       legacyAgentLaunchCreateDedupeOptions(
         { ...params, target: createTarget },
         context.pairedDeviceId
@@ -127,6 +161,8 @@ async function executeReplaySafeAgentLaunch(
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
+  // Before the tab and the record, so the same operation can run once the folder is there.
+  await refuseUnreachableFolder(params, context)
   // The tab is the host's first act: admission has a cold cost the user should not watch.
   const early = await publishEarlyTab(params, context)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>
@@ -169,14 +205,22 @@ async function executeAdmittedAgentLaunch(
 ): Promise<AgentLaunchResult> {
   let resolved: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>
   try {
-    resolved = await resolveUnlaunchedIntent(params, context.runtime, view.early, {
-      callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-    })
+    resolved = await resolveCallerIntent(params, context, view.early)
   } catch (error) {
+    if (
+      params.target.kind === 'existing' &&
+      params.surface === 'chat' &&
+      error instanceof WslBridgeOfflineError
+    ) {
+      const refusal = new AgentLaunchSurfaceUnavailableError(error.message)
+      await settleQuietly(admission.fail(refusal.code, refusal))
+      throw new AgentLaunchExecutionError(refusal, refusal.code)
+    }
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error
   }
   const terminalSpawn = trackTerminalSpawnDispatch()
+  const worktreeCreate = trackWorktreeCreateRefusal()
   const handedOff = prepareAgentHandoffCard(params, context)
   let result: AgentLaunchResult
   try {
@@ -184,6 +228,7 @@ async function executeAdmittedAgentLaunch(
       attachOperationId: admission.attachOperationId,
       callerKey: admission.callerKey,
       terminalSpawn,
+      worktreeCreate,
       recordSurface: (provisional) => void settleQuietly(admission.record(provisional))
     })
   } catch (error) {
@@ -193,7 +238,8 @@ async function executeAdmittedAgentLaunch(
     const failedWithoutEffects = launchFailureWithoutEffectsCode(
       error,
       resolved.intent.target.kind,
-      terminalSpawn
+      terminalSpawn,
+      worktreeCreate
     )
     if (failedWithoutEffects) {
       await settleQuietly(admission.fail(failedWithoutEffects, error))
@@ -241,6 +287,10 @@ export const AGENT_LAUNCH_METHODS = [
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunchReplay,
     handler: async (params, context): Promise<AgentLaunchResult> => {
       if (!supportsAgentLaunch(context)) {
@@ -259,8 +309,12 @@ export const AGENT_LAUNCH_METHODS = [
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunch,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['agent.launch']> =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
   })
 ]

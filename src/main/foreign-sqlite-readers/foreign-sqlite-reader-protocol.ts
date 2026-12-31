@@ -1,6 +1,8 @@
 // Keep this Electron-free so both worker and main-process clients can import it.
 
 import type { BrowserHistorySqliteFormat } from './browser-history-result'
+import type { BrowserHistorySource, BrowserHistoryReadScope } from './browser-history-source'
+import type { HermesSubagentsQuery } from './hermes-subagents-result'
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodePromptFailureQuery } from './opencode-prompt-failure-result'
 
@@ -82,6 +84,60 @@ export function parseCodexStateThreadInfo(v: unknown): CodexStateThreadInfo | nu
   return null
 }
 
+export type CodexThreadGoalStatusRead = {
+  status: string | null
+}
+
+export function parseCodexThreadGoalStatus(v: unknown): CodexThreadGoalStatusRead | null {
+  if (
+    typeof v === 'object' &&
+    v !== null &&
+    'status' in v &&
+    (v.status === null || typeof v.status === 'string')
+  ) {
+    return { status: v.status }
+  }
+  return null
+}
+
+export const CODEX_GONE_RUN_READ_TIMEOUT_MS = 2_000
+
+export type CodexGoneRunRolloutRead =
+  | { status: 'found'; suffix: string }
+  | { status: 'absent' | 'unsupported' | 'unavailable' }
+
+export function parseCodexGoneRunRolloutRead(value: unknown): CodexGoneRunRolloutRead | null {
+  if (typeof value !== 'object' || value === null || !('status' in value)) {
+    return null
+  }
+  const { status } = value
+  if (status === 'absent' || status === 'unsupported' || status === 'unavailable') {
+    return { status }
+  }
+  return status === 'found' && 'suffix' in value && typeof value.suffix === 'string'
+    ? { status, suffix: value.suffix }
+    : null
+}
+
+export type CodexGoneRunRolloutQuery = {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+}
+
+type CodexGoneRunRolloutRequest = CodexGoneRunRolloutQuery & {
+  id: number
+  kind: 'codexGoneRunRollout'
+}
+
+type CodexThreadGoalStatusRequest = {
+  id: number
+  kind: 'codexThreadGoalStatus'
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  threadId: string
+}
+
 type CodexStateThreadInfoRequest = {
   id: number
   kind: 'codexStateThreadInfo'
@@ -105,11 +161,25 @@ type CodexStateDbIndexedThreadsRequest = {
   threadIds: readonly string[]
 }
 
-type BrowserHistoryRequest = {
+export type BrowserHistoryRequest = {
   id: number
   kind: 'browserHistory'
   dbPath: string
   format: BrowserHistorySqliteFormat
+  fileIdentity?: BrowserHistorySource
+  scope?: BrowserHistoryReadScope
+}
+
+type BrowserSiteCookieSourceRequest = {
+  id: number
+  kind: 'browserSiteCookieSource'
+  site: string
+  nowMs: number
+}
+
+type HermesSubagentsRequest = HermesSubagentsQuery & {
+  id: number
+  kind: 'hermesSubagents'
 }
 
 export type ForeignSqliteReaderRequest =
@@ -118,9 +188,13 @@ export type ForeignSqliteReaderRequest =
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest
   | CodexStateThreadInfoRequest
+  | CodexThreadGoalStatusRequest
+  | CodexGoneRunRolloutRequest
   | CodexStateDbBackfillRequest
   | CodexStateDbIndexedThreadsRequest
   | BrowserHistoryRequest
+  | BrowserSiteCookieSourceRequest
+  | HermesSubagentsRequest
 
 export type ForeignSqliteReaderKind = ForeignSqliteReaderRequest['kind']
 

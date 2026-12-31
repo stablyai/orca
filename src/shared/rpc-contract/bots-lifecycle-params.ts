@@ -1,10 +1,11 @@
-import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
+import { BotWorkChoicesEditSchema } from '../bots/settings/bot-work-choices'
+import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
+import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import {
-  BOT_AGENTS,
+  BotAgentSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -16,18 +17,31 @@ import {
   BotNotificationsSchema,
   BotGitHubSchema,
   BotDiscordServerSchema,
+  BotTelegramBotSchema,
+  BotLarkAppSchema,
   BotLinearSchema,
   BotSlackAppSchema
 } from '../bot-types'
 import { SettableBotAvatar } from './bot-avatar-params'
-import { BotAvatarColorSchema } from '../bots/bot-avatar-color'
-import { BotStoredOutfitSchema } from '../bots/bot-avatar-outfit'
-import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../bots/bot-made-for-workspaces'
-import { BotProposalSchema, BotProposalSeedSchema } from '../bots/bot-proposal'
-import { BotLookAroundSchema } from '../bots/bot-look-around'
-import { BotLaunchSchema } from '../bots/bot-launch'
-import { BOT_OFFER_ALREADY_ANSWERED, BotOfferAnswerUpdateSchema } from '../bots/bot-offer-answers'
-import { OptionalBoolean, requiredString } from './rpc-param-primitives'
+import { BotAvatarColorSchema } from '../bots/avatars/bot-avatar-color'
+import { BotStoredOutfitSchema } from '../bots/avatars/bot-avatar-outfit'
+import {
+  HANDED_WORKSPACES_MAX,
+  HandedWorkspaceSchema
+} from '../bots/workspaces/bot-made-for-workspaces'
+import { BotProposalSchema, BotProposalSeedSchema } from '../bots/create/bot-proposal'
+import { BotLookAroundSchema } from '../bots/look-around/bot-look-around'
+import { BotLaunchSchema } from '../bots/chats/bot-launch'
+import {
+  BOT_OFFER_ALREADY_ANSWERED,
+  BotOfferAnswerUpdateSchema
+} from '../bots/requests/bot-offer-answers'
+import {
+  ClientWriteId,
+  OptionalBoolean,
+  OptionalString,
+  requiredString
+} from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
 /** Why a bots.* call refused. */
@@ -48,8 +62,9 @@ const HandedWorkspaces = lazyZodSchema(() =>
 
 export const BotCreate = lazyZodSchema(() =>
   z.object({
+    clientWriteId: ClientWriteId.optional(),
     name: NewBotNameSchema,
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
     /** Absent, its chats follow the native chat permission default. */
@@ -141,13 +156,41 @@ const BotMemberKeySchema = lazyZodSchema(() =>
   })
 )
 
+const BotSetupEditChoice = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(512)
+    .refine((v) => v.trim().length > 0 && !v.includes('\0'), 'Invalid launch choice')
+)
+
+/** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
+export const BotSetupEditSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: BotAgentSchema.optional(),
+      model: BotSetupEditChoice.nullable().optional(),
+      effort: BotSetupEditChoice.nullable().optional()
+    })
+    .strict()
+    .refine(
+      (e) => e.agent !== undefined || e.model !== undefined || e.effort !== undefined,
+      'Pass --agent, --model, --effort, or a combination.'
+    )
+)
+export type BotSetupEdit = z.infer<typeof BotSetupEditSchema>
+
 export const BotUpdate = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
+    /** Local CLI bot tool token for host-verified provenance only; ignored across paired hosts. */
+    botToken: OptionalString,
     updates: z
       .object({
         name: BotNameSchema.optional(),
-        agent: z.enum(BOT_AGENTS).optional(),
+        agent: BotAgentSchema.optional(),
+        /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
+        setupEdit: BotSetupEditSchema.optional(),
         avatar: SettableBotAvatar.optional(),
         /** The mascot revision visible when its color or outfit was picked. */
         lookAtEpoch: z.uuid().optional(),
@@ -166,7 +209,7 @@ export const BotUpdate = lazyZodSchema(() =>
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */
         removeMember: BotMemberKeySchema.optional(),
-        /** Several people off at once, as removeMember does each (Keep only me). */
+        /** Several people off at once, as removeMember does each. */
         removeMembers: z.array(BotMemberKeySchema).max(BOT_MAX_MEMBERS).optional(),
         /** People added on the host to whoever can ask now, so a concurrent removal isn't undone. */
         addMembers: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
@@ -178,6 +221,8 @@ export const BotUpdate = lazyZodSchema(() =>
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
         discordServers: z.array(BotDiscordServerSchema).max(BOT_MAX_DISCORD_SERVERS).optional(),
+        telegramBots: z.array(BotTelegramBotSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+        larkApps: z.array(BotLarkAppSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
@@ -185,16 +230,27 @@ export const BotUpdate = lazyZodSchema(() =>
         lookAround: BotLookAroundSchema.omit({ since: true }).partial().optional(),
         // Only the changed fields, like Look around.
         tidyUp: z
-          .object({ on: z.boolean().optional(), every: z.enum(TIDY_UP_EVERY_CHOICES).optional() })
+          .object({
+            on: z.boolean().optional(),
+            every: z.enum(TIDY_UP_EVERY_CHOICES).optional(),
+            at: TidyUpTimeSchema.optional()
+          })
           .optional(),
         /** One card's answer, merged on the host into what the bot has, so answers on other cards are kept.
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
+        ...BotWorkChoicesEditSchema.shape,
         slackMirror: z.boolean().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()
+      .refine(
+        (updates) =>
+          updates.setupEdit === undefined ||
+          (updates.agent === undefined && updates.launch === undefined),
+        'Cannot combine setupEdit with agent or launch.'
+      )
   })
 )
 

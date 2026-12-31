@@ -1,8 +1,13 @@
 import { StyleSheet } from 'react-native'
+import { DIM_FADE } from '../../../components/motion/dim-fade'
 import { feedback, radii, spacing, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
-import { composerInputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import {
+  COMPOSER_CONTROL_SIZE,
+  composerInputStylesSheet
+} from '../../../components/composer-input/composer-input-styles'
 
+export const DOCK_TOP_GAP = spacing.xsm
 const KEY_HEIGHT = 32
 const KEY_ROW_HEIGHT = 46
 const KEY_GAP = spacing.sm
@@ -13,14 +18,8 @@ const KEY_RADIUS = radii.control
 // The smart group wraps its keys with this much room on each side, inside the same row.
 const SMART_GROUP_INSET = spacing.xs
 
-/** An arrow segment's touch box: the row's height, and halfway into the gap on the cluster's ends. */
-export const TERMINAL_ARROW_HIT_SLOP = {
-  top: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2,
-  bottom: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2
-} as const
-
 /** Grows each 32 pt key to the row's height and halfway into its neighbours' gaps. */
-export const TERMINAL_KEY_HIT_SLOP = {
+export const TERMINAL_KEY_REACH = {
   top: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2,
   bottom: (KEY_ROW_HEIGHT - KEY_HEIGHT) / 2,
   left: KEY_GAP / 2,
@@ -42,7 +41,20 @@ const key = {
 export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
   dock: {
     zIndex: 20,
-    paddingTop: spacing.xsm,
+    paddingTop: DOCK_TOP_GAP,
+    backgroundColor: colors.chatCanvas
+  },
+  // Over the terminal, down to the toolbar's top edge. The dock keeps its size, and so does the terminal.
+  panelWindow: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: '100%',
+    marginBottom: -DOCK_TOP_GAP,
+    overflow: 'hidden'
+  },
+  panelGround: {
+    paddingTop: DOCK_TOP_GAP,
     backgroundColor: colors.chatCanvas
   },
   inputBar: {
@@ -56,15 +68,14 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center'
   },
   // The phone's live field takes keystrokes unseen: still focusable, so never display none.
-  // Full width: Chromium puts the caret of a zero-width input at 0, so Android typed text backwards.
+  // Keep full width and unclipped height: Android WebView resets the caret to 0 when width or height clips the input.
   hiddenLiveField: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: 1,
-    opacity: 0,
-    overflow: 'hidden'
+    height: COMPOSER_CONTROL_SIZE,
+    opacity: 0
   },
   keyRow: {
     height: KEY_ROW_HEIGHT,
@@ -96,8 +107,7 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     height: KEY_HEIGHT,
     flexDirection: 'row',
     borderRadius: KEY_RADIUS,
-    backgroundColor: colors.bgRaised,
-    overflow: 'hidden'
+    backgroundColor: colors.bgRaised
   },
   arrowKey: {
     width: ARROW_SEGMENT_WIDTH,
@@ -105,6 +115,8 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  arrowKeyFirst: { borderTopLeftRadius: KEY_RADIUS, borderBottomLeftRadius: KEY_RADIUS },
+  arrowKeyLast: { borderTopRightRadius: KEY_RADIUS, borderBottomRightRadius: KEY_RADIUS },
   arrowKeyDivided: {
     borderLeftWidth: StyleSheet.hairlineWidth,
     borderLeftColor: colors.translucentFill
@@ -186,7 +198,8 @@ export const terminalDockStylesSheet = themedStyleSheet((colors, scheme) => ({
     color: colors.textSecondary
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   phoneDockKeyFocused: {
     outlineColor: colors.accentBlue,

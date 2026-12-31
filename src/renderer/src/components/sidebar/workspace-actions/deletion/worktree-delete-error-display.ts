@@ -1,10 +1,15 @@
-import type { WorktreeForceDeleteReason } from '../../../../../../shared/worktree/removal/removal'
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
+import type { WorktreeForceDeleteReason } from '#shared/worktree/removal/removal'
 import {
   isStructuredSessionForceDeleteReason,
-  isSubmoduleWorktreeRemovalRefusal
-} from '../../../../../../shared/worktree/removal/removal'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getSubmoduleRemovalRefusalCopy } from './delete-worktree-toast'
+  isSubmoduleWorktreeRemovalRefusal,
+  isUncheckedWorktreeRemovalRefusal
+} from '#shared/worktree/removal/removal'
+import type { Worktree } from '#shared/worktree/types'
+import {
+  getSubmoduleRemovalRefusalCopy,
+  getUncheckedRemovalRefusalCopy
+} from './delete-worktree-toast'
 import type { Translate } from '../../../../i18n/use-translate'
 
 export function describeWorktreeDeleteError(
@@ -16,7 +21,12 @@ export function describeWorktreeDeleteError(
   if (isStructuredSessionForceDeleteReason(storedReason)) {
     return error
   }
-  return isSubmoduleWorktreeRemovalRefusal(error) ? getSubmoduleRemovalRefusalCopy(t) : error
+  if (isUncheckedWorktreeRemovalRefusal(error)) {
+    return getUncheckedRemovalRefusalCopy(t)
+  }
+  return isSubmoduleWorktreeRemovalRefusal(error)
+    ? getSubmoduleRemovalRefusalCopy(t)
+    : localizeWorktreeRemovalWarning(error, t)
 }
 
 type StoredDeleteState = {
@@ -35,7 +45,7 @@ function storedReasonForShownError(
 }
 
 /** Prefer the host-listed raw delete error so stale renderer state cannot hide it in any view. */
-export function getRawWorktreeDeleteError(
+function getRawWorktreeDeleteError(
   row: Pick<Worktree, 'removalError'> | null | undefined,
   state: { isDeleting: boolean; error: string | null } | undefined
 ): string | null {
@@ -57,7 +67,7 @@ export function getWorktreeDeleteErrorToShow(
 export function resolveWorktreeDeleteDialogError(args: {
   isMainWorktree: boolean
   isBatchDelete: boolean
-  detachError: string | null
+  detachError: { message: string; rawMessage: string } | null
   worktree: Pick<Worktree, 'removalError'> | null | undefined
   deleteState:
     | {
@@ -79,8 +89,7 @@ export function resolveWorktreeDeleteDialogError(args: {
   }
   if (args.detachError) {
     return {
-      message: args.detachError,
-      rawMessage: args.detachError,
+      ...args.detachError,
       canForceDelete: false,
       forceDeleteReason: null
     }

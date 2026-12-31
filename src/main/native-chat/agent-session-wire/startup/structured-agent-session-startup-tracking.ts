@@ -1,5 +1,5 @@
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   STRUCTURED_AGENT_SESSION_STARTUP_EXIT_GRACE_MS,

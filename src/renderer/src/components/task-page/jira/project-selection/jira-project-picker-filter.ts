@@ -1,7 +1,12 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import type { JiraProject } from '../../../../../../shared/jira/jira-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { JiraProject } from '#shared/jira/jira-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 
-export const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const JIRA_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
 function isJiraProjectPickerQueryTooLarge(
   query: string,
@@ -22,14 +27,14 @@ export function getJiraProjectPickerDisplayLabel(
 }
 
 function getJiraProjectPickerSearchText(project: JiraProject, includeSiteName: boolean): string {
-  return [
-    getJiraProjectPickerDisplayLabel(project, includeSiteName),
-    project.key,
-    project.name,
-    project.siteName ?? ''
-  ]
-    .join(' ')
-    .toLowerCase()
+  return foldSearchText(
+    [
+      getJiraProjectPickerDisplayLabel(project, includeSiteName),
+      project.key,
+      project.name,
+      project.siteName ?? ''
+    ].join(' ')
+  )
 }
 
 export function filterJiraProjectPickerProjects({
@@ -48,8 +53,11 @@ export function filterJiraProjectPickerProjects({
   if (!trimmedQuery) {
     return [...projects]
   }
-  const normalizedQuery = trimmedQuery.toLowerCase()
+  const searchQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
   return projects.filter((project) =>
-    getJiraProjectPickerSearchText(project, includeSiteName).includes(normalizedQuery)
+    includesComposedSearchText(
+      getJiraProjectPickerSearchText(project, includeSiteName),
+      searchQuery
+    )
   )
 }

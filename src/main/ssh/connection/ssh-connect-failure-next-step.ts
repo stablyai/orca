@@ -1,5 +1,11 @@
+import { errorMessage } from '#shared/errors/error-message'
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
-import { isAuthError, isPassphraseError } from './reconnect/ssh-reconnect-error-classification'
+import {
+  isAuthError,
+  isPassphraseError,
+  isUnansweredAgentSignatureError
+} from './reconnect/ssh-reconnect-error-classification'
+import { isSshSessionStartFailure } from './ssh-session-start-failure'
 
 type FailureKind =
   | 'host-key'
@@ -9,6 +15,8 @@ type FailureKind =
   | 'host-name'
   | 'unreachable'
   | 'timeout'
+  | 'proxy-command-missing'
+  | 'proxy-closed'
 
 const NEXT_STEPS: Record<FailureKind, string> = {
   'host-key':
@@ -21,13 +29,28 @@ const NEXT_STEPS: Record<FailureKind, string> = {
   unreachable:
     'There’s no network route to the host. Check your network or VPN, then connect again.',
   timeout:
-    'The connection didn’t finish in time. Check that the host is reachable from this computer (network, VPN, firewall), then connect again.'
+    'The connection didn’t finish in time. Check that the host is reachable from this computer (network, VPN, firewall), then connect again.',
+  'proxy-command-missing':
+    'A command this host’s ProxyCommand or jump host needs wasn’t found. Check that it is installed and on the PATH where it runs (this computer or the jump host), then connect again.',
+  'proxy-closed':
+    'The connection through this host’s ProxyCommand or jump host closed before sign-in finished. Check that the proxy or jump host is working and can reach this host, then connect again.'
 }
+
+// A proxied peer has no address, hence UNKNOWN; negotiation and signature failures name it too, so match only closes.
+const PROXY_CLOSED = /\bConnection (?:closed|reset) by UNKNOWN port 65535\b/
+// Windows OpenSSH's own report that a ProxyCommand didn't start; "ssh_askpass: posix_spawnp:" is not about a proxy.
+const PROXY_SPAWN_FAILED = /(?:^|stderr: )posix_spawnp: No such file or directory/m
+const SHELL_COMMAND_MISSING =
+  /\bexec: [^:\n]+: not found|command not found|is not recognized as an internal or external command/
 
 // SSH's own wording, raw or through system ssh, names the failure; match it, not exact codes alone.
 function classify(error: Error): FailureKind | null {
   // Orca's own host-key refusals already name their exact fix.
   if (isHostKeyVerificationError(error) || /cancel/i.test(error.message)) {
+    return null
+  }
+  // The host refused nothing; the agent's approval went unanswered.
+  if (isUnansweredAgentSignatureError(error)) {
     return null
   }
   if (/host key verification failed/i.test(error.message)) {
@@ -56,6 +79,17 @@ function classify(error: Error): FailureKind | null {
   if (/etimedout|timed out/.test(text)) {
     return 'timeout'
   }
+  // Last: a network reason the proxy printed is more specific.
+  const proxyClosed = PROXY_CLOSED.test(error.message)
+  if (
+    PROXY_SPAWN_FAILED.test(error.message) ||
+    (proxyClosed && SHELL_COMMAND_MISSING.test(error.message))
+  ) {
+    return 'proxy-command-missing'
+  }
+  if (proxyClosed) {
+    return 'proxy-closed'
+  }
   return null
 }
 
@@ -63,4 +97,11 @@ function classify(error: Error): FailureKind | null {
 export function describeSshConnectFailure(error: Error): string {
   const kind = classify(error)
   return kind ? `${NEXT_STEPS[kind]} (${error.message})` : error.message
+}
+
+/** For a rejected connect, which can also fail after SSH was up; those keep their own words. */
+export function describeRejectedSshConnect(error: unknown): string {
+  return error instanceof Error && isSshSessionStartFailure(error)
+    ? describeSshConnectFailure(error)
+    : errorMessage(error)
 }

@@ -6,65 +6,46 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
-import type { WslDriveRuntimeAskProject } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
-import { getProjectRuntimeSessionSummary } from '../settings/repository/runtime/repository-runtime-session-summary'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { WslDriveProjectPreview } from '#shared/wsl-move/wsl-drive-project-types'
+import type { WslDriveRuntimeAskProject } from '#shared/wsl-move/wsl-drive-runtime-ask'
 import { getRuntimeSessionWarning } from '../settings/repository/runtime/runtime-session-warning'
 import { allocateEntryRequestId } from '../sidebar/project-admission/menu/launch-add-project-menu-action'
 import {
   WslDriveProjectBlockers,
   wslDriveProjectBlockerRepairable
 } from './WslDriveProjectBlockers'
-import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
+import { WslDriveMoveWorktreesFirst } from './WslDriveMoveWorktreesFirst'
 import {
-  reportWslWorktreeRepair,
-  reportWslWorktreeRepairThrew
-} from '../wsl-move/wsl-worktree-repair-feedback'
+  looksInDistro,
+  withoutRepair,
+  withoutWorktrees,
+  worktreesInDistro
+} from './wsl-worktrees-in-distro'
+import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
+import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
+import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import {
   answerWslDriveRuntimeAsk,
   askSaveFailedToast,
   notNowWslDriveRuntimeAsk,
-  storeAskWriteDeps,
-  WSL_DRIVE_ASK_CARD_CLASS
+  storeAskWriteDeps
 } from './wsl-drive-runtime-ask-actions'
 import { saveWindowsRuntime } from './wsl-drive-runtime-ask-writes'
 import { WslDriveRuntimeAskNotes } from './WslDriveRuntimeAskNotes'
+import {
+  WslDriveHostFolderChoice,
+  WslDriveHostFolderConfirm,
+  type WslDriveHostFolder
+} from './WslDriveHostFolderChoice'
+import { useSessionCount, useWslHostIdForDistro } from './wsl-drive-runtime-project-ask-hooks'
 
 type Step =
   | { kind: 'ask' }
   | { kind: 'checking' }
   | { kind: 'review'; preview: WslDriveProjectPreview }
   | { kind: 'converting'; preview: WslDriveProjectPreview }
-
-/** The distro's WSL host, whose clone flow is the WSL choice for a Windows-drive project. */
-function useWslHostIdForDistro(distro: string | null): ExecutionHostId | null {
-  return useAppStore((s) => {
-    const wanted = distro?.toLowerCase()
-    const host = wanted
-      ? s.runtimeEnvironments.find(
-          (environment) =>
-            isWslHostRuntimeEnvironment(environment) &&
-            environment.orcadDeployment.distro.toLowerCase() === wanted
-        )
-      : undefined
-    return host ? toRuntimeExecutionHostId(host.id) : null
-  })
-}
-
-/** Live terminals and active tasks across the project's repos, as the runtime setting counts them. */
-function useSessionCount(
-  repoIds: readonly string[],
-  field: 'liveTerminalCount' | 'activeTaskCount'
-): number {
-  return useAppStore((s) =>
-    repoIds.reduce((sum, id) => sum + getProjectRuntimeSessionSummary(s, id)[field], 0)
-  )
-}
+  | { kind: 'host-folder'; folder: WslDriveHostFolder }
 
 export function WslDriveRuntimeProjectAsk({
   ask,
@@ -84,9 +65,10 @@ export function WslDriveRuntimeProjectAsk({
   // An open review keeps the sidebar slot, so a newly eligible card can't unmount it mid-decision.
   useHoldWslSidebarAsk('wsl-drive-runtime', step.kind !== 'ask')
   const hostId = useWslHostIdForDistro(ask.distro)
-  const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro } = ask
-  const repoIds = useAppStore(
-    (s) => s.projects.find((project) => project.id === projectId)?.sourceRepoIds
+  const { projectId, displayName: name, cloneUrl, hasWslFolder, otherDistro, runsWindowsGit } = ask
+  const repoIds = useAppStoreKey(
+    'projects',
+    (projects) => projects.find((project) => project.id === projectId)?.sourceRepoIds
   )
   const liveTerminalCount = useSessionCount(repoIds ?? [], 'liveTerminalCount')
   const activeTaskCount = useSessionCount(repoIds ?? [], 'activeTaskCount')
@@ -141,17 +123,8 @@ export function WslDriveRuntimeProjectAsk({
   }
   // Git for Windows rewrites the WSL-made links, then the project is checked again.
   const repairWorktrees = async (repoId: string): Promise<void> => {
-    try {
-      const result = await window.api.wslDriveProject.repairWorktrees({
-        projectId,
-        repoId,
-        target: 'windows'
-      })
-      if (reportWslWorktreeRepair(result, t)) {
-        await check()
-      }
-    } catch {
-      reportWslWorktreeRepairThrew(t)
+    if (await repairWslDriveWorktrees({ projectId, repoId, target: 'windows' }, t)) {
+      await check()
     }
   }
   const clone = (): void => {
@@ -168,133 +141,156 @@ export function WslDriveRuntimeProjectAsk({
       })
     }
   }
+  if (step.kind === 'host-folder') {
+    return (
+      <WslDriveHostFolderConfirm
+        {...{ projectId, name, distro }}
+        folder={step.folder}
+        onClose={() => setStep({ kind: 'ask' })}
+      />
+    )
+  }
   const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
+  const toMove = preview ? worktreesInDistro(projectId, preview.blockers) : null
+  // On WSL Git, the move also takes those on a drive.
+  const blockers =
+    toMove && !runsWindowsGit
+      ? withoutRepair(preview?.blockers ?? [])
+      : withoutWorktrees(preview?.blockers ?? [], looksInDistro(projectId))
+  const needsRepair = blockers.some(wslDriveProjectBlockerRepairable)
   const offersLineEndings = preview?.repos.some(
     (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
   )
   return (
-    <section
-      aria-label={t('wslDriveRuntimeAsk.project.title', 'Run {{name}} on Windows', { name })}
-      data-testid="wsl-drive-runtime-ask-project"
-      className={WSL_DRIVE_ASK_CARD_CLASS}
+    <SidebarNoticeCard
+      icon={MonitorCog}
+      label={t('wslDriveRuntimeAsk.project.title', 'Run {{name}} on Windows', { name })}
+      testId="wsl-drive-runtime-ask-project"
     >
-      <div className="flex items-start gap-2">
-        <MonitorCog className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1.5 text-xs leading-snug">
-          <p className="font-semibold">
-            {t('wslDriveRuntimeAsk.project.title', 'Run {{name}} on Windows', { name })}
-          </p>
+      <p className="font-semibold">
+        {t('wslDriveRuntimeAsk.project.title', 'Run {{name}} on Windows', { name })}
+      </p>
+      <WslDriveRuntimeAskNotes
+        name={name}
+        distro={distro}
+        otherDistro={otherDistro}
+        hasWslFolder={hasWslFolder}
+        runsWindowsGit={runsWindowsGit}
+        cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
+      />
+      {needsRepair && !runsWindowsGit ? (
+        <p className="text-muted-foreground">
+          {t(
+            'wslDriveRuntimeAsk.project.repairOneWay',
+            'Repair can’t be undone: those workspaces then work only with Git for Windows.'
+          )}
+        </p>
+      ) : null}
+      {blockers.length > 0 ? (
+        <WslDriveProjectBlockers
+          blockers={blockers}
+          onRepair={repairWorktrees}
+          afterConversion={runsWindowsGit}
+        />
+      ) : null}
+      {toMove && !needsRepair ? <WslDriveMoveWorktreesFirst distro={distro} {...toMove} /> : null}
+      {preview && preview.blockers.length === 0 ? (
+        <>
           <p className="text-muted-foreground">
             {t(
-              'wslDriveRuntimeAsk.project.why',
-              '{{name}} is on a Windows drive but runs in {{distro}}. Orca is ending support for that, so run it on Windows instead (recommended). Agents may need you to sign in again on Windows.',
-              { name, distro }
+              'wslDriveRuntimeAsk.project.review',
+              'New terminals and agents in {{name}} start on Windows. Its tabs and workspaces stay, but chats started in WSL can’t be resumed on Windows.',
+              { name }
             )}
           </p>
-          <WslDriveRuntimeAskNotes
-            name={name}
-            distro={distro}
-            otherDistro={otherDistro}
-            hasWslFolder={hasWslFolder}
-            cloneOffer={preview === null ? (hostId ? 'now' : 'later') : null}
-          />
-          {preview?.blockers.some(wslDriveProjectBlockerRepairable) ? (
-            <p className="text-muted-foreground">
-              {t(
-                'wslDriveRuntimeAsk.project.repairOneWay',
-                'Repair can’t be undone: those workspaces then work only with Git for Windows.'
-              )}
-            </p>
-          ) : null}
-          {preview && preview.blockers.length > 0 ? (
-            <WslDriveProjectBlockers blockers={preview.blockers} onRepair={repairWorktrees} />
-          ) : null}
-          {preview && preview.blockers.length === 0 ? (
-            <>
-              <p className="text-muted-foreground">
+          {sessionWarning ? <p className="text-muted-foreground">{sessionWarning}</p> : null}
+          {offersLineEndings ? (
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id={`wsl-drive-ask-line-endings-${projectId}`}
+                checked={alignLineEndings}
+                onCheckedChange={(checked) => setAlignLineEndings(checked === true)}
+              />
+              <Label htmlFor={`wsl-drive-ask-line-endings-${projectId}`}>
                 {t(
-                  'wslDriveRuntimeAsk.project.review',
-                  'New terminals and agents in {{name}} start on Windows. Its tabs and workspaces stay, but chats started in WSL can’t be resumed on Windows.',
-                  { name }
+                  'wslDriveRuntimeAsk.project.lineEndings',
+                  'Also save core.autocrlf=true in this repo, so Git run from a WSL shell agrees with Git for Windows on line endings.'
                 )}
-              </p>
-              {sessionWarning ? <p className="text-muted-foreground">{sessionWarning}</p> : null}
-              {offersLineEndings ? (
-                <div className="flex items-start gap-2">
-                  <Checkbox
-                    id={`wsl-drive-ask-line-endings-${projectId}`}
-                    checked={alignLineEndings}
-                    onCheckedChange={(checked) => setAlignLineEndings(checked === true)}
-                  />
-                  <Label htmlFor={`wsl-drive-ask-line-endings-${projectId}`}>
-                    {t(
-                      'wslDriveRuntimeAsk.project.lineEndings',
-                      'Also save core.autocrlf=true in this repo, so Git run from a WSL shell agrees with Git for Windows on line endings.'
-                    )}
-                  </Label>
-                </div>
-              ) : null}
-            </>
+              </Label>
+            </div>
           ) : null}
-          <div className="flex flex-wrap gap-1.5">
-            {preview === null ? (
-              <>
-                {hasWslFolder ? null : (
-                  <Button
-                    type="button"
-                    size="xs"
-                    disabled={step.kind === 'checking'}
-                    onClick={() => void check()}
-                  >
-                    {t('wslDriveRuntimeAsk.project.runOnWindows', 'Run on Windows')}
-                  </Button>
-                )}
-                {hostId ? (
-                  <Button type="button" size="xs" variant="outline" onClick={clone}>
-                    {t('wslDriveRuntimeAsk.project.clone', 'Clone into {{distro}}', { distro })}
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  disabled={step.kind === 'checking'}
-                  onClick={() => void notNowWslDriveRuntimeAsk(projectId).catch(askSaveFailedToast)}
-                >
-                  {t('wslDriveRuntimeAsk.notNow', 'Not now')}
-                </Button>
-              </>
-            ) : (
-              <>
-                {preview.blockers.length === 0 ? (
-                  <Button
-                    type="button"
-                    size="xs"
-                    disabled={step.kind === 'converting'}
-                    onClick={() => void convert(preview)}
-                  >
-                    {sessionWarning
-                      ? t(
-                          'auto.components.settings.ProjectWindowsRuntimeSetting.applyRuntimeChange',
-                          'Apply runtime change'
-                        )
-                      : t('wslDriveRuntimeAsk.project.confirm', 'Run on Windows')}
-                  </Button>
-                ) : null}
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  disabled={step.kind === 'converting'}
-                  onClick={() => setStep({ kind: 'ask' })}
-                >
-                  {t('wslDriveProject.cancel', 'Cancel')}
-                </Button>
-              </>
+        </>
+      ) : null}
+      <div className="flex flex-wrap gap-1.5">
+        {preview === null ? (
+          <>
+            {hasWslFolder ? null : (
+              <Button
+                type="button"
+                size="xs"
+                disabled={step.kind === 'checking'}
+                onClick={() => void check()}
+              >
+                {t('wslDriveRuntimeAsk.project.runOnWindows', 'Run on Windows')}
+              </Button>
             )}
-          </div>
-        </div>
+            {hostId ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={step.kind === 'checking'}
+                onClick={clone}
+              >
+                {t('wslDriveRuntimeAsk.project.clone', 'Clone into {{distro}}', { distro })}
+              </Button>
+            ) : null}
+            {hostId && !hasWslFolder ? (
+              <WslDriveHostFolderChoice
+                {...{ projectId, distro, hostId }}
+                disabled={step.kind === 'checking'}
+                onChoose={(folder) => setStep({ kind: 'host-folder', folder })}
+              />
+            ) : null}
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={step.kind === 'checking'}
+              onClick={() => void notNowWslDriveRuntimeAsk(projectId).catch(askSaveFailedToast)}
+            >
+              {t('wslDriveRuntimeAsk.notNow', 'Not now')}
+            </Button>
+          </>
+        ) : (
+          <>
+            {preview.blockers.length === 0 ? (
+              <Button
+                type="button"
+                size="xs"
+                disabled={step.kind === 'converting'}
+                onClick={() => void convert(preview)}
+              >
+                {sessionWarning
+                  ? t(
+                      'auto.components.settings.ProjectWindowsRuntimeSetting.applyRuntimeChange',
+                      'Apply runtime change'
+                    )
+                  : t('wslDriveRuntimeAsk.project.confirm', 'Run on Windows')}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={step.kind === 'converting'}
+              onClick={() => setStep({ kind: 'ask' })}
+            >
+              {t('wslDriveProject.cancel', 'Cancel')}
+            </Button>
+          </>
+        )}
       </div>
-    </section>
+    </SidebarNoticeCard>
   )
 }

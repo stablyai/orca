@@ -1,19 +1,18 @@
 import { useCallback } from 'react'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { splitTerminalPaneWithInheritedCwd } from '../layout/split/terminal-pane-split-with-inherited-cwd'
-import type { TerminalPaneContextController } from '../controller/use-terminal-pane-context-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalPaneHeaderActions({
-  managerRef,
-  paneTransportsRef,
-  paneCwdRef,
-  cwd,
-  worktreeId,
-  tabId
-}: Pick<
-  TerminalPaneContextController,
-  'managerRef' | 'paneTransportsRef' | 'paneCwdRef' | 'cwd' | 'worktreeId' | 'tabId'
->) {
+  tabSurface,
+  paneHost,
+  expansion,
+  expandActions
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'expansion' | 'expandActions'>) {
+  const { cwd, worktreeId, tabId } = tabSurface
+  const { managerRef, paneTransportsRef, paneCwdRef } = paneHost
+  const { expandedPaneIdRef } = expansion
+  const { toggleExpandPane } = expandActions
   const activatePaneTitleInteraction = useCallback(
     (paneId: number): void => {
       managerRef.current?.setActivePane(paneId, { focus: false, interaction: 'user' })
@@ -25,6 +24,11 @@ export function useTerminalPaneHeaderActions({
       const manager = managerRef.current
       if (!manager) {
         return
+      }
+      // Splitting exits the expanded view so the new pane is visible, like the keyboard split.
+      const expandedPaneId = expandedPaneIdRef.current
+      if (expandedPaneId !== null) {
+        toggleExpandPane(expandedPaneId)
       }
       splitTerminalPaneWithInheritedCwd({
         worktreeId,
@@ -39,7 +43,16 @@ export function useTerminalPaneHeaderActions({
         source: 'context_menu'
       })
     },
-    [cwd, managerRef, paneCwdRef, paneTransportsRef, tabId, worktreeId]
+    [
+      cwd,
+      expandedPaneIdRef,
+      managerRef,
+      paneCwdRef,
+      paneTransportsRef,
+      tabId,
+      toggleExpandPane,
+      worktreeId
+    ]
   )
   const beginPaneDragFromHeader = useCallback(
     (paneId: number, handle: HTMLElement, event: PointerEvent) => {

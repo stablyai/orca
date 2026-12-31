@@ -6,11 +6,11 @@ import {
   hardenExistingSecureFile,
   isUnreadableError,
   writeSecureJsonFile
-} from '../../../../../shared/secure-storage/secure-file'
+} from '#shared/secure-storage/secure-file'
 import {
   E2EE_KEYPAIR_FILENAME as KEYPAIR_FILENAME,
   MAX_E2EE_KEYPAIR_FILE_BYTES as MAX_KEYPAIR_FILE_BYTES
-} from '../../../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+} from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 
 const KEYPAIR_VERSION = 1
 
@@ -73,7 +73,8 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
 /** Atomically replaces any stored keypair with a fresh one. */
 export function writeNewE2EEKeypair(
   userDataPath: string,
-  write: (path: string, value: unknown) => boolean = writeSecureJsonFile
+  write: (path: string, value: unknown) => boolean = (path, value) =>
+    writeSecureJsonFile(path, value, { durable: 'compatible' })
 ): E2EEKeypair {
   const keypair = nacl.box.keyPair()
   const publicKeyB64 = Buffer.from(keypair.publicKey).toString('base64')

@@ -1,17 +1,28 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { Animated, BackHandler, Easing, Text, View, type LayoutChangeEvent } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Animated,
+  AppState,
+  BackHandler,
+  Easing,
+  Linking,
+  View,
+  type LayoutChangeEvent
+} from 'react-native'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { OrcaLogo } from '../src/components/icons/OrcaLogo'
-import { ensureNotificationPermissions } from '../src/notifications/delivery-policy/notification-permissions'
+import {
+  ensureNotificationPermissions,
+  getNotificationPermissionState
+} from '../src/notifications/delivery-policy/notification-permissions'
 import {
   MobileOnboardingPage,
   type MobileOnboardingBusyChoice,
   type NotificationOnboardingChoice
 } from '../src/onboarding/MobileOnboardingPage'
+import { OnboardingBar } from '../src/onboarding/OnboardingBar'
 import { parseMobileOnboardingSteps } from '../src/onboarding/mobile-onboarding-plan'
 import { PUSH_CURVE, PUSH_SLIDE_MS } from '../src/navigation/push-motion'
-import { useReducedMotionEnabled } from '../src/platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
 import { mobileOnboardingStylesSheet } from '../src/onboarding/mobile-onboarding-styles'
 import {
   saveDefaultSessionView,
@@ -54,42 +65,68 @@ function MobileOnboardingFlow({
   const [activeIndex, setActiveIndex] = useState(0)
   const [busyChoice, setBusyChoice] = useState<MobileOnboardingBusyChoice>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notificationsBlocked, setNotificationsBlocked] = useState(false)
   const choiceInFlightRef = useRef(false)
   const slideProgress = useRef(new Animated.Value(0)).current
-  const reducedMotionEnabled = useReducedMotionEnabled()
-
-  // Block Android hardware Back too; stack gesture settings alone cannot require every onboarding choice.
-  useFocusEffect(
-    useCallback(() => {
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => true)
-      return () => subscription.remove()
-    }, [])
-  )
+  const reducedMotionEnabled = useReduceMotion()
 
   const continueToApp = useCallback(() => {
-    router.replace(hostId ? `/h/${hostId}` : '/')
+    // Home may be waiting underneath; going back to it keeps its page, where a replace would load a second one.
+    if (hostId) {
+      router.replace(`/h/${hostId}`)
+    } else {
+      router.dismissTo('/')
+    }
   }, [hostId, router])
+
+  const release = useCallback(() => {
+    setBusyChoice(null)
+    choiceInFlightRef.current = false
+  }, [])
+
+  const slideTo = useCallback(
+    (index: number) => {
+      setActiveIndex(index)
+      setError(null)
+      setNotificationsBlocked(false)
+      Animated.timing(slideProgress, {
+        toValue: index,
+        // Preserve carousel continuity while honoring reduced motion.
+        duration: reducedMotionEnabled === true ? 0 : PUSH_SLIDE_MS,
+        easing: Easing.bezier(...PUSH_CURVE),
+        useNativeDriver: true
+        // Cancelled cosmetic animation must not block the next choice after previous choice persisted.
+      }).start(release)
+    },
+    [reducedMotionEnabled, release, slideProgress]
+  )
 
   const advanceOrContinue = useCallback(() => {
     const nextIndex = activeIndex + 1
     if (nextIndex >= steps.length) {
       continueToApp()
-      return
+    } else {
+      slideTo(nextIndex)
     }
-    setActiveIndex(nextIndex)
-    setError(null)
-    Animated.timing(slideProgress, {
-      toValue: nextIndex,
-      // Preserve carousel continuity while honoring reduced motion.
-      duration: reducedMotionEnabled === true ? 0 : PUSH_SLIDE_MS,
-      easing: Easing.bezier(...PUSH_CURVE),
-      useNativeDriver: true
-    }).start(() => {
-      // Cancelled cosmetic animation must not block the next choice after previous choice persisted.
-      setBusyChoice(null)
-      choiceInFlightRef.current = false
-    })
-  }, [activeIndex, continueToApp, reducedMotionEnabled, slideProgress, steps.length])
+  }, [activeIndex, continueToApp, slideTo, steps.length])
+
+  const goBack = useCallback(() => {
+    if (activeIndex > 0 && !choiceInFlightRef.current) {
+      choiceInFlightRef.current = true
+      slideTo(activeIndex - 1)
+    }
+  }, [activeIndex, slideTo])
+
+  // Android's Back goes a step back but never out; stack gesture settings alone cannot require every onboarding choice.
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        goBack()
+        return true
+      })
+      return () => subscription.remove()
+    }, [goBack])
+  )
 
   const chooseSessionView = useCallback(
     async (view: MobileSessionView) => {
@@ -107,11 +144,10 @@ function MobileOnboardingFlow({
         setError(
           t('app.mobileOnboarding.saveChoiceFailed', 'Your choice could not be saved. Try again.')
         )
-        setBusyChoice(null)
-        choiceInFlightRef.current = false
+        release()
       }
     },
-    [advanceOrContinue, t]
+    [advanceOrContinue, release, t]
   )
 
   const chooseNotifications = useCallback(
@@ -123,7 +159,16 @@ function MobileOnboardingFlow({
       setBusyChoice(choice)
       setError(null)
       try {
-        const enabled = choice === 'enable' ? await ensureNotificationPermissions() : false
+        const couldAsk = choice === 'enable' && (await getNotificationPermissionState()).canAskAgain
+        const enabled = choice === 'enable' && (await ensureNotificationPermissions())
+        if (choice === 'enable' && !enabled && !couldAsk) {
+          // The system asked nothing, so this is no answer yet.
+          setNotificationsBlocked(true)
+          release()
+          return
+        }
+        // From here a failure is about saving, which Settings can't help with.
+        setNotificationsBlocked(false)
         await setRemotePushEnabled(enabled)
         advanceOrContinue()
       } catch {
@@ -133,12 +178,29 @@ function MobileOnboardingFlow({
             'Notification settings could not be updated. Try again.'
           )
         )
-        setBusyChoice(null)
-        choiceInFlightRef.current = false
+        release()
       }
     },
-    [advanceOrContinue, t]
+    [advanceOrContinue, release, t]
   )
+
+  useEffect(() => {
+    if (!notificationsBlocked) {
+      return undefined
+    }
+    let asking = true
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') {
+        void getNotificationPermissionState()
+          .then(({ granted }) => (asking && granted ? chooseNotifications('enable') : undefined))
+          .catch(() => {})
+      }
+    })
+    return () => {
+      asking = false
+      subscription.remove()
+    }
+  }, [chooseNotifications, notificationsBlocked])
 
   const translateX = useMemo(
     () => Animated.multiply(slideProgress, -(width ?? 0)),
@@ -154,31 +216,12 @@ function MobileOnboardingFlow({
 
   return (
     <SafeAreaView style={styles.container}>
-      <View style={styles.brandRow}>
-        <OrcaLogo size={22} />
-        <Text style={styles.brandName}>Orca</Text>
-        {steps.length > 1 ? (
-          <View
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel={t('app.mobileOnboarding.progress', 'Onboarding progress')}
-            accessibilityValue={{
-              text: t('app.mobileOnboarding.stepProgress', 'Step {{step}} of {{total}}', {
-                step: activeIndex + 1,
-                total: steps.length
-              })
-            }}
-            style={styles.progress}
-          >
-            {steps.map((step, index) => (
-              <View
-                key={step}
-                style={[styles.progressDot, index === activeIndex && styles.progressDotActive]}
-              />
-            ))}
-          </View>
-        ) : null}
-      </View>
+      <OnboardingBar
+        slide={slideProgress}
+        active={activeIndex}
+        total={steps.length}
+        onBack={goBack}
+      />
 
       <View style={styles.carouselViewport} onLayout={onViewportLayout}>
         {width === null ? null : (
@@ -196,6 +239,8 @@ function MobileOnboardingFlow({
                 active={index === activeIndex}
                 busyChoice={busyChoice}
                 error={error}
+                notificationsBlocked={notificationsBlocked}
+                onOpenSettings={() => void Linking.openSettings()}
                 onSessionChoice={(view) => void chooseSessionView(view)}
                 onNotificationChoice={(choice) => void chooseNotifications(choice)}
               />

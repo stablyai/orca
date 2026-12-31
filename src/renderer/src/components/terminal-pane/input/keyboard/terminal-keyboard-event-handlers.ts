@@ -3,10 +3,11 @@ import type { KeybindingPlatform } from '../../../../../../shared/keybindings/ty
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import type { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
 import { normalizeSelectedTextForFileSearch } from '@/lib/files/search/file-search-selection'
-import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { useAppStore } from '@/store/index'
 import { hasPendingTerminalImeComposition } from '../ime/terminal-ime-composition-route'
 import {
+  isMacChromiumImeOwnedEnter,
   isTerminalImeConsumedKey,
   isTerminalImeProcessEnter
 } from '../ime/terminal-ime-deferred-newline'
@@ -21,7 +22,7 @@ import { dispatchTerminalShortcutAction } from './terminal-keyboard-action-dispa
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
 import { createTerminalKeyboardReleaseHandlers } from './terminal-keyboard-release-handlers'
 import { synchronizeTerminalKeyboardPane } from './terminal-keyboard-pane-resolution'
-import { isInsideNativeChatCover } from '../../chat/native-chat-covered-pane'
+import { isInsideNativeChatCover } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 
 const MAX_OBSERVED_ENTER_KEYDOWNS_PER_CODE = 8
 
@@ -134,9 +135,8 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       return
     }
 
-    const terminalPaneForImeShortcut = keyboardPane
     const hasPendingImeComposition = hasPendingTerminalImeComposition(
-      terminalPaneForImeShortcut?.terminal.element
+      keyboardPane?.terminal.element
     )
     const imeProcessEnter = isWindows && hasPendingImeComposition && isTerminalImeProcessEnter(e)
     if (isWindows && hasPendingImeComposition && !imeProcessEnter && isTerminalImeConsumedKey(e)) {
@@ -170,7 +170,6 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
         return
       }
       runTerminalSearchNavigation(pane, direction, searchState)
-      pane.terminal.focus()
       return
     }
 
@@ -187,7 +186,11 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
           focusSearchInput()
         }
       }
-      return
+      // A chat cover's composer is editable, yet Focus next/previous pane must still leave it.
+      const inChatCoverInput = isInsideNativeChatCover(e.target) && !e.isComposing
+      if (!inChatCoverInput || resolveShortcutEvent(e)?.type !== 'focusPane') {
+        return
+      }
     }
 
     if (
@@ -214,7 +217,8 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       getModifierState: (key: string) => e.getModifierState(key)
     }
     const action = resolveShortcutEvent(shortcutEvent)
-    if (!action) {
+    // Orca already acted on a prevented key, so its text is not typed as well.
+    if (!action || (action.type === 'sendInput' && e.defaultPrevented)) {
       return
     }
     // Covering chat owns find and selection; the hidden terminal buffer is not the visible surface.
@@ -244,7 +248,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       e.preventDefault()
       e.stopImmediatePropagation()
       const pane = keyboardPane
-      if (!pane) {
+      if (!pane || isMacChromiumImeOwnedEnter(e, shortcutPlatform)) {
         return
       }
       const sendResolvedInput = createCapturedInputSender(pane, action.data)

@@ -1,7 +1,7 @@
 import { sameBrowserClientPageAuthority } from './browser-client-host-command-authority'
 import { browserCommandUrlDigest, retainBrowserCommandEvent } from './browser-command-retention'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   createPageState,
   failedCommandResult,
@@ -11,7 +11,7 @@ import {
   type PageState
 } from './browser-client-host-command-state'
 
-export type PageAdmission = {
+type PageAdmission = {
   page: PageState
   commit: () => void
 }
@@ -248,14 +248,15 @@ export function enqueueBrowserClientPageCommand(
   page.sequencesByCommandId.set(acceptedCommand.commandId, acceptedCommand.commandSequence)
   page.queue.push(record)
   page.nextSequence += 1
-  if (acceptedCommand.command.type === 'closePage') {
-    if (page.initialization?.cancel(acceptedCommand)) {
-      record.closeInitialization = page.initialization.close
-      record.initializationCleanup = true
-      for (const pending of page.queue) {
-        if (pending !== record) {
-          pending.controller?.abort()
-        }
+  if (
+    acceptedCommand.command.type === 'closePage' &&
+    page.initialization?.cancel(acceptedCommand)
+  ) {
+    record.closeInitialization = page.initialization.close
+    record.initializationCleanup = true
+    for (const pending of page.queue) {
+      if (pending !== record) {
+        pending.controller?.abort()
       }
     }
   }

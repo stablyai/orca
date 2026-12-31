@@ -13,7 +13,7 @@ import {
   type ToolRelayFrontServeResult
 } from '../../daemon/protocol/daemon-tool-relay-front-protocol'
 import { openDaemonToolRelayConnection } from '../../daemon/transport/client/daemon-client-tool-relay-connection'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { providerRelayRoute, traceRelayFallback } from '../../provider-relay/provider-relay-route'
 import {
   keptProviderRelay,
@@ -29,7 +29,7 @@ const SERVE_RETRY_MIN_MS = 5_000
 const SERVE_RETRY_MAX_MS = 60_000
 
 /** A launch's front: its loopback origin and the daemon start holding it. */
-export type ToolRelayFront = { origin: string; daemonInstance: string }
+type ToolRelayFront = { origin: string; daemonInstance: string }
 
 /** A chat's launch whose agent the terminal daemon will run in `cwd`, so it may outlive the app.
  * `spawnToken` names the launch attempt, so overlapping launches of one chat keep their own grants. */
@@ -121,20 +121,17 @@ export class ToolRelayFronts {
     }
   }
 
-  /** Answers every daemon start's front, from each hello on (agents kept by older ones too). */
-  async serveAll(): Promise<void> {
-    const route = providerRelayRoute()
-    if (!route || this.closed) {
-      return
+  /** Answers every daemon start's front; returns true only when every start served cleanly. */
+  async serveAll(): Promise<boolean> {
+    const route = this.closed ? null : providerRelayRoute()
+    const all = route ? await route.all().catch(() => null) : null
+    let complete = all !== null
+    for (const client of all ?? []) {
+      const ok = !isNewerDaemonRelayClient(client) && (this.watch(client), await connected(client))
+      complete =
+        ok && (await this.serveOnce(client).then(Boolean.bind(null, true), () => false)) && complete
     }
-    for (const client of (await route.all().catch(() => [])).filter(
-      (c) => !isNewerDaemonRelayClient(c)
-    )) {
-      this.watch(client)
-      if (await connected(client)) {
-        await this.serveOnce(client).catch(() => {})
-      }
-    }
+    return complete
   }
 
   /**

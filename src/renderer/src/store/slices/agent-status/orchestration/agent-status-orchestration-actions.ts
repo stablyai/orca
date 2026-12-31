@@ -1,19 +1,20 @@
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import {
   canonicalOrchestrationForRow,
   recordOrchestrationProducer,
   orchestrationProducer
 } from '@/runtime/agent-orchestration/visible-agent-orchestration'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import {
   getAgentRowGeneratedTitleText,
   orchestrationLabelsMatchLiveDispatch
-} from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+} from '#shared/agent-status/presentation/agent-row-primary-text'
 import {
   mergeCurrentOrchestrationContext,
   orchestrationContextsEqual
@@ -66,17 +67,23 @@ export function createAgentStatusOrchestrationActions(
             runtimeMapChanged = true
           }
         }
-        const stored = runtimeMapChanged ? reconciled : previous
-        const remoteByHost = local
-          ? s.remoteAgentOrchestrationByHost
-          : withHost(s, producerHost, stored)
-        const canonicalState = local
-          ? { ...s, runtimeAgentOrchestrationByPaneKey: stored }
-          : { ...s, remoteAgentOrchestrationByHost: remoteByHost }
+        const remoteByHost =
+          !local && runtimeMapChanged
+            ? withHost(s, producerHost, reconciled)
+            : s.remoteAgentOrchestrationByHost
+        // A repeated reply still applies to status rows that arrived since the last sync.
+        const canonicalState = runtimeMapChanged
+          ? createDraftOverlay(
+              s,
+              local
+                ? { runtimeAgentOrchestrationByPaneKey: reconciled }
+                : { remoteAgentOrchestrationByHost: remoteByHost }
+            )
+          : s
         let nextLive = s.agentStatusByPaneKey
         let liveChanged = false
 
-        for (const paneKey of Array.from(nextLive.keys())) {
+        for (const paneKey of s.agentStatusByPaneKey.keys()) {
           const runtimeOrchestration = canonicalOrchestrationForRow(canonicalState, paneKey)
           if (!runtimeOrchestration) {
             continue

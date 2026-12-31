@@ -1,4 +1,7 @@
-import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseState
+} from '../leases/browser-host-lease-records'
 import type {
   InitializationAdmission,
   InitializationRecord,
@@ -15,8 +18,9 @@ export function retireInitializationAuthority(
   removeRecord: (record: InitializationRecord) => void,
   state: BrowserHostLeaseState
 ): void {
-  if (attachments.get(state.lease.browserHostClientId) === state) {
-    attachments.delete(state.lease.browserHostClientId)
+  const key = browserHostLeaseKey(state.lease)
+  if (attachments.get(key) === state) {
+    attachments.delete(key)
   }
   for (const record of records.values()) {
     if (record.successor?.state === state) {

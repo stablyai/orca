@@ -2,9 +2,9 @@ import { createConnection } from 'node:net'
 import {
   findTransport,
   type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 
-export const RUNTIME_LISTENER_PROBE_TIMEOUT_MS = 250
+const RUNTIME_LISTENER_PROBE_TIMEOUT_MS = 250
 
 /** An unproven connection does not establish absence. */
 export type RuntimeListenerProbe = 'accepting' | 'not-listening' | 'unproven'

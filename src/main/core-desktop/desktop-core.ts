@@ -1,4 +1,4 @@
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
 import type { StatsCollector } from '../stats/collector'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import type { CodexAccountService } from '../codex-accounts/service'
@@ -12,7 +12,7 @@ import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { RelayHost } from '../runtime/mobile-cloud-relay/relay-host-install'
 import type { DesktopPushService } from '../runtime/push/desktop-push-service'
 import type { StarNagService } from '../star-nag/service'
-import type { AutomationService } from '../automations/automation-service'
+import type { AutomationServiceHandle } from './deferred-automation-service'
 import type { PluginService } from '../plugins/plugin-service'
 import type { PluginKillListService } from '../plugins/catalog/plugin-kill-list-service'
 import type { PluginInstallStatsService } from '../plugins/catalog/plugin-install-stats-service'
@@ -21,8 +21,8 @@ import type { PluginUpdateReviewNotices } from '../plugins/catalog/plugin-update
 import type { PluginMarketplaceService } from '../plugins/catalog/plugin-marketplace-service'
 import type { PluginMarketplaceInstaller } from '../plugins/catalog/plugin-marketplace-installer'
 import type { KeybindingService } from '../keybindings/keybinding-service'
-import type { DesktopPairingNotification } from '../../shared/remote-runtime/pairing/desktop-pairing-notification'
-import type { MobileRelayStatusDetail } from '../../shared/remote-runtime/relay/mobile-relay-status'
+import type { DesktopPairingNotification } from '#shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { MobileRelayStatusDetail } from '#shared/remote-runtime/relay/mobile-relay-status'
 import type { EmulatorBridge } from '../emulator/emulator-bridge'
 import type { createCodexSessionMigrationScheduler } from '../codex/history/backfill/codex-session-migration-scheduler'
 import type { Store } from '../persistence/loading-store/store'
@@ -58,8 +58,18 @@ export class DesktopCore {
   uninstallHookStatusRepublish: (() => void) | null = null
   repoMaintenanceShutdown: Promise<void> = Promise.resolve()
   watcherShutdownDone = false
-  automations: AutomationService | null = null
+  automations: AutomationServiceHandle | null = null
   pluginService: PluginService | null = null
+  ensurePluginsInitialized:
+    | ((options?: {
+        activatedAtRuntime?: boolean
+        reconcileTeamPolicyImmediately?: boolean
+      }) => Promise<PluginService | null>)
+    | null = null
+  stopLazyPluginWatchers: (() => void) | null = null
+  pendingPluginInitialization: Promise<void> | null = null
+  pendingDisabledPluginAutomationPersistence: Promise<void> | null = null
+  onPluginsInitialized: (() => void) | null = null
   stopTeamPluginPolicy: (() => void) | null = null
   pluginKillListService: PluginKillListService | null = null
   pluginInstallStatsService: PluginInstallStatsService | null = null

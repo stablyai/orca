@@ -1,10 +1,12 @@
 import path from 'node:path'
+import { KEY_LITERAL_RE } from '../../localization/catalog-validation/verify-localization-catalog-sources.mjs'
 import { affectsLocalizationExtraction } from '../../localization/extraction-policy/localization-extraction-change-scope.mjs'
+import { classifyPrJobs } from '../../workflow/source-routing/pr-code-change-scope.mjs'
 import {
-  classifyPrJobs,
-  isDocsOnlyPath
-} from '../../workflow/source-routing/pr-code-change-scope.mjs'
-import { listRatchetScripts } from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
+  listRatchetScripts,
+  MAIN_BLOCKING_RATCHETS
+} from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
+import { splitUnitTestInputs } from './check-changed-direct-tests.mjs'
 
 // Any of these can change what every check reports, so they select all of them.
 const SELECT_ALL_FILES = new Set(['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml'])
@@ -15,29 +17,14 @@ const SELECT_ALL_PREFIXES = [
   'config/scripts/workflow/source-routing/pr-code-change-scope'
 ]
 
-// Mirrors forceRerunTriggers in config/vitest.config.ts: one such path in a `related` run selects
-// every test. That full run is CI's job; locally these paths run only their own colocated tests.
-const FULL_SUITE_TRIGGER =
-  /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|vitest\.config\.[^/]+|vite\.config\.[^/]+)$|(?:^|\/)(?:config|patches)\/|^src\/packages\//
-// Only module-graph files can make Vitest's `related` selection meaningful.
-const IMPORTABLE = /\.(?:[cm]?[jt]sx?|json|css|scss|svg|html|wasm|ya?ml|txt|sql)$/
-const UNIT_TEST_FILE = /\.test\.[cm]?[jt]sx?$/
-const COLOCATED_TEST_STEMS = new Map([
-  ['config/scripts/preflight/changed-checks/check-changed-mobile-tests.mjs', 'check-changed'],
-  // The collector's rules live beside it; their fixture suite is the collector's.
-  [
-    'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs',
-    'check-mobile-react-compiler-hazard-ratchet'
-  ],
-  [
-    'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-render-ownership-hazards.mjs',
-    'check-mobile-react-compiler-hazard-ratchet'
-  ]
-])
+// Only the Node project includes main and shared unit tests.
+const NODE_UNIT_TEST = /^src\/(?:main|shared)\/.*\.test\.ts$/
 
 const SOURCE_ROOTS = ['src/', 'mobile/', 'tests/', 'config/']
 const TEST_FILE = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 const LOCALES = 'src/renderer/src/i18n/'
+const CLONE_RESULT_CACHE = 'config/scripts/static-analysis/clone-result-cache/'
+const PREFER_PINNED_BUN = { runtime: 'bun', fallback: 'node' }
 
 const MAIN_BLOCKING_GRAPH_INPUTS = [
   'src/main/',
@@ -45,21 +32,37 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
   'src/preload/',
   'src/packages/',
   'src/cli/',
+  LOCALES,
+  'cloud/packages/',
+  'tsconfig.json',
   'config/build-plugins/',
   'config/main-blocking-worker-entries.json',
+  'config/scripts/static-analysis/module-requests/',
   'config/scripts/static-analysis/process-boundaries/main-blocking-source-paths.mjs',
-  'config/scripts/workspace/source-exports/'
+  'config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs',
+  'config/scripts/static-analysis/ratchet-baseline/',
+  'config/scripts/static-analysis/ratchet-runner/',
+  'config/scripts/static-analysis/tree-snapshot/',
+  'config/scripts/workspace/source-exports/',
+  'config/scripts/workspace/source-imports/'
 ]
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
-  'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
+  'check-area-direction-ratchet.mjs': ['src/', 'mobile/'],
+  'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
+  'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
   'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
   'check-id-only-store-write-ratchet.mjs': ['src/main/persistence/'],
+  'check-ipc-rpc-twin-ratchet.mjs': [
+    'src/preload/',
+    'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
+  ],
   'check-layout-writer-ratchets.mjs': ['src/main/', 'src/renderer/src/'],
-  // Both build the event-loop import graph, so anything that changes graph edges selects them.
+  // All three use the same event-loop import graph to exclude worker-only code.
+  'check-main-blocking-api-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-fs-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-spawn-ratchet.mjs': [
@@ -69,11 +72,13 @@ const RATCHET_INPUTS = {
     'config/main-blocking-worker-entries.json',
     'config/scripts/static-analysis/process-boundaries/main-blocking-source-paths.mjs'
   ],
+  'check-method-missing-ratchet.mjs': ['src/', 'mobile/src/'],
   'check-mobile-react-compiler-hazard-ratchet.mjs': [
     'mobile/app/',
     'mobile/src/',
     'mobile/web-entry/'
   ],
+  'check-older-host-reply-ratchet.mjs': ['src/shared/'],
   'check-react-compiler-compat-ratchet.mjs': ['src/renderer/src/'],
   'check-recurring-timer-ratchet.mjs': [
     'src/main/',
@@ -81,9 +86,15 @@ const RATCHET_INPUTS = {
     'src/shared/',
     'src/cli/'
   ],
+  'check-relative-shared-import-ratchet.mjs': ['src/', 'tests/', 'mobile/'],
+  'check-render-write-ratchet.mjs': ['src/renderer/src/', 'mobile/src/'],
   'check-render-path-translate-ratchet.mjs': ['src/renderer/src/'],
   'check-repo-host-read-ratchet.mjs': ['src/cli/', 'src/main/', 'src/shared/'],
   'check-runtime-electron-ratchet.mjs': ['src/main/', 'src/cli/', 'src/shared/'],
+  'check-runtime-shortcut-name-ratchet.mjs': [
+    'src/main/runtime/',
+    'config/runtime-shortcut-name-baseline.txt'
+  ],
   'check-agent-status-map-ratchet.mjs': ['src/renderer/src/', 'tests/'],
   'check-tab-map-seam-ratchet.mjs': ['src/renderer/src/'],
   'check-terminal-parking-ownership-ratchet.mjs': ['src/renderer/src/'],
@@ -98,6 +109,8 @@ const RATCHET_INPUTS = {
   'check-whole-hot-map-selector-ratchet.mjs': [
     'src/renderer/src/',
     'config/oxlint-plugins/app-store-performance.mjs',
+    'config/oxlint-plugins/app-store-hot-map-rule.mjs',
+    'config/oxlint-plugins/app-store-key-hooks-rules.mjs',
     'config/oxlint-whole-hot-map-ratchet.json'
   ],
   'check-zod-prefer-lazy-ratchet.mjs': [
@@ -118,6 +131,14 @@ const RATCHET_INPUTS = {
   'check-worktree-id-composer-ratchet.mjs': ['src/', 'mobile/src/']
 }
 
+// The catalog and coverage scanners both exclude .test and .spec source files.
+function localizationSources(...prefixes) {
+  return (files) =>
+    files.some(
+      (file) => matchesPrefix(file, prefixes) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
+    )
+}
+
 // The lint-only verifiers from package.json `lint`, keyed to the inputs they read. A check also
 // runs when its own script changes.
 export const VERIFY_CHECKS = [
@@ -127,6 +148,7 @@ export const VERIFY_CHECKS = [
       'config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs',
       '--check'
     ],
+    productOnly: true,
     inputs: ['src/main/runtime/rpc/', 'src/shared/']
   },
   {
@@ -139,6 +161,8 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/skills/bundle-generation/generate-bundled-skill-guides.mjs', '--check'],
     inputs: [
       'skills/',
+      'src/cli/skills/guides/',
+      'src/cli/skills/stubs/',
       'config/scripts/skill-stub-composition',
       'config/scripts/skills/bundle-generation/skill-stub-composition'
     ]
@@ -152,12 +176,12 @@ export const VERIFY_CHECKS = [
     name: 'localization catalogs',
     runtime: 'bun',
     args: ['config/scripts/localization/catalog-validation/verify-localization-catalogs.mjs'],
+    matches: localizationSources('src/renderer/', 'src/shared/'),
     inputs: [
-      'src/renderer/',
-      'src/shared/',
       LOCALES,
       'config/scripts/verify-localization-catalog',
-      'config/scripts/localization/catalog-validation/verify-localization-catalog'
+      'config/scripts/localization/catalog-validation/verify-localization-catalog',
+      CLONE_RESULT_CACHE
     ]
   },
   {
@@ -167,13 +191,13 @@ export const VERIFY_CHECKS = [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check'
     ],
+    matches: localizationSources('src/renderer/src/', 'src/shared/bots/', 'src/shared/composio/'),
     inputs: [
-      'src/renderer/src/',
-      'src/shared/bots/',
-      'src/shared/composio/',
       'config/localization-coverage-allowlist.json',
       LOCALES,
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules'
@@ -181,6 +205,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'startup and worktree localization coverage',
+    runtime: 'bun',
     args: [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check',
@@ -192,10 +217,11 @@ export const VERIFY_CHECKS = [
       '--allowlist',
       'config/startup-worktree-localization-allowlist.json'
     ],
+    matches: localizationSources('src/main/startup/', 'src/shared/worktree/'),
     inputs: [
-      'src/main/startup/',
-      'src/shared/worktree/',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules',
@@ -204,11 +230,11 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'mobile localization',
+    runtime: 'bun',
     args: ['config/scripts/localization/catalog-validation/verify-mobile-localization.mjs'],
+    matches: localizationSources('mobile/app/', 'mobile/src/', 'mobile/web-entry/'),
     inputs: [
-      'mobile/app/',
-      'mobile/src/',
-      'mobile/web-entry/',
+      CLONE_RESULT_CACHE,
       'mobile/app.json',
       'mobile/locales/',
       'src/shared/i18n/ui-locale',
@@ -225,6 +251,7 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'mobile localization coverage',
+    runtime: 'bun',
     args: [
       'config/scripts/localization/source-extraction/audit-localization-coverage.mjs',
       '--check',
@@ -237,13 +264,13 @@ export const VERIFY_CHECKS = [
       '--allowlist',
       'config/mobile-localization-coverage-allowlist.json'
     ],
+    matches: localizationSources('mobile/app/', 'mobile/src/', 'mobile/web-entry/'),
     inputs: [
-      'mobile/app/',
-      'mobile/src/',
-      'mobile/web-entry/',
       'config/mobile-localization-coverage-allowlist.json',
       'config/scripts/audit-localization-coverage',
       'config/scripts/localization/source-extraction/audit-localization-coverage',
+      'config/scripts/localization/source-extraction/cached-localization-candidates',
+      CLONE_RESULT_CACHE,
       'config/scripts/localization/source-extraction/localization-visible-object-keys',
       'config/scripts/localization/source-extraction/localization-ast-queries',
       'config/scripts/localization/source-extraction/localization-coded-copy-rules'
@@ -252,7 +279,11 @@ export const VERIFY_CHECKS = [
   {
     // CI's predicate, narrowed locally to sources with translation evidence.
     name: 'localization extraction',
-    args: ['config/scripts/localization/source-extraction/verify-localization-extraction.mjs'],
+    ...PREFER_PINNED_BUN,
+    args: [
+      'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
+      '--changed-only'
+    ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
       return files.some(
@@ -279,8 +310,10 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/ci/unit-selection/check-test-file-runners.mjs'],
     inputs: [
       'config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs',
+      'config/scripts/node-server/qualification/node-server-test-paths.mjs',
       'tests/playwright.config.ts',
-      'mobile/vitest.config.ts'
+      'mobile/vitest.config.ts',
+      CLONE_RESULT_CACHE
     ],
     matches: (files) =>
       files.some((file) => TEST_FILE.test(file) || /vitest[^/]*\.config/.test(file))
@@ -295,11 +328,20 @@ export const VERIFY_CHECKS = [
   {
     name: 'readme local links',
     args: ['config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs'],
-    inputs: ['README.md', 'docs/readme/']
+    // A code move can orphan a path the guides name.
+    inputs: [
+      ...SOURCE_ROOTS,
+      'README.md',
+      'docs/readme/',
+      'docs/ARCHITECTURE.md',
+      'docs/GLOSSARY.md',
+      '.github/CONTRIBUTING.md'
+    ]
   },
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.
     name: 'compiled :has() restyle scope',
+    ...PREFER_PINNED_BUN,
     args: ['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs'],
     inputs: ['electron.vite.config.ts'],
     matches: (files) =>
@@ -313,21 +355,23 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'dead design-system classes',
-    oxlint: ['--config', 'config/oxlint-dead-classes.json', 'src/renderer'],
-    inputs: ['src/renderer/', 'config/oxlint-dead-classes.json']
+    oxlint: ['--config', 'config/oxlint-dead-classes.json'],
+    oxlintRoot: 'src/renderer',
+    // Each file is judged alone, against class names these define.
+    wholeTreeInputs: /\.css$|(?:^|\/)components\.json$|^config\/|package\.json$|^pnpm-/,
+    inputs: ['src/renderer/', 'config/oxlint-dead-classes.json', 'components.json'],
+    matches: (files) => files.some((file) => /^src\/.*\.css$/.test(file))
   }
 ]
 
-const TRANSLATION_USE = /\b(?:t|translate\w*)\(|useTranslation|i18n/
-// Mirrors KEY_LITERAL_RE in verify-localization-extraction.mjs: quoted dotted literals keep keys referenced.
-const KEY_LITERAL = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
-// A plain exported string may be a namespace that an unchanged consumer passes to useTranslation.
-const EXPORTED_STRING_CONSTANT =
-  /\bexport\s+(?:const|default)\b[^;]*?['"`]|^\s*const\s+\w+\s*(?::[^=\n]+)?=\s*['"`]/m
+const TRANSLATION_USE = /\b(?:t|translate\w*)\s*\(|useTranslation|i18n|searchKeywords/
+// A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.
+const STRING_CONSTANT = /^\s*(?:export\s+)?(?:const\s+[^=\n]+=|default\b)\s*['"`].*$/gm
 const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 
 function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   if (typeof value === 'string') {
+    keys.add(prefix)
     keys.add(prefix.replace(/_(?:zero|one|two|few|many|other)$/, ''))
   } else if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
@@ -337,11 +381,11 @@ function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   return keys
 }
 
-// Why: extraction re-parses all of src/ (~1-2 min); a source that names no translation API and no
-// catalog key before or after cannot move its result. CI still runs it on every such change.
+// Why: extraction re-parses all of src/ (~30 CPU seconds); a source that names no translation API before or
+// after, and the same catalog keys and string constants in both, cannot move its result. CI still runs it.
 function translationEvidence(readVersions) {
   let catalogKeys
-  const namesCatalogKey = (text) => {
+  const catalogKeysNamed = (text) => {
     if (catalogKeys === undefined) {
       const english = readVersions(`${LOCALES}locales/en.json`)[0]
       try {
@@ -350,23 +394,25 @@ function translationEvidence(readVersions) {
         catalogKeys = null
       }
     }
-    return (
-      catalogKeys === null ||
-      [...text.matchAll(KEY_LITERAL)].some((match) => catalogKeys.has(match[1]))
-    )
+    const literals = [...text.matchAll(KEY_LITERAL_RE)].map((match) => match[1])
+    return catalogKeys === null ? literals : literals.filter((key) => catalogKeys.has(key))
   }
   return {
     mayChangeExtractedKeys(file) {
       if (!file.startsWith('src/') || !SCRIPT_SOURCE.test(file) || !readVersions) {
         return true
       }
-      return readVersions(file).some(
-        (text) =>
-          text !== null &&
-          (TRANSLATION_USE.test(text) ||
-            EXPORTED_STRING_CONSTANT.test(text) ||
-            namesCatalogKey(text))
+      const versions = readVersions(file).map((text) => text ?? '')
+      if (versions.some((text) => TRANSLATION_USE.test(text))) {
+        return true
+      }
+      const [now, base] = versions.map((text) =>
+        JSON.stringify([
+          [...new Set(catalogKeysNamed(text))].sort(),
+          (text.match(STRING_CONSTANT) ?? []).map((line) => line.trim()).sort()
+        ])
       )
+      return now !== base
     }
   }
 }
@@ -420,26 +466,78 @@ export function selectTypecheckProjects(files) {
     return TYPECHECK_INPUTS.map(({ config }) => config)
   }
   const typed = files.filter(isTypedSource)
-  return TYPECHECK_INPUTS.filter(({ inputs }) =>
-    typed.some((file) => matchesPrefix(file, inputs))
-  ).map(({ config }) => config)
+  const otherInputs = typed.filter((file) => !NODE_UNIT_TEST.test(file))
+  return TYPECHECK_INPUTS.filter(({ config, inputs }) => {
+    const candidates = config === 'config/tsconfig.node.json' ? typed : otherInputs
+    return candidates.some((file) => matchesPrefix(file, inputs))
+  }).map(({ config }) => config)
 }
+
+// These scans exclude main and shared unit tests from their inputs.
+const PRODUCT_RATCHETS = new Set([
+  'check-area-direction-ratchet.mjs',
+  'check-render-write-ratchet.mjs',
+  'check-bot-card-field-reader-ratchet.mjs',
+  'check-compat-tag-ratchet.mjs',
+  'check-direct-link-open-ratchet.mjs',
+  'check-focus-read-ratchet.mjs',
+  'check-folder-cycle-ratchet.mjs',
+  'check-hand-typed-rpc-reply-ratchet.mjs',
+  'check-layout-writer-ratchets.mjs',
+  'check-main-sync-spawn-ratchet.mjs',
+  'check-memo-translate-subscription-ratchet.mjs',
+  'check-method-missing-ratchet.mjs',
+  'check-raw-tab-list-read-ratchet.mjs',
+  'check-recurring-timer-ratchet.mjs',
+  'check-repo-host-read-ratchet.mjs',
+  'check-runtime-shortcut-name-ratchet.mjs',
+  'check-unproven-pty-retirement-ratchet.mjs',
+  'check-worktree-id-composer-ratchet.mjs',
+  'check-zod-prefer-lazy-ratchet.mjs'
+])
+const FILE_COUNT_RATCHETS = [
+  'check-layout-writer-ratchets.mjs',
+  'check-recurring-timer-ratchet.mjs',
+  'check-render-path-translate-ratchet.mjs'
+]
+const CLONE_CACHED_RATCHETS = [
+  ...FILE_COUNT_RATCHETS,
+  ...MAIN_BLOCKING_RATCHETS,
+  'check-mobile-react-compiler-hazard-ratchet.mjs',
+  'check-older-host-reply-ratchet.mjs',
+  'check-react-compiler-compat-ratchet.mjs',
+  'check-render-write-ratchet.mjs',
+  'check-unused-export-ratchet.mjs',
+  'check-whole-hot-map-selector-ratchet.mjs',
+  'check-zod-prefer-lazy-ratchet.mjs'
+]
 
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
-    'check-daemon-blocking-call-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs',
+    ...MAIN_BLOCKING_RATCHETS,
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
-  'config/scripts/static-analysis/process-boundaries/main-blocking-import-graph.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs'
-  ],
+  ...Object.fromEntries(
+    [
+      'event-loop-source-facts.mjs',
+      'event-loop-source-text.mjs',
+      'main-blocking-declarations.mjs',
+      'main-blocking-import-graph.mjs'
+    ].map((module) => [
+      `config/scripts/static-analysis/process-boundaries/${module}`,
+      [...MAIN_BLOCKING_RATCHETS]
+    ])
+  ),
+  ...Object.fromEntries(
+    ['repo-import-graph.mjs', 'repo-source-resolver.mjs', 'source-import-scan.mjs'].map(
+      (module) => [
+        `config/scripts/static-analysis/process-boundaries/${module}`,
+        [...MAIN_BLOCKING_RATCHETS, 'check-runtime-electron-ratchet.mjs']
+      ]
+    )
+  ),
   'config/scripts/static-analysis/process-boundaries/main-blocking-helper-propagation.mjs': [
     'check-main-blocking-helper-ratchet.mjs'
   ],
@@ -448,7 +546,8 @@ const RATCHET_SHARED_MODULES = {
     'check-main-blocking-helper-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs': [
-    'check-mobile-react-compiler-hazard-ratchet.mjs'
+    'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-render-write-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-render-ownership-hazards.mjs':
     ['check-mobile-react-compiler-hazard-ratchet.mjs'],
@@ -456,9 +555,27 @@ const RATCHET_SHARED_MODULES = {
     'check-mobile-react-compiler-hazard-ratchet.mjs',
     'check-react-compiler-compat-ratchet.mjs'
   ],
+  'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': CLONE_CACHED_RATCHETS,
+  'config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs': CLONE_CACHED_RATCHETS,
+  'config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs': FILE_COUNT_RATCHETS,
+  'config/scripts/static-analysis/structural-scan/indexed-file-scan.mjs': [
+    'check-whole-hot-map-selector-ratchet.mjs',
+    'check-zod-prefer-lazy-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/structural-scan/cached-oxlint-counts.mjs': [
+    'check-whole-hot-map-selector-ratchet.mjs',
+    'check-zod-prefer-lazy-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
+  'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-file-facts.mjs': [
+    'check-react-compiler-compat-ratchet.mjs'
+  ],
   'config/react-compiler-uncompiled-files.txt': ['check-react-compiler-compat-ratchet.mjs'],
   'config/scripts/localization/reactive-translate/render-path-translate.mjs': [
     'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-render-write-ratchet.mjs',
     'check-render-path-translate-ratchet.mjs'
   ]
 }
@@ -480,6 +597,7 @@ function listRatchetChecks(scriptsDir) {
       name: script.replace(/^check-|\.mjs$/g, ''),
       args: [`config/scripts/${file.split(path.sep).join('/')}`],
       inputs: RATCHET_INPUTS[script] ?? SOURCE_ROOTS,
+      productOnly: PRODUCT_RATCHETS.has(script),
       matches: (files) =>
         files.some(
           (file) =>
@@ -493,33 +611,12 @@ function isSelected(check, files, context) {
   const stem = ownScriptStem(check)
   return (
     (stem !== undefined && files.some((file) => file.startsWith(stem))) ||
-    files.some((file) => matchesPrefix(file, check.inputs ?? [])) ||
+    files.some(
+      (file) =>
+        matchesPrefix(file, check.inputs ?? []) && !(check.productOnly && NODE_UNIT_TEST.test(file))
+    ) ||
     (check.matches?.(files, context) ?? false)
   )
-}
-
-// `related` paths go through Vitest's import graph; `colocated` are explicit test files, either
-// changed tests under a trigger path or the `<stem>.test.*` / `<stem>.*.test.*` siblings of one.
-export function splitUnitTestInputs(files, listDirectory = () => []) {
-  const related = files.filter(
-    (file) => IMPORTABLE.test(file) && !FULL_SUITE_TRIGGER.test(file) && !isDocsOnlyPath(file)
-  )
-  const colocated = new Set()
-  for (const file of files.filter((candidate) => FULL_SUITE_TRIGGER.test(candidate))) {
-    if (UNIT_TEST_FILE.test(file)) {
-      colocated.add(file)
-      continue
-    }
-    const slash = file.lastIndexOf('/')
-    const directory = file.slice(0, slash + 1)
-    const stem = COLOCATED_TEST_STEMS.get(file) ?? file.slice(slash + 1).replace(/\.[^.]+$/, '')
-    for (const name of listDirectory(directory).map(String)) {
-      if (UNIT_TEST_FILE.test(name) && name.startsWith(`${stem}.`)) {
-        colocated.add(directory + name)
-      }
-    }
-  }
-  return { related, colocated: [...colocated].sort() }
 }
 
 /** Decides which checks a set of changed paths needs; CI's classifier gates the expensive jobs. */

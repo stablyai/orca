@@ -6,21 +6,23 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
-import { botPackageName } from '../../../../../shared/bots/bot-share-status'
+import { botPackageName } from '#shared/bots/sharing/bot-share-status'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Project } from '../../../../../shared/project/project-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import type { Project } from '#shared/project/project-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   type BotSettingsHost,
   type BotSettingsPage,
+  botSettingsKey,
   setBotSettingsPlace
-} from './bot-settings-place'
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from './BotSettingsView'
 const now = Date.now()
 const HOUR = 60 * 60 * 1000
@@ -140,6 +142,7 @@ function stub(bot: Bot = builder): void {
   }
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,
+    subscribe: subscribeThroughCall,
     call: async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
       const answer = answers[method]
       return answer
@@ -208,7 +211,7 @@ function at(
     setup: () => {
       stub(bot)
       more?.()
-      setBotSettingsPlace(host, { botId: bot.id, page })
+      setBotSettingsPlace(host, { botKey: botSettingsKey(bot), page })
     },
     render: () => <View host={host} bot={bot} />
   })
