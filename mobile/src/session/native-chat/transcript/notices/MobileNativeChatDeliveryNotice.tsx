@@ -3,6 +3,7 @@ import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { CircleAlert, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
@@ -63,7 +64,7 @@ export function MobileNativeChatDeliveryNotice({
   const { onSendAgain, onEdit } = notice
   const type = chatMetaType(fontScale)
   return (
-    <View style={styles.row}>
+    <ReadFirst style={styles.row}>
       <View style={styles.pill} accessibilityRole={notice.waiting ? undefined : 'alert'}>
         {notice.waiting ? (
           <Clock size={type.fontSize} color={colors.textMuted} />
@@ -90,7 +91,7 @@ export function MobileNativeChatDeliveryNotice({
           <Text style={[styles.action, type]}>{t('common.edit', 'Edit')}</Text>
         </Pressable>
       ) : null}
-    </View>
+    </ReadFirst>
   )
 }
 
