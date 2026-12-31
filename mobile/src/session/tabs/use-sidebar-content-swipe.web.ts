@@ -45,7 +45,7 @@ export function hasHorizontalScrollableAncestor(target: Element, root: HTMLEleme
   return false
 }
 
-const selecting = () => {
+export const selecting = () => {
   const selection = window.getSelection()
   return selection !== null && !selection.isCollapsed
 }

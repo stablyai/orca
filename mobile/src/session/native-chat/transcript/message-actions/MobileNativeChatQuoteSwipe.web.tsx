@@ -5,7 +5,10 @@ import { PULL_THRESHOLD } from '../../../../components/list/page-pull-motion'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { EDGE_STRIP_PX } from '../../../../navigation/use-host-stack-back-swipe.web'
 import { triggerEdgeBump } from '../../../../platform/haptics/haptics'
-import { hasHorizontalScrollableAncestor } from '../../../tabs/use-sidebar-content-swipe.web'
+import {
+  hasHorizontalScrollableAncestor,
+  selecting
+} from '../../../tabs/use-sidebar-content-swipe.web'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
@@ -17,12 +20,9 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
   const colors = useMobileColors()
   const { quoteDraftRef } = useContext(MobileNativeChatRowOverlaysContext)
   const markRef = useRef<HTMLDivElement>(null)
-  const quote = useEffectEvent(() => {
+  const readText = useEffectEvent(() => {
     const nothingToReport = t('bots.chat.nothingToReport', 'Nothing to report')
-    const text = mobileNativeChatDisplayCopyText(message, nothingToReport)
-    if (text && quoteDraftRef?.current) {
-      quoteIntoDraft(quoteDraftRef.current, text)
-    }
+    return mobileNativeChatDisplayCopyText(message, nothingToReport)
   })
   useLayoutEffect(() => {
     const mark = markRef.current
@@ -43,11 +43,12 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       if (touches.length !== 1 || !start || start.clientX <= EDGE_STRIP_PX) {
         return
       }
-      if (!(target instanceof Element)) {
+      if (!(target instanceof Element) || selecting()) {
         return
       }
       // Below zero until the drag turns out to be rightward.
       let pulled = -1
+      let bumped = false
       const move = (event: Event) => {
         const touches = event instanceof TouchEvent && event.touches
         const touch = touches && touches.length === 1 && touches[0]
@@ -65,6 +66,8 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
           if (
             dx < Math.abs(dy) * 1.5 ||
             !quoteDraftRef?.current ||
+            !readText() ||
+            selecting() ||
             hasHorizontalScrollableAncestor(target, row)
           ) {
             letGo()
@@ -73,7 +76,8 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
           mark.style.top = `${touch.clientY - row.getBoundingClientRect().top}px`
         }
         event.preventDefault()
-        if (dx >= PULL_THRESHOLD && pulled < PULL_THRESHOLD) {
+        if (dx >= PULL_THRESHOLD && !bumped) {
+          bumped = true
           triggerEdgeBump()
         }
         pulled = Math.max(dx, 0)
@@ -82,8 +86,8 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       }
       const end = () => {
         letGo()
-        if (pulled >= PULL_THRESHOLD) {
-          quote()
+        if (pulled >= PULL_THRESHOLD && quoteDraftRef?.current) {
+          quoteIntoDraft(quoteDraftRef.current, readText())
         }
       }
       held = new AbortController()
