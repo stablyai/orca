@@ -5,6 +5,7 @@ import {
   readBotHostIds,
   readBots,
   readHostBots,
+  readLiveBotHostIds,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -15,6 +16,7 @@ import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStore } from '@/store'
 import type { StructuredAgentSessionStatusChange } from '@/runtime/native-chat/status/structured-agent-session-status-dispatch'
@@ -38,13 +40,9 @@ function hostFeed(hostId: ExecutionHostId) {
   return getStructuredAgentSessionStatusFeed(botHostTarget(hostId))
 }
 
-/** The listed hosts whose bots' tabless sessions its own status feed can describe. */
-function hostsWithBots(): ExecutionHostId[] {
-  return readBotHostIds().filter((hostId) => readHostBots(hostId).length > 0)
-}
-
-function hasBots(): boolean {
-  return readBotHostIds().some((hostId) => readHostBots(hostId).length > 0)
+/** A shared agent's tabless chats alert through `useSharedBotTablessAttention`, so they stand in for nothing here. */
+function hostsWithBots(hostIds: readonly ExecutionHostId[]): ExecutionHostId[] {
+  return hostIds.filter((hostId) => readHostBots(hostId).length > 0 && !isSharedBotHost(hostId))
 }
 
 let current: readonly StructuredTab[] = NO_BOT_BACKGROUND_SESSIONS
@@ -54,7 +52,6 @@ let stopWatching: (() => void) | null = null
 type HostPlace = (summary: AgentSessionStatusSummary) => string | null
 type StandIn = {
   bots: readonly Bot[]
-  hostIds: readonly ExecutionHostId[]
   groups: readonly BotGroup[]
   unifiedTabsByWorktree: Record<string, Tab[]>
   ownershipSnapshot: WindowOwnershipSnapshot
@@ -69,14 +66,12 @@ const tabKey = (hostId: ExecutionHostId | undefined, sessionId: string): string 
 /** The stand-in rule for the bots, groups, tabs and ownership as they are now, rebuilt only when one changes. */
 function readStandIn(): StandIn {
   const bots = readBots()
-  const hostIds = readBotHostIds()
   const groups = readBotGroups()
   const { unifiedTabsByWorktree } = useAppStore.getState()
   const ownershipSnapshot = getWindowOwnershipSnapshot()
   const windowKey = currentWindowKey()
   if (
     standIn?.bots !== bots ||
-    standIn.hostIds !== hostIds ||
     standIn.groups !== groups ||
     standIn.unifiedTabsByWorktree !== unifiedTabsByWorktree ||
     standIn.ownershipSnapshot !== ownershipSnapshot ||
@@ -85,7 +80,6 @@ function readStandIn(): StandIn {
     const places = new Map<ExecutionHostId, HostPlace>()
     standIn = {
       bots,
-      hostIds,
       groups,
       unifiedTabsByWorktree,
       ownershipSnapshot,
@@ -112,15 +106,13 @@ function readStandIn(): StandIn {
 function recompute(): void {
   // Without bots there is nothing to stand in for, so no host's sessions are read.
   let next = NO_BOT_BACKGROUND_SESSIONS
-  if (!hasBots()) {
+  const hostIds = hostsWithBots(readBotHostIds())
+  if (hostIds.length === 0) {
     standIn = null
   } else {
     const rule = readStandIn()
     const tabs: StructuredTab[] = []
-    for (const hostId of rule.hostIds) {
-      if (readHostBots(hostId).length === 0) {
-        continue
-      }
+    for (const hostId of hostIds) {
       tabs.push(
         ...projectBotSessions(hostFeed(hostId).getSnapshot(), rule.placeFor(hostId), hostId)
       )
@@ -177,7 +169,8 @@ function watch(): () => void {
   const stopFeeds = new Map<ExecutionHostId, () => void>()
   let stopGroups: (() => void) | null = null
   const follow = (): void => {
-    const active = hostsWithBots()
+    // An offline host keeps its last sessions standing in; its feed reopens once it can answer.
+    const active = hostsWithBots(readLiveBotHostIds())
     for (const [hostId, stop] of stopFeeds) {
       if (!active.includes(hostId)) {
         stop()
@@ -186,10 +179,13 @@ function watch(): () => void {
     }
     for (const hostId of active) {
       if (!stopFeeds.has(hostId)) {
-        stopFeeds.set(
-          hostId,
-          hostFeed(hostId).subscribe((change) => onSessionsChange(hostId, change))
-        )
+        const feed = hostFeed(hostId)
+        const unsubscribe = feed.subscribe((change) => onSessionsChange(hostId, change))
+        const release = feed.activate()
+        stopFeeds.set(hostId, () => {
+          unsubscribe()
+          release()
+        })
       }
     }
     if (active.length > 0) {
@@ -221,7 +217,7 @@ function watch(): () => void {
   }
 }
 
-/** Watches only while something reads them; Home's own tab keeps this host's status feed open. */
+/** Watches only while something reads them. */
 export function subscribeBotBackgroundSessionTabs(listener: () => void): () => void {
   listeners.add(listener)
   stopWatching ??= watch()

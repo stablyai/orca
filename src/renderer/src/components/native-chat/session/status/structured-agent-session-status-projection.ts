@@ -30,7 +30,6 @@ import { agentMainAgentVerdict } from '../../../../../../shared/agent-status/lif
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import { shallow } from '@/store/shallow'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
-import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentMainAgentStatus } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
 import type {
@@ -41,7 +40,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
-import type { AppState } from '@/store/types'
 
 /** Copy modern child views verbatim; convert legacy host task lists and retain the legacy live-agent roster. */
 function childWorkFor(summary: AgentSessionStatusSummary): {
@@ -70,7 +68,7 @@ function projectFailedStart(
 ): void {
   const store = transaction.getState()
   const current = store.agentStatusByPaneKey.get(paneKey)
-  const mirroredFromHostId = rowMirroredFromHostId(store, tab, current)
+  const mirroredFromHostId = rowMirroredFromHostId(tab)
   if (
     current?.state === 'done' &&
     agentMainAgentVerdict(current) === 'failure' &&
@@ -110,17 +108,9 @@ function projectFailedStart(
   })
 }
 
-/** A chat's tab is its conversation's, so a row outlives the tab: the host it was stamped with stays on the row. */
-function rowMirroredFromHostId(
-  store: AppState,
-  tab: StructuredTab,
-  current: AgentStatusEntry | undefined
-): ExecutionHostId | undefined {
-  const owner = structuredAgentSessionOwnerForTab(store, tab)
-  if (owner === LOCAL_EXECUTION_HOST_ID) {
-    return undefined
-  }
-  return owner ?? current?.mirroredFromHostId
+/** A bot's tabless chat has no tab in the store to name its paired server, so its row does. */
+function rowMirroredFromHostId({ executionHostId }: StructuredTab): ExecutionHostId | undefined {
+  return executionHostId === LOCAL_EXECUTION_HOST_ID ? undefined : executionHostId
 }
 
 /** Match host continuity: monitoring/working labels are distinct states and must restart their own clocks.
@@ -225,7 +215,7 @@ export function projectStatus(
     return
   }
   const current = store.agentStatusByPaneKey.get(paneKey)
-  const mirroredFromHostId = rowMirroredFromHostId(store, tab, current)
+  const mirroredFromHostId = rowMirroredFromHostId(tab)
   const desired = projectStructuredSessionSummaryFields(
     summary,
     tab.agentSessionAgent,

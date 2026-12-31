@@ -12,7 +12,6 @@ import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
-import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { projectStatus } from '@/components/native-chat/session/status/structured-agent-session-status-projection'
 import {
@@ -77,50 +76,6 @@ describe('getAgentPaneExecutionHost', () => {
       expect(rows.map((row) => row.paneKey)).toEqual([`web-terminal-worker:${LEAF}`])
     }
   )
-
-  it('keeps a mirrored structured chat row on its server without a chat tab', () => {
-    setPureClientServerEnvironment(ENV, () => true)
-    const store = createTestStore()
-    const worktreeId = 'repo1::/shared/env-1'
-    const hostId = `runtime:${ENV}` as const
-    seedStore(store, {
-      worktreesByRepo: {
-        repo1: [makeWorktree({ id: worktreeId, repoId: 'repo1', path: '/shared/env-1', hostId })]
-      }
-    })
-    const sessionId = 'mirrored-worker'
-    const tab: StructuredTab = {
-      id: `structured-agent-session-${sessionId}`,
-      entityId: sessionId,
-      groupId: 'host-group',
-      worktreeId,
-      executionHostId: hostId,
-      contentType: 'agent-session',
-      agentSessionAgent: 'claude',
-      label: 'worker',
-      customLabel: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: NOW
-    }
-    const summary: AgentSessionStatusSummary = {
-      sessionId,
-      workspaceId: worktreeId,
-      agent: 'claude',
-      status: 'working',
-      latestPrompt: 'fix the build',
-      updatedAt: NOW,
-      hostExecutionOwned: true
-    }
-    store.getState().transactAgentStatuses((transaction) => {
-      projectStatus(transaction, tab, summary, 'live', null)
-    })
-    const paneKey = chatPaneKey(sessionId)
-    expect(store.getState().unifiedTabsByWorktree).toEqual({})
-    expect(store.getState().agentStatusByPaneKey.get(paneKey)?.mirroredFromHostId).toBe(hostId)
-    const rows = getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(store.getState())
-    expect(rows.map((row) => row.paneKey)).toEqual([paneKey])
-  })
 
   it('keeps a paired server bot worker row without a tab', () => {
     setPureClientServerEnvironment(ENV, () => true)

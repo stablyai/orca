@@ -14,7 +14,6 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { chatPaneAddressTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export const agentRowFields = [
   ...workspaceOwnerKeys,
@@ -164,11 +163,6 @@ export function createWorktreeAgentHostOwnership(worktreeId: string, hostId: Exe
           const tab = unifiedTabs[i]
           if (tab.contentType === 'terminal') {
             ;(stampedHosts ??= new Map()).set(tab.entityId, tab.executionHostId)
-          } else if (tab.contentType === 'agent-session') {
-            // A chat row's tab is its conversation's, so the stamp is keyed by the row's tab id.
-            ;(stampedHosts ??= new Map())
-              .set(tab.id, tab.executionHostId)
-              .set(chatPaneAddressTabId(tab.entityId), tab.executionHostId)
           }
         }
       }
