@@ -617,6 +617,7 @@ describe('window list persistence and sequenced restore', () => {
     mainWin.bounds = { x: 0, y: 0, width: 600, height: 400 }
     mainWin.emit('unmaximize')
     mainWin.close()
+    expect(coordinator.wasLastClosedMainFullScreen()).toBe(false)
     coordinator.freezeAndFlushForQuit()
 
     const persisted = await new WindowListPersistence(file).read()
@@ -648,6 +649,7 @@ describe('window list persistence and sequenced restore', () => {
     fsMain.fullScreen = false
     fsMain.emit('leave-full-screen')
     fsMain.close()
+    expect(coordinator.wasLastClosedMainFullScreen()).toBe(true)
     coordinator.freezeAndFlushForQuit()
 
     expect(await new WindowListPersistence(file).read()).toEqual([
@@ -659,5 +661,10 @@ describe('window list persistence and sequenced restore', () => {
         fullScreen: true
       }
     ])
+    // A new Windows launch must not mistake the on-disk record for a same-session close.
+    coordinator.dispose()
+    coordinator = new AppWindowListCoordinator({ platform: 'win32' })
+    await coordinator.initialize(profileDir)
+    expect(coordinator.wasLastClosedMainFullScreen()).toBe(false)
   })
 })

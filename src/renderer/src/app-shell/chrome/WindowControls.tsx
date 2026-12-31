@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DismissableLayer } from 'radix-ui/internal'
 import { useTranslate } from '@/i18n/use-translate'
 
 function MinimizeMaximizeButtons({ fullScreen }: { fullScreen: boolean }): React.JSX.Element {
@@ -63,8 +64,13 @@ export function WindowControls({
   fullScreen: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // Let caption clicks through a modal's body lock without dismissing the dialog.
+  const Container = fullScreen ? DismissableLayer.Branch : 'div'
   return (
-    <div className="window-controls">
+    <Container
+      className="window-controls"
+      style={fullScreen ? { pointerEvents: 'auto' } : undefined}
+    >
       {!closeOnly && <MinimizeMaximizeButtons fullScreen={fullScreen} />}
       <button
         className="window-controls-btn window-controls-close"
@@ -76,6 +82,6 @@ export function WindowControls({
           <path d="M1 0L0 1l4 4-4 4 1 1 4-4 4 4 1-1-4-4 4-4-1-1-4 4-4-4z" fill="currentColor" />
         </svg>
       </button>
-    </div>
+    </Container>
   )
 }

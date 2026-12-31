@@ -241,6 +241,11 @@ export class AppWindowListCoordinator {
     }
   }
 
+  /** Only a close in this process counts, never a record loaded at startup. */
+  wasLastClosedMainFullScreen(): boolean {
+    return this.lastClosedMain?.fullScreen === true
+  }
+
   snapshot(): PersistedWindowRecord[] {
     return boundsTracker.buildWindowListSnapshot(
       this.trackedByWebContentsId.values(),
