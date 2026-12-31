@@ -84,6 +84,7 @@ export function registerWorktreeRemovalHandlers(
 
     // Coalesce concurrent UI requests so only one operation touches Git and disk.
     const removal = withWorktreeSpan({ stage: 'remove', path: worktreePath }, async () => {
+      await settleTerminalServiceForRemoval(context, args.worktreeId, removalHostId)
       const nested: NestedWorktreeChildrenRemovalResult = args.approvedNestedWorktrees
         ? await removeApprovedNestedWorktrees({
             context,
@@ -105,7 +106,6 @@ export function registerWorktreeRemovalHandlers(
       )
       const executionArgs = expectedCheckout ? { ...args, expectedCheckout } : args
       const accept = async (): Promise<RemoveWorktreeResult> => {
-        await settleTerminalServiceForRemoval(context, args.worktreeId, removalHostId)
         // Another client may acquire removal while this request waits for acceptance.
         if (waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)) {
           await waitForWorktreeRemovalAcceptance(args.worktreeId, removalHostId)
