@@ -126,7 +126,12 @@ export function teammateOfPty(
 
 export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   /** Live output of this connection up to `through` is already in the saved text the lines start with. */
-  tailSeed?: { through: number; connection: number | undefined }
+  tailSeed?: {
+    through: number
+    connection: number | undefined
+    /** An escape the live output has begun, apart from where the saved text ends. */
+    livePendingAnsi: string
+  }
   readonly ptyId: string
   readonly incarnationId: PtyIncarnationId | null
   readonly worktreeId: string

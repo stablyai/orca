@@ -81,7 +81,7 @@ export async function attachPtyFromRuntimeController(
         ptyId,
         attachResult.providerSequence,
         sequenceBeforeProviderAttach,
-        attachResult.snapshot,
+        attachResult,
         held?.ring
       )
     }

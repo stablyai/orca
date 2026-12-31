@@ -112,7 +112,7 @@ export async function completePaneAdoption(
           result.id,
           result.providerSequence,
           beforeAttach,
-          result.snapshot,
+          result,
           held?.ring
         )
       : undefined

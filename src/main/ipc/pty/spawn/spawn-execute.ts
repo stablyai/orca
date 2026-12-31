@@ -298,7 +298,7 @@ export async function executePtySpawn(
           ctx.result.id,
           ctx.result.providerSequence,
           sequenceBeforeProviderSpawn,
-          ctx.result.snapshot,
+          ctx.result,
           ctx.result.id === expectedPtyId ? held?.ring : undefined
         ) ?? null
       ctx.provedSnapshotSeq =

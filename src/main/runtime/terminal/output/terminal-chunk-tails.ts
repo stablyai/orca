@@ -81,7 +81,13 @@ export class TerminalChunkTails {
     this.deps.records.terminalIdentity.setPtyConnected(pty, true)
     pty.disconnectedAt = null
     pty.lastOutputAt = at
-    const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi)
+    const seed = pty.tailSeed
+    const covered = (seed?.through ?? 0) - (seq - rawLength)
+    const live = seed && covered > 0 ? seed.livePendingAnsi : pty.tailPendingAnsi
+    const normalized = normalizeTerminalChunk(data, live)
+    if (seed) {
+      seed.livePendingAnsi = normalized.pendingAnsi
+    }
     if (normalized.text) {
       pty.lastTextOutputAt = at
     }
@@ -91,7 +97,6 @@ export class TerminalChunkTails {
     )
     // The snapshot may already show this live output. Only the line buffers skip it.
     let tail: NormalizedChunk | null = normalized
-    const covered = (pty.tailSeed?.through ?? 0) - (seq - rawLength)
     if (covered > 0 && covered >= rawLength) {
       tail = null
     } else if (covered > 0 && (transformed || rawLength !== data.length)) {

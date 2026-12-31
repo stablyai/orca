@@ -41,6 +41,8 @@ import type { TerminalScreens } from './terminal-screens'
 import type { TrustDialogStatusObserver } from './trust-dialog-status-observer'
 import type { TrustedTerminalScreens } from './trusted-terminal-screens'
 
+type SavedTerminalText = { snapshot?: string; pendingEscapeTailAnsi?: string }
+
 export class HeadlessScreensPart implements HeadlessScreens {
   readonly headlessTerminals = new Map<string, RuntimeHeadlessTerminal>()
   readonly providerBuffers: ProviderTerminalBuffers
@@ -128,17 +130,23 @@ export class HeadlessScreensPart implements HeadlessScreens {
     ptyId: string,
     providerSequence: AttachProviderSequence,
     runtimeSequenceAtSpawnStart?: number,
-    snapshot?: string,
+    saved?: SavedTerminalText,
     ring?: TerminalPublishedOutputRing
   ): number {
     const { output, pruning } = this.deps
     if (
       ring &&
-      snapshot &&
+      saved?.snapshot &&
       providerSequence.generation === 'continued' &&
       !output.outputSequences.reconciled().has(ptyId)
     ) {
-      this.joinFirstAttachTail(ptyId, providerSequence, snapshot, ring)
+      this.joinFirstAttachTail(
+        ptyId,
+        providerSequence,
+        // An escape cut at the end of the snapshot continues in the output after it.
+        saved.snapshot + (saved.pendingEscapeTailAnsi ?? ''),
+        ring
+      )
     }
     const synchronized = output.outputSequences.synchronize(
       ptyId,
@@ -200,13 +208,18 @@ export class HeadlessScreensPart implements HeadlessScreens {
     }
     const checks = input().waitBlockedChecks
     checks.flushPending(ptyId)
+    const livePendingAnsi = pty.tailPendingAnsi
     for (const target of targets) {
       applyRestoredTerminalTailSeed(target, seed, { claimOwner: target === pty })
       target.tailWaitState = undefined
     }
     // A connection already lost no longer sends what the saved text shows.
     if (lead > early && !output.outputSequences.lost(ptyId, sequence.connection)) {
-      pty.tailSeed = { through: sequence.value + lead, connection: sequence.connection }
+      pty.tailSeed = {
+        through: sequence.value + lead,
+        connection: sequence.connection,
+        livePendingAnsi
+      }
     }
     checks.forget(ptyId)
     checks.primeBaselineFromSeededTail(ptyId)
