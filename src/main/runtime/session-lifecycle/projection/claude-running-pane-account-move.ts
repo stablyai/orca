@@ -94,6 +94,35 @@ export class ClaudeRunningPaneMoves {
     return planned.then((plan) => plan?.summary)
   }
 
+  private allowsLegacyMove(
+    change: ClaudeHostSelectionChange,
+    hostSwitch: number,
+    settings: ReturnType<ClaudeRunningPaneMovesHost['getSettings']>
+  ) {
+    const selected = settings?.activeClaudeManagedAccountIdsByRuntime
+    if (!selected?.hostPick?.keep || !manualAccountMovesEnabled('claude')) {
+      return true
+    }
+    if (change.runningSessions !== 'restart') {
+      return change.runningSessions === 'ask'
+    }
+    if (
+      selected.host !== change.after.accountId ||
+      hostSwitch !== this.hostSwitches ||
+      !this.host.updateSettings
+    ) {
+      return false
+    }
+    this.host.updateSettings({
+      activeClaudeManagedAccountIdsByRuntime: {
+        ...selected,
+        hostPick: { id: change.after.accountId, by: 'person' }
+      }
+    })
+    const current = this.host.getSettings()?.activeClaudeManagedAccountIdsByRuntime
+    return current?.host === change.after.accountId && !current.hostPick?.keep
+  }
+
   private async planMove(
     change: ClaudeHostSelectionChange,
     hostSwitch: number,
@@ -109,33 +138,8 @@ export class ClaudeRunningPaneMoves {
     const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
-    const keep = settings?.activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep
-    if (
-      !movesHost ||
-      policy === 'keep' ||
-      (!change.runningSessions && keep && manualAccountMovesEnabled('claude'))
-    ) {
+    if (!movesHost || policy === 'keep' || !this.allowsLegacyMove(change, hostSwitch, settings)) {
       return undefined
-    }
-    if (keep && change.runningSessions === 'restart' && manualAccountMovesEnabled('claude')) {
-      const selected = settings.activeClaudeManagedAccountIdsByRuntime
-      if (
-        !selected ||
-        selected.host !== change.after.accountId ||
-        hostSwitch !== this.hostSwitches ||
-        !this.host.updateSettings
-      ) {
-        return
-      }
-      this.host.updateSettings({
-        activeClaudeManagedAccountIdsByRuntime: {
-          ...selected,
-          hostPick: { id: change.after.accountId, by: 'person' }
-        }
-      })
-      if (this.host.getSettings()?.activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep) {
-        return
-      }
     }
     const keepsUnsentText = !onlyPtyIds
     const saved = settings?.claudeManagedAccounts ?? []
