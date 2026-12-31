@@ -13,7 +13,7 @@ export type ProfileStateStoreFactoryOptions = {
   storageAuthority?: AutomationStorageAuthority
 }
 
-export class ProfileStateStoreFactoryError extends Error {
+class ProfileStateStoreFactoryError extends Error {
   readonly code = 'profile-state-authority-required' as const
 
   constructor(message: string) {
@@ -54,7 +54,7 @@ type PreparedProfileStateStore = Omit<ProfileStateStoreFactoryResult, 'store'> &
   initialState: ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority>
 }
 
-export type PrepareProfileStateStoreOptions = {
+type PrepareProfileStateStoreOptions = {
   verifyBootstrapReadIntegrity?: boolean
 }
 

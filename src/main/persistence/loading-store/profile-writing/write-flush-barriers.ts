@@ -2,7 +2,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
 import { drainProfileStateOperations } from './pending-profile-work'
 
-export type PendingProfileStateFlushOptions = {
+type PendingProfileStateFlushOptions = {
   signal?: AbortSignal
   drainToStableGeneration?: boolean
   fullCheckpoint?: boolean

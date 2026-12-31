@@ -39,7 +39,7 @@ export function notifyWorkspaceOwnershipGone(
   })
 }
 
-export function notifyBotOwnershipGone(hostId: ExecutionHostId, homeWorkspaceKey: string): void {
+function notifyBotOwnershipGone(hostId: ExecutionHostId, homeWorkspaceKey: string): void {
   notifyOwnershipItemGone({ kind: 'bot', hostId, homeWorkspaceKey })
 }
 
