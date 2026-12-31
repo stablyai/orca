@@ -48,6 +48,10 @@ export const stoppingWindowRecovered = (
   reading: ProviderRateLimits,
   allowUnnamed: boolean
 ) => {
+  // Its account-wide windows mix the model groups; recoveredGroup reads the one that stopped.
+  if (reading.provider === 'antigravity') {
+    return false
+  }
   // Codex lacks a limit name when its own numbers read low, so only Claude guesses from the date.
   const windows = cut.window
     ? [cut.window]
@@ -268,10 +272,7 @@ export function accountHoldVerdict({
   const unnamedTry =
     cut.turnEndedAt !== undefined && cut.chain === 0 && cut.turnEndedAt > unnamedAfter
   const recovered = Boolean(
-    currentReading &&
-    // Its account-wide windows mix the model groups; recoveredGroup reads the one that stopped.
-    currentReading.provider !== 'antigravity' &&
-    stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
+    currentReading && stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
   )
   const namedRoom = Boolean(window && recovered)
   const agyRecovered = recoveredGroup(cut, reading, demand, scope, unnamedTry, now)
