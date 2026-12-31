@@ -51,7 +51,8 @@ export function detectCsvDelimiter(
   if (tabs === commas) {
     existingDelimiter = pickCommaOrTab(text, firstRecord, commas, tabs, truncated).delimiter
   }
-  const existingSamples = [sampleCsvDelimiterCounts(text, existingDelimiter, truncated)]
+  const existingRows = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
+  const existingSamples = [existingRows]
   if (existingDelimiter === ',') {
     // Commas must also hold when `;` opens fields, else quoting `Tea;"1,50"` could not hide its comma.
     existingSamples.push(
@@ -61,9 +62,21 @@ export function detectCsvDelimiter(
   const existingConsistent = existingSamples.every(hasConsistentCsvColumns)
   if (semicolons > existingCount) {
     // Header punctuation should not replace an otherwise consistent comma/tab table.
-    return existingConsistent && existingSamples.every(hasVaryingSemicolons)
-      ? existingDelimiter
-      : ';'
+    if (!existingConsistent || !existingSamples.every(hasVaryingSemicolons)) {
+      return ';'
+    }
+    if (existingDelimiter === '\t') {
+      const quoted = sampleCsvDelimiterCounts(text, '\t', truncated, { semicolonOpensField: true })
+      // Ignore a quoted note's semicolon only when the same complete rows still line up.
+      if (
+        quoted.length === existingRows.length &&
+        hasConsistentCsvColumns(quoted) &&
+        !hasVaryingSemicolons(quoted)
+      ) {
+        return ';'
+      }
+    }
+    return existingDelimiter
   }
 
   // Break a header tie only when semicolon, not the existing delimiter, forms consistent columns.
