@@ -8,8 +8,8 @@ import {
   type Dispatch,
   type SetStateAction
 } from 'react'
-import type { AgentSessionRewindSurface } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { AgentSessionRewindSurface } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
 import { MobileImageViewer } from '../../../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../visual/MobileImageViewerActions'

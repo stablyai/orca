@@ -5,6 +5,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { subscribeRuntimeHostContactRegained } from '../hosts/connections/runtime-host-contact-regained'
 import { subscribeRuntimeRpc } from '../rpc/subscriptions/runtime-rpc-subscribe'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -17,6 +18,7 @@ import {
 import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 import { createListenerSet } from '../../../../shared/collections/listener-set'
 
+const WATCH_RETRY_MS = 2_000
 const seenByKey = new Map<PersonWorkspaceKey, ReadonlySet<string>>()
 const freshKeys = new Set<PersonWorkspaceKey>()
 const changedAtByKey = new Map<PersonWorkspaceKey, number>()
@@ -93,39 +95,86 @@ function watch(key: PersonWorkspaceKey, target: RuntimeClientTarget): () => void
   if (!ref || !home) {
     return () => {}
   }
-  let stopped = false
-  let handle: { unsubscribe: () => void } | null = null
-  void subscribeRuntimeRpc(
-    target,
-    'session.tabs.subscribe',
-    {
-      worktree: toRuntimeWorktreeSelector(home),
-      // The owner's own list is the host's, named as such.
-      person: ref.accountId === OWNER_VIEW_ACCOUNT ? 'owner' : { accountId: ref.accountId }
-    },
-    {
+  const params = {
+    worktree: toRuntimeWorktreeSelector(home),
+    person: ref.accountId === OWNER_VIEW_ACCOUNT ? 'owner' : { accountId: ref.accountId }
+  }
+  let generation = 0
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let canRetry = true
+  let waiting = false
+  let handle: { unsubscribe: () => void } | undefined
+
+  // A port reset and the host's return can both follow the same close. Try once per loss.
+  function schedule(): void {
+    if (!retry && waiting && canRetry) {
+      retry = setTimeout(() => {
+        retry = undefined
+        canRetry = false
+        open()
+      }, WATCH_RETRY_MS)
+    }
+  }
+
+  function open(): void {
+    const current = ++generation
+    let firstFrameAt: number | undefined
+    waiting = false
+    function ended(): void {
+      if (current !== generation) {
+        return
+      }
+      generation++
+      // A replay followed immediately by another end must not sustain a retry loop.
+      if (firstFrameAt !== undefined && performance.now() - firstFrameAt >= WATCH_RETRY_MS) {
+        canRetry = true
+      }
+      waiting = true
+      handle?.unsubscribe()
+      handle = undefined
+      schedule()
+    }
+    void subscribeRuntimeRpc(target, 'session.tabs.subscribe', params, {
       onEvent: (result) => {
+        if (current !== generation) {
+          return
+        }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.subscribe streams tab frames and an end event; the IPC bridge is untyped.
         const event = result as Partial<RuntimeMobileSessionTabsResult> & { type?: string }
-        if (!stopped && event.tabs && (event.type === 'snapshot' || event.type === 'updated')) {
+        if (event.type === 'end') {
+          ended()
+        } else if (event.tabs && (event.type === 'snapshot' || event.type === 'updated')) {
+          firstFrameAt ??= performance.now()
           observe(key, new Set(event.tabs.map((tab) => tab.id)), event.tabListChangedAt)
         }
       },
-      onError: () => undefined,
-      onClose: () => undefined
-    }
-  ).then(
-    (next) => {
-      if (stopped) {
+      onTransportError: () => {},
+      onError: ended,
+      onClose: ended
+    }).then((next) => {
+      if (current !== generation) {
         next.unsubscribe()
       } else {
         handle = next
       }
-    },
-    () => undefined
-  )
+    }, ended)
+  }
+
+  function restored(): void {
+    canRetry = true
+    schedule()
+  }
+  const stopContact =
+    target.kind === 'environment'
+      ? subscribeRuntimeHostContactRegained(target.environmentId, restored)
+      : undefined
+  const stopPort = window.api.pty?.onDeliveryReset?.(restored)
+  open()
   return () => {
-    stopped = true
+    generation++
+    clearTimeout(retry)
+    stopContact?.()
+    stopPort?.()
     handle?.unsubscribe()
   }
 }

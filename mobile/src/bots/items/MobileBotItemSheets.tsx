@@ -18,8 +18,8 @@ import {
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../src/shared/bots/items/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+} from '#shared/bots/items/bot-items'
+import { botItemStatusName } from '#shared/bots/items/bot-item-status-name'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -28,8 +28,8 @@ import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { BOTS_ITEM_WAITING_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import {
   MobileBotItemSnoozeSheets,

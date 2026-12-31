@@ -1,9 +1,9 @@
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { assertFileMutationOwnershipCapability } from '../../../../src/shared/file-write/file-mutation-ownership'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { assertFileMutationOwnershipCapability } from '#shared/file-write/file-mutation-ownership'
 import type {
   SshConnectionState,
   SshMutationExpectation
-} from '../../../../src/shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   fileOwnershipSshStateRead,

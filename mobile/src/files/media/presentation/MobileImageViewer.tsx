@@ -16,7 +16,7 @@ import { feedback, radii, spacing, typography } from '../../../theme/mobile-them
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
 import { MobilePanZoomImage } from './MobilePanZoomImage'
 import { useViewerPresence } from './use-viewer-presence'
 import { useViewerStep } from './use-viewer-step'

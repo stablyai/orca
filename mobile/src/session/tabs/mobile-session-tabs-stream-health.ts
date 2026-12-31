@@ -205,10 +205,13 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
   private applyCurrent(
     result: Result,
     source: SessionTabsStreamSource,
-    listFence?: number
+    listFence?: number,
+    effectsOf = source
   ): SessionTabsApplyOutcome<Tab> {
     const generation = this.generation
-    const outcome = this.options.apply(result, source, listFence)
+    const outcome = this.options.apply(result, source, listFence, (streamed) => {
+      this.applyCurrent(result, source, listFence, streamed ? 'stream' : source)
+    })
     if (!outcome.accepted || !this.isCurrentGeneration(generation)) {
       return { accepted: false }
     }
@@ -216,7 +219,7 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       outcome.applicationRevision === undefined
         ? this.applicationRevision + 1
         : Math.max(this.applicationRevision, outcome.applicationRevision)
-    this.options.consumeAccepted(result, outcome.effectiveTabs, source)
+    this.options.consumeAccepted(result, outcome.effectiveTabs, effectsOf)
     return outcome
   }
 

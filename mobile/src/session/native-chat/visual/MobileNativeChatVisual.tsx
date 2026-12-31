@@ -1,14 +1,14 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Maximize2 } from 'lucide-react-native'
-import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
-import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
+import { MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
@@ -18,7 +18,11 @@ import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 function MobileNativeChatVisualPlaceholder() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  return <WaitSpinner color={colors.textMuted} style={[styles.frame, styles.placeholder]} />
+  return (
+    <View style={styles.frame}>
+      <WaitSpinner color={colors.textMuted} style={styles.placeholder} />
+    </View>
+  )
 }
 
 export function useMobileNativeChatVisualRenderer(
@@ -131,7 +135,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase
   },
   placeholder: {
-    height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
+    height: MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center'
   },

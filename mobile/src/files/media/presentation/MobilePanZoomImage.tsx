@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useState, type Ref, type SyntheticEvent } from 'react'
-import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
 import {
   useMobilePanZoom,
   type MobilePanZoomInsets,

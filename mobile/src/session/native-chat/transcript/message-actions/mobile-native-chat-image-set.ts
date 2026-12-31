@@ -1,5 +1,5 @@
 import type { MobileNativeChatViewedImage } from './mobile-native-chat-row-overlays'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type Entry = { image: MobileNativeChatViewedImage; node: () => unknown }
 type Ordered = { compareDocumentPosition: (other: unknown) => number }

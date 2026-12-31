@@ -3,8 +3,8 @@ import { CircleCheck } from 'lucide-react-native'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { threadDiffLines } from '../../../../../../src/shared/github/comments/pr-comment-diff-hunk'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { threadDiffLines } from '#shared/github/comments/pr-comment-diff-hunk'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

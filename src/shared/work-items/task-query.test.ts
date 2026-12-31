@@ -17,7 +17,11 @@ it('routes PR-only GitHub filters to pull requests without rewriting them', () =
     'review:changes_requested',
     'review:approved',
     'user-review-requested:@me',
-    'team-review-requested:acme/dev'
+    'team-review-requested:acme/dev',
+    // Why: commit status only matches PRs, so these must not stay scoped to issues.
+    'status:failure',
+    'status:success',
+    'status:pending'
   ]) {
     const query = `is:open ${filter}`
     expect(scopeGitHubTaskSearch(query, 'issues')).toBe(`is:pr ${query}`)
@@ -33,6 +37,7 @@ it('routes PR-only GitHub filters to pull requests without rewriting them', () =
     'is:open NOT ( review:approved )',
     'review:later',
     'draft:maybe',
+    'status:500',
     'base:',
     'head:',
     'draft:true OR label:bug',

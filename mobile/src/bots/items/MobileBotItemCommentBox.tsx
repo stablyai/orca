@@ -9,19 +9,19 @@ import { useCallback, useContext, useMemo, useRef, useState, type RefObject } fr
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { WifiOff, X } from 'lucide-react-native'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/items/bot-items'
-import type { BotItemWaitingLine } from '../../../../src/shared/bots/items/bot-item-question-answers'
-import type { BotItemReplyMarkState } from '../../../../src/shared/bots/items/bot-item-reply-target'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { SkillRefLimitError } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { sentBotItemCommentSkills } from '../../../../src/shared/bots/items/bot-item-comment-skills'
-import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/items/bot-item-held-answers'
-import { MAX_SKILL_REFS } from '../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BotItem, BotItemCommentSkill } from '#shared/bots/items/bot-items'
+import type { BotItemWaitingLine } from '#shared/bots/items/bot-item-question-answers'
+import type { BotItemReplyMarkState } from '#shared/bots/items/bot-item-reply-target'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { SkillRefLimitError } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { sentBotItemCommentSkills } from '#shared/bots/items/bot-item-comment-skills'
+import type { BotItemHeldAnswersLimit } from '#shared/bots/items/bot-item-held-answers'
+import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SKILL_DISCOVER_COMPACT_CAPABILITY,
   SKILL_DISCOVER_WORKSPACE_CAPABILITY
-} from '../../../../src/shared/skills/capabilities/skill-install-capability'
+} from '#shared/skills/capabilities/skill-install-capability'
 import { MobileNativeChatComposerSuggestions } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenu'
 import { useMobileNativeChatComposerMenu } from '../../session/native-chat/composer/menus/use-mobile-native-chat-composer-menu'
 import { useMobileNativeChatMentionBots } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
@@ -65,7 +65,7 @@ import {
 } from './bot-item-comment-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
-import { hiddenCharacterRemovalNotice } from '../../../../src/shared/text/prompt-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 
 // Skills picked into each item's draft, by the file the comment's mail names.
 const pickedSkills = new Map<string, readonly BotItemCommentSkill[]>()

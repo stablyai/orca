@@ -1,10 +1,7 @@
-import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../src/shared/workspace-layout/stable-pane-id'
+import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { translate } from '../../i18n/mobile-i18n'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { readAgentLaunchCreateOutcome } from '../../session/agent-launch/agent-launch-request'
