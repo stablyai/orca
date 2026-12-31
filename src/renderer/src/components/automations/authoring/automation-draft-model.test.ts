@@ -39,6 +39,16 @@ describe('draftEdits', () => {
     expect(draftEdits({ ...draftAtOpen, dayOfWeek: '5' }, draftAtOpen).scheduleEdited).toBe(false)
   })
 
+  it('counts confirming the preset shown for an unsupported saved schedule', () => {
+    const unsupported: AutomationDraft = { ...draftAtOpen, scheduleWarning: 'Unsupported' }
+    const confirmed: AutomationDraft = {
+      ...unsupported,
+      customSchedule: '0 9 * * 1-5',
+      scheduleWarning: null
+    }
+    expect(draftEdits(confirmed, unsupported).scheduleEdited).toBe(true)
+  })
+
   it('ignores the time parts a custom or hourly schedule does not use', () => {
     const custom: AutomationDraft = {
       ...draftAtOpen,

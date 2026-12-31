@@ -64,7 +64,9 @@ export function draftEdits(
     draft.preset === 'hourly'
       ? !draftAtOpen || minuteOf(draft.time) !== minuteOf(draftAtOpen.time)
       : draft.preset !== 'custom' && edited('time')
+  // Picking a schedule clears the warning, which confirms the shown preset even when it looks unchanged.
   const scheduleEdited =
+    edited('scheduleWarning') ||
     edited('preset') ||
     timeEdited ||
     (draft.preset === 'weekly' && edited('dayOfWeek')) ||
