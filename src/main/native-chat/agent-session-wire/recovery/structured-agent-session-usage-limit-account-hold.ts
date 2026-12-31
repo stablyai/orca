@@ -349,14 +349,14 @@ export class UsageLimitAccountHolds {
     id: string,
     cut: UsageLimitHoldCut & Pick<HostUsageLimitCut, 'signedOut'>,
     now: number,
-    notBefore = 0
+    sweep?: { retryAt: number }
   ) {
     return accountHoldReadiness({
       hold: this.verdict(id, cut, now),
       record: this.holds.get(id),
       scope: this.scopes.get(id),
       now,
-      notBefore,
+      sweep,
       movedFree:
         this.isMoved?.(id, cutRefForMovedCheck(cut)) === true &&
         isFreeMove(this.movedSince.get(id), cut)

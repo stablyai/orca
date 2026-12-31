@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 
 const NONE: ReadonlySet<string> = new Set()
 

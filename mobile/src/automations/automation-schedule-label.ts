@@ -1,8 +1,8 @@
 import {
   describeAutomationSchedule,
   type AutomationScheduleDescriptor
-} from '../../../src/shared/automations/scheduling/automation-schedules'
-import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
+} from '#shared/automations/scheduling/automation-schedules'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { MobileAutomation } from './automation-reply-schema'
 

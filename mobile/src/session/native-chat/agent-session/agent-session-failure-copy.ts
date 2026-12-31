@@ -2,9 +2,9 @@ import type {
   AgentSessionFailureCopyId,
   AgentSessionFailureCopyValues,
   AgentSessionFailureSay
-} from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import { translate, type Translate } from '../../../i18n/mobile-i18n'
-import { AGENT_SESSION_FAILURE_COPY } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
+import { AGENT_SESSION_FAILURE_COPY } from '#shared/agent-session/failures/agent-session-failure-copy'
 import { startFailureCopy } from './agent-session-start-failure-copy'
 import { sendFailureCopy } from './agent-session-send-failure-copy'
 

@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../../src/shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 export const EMPTY_WORKSPACE_ROOTS: ReadonlySet<string> = new Set()
 

@@ -4,8 +4,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import { parseConnectorLinkUrl } from '../../../../src/shared/connectors/connector-return-link-url'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { parseConnectorLinkUrl } from '#shared/connectors/connector-return-link-url'
 import {
   onPageConnectorReturn,
   publishPageConnectorReturnWaiting

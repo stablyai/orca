@@ -3,7 +3,7 @@ import {
   isRpcDeliveryUnknown,
   markRpcDeliveryUnknown
 } from '../../../transport/rpc/rpc-delivery-ambiguity'
-import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // Capture rejected promises, not RpcFailure data replies. Preserve five error fields, never stacks.
 export type BridgeErrorCapture = {

@@ -1,12 +1,16 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { normalizeAbsolutePath } from '#shared/file-links/file-link-path-normalization'
+import { quickOpenPathText } from '#shared/quick-open/quick-open-query-target'
 import { isAbsolutePathLike } from '../../editor/view-mode/editor-panel-file-mode'
 
 export type TabEntryLocalPlatform = 'posix' | 'windows'
 
 export function isTabEntryAbsolutePathLike(query: string): boolean {
-  return isAbsolutePathLike(query.trim())
+  const typed = query.trim()
+  const path = quickOpenPathText(typed)
+  // Windows "Copy as path" quotes one whole path; `"/a" vs "/b"` is search text.
+  return isAbsolutePathLike(path) && (path === typed || !path.includes(typed[0]))
 }
 
 function assertTabEntryPathHasNoControlCharacters(trimmed: string, t: Translate = translate): void {
