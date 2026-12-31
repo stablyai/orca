@@ -253,6 +253,30 @@ describe('resolvePullRequestPrimary', () => {
     })
   })
 
+  it('keeps commits behind when no conflicting files are known', () => {
+    const tooltipFor = (localMergeState?: 'clean') =>
+      resolvePullRequestPrimary(
+        { ...OPEN, state: 'draft', mergeable: 'CONFLICTING' },
+        ACCESS,
+        {
+          ...BLOCKERS,
+          conflictSummary: {
+            baseRef: 'main',
+            baseCommit: 'abc1234',
+            commitsBehind: 3,
+            files: [],
+            localMergeState
+          }
+        },
+        translate
+      )?.tooltip
+    expect(tooltipFor('clean')).toEqual([
+      expect.stringContaining('local Git did not reproduce them'),
+      '3 commits behind'
+    ])
+    expect(tooltipFor()).toEqual(['3 commits behind'])
+  })
+
   it('separates merge methods from the auto-merge row in the merge menu', () => {
     const enable = { kind: 'enable' as const, label: 'Enable auto-merge', tooltip: 'auto' }
     expect(

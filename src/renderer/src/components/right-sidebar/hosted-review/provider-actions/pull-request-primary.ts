@@ -75,33 +75,32 @@ export type PullRequestBlockers = {
 }
 
 function conflictTooltip(summary: PRConflictSummary | undefined, t: Translate): string[] {
-  if (summary?.localMergeState === 'clean') {
-    return [
-      t(
-        'auto.components.right.sidebar.checks.panel.content.f5bc5c4cf1',
-        'The hosting provider reports conflicts, but local Git did not reproduce them. Refresh the review or push the branch to recalculate mergeability.'
-      )
-    ]
-  }
-  if (!summary?.files.length) {
+  if (!summary) {
     return []
   }
   const hidden = summary.files.length - MAX_TOOLTIP_FILES
-  return [
-    ...summary.files.slice(0, MAX_TOOLTIP_FILES),
-    ...(hidden > 0
-      ? [t('pullRequestSidebar.moreConflictingFiles', '+{{count}} more', { count: hidden })]
-      : []),
-    ...(summary.commitsBehind > 0
+  const lines =
+    summary.localMergeState === 'clean'
       ? [
           t(
-            'auto.components.right.sidebar.checks.panel.content.commitsBehind',
-            '{{count}} commits behind',
-            { count: summary.commitsBehind, defaultValue_one: '{{count}} commit behind' }
+            'auto.components.right.sidebar.checks.panel.content.f5bc5c4cf1',
+            'The hosting provider reports conflicts, but local Git did not reproduce them. Refresh the review or push the branch to recalculate mergeability.'
           )
         ]
-      : [])
-  ]
+      : summary.files.slice(0, MAX_TOOLTIP_FILES)
+  if (hidden > 0) {
+    lines.push(t('pullRequestSidebar.moreConflictingFiles', '+{{count}} more', { count: hidden }))
+  }
+  if (summary.commitsBehind > 0) {
+    lines.push(
+      t(
+        'auto.components.right.sidebar.checks.panel.content.commitsBehind',
+        '{{count}} commits behind',
+        { count: summary.commitsBehind, defaultValue_one: '{{count}} commit behind' }
+      )
+    )
+  }
+  return lines
 }
 
 function isInMergeQueue(review: HostedReviewActionInfo): boolean {
