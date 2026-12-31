@@ -21,7 +21,9 @@ The header shows a count like `12 shown · 47 recent` and a search box. Type to 
 
 Session History can also search indexed transcripts from other connected computers and paired Orca Servers. Turn on **Search inside sessions** for the computers you want under **Settings → Agent Session Search** (or use **Enable everywhere**). Orca shows a host-scope notice when a computer is offline or has not granted indexing access. Searchable data stays on each computer; the local panel still lets you browse sessions that have not been added to the index.
 
-For scripts and terminal workflows, use [`orca search`](/docs/cli/reference#session-search) to query the same index without opening the panel.
+[`orca search`](/docs/cli/reference#session-search) queries the same index. It can find a Codex transcript even if the session never ran in Orca. To inspect the saved transcript, find the session in **Agent Session History** on the recording computer and choose **Open Log** when available.
+
+[`orca agent read`](/docs/cli/reference#agents-by-id) needs an Orca session ID. Get one from `orca agent list` on the same host or use **Copy Orca Session ID** in the agent's chat or terminal menu. **Copy Session ID** in Session History gives you the provider's ID. Adding `orca_session_id:` to it doesn't convert it to an Orca ID.
 
 ## Scope
 
