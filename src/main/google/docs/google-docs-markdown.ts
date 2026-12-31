@@ -2,6 +2,7 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { decodeMarkdownEntity } from '#shared/text/html-entities'
 import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
 import {
   codeSpanEnds,
@@ -31,7 +32,8 @@ const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
 const AMPERSAND_REFERENCE = /&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);/g
 // Decode in one pass so an escaped ampersand cannot start a character reference.
 const LINK_ESCAPE = new RegExp(`${ESCAPED_PUNCTUATION.source}|${AMPERSAND_REFERENCE.source}`, 'g')
-const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
+const ENTITY = String.raw`&(?:#[xX][\da-fA-F]{1,6}|#\d{1,7}|[A-Za-z][A-Za-z\d]{0,31});`
+const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)|${ENTITY}`, 'g')
 const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
 // A path such as `app/[[...slug]]/page.tsx` nests two deep.
 const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
@@ -117,6 +119,11 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
     marks.lastIndex = last
     if (escaped !== undefined) {
       text += escaped
+      continue
+    }
+    if (whole.startsWith('&')) {
+      // Docs drops form feeds and returns, shifting later styles, and reads leading tabs as list levels.
+      text += decodeMarkdownEntity(whole).replace(/[\t\f\r]/, ' ')
       continue
     }
     const start = offset + text.length
