@@ -12,7 +12,9 @@ import { createCanonicalOrcaSessionResolver } from '../../runtime/orchestration/
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { isBotOwnChat } from '../../bots/chats/bot-own-chat'
 import { botOfSession } from '../../bots/chats/bot-session-tabs'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { handOverBotChatToHome } from '../../bots/runs/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/chats/bot-home-of'
@@ -301,56 +303,68 @@ async function writableChatHost(runtime: OrcaRuntimeService): Promise<ChatHost |
   return host && !host.deps.store.readOnly ? host : null
 }
 
-/** The chats `sessionIds` belong to, each once. */
-function chatsOf(host: ChatHost, sessionIds: readonly string[]) {
-  const chats = sessionIds.flatMap((id) => chatLineage(host, id) ?? [])
-  return [...new Map(chats.map((chat) => [chat.root, chat])).values()]
-}
-
-/** Before a bot goes with every chat: ends their turns, and answers the agents' conversations only
- *  these chats hold, which nothing can name once they are deleted. */
-export async function stopBotChats(
-  runtime: OrcaRuntimeService,
-  sessionIds: readonly string[]
-): Promise<DeletedChatConversation[]> {
+/** This bot's chats, its Home and room chats included; never a worker running in its home, nor a chat
+ *  whose /clear chain reaches out of it. Refuses when the chats can't be deleted. */
+export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
   const host = await writableChatHost(runtime)
-  const chats = host ? chatsOf(host, sessionIds) : []
-  for (const chat of chats) {
-    if (!(await stopChat(runtime, host!, chat.records))) {
-      throw new InvalidArgumentError("Couldn't stop one of this bot's chats. Try again.")
-    }
+  if (!host) {
+    throw new InvalidArgumentError("Orca can't open its chats right now, so nothing was deleted.")
   }
-  return host ? conversationsHeldByChats(host, chats) : []
-}
-
-const conversationsHeldByChats = (host: ChatHost, chats: ReturnType<typeof chatsOf>) =>
-  conversationsHeldOnlyBy(
-    host.deps.store,
-    chats.flatMap(({ records }) => records.map(({ sessionId }) => sessionId))
+  const { store } = host.deps
+  const reader = readAgentSessionRecordStore()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const rootOf = createCanonicalOrcaSessionResolver(reader)
+  const byRoot = new Map<string, AgentSessionRecord[]>()
+  for (const record of store.listRecords('deletion')) {
+    const { sessionId } = record
+    const root = isOrcaSessionId(sessionId) ? rootOf(sessionId) : sessionId
+    const records = byRoot.get(root) ?? []
+    byRoot.set(root, records)
+    records.push(record)
+  }
+  const chats = [...byRoot].flatMap(([root, records]) =>
+    records.every(({ location }) => location.workspaceId === home) &&
+    records.some(({ sessionId }) => {
+      const chat = store.getConversation(sessionId)
+      return (
+        isBotGroupMemberSession(sessionId) || (reader && chat && isBotOwnChat(chat, db, reader))
+      )
+    })
+      ? [{ root, records }]
+      : []
   )
-
-/** The agents whose own files hold a conversation of these chats. */
-export async function agentsOfChats(
-  runtime: OrcaRuntimeService,
-  sessionIds: readonly string[]
-): Promise<string[]> {
-  const host = await writableChatHost(runtime)
-  const held = host ? conversationsHeldByChats(host, chatsOf(host, sessionIds)) : []
-  return [...new Set(held.map(({ provider }) => provider))]
+  return { host, chats }
 }
 
-/** Deletes a deleted bot's chats, its Home and room chats included: nothing is handed on. */
+export type BotChats = Awaited<ReturnType<typeof readBotChats>>
+
+/** The agents that list a conversation of these chats in a history of their own. */
+export function agentsKeepingCopies({ host, chats }: BotChats): string[] {
+  const providers = chats.flatMap(({ records }) =>
+    records.flatMap(({ sessionId }) => {
+      const chat = host.deps.store.getConversation(sessionId)
+      return chat ? chatConversations(chat).map(({ provider }) => provider) : []
+    })
+  )
+  return [...new Set(providers)]
+    .filter((agent) => structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length)
+    .sort()
+}
+
+/** Deletes a deleted bot's chats: nothing is handed on. */
 export async function deleteBotChats(
   runtime: OrcaRuntimeService,
-  sessionIds: readonly string[]
+  { host, chats }: BotChats
 ): Promise<void> {
-  const host = await writableChatHost(runtime)
-  for (const chat of host ? chatsOf(host, sessionIds) : []) {
-    if ((await stopAndForget(runtime, host!, chat, true)) !== 'forgotten') {
-      throw new InvalidArgumentError("Couldn't delete one of this bot's chats. Try again.")
+  for (const chat of chats) {
+    if ((await stopAndForget(runtime, host, chat, true)) !== 'forgotten') {
+      throw new InvalidArgumentError(
+        "One of its chats couldn't be deleted. Delete the bot again to finish."
+      )
     }
     settleDeletedChat(runtime, chat.records)
-    retireDeletedChat(runtime, host!, chat.records)
+    retireDeletedChat(runtime, host, chat.records)
   }
 }
 
