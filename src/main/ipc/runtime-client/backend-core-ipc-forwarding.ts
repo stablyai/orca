@@ -1,3 +1,6 @@
+import { BUN_AOT_RUNTIME_PROGRESS_CHANNEL } from '#shared/runtime/bun-aot-runtime-contract'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { admitResourceView } from './backend-resource-view'
 import {
   BrowserWindow,
   ipcMain,
@@ -12,6 +15,7 @@ import {
   isBackendRuntimeControlInvokeChannel
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
+import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
@@ -40,6 +44,7 @@ export { tagAgentStatusSnapshotForSender }
 
 export type BackendCoreIpcForwarder = {
   register(): void
+  refreshBunRuntimeStatus(incarnation: string): void
   dispose(): void
   invoke(
     channel: BackendCoreIpcInvokeChannel,
@@ -52,7 +57,12 @@ export type BackendCoreIpcForwarder = {
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
-const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>(BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS)
+const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
+const FULL_TRUST_IPC_CHANNELS = new Set<string>([
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((channel) => channel.startsWith(BUN_RUNTIME_PREFIX))
+])
 
 function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInvokeChannel) {
   if (channel.startsWith('worktrees:')) {
@@ -80,6 +90,8 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
+  // Undefined until the first request. Null means the window asked during an outage.
+  let runtimeStatusOwner: string | null | undefined
   const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
@@ -97,7 +109,7 @@ export function createBackendCoreIpcForwarder(
     if (!isCurrentRenderer(event)) {
       throw new Error(`Core IPC call (${channel}) must originate from the current main frame`)
     }
-    if (FULL_TRUST_ACCOUNT_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
+    if (FULL_TRUST_IPC_CHANNELS.has(channel) && !isFullTrustRendererSender(event.sender)) {
       throw new Error(`Core IPC call (${channel}) requires a full Orca window`)
     }
     if (channel === 'telemetry:countOpen' && !isTrustedBrowserRenderer(event.sender)) {
@@ -183,6 +195,8 @@ export function createBackendCoreIpcForwarder(
     args: unknown[],
     surviveReload: boolean
   ): Promise<unknown> => {
+    const resourceView =
+      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
     // A sender can outlive its window registration. Never reuse earlier trust for deletion.
     if (
@@ -195,6 +209,9 @@ export function createBackendCoreIpcForwarder(
         error: 'unauthorized_sender',
         ...(channel === 'orcaProfiles:accountDeletionStart' && { errorCode: 'unauthorized_sender' })
       }
+    }
+    if (channel === 'app:bunAotRuntime:getStatus') {
+      runtimeStatusOwner = options.getBackendIncarnation()
     }
     options.trackSender(event.sender)
     const controller = new AbortController()
@@ -232,6 +249,9 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
+      if (resourceView) {
+        return null
+      }
       throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
@@ -283,6 +303,24 @@ export function createBackendCoreIpcForwarder(
   return {
     invoke: (channel, event, args) => forwardInvoke(channel, event, args),
     listRepos: (event) => forwardInvoke('repos:list', event, []),
+    refreshBunRuntimeStatus(incarnation) {
+      if (runtimeStatusOwner === undefined || runtimeStatusOwner === incarnation) {
+        return
+      }
+      runtimeStatusOwner = incarnation
+      void backend
+        .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+          channel: 'app:bunAotRuntime:getStatus',
+          senderId: 0,
+          args: []
+        })
+        .then((status) => {
+          if (options.getBackendIncarnation() === incarnation) {
+            sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
+          }
+        })
+        .catch((error) => console.warn('[runtime] Could not refresh status', error))
+    },
     register(): void {
       removeHandlers()
       ipcMain.handle(PR_REFRESH_BACKEND_INCARNATION, (event) =>

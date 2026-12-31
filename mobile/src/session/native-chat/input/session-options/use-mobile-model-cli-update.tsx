@@ -4,19 +4,19 @@ import {
   AGENT_CLI_MODEL_REQUIREMENT_AGENTS,
   AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY,
   isAgentCliUpdateAgent
-} from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   agentCliUpdateBusy,
   agentCliUpdateOfferedRow,
   type AgentCliUpdateRun
-} from '../../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
-import { parseExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
-import type { SessionOptionsSurface } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { SessionOptionsSurface } from '#shared/native-chat/input/native-chat-session-options'
 import {
   modelCliUpdateFacts,
   resolveModelCliUpdatePrompt
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-model-cli-update'
+} from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
 import { agentCliUpdatesCheck } from '../../../../host-screen/identity/updates/agent-cli-update-operations'
 import {
   HostAgentCliUpdateFailureSheet,

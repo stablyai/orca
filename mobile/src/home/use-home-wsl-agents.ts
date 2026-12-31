@@ -66,7 +66,7 @@ export function useHomeWorktreeInfo(
 }
 
 /** Adds each desktop's WSL hosts' agents, read only while focused and after a row notice; no unwatch. */
-export function useHomeWslAgents(
+function useHomeWslAgents(
   homeHosts: readonly HomeHost[],
   isLive: (hostId: string, readAt: number) => boolean,
   subscribed: boolean,

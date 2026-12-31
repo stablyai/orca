@@ -24,7 +24,7 @@ export type WindowTabStartArgs = [
   opts: WindowTabCreateOptions & WindowTabStartInputs
 ]
 
-export type WindowTabStartsHost = {
+type WindowTabStartsHost = {
   getStore(): WindowTabStartHost['store']
   getNotifier(): Pick<RuntimeNotifier, 'startupDraftNotPasted'> | null
   getSessionHostIdsForTab(worktreeId: string, tabId: string): readonly WorkspaceSessionPartitionId[]

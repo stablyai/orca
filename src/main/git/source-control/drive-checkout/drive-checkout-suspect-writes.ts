@@ -7,9 +7,7 @@ import { driveCheckoutSuspectsWithin } from './drive-checkout-suspect-status'
 import { bulkPathspecCommands } from '../git-pathspec'
 
 /** The write a path operation redoes for its suspects; pathspecs are appended after `--`. */
-export type DriveCheckoutSuspectWrite =
-  | readonly ['add', '--update']
-  | readonly ['restore', '--worktree']
+type DriveCheckoutSuspectWrite = readonly ['add', '--update'] | readonly ['restore', '--worktree']
 
 /** Index entries at stage 0 among `paths`; unmerged ones are left to the caller's own write. */
 async function listMergedTrackedPaths(

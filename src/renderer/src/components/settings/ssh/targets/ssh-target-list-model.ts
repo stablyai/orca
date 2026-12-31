@@ -86,7 +86,7 @@ export function sshTargetGroupCheckState(
   return count === ids.length ? true : 'indeterminate'
 }
 
-export type SshBulkRemoveSkipReason = 'managed-server' | 'workspaces'
+type SshBulkRemoveSkipReason = 'managed-server' | 'workspaces'
 
 export type SshBulkRemovePlan = {
   removable: SshTarget[]

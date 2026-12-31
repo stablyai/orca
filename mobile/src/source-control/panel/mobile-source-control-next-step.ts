@@ -1,16 +1,16 @@
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { PRInfo } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import { resolveGitHubPRMergeMethods } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import { getGitHubPRPrimaryReviewer } from '../../../../src/shared/github/pull-requests/pr-reviewer-display'
-import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-items/work-item-types'
-import { isCompletePRCheckOwner } from '../../../../src/shared/github/checks/complete-pr-check-owner'
-import type { PRCheckDetail } from '../../../../src/shared/github/checks/check-types'
-import { summarizeProviderChecks } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { getBrokenChecks } from '../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { getGitHubPRPrimaryReviewer } from '#shared/github/pull-requests/pr-reviewer-display'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import type {
   SourceControlNextStep,
   SourceControlNextStepReview
-} from '../../../../src/shared/source-control/decisions/source-control-next-step-decision'
+} from '#shared/source-control/decisions/source-control-next-step-decision'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
 import { checkNeedsAction } from '../review/pull-request/checks/pr-checks-presentation'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
@@ -29,7 +29,7 @@ export type MobileNextStepIcon =
 
 export type MobileNextStepTone = 'primary' | 'secondary' | 'merge'
 
-export type MobileNextStepReason = { lead?: string; text: string }
+type MobileNextStepReason = { lead?: string; text: string }
 
 export type MobileNextStepBarView =
   | { kind: 'hidden' }
@@ -48,7 +48,7 @@ export type MobileNextStepBarView =
   | { kind: 'auto_merge_on'; loading: boolean; disabled: boolean; onCancel: () => void }
   | { kind: 'merged'; baseRef: string | null }
 
-export type MobileNextStepHandlers = {
+type MobileNextStepHandlers = {
   completeMerge: () => void
   resolveConflicts: (scope: 'local' | 'review') => void
   fixChecks: () => void
@@ -56,7 +56,7 @@ export type MobileNextStepHandlers = {
   setAutoMerge: (enabled: boolean) => void
 }
 
-export type BuildMobileNextStepBarArgs = {
+type BuildMobileNextStepBarArgs = {
   step: SourceControlNextStep
   primaryAction: MobileSourceControlPrimaryAction
   createPrAction: MobileCreatePrAction

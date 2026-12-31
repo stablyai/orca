@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import type { ExecutionHostId } from '../../../../../../src/shared/execution-host/execution-host'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   hostReadsSavedModelCatalogsOnly,
   selectHostModelCatalogSnapshot,
   withHostModelCatalogAnswer,
   type HostModelCatalogSnapshot
-} from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import { joinHostModelListingWait } from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-listing-waits'
-import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
+} from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { joinHostModelListingWait } from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
@@ -123,7 +123,7 @@ export function useHostModelCatalogCache(args: {
   }, [agent, exec, hostId, queryClient])
 }
 
-export type HostModelList = { catalog: AgentSessionModelCatalogResult; pending: boolean }
+type HostModelList = { catalog: AgentSessionModelCatalogResult; pending: boolean }
 
 /** Demands the live account catalog for one active agent so cold, stale or older hosts still list its models. */
 function useDemandHostModelCatalog(args: {

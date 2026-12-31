@@ -39,7 +39,7 @@ export type CmdJActionResult = CmdJQuickAction & {
   order: number
 }
 
-export type CmdJMiddleResult = CmdJSettingsResult | CmdJActionResult
+type CmdJMiddleResult = CmdJSettingsResult | CmdJActionResult
 
 /** Ranked row plus the cross-section class that decides which palette section leads. */
 export type CmdJRankedMiddleResult = CmdJMiddleResult & {
@@ -52,7 +52,7 @@ type RankedResult = {
   score: number
 }
 
-/** Rules 1-3 need an exact keyword hit, 4-5 only a prefix, 6 is the token-score fallback, 7 uses entryKeywords. */
+/** Rules 1-3 need an exact title or keyword hit, 4-5 only a prefix, 6 is the token-score fallback, 7 uses entryKeywords. */
 function middleRuleQualityClass(rule: number): PaletteResultQualityClass {
   if (rule <= 3) {
     return 'exact-intent'
@@ -97,7 +97,7 @@ const SETTINGS_ALIASES: Record<string, string[]> = {
   privacy: ['telemetry']
 }
 
-export const CMD_J_PALETTE_QUERY_MAX_BYTES = 2 * 1024
+const CMD_J_PALETTE_QUERY_MAX_BYTES = 2 * 1024
 
 export function isCmdJPaletteQueryTooLarge(
   query: string,
@@ -238,7 +238,11 @@ function rankingForCandidate(
       : null
   }
 
-  if (candidate.kind === 'action' && candidate.verbKeywords.some((keyword) => query === keyword)) {
+  if (
+    candidate.kind === 'action' &&
+    (candidate.verbKeywords.some((keyword) => query === keyword) ||
+      normalizeCmdJPaletteQuery(candidate.title) === query)
+  ) {
     return { result: candidate, rule: 1, score: 0 }
   }
 
