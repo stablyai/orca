@@ -148,18 +148,24 @@ export function automationWontFireNote(
   if (!unheard) {
     return null
   }
-  const connectors = formatList(
-    t,
-    unheard.sources.map((source) =>
-      isConnectorSource(source)
-        ? CONNECTOR_SOURCE_NAMES[source]
-        : source === 'webhook'
-          ? 'webhook'
-          : 'Google'
-    ),
-    intlLocale,
-    { type: 'disjunction' }
-  )
+  const names = [
+    ...new Set(
+      unheard.sources.map((source) =>
+        isConnectorSource(source)
+          ? CONNECTOR_SOURCE_NAMES[source]
+          : source === 'webhook'
+            ? 'webhook'
+            : 'Google'
+      )
+    )
+  ]
+  if (unheard.hasAvailableEvents) {
+    const triggers = formatList(t, names, intlLocale, { type: 'conjunction' })
+    return t('automations.unavailableEventTriggers', '{{triggers}} triggers are unavailable', {
+      triggers
+    })
+  }
+  const connectors = formatList(t, names, intlLocale, { type: 'disjunction' })
   return unheard.scheduled
     ? t(
         'automations.eventsWontFire',

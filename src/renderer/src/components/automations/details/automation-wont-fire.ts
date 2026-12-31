@@ -47,7 +47,7 @@ export function automationWontFire<B extends ListedBot>(
   if (!unheard) {
     return null
   }
-  const { sources, scheduled } = unheard
+  const { sources, scheduled, hasAvailableEvents } = unheard
   // The caller's own bot, not the copy carrying the host's word.
   const bot = bots.find((entry) => entry.id === unheard.bot.id) ?? unheard.bot
   // Gmail and Calendar both come through the bot's one Google switch.
@@ -62,6 +62,16 @@ export function automationWontFire<B extends ListedBot>(
       )
     )
   ]
+  if (hasAvailableEvents) {
+    const unavailable = sources.includes('webhook') ? [...names, 'Webhook'] : names
+    const triggers = new Intl.ListFormat(getIntlLocale()).format(unavailable)
+    const label = translate(
+      'automations.unavailableEventTriggers',
+      '{{triggers}} triggers are unavailable',
+      { triggers }
+    )
+    return { bot, label, needsConnector: names.length > 0 }
+  }
   if (names.length === 0) {
     const label = scheduled
       ? translate(

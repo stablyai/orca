@@ -9930,7 +9930,8 @@
       "nextRun": "Runs on events"
     },
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
-    "wontFire": "Won’t run: needs the {{connectors}} connector"
+    "wontFire": "Won’t run: needs the {{connectors}} connector",
+    "unavailableEventTriggers": "{{triggers}} triggers are unavailable"
   },
   "auto": {
     "components": {

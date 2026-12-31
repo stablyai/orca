@@ -221,23 +221,33 @@ export function wontFireNote(bot: BotConnectors, triggers: readonly EventRule[])
 }
 
 /** A bot automation's event sources its bot has no connector for; null when it hears them all or
- *  the bot is not listed (deleted, or another host's). `scheduled`: its schedule still runs it. */
+ *  the bot is not listed (deleted, or another host's). */
 export function automationUnheardSources<B extends BotConnectors & Pick<Bot, 'id'>>(
   automation: Pick<Automation, 'dtstart'> & {
     bot?: { botId: string }
     on?: readonly EventRule[]
   },
   bots: readonly B[]
-): { bot: B; sources: AutomationEventSource[]; scheduled: boolean } | null {
+): {
+  bot: B
+  sources: AutomationEventSource[]
+  scheduled: boolean
+  hasAvailableEvents: boolean
+} | null {
   const botId = automation.bot?.botId
   const bot = botId ? bots.find((entry) => entry.id === botId) : undefined
   if (!bot) {
     return null
   }
   // As in wontFireNote: a list that doesn't say whether the cloud takes webhooks lets them fire.
-  const heard = { ...bot, webhooks: bot.webhooks ?? true }
-  const sources = [
-    ...new Set(unheardEventTriggers(heard, automation.on ?? []).map((t) => t.source))
-  ]
-  return sources.length > 0 ? { bot, sources, scheduled: hasAutomationSchedule(automation) } : null
+  const triggers = automation.on ?? []
+  const unheard = unheardEventTriggers({ ...bot, webhooks: bot.webhooks ?? true }, triggers)
+  return unheard.length > 0
+    ? {
+        bot,
+        sources: [...new Set(unheard.map(({ source }) => source))],
+        scheduled: hasAutomationSchedule(automation),
+        hasAvailableEvents: unheard.length < triggers.length
+      }
+    : null
 }
