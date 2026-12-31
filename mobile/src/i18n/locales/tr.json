@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "Bildirim ayarları güncellenemedi. Tekrar deneyin.",
       "progress": "Başlangıç adımlarındaki ilerleme",
       "saveChoiceFailed": "Seçiminiz kaydedilemedi. Tekrar deneyin.",
+      "saveChoiceUnconfirmed": "Orca, seçiminizin kaydedildiğini doğrulayamadı.",
       "stepProgress": "{{total}} adımın {{step}}. adımı"
     },
     "notifications": {

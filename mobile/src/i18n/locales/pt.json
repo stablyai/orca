@@ -245,6 +245,7 @@
       "notificationSettingsFailed": "Não foi possível atualizar as configurações de notificações. Tente novamente.",
       "progress": "Progresso da integração",
       "saveChoiceFailed": "Não foi possível salvar sua escolha. Tente novamente.",
+      "saveChoiceUnconfirmed": "O Orca não conseguiu confirmar se sua escolha foi salva.",
       "stepProgress": "Etapa {{step}} de {{total}}"
     },
     "notifications": {

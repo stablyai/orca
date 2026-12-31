@@ -177,6 +177,7 @@
       "notificationSettingsFailed": "Не удалось обновить настройки уведомлений. Повторите попытку.",
       "progress": "Ход первоначальной настройки",
       "saveChoiceFailed": "Не удалось сохранить ваш выбор. Повторите попытку.",
+      "saveChoiceUnconfirmed": "Orca не удалось подтвердить, что ваш выбор сохранён.",
       "stepProgress": "Шаг {{step}} из {{total}}"
     },
     "notifications": {

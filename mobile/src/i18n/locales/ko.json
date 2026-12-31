@@ -241,6 +241,7 @@
       "notificationSettingsFailed": "알림 설정을 업데이트하지 못했습니다. 다시 시도하세요.",
       "progress": "온보딩 진행 상황",
       "saveChoiceFailed": "선택 사항을 저장하지 못했습니다. 다시 시도하세요.",
+      "saveChoiceUnconfirmed": "Orca가 선택 사항이 저장되었는지 확인하지 못했습니다.",
       "stepProgress": "{{total}}단계 중 {{step}}단계"
     },
     "notifications": {
