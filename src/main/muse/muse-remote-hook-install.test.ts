@@ -25,7 +25,7 @@ async function installDuringSaves(saves: string[]) {
     localDiskSftp({
       home,
       onBeforeWrite: (path) => {
-        const save = dirname(path) === dirname(settingsPath) ? pending.shift() : undefined
+        const save = path.includes('/.config/muse/') ? pending.shift() : undefined
         if (save !== undefined) {
           writeFileSync(settingsPath, save)
         }
