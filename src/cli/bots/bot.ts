@@ -76,9 +76,11 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
     }
     const bot = getPresentStringFlag(flags, 'bot')
+    const dropHandoffs = flags.get('drop-handoffs') === true
     const result = await callBots(client, 'bots.chats.close', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
+      ...(dropHandoffs ? { dropHandoffs } : {}),
       chatIds
     }).catch((error: unknown) => {
       if (isMethodMissing(error, HOSTS_BEFORE.v1_4_321)) {
@@ -92,7 +94,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     if (result.result.chats.some((chat) => chat.status === 'refused')) {
       process.exitCode = 1
     }
-    printResult(result, json, formatBotChatsClose)
+    printResult(result, json, (value) => formatBotChatsClose(value, dropHandoffs))
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

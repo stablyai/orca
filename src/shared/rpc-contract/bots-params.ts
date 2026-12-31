@@ -143,6 +143,7 @@ export const BotChatsClose = lazyZodSchema(() =>
     /** The bot by id or name, resolved by the host from its roster alone. */
     bot: OptionalString,
     callerSessionId: OptionalString,
+    dropHandoffs: OptionalBoolean,
     chatIds: z.array(z.string().min(1)).min(1).max(100)
   })
 )

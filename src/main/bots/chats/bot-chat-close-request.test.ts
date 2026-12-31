@@ -21,6 +21,7 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots/chats/chats-close'
+import { botAnswerPayload } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-answer'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
 import type { TabPerson } from '../team-share/teammate-rules'
@@ -98,8 +99,9 @@ describe('orca bot chats close', () => {
     const linked = new Set<string>()
     const pinned = new Set<string>()
     const tabPeople = new Map<string, TabPerson[]>()
+    const itemWrites = new BotItemWriteRevisions()
     /** What happens after the agent stopped, before its tab goes. */
-    const beforeTabGoes: { run?: () => Promise<unknown> } = {}
+    const beforeTabGoes: { run?: () => Promise<unknown>; keepTab?: boolean } = {}
     const runtime = asRuntime({
       parts: {
         bots: {
@@ -108,7 +110,7 @@ describe('orca bot chats close', () => {
             linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
           }),
           botItems: {
-            itemWrites: new BotItemWriteRevisions(),
+            itemWrites,
             existingStore: async () => asyncItemsRemote(store)
           },
           records: { list: () => bots, assertEnabled: () => {} }
@@ -146,16 +148,26 @@ describe('orca bot chats close', () => {
         tabClose: {
           closeChatTabs: async () => {
             await beforeTabGoes.run?.()
-            return { hostList: true }
+            return { hostList: !beforeTabGoes.keepTab }
           }
         },
         commands: { automations: { list: () => automations, listRuns: () => [] } }
       }
     })
-    /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */
-    const close = async (chatIds: string[], from?: OrcaSessionId, terminalHandle?: string) => {
+    /** Runs the command from `from` (else the owner's own terminal). */
+    const request = async (
+      chatIds: string[],
+      from?: OrcaSessionId,
+      terminalHandle?: string,
+      dropHandoffs = false
+    ) => {
       const { chats } = await BOT_CHATS_CLOSE_METHOD.handler(
-        { bot: 'Finish Bot', chatIds, ...(from ? { callerSessionId: from } : {}) },
+        {
+          bot: 'Finish Bot',
+          chatIds,
+          ...(from ? { callerSessionId: from } : {}),
+          ...(dropHandoffs ? { dropHandoffs } : {})
+        },
         asStub<RpcContext>({
           runtime,
           caller: { kind: 'local-cli' },
@@ -163,9 +175,39 @@ describe('orca bot chats close', () => {
           ...(terminalHandle ? { orchestrationCompatibilityEvidence: { terminalHandle } } : {})
         })
       )
-      return chats.map((chat) => (chat.status === 'refused' ? chat.reason : chat.status))
+      return chats
     }
+    const close = async (...args: Parameters<typeof request>) =>
+      (await request(...args)).map((chat) =>
+        chat.status === 'refused' ? chat.reason : chat.status
+      )
     const place = (id: string) => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(id)
+    const pauseDropAfterRetirement = async () => {
+      const readers = r.host.deps.journalDatabase.readers
+      const point = readers.point.bind(readers)
+      const reading = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      const read = vi.spyOn(readers, 'point').mockImplementation(async (query, options) => {
+        const result = await point(query, options)
+        if (
+          query.sessionId === TASK_CHAT &&
+          query.operation.kind === 'input-read' &&
+          query.operation.operation.kind === 'recoverable-submissions' &&
+          place(TASK_CHAT) === 'closed'
+        ) {
+          read.mockRestore()
+          reading.resolve()
+          await resume.promise
+        }
+        return result
+      })
+      const pending = request([TASK_CHAT], HOME, undefined, true)
+      await reading.promise
+      return () => {
+        resume.resolve()
+        return pending
+      }
+    }
     return {
       r,
       d,
@@ -176,27 +218,336 @@ describe('orca bot chats close', () => {
       pinned,
       tabPeople,
       beforeTabGoes,
+      itemWrites,
+      pauseDropAfterRetirement,
+      request,
+      drop: () => close([TASK_CHAT], HOME, undefined, true),
       close,
       place
     }
   }
 
+  function send(
+    d: OrchestrationDb,
+    id: string,
+    {
+      from = TASK_CHAT,
+      to = OTHER_HOME,
+      purpose = 'handoff',
+      read = true,
+      answersRequest,
+      runId,
+      viaRun
+    }: {
+      from?: OrcaSessionId
+      to?: OrcaSessionId
+      purpose?: 'question' | 'handoff'
+      read?: boolean
+      answersRequest?: string
+      runId?: string
+      viaRun?: boolean
+    } = {}
+  ) {
+    const fromBotId = from === OTHER_HOME ? 'bot-other' : 'bot-2100'
+    const toBotId = to === OTHER_HOME ? 'bot-other' : 'bot-2100'
+    d.botRequests.admitBotRequest({
+      rootKey: answersRequest ?? id,
+      fromBotId,
+      toBotId,
+      purpose,
+      depth: answersRequest ? 2 : 1,
+      record: JSON.stringify({ fromBotId, toBotId, purpose, answersRequest, askers: [] }),
+      message: {
+        id,
+        from: formatOrcaSessionAddress(from),
+        to: viaRun ? `run:${runId}` : formatOrcaSessionAddress(to),
+        subject: id,
+        type: purpose,
+        runId
+      }
+    })
+    if (read) {
+      d.inbox.markAsRead([id], { kind: 'session', sessionId: to })
+    }
+  }
+
+  it("only gives up the closing chat's read handoffs and preserves an answer racing the close", async () => {
+    const { d, close, drop, beforeTabGoes, place } = await setup()
+    send(d, 'waiting')
+    send(d, 'racing')
+    send(d, 'sibling', { from: HOME })
+    send(d, 'incoming', { from: OTHER_HOME, to: TASK_CHAT })
+    await close([TASK_CHAT])
+    expect(place(TASK_CHAT)).toBe('tab')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBeNull()
+    const original = d.inbox.getMessageById('racing')!
+    beforeTabGoes.run = async () =>
+      d.messages.insertMessage({
+        from: original.to_handle,
+        to: original.from_handle,
+        subject: 'Done',
+        replyTo: original.id,
+        threadId: original.id,
+        payload: botAnswerPayload(d, original, false, { to: original.from_handle })
+      })
+    await drop()
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBeNull()
+    const mail = d.inbox.getUnreadMessages(original.from_handle)
+    expect(mail).toMatchObject([{ subject: 'Done' }])
+    d.inbox.markAsRead([mail[0]!.id], { kind: 'session', sessionId: TASK_CHAT })
+    beforeTabGoes.run = undefined
+    expect(await drop()).toEqual(['closed'])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBe('unanswered')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('racing')).toBe('answered')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('sibling')).toBeNull()
+    expect(d.botRequestOutcomes.getBotRequestOutcome('incoming')).toBeNull()
+    expect(d.inbox.getMessageById('waiting')?.read).toBe(1)
+    expect(d.db.prepare('SELECT id FROM messages WHERE read = 0').all()).toEqual([])
+  })
+
+  it('rolls back a failed drop for retry without losing the other batch results', async () => {
+    const { r, d, close, drop, place } = await setup()
+    const first = testChatId(52)
+    await attachChat(r.host, first, 'first')
+    await r.host.tabs.setSessionTabVisibility(first, true)
+    send(d, 'one')
+    send(d, 'two')
+    d.db.exec(`CREATE TRIGGER fail_second_outcome BEFORE INSERT ON bot_request_outcomes
+      WHEN EXISTS (SELECT 1 FROM bot_request_outcomes)
+      BEGIN SELECT RAISE(ABORT, 'write failed'); END`)
+    expect(await close([first, TASK_CHAT, first], HOME, undefined, true)).toEqual([
+      'closed',
+      expect.stringContaining('could not drop'),
+      'already-closed'
+    ])
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(
+      d.db.prepare('SELECT message_id FROM open_bot_requests ORDER BY message_id').all()
+    ).toEqual([{ message_id: 'one' }, { message_id: 'two' }])
+    d.db.exec('DROP TRIGGER fail_second_outcome')
+    expect(await drop()).toEqual(['closed'])
+    expect(d.db.prepare('SELECT * FROM open_bot_requests').all()).toEqual([])
+  })
+
+  it('retries a closed chat after both handoff settlement and mail restoration fail', async () => {
+    const { r, d, store, request, close, drop, place } = await setup()
+    send(d, 'waiting')
+    d.db.exec(`CREATE TRIGGER fail_outcome BEFORE INSERT ON bot_request_outcomes
+      BEGIN SELECT RAISE(ABORT, 'write failed'); END`)
+    const setVisibility = r.store.setSessionTabVisibility.bind(r.store)
+    const visibility = vi
+      .spyOn(r.store, 'setSessionTabVisibility')
+      .mockImplementation((...args) => {
+        if (args[3]?.background) {
+          return Promise.reject(new Error('restore failed'))
+        }
+        return setVisibility(...args)
+      })
+    const results = await request([TASK_CHAT, HOME], HOME, undefined, true)
+    visibility.mockRestore()
+    d.db.exec('DROP TRIGGER fail_outcome')
+    expect(results).toMatchObject([{ status: 'refused' }, { status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(await close([TASK_CHAT])).toEqual(['already-closed'])
+    expect(d.db.prepare('SELECT message_id FROM open_bot_requests').all()).toEqual([
+      { message_id: 'waiting' }
+    ])
+
+    const readItems = store.openInChats.bind(store)
+    vi.spyOn(store, 'openInChats').mockImplementationOnce((...args) => {
+      send(d, 'arrived')
+      return readItems(...args)
+    })
+    expect(await request([TASK_CHAT], HOME, undefined, true)).toMatchObject([{ status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBeNull()
+    expect(d.botRequestOutcomes.getBotRequestOutcome('arrived')).toBeNull()
+    d.botRequestOutcomes.recordBotAnswer('arrived')
+
+    expect(await drop()).toEqual(['closed'])
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBe('unanswered')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('arrived')).toBe('answered')
+    expect(d.db.prepare('SELECT message_id FROM open_bot_requests').all()).toEqual([])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(await drop()).toEqual(['already-closed'])
+    expect(d.db.prepare('SELECT id FROM messages WHERE read = 0').all()).toEqual([])
+  })
+
+  it('keeps a later full close intact when the original drop fails after a reopen', async () => {
+    const { r, d, place, itemWrites, pauseDropAfterRetirement, drop } = await setup()
+    send(d, 'waiting')
+    const resume = await pauseDropAfterRetirement()
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
+    expect(place(TASK_CHAT)).toBe('tab')
+    send(d, 'new')
+    expect(await drop()).toEqual(['closed'])
+    expect(place(TASK_CHAT)).toBe('closed')
+    itemWrites.bump()
+    expect(await resume()).toMatchObject([{ status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('new')).toBe('unanswered')
+  })
+
+  it('leaves settlement to the later close after a reopen', async () => {
+    const { r, d, pauseDropAfterRetirement } = await setup()
+    send(d, 'waiting')
+    const first = await pauseDropAfterRetirement()
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
+    const second = await pauseDropAfterRetirement()
+    const stale = await first()
+    const outcome = d.botRequestOutcomes.getBotRequestOutcome('waiting')
+    expect(await second()).toMatchObject([{ status: 'closed' }])
+    expect(outcome).toBeNull()
+    expect(stale).toMatchObject([{ status: 'refused' }])
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBe('unanswered')
+  })
+
+  it('restores mail after a rename but checks for a reopen at the restore write', async () => {
+    const { r, d, place, itemWrites, pauseDropAfterRetirement, drop } = await setup()
+    send(d, 'waiting')
+    const resume = await pauseDropAfterRetirement()
+    await r.store.setConversationName(TASK_CHAT, 'Renamed')
+    itemWrites.bump()
+    expect(await resume()).toMatchObject([{ status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBeNull()
+
+    const retry = await pauseDropAfterRetirement()
+    itemWrites.bump()
+    const write = r.store.setSessionTabVisibility.bind(r.store)
+    let later: string[] | undefined
+    vi.spyOn(r.store, 'setSessionTabVisibility').mockImplementationOnce(async (...args) => {
+      await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
+      later = await drop()
+      return write(...args)
+    })
+    expect(await retry()).toMatchObject([{ status: 'refused' }])
+    expect(later).toEqual(['closed'])
+    expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('only accepts a local Run belonging to the receiving bot and protects a late worker', async () => {
+    const { d, drop, place, beforeTabGoes } = await setup()
+    const run = d.runs.createRun({
+      objective: 'review',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: OTHER_HOME
+    })
+    send(d, 'routed', { viaRun: true, runId: run.id })
+    send(d, 'wrong-bot', { viaRun: true, runId: run.id, to: HOME })
+    await drop()
+    expect(place(TASK_CHAT)).toBe('tab')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('wrong-bot')).toBeNull()
+    d.botRequestOutcomes.recordBotAnswer('wrong-bot')
+    beforeTabGoes.run = async () => {
+      const task = d.tasks.createTask({ runId: run.id, spec: 'finish handoff' })
+      const worker = d.dispatches.createDispatchContext({
+        taskId: task.id,
+        assigneeHandle: 'term_w1',
+        creator: { kind: 'system' },
+        maxDepth: 5
+      })
+      d.db
+        .prepare("UPDATE dispatch_contexts SET handoff_message_id = 'routed' WHERE id = ?")
+        .run(worker.id)
+    }
+    await drop()
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('routed')).toBeNull()
+    expect(d.inbox.getUnreadMessages(formatOrcaSessionAddress(HOME))).toEqual([])
+    beforeTabGoes.run = undefined
+    d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
+    d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
+    expect(await drop()).toEqual(['closed'])
+    expect(d.botRequestOutcomes.getBotRequestOutcome('routed')).toBe('unanswered')
+  })
+
+  it('keeps every handoff until the other work is settled and the tab really closes', async () => {
+    const { d, store, beforeTabGoes, drop, place, linked } = await setup()
+    const run = d.runs.createRun({
+      objective: 'review',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: TASK_CHAT
+    })
+    send(d, 'waiting', { runId: run.id })
+    const stays = async () => {
+      await drop()
+      expect(place(TASK_CHAT)).toBe('tab')
+      expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBeNull()
+    }
+    const task = d.tasks.createTask({ runId: run.id, spec: 'do work' })
+    d.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_w1',
+      creator: { kind: 'system' },
+      maxDepth: 5
+    })
+    await stays()
+    d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
+    d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
+
+    send(d, 'unread', { read: false })
+    await stays()
+    expect(d.inbox.getMessageById('unread')?.read).toBe(0)
+    d.inbox.markAsRead(['unread'], { kind: 'session', sessionId: OTHER_HOME })
+    send(d, 'question', { purpose: 'question' })
+    await stays()
+    d.botRequestOutcomes.recordBotAnswer('question')
+    const mail = d.messages.insertMessage({
+      from: 'owner',
+      to: formatOrcaSessionAddress(TASK_CHAT),
+      subject: 'Wait'
+    })
+    await stays()
+    d.inbox.markAsRead([mail.id], { kind: 'session', sessionId: TASK_CHAT })
+    linked.add(TASK_CHAT)
+    await stays()
+    linked.clear()
+
+    const readItems = store.openInChats.bind(store)
+    vi.spyOn(store, 'openInChats').mockImplementationOnce((...args) => {
+      send(d, 'arrived')
+      return readItems(...args)
+    })
+    await stays()
+    expect(d.botRequestOutcomes.getBotRequestOutcome('arrived')).toBeNull()
+    beforeTabGoes.keepTab = true
+    await stays()
+    beforeTabGoes.keepTab = false
+    expect(await drop()).toEqual(['closed'])
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBe('unanswered')
+  })
+
+  it('never detaches either end of a delegated request', async () => {
+    const { d, drop, place, beforeTabGoes } = await setup()
+    send(d, 'parent')
+    beforeTabGoes.run = async () =>
+      send(d, 'child', { from: OTHER_HOME, to: HOME, answersRequest: 'parent' })
+    await drop()
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(d.inbox.getUnreadMessages(formatOrcaSessionAddress(HOME))).toEqual([])
+    expect(d.botRequestOutcomes.getBotRequestOutcome('parent')).toBeNull()
+    beforeTabGoes.run = undefined
+    d.botRequestOutcomes.recordBotAnswer('child')
+    send(d, 'incoming', { from: OTHER_HOME, to: TASK_CHAT })
+    send(d, 'forwarded', { answersRequest: 'incoming' })
+    await drop()
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('forwarded')).toBeNull()
+  })
+
   it('leaves every chat that is still needed open, and says why', async () => {
-    const { r, d, store, automations, tabPeople, close, place } = await setup()
+    const { r, store, automations, tabPeople, close, place } = await setup()
     expect(await close([HOME])).toEqual(['It is a Home Chat.'])
     expect(await close([TASK_CHAT], TASK_CHAT)).toEqual(['It is the chat you are asking from.'])
 
     automations.push(makeAuto('auto', 'bot-2100', TASK_CHAT, false))
     expect(await close([TASK_CHAT])).toEqual(['An automation runs in it.'])
     automations.length = 0
-
-    d.db
-      .prepare('INSERT INTO open_bot_requests (from_handle, message_id) VALUES (?, ?)')
-      .run(formatOrcaSessionAddress(TASK_CHAT), 'msg-open')
-    expect(await close([TASK_CHAT])).toEqual([
-      'It has running workers, unread mail or an unanswered request.'
-    ])
-    d.db.prepare("DELETE FROM open_bot_requests WHERE message_id = 'msg-open'").run()
 
     const item = addOpenItem(store, 'bot-2100', TASK_CHAT)
     expect(await close([TASK_CHAT])).toEqual(['It has open items.'])
@@ -322,10 +673,13 @@ describe('orca bot chats close', () => {
     }
     expect(await close([MATE_CHAT], OTHER_HOME)).toEqual(["It is a teammate's chat."])
     await expect(close([TASK_CHAT], MATE_CHAT)).rejects.toThrow("Only the owner's own bots")
-    await expect(close([TASK_CHAT], OTHER_HOME, 'mate-terminal')).rejects.toThrow(
+    send(d, 'private')
+    await expect(close([TASK_CHAT], OTHER_HOME, 'mate-terminal', true)).rejects.toThrow(
       "Only the owner's own bots"
     )
     expect(place(TASK_CHAT)).toBe('tab')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('private')).toBeNull()
+    d.botRequestOutcomes.recordBotAnswer('private')
     expect(await close([TASK_CHAT], OTHER_HOME)).toEqual(['closed'])
   })
 })

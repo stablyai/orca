@@ -91,7 +91,7 @@ export class BotRequestStore {
    * is still open returns the first.
    */
   admitBotRequest(input: BotRequestInput): BotRequestAdmission {
-    return this.withinAdmission(() => {
+    return this.withinRequestWrite(() => {
       const admission = this.admitWithin(input)
       if (admission.kind === 'sent') {
         input.onAdmitted?.()
@@ -100,7 +100,23 @@ export class BotRequestStore {
     })
   }
 
-  private withinAdmission<T>(write: () => T): T {
+  /** Recheck the sender's debts and settle the entire selection in one snapshot, or none. */
+  dropChatHandoffs(select: () => readonly string[] | null): boolean {
+    return this.withinRequestWrite(() => {
+      const ids = select()
+      if (!ids) {
+        return false
+      }
+      for (const id of ids) {
+        if (!this.orchestration.botRequestOutcomes.recordBotRequestOutcome(id, 'unanswered')) {
+          throw new Error('Handoff already settled')
+        }
+      }
+      return true
+    })
+  }
+
+  private withinRequestWrite<T>(write: () => T): T {
     this.db.exec(`SAVEPOINT ${SAVEPOINT}`)
     try {
       const result = write()
@@ -170,7 +186,7 @@ export class BotRequestStore {
     if (!this.getBotRequest(message.id)) {
       throw new Error(`bot request ${message.id} is not reserved`)
     }
-    return this.withinAdmission(() => {
+    return this.withinRequestWrite(() => {
       const stored = this.orchestration.messages.insertMessage(message)
       onAdmitted?.()
       return stored
@@ -218,7 +234,7 @@ export class BotRequestStore {
 
   /** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */
   pruneSettledBotRequests(botId: string): number {
-    return this.withinAdmission(() => {
+    return this.withinRequestWrite(() => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
       const rows = this.db
         .prepare(

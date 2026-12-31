@@ -38,6 +38,7 @@ import {
   hasQueuedRecoverableSubmission,
   isProtectedBackgroundRun
 } from './bot-finished-chat-eligibility'
+import { botOfSession } from './bot-session-tabs'
 import { sideChatOwesNoRunsOrAutomations } from '../runs/bot-side-chat-handover'
 
 export type FinishedBotChatCloseReason = 'task' | 'quiet'
@@ -57,7 +58,8 @@ export const sideChatOwesNothingSync = (
   runtime: OrcaRuntimeService,
   botId: string,
   fromIds: readonly OrcaSessionId[],
-  matchIds: ReadonlySet<string>
+  matchIds: ReadonlySet<string>,
+  collectHandoffs?: string[]
 ): boolean => {
   const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   return sideChatOwesNoRunsOrAutomations(
@@ -65,7 +67,11 @@ export const sideChatOwesNothingSync = (
     runtime.parts.commands.automations.list(),
     botId,
     fromIds,
-    matchIds
+    matchIds,
+    collectHandoffs && {
+      ids: collectHandoffs,
+      runBelongsToBot: (id, target) => botOfSession(runtime.parts.bots.records, id)?.id === target
+    }
   )
 }
 

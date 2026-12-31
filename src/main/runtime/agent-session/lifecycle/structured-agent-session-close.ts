@@ -61,6 +61,8 @@ export type StructuredAgentSessionCloseOptions = {
   closesHeldTab?: true
   /** Callers that handle bot handover on their own boundary (delete, Home `/new`, member close) skip it here. */
   skipBotHandover?: boolean
+  /** A requested close can settle its own waits after tab retirement, before notifying Home. */
+  beforeBotHandover?: () => Promise<boolean>
   /** The chat stops existing (it is deleted): its tab closes in every person's list. */
   chatGone?: true
 }
@@ -138,7 +140,9 @@ export async function closeStructuredAgentSessionChild(
     }
   }
   await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
-  await handOver?.()
+  if (!options.beforeBotHandover || (await options.beforeBotHandover())) {
+    await handOver?.()
+  }
   return {
     stopped: true,
     closeAttempted: true,
@@ -156,13 +160,17 @@ async function settleCancelledStart(
   host: StructuredAgentSessionHost,
   sessionId: string,
   surface: StructuredSessionSurface | null,
-  { runtime, chatGone }: StructuredAgentSessionCloseOptions,
+  { runtime, chatGone, beforeBotHandover }: StructuredAgentSessionCloseOptions,
   handOver: (() => Promise<unknown>) | null
 ): Promise<boolean> {
   try {
     await host.reads.startAttemptsEnded(sessionId)
     if (!structuredSessionCloseSettled(sessionId)) {
       return false
+    }
+    // The caller already saw a refusal. Leave its tab and requests for an explicit retry.
+    if (beforeBotHandover) {
+      return true
     }
     await retireClosedChatTabs(host, sessionId, surface, runtime, chatGone)
     await handOver?.()
