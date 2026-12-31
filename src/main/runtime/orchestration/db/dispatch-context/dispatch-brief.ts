@@ -2,6 +2,7 @@ import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchBriefContext, DispatchBriefRowFields } from './dispatch-brief-record'
 import {
   distinctAskers,
+  isOnePerson,
   OWNER_ACTS_FOR,
   type BotRequestAsker
 } from '#shared/bots/access/bot-acts-for'
@@ -92,6 +93,7 @@ export class DispatchBriefStore extends OrchestrationStore {
     people: readonly BotRequestAsker[],
     finished = false
   ): void {
+    this.keepAnswerWithAsker(dispatchId, people)
     this.orchestration.withoutWorkerStatusNotice(() => {
       const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
       if (!dispatch || !(finished || ['pending', 'dispatched'].includes(dispatch.status))) {
@@ -99,6 +101,18 @@ export class DispatchBriefStore extends OrchestrationStore {
       }
       const now = this.workersActedFor(dispatchId)
       this.updateDispatch(dispatchId, 'acts_for', distinctAskers([...now, ...people]))
+    })
+  }
+
+  /** A Dispatch's report answers a request only while whoever asked it alone writes to the worker. */
+  keepAnswerWithAsker(dispatchId: string, writers: readonly BotRequestAsker[]): void {
+    if (isOnePerson([...this.workersActedFor(dispatchId), ...writers])) {
+      return
+    }
+    this.orchestration.withoutWorkerStatusNotice(() => {
+      this.db
+        .prepare('UPDATE dispatch_contexts SET creator_answer_delivery_id = NULL WHERE id = ?')
+        .run(dispatchId)
     })
   }
 

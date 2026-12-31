@@ -17,6 +17,7 @@ import { resolveOriginTurnEnd } from '../../../../external-conversations/externa
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import { LocalTurnReplyQueue } from '../../../../external-conversations/local-turn-reply-queue'
 import { createIMessageBridge } from '../../../../imessage/imessage-bridge'
+import { larkRequests } from '../../../../lark/lark-own-answers'
 import { LarkBridge } from '../../../../lark/lark-bridge'
 import { larkConversationExternalId } from '../../../../lark/lark-message-text'
 import type { LarkRestClient } from '../../../../lark/lark-rest-client'
@@ -78,7 +79,7 @@ beforeEach(() => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   setStructuredAgentSessionHost({
-    deps: { store: { connectorReplies: () => journal } }
+    deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
 })
 
@@ -277,7 +278,7 @@ async function restart(): Promise<{ handler: ReplyHandler; stop: () => void }> {
     await import('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   registry.setStructuredAgentSessionHost({
-    deps: { store: { connectorReplies: () => journal } }
+    deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
   const { CONNECTOR_METHODS: methods } = await import('./connector')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply's handler, as above.
@@ -295,6 +296,7 @@ function reply(
 ) {
   const bots = {
     getExternalConversationSeam: () => ({
+      turnAnswerDeliveryId: () => undefined,
       replyTarget: () => ({
         key: rig.key,
         turnId: 1,
@@ -309,6 +311,32 @@ function reply(
   }
   return handler({ sessionId, replyId, text }, { runtime: { parts: { bots } } })
 }
+
+it('counts a Feishu/Lark reply as its chat’s work, also one named by its pane', async () => {
+  const rig = await larkRig()
+  const target = {
+    key: rig.key,
+    turnId: 9,
+    sessionId: CHAT,
+    worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId),
+    bot: { kind: 'bot', botId: BOT.id }
+  }
+  const bots = {
+    getExternalConversationSeam: () => ({
+      turnAnswerDeliveryId: (_chats: unknown, id: string) => (id === CHAT ? 'om_asked' : undefined),
+      replyTarget: () => target
+    }),
+    records: { enabled: () => true, list: () => [BOT] },
+    ...rig.drainers
+  }
+  await replyHandler(
+    { paneKey: PANE, replyId: '6a4d0c9e-6a35-4c57-9b0e-2b8f0c0a7d11', text: 'Counting.' },
+    { runtime: { parts: { bots } } }
+  )
+  const fill = { answerDeliveryId: 'report:1', turnStartedAt: 9 }
+  expect(larkRequests({ conversation: rig.key, fill }, ['report:1'])).toEqual(['om_asked'])
+  await rig.close()
+})
 
 function backgroundFollowupWords(
   key: Rig['key'],

@@ -31,6 +31,10 @@ export type BotRequestAsker =
   | BotRequestPerson
   | { kind: 'unknown'; notOwner?: true }
 
+/** An asker as a Dispatch keeps them. `as`: the teammate with full access whose work counts as the
+ *  owner's. `withOthers`: others wrote in the turn that started it too. */
+export type DispatchAsker = BotRequestAsker & { as?: BotRequestPerson; withOthers?: true }
+
 /** The people of a list who asked, without the mark; the owner needs none. */
 export const whoAsked = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
   people.flatMap((one): BotRequestAsker[] => {
@@ -108,20 +112,49 @@ export function threadActsFor(
 }
 
 /** Every asker once, the first kept: a list of people a request is held to, all of them at once. */
-export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAsker[] {
-  const seen = new Map<string, BotRequestAsker>()
+export function distinctAskers(askers: readonly DispatchAsker[]): DispatchAsker[] {
+  const seen = new Map<string, DispatchAsker>()
   for (const asker of askers) {
     const key =
       asker.kind === 'person'
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
-        : `${asker.kind}${asker.kind === 'unknown' && asker.notOwner ? ':not-owner' : ''}`
+        : asker.kind === 'owner'
+          ? `owner:${personKey(asker)}`
+          : `unknown${asker.notOwner ? ':not-owner' : ''}`
     const known = seen.get(key)
     const relayed = known?.kind === 'person' && asker.kind === 'person' && asker.relayed
     const one: BotRequestAsker =
       known?.kind === 'person' && relayed ? { ...known, relayed } : (known ?? asker)
-    seen.set(key, asker.kind === 'person' && asker.asked ? askedBy(one) : one)
+    const merged = asker.kind === 'person' && asker.asked ? askedBy(one) : one
+    seen.set(key, asker.withOthers ? { ...merged, withOthers: true } : merged)
   }
   return [...seen.values()]
+}
+
+/** The same for one person wherever they write: the owner and a teammate in an app or in Orca, and that
+ *  teammate where their work counts as the owner's; null for someone Orca can't name. */
+function personKey(asker: DispatchAsker): string | null {
+  if (asker.kind === 'unknown') {
+    return null
+  }
+  const person = asker.kind === 'owner' ? asker.as : asker
+  if (!person || person.role === 'owner') {
+    return 'owner'
+  }
+  const account = person.source === 'orca' ? person.userId : person.viaAccount
+  return account
+    ? `account:${account}`
+    : `${person.source}:${person.workspaceId ?? ''}:${person.userId}`
+}
+
+/** Whether these name one person alone; two Orca can't name may be two. */
+export function isOnePerson(askers: readonly DispatchAsker[]): boolean {
+  const [one, ...more] = askers.map(personKey)
+  return (
+    one !== undefined &&
+    more.every((other) => other !== null && other === one) &&
+    !askers.some((by) => by.withOthers)
+  )
 }
 
 /** What started an automation run, as the host recorded it ("Slack message from Carol in #orca"):
