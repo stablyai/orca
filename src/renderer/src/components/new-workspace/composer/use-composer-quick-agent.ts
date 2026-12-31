@@ -67,6 +67,22 @@ function customChatOffered(model: NewTabAgentMenuModel, agent: string): boolean 
   )
 }
 
+/** Only a pick for the recipe's source can carry over the choice of Chat or Terminal. */
+function isRecipeSourcePick(
+  card: ComposerCardProps,
+  original: ComposerAgentPick['target'],
+  projectless: boolean
+): boolean {
+  return Boolean(
+    !projectless &&
+    card.selectedEphemeralVmRecipeId &&
+    card.repoId &&
+    original?.repoId === card.repoId &&
+    original.projectId === card.selectedProjectId &&
+    original.hostId === card.selectedRepoExecutionHostId
+  )
+}
+
 /** Which agent the create form would start, from the user's pick or the settled default. */
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
@@ -163,12 +179,17 @@ export function useComposerQuickAgent(
       ...offeredAgentIds,
       ...(quickAgent && isTuiAgent(quickAgent) && choicePending(quickAgent) ? [quickAgent] : [])
     ])
+  const recipePick = isRecipeSourcePick(cardProps, original, noProject.active)
   // A fallback agent must neither use nor erase the user's setup for this destination.
   const scopedPick = useMemo((): ComposerAgentPick | undefined => {
     if (!quickAgentPick) {
       return undefined
     }
     const { agent, surface, draft, launch } = quickAgentPick
+    if (recipePick) {
+      // The VM must not inherit the source host's model, arguments or permissions.
+      return { agent, surface, target: quickAgentPick.target }
+    }
     if (!target || (!pickIsForTarget && !pickIsForHost)) {
       return { agent }
     }
@@ -191,12 +212,17 @@ export function useComposerQuickAgent(
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
       launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
-  }, [quickAgentPick, target, pickIsForTarget, pickIsForHost])
+  }, [quickAgentPick, target, pickIsForTarget, pickIsForHost, recipePick])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
   // A pick from another host drops its surface, but a custom agent only runs as a chat.
   const quickAgentSurface =
     activePick?.surface ?? (quickAgent && !isTuiAgent(quickAgent) ? 'chat' : undefined)
-  const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
+  const observed = observation.selectionFor(quickAgent, quickAgentSurface)
+  // With no VM host yet the menu falls back to Terminal even for an explicit Chat pick.
+  const launchSelection =
+    recipePick && activePick?.surface && observed.choice
+      ? { ...observed, choice: { ...observed.choice, requestedSurface: activePick.surface } }
+      : observed
   const readPickerInputs = useCallback(
     (): ReturnType<typeof quickWorkspacePickerInputs> => activePick?.launch ?? {},
     [activePick]
