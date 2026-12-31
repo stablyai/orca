@@ -57,17 +57,18 @@ export function matchAutomationUsageSessions<T extends AutomationUsageSession>(
   return { candidates, windowEnd }
 }
 
-export function pinnedSessionPredatesRun(
-  sessions: readonly AutomationUsageSession[],
+/** The run's chat session when it started before the run, so its usage must be read by turn time. */
+export function findPinnedSessionBeforeRun<T extends AutomationUsageSession>(
+  sessions: readonly T[],
   run: { providerSessionId?: string | null; startedAt: number | null }
-): boolean {
+): T | null {
   if (!run.providerSessionId || run.startedAt === null) {
-    return false
+    return null
   }
   const pinned = sessions.find((session) => session.sessionId === run.providerSessionId)
   if (!pinned) {
-    return false
+    return null
   }
   const first = new Date(pinned.firstTimestamp).getTime()
-  return Number.isFinite(first) && first < run.startedAt
+  return Number.isFinite(first) && first < run.startedAt ? pinned : null
 }

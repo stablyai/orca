@@ -11,9 +11,10 @@ import {
 import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
 import {
   isRunWorktreeEntry,
-  matchAutomationUsageSessions,
-  pinnedSessionPredatesRun
+  findPinnedSessionBeforeRun,
+  matchAutomationUsageSessions
 } from '../usage/provider-lifecycle/automation-usage-session-match'
+import { readClaudeReusedChatWindowUsage } from './claude-reused-chat-window-usage'
 
 type ClaudeUsageStateAccess = {
   getState: () => ClaudeUsagePersistedState
@@ -106,9 +107,17 @@ export async function resolveAutomationRunUsage(
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
-  // Rescans only move a session's start earlier, so this run can never match.
-  if (pinnedSessionPredatesRun(access.getState().sessions, input)) {
-    return unavailable('no_matching_session', 'No Claude usage session matched this run.')
+  const runWindow = { startedAt: input.startedAt, completedAt: input.completedAt }
+  // A reused chat's session holds earlier runs' turns, so count only this run's; no rescan needed.
+  const usageInReusedChat = async (pinned: ClaudeUsageSession): Promise<AutomationRunUsage> => {
+    const windowed = await readClaudeReusedChatWindowUsage(pinned, runWindow)
+    return windowed
+      ? knownClaudeRunUsage(windowed, input.worktreeId, now())
+      : unavailable('no_matching_session', "No Claude usage was logged in this run's window.")
+  }
+  const reusedBeforeScan = findPinnedSessionBeforeRun(access.getState().sessions, input)
+  if (reusedBeforeScan) {
+    return usageInReusedChat(reusedBeforeScan)
   }
 
   const scanState = await access.refresh(
@@ -185,7 +194,10 @@ export async function resolveAutomationRunUsage(
   }
 
   if (candidates.length === 0) {
-    return unavailable('no_matching_session', 'No Claude usage session matched this run.')
+    const reusedAfterScan = findPinnedSessionBeforeRun(access.getState().sessions, input)
+    return reusedAfterScan
+      ? usageInReusedChat(reusedAfterScan)
+      : unavailable('no_matching_session', 'No Claude usage session matched this run.')
   }
   if (candidates.length > 1) {
     return unavailable(
@@ -194,9 +206,16 @@ export async function resolveAutomationRunUsage(
     )
   }
 
-  const session = candidates[0]
+  return knownClaudeRunUsage(candidates[0], input.worktreeId, now())
+}
+
+function knownClaudeRunUsage(
+  session: ClaudeUsageSession,
+  worktreeId: string | null,
+  collectedAt: number
+): AutomationRunUsage {
   const scopedLocations = session.locationBreakdown.filter((entry) =>
-    isRunWorktreeEntry(input.worktreeId, entry)
+    isRunWorktreeEntry(worktreeId, entry)
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce<ClaudeBillableTokens>(addBillableTokens, NO_TOKENS)
@@ -216,7 +235,7 @@ export async function resolveAutomationRunUsage(
     estimatedCostSource: estimatedCostUsd === null ? null : 'api_equivalent',
     providerSessionId: session.sessionId,
     attribution: 'provider_session_time_window',
-    collectedAt: now(),
+    collectedAt,
     unavailableReason: null,
     unavailableMessage: null
   }
