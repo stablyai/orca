@@ -1,3 +1,4 @@
+import { finishDesktopRuntime } from './desktop-runtime-shutdown'
 import { recoverRestoredTerminals } from '../startup/pty-startup/reboot-recovery'
 import { stopQuitService } from '../startup/quit/quit-service-stop'
 import type { BackendCoreHost } from './core-runtime'
@@ -121,11 +122,11 @@ export async function activateBackendRuntime(
   registerCleanup(() => uninstallHookStatusRepublish())
   registerCleanup(() => uninstallObservedStatusIdentity())
   registerCleanup(profileShutdown.finalize)
-  registerCleanup(async () => {
+  registerCleanup(async ({ reason }) => {
     // Disposal fences subscriptions synchronously. Let chats stop while watcher children exit.
     const results = await Promise.allSettled([
       disposeWatcherProcessAndWait(),
-      stopOrcadStructuredAgentSessions()
+      stopOrcadStructuredAgentSessions(reason)
     ])
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []
@@ -238,24 +239,26 @@ export async function activateBackendRuntime(
   const featureReadiness = installOrcadFeatureReadiness()
   const { createOrcadAccountServices } =
     await import('../orcad/account-launch/orcad-account-services')
-  const desktopAccounts = host.desktopProfile
-    ? (await import('./desktop-account-startup')).createDesktopAccountStartup(
-        profileStore,
-        registerCleanup
-      )
-    : undefined
-  const accountLaunch = createOrcadAccountServices({
-    desktopOptions: desktopAccounts?.options,
-    store: profileStore,
-    setClaudeStatusLineListener: (listener) =>
-      agentHookServer.setClaudeStatusLineListener(listener),
-    registerCleanup,
-    clientCodexHomes: codexAccountHomes,
-    statusBarVisibility: host.statusBarVisibility
-  })
-  if (desktopAccounts && accountLaunch) {
-    await desktopAccounts.start(accountLaunch.codexRuntimeHome)
-  }
+  const createAccounts = (
+    desktopOptions?: Parameters<typeof createOrcadAccountServices>[0]['desktopOptions']
+  ) =>
+    createOrcadAccountServices({
+      desktopOptions,
+      store: profileStore,
+      setClaudeStatusLineListener: (listener) =>
+        agentHookServer.setClaudeStatusLineListener(listener),
+      registerCleanup,
+      clientCodexHomes: codexAccountHomes,
+      statusBarVisibility: host.statusBarVisibility
+    })
+  const { accountLaunch, desktopTerminal } = host.desktopProfile
+    ? await (
+        await import('./desktop-account-startup')
+      ).startDesktopAccounts(profileStore, registerCleanup, createAccounts, host.desktopTerminal)
+    : {
+        accountLaunch: createAccounts(),
+        desktopTerminal: host.desktopTerminal
+      }
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
@@ -297,6 +300,7 @@ export async function activateBackendRuntime(
   })
   activeRuntime = runtime
   if (isDesktop) {
+    profileShutdown.finishDesktopRuntime = () => finishDesktopRuntime(runtime)
     bindFirstCliLaunch({ store: profileStore, sendToPty: runtime.parts.window.sendAgentHookNotice })
   }
   bindOrcadStopTerminalAdmission(runtime.parts.ptyHost.terminalUpdateAdmission)
@@ -343,9 +347,7 @@ export async function activateBackendRuntime(
     accountLaunch?.prepareClaudeAuth,
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
-    desktopAccounts && accountLaunch
-      ? { ...host.desktopTerminal, ...desktopAccounts.pty }
-      : host.desktopTerminal
+    desktopTerminal
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.

@@ -7,6 +7,10 @@ import {
   NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
   NATIVE_CHAT_VISUAL_IMAGES_MAX_BYTES,
   NATIVE_CHAT_VISUAL_IMAGES_MAX_COUNT,
+  isLocalNativeChatVisualImagePath,
+  stripNativeChatVisualImageQuery
+} from './native-chat-visual-image-source'
+import {
   composeNativeChatVisualImages,
   findNativeChatVisualImageRefs,
   type NativeChatVisualImageFailure,
@@ -19,6 +23,7 @@ type ImageLoaded = Extract<NativeChatVisualImageRead, { ok: true }>
 /** One host call: the RPC result, `unreachable` for no answer, `unsupported` for a host without the method. */
 export type NativeChatVisualImageCall = (params: {
   src: string
+  literalAmpersands?: true
   knownRevision?: string
   offset?: number
   maxBytes?: number
@@ -89,10 +94,20 @@ async function readImage(
   maxBytes: number,
   wanted: () => boolean
 ): Promise<ImageOutcome> {
+  // Older hosts reject the flag, so leave it out for escapes confined to the query.
+  const literalAmpersands =
+    src.includes('&amp;') &&
+    (isLocalNativeChatVisualImagePath(src) ||
+      stripNativeChatVisualImageQuery(src).includes('&amp;'))
+  const request = {
+    src,
+    maxBytes,
+    ...(literalAmpersands && { literalAmpersands })
+  }
   let spent = 0
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const known = attempt === 0 ? cached?.revision : undefined
-    const first = await call({ src, maxBytes, ...(known ? { knownRevision: known } : {}) })
+    const first = await call(known ? { ...request, knownRevision: known } : request)
     if (first === 'unsupported') {
       return { read: UNAVAILABLE, spent, stop: 'unsupported' }
     }
@@ -129,7 +144,7 @@ async function readImage(
       if (!wanted()) {
         return { read: UNAVAILABLE, spent, stop: 'abandoned' }
       }
-      const next = await call({ src, offset, maxBytes })
+      const next = await call({ ...request, offset })
       if (next === 'unreachable') {
         return { read: UNAVAILABLE, spent, stop: 'lost', retryable: true }
       }
