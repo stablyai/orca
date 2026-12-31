@@ -1,11 +1,14 @@
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
-import { sayAgentSessionFailureEnglish } from '#shared/agent-session/failures/agent-session-failure-copy'
+import {
+  AGENT_SESSION_FAILURE_COPY,
+  sayAgentSessionFailureEnglish
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
 import { agentFailureSay } from '../i18n/agent-failure-say'
-import { mainI18n } from '../i18n/main-i18n'
+import { getMainLanguageTag } from '../i18n/main-language-tag'
 
 export type NotificationTranslator = (key: string, fallback: string) => string
 
@@ -40,10 +43,13 @@ export function buildAgentFailureNotificationText(
         : translate('components.native-chat.receipt.thisComputer', 'this computer')
       : undefined
   // A language with no reset sentence (English, or a partial pack) reads the English fallback.
+  const resetSentence = AGENT_SESSION_FAILURE_COPY.usageLimitResetsAt
   const language =
-    !useEnglishCopy && mainI18n.exists('components.native-chat.failureWords.usageLimitResetsAt')
-      ? mainI18n.language
-      : 'en'
+    useEnglishCopy ||
+    translate('components.native-chat.failureWords.usageLimitResetsAt', resetSentence) ===
+      resetSentence
+      ? 'en'
+      : getMainLanguageTag()
   return agentSessionFailureSentence(
     fact,
     'row',
