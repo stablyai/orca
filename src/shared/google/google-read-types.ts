@@ -44,10 +44,16 @@ export type GmailMessageView = {
   attachments: GmailAttachment[]
 }
 
+/** `plain` is the long-standing default: the plain part, else the HTML part as text. */
+export const GMAIL_BODY_FORMATS = ['plain', 'html-text', 'html'] as const
+export type GmailBodyFormat = (typeof GMAIL_BODY_FORMATS)[number]
+
 export type GmailReadView = {
   account: string
   ref: string
   subject: string
+  /** Echoed when not plain, so the CLI can tell an older host that ignored it. */
+  format?: Exclude<GmailBodyFormat, 'plain'>
   messages: GmailMessageView[]
   /** Pass back as `--offset` to continue; an empty message reserves one position in this cursor. */
   nextOffset?: number

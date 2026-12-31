@@ -78,6 +78,11 @@ function decode(data: string | undefined): string {
   return data ? Buffer.from(data, 'base64url').toString('utf-8') : ''
 }
 
+/** For each HTML part chosen over plain text, the parts to show if that HTML has no text: one array
+ * per enclosing group, outermost first, holding only what that group itself replaced. HTML parts
+ * chosen together share that group's array. */
+export type PlainVersions = Map<Part, Part[][]>
+
 const hasContent = (part: Part): boolean => Boolean(part.body?.data || part.body?.attachmentId)
 
 // Separately stored text is fetched later. A blank inline version must not hide the HTML one.
@@ -100,15 +105,20 @@ function namedRoot(related: Part): Part | undefined {
 }
 
 /** The named root's text, even when empty; else the first part with something to read. */
-function relatedBodyParts(related: Part, isSkipped: (part: Part) => boolean): Part[] {
+function relatedBodyParts(
+  related: Part,
+  isSkipped: (part: Part) => boolean,
+  plainVersions?: PlainVersions
+): Part[] {
   const root = namedRoot(related)
-  const rootText = root ? textParts(root, isSkipped) : []
+  const rootText = root ? textParts(root, isSkipped, plainVersions) : []
   if (rootText.length > 0) {
     return rootText
   }
   for (const part of related.parts ?? []) {
-    const found = part === root ? [] : textParts(part, isSkipped)
-    if (found.some(hasContent)) {
+    const found = part === root ? [] : textParts(part, isSkipped, plainVersions)
+    const plain = found.flatMap((chosen) => plainVersions?.get(chosen)?.flat() ?? [])
+    if ([...found, ...plain].some(hasContent)) {
       return found
     }
   }
@@ -122,17 +132,45 @@ const isAttachment = (part: Part): boolean =>
   isNamedFile(part) ||
   (!part.parts?.length && /^\s*attachment\b/i.test(partHeader(part, 'Content-Disposition') ?? ''))
 
-/** The text parts to show, in message order, chosen within each MIME group. */
-export function bodyParts(payload: Part | undefined): Part[] {
+/** The text parts to show, in message order, chosen within each MIME group. Where a group has
+ * both versions it reads the plain one, or the HTML one when given `plainVersions` to fill. */
+export function bodyParts(payload: Part | undefined, plainVersions?: PlainVersions): Part[] {
   if (!payload) {
     return []
   }
-  const found = textParts(payload, isAttachment)
+  const found = textParts(payload, isAttachment, plainVersions)
   // A message whose only text is an unnamed attachment still shows it.
-  return found.length > 0 ? found : textParts(payload, isNamedFile)
+  return found.length > 0 ? found : textParts(payload, isNamedFile, plainVersions)
 }
 
-function textParts(part: Part, isSkipped: (part: Part) => boolean): Part[] {
+function preferHtml(
+  group: Part,
+  readable: Part[],
+  besideHtml: Set<Part>,
+  plainVersions: PlainVersions
+): Part[] {
+  const isAlternative = group.mimeType === 'multipart/alternative'
+  // HTML already chosen inside a nested alternative is not another version of this group's text.
+  const html = readable.filter(
+    (part) => part.mimeType === 'text/html' && (isAlternative || !plainVersions.has(part))
+  )
+  const replaced = readable.filter(
+    (part) =>
+      part.mimeType === 'text/plain' &&
+      (isAlternative ? !besideHtml.has(part) : group.parts?.includes(part))
+  )
+  if (html.length === 0 || (!isAlternative && replaced.length === 0)) {
+    return readable
+  }
+  html.forEach((part) => plainVersions.set(part, [replaced, ...(plainVersions.get(part) ?? [])]))
+  return readable.filter((part) => !replaced.includes(part))
+}
+
+function textParts(
+  part: Part,
+  isSkipped: (part: Part) => boolean,
+  plainVersions?: PlainVersions
+): Part[] {
   if (isSkipped(part)) {
     return []
   }
@@ -140,16 +178,20 @@ function textParts(part: Part, isSkipped: (part: Part) => boolean): Part[] {
     return [part]
   }
   if (part.mimeType === 'multipart/related') {
-    return relatedBodyParts(part, isSkipped)
+    return relatedBodyParts(part, isSkipped, plainVersions)
   }
   const children = part.parts ?? []
   const sections = new Set<Part>()
+  const besideHtml = new Set<Part>()
   const found = children.flatMap((child) => {
-    const parts = textParts(child, isSkipped)
+    const parts = textParts(child, isSkipped, plainVersions)
     if (child.mimeType === 'multipart/alternative') {
       for (const section of parts) {
         sections.add(section)
       }
+    }
+    if (parts.some((shown) => shown.mimeType === 'text/html')) {
+      parts.forEach((shown) => besideHtml.add(shown))
     }
     return parts
   })
@@ -158,6 +200,9 @@ function textParts(part: Part, isSkipped: (part: Part) => boolean): Part[] {
     return found
   }
   const readable = found.filter((child) => !isBlankPlain(child))
+  if (plainVersions) {
+    return preferHtml(part, readable, besideHtml, plainVersions)
+  }
   // Many senders put the plain and HTML versions of one text directly under multipart/mixed.
   const plain = readable.filter((child) => child.mimeType === 'text/plain')
   if (plain.length === 0) {
@@ -174,9 +219,13 @@ function textParts(part: Part, isSkipped: (part: Part) => boolean): Part[] {
   return readable.filter((child) => versions.has(child) || sections.has(child))
 }
 
-/** One body part's text from its base64url `data`, with HTML turned into text. */
-export async function partText(part: Part, data: string | undefined): Promise<string> {
-  return part.mimeType === 'text/html' ? htmlMessageToText(decode(data)) : decode(data)
+/** One body part's text from its base64url `data`, with HTML turned into text unless `rawHtml`. */
+export async function partText(
+  part: Part,
+  data: string | undefined,
+  rawHtml = false
+): Promise<string> {
+  return part.mimeType === 'text/html' && !rawHtml ? htmlMessageToText(decode(data)) : decode(data)
 }
 
 /** Gmail gives the top-level part an empty partId, so an attachment that is the whole message

@@ -6,6 +6,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import type {
   GmailAttachment,
+  GmailBodyFormat,
   GmailMessageView,
   GmailReadView,
   GmailSearchView
@@ -37,7 +38,9 @@ import {
   ThreadListSchema,
   ThreadSchema,
   TOP_PART_ID,
-  type Message
+  type Message,
+  type Part,
+  type PlainVersions
 } from './google-gmail-message'
 import { parseGmailRef } from './google-gmail-ref'
 import { gmailSenderCheck } from './google-gmail-sender-check'
@@ -145,14 +148,38 @@ async function gmailAttachmentData(
 export async function gmailBodyText(
   api: GoogleApi,
   message: Message,
-  options: { preserveWhitespace?: boolean } = {}
+  options: { preserveWhitespace?: boolean; format?: GmailBodyFormat } = {}
 ): Promise<string> {
-  const texts: string[] = []
-  for (const part of bodyParts(message.payload)) {
+  const { format = 'plain' } = options
+  const plainVersions: PlainVersions | undefined = format === 'plain' ? undefined : new Map()
+  const textOf = async (part: Part): Promise<string> => {
     const { data, attachmentId } = part.body ?? {}
     const stored =
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
-    texts.push(await partText(part, stored))
+    return partText(part, stored, format === 'html')
+  }
+  const chosen: { text: string; groups: Part[][] }[] = []
+  for (const part of bodyParts(message.payload, plainVersions)) {
+    chosen.push({ text: await textOf(part), groups: plainVersions?.get(part) ?? [] })
+  }
+  const withText = new Set(chosen.flatMap(({ text, groups }) => (text.trim() ? groups : [])))
+  const shown = new Set<Part[]>()
+  const texts: string[] = []
+  for (const { text, groups } of chosen) {
+    // Image-only HTML converts to no text (raw `html` keeps its markup), so show the plain versions
+    // it replaced here, where its section belongs.
+    const textless = groups.filter((group) => group.length > 0 && !withText.has(group))
+    if (textless.length === 0) {
+      texts.push(text)
+    }
+    for (const group of textless) {
+      if (!shown.has(group)) {
+        shown.add(group)
+        for (const part of group) {
+          texts.push(await textOf(part))
+        }
+      }
+    }
   }
   const text = texts.join('\n')
   return options.preserveWhitespace ? text : text.trim()
@@ -191,7 +218,7 @@ async function addDraftRefs(api: GoogleApi, views: GmailMessageView[]): Promise<
 /** A thread or message as text; `offset` pages through its bodies, oldest first. */
 export async function readGmail(
   api: GoogleApi,
-  args: { ref: string; offset?: number }
+  args: { ref: string; offset?: number; format?: GmailBodyFormat }
 ): Promise<GmailReadView> {
   const target = parseGmailRef(args.ref)
   const messages =
@@ -240,7 +267,7 @@ export async function readGmail(
       nextOffset = seen
       break
     }
-    const body = await gmailBodyText(api, message)
+    const body = await gmailBodyText(api, message, { format: args.format })
     const before = seen
     // An empty body still takes one position so a page of attachment-only messages moves the cursor.
     seen += Math.max(1, body.length)
@@ -279,6 +306,7 @@ export async function readGmail(
     account: api.email,
     ref: first ? `gmail:thread:${first.threadId}` : `gmail:${target.kind}:${target.id}`,
     subject: first ? (header(first, 'Subject') ?? '') : '',
+    ...(args.format && args.format !== 'plain' ? { format: args.format } : {}),
     messages: views,
     ...(nextOffset !== undefined ? { nextOffset } : {})
   }

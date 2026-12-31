@@ -226,7 +226,7 @@ export function formatGmailRead(view: GmailReadView, ref: string, serverFlag?: s
     ...messages,
     ...(view.nextOffset !== undefined
       ? [
-          `More: ${resolveInvokedCliCommand()} gmail read ${cliPositionalArgument('ref', ref)} --offset ${view.nextOffset}${accountFlag(view.account, serverFlag)}`
+          `More: ${resolveInvokedCliCommand()} gmail read ${cliPositionalArgument('ref', ref)} --offset ${view.nextOffset}${view.format ? ` --format ${view.format}` : ''}${accountFlag(view.account, serverFlag)}`
         ]
       : [])
   ].join('\n')
