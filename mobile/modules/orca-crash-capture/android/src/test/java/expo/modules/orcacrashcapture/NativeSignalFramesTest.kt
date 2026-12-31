@@ -30,6 +30,25 @@ class NativeSignalFramesTest {
   }
 
   @Test
+  fun `ANR frames keep managed constructors and Kotlin names without mapping details`() {
+    val trace = """
+      "fixture" sysTid=42
+          #01 pc 1234  /memfd:jit-cache (deleted) (offset 0x2000) (dev.fixture.Job.onStopJob+5)
+          #02 pc 1234  /memfd:jit-zygote-cache (deleted) (java.lang.String.<init>+1)
+          #03 pc 1234  /data/app/private/oat/arm64/base.vdex (dev.fixture.Job.<clinit>)
+          #04 pc 1234  /data/app/private/base.apk (dev.fixture.Job.run-Sx9i+5) (BuildId: abcd)
+          #05 pc 1234  /memfd:jit-cache (deleted)
+          #06 pc 1234  /memfd:jit-cache (offset 0x2000)
+          #07 pc 1234  /data/app/private/oat/arm64/base.vdex (BuildId: abcd)
+    """.trimIndent()
+
+    assertEquals(
+      "at dev.fixture.Job.onStopJob\nat java.lang.String.<init>\nat dev.fixture.Job.<clinit>\nat dev.fixture.Job.run-Sx9i",
+      anrMainThreadFrames(trace.lineSequence(), 42, 40)
+    )
+  }
+
+  @Test
   fun `a signal report excludes memory paths and frames from other threads`() {
     val trace = message {
       writeEnum(1, 1)

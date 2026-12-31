@@ -3,9 +3,12 @@ package expo.modules.orcacrashcapture
 private val directories = Regex("""/\S*/""")
 private val nativeFrame = Regex("""^#([0-9]{2,3})\s+pc\s+([0-9a-fA-F]{1,16})\s+(\S+)""")
 private val managedMapping = Regex(
-  """\S+\.(?:jar|apk|dex|odex|oat)|<anonymous:[a-fA-F0-9]+>|\[anon(?:_shmem)?:dalvik-jit-code-cache\]"""
+  """\S+\.(?:jar|apk|dex|vdex|odex|oat)|<anonymous:[a-fA-F0-9]+>|""" +
+    """\[anon(?:_shmem)?:dalvik-jit-code-cache\]|/memfd:jit-(?:zygote-)?cache"""
 )
-private val managedMethod = Regex("""\(([a-zA-Z_$][\w$.]{1,240})(?:\+[0-9]+)?\)(?: \(BuildId: [0-9a-fA-F]+\))?$""")
+private val managedMethod = Regex(
+  """\(([a-zA-Z_$][\w$.-]{0,239}(?:\.<(?:cl)?init>)?)(?:\+[0-9]+)?\)(?: \(BuildId: [0-9a-fA-F]+\))?$"""
+)
 
 // If ART can't dump Java threads, debuggerd identifies the main thread by its Linux TID.
 internal fun anrMainThreadFrames(lines: Sequence<String>, pid: Int, maxFrames: Int): String {
