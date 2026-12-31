@@ -40,7 +40,7 @@ export function agentCopiesText(
   return joinSentences([
     go.length === 0
       ? ''
-      : t('bots.delete.agentCopiesGo', 'The chat copies in {{agents}} go too.', {
+      : t('bots.delete.agentCopiesGo', 'The chat copies in {{agents}} are deleted too.', {
           agents: nameAgents(go)
         }),
     agents.length === 0

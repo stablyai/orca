@@ -36472,7 +36472,7 @@
       "changed": "What deleting it does has changed, so it hasn't been deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
-      "agentCopiesGo": "The chat copies in {{agents}} go too.",
+      "agentCopiesGo": "The chat copies in {{agents}} are deleted too.",
       "copiesLeft": "Some chat copies stay in {{agents}}, because they may still be in use."
     }
   },
