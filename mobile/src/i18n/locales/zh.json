@@ -10138,7 +10138,6 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",

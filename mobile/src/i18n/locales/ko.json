@@ -10343,7 +10343,6 @@
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
-      "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
     "newAgentChatUnavailable": "사용할 수 없음",
