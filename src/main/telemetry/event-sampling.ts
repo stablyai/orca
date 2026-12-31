@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
+import { AGENT_KIND_VALUES } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import {
   isWorkflowOutcomeEventName,
   isWorkflowOutcomeSampledInstallId,
@@ -71,10 +72,23 @@ export function isProtectedMilestoneEvent(name: string): boolean {
 // First chat send per client each UTC day stays exact for adoption and active-day counts.
 export type ChatClient = 'desktop' | 'mobile'
 const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
+// First agent start per kind each UTC day stays exact for adoption and active-day counts.
+const AGENT_KIND_SET: ReadonlySet<string> = new Set(AGENT_KIND_VALUES)
+const agentStartedDay = new Map<string, string>()
+let dedupeAgentStarted = true
 // Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
 let agentHookRanLongDay: number | null | undefined
 // The day each once-a-day count was last sent; settings hold it across restarts.
 const dailyCountDays = new Map<string, number>()
+
+function agentStartedKind(props: unknown): string | null {
+  if (props === null || typeof props !== 'object' || !('agent_kind' in props)) {
+    return null
+  }
+  return typeof props.agent_kind === 'string' && AGENT_KIND_SET.has(props.agent_kind)
+    ? props.agent_kind
+    : null
+}
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -86,6 +100,7 @@ function chatClient(props: unknown): ChatClient {
 }
 
 const utcDayNumber = (now: number): number => Math.floor(now / 86_400_000)
+const utcDayString = (now: number): string => new Date(now).toISOString().slice(0, 10)
 
 // Unread or distribution-only events: a tenth keeps every split readable.
 const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
@@ -96,6 +111,7 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   // Control group for the denied twin's rate; a tenth keeps rare folder classes readable.
   'daemon_pty_cwd_readable',
   'native_chat_reset_continue',
+  'automation_limit_run_ended',
   'terminal_agent_wake_outcome',
   'codex_account_restore',
   'wsl_hook_install',
@@ -173,6 +189,52 @@ function dailyCountKey(name: EventName, props: Readonly<Record<string, unknown>>
   return name === 'claude_added_model_refused' ? name : null
 }
 
+function agentStartedSampleRate(
+  props: Readonly<Record<string, unknown>>,
+  now: number,
+  savedTelemetry: () => TelemetrySettings | undefined
+): 0 | 1 {
+  const kind = dedupeAgentStarted ? agentStartedKind(props) : null
+  if (!kind) {
+    return 1
+  }
+  let day = agentStartedDay.get(kind)
+  if (day === undefined) {
+    const saved = savedTelemetry()?.agentStartedDays?.[kind]
+    day = typeof saved === 'string' ? saved : ''
+    agentStartedDay.set(kind, day)
+  }
+  return day === utcDayString(now) ? 0 : 1
+}
+
+function noteAgentStartedQueued(
+  props: Readonly<Record<string, unknown>>,
+  now: number,
+  store: Store
+): void {
+  const kind = dedupeAgentStarted ? agentStartedKind(props) : null
+  const day = utcDayString(now)
+  if (!kind || agentStartedDay.get(kind) === day) {
+    return
+  }
+  agentStartedDay.set(kind, day)
+  const telemetry = store.getSettings().telemetry
+  if (!telemetry) {
+    return
+  }
+  const nextDays: Record<string, string> = { [kind]: day }
+  for (const [k, v] of Object.entries(telemetry.agentStartedDays ?? {})) {
+    if (AGENT_KIND_SET.has(k) && v === day) {
+      nextDays[k] = v
+    }
+  }
+  try {
+    store.updateSettings({ telemetry: { ...telemetry, agentStartedDays: nextDays } })
+  } catch (err) {
+    console.warn('[telemetry] failed to persist agent start sampling day', err)
+  }
+}
+
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -180,6 +242,9 @@ export function telemetryEventSampleRate(
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.05 | 0.01 | 0.001 | 0 | 1 {
+  if (name === 'agent_started') {
+    return agentStartedSampleRate(props, now, savedTelemetry)
+  }
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
     let day = chatMessageSentDay.get(client)
@@ -321,6 +386,10 @@ export function noteTelemetryEventQueued(
     }
     return
   }
+  if (name === 'agent_started') {
+    noteAgentStartedQueued(props, now, store)
+    return
+  }
   if (name !== 'native_chat_message_sent' && name !== 'native_chat_switch_outcome') {
     return
   }
@@ -346,8 +415,10 @@ export function noteTelemetryEventQueued(
   }
 }
 
-export function resetEventSamplingForSession(): void {
+export function resetEventSamplingForSession(options?: { dedupeAgentStarted?: boolean }): void {
   chatMessageSentDay.clear()
+  agentStartedDay.clear()
+  dedupeAgentStarted = options?.dedupeAgentStarted ?? true
   agentHookRanLongDay = undefined
   dailyCountDays.clear()
   unattributedHookReasonsSeen.clear()
