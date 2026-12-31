@@ -13,7 +13,7 @@ import {
 } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
 import { agentBrowserError, type AgentBrowserStep } from './external-chromium-browser-session'
 import type { PageInputSession } from './external-chromium-page-input'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ExternalChromiumHeldButtonsState = { mask: number }
 

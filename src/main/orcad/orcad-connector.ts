@@ -1,3 +1,4 @@
+import { onSystemResume } from '../power/system-power-lifecycle'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { requireLoadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
 import type { ServerSharedBotHosts } from '../bots/shared-with-me/server-shared-bot-hosts'
@@ -10,33 +11,43 @@ export function installOrcadConnector(
   runtime: OrcaRuntimeService,
   store: Store,
   sharedHosts: ServerSharedBotHosts | null,
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
-): { connect: () => void } {
-  let stopping = false
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  kind: 'desktop' | 'serve'
+): { connect: () => void; fence: () => void; lifetime: AbortSignal } {
+  const lifetime = new AbortController()
   // orcad loads the bot subsystems before it builds its runtime.
   const host = requireLoadedBotSubsystems().installConnectorHost({
     runtime,
     store,
     userDataPath: getAppEnvironment().getPath('userData'),
-    kind: 'serve',
-    isFenced: () => stopping
+    kind,
+    isFenced: () => lifetime.signal.aborted
   })
+  const fence = (): void => {
+    lifetime.abort()
+    // Stop shared hosts before a fenced connector can return a signed-out read.
+    sharedHosts?.hosts.stop()
+    runtime.parts.bots.getConnectorCloud()?.fence()
+  }
   return {
+    fence,
+    lifetime: lifetime.signal,
     // orcad applies no persisted proxy, so it connects once its RPC is up. Call it after RPC and
     // automations register their cleanups: cleanups run newest first, so the fence comes before both.
     connect: () => {
       registerCleanup(async () => {
-        stopping = true
-        // First: a fenced connector answers a read still out as signed out, which would clear them.
-        sharedHosts?.hosts.stop()
-        runtime.parts.bots.getConnectorCloud()?.fence()
+        fence()
         host.stop()
         await sharedHosts?.hosts.flushed()
         // Records of which Slack drawing each bot shows get one bounded last try before exit.
         await runtime.parts.bots.records.slackIcons.shownRecords.finalSave()
       })
+      if (kind === 'desktop') {
+        registerCleanup(onSystemResume(host.refreshLinearLogins))
+        host.startPhoneAccess()
+      }
       runtime.parts.bots.getConnectorCloud()?.connect()
-      sharedHosts?.start(runtime, () => stopping)
+      sharedHosts?.start(runtime, () => lifetime.signal.aborted)
     }
   }
 }

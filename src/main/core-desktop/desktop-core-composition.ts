@@ -11,7 +11,7 @@ import {
   DESKTOP_RPC_CALLER,
   LOCAL_CLI_RPC_CALLER
 } from '../runtime/rpc/callers/rpc-caller-identity'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
+import { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
 import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
@@ -237,7 +237,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  await setupMainProcessPlugins(core, store)
+  await setupMainProcessPlugins(core, store, native.loadPluginStartupHost)
   startBrowserAutomation(core, runtime, native, paths.userData)
   const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
     Promise.withResolvers<void>()

@@ -52,7 +52,11 @@ export function stageJournalForkPage(
   if (!('movedFrom' in stage.source)) {
     return applyJournalForkStagePage(db, stateDirectory, stage, copiedRows(operation.items), now)
   }
-  const reader = new ChatMoveReader(stage.source, stage.place)
+  const reader = new ChatMoveReader(
+    stage.source,
+    agentSessionAttachmentStoreRoot(stateDirectory),
+    stage.place
+  )
   try {
     const page = applyJournalForkStagePage(db, stateDirectory, stage, reader, now)
     const { lastItemId } = page.next

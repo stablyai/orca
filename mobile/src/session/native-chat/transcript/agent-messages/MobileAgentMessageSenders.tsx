@@ -4,13 +4,13 @@ import { ArrowUpRight } from 'lucide-react-native'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
-} from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import { agentMessageSenderCanOpen } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { agentMessageSenderCanOpen } from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   botItemMailOwner,
   isBotItemMailSource,
   resolveBotItemOwnerName
-} from '../../../../../../src/shared/bots/items/bot-item-owner'
+} from '#shared/bots/items/bot-item-owner'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { stylesSheet } from './mobile-agent-message-card-styles'

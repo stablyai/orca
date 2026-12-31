@@ -7,11 +7,11 @@ import {
   jiraGetIssueForTarget,
   jiraUpdateIssueForTarget
 } from '@/runtime/jira/runtime-jira-detail-client'
-import type { JiraIssue, JiraMutationResult } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraMutationResult } from '#shared/jira/jira-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'

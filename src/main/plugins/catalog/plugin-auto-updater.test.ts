@@ -3,12 +3,12 @@ import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-f
 
 const KEY = 'samples.chat'
 
-afterEach(() => vi.unstubAllEnvs())
+afterEach(() => vi.unstubAllGlobals())
 
 /** One automatic pass over an approved plugin whose official catalog lists 1.1.0. */
 async function pass(contributes: object, wentBack = false) {
   vi.resetModules()
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   const { PluginAutoUpdater } = await import('./plugin-auto-updater')
   const { testPluginManifest } = await import('../plugin-service.test-fixture')
   const plugin = (version: string) => ({
@@ -80,7 +80,7 @@ async function pass(contributes: object, wentBack = false) {
 
 // New code that runs unasked could write and approve in the owner's name.
 it('never installs an update of a chat app plugin on its own, also when it wants nothing new', async () => {
-  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 1 }]
+  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
   expect(await pass({ chatApps })).toEqual({
     version: '1.0.0',
     held: { [KEY]: { version: '1.1.0', reason: 'chat-app' } }

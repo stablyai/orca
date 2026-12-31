@@ -1,7 +1,7 @@
 import { useLauncherAttachments } from './use-launcher-attachments'
 import type { useLauncherDraft } from './use-launcher-draft'
 import { useLayoutEffect, useRef } from 'react'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LastVisitedWorktreeOnHost } from '../../worktree/row-presentation/host-list-highlight'
@@ -119,6 +119,7 @@ export function useLauncher(args: {
     executionHostId: args.executionHostId,
     connectionId: args.connectionId,
     bot: bots.bot,
+    recipient: bots.pickedKey,
     awaitingTarget: bots.awaiting || (!bots.bot && !args.hasUploadTarget),
     setError: args.setError
   })
@@ -129,9 +130,12 @@ export function useLauncher(args: {
     repoServer,
     place,
     placeName: place ? launcherPlaceName(place, repo?.kind !== 'folder', t) : '',
+    project: repo?.displayName ?? '',
+    hostLabelById: args.hostLabelById,
     bot: bots.bot,
     agent: args.agentSelection.selectedAgent.id,
     prompt: attachments.prompt,
+    photos: attachments.photos,
     sessionOptions: models.sessionOptions,
     hostSettings: args.hostSettings,
     settleDraft: args.draft.settleDraft,

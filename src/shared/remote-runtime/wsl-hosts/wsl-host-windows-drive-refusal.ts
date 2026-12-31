@@ -2,7 +2,7 @@
 import { stripWin32LongPathPrefix } from '../../file-access/windows-path-access'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 
-export const WSL_HOST_WINDOWS_DRIVE_REFUSAL_KIND = 'wsl_host_windows_drive_path'
+const WSL_HOST_WINDOWS_DRIVE_REFUSAL_KIND = 'wsl_host_windows_drive_path'
 
 export type WslHostWindowsDriveRefusal = {
   kind: typeof WSL_HOST_WINDOWS_DRIVE_REFUSAL_KIND
@@ -10,7 +10,7 @@ export type WslHostWindowsDriveRefusal = {
   windowsPath: string | null
 }
 
-export function wslHostWindowsDriveRefusalMessage(windowsPath: string | null): string {
+function wslHostWindowsDriveRefusalMessage(windowsPath: string | null): string {
   const where = windowsPath
     ? `This folder is on a Windows drive (${windowsPath}).`
     : 'This folder is on a Windows drive.'

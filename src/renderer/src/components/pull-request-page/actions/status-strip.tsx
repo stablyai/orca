@@ -17,17 +17,17 @@ import {
   getGitHubPRMergeChip,
   resolveGitHubPRMergeState,
   type HostedReviewMergeTone
-} from '../../../../../shared/github/pull-requests/merge/pull-request-merge-state'
-import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import { useTranslate } from '@/i18n/use-translate'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getSolidStateTone } from '../presentation/state-badge'
 import type { PullRequestStateActions } from './pull-request-state-actions'
-import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
 import { PRApprovePopover } from './approve-popover'
 
 const DOT_TONE: Record<HostedReviewMergeTone, string> = {
@@ -173,36 +173,46 @@ export function PRStatusStrip({
               {/* Why: the label can truncate, so hover or keyboard focus shows the full action name. */}
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant={mergeVariant}
-                    size="toolbar"
-                    className="min-w-0 shrink"
-                    disabled={primaryDisabled}
-                    onClick={() =>
-                      autoMerge
-                        ? actions.setAutoMerge(presentation)
-                        : actions.merge(mergeMethods.defaultMethod, mergeDisabled)
-                    }
+                  {/* The span receives tooltip pointer events when the merge button is disabled. */}
+                  <span
+                    className={cn(
+                      'inline-flex min-w-0 shrink focus-within:relative focus-within:z-20 [&>button]:rounded-r-none',
+                      primaryDisabled && 'cursor-not-allowed'
+                    )}
                   >
-                    {actions.mergePending ? (
-                      <LoaderCircle className="size-3.5 animate-spin" />
-                    ) : (
-                      <GitMerge className="size-3.5" />
-                    )}
-                    {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
-                    <span className={cn('truncate', !autoMerge && '@max-lg:hidden')}>
-                      {primaryLabel}
-                    </span>
-                    {autoMerge ? null : (
-                      <span className="hidden @max-lg:inline">
-                        {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
+                    <Button
+                      type="button"
+                      variant={mergeVariant}
+                      size="toolbar"
+                      className="min-w-0 shrink"
+                      disabled={primaryDisabled}
+                      onClick={() =>
+                        autoMerge
+                          ? actions.setAutoMerge(presentation)
+                          : actions.merge(mergeMethods.defaultMethod, mergeDisabled)
+                      }
+                    >
+                      {actions.mergePending ? (
+                        <LoaderCircle className="size-3.5 animate-spin" />
+                      ) : (
+                        <GitMerge className="size-3.5" />
+                      )}
+                      {/* Why: only a plain merge may shorten to Merge; auto-merge actions keep their real name. */}
+                      <span className={cn('truncate', !autoMerge && '@max-lg:hidden')}>
+                        {primaryLabel}
                       </span>
-                    )}
-                  </Button>
+                      {autoMerge ? null : (
+                        <span className="hidden @max-lg:inline">
+                          {t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')}
+                        </span>
+                      )}
+                    </Button>
+                  </span>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={6}>
-                  {primaryLabel}
+                  {primaryDisabled && chip.kind === 'checking'
+                    ? presentation.tooltip
+                    : primaryLabel}
                 </TooltipContent>
               </Tooltip>
               <DropdownMenuTrigger asChild>
