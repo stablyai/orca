@@ -19,7 +19,7 @@ import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-w
 
 export type RuntimeProvisionedRootRequest = ProvisionedRootRequest & { expectedPath: string }
 
-export type RuntimeProvisionedRootPorts = {
+type RuntimeProvisionedRootPorts = {
   store: ProvisionedRootMetaStore & Pick<RuntimeStore, 'getRepo' | 'setWorktreeMeta'>
   resolveRepo: (selector: string) => Promise<Repo>
   listWorktrees: (repoPath: string) => Promise<GitWorktreeInfo[]>

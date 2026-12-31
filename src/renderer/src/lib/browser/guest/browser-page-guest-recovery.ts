@@ -1,10 +1,10 @@
 import type { BrowserPageAttachFailureReason } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { issueBrowserGuestNavigation } from './browser-guest-metadata-cache'
 export const BROWSER_GUEST_RECOVERY_ERROR_CODE = -10_000
-export const BROWSER_GUEST_RECOVERY_TIMEOUT_MS = 8_000
-export const BROWSER_GUEST_VALIDATION_RETRY_DELAY_MS = 1_000
-export const BROWSER_GUEST_VALIDATION_TIMEOUT_MS = 3_000
-export const BROWSER_GUEST_VALIDATION_MAX_ATTEMPTS = 3
+const BROWSER_GUEST_RECOVERY_TIMEOUT_MS = 8_000
+const BROWSER_GUEST_VALIDATION_RETRY_DELAY_MS = 1_000
+const BROWSER_GUEST_VALIDATION_TIMEOUT_MS = 3_000
+const BROWSER_GUEST_VALIDATION_MAX_ATTEMPTS = 3
 
 type BrowserPageGuestRecoveryOptions = {
   webview: Electron.WebviewTag

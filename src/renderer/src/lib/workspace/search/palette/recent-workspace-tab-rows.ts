@@ -30,7 +30,7 @@ export type RecentWorkspaceTabRow = {
   lastFocusedAt?: number | null
 }
 
-export type RecentWorkspaceTabOrderInputs = {
+type RecentWorkspaceTabOrderInputs = {
   rows: readonly RecentWorkspaceTabRow[]
 }
 

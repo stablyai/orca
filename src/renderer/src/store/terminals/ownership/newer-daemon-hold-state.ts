@@ -6,7 +6,7 @@ import { translate } from '@/i18n/i18n'
 /** What one held pane did once released through the normal restore path. */
 export type HeldPaneReopenOutcome = { reopened: boolean; agentResumed: boolean }
 
-export type NewerDaemonHoldPhase = 'held' | 'reopening' | 'failed'
+type NewerDaemonHoldPhase = 'held' | 'reopening' | 'failed'
 
 type HeldPane = {
   /** The cold-restore resume test passed when the pane was held. */
@@ -35,7 +35,7 @@ const hostReopens = new Map<string, () => Promise<boolean>>([
   ]
 ])
 
-export const newerDaemonHoldStore = createStore<{ panes: Record<string, HeldPane> }>(() => ({
+const newerDaemonHoldStore = createStore<{ panes: Record<string, HeldPane> }>(() => ({
   panes: {}
 }))
 
@@ -89,7 +89,7 @@ export function useNewerDaemonHold(
     : null
 }
 
-export function announceReopenedTerminals(outcomes: readonly HeldPaneReopenOutcome[]): void {
+function announceReopenedTerminals(outcomes: readonly HeldPaneReopenOutcome[]): void {
   const reopened = outcomes.filter((outcome) => outcome.reopened).length
   if (reopened === 0) {
     return

@@ -1,14 +1,14 @@
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 
-export const GITHUB_MARKDOWN_IMAGE_URL_MAX_BYTES = 8 * 1024
+const GITHUB_MARKDOWN_IMAGE_URL_MAX_BYTES = 8 * 1024
 
-export type GitHubMarkdownImageUrlState =
+type GitHubMarkdownImageUrlState =
   | { status: 'empty' }
   | { status: 'too-large' }
   | { status: 'invalid' }
   | { status: 'valid'; url: string }
 
-export function isGitHubMarkdownImageUrlTooLarge(
+function isGitHubMarkdownImageUrlTooLarge(
   value: string,
   maxBytes = GITHUB_MARKDOWN_IMAGE_URL_MAX_BYTES
 ): boolean {

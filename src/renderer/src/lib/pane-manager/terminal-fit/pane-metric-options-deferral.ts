@@ -2,7 +2,7 @@ import type { ManagedPane } from '../pane-manager-types'
 import { recordTerminalWebglDiagnostic } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 
 /** The xterm options whose writes make the renderer clear, resize and full-refresh. */
-export type PaneMetricOptions = {
+type PaneMetricOptions = {
   fontSize?: number
   fontFamily?: string
   fontWeight?: string | number

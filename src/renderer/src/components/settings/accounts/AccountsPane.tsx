@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
-import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { withManagedAccountDisplayNames } from '#shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'

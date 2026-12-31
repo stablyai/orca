@@ -30,6 +30,7 @@ export const UI_STATE_DISPOSITIONS = {
     'Temporary delivery policy on the originating host.'
   ),
   threadRecords: notApplicableDisposition(38, 'Threads belong to the host that ran them.'),
+  threadRecordsFloor: notApplicableDisposition(38, 'Threads belong to the host that ran them.'),
   mobileAnnouncementsSeen: notApplicableDisposition(38, 'Names no workspace.'),
   filterRepoIds: moveDisposition(38),
   agentsFilterRepoIds: moveDisposition(38),
@@ -88,7 +89,7 @@ export const UI_STATE_DISPOSITIONS = {
   )
 } as const satisfies Partial<Record<keyof PersistedUIState, WslMoveFieldDisposition>>
 
-export const UI_STATE_GLOBAL_FIELDS = [
+const UI_STATE_GLOBAL_FIELDS = [
   'activeView',
   'sidebarWidth',
   'sidebarOpen',
@@ -145,6 +146,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'workspaceBoardOpacity',
   'workspaceBoardColumnWidth',
   'sidebarBotsHeight',
+  'sidebarBotsHeightIsExact',
   'sidebarThreadsHeight',
   'sidebarThreadsSizedWithoutProjects',
   'sidebarProjectsFirst',
@@ -252,7 +254,7 @@ type UnclassifiedUiField = Exclude<
 const uiStateExhaustive: [UnclassifiedUiField] extends [never] ? true : never = true
 void uiStateExhaustive
 
-/** Settings are desktop-global. These are the ones holding a path, each decided (item 41). */
+/** Settings are desktop-global. These are the ones holding a path, each decided. */
 export const SETTINGS_KEYS_NAMING_A_PATH = {
   workspaceDir: 'Desktop default for new workspaces; the host has its own.',
   floatingTerminalCwd: 'The floating terminal stays a desktop terminal; D4 rewrites a UNC cwd.',

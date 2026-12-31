@@ -24,7 +24,7 @@ const OUTCOMES = new Map<unknown, AgentChildWorkOutcome>([
   ['aborted', 'cancelled']
 ])
 
-export type PiRpcChildWorkChannel = {
+type PiRpcChildWorkChannel = {
   statusKey: string
   field: string
   kind: AgentChildWorkKind

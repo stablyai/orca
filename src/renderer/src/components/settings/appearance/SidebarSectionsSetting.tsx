@@ -1,5 +1,5 @@
 import { Badge } from '@/components/ui/badge'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'

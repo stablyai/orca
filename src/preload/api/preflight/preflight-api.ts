@@ -1,5 +1,5 @@
-import type { ZCodeInteractiveCapability } from '../../../shared/agent-launch/installation/zcode-missing-tui'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
+import type { ZCodeInteractiveCapability } from '#shared/agent-launch/installation/zcode-missing-tui'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type {
   PreflightStatus,
   RefreshAgentsResult

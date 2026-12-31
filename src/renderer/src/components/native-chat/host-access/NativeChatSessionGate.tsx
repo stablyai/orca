@@ -6,7 +6,7 @@ import {
   type NativeChatPaneResolutionInput
 } from '../pane/routing/native-chat-pane-resolution'
 
-export type NativeChatSessionGateProps = NativeChatPaneResolutionInput & {
+type NativeChatSessionGateProps = NativeChatPaneResolutionInput & {
   children: (resolution: NativeChatPaneResolution) => ReactNode
 }
 

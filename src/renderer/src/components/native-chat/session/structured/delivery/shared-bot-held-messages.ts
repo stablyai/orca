@@ -16,7 +16,7 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 
-export type SharedBotHeldMessages = {
+type SharedBotHeldMessages = {
   /** Drawn after the chat's rows; the host's own row replaces each once it records it. */
   messages: readonly StructuredAgentSessionOptimisticMessage[]
   notices: ReadonlyMap<string, NativeChatDeliveryNotice>
@@ -27,7 +27,7 @@ export type SharedBotHeldMessages = {
 
 const NONE: SharedBotHeldMessages = { messages: [], notices: new Map(), readable: true }
 
-export type SharedBotHeldWords = {
+type SharedBotHeldWords = {
   waiting: (owner: string) => string
   notSent: string
 }

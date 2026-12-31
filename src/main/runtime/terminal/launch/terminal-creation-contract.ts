@@ -8,7 +8,6 @@ import type { RuntimeTerminalPresentation } from '#shared/terminal/runtime/runti
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalStarts } from './terminal-starts'
 import type { ClaudeAgentTeamsService } from '../agent-teams/claude-agent-teams-service'
-import type { TerminalLaunchRecords } from './terminal-launch-records'
 import type { AgentTerminalLaunches } from './agent-terminal-launches'
 
 export type TerminalCreationHost = {
@@ -28,7 +27,6 @@ export type TerminalCreationHost = {
 }
 
 export type TerminalCreationStarts = TerminalStarts & {
-  launchRecords: TerminalLaunchRecords
   agentTeams: ClaudeAgentTeamsService
   agentLaunches: AgentTerminalLaunches
   workspacesAwaitingAgentTab: Set<string>

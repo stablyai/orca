@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { mobileChatShownName } from '../session/fork/mobile-fork-marked-name'
-import { useQueryClient } from '@tanstack/react-query'
+import { CancelledError, useQueryClient } from '@tanstack/react-query'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
-import type { AgentSessionConversationNames } from '../../../src/shared/agent-session/conversation-naming/agent-session-conversation-names'
+import type { AgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -11,7 +11,7 @@ import type {
   AiVaultScanIssue,
   AiVaultScope,
   AiVaultSession
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-query'
@@ -27,15 +27,15 @@ import {
 } from './mobile-agent-history-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
+import { agentHistoryStorage } from './agent-history-storage'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export { MOBILE_AI_VAULT_CAPABILITY }
 
 // Match desktop SESSION_LIMIT=500 for recency only; host separately caps in-scope union, so large responses still need virtualization/lazy previews.
 const MOBILE_AI_VAULT_SESSION_LIMIT = 500
-const HISTORY_FAMILY = 'aiVault.listSessions'
 const EMPTY_NAMES: AgentSessionConversationNames = new Map()
 const noNames = () => EMPTY_NAMES
 const noRevision = () => 0
@@ -54,7 +54,7 @@ export type AgentHistoryScreenState =
     }
 
 // Rows keep the scope paths they were scanned for, so a revisit filters them before worktree.ps lands.
-type AgentHistoryRead =
+export type AgentHistoryRead =
   | { kind: 'unsupported' }
   | {
       kind: 'ready'
@@ -109,13 +109,13 @@ async function readAgentHistory(
 
 // Keyed by workspace and scope, not scan paths: those need worktree.ps, and a revisit paints before it lands.
 // Initial/revisit loads reuse host's 15s cache; only explicit refresh sends force.
-function agentHistoryQuery(
+export function agentHistoryQuery(
   scan: ScanScope,
   force: boolean,
   startRevision: (scope: AiVaultScope) => number
 ) {
   return defineHostQuery({
-    family: HISTORY_FAMILY,
+    ...agentHistoryStorage,
     staleTime: 30_000,
     // No desktop signal for new transcripts, so foreground revalidates once older than 30 s.
     refetchOnWindowFocus: true,
@@ -130,12 +130,14 @@ export type MobileAgentHistoryStateParams = {
   worktrees: readonly Worktree[]
   // Distinguish unfetched worktree list from fetched-but-missing workspace; only first holds loading.
   worktreesLoaded: boolean
+  reloadWorkspaceContext: () => void
   projectSetups?: readonly MobileAiVaultProjectSetup[]
 }
 
 export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams) {
   const t = useMobileTranslation()
-  const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups } = params
+  const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups, reloadWorkspaceContext } =
+    params
   const { client, state: connState } = useWorkspaceClient(hostId)
   const forceReconnect = useForceReconnect()
   const queryClient = useQueryClient()
@@ -189,9 +191,10 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
   const input = useMemo(() => ({ scope }), [scope])
   const host = useMemo(() => ({ hostId, client }), [hostId, client])
-  // Wait for worktree list before fetching to avoid unrelated history; once loaded, proceed even if workspace is missing.
+  // The host reads a scoped scan without paths as All, so only All runs before the worktree list names this workspace.
+  const canScan = scope === 'all' || (worktreesLoaded && liveScan.scopeFilterPaths.length > 0)
   // Not gated on the connection: the query keeps its connected-edge watcher, and a read while down fails fast.
-  const enabled = client !== null && worktreesLoaded
+  const enabled = client !== null && canScan
   const result = useHostQuery(historyQuery, host, target, input, { enabled })
   const { data: read, error, isFetching, isRefetching, refetch } = result
 
@@ -210,9 +213,23 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     setScope(nextScope)
   }, [])
 
+  const reloadScope = useCallback(() => {
+    // Cached rows may cover fewer paths than the reload finds; stale ones are read again once it lands.
+    void queryClient.invalidateQueries({
+      queryKey: ['orca', hostId, agentHistoryStorage.family, target],
+      refetchType: 'none'
+    })
+    reloadWorkspaceContext()
+  }, [hostId, queryClient, reloadWorkspaceContext, target])
+
   const onRefresh = useCallback(async () => {
-    // Before worktree.ps lands the scan has no scope paths, and would cache every workspace's rows as this scope's.
-    if (!client || connState !== 'connected' || !worktreesLoaded) {
+    if (!client || connState !== 'connected') {
+      return
+    }
+    if (!canScan) {
+      if (worktreesLoaded) {
+        reloadScope()
+      }
       return
     }
     setRefreshing(true)
@@ -222,18 +239,23 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       await readHostQueryLive(queryClient, forced, { hostId, client }, target, input, {
         replace: true
       })
-    } catch {
-      // The query keeps its rows and records the error.
+    } catch (failure) {
+      // The query keeps its rows; a newer read replacing this one is no failure.
+      if (!(failure instanceof CancelledError)) {
+        throw failure
+      }
     } finally {
       setRefreshing(false)
     }
   }, [
+    canScan,
     client,
     connState,
     hostId,
     input,
     liveScan,
     queryClient,
+    reloadScope,
     startRevision,
     target,
     worktreesLoaded
@@ -245,9 +267,9 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
         hostId,
         needsReconnect: connState !== 'connected',
         forceReconnect,
-        reload: () => void refetch()
+        reload: canScan ? () => void refetch() : reloadScope
       }),
-    [connState, forceReconnect, hostId, refetch]
+    [canScan, connState, forceReconnect, hostId, refetch, reloadScope]
   )
 
   const screenState = useMemo((): AgentHistoryScreenState => {
@@ -269,6 +291,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       })
       return { kind: 'ready', issues: read.issues, sessions }
     }
+    if (worktreesLoaded && !canScan) {
+      return {
+        kind: 'error',
+        message: t('agentHistory.useAgentHistoryState.loadFailed', 'Unable to load agent threads')
+      }
+    }
     switch (hostScreenState({ data: read, error, isFetching }, connState)) {
       case 'empty-error':
         return {
@@ -282,7 +310,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
         if (connState !== 'connected') {
           return {
             kind: 'error',
-            message: t('agentHistory.useAgentHistoryState.waitingForHost', 'Waiting for host…')
+            message: t('common.waitingForHost', 'Waiting for your computer…')
           }
         }
         return { kind: 'loading' }
@@ -290,22 +318,26 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
       case 'empty-loading':
         return { kind: 'loading' }
     }
-  }, [read, names, error, isFetching, connState, t])
+  }, [read, names, error, isFetching, connState, canScan, worktreesLoaded, t])
 
-  // Until worktree.ps lands, the cached rows' own scope stands in for the live one.
-  const shownScan = !worktreesLoaded && read?.kind === 'ready' ? read : liveScan
+  // Until worktree.ps names this workspace, the cached rows' own scope stands in for the live one.
+  const shownScan = !(worktreesLoaded && canScan) && read?.kind === 'ready' ? read : liveScan
+
+  const rowsAwaitWorktrees =
+    read?.kind === 'ready' && connState === 'connected' && !canScan && !worktreesLoaded
 
   return {
     connState,
     scope,
     screenState,
     refreshing,
-    // Shown rows are being re-read in the background; feeds the header's refresh line.
-    revalidating: isRefetching && !refreshing,
+    // Shown rows are being re-read, or wait for the workspace list to be; feeds the header's refresh line.
+    revalidating: (isRefetching || rowsAwaitWorktrees) && !refreshing,
     activeWorktreePath: shownScan.activeWorktreePath,
     scopeFilterPaths: shownScan.scopeFilterPaths,
     onSelectScope,
     onRefresh,
+    readAt: result.dataUpdatedAt,
     retry
   }
 }

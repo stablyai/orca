@@ -64,7 +64,7 @@ export function sameTerminalParkingAssignmentChanges(
   )
 }
 
-export function sameTerminalParkingAssignments(
+function sameTerminalParkingAssignments(
   previous: readonly Tab[],
   next: readonly Tab[],
   groups: readonly TabGroup[]

@@ -19,7 +19,7 @@ import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operati
 import type { AttachedWorktreeOwner } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
-export function sourceControlFileWatchRuntimeEnvironmentId(
+function sourceControlFileWatchRuntimeEnvironmentId(
   state: WorktreeOperationRouteState,
   owner: AttachedWorktreeOwner
 ): string | null | undefined {

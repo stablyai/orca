@@ -3,8 +3,7 @@ export type RemoteRuntimeClientErrorLike = { code?: string; message: string }
 export const RUNTIME_RPC_QUEUE_OVERLOAD_CODE = 'runtime_rpc_queue_overloaded'
 const RUNTIME_RPC_QUEUE_OVERLOAD_MESSAGE_FRAGMENT = 'remote runtime call queue is full'
 
-// Export for the transport-error corpus guard’s code/message agreement check.
-export const RECOVERABLE_CODES: ReadonlySet<string> = new Set([
+const RECOVERABLE_CODES: ReadonlySet<string> = new Set([
   'remote_runtime_unavailable',
   // A client-side admission cap that frees as pending work settles; fatal would dead-end panes.
   'remote_runtime_busy',
