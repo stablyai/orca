@@ -271,4 +271,16 @@ it('tells a compacted Codex bot its opening rules are current only when they are
   launch(false)
   context.openedInstructions?.('s1', null)
   expect(await compacted()).toEqual(whole)
+
+  // The new process brings the new rules only with the next compaction, and the last turn was refused.
+  launch(false)
+  opened(false)
+  held = null
+  context.compacted?.('s1', undefined, 'C1')
+  await context.plan('s1', HELLO, held, 'm2', 'C1')
+  owner.name = 'Nova'
+  launch(false)
+  opened(false)
+  expect(await rules()).toEqual(expect.stringContaining('Your name is Nova.'))
+  expect(await compacted()).toEqual(current)
 })

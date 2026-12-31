@@ -228,10 +228,9 @@ export function openedBotPrompt(
   const matches =
     prior?.context === context &&
     (opened.source === 'opening' ||
-      (prior.files.soul === files.soul && prior.files.memory === files.memory))
-  if (matches && opened.source === 'opening-or-launch') {
-    prior.files.rules = files.rules
-  }
+      (prior.files.soul === files.soul &&
+        prior.files.memory === files.memory &&
+        (entry.orcaRules.agent !== 'codex' || prior.files.rules === files.rules)))
   // Claude and Codex bring back this launch's files; what turns told the chat before them is unknown.
   const returned =
     opened.source === 'opening-or-launch'
