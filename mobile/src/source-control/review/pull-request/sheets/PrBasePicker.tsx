@@ -69,7 +69,7 @@ export function PrBasePicker({
     <View>
       <SheetHeader
         title={t('pullRequest.createSheet.base', 'Base')}
-        leading={{ label: t('common.back', 'Back'), onPress: onBack }}
+        leading={{ label: t('common.back', 'Back'), onPress: onBack, takesBack: true }}
       />
       <View style={sheetStyles.body}>
         <MobileSearchField

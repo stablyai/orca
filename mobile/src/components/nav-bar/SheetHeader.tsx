@@ -17,6 +17,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useLargeSystemText } from '../../theme/use-large-system-text'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useStartTick } from '../../platform/haptics/start-tick'
+import { useDrawerPageBack } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import { ControlSwap, SwapFace } from '../motion/ControlSwap'
 import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
 import { SheetPageBarContext, useSheetPageTop } from './sheet-page-scroll'
@@ -40,9 +41,9 @@ type SheetHeaderProps = {
   subtitleLeading?: ReactNode
   /** Tapping the title block, e.g. to scroll the page back to its top. */
   onTitlePress?: () => void
-  /** "Cancel" or "Reset"; omit for a plain list sheet. */
-  leading?: SheetTextAction
-  /** A back chevron instead of a leading text action, on a page pushed inside the sheet. */
+  /** "Cancel" or "Reset"; omit for a plain list sheet. `takesBack` when it leaves a page pushed inside the sheet. */
+  leading?: SheetTextAction & { takesBack?: boolean }
+  /** A back chevron instead of a leading text action, on a page pushed inside the sheet. It takes the system's Back too. */
   onBack?: { label: string; onPress: () => void; size?: number; disabled?: boolean }
   /** One NavBarButton in the leading slot, for a sheet with no back or text action there. */
   leadingButton?: ReactNode
@@ -81,6 +82,8 @@ export function SheetHeader({
   const t = useMobileTranslation()
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
   const bar = useContext(SheetPageBarContext)
+  const back = leading?.takesBack ? leading : onBack
+  useDrawerPageBack(back ? () => !back.disabled && back.onPress() : null)
   const hasTextAction = Boolean(leading || trailing)
   const largeText = useLargeSystemText()
   // Two words leave a large title no room between them.

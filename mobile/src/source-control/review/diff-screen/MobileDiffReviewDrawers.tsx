@@ -7,7 +7,7 @@ import { sendSheetMessage } from './mobile-diff-review-send-copy'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import { ActionSheetContent } from '../../../components/sheets/ActionSheetModal'
-import { ConfirmContent } from '../../../components/sheets/ConfirmModal'
+import { ConfirmContent, useDiscardQuestion } from '../../../components/sheets/ConfirmModal'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
 import type { ComposerState, SendSheetState } from '../diff-state/mobile-diff-review-screen-model'
 import { reviewSheetKey, type ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
@@ -29,6 +29,7 @@ type Props = {
 }
 
 export function MobileDiffReviewDrawers({ controller }: Props) {
+  const t = useMobileTranslation()
   // Jump to file stays full height through its close, after the request has cleared.
   const [lastKind, setLastKind] = useState<ReviewSheet['kind'] | null>(null)
   if (controller.sheet && controller.sheet.kind !== lastKind) {
@@ -39,23 +40,40 @@ export function MobileDiffReviewDrawers({ controller }: Props) {
     controller.sheet?.kind === 'composer' &&
     controller.sheet.composer.mode === 'edit' &&
     controller.composerBody !== controller.sheet.composer.comment.body
+  const guard = useDiscardQuestion({
+    unsaved: hasUnsavedEdit,
+    subject: t('components.diffReviewDrawers.editNote', 'Edit note'),
+    onClose: controller.closeComposer
+  })
   // One drawer for every review sheet: iOS cannot present a sheet while another is still closing.
   return (
     <KeyedBottomDrawer
       sheet={controller.sheet}
       sheetKey={reviewSheetKey}
       onClose={(presented) => controller.closeSheet(presented.kind)}
-      dismissible={!hasUnsavedEdit}
+      {...guard.dismissProps}
       fillAvailable={filesSheet}
       contentScrollable={!filesSheet}
       dragContentToDismiss={!filesSheet}
     >
-      {(presented) => <ReviewSheetContent controller={controller} sheet={presented} />}
+      {(presented) =>
+        guard.question ?? (
+          <ReviewSheetContent
+            controller={controller}
+            sheet={presented}
+            onCancelNote={() => guard.leave(controller.closeComposer)}
+          />
+        )
+      }
     </KeyedBottomDrawer>
   )
 }
 
-function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet }) {
+function ReviewSheetContent({
+  controller,
+  sheet,
+  onCancelNote
+}: Props & { sheet: ReviewSheet; onCancelNote: () => void }) {
   const t = useMobileTranslation()
   switch (sheet.kind) {
     case 'send':
@@ -79,7 +97,13 @@ function ReviewSheetContent({ controller, sheet }: Props & { sheet: ReviewSheet 
         />
       )
     case 'composer':
-      return <NoteComposerContent controller={controller} composer={sheet.composer} />
+      return (
+        <NoteComposerContent
+          controller={controller}
+          composer={sheet.composer}
+          onCancel={onCancelNote}
+        />
+      )
     case 'completion':
       return <CompletionContent controller={controller} />
     case 'range':
@@ -185,7 +209,11 @@ function useSendActions(
   }, [controller, hostUpdateLine, load, only, t])
 }
 
-function NoteComposerContent({ controller, composer }: Props & { composer: ComposerState }) {
+function NoteComposerContent({
+  controller,
+  composer,
+  onCancel
+}: Props & { composer: ComposerState; onCancel: () => void }) {
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
@@ -208,7 +236,7 @@ function NoteComposerContent({ controller, composer }: Props & { composer: Compo
         {...(controller.currentItem
           ? { subtitle: getRuntimePathBasename(controller.currentItem.filePath) }
           : {})}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: controller.closeComposer }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: onCancel }}
         trailing={{
           label: t('common.save', 'Save'),
           onPress: () => run(controller.saveComposer),

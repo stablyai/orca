@@ -17,8 +17,12 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   backdropClear: {
     backgroundColor: 'transparent'
   },
+  // A page's Modal focuses it as the sheet opens, which after typing would draw a ring around the whole screen.
   backdropPressable: {
-    ...StyleSheet.absoluteFill
+    ...StyleSheet.absoluteFill,
+    // The browser's own style draws at any width.
+    outlineStyle: 'solid',
+    outlineWidth: 0
   },
   frame: {
     flex: 1

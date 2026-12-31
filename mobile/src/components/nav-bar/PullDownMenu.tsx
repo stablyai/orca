@@ -237,7 +237,7 @@ export function PullDownMenu({
   const content = (
     <>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={styles.outside}
         onPress={onClose}
         disabled={!visible}
         accessibilityRole="button"
@@ -451,6 +451,8 @@ function PullDownMenuPanel({
 
 const stylesSheet = themedStyleSheet((colors, scheme) => ({
   placed: { position: 'absolute' },
+  // As a sheet's backdrop: focused as the menu opens, with no ring around the whole screen.
+  outside: { ...StyleSheet.absoluteFill, outlineStyle: 'solid', outlineWidth: 0 },
   // Above any sheet sharing the window.
   inWindow: { ...StyleSheet.absoluteFill, zIndex: 1200, elevation: 1200 },
   // Casts the shadow without overflow: 'hidden', which clips CALayer shadows on iOS.
