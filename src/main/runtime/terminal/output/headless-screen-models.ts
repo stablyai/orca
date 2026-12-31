@@ -6,6 +6,7 @@ import { HeadlessTerminalModels } from './headless-terminal-models'
 import { HeadlessTerminalReplacement } from './headless-terminal-replacement'
 import { HeadlessTerminalRetention } from './headless-terminal-retention'
 import { HeadlessTerminalSeeds } from './headless-terminal-seeds'
+import { HeadlessScreenSeedSignals } from './headless-screen-seed-signals'
 import { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import { TerminalScreens } from './terminal-screens'
 import { TrustDialogStatusObserver } from './trust-dialog-status-observer'
@@ -77,13 +78,17 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     state.live
   )
 
+  const seedSignals = new HeadlessScreenSeedSignals()
+  const screenSeeded = (ptyId: string) => seedSignals.notify(ptyId)
+
   const headlessReplacement = new HeadlessTerminalReplacement(
     headlessModels,
     headlessRetention,
     state.providerPreferred,
     providerBuffers,
     records.terminalCwds,
-    getLifecycleGeneration
+    getLifecycleGeneration,
+    screenSeeded
   )
 
   const headlessSeeds = new HeadlessTerminalSeeds(
@@ -97,7 +102,8 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
         output.recentPtyOutputs.append(ptyId, data)
       },
       getTrackedTitle: (ptyId) => records.terminalTitles.raw(ptyId),
-      applySeededTitle: (ptyId, title) => ingestion().seededTitles.apply(ptyId, title)
+      applySeededTitle: (ptyId, title) => ingestion().seededTitles.apply(ptyId, title),
+      screenSeeded
     },
     headlessModels,
     headlessRetention
@@ -144,6 +150,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     headlessModels,
     headlessReplacement,
     headlessSeeds,
+    seedSignals,
     trustDialogStatus,
     headlessLiveOutput
   }
