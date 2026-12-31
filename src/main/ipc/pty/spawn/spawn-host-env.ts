@@ -5,6 +5,7 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { stampRuntimeSourceEnv } from '#shared/remote-runtime/host-catalog/runtime-source-env'
 import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
@@ -76,7 +77,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
-  const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  const launchEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
+  // A WSL agent has another home folder than this process.
+  const baseEnv =
+    launchEnv && args.launchAgent && target.runtime !== 'wsl' ? expandHomeEnv(launchEnv) : launchEnv
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
