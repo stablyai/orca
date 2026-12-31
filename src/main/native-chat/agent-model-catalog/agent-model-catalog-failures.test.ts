@@ -226,21 +226,26 @@ describe('model_catalog_relist regressions', () => {
     }
   })
 
-  it('prevents saved rows or still-running listings from reporting succeeded after a held failure', async () => {
-    const lateFail = Promise.withResolvers<void>()
+  it('prevents saved rows from reporting succeeded on failed or stopped relists while counting early fresh rows', async () => {
+    const lateFinish = Promise.withResolvers<void>()
     let codexRuns = 0
     let opencodeRuns = 0
     const { events, service } = createRelistHarness({
       codex: async () => {
-        if (++codexRuns === 1) {
+        const run = ++codexRuns
+        if (run === 1) {
           return testModels(['gpt-5'])
+        }
+        if (run === 4) {
+          throw new AgentModelCatalogListingStoppedError('launch gate stopped listing')
         }
         throw new AgentModelCatalogProbeError('codex exited 1', 'exit')
       },
       opencode: async (_home, options) => {
         if (++opencodeRuns === 2) {
           options?.publish?.({ ...testModels(['opencode-partial']), complete: false })
-          await lateFail.promise
+          await lateFinish.promise
+          return testModels(['opencode-full'])
         }
         throw new AgentModelCatalogProbeError('opencode exited 1', 'exit')
       }
@@ -249,6 +254,7 @@ describe('model_catalog_relist regressions', () => {
       const codexRead = { agent: 'codex', waitForListing: true } as const
       await service.read(codexRead)
       await service.read({ ...codexRead, relist: true })
+      expect(await service.read({ ...codexRead, relist: true })).toMatchObject({ origin: 'probe' })
       expect(await service.read({ ...codexRead, relist: true })).toMatchObject({ origin: 'probe' })
 
       const opencodeRead = { agent: 'opencode', waitForListing: true } as const
@@ -260,10 +266,11 @@ describe('model_catalog_relist regressions', () => {
 
       expect(events).toEqual([
         { agent_kind: 'codex', outcome: 'failed' },
-        { agent_kind: 'opencode', outcome: 'unfinished' }
+        { agent_kind: 'codex', outcome: 'unfinished' },
+        { agent_kind: 'opencode', outcome: 'succeeded' }
       ])
     } finally {
-      lateFail.resolve()
+      lateFinish.resolve()
       await service.stop()
     }
   })

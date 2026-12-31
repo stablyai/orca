@@ -133,16 +133,31 @@ export function createAgentModelCatalogService(
         params.deadline ??
         params.operation?.deadline ??
         Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
-      const hasHeldFailure = () => {
-        const fp = memoryBinding(params)?.fingerprint
-        return !!fp && deps.store.hasActiveFailure(fp)
-      }
-      const trackRelist = Boolean(waits && params.relist && hasHeldFailure())
+      const initialFp = waits && params.relist ? memoryBinding(params)?.fingerprint : undefined
+      const trackRelist = Boolean(initialFp && deps.store.hasActiveFailure(initialFp))
+      const prior =
+        initialFp && trackRelist ? deps.store.observation(initialFp)?.discovered : undefined
       let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
       let aborted = false
       const done = (answer: AgentSessionModelCatalogResult) => {
         if (trackRelist) {
-          const outcome = relistOutcome(answer, !!interrupted || aborted, hasHeldFailure())
+          const fp = memoryBinding(params)?.fingerprint
+          const entry = fp ? deps.store.observation(fp) : null
+          const failed = !!fp && deps.store.hasActiveFailure(fp)
+          const outcome =
+            answer.origin !== 'unknown' &&
+            !failed &&
+            !!entry?.discovered &&
+            entry.discovered !== prior &&
+            !entry.startupFallback
+              ? 'succeeded'
+              : answer.waitExpired
+                ? 'wait_expired'
+                : interrupted || aborted || !failed
+                  ? 'unfinished'
+                  : answer.unavailable
+                    ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
+                    : 'failed'
           track('model_catalog_relist', { agent_kind: tuiAgentToAgentKind(params.agent), outcome })
         }
         return answer
@@ -263,15 +278,3 @@ const UNAVAILABLE_OUTCOME = {
   cliMissing: 'cli_missing',
   agentCommandNotRunnable: 'command_not_runnable'
 } as const
-
-function relistOutcome(answer: AgentSessionModelCatalogResult, stopped: boolean, failed: boolean) {
-  return answer.waitExpired
-    ? 'wait_expired'
-    : stopped || answer.listingInProgress
-      ? 'unfinished'
-      : answer.unavailable
-        ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
-        : failed || answer.origin === 'unknown'
-          ? 'failed'
-          : 'succeeded'
-}
