@@ -4721,7 +4721,7 @@
     },
     "prActionsEngine": {
       "mergeFailed": "PR のマージに失敗しました。",
-      "refreshFailed": "プルリクエストを更新できませんでした。",
+      "refreshFailed": "PR を更新できませんでした。",
       "refreshFailedMr": "マージリクエストを更新できませんでした。"
     },
     "prAiTriageLaunch": {
@@ -10803,7 +10803,7 @@
       "children_one": "子ワークスペース {{count}} 件",
       "children_other": "子ワークスペース {{count}} 件",
       "more": "ほか {{count}} 件",
-      "pullRequest": "プルリクエスト {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "表示を減らす"
     }
   },
