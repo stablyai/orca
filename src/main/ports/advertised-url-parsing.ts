@@ -27,7 +27,7 @@ const CSI_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]/g
 const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 
 // URL validates candidates later; exclude terminal punctuation here.
-const URL_CANDIDATE_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi
+const URL_CANDIDATE_PATTERN = /\bhttps?:\/\/[^\s<>"'`。、，；：？！·…）】」』〉》]+/gi
 
 export type CacheKey = string
 type ObservedListener = { kind: 'present'; pid?: number; host?: string }
