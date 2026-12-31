@@ -145,11 +145,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
   askLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  ask: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  // Shrinks before the place, which only gives way to keep the age on screen.
+  ask: { ...type.rowSubtitle, flexShrink: 1000, maxWidth: '80%', color: colors.textMuted },
   // A long name gives way, so what it asks stays readable.
   place: {
     ...type.rowSubtitle,
-    flexShrink: 0,
+    flexShrink: 1,
     maxWidth: '40%',
     marginRight: -spacing.xs,
     color: colors.textMuted
