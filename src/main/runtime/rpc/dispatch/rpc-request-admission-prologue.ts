@@ -150,7 +150,8 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         method.name,
         admitted.params,
         request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
-        options
+        options,
+        request.orchestrationCompatibilityEvidence
       )
       // Names nobody: the bot may repeat it where people outside the team read.
       const data = { reason: BOT_MEMBER_REFUSED, admins: [] }

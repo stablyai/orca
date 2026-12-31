@@ -21,6 +21,7 @@ import {
 import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
+import { useNativeChatFoldedCutTurn } from './use-native-chat-folded-cut-turn'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
@@ -67,6 +68,8 @@ export function useNativeChatTranscriptSlots(
     /** `messages` as of their last change other than a streaming reply's text, row for row. */
     structureMessages?: readonly NativeChatMessage[]
     agentName?: string
+    /** Pages above the loaded rows remain. */
+    hasOlder: boolean
     /** The live turn is over, and only drawn as working until it folds. */
     turnEnded: boolean
     line: {
@@ -199,6 +202,10 @@ export function useNativeChatTranscriptSlots(
     forkOffer,
     timedRows
   } = input
+  const { foldedCutTurnKey, showCutTurn } = useNativeChatFoldedCutTurn(
+    input,
+    input.journalItems?.[0]?.sequence
+  )
   const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
   const working = isWorking || lifecycleWorking
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
@@ -301,6 +308,7 @@ export function useNativeChatTranscriptSlots(
       typography,
       turnKeys,
       partialTurnKey,
+      cutTurnKey: foldedCutTurnKey,
       liveTurnKey,
       receipts,
       turnStatuses,
@@ -353,6 +361,7 @@ export function useNativeChatTranscriptSlots(
       liveTurnKey,
       openedPullRequests,
       partialTurnKey,
+      foldedCutTurnKey,
       receipts,
       subagentHeads,
       turnDiffs,
@@ -389,6 +398,8 @@ export function useNativeChatTranscriptSlots(
     botChat,
     unfoldedForFind,
     opensAutomationResult,
-    quietTurnKeys
+    quietTurnKeys,
+    foldedCutTurnKey,
+    showCutTurn
   }
 }

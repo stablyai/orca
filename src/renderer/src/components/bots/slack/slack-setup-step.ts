@@ -1,5 +1,5 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
-import { botSlackApps, type Bot } from '#shared/bot-types'
+import { BOT_MAX_CONNECTOR_WORKSPACES, botSlackApps, type Bot } from '#shared/bot-types'
 import { readHostBots } from '@/lib/bot-catalog'
 import { readBotSlack } from '@/lib/bot-slack-state'
 import {
@@ -12,8 +12,9 @@ import {
   type SlackAdminStep,
   type SlackOrcaStep
 } from '#shared/bots/slack-orca-setup'
-import { otherSlackTeams } from '#shared/bots/connectors/bot-slack-setup-teams'
+import { otherSlackTeams, slackRows } from '#shared/bots/connectors/bot-slack-setup-teams'
 import {
+  BOT_SLACK_WORKSPACE_LIMIT,
   slackTeamState,
   type BotSlackResult,
   type ConnectorBotSlackStateResponse
@@ -112,6 +113,10 @@ export async function initialSlackSetupStep(
 ): Promise<BotSlackSetupStep> {
   // Add a connector on a bot already in Slack means another workspace.
   if (resume === undefined && teamId === undefined && botSlackApps(bot).length > 0) {
+    // Said before a workspace is picked or a token pasted; the host refuses it too.
+    if (slackRows(bot).teamIds.length >= BOT_MAX_CONNECTOR_WORKSPACES) {
+      return { kind: 'failed', code: BOT_SLACK_WORKSPACE_LIMIT }
+    }
     const teamIds = slackSetupTeamIds(state, otherSlackTeams(readHostBots(bot.hostId), bot))
     return teamIds.length > 0
       ? { kind: 'pick', teamIds }

@@ -184,6 +184,9 @@ export function buildNativeChatTranscript(
       .filter(([, status]) => status.workedSeconds != null)
       .map(([turnKey]) => turnKey)
   )
+  if (input.cutTurnKey !== undefined && input.cutTurnKey !== liveTurnKey) {
+    settledTurnKeys.add(input.cutTurnKey)
+  }
   const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
   unsettleNativeChatLeavingTurns(settledTurnKeys, leaving)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)

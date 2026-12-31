@@ -57,7 +57,14 @@ export function installQuestionReconciler(
         if (!state) {
           return null
         }
-        return chatMayAnswerAfterPerson(state) ? 'awaits-person' : chatTurnRunning(state)
+        if (chatMayAnswerAfterPerson(state)) {
+          return 'awaits-person'
+        }
+        if (chatTurnRunning(state)) {
+          return true
+        }
+        const last = state.latestRequest
+        return last?.turnState === 'completed' && last.outcome === 'success' ? false : null
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))
