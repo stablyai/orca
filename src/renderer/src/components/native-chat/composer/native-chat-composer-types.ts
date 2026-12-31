@@ -1,3 +1,4 @@
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatAfterStopSend } from './submit/native-chat-composer-target'
@@ -130,6 +131,8 @@ export type NativeChatComposerProps = {
     placeholder: string
     onEmptySubmit: () => void
     toolbar?: NativeChatLaunchToolbar
+    /** Where the agent will start when no workspace says yet: `/` lists that machine's own skills. */
+    skillHost?: RuntimeClientTarget
   }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
   steerHead?: () => boolean

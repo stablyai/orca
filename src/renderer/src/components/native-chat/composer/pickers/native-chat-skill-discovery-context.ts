@@ -44,7 +44,6 @@ type NativeChatSkillWorktreeState = NativeChatTabDirectoryState & {
 
 export type NativeChatSkillDiscoveryContext = {
   key: string
-  cwd: string
   executionHostKind: 'local' | 'runtime' | 'ssh'
   runtimeTarget: RuntimeClientTarget
   discoveryTarget: SkillDiscoveryTarget
@@ -102,12 +101,23 @@ export function isNativeChatSkillDiscoveryAwaitingDirectory(
   )
 }
 
-/** A launch panel has no tab yet: it scans the workspace the agent will start in. */
+/** A launch panel has no tab yet: it scans the workspace the agent will start in, or with none,
+ *  only the skills installed on `launchHost`. */
 export function resolveNativeChatSkillDiscoveryContext(
   state: NativeChatSkillStateInputs,
   terminalTabId: string,
-  launchWorktreeId?: string
+  launchWorktreeId?: string,
+  launchHost?: RuntimeClientTarget
 ): NativeChatSkillDiscoveryContext | null {
+  if (!launchWorktreeId && launchHost) {
+    return {
+      key: JSON.stringify(['launch-host', launchHost]),
+      executionHostKind: launchHost.kind === 'environment' ? 'runtime' : 'local',
+      runtimeTarget: launchHost,
+      // With no folder named, a host also scans every project it knows.
+      discoveryTarget: { sourceKinds: ['home', 'bundled', 'plugin'] }
+    }
+  }
   const worktreeId = launchWorktreeId ?? findNativeChatTab(state, terminalTabId)?.worktreeId ?? null
   if (!worktreeId) {
     return null
@@ -124,7 +134,6 @@ export function resolveNativeChatSkillDiscoveryContext(
   if (parsedHost?.kind === 'ssh') {
     return {
       key: JSON.stringify(['ssh', hostId, cwd]),
-      cwd,
       executionHostKind: 'ssh',
       runtimeTarget: { kind: 'local' },
       discoveryTarget: { cwd, worktreeId }
@@ -159,7 +168,6 @@ export function resolveNativeChatSkillDiscoveryContext(
       projectRuntimeKey ?? null,
       cwd
     ]),
-    cwd,
     executionHostKind: runtimeEnvironmentId ? 'runtime' : 'local',
     runtimeTarget,
     // Let the owning runtime resolve WSL project preferences when this client lacks them.

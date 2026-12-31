@@ -41,7 +41,15 @@ import {
   resolveNativeChatSkillOrigin
 } from './native-chat-picked-skill-origin'
 import { useNativeChatSkills } from './use-native-chat-skills'
-import { useNativeChatSkillInsertion } from './use-native-chat-skill-insertion'
+import {
+  useNativeChatSkillInsertion,
+  useNativeChatSkillListWait
+} from './use-native-chat-skill-insertion'
+import {
+  useNativeChatPastedSkills,
+  type NativeChatPastedSkills
+} from './use-native-chat-pasted-skills'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
 import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
@@ -59,6 +67,8 @@ export type NativeChatPickerState = {
   completeItem: (item: NativeChatPickerItem) => void
   /** `NativeChatComposerHandle.insertSkill`. */
   insertSkill: NonNullable<NativeChatComposerHandle['insertSkill']>
+  /** Turns the skills a paste names into their pills. */
+  pastedSkills: NativeChatPastedSkills
   /** `token` replaces the file-reference form, e.g. a room's `@Name`; with `from`, it replaces
    *  `from` to the caret wherever the menu is (a bot's chats filter on text with spaces). */
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
@@ -71,6 +81,8 @@ export function useNativeChatPickerState(args: {
   terminalTabId: string
   /** A launch panel's workspace, whose skills it lists before any tab exists. */
   launchWorktreeId?: string
+  /** The machine of a launch panel with no workspace yet. */
+  launchHost?: RuntimeClientTarget
   draftScopeKey: string
   draft: string
   caret: number
@@ -99,6 +111,7 @@ export function useNativeChatPickerState(args: {
     agent,
     terminalTabId,
     launchWorktreeId,
+    launchHost,
     draftScopeKey,
     draft,
     caret,
@@ -130,7 +143,8 @@ export function useNativeChatPickerState(args: {
     agent,
     terminalTabId,
     skillPickerTriggered,
-    launchWorktreeId
+    launchWorktreeId,
+    launchHost
   )
   const pickerCommands = useMemo(
     () => nativeChatPickerCommands(agent, agentCommands, discovery.skills),
@@ -293,7 +307,24 @@ export function useNativeChatPickerState(args: {
     ]
   )
 
-  const insertSkill = useNativeChatSkillInsertion(placeSkill, setSkillAsks)
+  const waitForList = useNativeChatSkillListWait(placeSkill, setSkillAsks)
+  const insertSkill = useNativeChatSkillInsertion(placeSkill, waitForList)
+  const pastedSkills = useNativeChatPastedSkills({
+    agent,
+    profile,
+    agentCommands,
+    sessionSkills,
+    commandAvailable,
+    discovery,
+    skillsChecking,
+    isComposing,
+    textareaRef,
+    setSkillOrigin: (origin) => {
+      skillOriginRef.current = origin
+      onSkillOriginChange(origin)
+    },
+    waitForList
+  })
 
   const handleDraftOrCaretChange = useCallback(
     (value: string, nextCaret: number) => {
@@ -374,6 +405,7 @@ export function useNativeChatPickerState(args: {
     isPickedSkill,
     completeItem,
     insertSkill,
+    pastedSkills,
     completeMention,
     dismiss,
     handleDraftOrCaretChange

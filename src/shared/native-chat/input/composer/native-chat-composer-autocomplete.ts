@@ -3,6 +3,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../quick-open/quick-open-path-search'
+import { groupedBy } from '../../../collections/grouped-by'
 import { formatNativeChatFileReference } from './agent-image-paste'
 import { skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
@@ -150,16 +151,16 @@ function deriveSlashAutocomplete(
   }
   // Native reports establish availability independently of optional disk scanning.
   const skillsEnabled = profile !== null || (sessionSkills?.length ?? 0) > 0
-  const items = buildNativeChatPickerItems(
-    agentCommands,
-    nativeChatPickerScannedSkills(profile, discovery.skills),
-    query,
-    profile?.skillPrefix ?? '/',
-    triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
-    undefined,
+  const items = pickerItems({
     prefix,
+    query,
+    leading: triggerPosition === 0,
+    agentCommands,
+    profile,
+    skills: discovery.skills,
+    sessionSkills,
     commandAvailable
-  )
+  })
   return {
     mode: 'slash',
     query,
@@ -180,6 +181,56 @@ function deriveSlashAutocomplete(
       ? { skillErrorKind: discovery.errorKind }
       : {})
   }
+}
+
+type PickerCatalog = {
+  /** The token starts the draft, the only place an MCP prompt runs from. */
+  leading: boolean
+  agentCommands: readonly SlashCommandSuggestion[]
+  profile: NativeChatAgentProfile | null
+  skills: readonly DiscoveredSkill[]
+  sessionSkills: readonly NativeChatSessionSkill[] | undefined
+  commandAvailable?: (name: string) => boolean
+}
+
+function pickerItems({
+  leading,
+  agentCommands,
+  profile,
+  skills,
+  sessionSkills,
+  commandAvailable,
+  ...menu
+}: PickerCatalog & {
+  prefix: '/' | '$'
+  query: string
+  limit?: number
+}): NativeChatPickerItem[] {
+  return buildNativeChatPickerItems(
+    agentCommands,
+    nativeChatPickerScannedSkills(profile, skills),
+    menu.query,
+    profile?.skillPrefix ?? '/',
+    leading ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
+    menu.limit,
+    menu.prefix,
+    commandAvailable
+  )
+}
+
+/** Everything the menu on the agent's skill sigil could list, by what a pick inserts. */
+export function nativeChatPickerItemsByToken(
+  catalog: PickerCatalog
+): ReadonlyMap<string, readonly NativeChatPickerItem[]> {
+  const prefix = catalog.profile?.skillPrefix ?? '/'
+  const items = pickerItems({
+    ...catalog,
+    agentCommands: prefix === '$' ? [] : catalog.agentCommands,
+    prefix,
+    query: '',
+    limit: Infinity
+  })
+  return groupedBy(items, ({ token }) => token)
 }
 
 /** Match the invocation names used in the agent's session report. */

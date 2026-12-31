@@ -10,6 +10,7 @@ import {
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../../store/index'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   DiscoveredSkill,
   SkillDiscoveryResult
@@ -36,9 +37,17 @@ export type NativeChatSkillDiscovery = {
   error: Error | null
   errorKind?: 'unavailable' | 'timeout' | 'host' | 'unknown'
   retry: () => void
+  /** The last read for this chat's folder, whether or not the menu is open; undefined before it. */
+  lastRead: () => NativeChatSkillsRead | undefined
 }
 
-type StoredDiscoveryState = Omit<NativeChatSkillDiscovery, 'retry'> & {
+export type NativeChatSkillsRead = {
+  skills: DiscoveredSkill[]
+  /** The home folder of the machine they are on, when its scan says. */
+  home?: string
+}
+
+type StoredDiscoveryState = Omit<NativeChatSkillDiscovery, 'retry' | 'lastRead'> & {
   contextKey: string | null
 }
 
@@ -77,7 +86,9 @@ export function useNativeChatSkills(
   agent: AgentType,
   terminalTabId: string,
   enabled = false,
-  launchWorktreeId?: string
+  launchWorktreeId?: string,
+  /** The machine of a launch in no workspace yet, whose own skills it lists. */
+  launchHost?: RuntimeClientTarget
 ): NativeChatSkillDiscovery {
   // Closed is the common state, so the tab-map subscription only runs while the picker is open.
   const inputs = useAppStore(
@@ -86,9 +97,14 @@ export function useNativeChatSkills(
   const resolvedContext = useMemo(
     () =>
       inputs
-        ? resolveNativeChatSkillDiscoveryContext(inputs, terminalTabId, launchWorktreeId)
+        ? resolveNativeChatSkillDiscoveryContext(
+            inputs,
+            terminalTabId,
+            launchWorktreeId,
+            launchHost
+          )
         : null,
-    [inputs, terminalTabId, launchWorktreeId]
+    [inputs, terminalTabId, launchWorktreeId, launchHost]
   )
   const contextKey = resolvedContext?.key ?? null
   const executionHostKind = resolvedContext?.executionHostKind ?? null
@@ -238,16 +254,49 @@ export function useNativeChatSkills(
     setErrorState(null)
     setRetryGeneration((generation) => generation + 1)
   }, [paneDiscoveryCache])
+  const lastRead = useCallback((): NativeChatSkillsRead | undefined => {
+    const context = resolveNativeChatSkillDiscoveryContext(
+      selectNativeChatSkillStateInputs(useAppStore.getState()),
+      terminalTabId,
+      launchWorktreeId,
+      launchHost
+    )
+    // None while the chat's folder is still awaited, which is no read.
+    const result = context ? paneDiscoveryCache.get(context.key) : undefined
+    return result
+      ? { skills: nativeChatSkillsForAgent(agent, result), home: scannedHome(result) }
+      : undefined
+  }, [agent, launchHost, launchWorktreeId, paneDiscoveryCache, terminalTabId])
   return useMemo(
     () => ({
       status: effectiveState.status,
       skills: visibleSkills,
       error: effectiveState.error,
       ...(effectiveState.errorKind ? { errorKind: effectiveState.errorKind } : {}),
-      retry
+      retry,
+      lastRead
     }),
-    [effectiveState.error, effectiveState.errorKind, effectiveState.status, retry, visibleSkills]
+    [
+      effectiveState.error,
+      effectiveState.errorKind,
+      effectiveState.status,
+      lastRead,
+      retry,
+      visibleSkills
+    ]
   )
+}
+
+// Every scan lists it, there or not, and no setting moves it.
+const HOME_SKILLS = /[\\/]\.agents[\\/]skills$/
+
+function scannedHome({ sources }: SkillDiscoveryResult): string | undefined {
+  return sources
+    .find(
+      ({ sourceKind, owner, path }) =>
+        sourceKind === 'home' && owner === null && HOME_SKILLS.test(path)
+    )
+    ?.path.replace(HOME_SKILLS, '')
 }
 
 function getOrStartDiscovery(

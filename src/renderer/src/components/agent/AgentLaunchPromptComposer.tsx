@@ -29,6 +29,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatAgentProfile } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -245,6 +246,18 @@ export function LaunchPromptComposer({
       composerError ? [{ key: 'composer-error', kind: 'error', ...composerError }] : [],
     [composerError]
   )
+  const onThisMachine = host?.kind === 'local' || (!host && holdsFiles)
+  const skillHost = useMemo(
+    (): RuntimeClientTarget | undefined =>
+      worktreeId
+        ? undefined
+        : runtimeEnvironmentId
+          ? { kind: 'environment', environmentId: runtimeEnvironmentId }
+          : onThisMachine
+            ? { kind: 'local' }
+            : undefined,
+    [worktreeId, runtimeEnvironmentId, onThisMachine]
+  )
   const launchPrompt = useMemo(
     () => ({
       onEmptySubmit: () => {
@@ -257,9 +270,10 @@ export function LaunchPromptComposer({
         }
       },
       placeholder,
-      ...(toolbar ? { toolbar } : {})
+      ...(toolbar ? { toolbar } : {}),
+      ...(skillHost ? { skillHost } : {})
     }),
-    [disabled, uploading, captureLaunch, placeholder, scopeKey, toolbar]
+    [disabled, uploading, captureLaunch, placeholder, scopeKey, skillHost, toolbar]
   )
   return (
     <NativeChatComposer

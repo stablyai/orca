@@ -50,6 +50,7 @@ type CreateNativeChatPromptInputArgs = {
   adopted: RefObject<NativeChatComposerDraft | undefined>
   applyPosition: (previousRange?: { from: number; to: number }) => void
   textPositions: TextPositions
+  pasteText: (text: string) => void
 }
 
 export function createNativeChatPromptInput({
@@ -57,7 +58,8 @@ export function createNativeChatPromptInput({
   scopeKey,
   adopted,
   applyPosition,
-  textPositions
+  textPositions,
+  pasteText
 }: CreateNativeChatPromptInputArgs): NativeChatComposerInput {
   const whenLive =
     <Args extends unknown[]>(fn: (...args: Args) => void) =>
@@ -158,10 +160,10 @@ export function createNativeChatPromptInput({
         ? () => {}
         : textPositions.track(editor.state.doc, offset, changed),
     insertAgentReferences: whenLive((references) => insertAgentReferences(editor, references)),
-    // Pastes and dictation come through here; each undoes on its own.
     insertText: whenLive((text) =>
       pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))
     ),
+    insertPastedText: whenLive(pasteText),
     clearValueAndResetUndoHistory: whenLive(() => {
       input.value = ''
       resetUndoHistory()

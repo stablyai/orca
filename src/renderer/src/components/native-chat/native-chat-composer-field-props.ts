@@ -3,6 +3,7 @@ import type { NativeChatComposerInput } from './composer/editor/native-chat-comp
 import type { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ComposerAutocomplete } from '../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import type { NativeChatPastedSkills } from './composer/pickers/use-native-chat-pasted-skills'
 import type { NativeChatMentionFiles } from './composer/pickers/use-native-chat-mention-files'
 import type { NativeChatComposerNotice } from './composer/controls/native-chat-composer-notice'
 import type { NativeChatContextUsageSummary } from '../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -25,6 +26,7 @@ export type NativeChatComposerFieldProps = {
   draftScopeKey: string
   positionTarget?: string
   textareaRef: React.RefObject<NativeChatComposerInput | null>
+  pastedSkills?: NativeChatPastedSkills
   draft: string
   disabled: boolean
   hasPty: boolean

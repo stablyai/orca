@@ -131,21 +131,45 @@ export function nativeChatPrimaryComposerDestinationIn(
   return selected ? { handle: selected.handle, element: selected.entry.root } : null
 }
 
-/** Where a caller outside every chat may add to a draft: the message box of the one chat shown, or
- *  of the one used last when several are. Null when neither names one, or it takes no input now. */
+const LAUNCH_CARD = '[data-agent-launch-card]'
+const START_PAGE = '[data-start-page]'
+// A bot item's comment box is none of these, and is never written to from outside.
+const CHAT_SURFACES = `[data-native-chat-root], ${START_PAGE}, ${LAUNCH_CARD}`
+
+function isShown(surface: Element | null): boolean {
+  return surface?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) === true
+}
+
+/** Whether one is on screen, its own box loaded or not; one still fading in already covers a chat. */
+function isLaunchOpen(selector: string): boolean {
+  return [...document.querySelectorAll(selector)].some((surface) =>
+    surface.checkVisibility({ visibilityProperty: true })
+  )
+}
+
+/** Where a caller outside every chat may add to a draft: the message box of the one chat shown,
+ *  started or about to be, or of the one used last when several are. Null when neither names one, or
+ *  it takes no input now. */
 export function nativeChatComposerInFront(): {
   handle: NativeChatComposerHandle
   element: HTMLElement
   /** The draft the box shows: another tab's chat in the same pane reuses `element`. */
   scopeKey: string | undefined
 } | null {
-  const shown = [...mounted].filter(
-    ({ primary, root }) =>
-      primary &&
-      root
-        .closest('[data-native-chat-root]')
-        ?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  const visible = [...mounted].filter(
+    ({ primary, root, handle }) => primary && handle.current && isShown(root.closest(CHAT_SURFACES))
   )
+  // A launch card floats over the chats it was opened from, focused yet or not.
+  const cardOpen = isLaunchOpen(LAUNCH_CARD)
+  const shown = cardOpen ? visible.filter(({ root }) => root.closest(LAUNCH_CARD)) : visible
+  // The start page's box loads later than the page; until then no other chat takes its text.
+  if (
+    !cardOpen &&
+    isLaunchOpen(START_PAGE) &&
+    !visible.some(({ root }) => root.closest(START_PAGE))
+  ) {
+    return null
+  }
   const selected = selectDestination(shown)
   if (!selected || (shown.length > 1 && selected.entry.active === 0)) {
     return null

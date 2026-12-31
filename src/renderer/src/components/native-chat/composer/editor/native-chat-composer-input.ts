@@ -6,6 +6,7 @@ import {
   type OrchestrationAgentReference
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { HTMLAttributes, RefObject } from 'react'
+import type { NativeChatPastedSkills } from '../pickers/use-native-chat-pasted-skills'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import { linkedSelectionText } from '../../paste/native-chat-pasted-links'
@@ -48,7 +49,10 @@ export type NativeChatComposerInput = Pick<
   contains?: (node: Node | null) => boolean
   scrollCaretIntoView?: () => void
   clearValueAndResetUndoHistory?: () => void
+  /** Puts text in as written, undone on its own. */
   insertText?: (text: string) => void
+  /** Puts clipboard text in as one paste: the skills it names become their pills. */
+  insertPastedText?: (text: string) => void
   /** Replaces `from`..`to` with `lead`, the skill's pill and a space. */
   insertSkill?: (from: number, to: number, token: string, path?: string, lead?: string) => void
   /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its
@@ -83,6 +87,8 @@ export type NativeChatPromptEditorProps = Omit<
   /** The composer's thumbnail ids, in order, which number its image chips. */
   imageRow?: readonly string[]
   inputRef: RefObject<NativeChatComposerInput | null>
+  /** The chat's skills, which a paste that names them puts in as pills; stable. */
+  pastedSkills?: NativeChatPastedSkills
   isComposing?: () => boolean
   initialValue: string
   disabled: boolean
@@ -100,7 +106,7 @@ export function insertNativeChatPastedText(
   input: NativeChatComposerInput | null,
   text: string
 ): boolean {
-  if (!input || input.disabled || !input.insertText) {
+  if (!input || input.disabled || !input.insertPastedText || !input.insertText) {
     return false
   }
   // A paste routed from a hidden terminal or a transcript click must leave the caret in the composer.
@@ -111,7 +117,12 @@ export function insertNativeChatPastedText(
     selectionStart !== null && selectionEnd !== null && selectionStart < selectionEnd
       ? linkedSelectionText(input.value.slice(selectionStart, selectionEnd), pasted)
       : null
-  input.insertText(linked ?? pasted)
+  if (linked === null) {
+    input.insertPastedText(pasted)
+  } else {
+    // The link's words are the draft's own, not skills the clipboard names.
+    input.insertText(linked)
+  }
   return true
 }
 

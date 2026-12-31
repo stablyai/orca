@@ -38,8 +38,14 @@ export const NativeChatSkill = Node.create({
   selectable: true,
   addNodeView: () => ReactNodeViewRenderer(NativeChatSkillPill),
   // `path`: the file the agent selects the skill by, when it reported one; the text stays the token.
-  addAttributes: () => ({ token: { default: '' }, path: { default: '' } }),
-  renderText: ({ node }) => node.attrs.token,
+  // `suffix`: a pasted ` (<folder>/SKILL.md)` the pill hides but the agent still reads: Claude Code
+  // runs a hidden skill only at the start of a message, and from its file anywhere else.
+  addAttributes: () => ({
+    token: { default: '' },
+    path: { default: '' },
+    suffix: { default: '' }
+  }),
+  renderText: ({ node }) => promptLeafText(node),
   renderHTML: ({ node }) => [
     'span',
     {
@@ -200,9 +206,17 @@ export function promptLeafText(node: ProseMirrorNode): string {
 export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
   createPromptTextMapping(promptLeafText)
 
-/** Puts prompt content in place of the selection as a paste, which undoes on its own. */
-export function pastePromptContent(view: EditorView, content: ProseMirrorNode): void {
+/** Puts prompt content in place of the selection as a paste, which undoes on its own;
+ *  `overSpace` leaves the caret past the space that follows it. */
+export function pastePromptContent(
+  view: EditorView,
+  content: ProseMirrorNode,
+  overSpace = false
+): void {
   const tr = view.state.tr.replaceSelection(new Slice(content.content, 1, 1))
+  if (overSpace) {
+    tr.setSelection(TextSelection.create(tr.doc, tr.selection.head + 1))
+  }
   view.dispatch(tr.scrollIntoView().setMeta('uiEvent', 'paste'))
 }
 

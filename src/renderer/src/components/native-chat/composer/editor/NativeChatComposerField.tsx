@@ -81,6 +81,7 @@ export function NativeChatComposerField({
   draftScopeKey,
   positionTarget,
   textareaRef,
+  pastedSkills,
   draft,
   disabled,
   hasPty,
@@ -409,6 +410,7 @@ export function NativeChatComposerField({
                   positionTarget={positionTarget}
                   imageRow={imageRow}
                   inputRef={textareaRef}
+                  pastedSkills={pastedSkills}
                   isComposing={imeEnterGesture.isComposing}
                   initialValue={draft}
                   disabled={disabled}
