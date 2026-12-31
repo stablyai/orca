@@ -1,1 +1,1 @@
-{"adhoc": "1.4.327", "helper_run": "", "check": [{"os": "macos-15", "part": "panes", "new": "1.4.214-adhoc.20261231041553", "fix": 1, "smoke": true}]}
+{"adhoc": "1.4.327", "helper_run": "", "check": [{"os": "macos-15", "part": "gear", "new": "1.4.214-adhoc.20261231041553", "fix": 1, "smoke": true}]}

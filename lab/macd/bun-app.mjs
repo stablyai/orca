@@ -2517,10 +2517,52 @@ async function back() {
   await m.same('back on Bun')
   await m.quit()
 }
+/** Diagnosis only, judges nothing: why does NOTICE's click on the Settings button time out? */
+async function gear() {
+  m.serveHelper('')
+  m.forget()
+  m.install(NEW)
+  await m.profile()
+  m.policy(1000, true)
+  await m.open()
+  project()
+  await m.term('new')
+  const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+  const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+  const state = () => p.evaluate(async () => {
+    let frames = 0
+    const tick = () => { frames++; requestAnimationFrame(tick) }
+    requestAnimationFrame(tick)
+    await new Promise((r) => setTimeout(r, 1000))
+    const gear = [...document.querySelectorAll('button[aria-label="Settings"]')].map((e) => ({ hiddenBy: e.closest('[aria-hidden=true],[inert]')?.outerHTML.slice(0, 150) ?? null, box: JSON.stringify(e.getBoundingClientRect()) }))
+    return { visibility: document.visibilityState, focus: document.hasFocus(), frames, gear, dialogs: document.querySelectorAll('[role=dialog]').length }
+  })
+  const settings = () => p.getByRole('button', { name: 'Settings', exact: true }).first()
+  const open = () => p.locator('[data-settings-sidebar]').count()
+  const tryIt = async (what, f) => {
+    say(`GEAR ${what}: state ${JSON.stringify(await state())}`)
+    const r = await f().then(() => 'ok', (e) => e.message.replace(/\s+/g, ' ').slice(0, 1500))
+    await delay(2000)
+    say(`GEAR ${what}: ${r}; Settings open ${await open()}`)
+    await p.screenshot({ path: join(LAB, `gear-${what.replace(/ /g, '-')}.png`), timeout: 15_000 }).catch(() => say('no picture'))
+  }
+  await tryIt('click', () => settings().click({ timeout: 5000 }))
+  if (!(await open())) {
+    await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch((e) => say(`GEAR workspace row: ${e.message.replace(/\s+/g, ' ').slice(0, 800)}`))
+    await tryIt('click with the workspace open', () => settings().click({ timeout: 5000 }))
+  }
+  if (!(await open())) await tryIt('keyboard', () => settings().press('Enter', { timeout: 5000 }))
+  if (!(await open())) await tryIt('dispatched', () => settings().dispatchEvent('click', {}, { timeout: 5000 }))
+  const nav = p.locator('[data-settings-sidebar]')
+  await tryIt('Terminal page', () => nav.getByRole('button', { name: /^terminal$/i }).first().click({ timeout: 5000 }))
+  say(`GEAR Restart daemon buttons: ${await p.locator('#terminal-manage-sessions').getByRole('button', { name: /^restart daemon$/i }).count()}`)
+  await browser.close()
+  await m.quit()
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover, offline, livepolicy, slowcheck, cost, back }[part]()
+  await { gear, look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover, offline, livepolicy, slowcheck, cost, back }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }
