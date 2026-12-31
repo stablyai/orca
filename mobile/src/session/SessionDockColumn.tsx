@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useContext, useEffect, useState } from 'react'
 import { View, StyleSheet } from 'react-native'
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated from 'react-native-reanimated'
@@ -12,6 +12,7 @@ import { NAV_BAR_HEIGHT } from '../components/nav-bar/NavBar'
 import { MotionView } from '../components/motion/css-transition'
 import { useMotionState } from '../components/motion/page-motion'
 import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../components/motion/sheet-motion-values'
+import { PaneHingeContext } from '../layout/pane-size'
 import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -90,10 +91,16 @@ function DockColumn({
     { translateX: entered ? 0 : HOST_DOCK_MAX_WIDTH },
     { duration: CONTENT_RESIZE_MS, curve: SHEET_CURVE }
   )
+  const hinge = useContext(PaneHingeContext)
   return (
     <Animated.View
       pointerEvents={entered ? 'auto' : 'none'}
-      style={[styles.column, widthStyle, overlaid && styles.overlaid]}
+      style={[
+        styles.column,
+        widthStyle,
+        hinge && { width: availableWidth - hinge.end, marginLeft: hinge.end - hinge.start },
+        overlaid && styles.overlaid
+      ]}
     >
       <MotionView
         ref={slide.ref}

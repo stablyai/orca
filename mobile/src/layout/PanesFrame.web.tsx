@@ -5,7 +5,8 @@ import { RouteShownContext } from '../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HostSidebarShownContext } from './host-sidebar-reveal'
 import { OutsideNavRail } from './nav-rail-scope'
-import { PaneWidthContext } from './pane-size'
+import { PaneHingeContext, PaneWidthContext } from './pane-size'
+import { useFoldSplit } from './use-fold-split'
 
 const LIST_WIDTH = 320
 
@@ -33,10 +34,20 @@ export function PanesFrame({
   const styles = useThemedStyles(stylesSheet)
   // The window less its side strip.
   const room = useSafeAreaFrame().width
+  // Half folded like a book, each side keeps to its own half and the hinge stays clear.
+  const split = useFoldSplit()
+  const hinge = wide && split?.axis === 'vertical' ? split : null
+  const listWidth = hinge?.start ?? LIST_WIDTH
+  const screenStart = folded ? 0 : (hinge?.end ?? LIST_WIDTH)
   return (
     <View style={styles.row}>
-      <View style={[wide ? styles.list : styles.fill, (wide ? folded : !atList) && styles.hidden]}>
-        <PaneWidthContext value={wide ? LIST_WIDTH : null}>
+      <View
+        style={[
+          wide ? { width: listWidth } : styles.fill,
+          (wide ? folded : !atList) && styles.hidden
+        ]}
+      >
+        <PaneWidthContext value={wide ? listWidth : null}>
           <RouteShownContext value={wide || atList}>
             <OutsideNavRail when={wide}>{list}</OutsideNavRail>
           </RouteShownContext>
@@ -44,10 +55,16 @@ export function PanesFrame({
       </View>
       <View
         onTouchStart={onTouchScreen}
-        style={[styles.fill, wide && !folded && styles.divided, !wide && atList && styles.hidden]}
+        style={[
+          styles.fill,
+          wide && !folded && (hinge ? { marginLeft: hinge.end - hinge.start } : styles.divided),
+          !wide && atList && styles.hidden
+        ]}
       >
-        <PaneWidthContext value={wide ? room - (folded ? 0 : LIST_WIDTH) : null}>
-          <HostSidebarShownContext value={wide}>{children}</HostSidebarShownContext>
+        <PaneWidthContext value={wide ? room - screenStart : null}>
+          <PaneHingeContext value={folded ? hinge : null}>
+            <HostSidebarShownContext value={wide}>{children}</HostSidebarShownContext>
+          </PaneHingeContext>
         </PaneWidthContext>
       </View>
     </View>
@@ -56,7 +73,6 @@ export function PanesFrame({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   row: { flex: 1, flexDirection: 'row' },
-  list: { width: LIST_WIDTH },
   fill: { flex: 1, minWidth: 0 },
   hidden: { display: 'none' },
   divided: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.separator }
