@@ -2,6 +2,7 @@
 // person typing them would (numbers and dates understood), but text that would start a formula is
 // kept as text unless formulas were asked for.
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { SheetsReadView, SheetsTab, SheetsWriteView } from '#shared/google/google-files-types'
 import { columnLetters, quotedTab, splitA1 } from '#shared/google/sheets-a1'
 import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
@@ -22,29 +23,33 @@ const READ_BUDGET_CHARS = TOOL_OUTPUT_MAX_CHARS - 2_000
 
 export type Cell = string | number | boolean | null
 
-const SpreadsheetSchema = z.object({
-  spreadsheetId: z.string(),
-  spreadsheetUrl: z.string().optional(),
-  properties: z.object({ title: z.string() }),
-  sheets: z
-    .array(
-      z.object({
-        properties: z.object({
-          sheetId: z.number().optional(),
-          title: z.string(),
-          gridProperties: z
-            .object({ rowCount: z.number().optional(), columnCount: z.number().optional() })
-            .optional()
+const SpreadsheetSchema = lazyZodSchema(() =>
+  z.object({
+    spreadsheetId: z.string(),
+    spreadsheetUrl: z.string().optional(),
+    properties: z.object({ title: z.string() }),
+    sheets: z
+      .array(
+        z.object({
+          properties: z.object({
+            sheetId: z.number().optional(),
+            title: z.string(),
+            gridProperties: z
+              .object({ rowCount: z.number().optional(), columnCount: z.number().optional() })
+              .optional()
+          })
         })
-      })
-    )
-    .default([])
-})
+      )
+      .default([])
+  })
+)
 type Spreadsheet = z.infer<typeof SpreadsheetSchema>
-const ValuesSchema = z.object({
-  range: z.string(),
-  values: z.array(z.array(z.unknown())).default([])
-})
+const ValuesSchema = lazyZodSchema(() =>
+  z.object({
+    range: z.string(),
+    values: z.array(z.array(z.unknown())).default([])
+  })
+)
 
 const linkOf = (sheet: Spreadsheet) =>
   sheet.spreadsheetUrl ?? `https://docs.google.com/spreadsheets/d/${sheet.spreadsheetId}/edit`
@@ -179,7 +184,7 @@ export function cellsForInput(values: Cell[][], formulas: boolean): Cell[][] {
 
 type ValuesWrite = { ref: string; tab?: string; values: Cell[][]; formulas?: boolean }
 
-const UpdateSchema = z.object({ updatedRange: z.string().optional() })
+const UpdateSchema = lazyZodSchema(() => z.object({ updatedRange: z.string().optional() }))
 
 export async function writeSheet(
   api: GoogleApi,

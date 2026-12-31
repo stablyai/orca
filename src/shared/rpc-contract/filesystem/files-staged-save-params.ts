@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { STAGED_FILE_SAVE_LIMITS } from '../../file-write/staged-file-save'
 import {
   FileMutationOpen,
@@ -9,9 +9,11 @@ import {
 
 const SaveId = lazyZodSchema(() => z.string().uuid())
 
-export const FileSaveBegin = FileMutationOpen.extend({
-  totalBytes: z.number().int().nonnegative().max(STAGED_FILE_SAVE_LIMITS.maxBytesPerSave)
-})
+export const FileSaveBegin = lazyZodSchema(() =>
+  unwrapLazyZodSchema(FileMutationOpen).extend({
+    totalBytes: z.number().int().nonnegative().max(STAGED_FILE_SAVE_LIMITS.maxBytesPerSave)
+  })
+)
 
 export const FileSaveChunk = lazyZodSchema(() =>
   z.object({

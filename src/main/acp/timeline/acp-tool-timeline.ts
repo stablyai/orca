@@ -1,5 +1,6 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
@@ -23,7 +24,9 @@ import {
 import { toolCompanionEvents } from './acp-tool-companion-events'
 import { acpToolImagePaths } from './acp-tool-images'
 
-const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
+const rawStreamsSchema = lazyZodSchema(() =>
+  z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
+)
 
 function outputText(update: ToolCallUpdate): string | undefined {
   const text = update.content?.flatMap((block) =>

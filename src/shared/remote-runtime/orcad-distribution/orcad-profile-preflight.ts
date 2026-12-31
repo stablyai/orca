@@ -25,30 +25,60 @@ export type OrcadPreflightRuntimeIdentity = {
   runtimeVersion: string
 }
 
-export const orcadProfilePreflightResponseSchema = z.object({
-  type: z.literal('orca_profile_state_ready'),
-  nonce: z.string().uuid(),
-  runtime: z.enum(ORCAD_PREFLIGHT_RUNTIMES),
-  runtimeVersion: z.string().min(1),
-  artifactVersion: z.string().regex(/^\d+\.\d+\.\d+\+[a-f0-9]{12}$/),
-  sqliteVersion: z.string().min(1),
-  revision: z.number().int().positive(),
-  /** Daemon generations alive under the served data root, when asked; null when unverifiable. */
-  liveDaemonProtocols: z.array(z.number().int().positive()).nullable().optional(),
-  /** Candidate daemon protocol facts so older updaters can check live daemon compatibility. */
-  daemonProtocol: z
-    .object({
-      protocolVersion: z.number().int().positive(),
-      previousProtocolVersions: z.array(z.number().int().positive())
-    })
-    .optional(),
-  /** Declared from the build's own code: it waits for its supervisor's commit and takes no agent work before it. */
-  candidateCommit: z
-    .object({ supervisorIpc: z.string().min(1), heldIngress: z.boolean() })
-    .optional(),
-  /** This run recorded the slot's startup qualification for its next launch. */
-  startupQualified: z.boolean().optional()
-})
+// Self-contained lazy proxy for this plain z.object so raw Node build scripts keep importing only zod.
+function lazySchema<T extends z.ZodType>(factory: () => T): T {
+  let materialized: T | undefined
+  const resolve = (): T => (materialized ??= factory())
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy forwards every ZodType property and method to the materialized T instance.
+  return new Proxy({} as T, {
+    get(_target, prop) {
+      const schema = resolve()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Dynamic Proxy forwarding reads any PropertyKey on the materialized ZodType instance.
+      const value: unknown = (schema as Record<PropertyKey, unknown>)[prop]
+      return typeof value === 'function' ? value.bind(schema) : value
+    },
+    has(_target, prop) {
+      return Reflect.has(resolve(), prop)
+    },
+    ownKeys() {
+      return Reflect.ownKeys(resolve())
+    },
+    getOwnPropertyDescriptor(_target, prop) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(resolve(), prop)
+      return descriptor ? { ...descriptor, configurable: true } : undefined
+    },
+    getPrototypeOf() {
+      return Reflect.getPrototypeOf(resolve())
+    }
+  })
+}
+
+export const orcadProfilePreflightResponseSchema = lazySchema(() =>
+  z.object({
+    type: z.literal('orca_profile_state_ready'),
+    nonce: z.string().uuid(),
+    runtime: z.enum(ORCAD_PREFLIGHT_RUNTIMES),
+    runtimeVersion: z.string().min(1),
+    artifactVersion: z.string().regex(/^\d+\.\d+\.\d+\+[a-f0-9]{12}$/),
+    sqliteVersion: z.string().min(1),
+    revision: z.number().int().positive(),
+    /** Daemon generations alive under the served data root, when asked; null when unverifiable. */
+    liveDaemonProtocols: z.array(z.number().int().positive()).nullable().optional(),
+    /** Candidate daemon protocol facts so older updaters can check live daemon compatibility. */
+    daemonProtocol: z
+      .object({
+        protocolVersion: z.number().int().positive(),
+        previousProtocolVersions: z.array(z.number().int().positive())
+      })
+      .optional(),
+    /** Declared from the build's own code: it waits for its supervisor's commit and takes no agent work before it. */
+    candidateCommit: z
+      .object({ supervisorIpc: z.string().min(1), heldIngress: z.boolean() })
+      .optional(),
+    /** This run recorded the slot's startup qualification for its next launch. */
+    startupQualified: z.boolean().optional()
+  })
+)
 
 export type OrcadProfilePreflightResponse = z.infer<typeof orcadProfilePreflightResponseSchema>
 

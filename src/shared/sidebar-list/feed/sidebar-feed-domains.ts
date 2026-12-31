@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   DesktopSidebarFactsSchema,
   type DesktopSidebarFacts
@@ -70,7 +71,10 @@ function readRetention(retention: SidebarRetention | null): SidebarFeedRetention
 type EntityParser<Entity> = (value: unknown) => { entity: Entity } | null
 
 /** Cache parses by raw object identity; unchanged installed entities retain both raw and parsed objects. */
-function entityParser<Schema extends z.ZodType>(schema: Schema): EntityParser<z.infer<Schema>> {
+function entityParser<Schema extends z.ZodType>(
+  getSchema: () => Schema
+): EntityParser<z.infer<Schema>> {
+  let schema: Schema | undefined
   const parsedByRaw = new WeakMap<object, { entity: z.infer<Schema> } | null>()
   return (value) => {
     const remembered =
@@ -78,6 +82,7 @@ function entityParser<Schema extends z.ZodType>(schema: Schema): EntityParser<z.
     if (remembered !== undefined) {
       return remembered
     }
+    schema ??= unwrapLazyZodSchema(getSchema())
     const parsed = schema.safeParse(value)
     const read = parsed.success ? { entity: parsed.data } : null
     if (typeof value === 'object' && value !== null) {
@@ -88,21 +93,25 @@ function entityParser<Schema extends z.ZodType>(schema: Schema): EntityParser<z.
 }
 
 const entityParsers = {
-  workspaces: entityParser(WorkspaceRowsSnapshotSchema.shape.rows.valueType),
-  activity: entityParser(WorkspaceActivityFactsSnapshotSchema.shape.facts.valueType),
-  review: entityParser(WorkspaceReviewFactsSnapshotSchema.shape.facts.valueType),
-  creations: entityParser(WorkspaceCreationsSnapshotSchema.shape.creations.valueType),
-  pairedServerHosts: entityParser(
+  workspaces: entityParser(() => WorkspaceRowsSnapshotSchema.shape.rows.valueType),
+  activity: entityParser(() => WorkspaceActivityFactsSnapshotSchema.shape.facts.valueType),
+  review: entityParser(() => WorkspaceReviewFactsSnapshotSchema.shape.facts.valueType),
+  creations: entityParser(() => WorkspaceCreationsSnapshotSchema.shape.creations.valueType),
+  pairedServerHosts: entityParser(() =>
     PairedServerRowsSnapshotSchema.shape.servers.element.pick({
       freshness: true,
       host: true
     })
   ),
   pairedServerRows: entityParser(
-    PairedServerRowsSnapshotSchema.shape.servers.element.shape.rows.element
+    () => PairedServerRowsSnapshotSchema.shape.servers.element.shape.rows.element
   ),
-  repoIcons: entityParser(z.string())
+  repoIcons: entityParser(() => z.string())
 }
+
+const retentionSnapshotSchema = lazyZodSchema(() =>
+  unwrapLazyZodSchema(SidebarTemporalSnapshotSchema).pick({ retention: true })
+)
 
 function readKeyedDomain<Entity, Key extends string>(
   installed: InstalledSidebarInputs,
@@ -158,7 +167,7 @@ export function readSidebarFeedDomains(
       Object.fromEntries(installed.domains.get('projectCatalog') ?? [])
     ).data ??
     null
-  const temporal = SidebarTemporalSnapshotSchema.pick({ retention: true }).safeParse(
+  const temporal = retentionSnapshotSchema.safeParse(
     Object.fromEntries(installed.domains.get('temporal') ?? [])
   )
   return {

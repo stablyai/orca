@@ -15,47 +15,58 @@ import {
   SkillCloudRequestError
 } from '../../skills/cloud/skill-cloud-request-error'
 import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/
 const Id = lazyZodSchema(() => z.string().regex(ID_PATTERN))
 
-const BotCloudVersionSchema = z.object({
-  packageId: Id,
-  versionId: Id,
-  /** The package name, `bot-<id>`. */
-  name: z.string(),
-  description: z.string(),
-  /** The transport manifest's botDigest. */
-  packageDigest: z.string(),
-  archiveSha256: z.string(),
-  compressedBytes: z.number(),
-  createdAt: z.string(),
-  /** The transport manifest; `displayName` is the bot's own name. */
-  manifest: z.looseObject({ displayName: z.string() })
+const BotCloudVersionSchema = lazyZodSchema(() => {
+  const idSchema = unwrapLazyZodSchema(Id)
+  return z.object({
+    packageId: idSchema,
+    versionId: idSchema,
+    /** The package name, `bot-<id>`. */
+    name: z.string(),
+    description: z.string(),
+    /** The transport manifest's botDigest. */
+    packageDigest: z.string(),
+    archiveSha256: z.string(),
+    compressedBytes: z.number(),
+    createdAt: z.string(),
+    /** The transport manifest; `displayName` is the bot's own name. */
+    manifest: z.looseObject({ displayName: z.string() })
+  })
 })
 export type BotCloudVersion = z.infer<typeof BotCloudVersionSchema>
 
 /** A version as a link serves it: who published it (null when the account has no display name) and when. */
-const BotSharedVersionSchema = BotCloudVersionSchema.extend({
-  publisher: z.object({ displayName: z.string().nullable() }),
-  publishedAt: z.string()
-})
+const BotSharedVersionSchema = lazyZodSchema(() =>
+  unwrapLazyZodSchema(BotCloudVersionSchema).extend({
+    publisher: z.object({ displayName: z.string().nullable() }),
+    publishedAt: z.string()
+  })
+)
 export type BotSharedVersion = z.infer<typeof BotSharedVersionSchema>
 
-const BotCloudShareSchema = z.object({
-  id: Id,
-  url: z.string(),
-  pinnedVersionId: Id
+const BotCloudShareSchema = lazyZodSchema(() => {
+  const idSchema = unwrapLazyZodSchema(Id)
+  return z.object({
+    id: idSchema,
+    url: z.string(),
+    pinnedVersionId: idSchema
+  })
 })
 export type BotCloudShare = z.infer<typeof BotCloudShareSchema>
 
-const BotCloudOwnedShareSchema = BotCloudShareSchema.extend({
-  packageId: Id,
-  name: z.string(),
-  createdAt: z.string(),
-  canonical: z.boolean(),
-  pinnedVersionId: Id.optional()
+const BotCloudOwnedShareSchema = lazyZodSchema(() => {
+  const idSchema = unwrapLazyZodSchema(Id)
+  return unwrapLazyZodSchema(BotCloudShareSchema).extend({
+    packageId: idSchema,
+    name: z.string(),
+    createdAt: z.string(),
+    canonical: z.boolean(),
+    pinnedVersionId: idSchema.optional()
+  })
 })
 export type BotCloudOwnedShare = z.infer<typeof BotCloudOwnedShareSchema>
 

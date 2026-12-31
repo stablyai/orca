@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_TOOL_NAME_PATTERN, BotToolInputSchema } from '../bot-tools'
 import { OptionalString } from './rpc-param-primitives'
 
@@ -64,18 +64,21 @@ export const BotToolSignInStart = lazyZodSchema(() =>
     callerLoopbackPort: z.number().int().min(1024).max(65_535).optional()
   })
 )
-const SignInFlow = { callerSessionId: OptionalString, flowId: z.string().min(1).max(64) }
-export const BotToolSignInFlow = lazyZodSchema(() => z.object(SignInFlow))
+const signInFlowFields = () => ({
+  callerSessionId: unwrapLazyZodSchema(OptionalString),
+  flowId: z.string().min(1).max(64)
+})
+export const BotToolSignInFlow = lazyZodSchema(() => z.object(signInFlowFields()))
 export const BotToolSignInWait = lazyZodSchema(() =>
   z.object({
-    ...SignInFlow,
+    ...signInFlowFields(),
     afterRevision: z.number().int().nonnegative().default(0)
   })
 )
 // Only the query the browser returned with; the host never fetches a client's address.
 export const BotToolSignInFinish = lazyZodSchema(() =>
   z.object({
-    ...SignInFlow,
+    ...signInFlowFields(),
     query: z.string().trim().min(1).max(8_192)
   })
 )

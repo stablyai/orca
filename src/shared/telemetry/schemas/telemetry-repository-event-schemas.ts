@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   NESTED_REPO_COUNT_BUCKETS,
   NESTED_REPO_IMPORT_ACTIONS,
@@ -27,7 +27,7 @@ export const existingWorkspaceCountSchema = lazyZodSchema(() => z.number().int()
 export const addRepoExistingWorkspaceContextSchema = {
   source: addRepoExistingWorkspaceSourceSchema,
   existing_workspace_count: existingWorkspaceCountSchema,
-  existing_linked_workspace_count: z.number().int().min(0).max(50)
+  existing_linked_workspace_count: lazyZodSchema(() => z.number().int().min(0).max(50))
 } as const
 
 export const addRepoSetupStepActionEventSchema = lazyZodSchema(() =>
@@ -84,10 +84,10 @@ export const setupScriptCountBucketSchema = lazyZodSchema(() => z.enum(['0', '1'
 export const setupScriptPromptContextSchema = {
   mode: setupScriptPromptModeSchema,
   // Keep the ZodObject shape available to cohort injection; refine instead of transforming.
-  provider: setupScriptImportProviderSchema.optional(),
+  provider: lazyZodSchema(() => unwrapLazyZodSchema(setupScriptImportProviderSchema).optional()),
   file_count_bucket: setupScriptCountBucketSchema,
   unsupported_field_count_bucket: setupScriptCountBucketSchema,
-  has_shared_hooks: z.boolean(),
+  has_shared_hooks: lazyZodSchema(() => z.boolean()),
   nth_repo_added: nthRepoAddedSchema
 } as const
 

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   HelperStopOutcome,
@@ -41,7 +41,9 @@ export function remoteHelpers(
   return items.length ? { helpers: items.map(readRemoteHelper) } : {}
 }
 
-const RemoteHelper = HelperStopOutcome.extend({ outcome: z.string() })
+const RemoteHelper = lazyZodSchema(() =>
+  unwrapLazyZodSchema(HelperStopOutcome).extend({ outcome: z.string() })
+)
 
 /** A host newer than this home may report an outcome it does not know; never claim that stopped. */
 function readRemoteHelper(item: unknown): HelperStopOutcome {

@@ -1,6 +1,6 @@
 import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentJournalTurnScopeSchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
 import { AgentSessionExecutionOptionsSchema } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -93,43 +93,74 @@ const receipt = lazyZodSchema(() =>
     acceptedAt: number
   })
 )
-const entry = <V extends z.ZodType>(value: V) => z.tuple([z.string(), value])
+const entry = <V extends z.ZodType>(value: () => V) =>
+  lazyZodSchema(() => z.tuple([z.string(), unwrapLazyZodSchema(value())]))
 // Set members are stored as [value, value], as a Set's entries() yields them.
-const member = (value: z.ZodString) =>
-  z.tuple([value, value]).refine(([key, stored]) => key === stored)
+const member = (value: () => z.ZodString) =>
+  lazyZodSchema(() => {
+    const inner = value()
+    return z.tuple([inner, inner]).refine(([key, stored]) => key === stored)
+  })
 
 /** What format 1 stores, as declared; reads admit values only through their strict forms. */
 export const outcomeFormat1Stored = {
   items: storedItem,
-  itemFences: entry(number),
-  itemExecutionOwners: entry(number),
-  providerActivityAt: z.tuple([number, number]),
-  tombstones: entry(number),
-  removedTurnIds: member(z.string()),
-  submissions: entry(storedSubmission),
-  receipts: entry(receipt),
-  aliases: entry(z.string()),
-  itemEchoes: z.union([z.tuple([z.string()]), z.tuple([z.string(), z.unknown()])]),
-  appliedSettlementIds: member(z.string()),
-  stoppedHistoryCarried: entry(z.array(z.string())),
-  queuedHandOffPlaces: entry(place),
-  normalizedHandOffs: member(z.string()),
-  'queue.cards': entry(card)
+  itemFences: entry(() => number),
+  itemExecutionOwners: entry(() => number),
+  providerActivityAt: lazyZodSchema(() => {
+    const num = unwrapLazyZodSchema(number)
+    return z.tuple([num, num])
+  }),
+  tombstones: entry(() => number),
+  removedTurnIds: member(() => z.string()),
+  submissions: entry(() => storedSubmission),
+  receipts: entry(() => receipt),
+  aliases: entry(() => z.string()),
+  itemEchoes: lazyZodSchema(() =>
+    z.union([z.tuple([z.string()]), z.tuple([z.string(), z.unknown()])])
+  ),
+  appliedSettlementIds: member(() => z.string()),
+  stoppedHistoryCarried: entry(() => z.array(z.string())),
+  queuedHandOffPlaces: entry(() => place),
+  normalizedHandOffs: member(() => z.string()),
+  'queue.cards': entry(() => card)
 }
-export const outcomeFormat1StoredScalars = z.object({
-  sessionId: z.string(),
-  epoch: z.string(),
-  lastSequence: z.number().int().nonnegative(),
+
+const storedScalarFields = {
+  sessionId: lazyZodSchema(() => z.string()),
+  epoch: lazyZodSchema(() => z.string()),
+  lastSequence: lazyZodSchema(() => z.number().int().nonnegative()),
   lastActivityAt: number,
   oldestSequence: number,
   highestFence: number,
-  contextBoundary: z.number().int().safe().min(2).optional(),
-  derivedTurnScope: z.string().nullable(),
+  contextBoundary: lazyZodSchema(() => z.number().int().safe().min(2).optional()),
+  derivedTurnScope: lazyZodSchema(() => z.string().nullable()),
   latestAcceptedTurnSequence: number,
   queuePauseMarks: pauseMarks,
-  historyOrigin: z.object({ providerHandle: storedProviderHandle, raw: z.unknown() }).nullable(),
-  queue: z.object({ revision: number })
-})
+  historyOrigin: lazyZodSchema(() =>
+    z
+      .object({ providerHandle: unwrapLazyZodSchema(storedProviderHandle), raw: z.unknown() })
+      .nullable()
+  ),
+  queue: lazyZodSchema(() => z.object({ revision: unwrapLazyZodSchema(number) }))
+}
+
+export const outcomeFormat1StoredScalars = lazyZodSchema(() =>
+  z.object({
+    sessionId: unwrapLazyZodSchema(storedScalarFields.sessionId),
+    epoch: unwrapLazyZodSchema(storedScalarFields.epoch),
+    lastSequence: unwrapLazyZodSchema(storedScalarFields.lastSequence),
+    lastActivityAt: unwrapLazyZodSchema(storedScalarFields.lastActivityAt),
+    oldestSequence: unwrapLazyZodSchema(storedScalarFields.oldestSequence),
+    highestFence: unwrapLazyZodSchema(storedScalarFields.highestFence),
+    contextBoundary: unwrapLazyZodSchema(storedScalarFields.contextBoundary),
+    derivedTurnScope: unwrapLazyZodSchema(storedScalarFields.derivedTurnScope),
+    latestAcceptedTurnSequence: unwrapLazyZodSchema(storedScalarFields.latestAcceptedTurnSequence),
+    queuePauseMarks: unwrapLazyZodSchema(storedScalarFields.queuePauseMarks),
+    historyOrigin: unwrapLazyZodSchema(storedScalarFields.historyOrigin),
+    queue: unwrapLazyZodSchema(storedScalarFields.queue)
+  })
+)
 
 /** Keyed collections, in the order the golden fixture pins. */
 const OUTCOME_FORMAT_1_COLLECTIONS = [
@@ -153,8 +184,10 @@ const OUTCOME_FORMAT_1_COLLECTIONS = [
 function checked<T>(schema: z.ZodType): z.ZodType<T> {
   // SAFETY: the strict schema admits only keys the type declares (checked at the end of this file);
   // decoding keeps the stored value as it is.
-  const strict = strictStorage(schema)
-  return lazyZodSchema(() => z.custom<T>((value) => strict.safeParse(value).success))
+  return lazyZodSchema(() => {
+    const strict = unwrapLazyZodSchema(strictStorage(schema))
+    return z.custom<T>((value) => strict.safeParse(value).success)
+  })
 }
 
 type State = JournalReducerState
@@ -166,7 +199,6 @@ type Stored<F> =
       : never
 type Cards = State['queue']['cards']
 const s = outcomeFormat1Stored
-const scalar = outcomeFormat1StoredScalars.shape
 
 /** Typed views of the stored schemas for decoding admitted records into reducer state. */
 export const outcomeFormat1EntryParsers = {
@@ -186,33 +218,40 @@ export const outcomeFormat1EntryParsers = {
   'queue.cards': checked<Stored<Cards>>(s['queue.cards'])
 }
 const p = outcomeFormat1EntryParsers
+const lazyArray = <S extends z.ZodType>(item: S) =>
+  lazyZodSchema(() => z.array(unwrapLazyZodSchema(item)))
 export const outcomeFormat1Fields = {
-  ...outcomeFormat1StoredScalars.shape,
-  items: z.array(checked<AgentJournalRenderItem>(s.items)),
-  itemFences: z.array(p.itemFences),
-  itemExecutionOwners: z.array(p.itemExecutionOwners),
-  providerActivityAt: z.array(p.providerActivityAt),
-  tombstones: z.array(p.tombstones),
-  removedTurnIds: z.array(p.removedTurnIds),
-  submissions: z.array(p.submissions),
-  receipts: z.array(p.receipts),
-  aliases: z.array(p.aliases),
-  itemEchoes: z.array(p.itemEchoes),
-  appliedSettlementIds: z.array(p.appliedSettlementIds),
-  queuePauseMarks: checked<State['queuePauseMarks']>(scalar.queuePauseMarks),
-  stoppedHistoryCarried: z.array(p.stoppedHistoryCarried),
-  queuedHandOffPlaces: z.array(p.queuedHandOffPlaces),
-  normalizedHandOffs: z.array(p.normalizedHandOffs),
-  queue: z.object({ revision: number, cards: z.array(p['queue.cards']) }),
-  historyOrigin: checked<State['historyOrigin']>(scalar.historyOrigin)
+  ...storedScalarFields,
+  items: lazyArray(checked<AgentJournalRenderItem>(s.items)),
+  itemFences: lazyArray(p.itemFences),
+  itemExecutionOwners: lazyArray(p.itemExecutionOwners),
+  providerActivityAt: lazyArray(p.providerActivityAt),
+  tombstones: lazyArray(p.tombstones),
+  removedTurnIds: lazyArray(p.removedTurnIds),
+  submissions: lazyArray(p.submissions),
+  receipts: lazyArray(p.receipts),
+  aliases: lazyArray(p.aliases),
+  itemEchoes: lazyArray(p.itemEchoes),
+  appliedSettlementIds: lazyArray(p.appliedSettlementIds),
+  queuePauseMarks: checked<State['queuePauseMarks']>(storedScalarFields.queuePauseMarks),
+  stoppedHistoryCarried: lazyArray(p.stoppedHistoryCarried),
+  queuedHandOffPlaces: lazyArray(p.queuedHandOffPlaces),
+  normalizedHandOffs: lazyArray(p.normalizedHandOffs),
+  queue: lazyZodSchema(() =>
+    z.object({
+      revision: unwrapLazyZodSchema(number),
+      cards: z.array(unwrapLazyZodSchema(p['queue.cards']))
+    })
+  ),
+  historyOrigin: checked<State['historyOrigin']>(storedScalarFields.historyOrigin)
 }
 
 /** The scalars as a whole, strict: a chat with no input prefix holds every one. */
 export const outcomeFormat1StrictScalars = strictStorage(outcomeFormat1StoredScalars)
 const strictly = (schemas: Record<string, z.ZodType>) =>
   new Map(Object.entries(schemas).map(([field, schema]) => [field, strictStorage(schema)]))
-const collections = strictly(outcomeFormat1Stored)
-const scalars = strictly(outcomeFormat1StoredScalars.shape)
+let collectionsCache: Map<string, z.ZodType> | undefined
+let scalarsCache: Map<string, z.ZodType> | undefined
 
 /** A record's key and value as admission parsed and checked them; decoding takes them as they are. */
 export type AdmittedOutcome = { readonly entryKey: unknown; readonly kept: unknown }
@@ -230,9 +269,9 @@ export function admitOutcomeFormat1(value: {
   const schema =
     value.field === '$'
       ? typeof key === 'string'
-        ? scalars.get(key)
+        ? (scalarsCache ??= strictly(outcomeFormat1StoredScalars.shape)).get(key)
         : undefined
-      : collections.get(value.field)
+      : (collectionsCache ??= strictly(outcomeFormat1Stored)).get(value.field)
   if (!schema) {
     return 'unknown'
   }

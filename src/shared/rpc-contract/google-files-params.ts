@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   PAIRED_REQUEST_PARAMS_MAX_BYTES,
   pairedRequestFileBudget
@@ -120,13 +120,20 @@ export const SheetsCreateParams = lazyZodSchema(() => z.object({ ...Call, title:
 export const SheetsReadParams = lazyZodSchema(() =>
   z.object({ ...Call, ref: Ref, tab: Tab, range: A1.optional() })
 )
-const Values = { ref: Ref, tab: Tab, values: Rows, formulas: z.boolean().optional() }
-export const SheetsWriteParams = lazyZodSchema(() => z.object({ ...Call, ...Values, range: A1 }))
-export const SheetsAppendParams = lazyZodSchema(() => z.object({ ...Call, ...Values }))
+const valuesFields = () => ({
+  ref: unwrapLazyZodSchema(Ref),
+  tab: unwrapLazyZodSchema(Tab),
+  values: unwrapLazyZodSchema(Rows),
+  formulas: z.boolean().optional()
+})
+export const SheetsWriteParams = lazyZodSchema(() =>
+  z.object({ ...Call, ...valuesFields(), range: unwrapLazyZodSchema(A1) })
+)
+export const SheetsAppendParams = lazyZodSchema(() => z.object({ ...Call, ...valuesFields() }))
 export const SheetsUpsertParams = lazyZodSchema(() =>
   z.object({
     ...Call,
-    ...Values,
+    ...valuesFields(),
     key: z.string().trim().min(1).max(200)
   })
 )

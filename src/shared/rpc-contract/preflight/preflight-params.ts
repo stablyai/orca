@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../workspace/identity/floating-workspace-id'
 import { parseRoutableExecutionHostId } from '../../execution-host/execution-host'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
@@ -53,9 +53,11 @@ export const PreflightAgentDetection = lazyZodSchema(() =>
     })
 )
 
-export const PreflightAgentRefresh = PreflightAgentDetection.safeExtend({
-  userInitiated: z.boolean().optional()
-})
+export const PreflightAgentRefresh = lazyZodSchema(() =>
+  unwrapLazyZodSchema(PreflightAgentDetection).safeExtend({
+    userInitiated: z.boolean().optional()
+  })
+)
 
 export const PreflightAgentModels = lazyZodSchema(() =>
   z.strictObject({

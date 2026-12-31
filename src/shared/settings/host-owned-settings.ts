@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
-import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
 import {
@@ -161,9 +161,9 @@ const HOST_OWNED_SETTINGS = {
   localBaseRefSuggestionDismissed: hostSwitch(false),
   codexShareHistoryAcrossAccounts: hostSwitch(true),
   codexTerminalServerIsolation: hostSwitch(true),
-  providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
+  providerAccountOrder: hostSetting(() => unwrapLazyZodSchema(ProviderAccountOrderSchema), {}),
   automaticAccountSwitching: hostSwitch(false),
-  pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
+  pausedAccounts: hostSetting(() => unwrapLazyZodSchema(PausedAccountsSchema), {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),
   deleteAgentTranscriptsWithWorkspace: hostSwitch(false),
@@ -179,9 +179,12 @@ const HOST_OWNED_SETTINGS = {
   nativeChatBackgroundCompaction: hostSwitch(false),
   nativeChatClaudeArtifactTool: hostSwitch(false),
   nativeChatPromptSuggestionsFallback: hostSwitch(false),
-  nativeChatPromptSuggestionPredictor: hostSetting(() => PromptSuggestionPredictorSchema, {
-    mode: 'auto'
-  }),
+  nativeChatPromptSuggestionPredictor: hostSetting(
+    () => unwrapLazyZodSchema(PromptSuggestionPredictorSchema),
+    {
+      mode: 'auto'
+    }
+  ),
   nativeChatInheritShellEnvironment: hostSwitch(true),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
   nativeChatShellEnvironmentVariables: hostSetting(() => z.array(z.string()), []),
@@ -210,8 +213,8 @@ const HOST_OWNED_SETTINGS = {
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
-  customAcpAgents: hostSetting(() => customAcpAgentsSchema, []),
-  customCliAgents: hostSetting(() => customCliAgentsSchema, [])
+  customAcpAgents: hostSetting(() => unwrapLazyZodSchema(customAcpAgentsSchema), []),
+  customCliAgents: hostSetting(() => unwrapLazyZodSchema(customCliAgentsSchema), [])
 } satisfies {
   [K in keyof GlobalSettings]?: HostSetting<z.ZodType<Exclude<GlobalSettings[K], undefined>>>
 }
@@ -221,21 +224,17 @@ type HostOwnedSettingShape = {
   [K in HostOwnedSettingKey]: (typeof HOST_OWNED_SETTINGS)[K]['schema']
 }
 
-const HostOwnedSettingsSchema = z.object(
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same keys, each mapped to its own schema; Object.fromEntries loses the pairing.
-  Object.fromEntries(
-    Object.entries(HOST_OWNED_SETTINGS).map(([key, { schema }]) => [key, schema])
-  ) as HostOwnedSettingShape
-)
-
-export type HostOwnedSettings = z.output<typeof HostOwnedSettingsSchema>
+export type HostOwnedSettings = {
+  [K in HostOwnedSettingKey]: z.output<HostOwnedSettingShape[K]>
+}
 
 /** The host-owned settings that are plain on/off switches. */
 export type HostOwnedSwitchKey = {
   [K in HostOwnedSettingKey]: HostOwnedSettings[K] extends boolean ? K : never
 }[HostOwnedSettingKey]
 
-export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.keys of HOST_OWNED_SETTINGS yields exactly HostOwnedSettingKey in declaration order.
+export const HOST_OWNED_SETTING_KEYS = Object.keys(HOST_OWNED_SETTINGS) as HostOwnedSettingKey[]
 
 /** A host without the service behind one of these leaves it out of its reply. */
 export type WithholdableHostOwnedSettingKey = 'artifactSharingEnabled' | 'agentSkillSharingEnabled'
@@ -274,7 +273,7 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,
  *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
 export function settingScope(key: keyof GlobalSettings): SettingScope {
-  return key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
+  return Object.hasOwn(HOST_OWNED_SETTINGS, key) ? 'host' : 'this-computer'
 }
 
 /** Whether the host that sent `settings` accepts a write to `key` (settings.update is strict). */
@@ -288,16 +287,35 @@ export function hostAcceptsSettingWrite(
     : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key)
 }
 
-/** Optional fields for the strict settings.update schema. */
-export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
-  ...HostOwnedSettingsSchema.partial().shape,
-  // COMPAT: accept legacy opt-out writes from older desktops (null or experimentalAccountSwitching: false).
-  automaticAccountSwitching: lazyZodSchema(() =>
-    z.union([z.boolean(), z.null().transform(() => false)]).optional()
-  ),
-  experimentalAccountSwitching: lazyZodSchema(() => z.literal(false).optional()),
-  providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional()),
-  pausedAccounts: lazyZodSchema(() => PausedAccountsSchema.strict().optional())
+type OptionalHostOwnedSettingShape = {
+  [K in HostOwnedSettingKey]: z.ZodOptional<HostOwnedSettingShape[K]>
+}
+
+/** Optional fields for the strict settings.update schema; called inside a lazy schema factory. */
+export function hostOwnedSettingUpdateShape() {
+  const base =
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same keys as HOST_OWNED_SETTINGS, each unwrapped and wrapped with .optional(); Object.fromEntries loses the per-key typing.
+    Object.fromEntries(
+      Object.entries(HOST_OWNED_SETTINGS)
+        .filter(
+          ([key]) =>
+            key !== 'automaticAccountSwitching' &&
+            key !== 'providerAccountOrder' &&
+            key !== 'pausedAccounts'
+        )
+        .map(([key, { schema }]) => [key, unwrapLazyZodSchema(schema).optional()])
+    ) as Omit<
+      OptionalHostOwnedSettingShape,
+      'automaticAccountSwitching' | 'providerAccountOrder' | 'pausedAccounts'
+    >
+  return {
+    ...base,
+    // COMPAT: accept legacy opt-out writes from older desktops (null or experimentalAccountSwitching: false).
+    automaticAccountSwitching: z.union([z.boolean(), z.null().transform(() => false)]).optional(),
+    experimentalAccountSwitching: z.literal(false).optional(),
+    providerAccountOrder: unwrapLazyZodSchema(ProviderAccountOrderUpdateSchema).optional(),
+    pausedAccounts: unwrapLazyZodSchema(PausedAccountsSchema).strict().optional()
+  }
 }
 
 /** A host's reported value, or undefined when an older host neither reports nor accepts the key. */
@@ -305,8 +323,8 @@ export function readHostOwnedSetting<K extends HostOwnedSettingKey>(
   settings: Readonly<Record<string, unknown>>,
   key: K
 ): HostOwnedSettings[K] | undefined {
-  const parsed = HostOwnedSettingsSchema.shape[key].safeParse(settings[key])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: shape[key] is the schema whose output is HostOwnedSettings[K]; TS cannot correlate the generic index.
+  const parsed = unwrapLazyZodSchema(HOST_OWNED_SETTINGS[key].schema).safeParse(settings[key])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: HOST_OWNED_SETTINGS[key].schema is the schema whose output is HostOwnedSettings[K]; TS cannot correlate the generic index.
   return parsed.success ? (parsed.data as HostOwnedSettings[K]) : undefined
 }
 

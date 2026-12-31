@@ -1,7 +1,7 @@
 import { BotWorkIntroSchema } from '../../bots/settings/bot-work-intro'
 import { BotCodeWorkSchema, BotQuestionsSchema } from '../../bots/settings/bot-work-choices'
 import * as z from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
 import { TASK_VIEW_PRESET_IDS } from '../../work-items/task-preset-query'
 import type { TaskProvider } from '../../work-items/task-providers'
@@ -19,7 +19,7 @@ import { WorktreeVisibilityDefaultsUpdate } from '../workspaces/worktree-visibil
 import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-cleanup-policy-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
-import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
+import { hostOwnedSettingUpdateShape } from '../../settings/host-owned-settings'
 import { HostChatNamingUpdateSchema } from '../../settings/host-chat-naming-settings'
 
 export const TaskProviderParam = lazyZodSchema(() =>
@@ -33,28 +33,34 @@ export const PRBotAuthorOverrideUpdate = lazyZodSchema(() =>
 )
 
 export const NativeChatSessionOptionPickBase = {
-  modelId: z.string().trim().min(1).max(512),
-  adoptModelAsLaunchDefault: z.boolean().optional()
+  modelId: lazyZodSchema(() => z.string().trim().min(1).max(512)),
+  adoptModelAsLaunchDefault: lazyZodSchema(() => z.boolean().optional())
 }
 
-export const NativeChatSessionOptionPick = lazyZodSchema(() =>
-  z.union([
+export const NativeChatSessionOptionPick = lazyZodSchema(() => {
+  const base = {
+    modelId: unwrapLazyZodSchema(NativeChatSessionOptionPickBase.modelId),
+    adoptModelAsLaunchDefault: unwrapLazyZodSchema(
+      NativeChatSessionOptionPickBase.adoptModelAsLaunchDefault
+    )
+  }
+  return z.union([
     z
       .object({
-        ...NativeChatSessionOptionPickBase,
+        ...base,
         optionId: z.enum(['model', 'effort', 'serviceTier']),
         value: z.string().trim().min(1).max(512)
       })
       .strict(),
     z
       .object({
-        ...NativeChatSessionOptionPickBase,
+        ...base,
         optionId: z.enum(['fastMode', 'ultracode', 'thinking']),
         value: z.boolean()
       })
       .strict()
   ])
-)
+})
 
 // Any agent Orca launches: picks are keyed by agent id, and every native chat agent remembers them.
 const NativeChatSessionOptionAgent = lazyZodSchema(() =>
@@ -124,9 +130,9 @@ const HostNotificationSettingsUpdate = lazyZodSchema(() =>
 export const SettingsUpdate = lazyZodSchema(() =>
   z
     .object({
-      ...HOST_OWNED_SETTING_UPDATE_SHAPE,
+      ...hostOwnedSettingUpdateShape(),
       machineName: z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional(),
-      worktreeVisibilityDefaults: WorktreeVisibilityDefaultsUpdate.optional(),
+      worktreeVisibilityDefaults: unwrapLazyZodSchema(WorktreeVisibilityDefaultsUpdate).optional(),
       defaultTuiAgent: z
         .unknown()
         .transform((value) =>
@@ -145,8 +151,8 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .unknown()
         .transform((value) => normalizeTuiAgentEnvRecord(value))
         .optional(),
-      defaultTaskSource: TaskProviderParam.optional(),
-      visibleTaskProviders: z.array(TaskProviderParam).optional(),
+      defaultTaskSource: unwrapLazyZodSchema(TaskProviderParam).optional(),
+      visibleTaskProviders: z.array(unwrapLazyZodSchema(TaskProviderParam)).optional(),
       defaultTaskViewPreset: z.enum(TASK_VIEW_PRESET_IDS).optional(),
       experimentalNewWorktreeCardStyle: z.boolean().optional(),
       experimentalWorktreeCardV2: z.boolean().optional(),
@@ -162,22 +168,22 @@ export const SettingsUpdate = lazyZodSchema(() =>
       minimaxUsageModels: z.string().optional(),
       minimaxEndpoint: z.enum(['overseas', 'cn']).optional(),
       zcodePlanSite: z.enum(['zai', 'bigmodel']).optional(),
-      githubProjects: GitHubProjectSettings.optional(),
+      githubProjects: unwrapLazyZodSchema(GitHubProjectSettings).optional(),
       prBotAuthorOverrides: z
         .unknown()
         .transform((value) => normalizePRBotAuthorOverrides(value))
         .optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
       botFollowUps: z.enum(['queue', 'steer']).optional(),
-      botCodeWork: BotCodeWorkSchema.optional(),
-      botQuestions: BotQuestionsSchema.optional(),
-      botWorkIntro: BotWorkIntroSchema.optional(),
+      botCodeWork: unwrapLazyZodSchema(BotCodeWorkSchema).optional(),
+      botQuestions: unwrapLazyZodSchema(BotQuestionsSchema).optional(),
+      botWorkIntro: unwrapLazyZodSchema(BotWorkIntroSchema).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),
       nativeChatCiResultLines: z.boolean().optional(),
-      chatNaming: HostChatNamingUpdateSchema.optional(),
+      chatNaming: unwrapLazyZodSchema(HostChatNamingUpdateSchema).optional(),
       /** This host's own notification switches; see HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY. */
-      hostNotifications: HostNotificationSettingsUpdate.optional(),
-      workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
+      hostNotifications: unwrapLazyZodSchema(HostNotificationSettingsUpdate).optional(),
+      workspaceCleanupPolicy: unwrapLazyZodSchema(WorkspaceCleanupRulesParam).optional(),
       prAutoRefresh: z.enum(PR_AUTO_REFRESH_CADENCES).optional(),
       newTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
       floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional()

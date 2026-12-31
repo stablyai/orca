@@ -141,12 +141,14 @@ export const ServerDirectoryBrowse = lazyZodSchema(() =>
 )
 
 export const FileChunkRange = {
-  offset: z.number().int().nonnegative(),
-  length: z
-    .number()
-    .int()
-    .positive()
-    .max(512 * 1024)
+  offset: lazyZodSchema(() => z.number().int().nonnegative()),
+  length: lazyZodSchema(() =>
+    z
+      .number()
+      .int()
+      .positive()
+      .max(512 * 1024)
+  )
 }
 
 export const FileReadChunk = lazyZodSchema(() => FileOpen.extend(FileChunkRange))

@@ -1,4 +1,4 @@
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 // A new bot, proposed before it exists: by a template or by a bot's
 // `orca bot create --offer` card. The prefilled New bot dialog edits one, and bots.create makes it.
 import * as z from 'zod'
@@ -42,41 +42,48 @@ export function refusedForOlderHostPurposeLimit(
 }
 
 /** What goes into the new bot's SOUL.md. */
-export const BotProposalSeedSchema = z.object({
-  /** One sentence: what the bot is for. SOUL.md's first paragraph, so `bot list` shows it. */
-  purpose: line(BOT_PURPOSE_MAX_LENGTH),
-  watches: line(300).optional(),
-  does: line(500).optional(),
-  /** Where and how often it reports ("Here, weekday mornings"). */
-  reports: line(200).optional(),
-  /** Automations it should set up once its owner agrees ("Weekdays 9:00: triage new relay issues"). */
-  automations: z.array(line(200)).max(3).optional(),
-  /** A built-in template's id; an id this build doesn't know shows no "From" line. */
-  templateId: z.string().max(64).optional()
-})
+export const BotProposalSeedSchema = lazyZodSchema(() =>
+  z.object({
+    /** One sentence: what the bot is for. SOUL.md's first paragraph, so `bot list` shows it. */
+    purpose: line(BOT_PURPOSE_MAX_LENGTH),
+    watches: line(300).optional(),
+    does: line(500).optional(),
+    /** Where and how often it reports ("Here, weekday mornings"). */
+    reports: line(200).optional(),
+    /** Automations it should set up once its owner agrees ("Weekdays 9:00: triage new relay issues"). */
+    automations: z.array(line(200)).max(3).optional(),
+    /** A built-in template's id; an id this build doesn't know shows no "From" line. */
+    templateId: z.string().max(64).optional()
+  })
+)
 
 export type BotProposalSeed = z.infer<typeof BotProposalSeedSchema>
 
 export const BotOfferDestinationSchema = lazyZodSchema(() =>
-  RuntimeHostDescriptorSchema.pick({ installationId: true }).extend({
-    version: z.literal(1),
-    label: z.string().min(1)
-  })
+  unwrapLazyZodSchema(RuntimeHostDescriptorSchema)
+    .pick({ installationId: true })
+    .extend({
+      version: z.literal(1),
+      label: z.string().min(1)
+    })
 )
 
 export type BotOfferDestination = z.infer<typeof BotOfferDestinationSchema>
 
 export const BotProposalSchema = lazyZodSchema(() =>
-  BotProposalSeedSchema.extend({
-    name: BotNameSchema,
+  unwrapLazyZodSchema(BotProposalSeedSchema).extend({
+    name: unwrapLazyZodSchema(BotNameSchema),
     /** A mascot id; absent, the new bot gets a random one. */
     mascot: z.string().refine(isBotMascotId).optional(),
     /** Workspaces it is made for: its first turn offers to take them over. */
-    worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
+    worktrees: z
+      .array(unwrapLazyZodSchema(HandedWorkspaceSchema))
+      .max(HANDED_WORKSPACES_MAX)
+      .optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
-    agent: BotAgentSchema.optional(),
-    launch: BotLaunchSchema.optional(),
-    destination: BotOfferDestinationSchema.optional()
+    agent: unwrapLazyZodSchema(BotAgentSchema).optional(),
+    launch: unwrapLazyZodSchema(BotLaunchSchema).optional(),
+    destination: unwrapLazyZodSchema(BotOfferDestinationSchema).optional()
   })
 )
 

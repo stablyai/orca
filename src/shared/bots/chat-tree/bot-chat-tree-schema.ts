@@ -15,7 +15,7 @@ import type {
   BotChatTreeWorker
 } from './bot-chat-tree'
 import type { BotChatSearchResult } from '../chats/bot-chat-search'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const WORKER_STATES = hostUnionArms<BotChatTreeWorker['state']>({
   running: true,
@@ -107,35 +107,40 @@ const chatSchema = lazyZodSchema(() =>
     preview: salvagedOptional('preview', z.string()),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
     workPeople: salvagedOptional('workPeople', z.array(whoseSchema())),
-    running: salvagingArray(workerSchema),
+    running: salvagingArray(unwrapLazyZodSchema(workerSchema)),
     runningTotal: z.number(),
-    finished: salvagingArray(workerSchema),
+    finished: salvagingArray(unwrapLazyZodSchema(workerSchema)),
     finishedTotal: z.number(),
     failedTotal: z.number()
   })
 )
 
-export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
-  chats: salvagingArray(chatSchema),
-  workspaceChats: salvagingRecord(z.string(), z.string()),
-  workspaceChatsByHost: salvagedOptional(
-    'workspaceChatsByHost',
-    salvagingRecord(z.string(), z.string())
-  ),
-  workspaceTasks: salvagedOptional(
-    'workspaceTasks',
-    salvagingRecord(
-      z.string(),
-      z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
+export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = lazyZodSchema(() =>
+  z.looseObject({
+    chats: salvagingArray(unwrapLazyZodSchema(chatSchema)),
+    workspaceChats: salvagingRecord(z.string(), z.string()),
+    workspaceChatsByHost: salvagedOptional(
+      'workspaceChatsByHost',
+      salvagingRecord(z.string(), z.string())
+    ),
+    workspaceTasks: salvagedOptional(
+      'workspaceTasks',
+      salvagingRecord(
+        z.string(),
+        z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
+      )
     )
-  )
-})
+  })
+)
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */
-export const BotChatSearchResultSchema: z.ZodType<BotChatSearchResult, unknown> = z.looseObject({
-  chats: salvagingArray(chatSchema),
-  matches: salvagingArray(
-    z.looseObject({ chatId: z.string(), workerKeys: z.array(z.string()).nullable() })
-  ),
-  more: z.number()
-})
+export const BotChatSearchResultSchema: z.ZodType<BotChatSearchResult, unknown> = lazyZodSchema(
+  () =>
+    z.looseObject({
+      chats: salvagingArray(unwrapLazyZodSchema(chatSchema)),
+      matches: salvagingArray(
+        z.looseObject({ chatId: z.string(), workerKeys: z.array(z.string()).nullable() })
+      ),
+      more: z.number()
+    })
+)

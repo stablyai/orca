@@ -8,7 +8,7 @@ import type {
 import type { RepoKind } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { hostUnionArms, salvagedOptional, salvagingArray } from '../../validation/zod-salvage'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Read sidebar-feed/mobileRelay.projectSections catalogs; MobileProjectSectionCatalog is the sender shape.
 
@@ -65,31 +65,36 @@ const PROJECT_GROUP_CREATED_FROM_ARMS = hostUnionArms<ProjectGroupCreatedFrom>({
   'thread-home': true
 })
 
-export const ProjectGroupSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  parentPath: z.string().nullable(),
-  connectionId: salvagedOptional('connectionId', z.string().nullable()),
-  executionHostId: salvagedOptional('executionHostId', z.string().nullable()),
-  parentGroupId: z.string().nullable(),
-  createdFrom: z.enum(PROJECT_GROUP_CREATED_FROM_ARMS).catch('manual'),
-  tabOrder: z.number(),
-  rootProjectOrder: salvagedOptional('rootProjectOrder', z.number().finite()),
-  isCollapsed: z.boolean(),
-  color: z.string().nullable(),
-  createdAt: z.number(),
-  updatedAt: z.number()
-}) satisfies z.ZodType<ProjectGroup, unknown>
+export const ProjectGroupSchema = lazyZodSchema(() =>
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    parentPath: z.string().nullable(),
+    connectionId: salvagedOptional('connectionId', z.string().nullable()),
+    executionHostId: salvagedOptional('executionHostId', z.string().nullable()),
+    parentGroupId: z.string().nullable(),
+    createdFrom: z.enum(PROJECT_GROUP_CREATED_FROM_ARMS).catch('manual'),
+    tabOrder: z.number(),
+    rootProjectOrder: salvagedOptional('rootProjectOrder', z.number().finite()),
+    isCollapsed: z.boolean(),
+    color: z.string().nullable(),
+    createdAt: z.number(),
+    updatedAt: z.number()
+  })
+) satisfies z.ZodType<ProjectGroup, unknown>
 
 export const ProjectSectionCatalogSchema = lazyZodSchema(() =>
   z.object({
-    repos: salvagingArray(repoSchema),
+    repos: salvagingArray(unwrapLazyZodSchema(repoSchema)),
     projects: salvagingArray(z.object({ id: z.string(), displayName: z.string() })),
-    setups: salvagingArray(setupSchema),
+    setups: salvagingArray(unwrapLazyZodSchema(setupSchema)),
     // Until the phone has read the shared UI value (projectOrderBy, ui.get), it orders by this.
     projectOrderBy: z.enum(PROJECT_ORDER_BY_ARMS).catch('manual'),
     // Every host's project groups, which the phone's list nests under; older desktops omit it.
-    projectGroups: salvagedOptional('projectGroups', salvagingArray(ProjectGroupSchema))
+    projectGroups: salvagedOptional(
+      'projectGroups',
+      salvagingArray(unwrapLazyZodSchema(ProjectGroupSchema))
+    )
   })
 )
 

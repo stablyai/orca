@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
-import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
@@ -24,13 +24,19 @@ import {
 import { FIRST_DISCARDED_BROWSER_TAB_ID } from '../tabs-and-windows/browser-extension-discarded-tabs'
 
 const tabIdSchema = lazyZodSchema(() => z.number().int().nonnegative())
-const optionalTabId = lazyZodSchema(() => z.tuple([tabIdSchema.nullable().optional()]))
+const optionalTabId = lazyZodSchema(() =>
+  z.tuple([unwrapLazyZodSchema(tabIdSchema).nullable().optional()])
+)
 const moveSchema = lazyZodSchema(() =>
   z
     .object({ index: z.number().int(), windowId: z.number().int() })
     .partial({ windowId: true })
     .loose()
 )
+const moveArgsSchema = lazyZodSchema(() => {
+  const tabId = unwrapLazyZodSchema(tabIdSchema)
+  return z.tuple([z.union([tabId, z.array(tabId)]), unwrapLazyZodSchema(moveSchema)])
+})
 
 // Why its own world: the page's main world must never see (or tamper with) Orca's reads.
 const DETECT_LANGUAGE_WORLD_ID = 1_998
@@ -117,17 +123,14 @@ export const tabsPageMethods: Record<string, BrowserExtensionMethod> = {
     goInHistory(caller, tabId, false)
   ),
   // Why unchanged: Orca's tab order lives in the renderer's workspace model, which main cannot reorder.
-  move: defineBrowserExtensionMethod(
-    z.tuple([z.union([tabIdSchema, z.array(tabIdSchema)]), moveSchema]),
-    (caller, tabIds) => {
-      const tabs = requireCallerTabs(caller, tabIds).map((entry) =>
-        'tab' in entry
-          ? describeBrowserExtensionDiscardedTab(caller.extension, entry)
-          : describeBrowserExtensionTab(caller.extension, entry)
-      )
-      return tabs.length === 1 ? tabs[0] : tabs
-    }
-  ),
+  move: defineBrowserExtensionMethod(moveArgsSchema, (caller, tabIds) => {
+    const tabs = requireCallerTabs(caller, tabIds).map((entry) =>
+      'tab' in entry
+        ? describeBrowserExtensionDiscardedTab(caller.extension, entry)
+        : describeBrowserExtensionTab(caller.extension, entry)
+    )
+    return tabs.length === 1 ? tabs[0] : tabs
+  }),
   // Why a loaded tab stays loaded: Orca cannot unload a shown page; an unloaded one already is.
   discard: defineBrowserExtensionMethod(optionalTabId, (caller, tabId) => {
     const discarded = tabId == null ? null : findBrowserExtensionDiscardedTab(caller.session, tabId)

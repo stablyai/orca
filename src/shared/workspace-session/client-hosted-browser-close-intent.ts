@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 /** Persist unacknowledged client-hosted closes and replay browser.tabClose on reconnect, preventing runtime restoration of tabs closed while unreachable. Uses existing wire state. */
 export type ClientHostedBrowserCloseIntent = {
@@ -14,8 +15,10 @@ export const MAX_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS = 256
 export const CLIENT_HOSTED_BROWSER_CLOSE_INTENT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 
 export const clientHostedBrowserCloseIntentSchema: z.ZodType<ClientHostedBrowserCloseIntent> =
-  z.object({
-    browserPageId: z.string().min(1).max(256),
-    worktreeId: z.string().min(1).max(1024),
-    closedAt: z.number().int().nonnegative()
-  })
+  lazyZodSchema(() =>
+    z.object({
+      browserPageId: z.string().min(1).max(256),
+      worktreeId: z.string().min(1).max(1024),
+      closedAt: z.number().int().nonnegative()
+    })
+  )
