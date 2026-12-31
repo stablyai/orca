@@ -61,14 +61,17 @@ export function createKeyboardDoubleTapReader(): KeyboardDoubleTapReader {
 /** Keep the original event for focus and cancellation, and match the gesture separately. */
 export function listenForAppShortcuts(
   handle: (event: KeyboardEvent, input: KeybindingInput) => void,
-  options?: { first?: boolean }
+  {
+    reader = createKeyboardDoubleTapReader(),
+    first
+  }: { reader?: KeyboardDoubleTapReader; first?: boolean } = {}
 ): () => void {
-  const { readKeyDown, readKeyUp, reset } = createKeyboardDoubleTapReader()
+  const { readKeyDown, readKeyUp, reset } = reader
   const onKeyDown = (event: KeyboardEvent) => {
     const tap = readKeyDown(event)
     handle(event, tap ? { doubleTapModifier: tap.modifier } : event)
   }
-  addAppKeyListener('keydown', onKeyDown, options)
+  addAppKeyListener('keydown', onKeyDown, { first })
   addAppKeyListener('keyup', readKeyUp)
   window.addEventListener('blur', reset)
   return () => {

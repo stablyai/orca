@@ -1,5 +1,5 @@
 import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
@@ -35,7 +35,10 @@ import {
   setSidebarKeyboardPreview,
   useSidebarCycleOrigin
 } from './sidebar-keyboard-cycle-state'
-import { listenForAppShortcuts } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import {
+  createKeyboardDoubleTapReader,
+  listenForAppShortcuts
+} from '@/hooks/app-commands/keyboard-double-tap-reader'
 import {
   computeUnmountedSidebarRows,
   registerWorktreeViewportKeyboardHandler
@@ -56,7 +59,13 @@ export function readWorktreeListShortcut(
 ): 'focus' | 'up' | 'down' | undefined {
   const { activeModal, keybindings } = useAppStore.getState()
   // Why the rail check: a rail page hides the list (still mounted); its shortcuts must not act on hidden rows.
-  if (e.defaultPrevented || e.isComposing || activeModal !== 'none' || listHiddenByRailPage()) {
+  if (
+    e.defaultPrevented ||
+    e.isComposing ||
+    activeModal !== 'none' ||
+    listHiddenByRailPage() ||
+    (e.target instanceof Element && e.target.closest('[data-shortcut-recorder-active]'))
+  ) {
     return
   }
 
@@ -216,6 +225,8 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
     [onPendingFocus, from, clearPreviewCommitTimer, commitPreview, dropPreview]
   )
 
+  // The listener effect re-runs when the workspace changes, which must not drop a half-finished double tap.
+  const [doubleTapReader] = useState(createKeyboardDoubleTapReader)
   useLayoutEffect(() => {
     const endListNavigation = () => {
       viewportRef.current?.scrollRef.current?.removeAttribute('data-keyboard-navigation')
@@ -256,7 +267,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       }
     }
     const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler()
-    const stopListening = listenForAppShortcuts(handleKeyDown)
+    const stopListening = listenForAppShortcuts(handleKeyDown, { reader: doubleTapReader })
     const controller = new AbortController()
     const capture = { signal: controller.signal, capture: true }
     window.addEventListener('keyup', commitPreview, capture)
@@ -270,7 +281,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       controller.abort()
       viewportRef.current?.resetDeleteGesture()
     }
-  }, [commitPreview, dropPreview, navigateWorktree, onPendingFocus])
+  }, [commitPreview, doubleTapReader, dropPreview, navigateWorktree, onPendingFocus])
 
   const deleteSelection = useCallback(
     (intent: WorktreeContextMenuDeleteIntent) => {

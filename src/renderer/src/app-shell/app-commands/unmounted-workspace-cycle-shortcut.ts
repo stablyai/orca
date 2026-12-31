@@ -82,7 +82,11 @@ function resolveCycledPublishedShortcutTarget(args: {
 /** In windows without a mounted worktree viewport handler (bot windows or closed sidebars), prev/next workspace cycles published targets or unmounted rows. */
 export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
   const onKeyDown = (event: KeyboardEvent, input: KeybindingInput): void => {
-    if (event.defaultPrevented || textInputOwnsComposition(event)) {
+    if (
+      event.defaultPrevented ||
+      textInputOwnsComposition(event) ||
+      (event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]'))
+    ) {
       return
     }
     if (hasWorktreeViewportKeyboardHandler()) {
@@ -93,7 +97,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
       return
     }
     const platform = getShortcutPlatform()
-    const keybindings = store.settings?.keybindings
+    const keybindings = store.keybindings
     const cycleDirection = keybindingMatchesAction(
       'worktree.navigateUp',
       input,
