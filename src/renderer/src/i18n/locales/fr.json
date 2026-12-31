@@ -1403,7 +1403,7 @@
         "optionShared": "Partagé",
         "keywordRepo": "dépôt",
         "keywordIsolate": "isoler",
-        "optionSharedTooltip": "Les nouveaux onglets utilisent le profil par défaut (ou celui choisi sous Session & Cookies).",
+        "optionSharedTooltip": "Les nouveaux onglets utilisent le profil par défaut (ou celui choisi sous « Session et cookies »).",
         "optionRepo": "Par dépôt",
         "repoProfileLabel": "Dépôt : {{name}}",
         "optionWorktree": "Par espace de travail",
@@ -3433,19 +3433,6 @@
           "disk": "disque"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Conserver l’accès au réseau local dans les terminaux",
-        "description": "Évite que les terminaux de ce Mac perdent votre réseau local après une mise à jour ou un plantage d’Orca.",
-        "copy": "Sans cette option, les terminaux de ce Mac peuvent perdre votre réseau local (« No route to host ») après une mise à jour d’Orca ou un plantage de son service de terminaux. L’activation ou la désactivation s’applique après le redémarrage du service de terminaux. Cela met fin aux sessions en cours ; quitter Orca ne suffit pas.",
-        "restartBanner": "Redémarrez le service de terminaux pour appliquer la modification. Cela met fin aux sessions en cours.",
-        "restart": "Redémarrer les terminaux",
-        "kw": {
-          "localNetwork": "réseau local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barre latérale unifiée",
         "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
@@ -3847,7 +3834,7 @@
               }
             }
           },
-          "createdWithoutParentNesting": "Créé sans imbrication sous \"{{value0}}\"",
+          "createdWithoutParentNesting": "Créé sans imbrication sous « {{value0}} »",
           "createdWithoutParentNestingUnnamed": "Créé sans imbrication sous le parent sélectionné",
           "createdWithoutParentNestingDetail": "L'espace de travail parent n'était plus disponible. Vous pouvez le définir à partir du menu de l'espace de travail.",
           "localBaseRefRefreshDisable": "Désactiver",
@@ -4475,7 +4462,7 @@
         "permissionDenied": "Autorisation refusée."
       },
       "worktreeJumpNavigation": {
-        "filteredNotice": "Cet arbre de travail est masqué par les filtres de la barre latérale. L'espace de travail a été ouvert, mais il n'est pas affiché dans « Espaces de travail »."
+        "filteredNotice": "Ce worktree est masqué par les filtres de la barre latérale. L'espace de travail a été ouvert, mais il n'est pas affiché dans « Espaces de travail »."
       },
       "file": {
         "preview": {
@@ -5351,7 +5338,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Logo Orca",
         "c1cf168479": "Masquer",
-        "00cee697c1": "Exécutez \"gh auth login\" dans un terminal pour connecter votre compte GitHub.",
+        "00cee697c1": "Exécutez « gh auth login » dans un terminal pour connecter votre compte GitHub.",
         "9f96d018b7": "GitHub CLI n'est pas authentifiée",
         "73e1ad4282": "Orca utilise la GitHub CLI (gh) pour afficher les pull requests, les tickets et les vérifications.",
         "5beaef5f9e": "GitHub CLI n'est pas installée",
@@ -10210,7 +10197,7 @@
           "a4c2d8f1b0": "Masquer les worktrees externes ?",
           "6e91b3c4d2": "Les worktrees externes ne seront plus affichés dans la barre latérale ni dans cette liste pour {{value0}}, y compris ceux créés ultérieurement.",
           "1f8a5d9e73": "Vous pourrez réactiver cela plus tard depuis les paramètres du projet.",
-          "8c0b2e7a41": "Paramètres des arbres de travail",
+          "8c0b2e7a41": "Paramètres des worktrees",
           "5d1c9f0a82": "Annuler",
           "3b7e4a1c96": "Masquer les worktrees externes"
         },
@@ -10984,11 +10971,11 @@
           "64898ecdab": "Créer",
           "7b649a578a": "Création…",
           "4399c77caa": "Par défaut",
-          "bc44903d30": "Session & cookies",
+          "bc44903d30": "Session et cookies",
           "7a366a05e1": "Routage des liens",
           "549f28cf10": "Ajouter un profil",
           "e25fd16b91": "Moteur de recherche par défaut",
-          "ddd634b250": "Session & cookies",
+          "ddd634b250": "Session et cookies",
           "f36182ff2f": "Nouveau profil de navigateur"
         },
         "BrowserProfileRow": {
@@ -12152,7 +12139,7 @@
           "linearDescription": "Fonctionnement de Linear dans Orca, checklist de configuration, skill d'agent et exemples de prompts.",
           "tasksDescription": "Connectez des fournisseurs, installez le skill Linear et choisissez ce qui apparaît dans Tâches.",
           "remoteServersDescription": "Travaillez sur une autre machine depuis ici.",
-          "noSettingsFoundForQuery": "Aucun paramètre trouvé pour \"{{value0}}\"",
+          "noSettingsFoundForQuery": "Aucun paramètre trouvé pour « {{value0}} »",
           "045db77e21": "Hôtes SSH",
           "c0900fa64a": "Sources de tâches",
           "129ae9859c": "Émulateur mobile",
@@ -12431,8 +12418,8 @@
           "870377082f": "Désactivé",
           "84bd22f2cd": "Activé",
           "bc9ff84d61": "Auto",
-          "4b1f29598e": "Auto - désactivées pour \"{{value0}}\".",
-          "400e950ca5": "Auto - activées pour \"{{value0}}\".",
+          "4b1f29598e": "Auto - désactivées pour « {{value0}} ».",
+          "400e950ca5": "Auto - activées pour « {{value0}} ».",
           "04569feb07": "Toujours désactivées, même pour les polices qui en proposent.",
           "7234abcd08": "Toujours activées. Les polices sans ligatures s'affichent simplement telles quelles.",
           "855a76343a": "Importer depuis Ghostty",
@@ -13257,7 +13244,7 @@
             "f0eb09ce09": "Routage des liens",
             "e2e32ba6da": "Libellés localhost des worktrees",
             "5a70844e54": "Moteur de recherche par défaut",
-            "f1da035bcb": "Session & cookies",
+            "f1da035bcb": "Session et cookies",
             "f6de9e25a0": "Zoom par défaut",
             "1c2aff8f82": "Page d'accueil par défaut"
           },
@@ -17996,16 +17983,16 @@
                   "49ac4fec10": "Vérifications échouées",
                   "22b7e50621": "GitLab signale des conflits de fusion",
                   "96b05e374c": "Conflits",
-                  "d63bb6f76e": "Cette demande de fusion est encore au stade de brouillon",
+                  "d63bb6f76e": "Cette merge request est encore au stade de brouillon",
                   "b2715092c6": "Brouillon",
-                  "2388413f28": "Cette demande de fusion est fermée",
+                  "2388413f28": "Cette merge request est fermée",
                   "88d044c42f": "Fermée",
-                  "ee482a2bad": "Cette demande de fusion est déjà fusionnée",
+                  "ee482a2bad": "Cette merge request est déjà fusionnée",
                   "fae95ae20d": "Fusionnée",
                   "5105b0e584": "Approbation requise",
                   "46dc85711b": "GitLab exige une approbation avant que cette MR puisse être fusionnée",
                   "893a999c8c": "Modifications demandées",
-                  "c65408a99d": "Un relecteur a demandé des modifications sur cette demande de fusion",
+                  "c65408a99d": "Un relecteur a demandé des modifications sur cette merge request",
                   "01ab632a21": "Fils non résolus",
                   "4191fdfcec": "GitLab exige que les discussions non résolues soient résolues avant la fusion",
                   "bf628700f6": "Les vérifications doivent passer",
@@ -18014,9 +18001,9 @@
                   "382c70faeb": "En retard",
                   "2c61100b3a": "Mettez à jour la branche avant de merger",
                   "195917574e": "Vérification",
-                  "ff6db2db63": "GitLab calcule encore le statut de cette demande de fusion",
+                  "ff6db2db63": "GitLab calcule encore le statut de cette merge request",
                   "4ecc0d90ee": "Bloquée",
-                  "a0f3de7023": "GitLab signale que cette demande de fusion est bloquée",
+                  "a0f3de7023": "GitLab signale que cette merge request est bloquée",
                   "804ecf93e8": "GitLab n'a pas communiqué de statut de fusion final",
                   "a5c049afe4": "GitLab indique que cette MR peut être fusionnée"
                 }
@@ -19606,7 +19593,7 @@
                 "checklist": {
                   "localized": {
                     "copy": {
-                      "62bac8f43c": "Travaillez dans 2 arbres de travail différents à la fois. Chacun est isolé (même dans le même projet). Parfait pour travailler sur 2 fonctionnalités à la fois.",
+                      "62bac8f43c": "Travaillez dans 2 worktrees différents à la fois. Chacun est isolé (même dans le même projet). Parfait pour travailler sur 2 fonctionnalités à la fois.",
                       "908898c3ee": "Utiliser le navigateur d'Orca",
                       "43781563c3": "Parcourez votre application Web sans quitter Orca. Capturez n'importe quel élément et envoyez sa source exacte et ses styles à un agent en un seul clic.",
                       "29aa2c2077": "Activer les notifications",
@@ -21277,7 +21264,7 @@
             "756bfc25c9": "Ouvrir",
             "09a9489aa5": "Afficher",
             "2a4c4b8e1f": "Copier",
-            "fileUrlUnsupported": "Cet onglet du navigateur ne peut pas ouvrir les fichiers locaux. Utilisez plutôt \"Ouvrir dans le navigateur Orca\" sur le fichier."
+            "fileUrlUnsupported": "Cet onglet du navigateur ne peut pas ouvrir les fichiers locaux. Utilisez plutôt « Ouvrir dans le navigateur Orca » sur le fichier."
           },
           "BrowserToolbarMenu": {
             "429ef481f9": "Annuler",
@@ -23509,6 +23496,7 @@
         "waitForBackgroundTasks": "Attendez la fin des tâches en arrière-plan.",
         "messagesUnsettled": "Un message que vous avez envoyé plus tôt n'est pas encore confirmé.",
         "settleEarlierMessage": "Attendez que votre message précédent soit transmis, ou renvoyez-le.",
+        "botPaused": "Ce bot est en pause.",
         "queueTooLarge": "Trop de texte est en attente dans la file.",
         "shrinkQueue": "Supprimez un message de la file, ou attendez qu'un message soit transmis, puis réessayez.",
         "messageTooLarge": "Votre message dépasse la limite de 256 Ko.",
@@ -25312,7 +25300,8 @@
         "rewindStays": "Les messages déjà dans Slack y restent.",
         "switch": "Publier ce chat dans Slack",
         "tooltipOff": "Vos messages restent dans Orca",
-        "tooltipOn": "Vos messages et les réponses envoyées par {{bot}} sont aussi publiés dans ce fil Slack"
+        "tooltipOn": "Vos messages et les réponses envoyées par {{bot}} sont aussi publiés dans ce fil Slack",
+        "changeFailed": "Impossible de modifier l’option de publication dans Slack. Réessayez."
       },
       "typedBy": {
         "anotherComputer": "un autre ordinateur",
@@ -26241,7 +26230,7 @@
         "capabilities": {
           "startWorkspaceFromIssue": "Démarrez un espace de travail à partir de n'importe quel ticket ou pull request GitHub, pré-rempli avec son titre et son contexte",
           "browseIssues": "Parcourez les issues et les pull requests GitHub dans la vue Tâches sans quitter Orca",
-          "reviewStatus": "Consultez l’état de l’issue, l’état de la revue et les vérifications CI sur chaque arbre de travail",
+          "reviewStatus": "Consultez l’état de l’issue, l’état de la revue et les vérifications CI sur chaque worktree",
           "managePullRequests": "Lisez, commentez et fusionnez les pull requests sans quitter Orca"
         }
       },
@@ -27483,7 +27472,7 @@
       "undoCreateKeptContent": "L’annulation a conservé « {{name}} », car du contenu a été ajouté après sa création.",
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
-      "worktreeCreateFailed": "Impossible de créer l’arbre de travail.",
+      "worktreeCreateFailed": "Impossible de créer le worktree.",
       "missingBaseBranchHelp": "Créez un premier commit (par exemple sur main), ou sélectionnez une branche existante dans « Créer à partir de », puis réessayez.",
       "baseBranchLookupFailedTitle": "Impossible de déterminer la branche de base",
       "baseBranchLookupFailedMessage": "Git a échoué ou a expiré lors de la recherche de la branche de base par défaut de ce dépôt.",
@@ -30155,6 +30144,7 @@
       "taskUnavailable": "Orca n’a pas pu vérifier chaque dépôt. Restaurez les checkouts manquants à leur emplacement d’origine et réessayez."
     },
     "archiveTrust": {
+      "changedKept": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script.",
       "deletedApproveTitle": "Approuver le script d’archivage de {{repo}} ?",
       "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
       "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
@@ -30345,7 +30335,7 @@
       "branches": "Branches"
     },
     "branchChoice": {
-      "title": "Branche pour cet arbre de travail",
+      "title": "Branche pour ce worktree",
       "existing": "Branche existante",
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
       "new": "Nouvelle branche",
@@ -30781,7 +30771,7 @@
       "errorDescription": "Fermez puis rouvrez Espace pour réessayer."
     },
     "metric": {
-      "linkedWorktrees": "Arbres de travail liés"
+      "linkedWorktrees": "Worktrees liés"
     },
     "scan": {
       "moreErrors": "{{value0}} autres erreurs d'analyse"
@@ -30789,7 +30779,7 @@
     "delete": {
       "pending": "La suppression est en cours.",
       "unmanaged": "Cet espace de travail n'est plus géré par Orca.",
-      "main": "L'arbre de travail principal est protégé.",
+      "main": "Le worktree principal est protégé.",
       "folder": "Les projets de dossier sont protégés.",
       "unavailable": "Cet espace de travail est protégé ou indisponible."
     },
@@ -38440,6 +38430,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Revenez au chat sur l’ordinateur d’origine ou retirez les mentions de bots pour envoyer.",
     "searchingFor": "Recherche de « {{query}} »…",
     "chatWith": "Discuter avec {{name}}",
     "messageContact": "Envoyer un message à {{name}}",
