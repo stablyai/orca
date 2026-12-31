@@ -245,6 +245,7 @@
       "notificationSettingsFailed": "Impossible de mettre à jour les paramètres de notification. Réessayez.",
       "progress": "Progression de la prise en main",
       "saveChoiceFailed": "Impossible d'enregistrer votre choix. Réessayez.",
+      "saveChoiceUnconfirmed": "Orca n’a pas pu confirmer que votre choix a été enregistré.",
       "stepProgress": "Étape {{step}} sur {{total}}"
     },
     "notifications": {
@@ -3577,7 +3578,10 @@
         "openSite": "Veut ouvrir {{site}}",
         "useTool": "Veut utiliser {{tool}}"
       },
-      "moreWaiting": "Encore {{count}} en attente"
+      "moreWaiting": "Encore {{count}} en attente",
+      "previousAsk": "Précédent qui vous attend",
+      "nextAsk": "Suivant qui vous attend",
+      "askPosition": "{{at}} sur {{count}}"
     },
     "bottomBar": {
       "new": "Nouveau"
@@ -3585,7 +3589,10 @@
     "beside": {
       "opensFullScreen": "Ceci s’ouvre en plein écran",
       "nothingOpen": "Rien d’ouvert",
-      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici."
+      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici.",
+      "foldList": "Replier la liste",
+      "allClear": "Tout est réglé. Et maintenant ?",
+      "whatsNext": "Et maintenant ?"
     }
   },
   "hooks": {
@@ -3781,6 +3788,7 @@
       "markRead": "Marquer comme lu",
       "markUnread": "Marquer comme non lu",
       "muteNotifications": "Désactiver les notifications",
+      "muteUnconfirmed": "Orca n’a pas pu confirmer que votre modification des notifications a été enregistrée.",
       "unmuteNotifications": "Réactiver les notifications",
       "status": "Statut",
       "handOff": "Transférer",
@@ -3899,6 +3907,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage.",
+      "archiveUnreadable": "Le script d'archivage n'a pas été exécuté : impossible de lire orca.yaml. L'espace de travail a été conservé. Corrigez le fichier, ou supprimez à nouveau l'espace de travail pour le supprimer sans le script.",
       "keptUnconfirmed": "Impossible de vérifier avec Git, donc Orca a conservé l’espace de travail.",
       "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail.",
       "archiveScriptChanged": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script."
@@ -9718,7 +9727,13 @@
       "composioKeyNeedsPermission": "Il manque une autorisation à cette clé Composio. Elle a besoin de {{permission}}.",
       "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Orca a besoin.",
       "agentDisabledWithAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Agents disponibles sur cet hôte : {{agents}}.",
-      "agentDisabledNoAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Aucun agent de bot exécutable n’est disponible sur cet hôte pour le moment."
+      "agentDisabledNoAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Aucun agent de bot exécutable n’est disponible sur cet hôte pour le moment.",
+      "deleteChatsUnavailable": "Orca ne peut pas ouvrir les discussions de ce bot pour le moment. Rien n'a été supprimé.",
+      "deleteWorkerRunning": "Un worker qu'il n'a pas lancé tourne encore dans son dossier. Arrêtez-le, puis supprimez le bot.",
+      "deleteSharedWorkspace": "Un autre bot utilise l'espace de travail de ce bot, il ne peut donc pas être supprimé.",
+      "deleteTrashFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteRecycleBinFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "automations": {
       "couldNotFinish": "Échec de la tâche",
