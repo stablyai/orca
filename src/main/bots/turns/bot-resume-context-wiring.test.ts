@@ -17,6 +17,8 @@ import {
   TEST_PROVIDER
 } from '../../claude/transcripts/claude-at-rest-history.test-fixture'
 import { catchUpClaudeTranscript } from '../../claude/transcripts/claude-transcript-catch-up'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { BOT_MEMORY_SEED_INTRO } from '#shared/bot-memory-lines'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -275,8 +277,13 @@ async function setupWiredBotChat(options?: {
     body: AgentJournalMessageItem,
     {
       internal = false,
+      refused = false,
       duringTurn
-    }: { internal?: boolean; duringTurn?: (turnId: string) => Promise<void> } = {}
+    }: {
+      internal?: boolean
+      refused?: boolean
+      duringTurn?: (turnId: string) => Promise<void>
+    } = {}
   ): Promise<string> => {
     const beforeDispatches = rig!.dispatch.mock.calls.length
     const sendId = hostTestOperationId()
@@ -293,7 +300,12 @@ async function setupWiredBotChat(options?: {
     }
     await eventually(() => expect(rig!.dispatch.mock.calls.length).toBe(beforeDispatches + 1))
     const dispatched = rig!.dispatch.mock.calls.at(-1)?.[0]
-    await completeTurn(sendId, duringTurn)
+    if (refused) {
+      const { runtimeState } = rig!.host.collaboratorsForTests()
+      await eventually(() => expect(runtimeState.hasDeliveryWork(SESSION)).toBe(false))
+    } else {
+      await completeTurn(sendId, duringTurn)
+    }
     return dispatched ? sentText(dispatched.body) : ''
   }
 
@@ -573,16 +585,25 @@ it.each(['an update of Orca', 'a change of its rules in a running chat'] as cons
   }
 )
 
-it.each([false, true])(
-  'gives a chat rewound in place its whole files, just compacted: %s',
-  async (compacted) => {
+it.each(['at once', 'after a compaction', 'after a compaction and a turn that broke off'] as const)(
+  'gives a chat rewound in place its whole files: %s',
+  async (when) => {
     const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
     await chat.sendAndComplete(textMsg('Start'))
     chat.bot().choices = { ...BOT_WORK_CHOICE_DEFAULTS, codeWork: 'self' }
     await chat.sendAndComplete(textMsg('New rules'))
     await waitForContextReceipt()
-    if (compacted) {
+    if (when !== 'at once') {
       await chat.emitCompaction()
+    }
+    if (when === 'after a compaction and a turn that broke off') {
+      rig!.dispatch.mockResolvedValueOnce({
+        state: 'rejected',
+        ...agentSessionFailureWords(agentSessionFailureFact('attachmentInvalid'), {
+          surface: 'rejection'
+        })
+      })
+      await chat.sendAndComplete(textMsg('Broken off'), { refused: true })
     }
     await rewindInPlace()
     const next = await chat.sendAndComplete(textMsg('Rewound'))

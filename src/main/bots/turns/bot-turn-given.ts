@@ -274,7 +274,9 @@ export function rewoundBotTurnFiles(
   context?: string
 ): Partial<BotTurnGiven> {
   const sameContext = context !== undefined && entry.prompt?.context === context
-  return held === null && entry.orcaRules.recorded !== null && !sameContext
+  // `recorded` alone misses a rewind after a turn that broke off: planning that turn already nulled it.
+  const relied = entry.orcaRules.recorded !== null || entry.prompt !== null
+  return held === null && relied && !sameContext
     ? { ...clearedBotTurnFiles(entry), prompt: null, pendingPrompt: null }
     : {}
 }
