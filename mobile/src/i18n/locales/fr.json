@@ -6857,6 +6857,8 @@
       "loadGitLabTasksFailed": "Échec du chargement des tâches GitLab",
       "loadGitHubTasksFailed": "Échec du chargement des tâches GitHub",
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
+      "linearCredentialLocked": "Impossible de déchiffrer l’identifiant Linear enregistré. Autorisez l’accès au trousseau ou reconnectez Linear.",
+      "loadLinearIssuesFailed": "Impossible de charger les tickets Linear. Réessayez.",
       "loadMoreGitHubTasksFailed": "Échec du chargement de plus de tâches GitHub",
       "loadTasksFailed": "Échec du chargement des tâches",
       "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues",
