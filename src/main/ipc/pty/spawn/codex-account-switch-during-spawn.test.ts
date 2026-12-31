@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { buildCustomCliStartupPlan } from '#shared/agent-launch/custom-cli-agents'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import {
   _internals as paneAccountRegistryInternals,
   readCodexPaneAccount
@@ -25,6 +27,7 @@ type Handler = (event: unknown, args: unknown) => Promise<{ id: string }>
 let dir: string
 let store: Store
 let givenHome: string | undefined
+let wrapperHome: string | undefined
 let startFromWindow: Handler
 let runtime: OrcaRuntimeService
 
@@ -67,6 +70,7 @@ beforeEach(() => {
   const provider = {
     spawn: async (options: PtySpawnOptions) => {
       givenHome = options.env?.CODEX_HOME
+      wrapperHome = options.env?.ORCA_CODEX_HOME
       // Another window switches while the process is starting.
       select('acc-b')
       return { id: options.sessionId!, incarnationId: 'inc-1' }
@@ -104,6 +108,7 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  syncCustomCliProcessConfigs([])
   disposePtyIpc()
   await closeTestStores()
   paneAccountRegistryInternals.resetCache()
@@ -130,6 +135,40 @@ it.each([
   expect(givenHome).toBe(account ? homeOf(account) : undefined)
   expect(await readCodexPaneAccount(id)).toMatchObject({ selectionKey: 'host', accountId: account })
 })
+
+it.each(['window', 'runtime'])(
+  'keeps a custom Codex profile separate from the selected account on a %s start',
+  async (from) => {
+    select('acc-a')
+    const profile = {
+      id: 'codex-work',
+      name: 'Codex work',
+      command: 'codex',
+      args: [],
+      env: { CODEX_HOME: from === 'window' ? '~/.codex-work' : join(dir, 'work') }
+    }
+    syncCustomCliProcessConfigs([profile])
+    const plan = buildCustomCliStartupPlan(profile, { platform: process.platform })
+    const args = {
+      cols: 80,
+      rows: 24,
+      cwd: dir,
+      worktreeId: `r1::${dir}`,
+      command: plan.launchCommand,
+      env: plan.env
+    }
+    const { id } =
+      from === 'window'
+        ? await startFromWindow(undefined, args)
+        : await runtime.parts.ptyHost.ptyController!.spawn!(args)
+
+    expect(givenHome).toBe(
+      from === 'window' ? `${join(dir, 'home')}/.codex-work` : profile.env.CODEX_HOME
+    )
+    expect(wrapperHome).toBeUndefined()
+    expect(await readCodexPaneAccount(id)).toBeUndefined()
+  }
+)
 
 it('keeps the transcript path when the shared home has no account record', async () => {
   select(null)
