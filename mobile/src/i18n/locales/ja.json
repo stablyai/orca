@@ -1954,7 +1954,8 @@
       "waitingFor": "{{host}} の接続待ち",
       "waiting": "コンピュータの接続待ち",
       "reconnect": "再接続",
-      "nothingChanged": "コンピュータに接続できません。何も変更されていません。"
+      "nothingChanged": "コンピュータに接続できません。何も変更されていません。",
+      "mayHaveGoneThrough": "接続が切れました。処理は完了している可能性があります。再試行する前に確認してください。"
     },
     "noMatch": {
       "title": "一致なし",
@@ -5245,6 +5246,9 @@
       "stopWaiting": "{{title}} はあなたの対応を待っています。タブを閉じると停止します。",
       "stopWorking": "{{title}} はまだ作業中です。タブを閉じると停止します。",
       "stopConfirm": "停止して閉じる",
+      "unsentTitle": "このチャットを閉じますか？",
+      "unsent": "{{title}} に未送信のメッセージがあります。タブを閉じると削除されます。",
+      "unsentToo": "未送信の内容は削除されます。",
       "olderCount": "以前の {{count}} 件",
       "closeFinished": "完了したタブを閉じる",
       "tabs": "タブ",
