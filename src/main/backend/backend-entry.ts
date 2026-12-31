@@ -17,6 +17,7 @@ import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { backendMessagePort, type BackendNativePort } from './backend-message-port'
+import { acceptSpeechPort } from './backend-speech-worker'
 import { createBackendChildIpcParent, type BackendParentChannel } from './backend-ipc-port'
 import { createDesktopBackendEnvironment } from './node-service-environment'
 import { BackendDocumentPeers } from './backend-document-peers'
@@ -69,14 +70,14 @@ let usage: ReturnType<typeof createUsageService> | undefined
 let runtimeHost: DesktopBackendRuntimeHost | undefined
 const documents = new BackendDocumentPeers(
   incarnation,
-  async (binding, method, params, signal) => {
+  async (binding, method, params, signal, ports) => {
     if (runtimeHost) {
       if (
         (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD ||
           method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
         process.parentPort
       ) {
-        return runtimeHost.invokeControl(method, params, signal, binding)
+        return runtimeHost.invokeControl(method, params, signal, binding, ports)
       }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
@@ -316,6 +317,16 @@ parent.on('message', (event) => {
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
+  }
+  if (
+    message?.type === 'speech-worker' &&
+    typeof message.id === 'number' &&
+    port &&
+    process.parentPort
+  ) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron parent messages carry native ports, never the Bun bridge.
+    acceptSpeechPort(message.id, port as Electron.MessagePortMain)
+    return
   }
   if (message?.type === 'heavy-worker' && typeof message.id === 'number' && acceptWorker) {
     acceptWorker(message.id, port, typeof message.error === 'string' ? message.error : undefined)

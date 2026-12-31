@@ -41,7 +41,7 @@ function toUtilityChild(child: {
 }
 
 function createMockPortPair(): MockPortPair {
-  const backendListeners = new Set<(event: { data: unknown }) => void>()
+  const backendListeners = new Set<(event: { data: unknown; ports?: MessagePort[] }) => void>()
   const rendererListeners = new Set<(event: MessageEvent) => void>()
   const backendClose = new Set<() => void>()
   const rendererClose = new Set<() => void>()
@@ -85,7 +85,8 @@ function createMockPortPair(): MockPortPair {
       return {
         postMessage: (message) => backendSide.postMessage(message),
         onMessage(listener) {
-          const wrapped = (event: { data: unknown }): void => listener(event.data)
+          const wrapped = (event: { data: unknown; ports?: MessagePort[] }): void =>
+            listener(event.data, event.ports)
           backendListeners.add(wrapped)
           return () => backendListeners.delete(wrapped)
         },
@@ -107,7 +108,7 @@ function createMockPortPair(): MockPortPair {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal in-memory MessagePort double for preload acquisition tests.
   const rendererSide = {
     closed: false,
-    postMessage(message: unknown) {
+    postMessage(message: unknown, ports?: MessagePort[]) {
       if (closed) {
         throw new Error('Port closed')
       }
@@ -116,7 +117,7 @@ function createMockPortPair(): MockPortPair {
           return
         }
         for (const fn of Array.from(backendListeners)) {
-          fn({ data: message })
+          fn({ data: message, ports })
         }
       })
     },
@@ -150,7 +151,8 @@ function createMockPortPair(): MockPortPair {
     },
     toBackendPort(): BackendPort {
       return {
-        postMessage: (message) => rendererSide.postMessage(message),
+        postMessage: (message, transfer) =>
+          rendererSide.postMessage(message, transfer ? [transfer] : []),
         onMessage(listener) {
           const wrapped = (event: MessageEvent): void => listener(event.data)
           rendererListeners.add(wrapped)
@@ -373,6 +375,19 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   })
   return { port, rpc, received, peers, retired, document }
 }
+
+it('rejects and closes ports smuggled on an unrelated call or a companion start', async () => {
+  for (const role of ['main', 'popout'] as const) {
+    const { rpc } = openDocument(role)
+    const transfer = createMockPortPair().rendererSide
+    const channel = role === 'main' ? 'git:status' : 'speech:startDictation'
+    await expect(
+      rpc.call('runtime-ipc.invoke', { channel, args: [] }, undefined, { transfer })
+    ).rejects.toThrow('Invalid document port transfer')
+    expect(transfer.closed).toBe(true)
+    rpc.close()
+  }
+})
 
 it('admits only window Git calls and binds them to the page main admitted', async () => {
   const { rpc } = openDocument('main')

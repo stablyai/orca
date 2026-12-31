@@ -96,7 +96,8 @@ export type DesktopBackendRuntimeHost = {
     method: string,
     params: unknown,
     signal: AbortSignal,
-    binding?: BackendDocumentBinding
+    binding?: BackendDocumentBinding,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 }
@@ -371,7 +372,7 @@ export async function startDesktopBackendRuntimeHost(args: {
 
   return {
     terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
-    async invokeControl(method, params, signal, binding) {
+    async invokeControl(method, params, signal, binding, ports) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }
@@ -406,13 +407,13 @@ export async function startDesktopBackendRuntimeHost(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         if (
           process.parentPort &&
-          BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
+          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) || ports?.length)
         ) {
           const owner = binding && documentLifecycle.deviceSender(binding)
           if (!owner) {
             throw new Error('The document has ended.')
           }
-          return coreIpcHost.invoke(invoke, signal, owner)
+          return coreIpcHost.invoke(invoke, signal, owner, ports)
         }
         // Settings sends no owner. Quit Completely must never sweep a replacement backend.
         if (

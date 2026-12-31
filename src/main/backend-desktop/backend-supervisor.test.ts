@@ -160,6 +160,9 @@ vi.mock('./backend-bootstrap', () => ({
 }))
 
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../window/app-window-registry'
+import { MessageChannelMain } from 'electron'
+import { acceptSpeechPort, backendSpeechSpawner } from '../backend/backend-speech-worker'
+import { createBackendSpeechProcesses } from './backend-speech-processes'
 import { BackendSupervisor } from './backend-supervisor'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 import {
@@ -368,6 +371,53 @@ describe('BackendSupervisor runtime role state machine', () => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     resetAppWindowRegistryForTests()
+  })
+
+  it('delivers last words before close even if the termination reply arrives first', async () => {
+    const { port1, port2 } = new MessageChannelMain()
+    const spawn = backendSpeechSpawner({
+      async call(_method, params) {
+        if (
+          params &&
+          typeof params === 'object' &&
+          'op' in params &&
+          params.op === 'start' &&
+          'id' in params &&
+          typeof params.id === 'number'
+        ) {
+          acceptSpeechPort(params.id, port1)
+        }
+        return 0
+      }
+    })
+    const worker = spawn({ cpuOnly: true })
+    const delivered: unknown[] = []
+    worker.on('message', (value) => delivered.push(value))
+    worker.on('exit', () => delivered.push('closed'))
+    await worker.terminate()
+    port2.postMessage('last words')
+    await Promise.resolve()
+    port2.close()
+    expect(delivered).toEqual(['last words', 'closed'])
+  })
+
+  it('keeps a replacement speech model out until the old process is confirmed gone even without exit', async () => {
+    const start = { op: 'start', id: 1, cpuOnly: true }
+    const old = createBackendSpeechProcesses(new state.FakeChild(), () => true)
+    await old.handle(start)
+    const speech = state.children[0]
+    speech.pid = 2147483647
+    speech.emit('spawn')
+    speech.kill.mockImplementation(() => true)
+    old.dispose()
+    const next = createBackendSpeechProcesses(new state.FakeChild(), () => true)
+    const replacement = next.handle(start)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state.children).toEqual([speech])
+    await vi.advanceTimersByTimeAsync(1000)
+    await replacement
+    expect(state.children[1].posted[0].message).toBe('speech-control')
+    next.dispose()
   })
 
   it('retries lost reads across ready cores but never changes or a third failed start', async () => {
