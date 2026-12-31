@@ -242,10 +242,8 @@ function mutateToday(
     if (!existing) {
       buckets.set(today, bucket)
     }
-    if (!dirty) {
-      dirty = true
-      onDirtyListener?.()
-    }
+    dirty = true
+    onDirtyListener?.()
   }
 }
 
