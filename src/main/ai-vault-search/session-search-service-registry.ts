@@ -119,7 +119,7 @@ export async function searchSessionService(
   }
   const found = await withMovedChatFolders(
     result.hits.filter((hit) => acceptsAgent(hit.agent)),
-    readChatFolderMoves(),
+    await readChatFolderMoves(),
     (hit) => hit.source.filePath
   )
   const shouldRedact = options?.redact !== false

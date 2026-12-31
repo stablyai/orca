@@ -11,7 +11,7 @@ import {
   movedFolderInDistro,
   type MovedFolders
 } from '#shared/wsl-move/moved-folder-path'
-import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
+import { readActiveProfile } from '../../orca-profiles/profile-index-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   listDistroWorktreeMoves,
@@ -29,20 +29,21 @@ type ChatRow = Pick<AiVaultSession, 'cwd' | 'updatedAt'> &
 const FOLDER_CHECK_TIMEOUT_MS = 2_000
 
 /** The active profile's finished moves, oldest first. Reads only Orca's own journal, never a distro. */
-export function readChatFolderMoves(): ChatFolderMove[] {
+export async function readChatFolderMoves(): Promise<ChatFolderMove[]> {
   if (process.platform !== 'win32') {
     return []
   }
   try {
-    const moves = listDistroWorktreeMoves(getProfileUserDataPath()).filter(
+    const userDataPath = getProfileUserDataPath()
+    const moves = listDistroWorktreeMoves(userDataPath).filter(
       ({ phase }) => phase === 'profile-rewritten' || phase === 'finished'
     )
     if (moves.length === 0) {
       return []
     }
-    const { activeProfileId } = getOrcaProfileListState()
+    const profile = await readActiveProfile(userDataPath)
     return moves
-      .filter(({ profileId }) => profileId === activeProfileId)
+      .filter(({ profileId }) => profileId === profile?.id)
       .map((move) => ({ movedAt: Date.parse(move.createdAt), folders: chatFoldersOf(move) }))
       .toSorted((a, b) => a.movedAt - b.movedAt)
   } catch (error) {

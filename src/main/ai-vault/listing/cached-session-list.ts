@@ -85,7 +85,7 @@ export async function listAiVaultSessions(
   args?: AiVaultListArgs,
   options: { signal?: AbortSignal } = {}
 ): Promise<AiVaultListResult> {
-  const moves = readChatFolderMoves()
+  const moves = await readChatFolderMoves()
   const result = await listScannedSessions(args, options, moves)
   // Outside the cache: whether the new folder is there can change.
   return moves.length === 0

@@ -1,5 +1,5 @@
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import { aiVaultResumeUsesOldFolder } from '../../../src/shared/ai-vault/resume/ai-vault-moved-folder'
+import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
 import { translate } from '../i18n/mobile-i18n'
 import type { MobileReviewTerminalTab } from '../source-control/review/terminal-delivery/review-terminal-reply-schema'
 import { hostViewModeForNewAgentTab } from '../storage/session-view-preferences'
