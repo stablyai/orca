@@ -78,7 +78,7 @@ function watchLiveLine(limitMs) {
         last = key
         frames.push({ t, rows })
       }
-      const ended = document.querySelector('[data-lab-status]')?.dataset.labStatus === 'idle'
+      const ended = document.querySelector('[data-lab-status]')?.dataset.labPlaying === ''
       if (ended || t > limitMs) {
         resolve({ frames, end: t })
       } else {
