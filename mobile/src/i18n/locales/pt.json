@@ -2196,6 +2196,7 @@
       "addFileNote": "Adicionar nota de arquivo",
       "pullRequest": "Pull request",
       "discardChanges": "Descartar alterações",
+      "rangeGone": "Estas linhas mudaram. Feche isto e selecione-as de novo. Sua nota fica guardada.",
       "rangeLine": "Linha {{line}}",
       "rangeLines": "Linhas {{startLine}}–{{line}}",
       "rangePlaceholder": "O que deve mudar aqui?",

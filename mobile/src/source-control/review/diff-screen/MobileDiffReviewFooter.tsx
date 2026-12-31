@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { Pressable, View } from 'react-native'
 import { Check, ChevronLeft, ChevronRight, MessageSquare, Plus, X } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -8,7 +8,7 @@ import { spacing } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { canMarkMobileDiffReviewItemViewed } from './MobileDiffReviewFileSummary'
-import type { LineRange } from './MobileDiffReviewLines'
+import type { LineRange } from '../diff-state/mobile-diff-line-moves'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { SECOND_TAP_MS } from '../../../components/motion/sheet-motion-values'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
@@ -21,7 +21,7 @@ type Props = {
   onMoveFile: (direction: 'next' | 'previous') => void
   /** Picked lines turn the bar into their one next step. */
   selection: LineRange | null
-  onComment: (range: LineRange) => void
+  onComment: () => void
   onClearSelection: () => void
 }
 
@@ -39,15 +39,24 @@ export function MobileDiffReviewFooter({
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const insets = useSafeAreaInsets()
-  // The next file comes up under the finger: a double tap's second half must not stage or mark it unseen.
+  // Another button comes up under the finger with the next file, and when picked lines are let go or an agent
+  // edits them away: a tap meant for the last one must not stage, mark or skip a file.
   const restUntil = useRef(0)
-  const once = (press: () => void) => () => {
-    const now = performance.now()
-    if (now >= restUntil.current) {
-      restUntil.current = now + SECOND_TAP_MS
+  const rest = () => {
+    restUntil.current = performance.now() + SECOND_TAP_MS
+  }
+  const unlessResting = (press: () => void) => () => {
+    if (performance.now() >= restUntil.current) {
       press()
     }
   }
+  const once = (press: () => void) =>
+    unlessResting(() => {
+      rest()
+      press()
+    })
+  const hasSelection = selection !== null
+  useLayoutEffect(() => (hasSelection ? rest : undefined), [hasSelection])
   // A conflicted or submodule-only change can't be staged here, so it just moves on.
   const stages = item.scope === 'unstaged' && item.canStage
   const primary = stages
@@ -62,7 +71,7 @@ export function MobileDiffReviewFooter({
           icon: ChevronRight,
           label: t('components.diffReviewFooter.nextFile', 'Next file'),
           disabled: false,
-          onPress: () => onMoveFile('next')
+          onPress: once(() => onMoveFile('next'))
         }
       : {
           icon: Check,
@@ -96,11 +105,7 @@ export function MobileDiffReviewFooter({
             <X size={20} color={colors.textPrimary} strokeWidth={2.2} />
           </Pressable>
           <View style={styles.footerPrimary}>
-            <SheetPrimaryButton
-              label={label}
-              icon={MessageSquare}
-              onPress={() => onComment(selection)}
-            />
+            <SheetPrimaryButton label={label} icon={MessageSquare} onPress={onComment} />
           </View>
         </View>
       </View>
@@ -111,7 +116,7 @@ export function MobileDiffReviewFooter({
       <View style={styles.footerRow}>
         <Pressable
           style={({ pressed }) => [styles.navButton, pressed && styles.buttonPressed]}
-          onPress={() => onMoveFile('previous')}
+          onPress={unlessResting(() => onMoveFile('previous'))}
           accessibilityRole="button"
           accessibilityLabel={t('components.diffReviewFooter.previousFile', 'Previous file')}
         >
@@ -127,7 +132,7 @@ export function MobileDiffReviewFooter({
         </View>
         <Pressable
           style={({ pressed }) => [styles.navButton, pressed && styles.buttonPressed]}
-          onPress={() => onMoveFile('next')}
+          onPress={unlessResting(() => onMoveFile('next'))}
           accessibilityRole="button"
           accessibilityLabel={t('components.diffReviewFooter.nextFileButton', 'Next file')}
         >

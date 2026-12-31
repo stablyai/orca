@@ -5,6 +5,7 @@ import type {
 import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { isRecord } from '../../../../../src/shared/validation/record'
+import { newNoteId } from './unanswered-notes'
 
 type CreateMobileDiffCommentInput = {
   worktreeId: string
@@ -14,7 +15,6 @@ type CreateMobileDiffCommentInput = {
   startLine?: number
   lineNumber: number
   body: string
-  id: string
   createdAt: number
   scope?: DiffReviewScope
   diffIdentity?: string
@@ -77,7 +77,7 @@ function createMobileDiffComment(input: CreateMobileDiffCommentInput): DiffComme
     return null
   }
   const [comment] = hostAcceptedNote({
-    id: input.id,
+    id: newNoteId(input),
     worktreeId: input.worktreeId,
     filePath: input.filePath,
     oldPath: input.oldPath,
@@ -104,7 +104,11 @@ export function addMobileDiffComment(
   if (!comment) {
     return { comments: [...comments], comment: null }
   }
-  return { comments: [...comments, comment], comment }
+  // Its first save got through, only the answer did not.
+  const saved = comments.find(({ id }) => id === comment.id)
+  return saved
+    ? { comments: [...comments], comment: saved }
+    : { comments: [...comments, comment], comment }
 }
 
 /** Whether a note this save added is missing from the list the host answered with. */

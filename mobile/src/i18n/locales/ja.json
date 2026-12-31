@@ -2125,6 +2125,7 @@
       "addFileNote": "ファイルにメモを追加",
       "pullRequest": "PR",
       "discardChanges": "変更を破棄",
+      "rangeGone": "これらの行は変更されました。いったん閉じて、選び直してください。メモは残ります。",
       "rangeLine": "{{line}} 行目",
       "rangeLines": "{{startLine}}–{{line}} 行目",
       "rangePlaceholder": "ここで何を変更しますか？",

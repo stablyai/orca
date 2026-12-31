@@ -34,7 +34,11 @@ import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-review-
 import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-review-note-draft'
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
-import type { LineRange } from './diff-screen/MobileDiffReviewLines'
+import {
+  placePickedLines,
+  type LineRange,
+  type PickedLines
+} from './diff-state/mobile-diff-line-moves'
 import { useActionError } from '../../query/offline-refusal'
 
 const NO_COMMENTS: readonly DiffComment[] = []
@@ -176,8 +180,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     filteredQueue,
     currentIndex,
     review,
-    statusReadAt: snapshot.statusReadAt,
-    statusAskedAt: snapshot.statusAskedAt
+    statusReadAt: snapshot.statusReadAt
   })
 
   const unstagedDiffContent = diffState.kind === 'ready' ? diffState.unstagedDiffContent : undefined
@@ -190,24 +193,28 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     return () => (contentId ??= buildMobileDiffIdentity(unstagedDiffContent))
   }, [unstagedDiffContent])
 
-  // Lines picked in the loaded diff; another file or a reload of this one starts with none.
-  const loadedLines = diffState.kind === 'ready' ? diffState.lines : null
-  const [selection, setSelection] = useState<{ lines: object; range: LineRange } | null>(null)
-  const lineSelection =
-    selection !== null && selection.lines === loadedLines ? selection.range : null
+  // Lines picked in the loaded diff. They stay picked wherever an agent's edit moves them, until their text is gone.
+  const loadedDiff = diffState.kind === 'ready' ? diffState : null
+  const [picked, setPicked] = useState<PickedLines | null>(null)
+  const lineSelection = useMemo(
+    () =>
+      picked && picked.itemKey === loadedDiff?.itemKey
+        ? placePickedLines(picked, loadedDiff.lines)
+        : null,
+    [loadedDiff, picked]
+  )
   const selectLines = useCallback(
     (range: LineRange | null) =>
-      setSelection(range && loadedLines ? { lines: loadedLines, range } : null),
-    [loadedLines]
+      setPicked(
+        range && loadedDiff
+          ? { ...range, itemKey: loadedDiff.itemKey, lines: loadedDiff.lines }
+          : null
+      ),
+    [loadedDiff]
   )
   // A send that settles late clears only the lines it was about, never a pick made since.
   const clearLines = useCallback(
-    (range: LineRange) =>
-      setSelection((current) =>
-        current?.range.startLine === range.startLine && current.range.line === range.line
-          ? null
-          : current
-      ),
+    (sent: PickedLines) => setPicked((current) => (current === sent ? null : current)),
     []
   )
 
@@ -298,6 +305,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     lineSelection,
     selectLines,
     clearLines,
+    commentOnLines: () => picked && interactions.openNewNoteSheet({ kind: 'range', picked }),
     filter,
     filteredQueue,
     queue,

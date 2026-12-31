@@ -2,6 +2,8 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import type { LineRange } from '../diff-state/mobile-diff-line-moves'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
@@ -160,6 +162,18 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     saveReviewNotes
   })
 
+  // The draft clears once its note is saved.
+  const sendSavedRange = async (
+    sheet: Extract<ReviewSheet, { kind: 'range' }>,
+    note: DiffComment,
+    terminals?: readonly MobileReviewTerminalTab[]
+  ): Promise<{ ok: true }> => {
+    clearSavedNote(note.body)
+    sheets.closeSheet('range', sheet)
+    await sendNoteNow(note, terminals)
+    return { ok: true }
+  }
+
   return {
     clearSavedNote,
     clearSentNotes,
@@ -243,20 +257,18 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     saveComposer,
     sendPromptToTerminal,
     loadTerminals,
-    // The sheet's own lines and the terminals it already listed; the draft clears once the note is saved.
+    // The sheet's lines where they are now, and the terminals it already listed.
     sendRange: async (
       sheet: Extract<ReviewSheet, { kind: 'range' }>,
+      range: LineRange,
       terminals?: readonly MobileReviewTerminalTab[]
-    ): Promise<{ ok: true } | { ok: false; error: string | null }> => {
-      const saved = await saveRangeNote(sheet)
-      if (!('comment' in saved)) {
-        return { ok: false, error: saved.error }
-      }
-      clearSavedNote(saved.comment.body)
-      sheets.closeSheet('range', sheet)
-      await sendNoteNow(saved.comment, terminals)
-      return { ok: true }
+    ): Promise<{ ok: true } | { ok: false; error: string | null; unanswered?: DiffComment }> => {
+      const saved = await saveRangeNote(range)
+      return 'comment' in saved
+        ? sendSavedRange(sheet, saved.comment, terminals)
+        : { ok: false, ...saved }
     },
+    sendSavedRange,
     // Staging drops the file from the uncommitted queue; land on the file after it, wrapping from the last.
     stageAndOpenNext: () => {
       if (!currentItem?.canStage) {

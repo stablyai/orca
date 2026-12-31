@@ -25,6 +25,7 @@ import {
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
 import { useReviewNoteAnnouncement } from './use-review-note-announcement'
+import { saveNewNote } from './unanswered-notes'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
@@ -158,16 +159,14 @@ export function useMobileSessionDiffComments(
       if (diffCommentBusy) {
         return false
       }
-      const nextId = `mobile-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
-      const result = addMobileDiffComment(diffCommentsRef.current, {
-        id: nextId,
+      const { comment, comments } = addMobileDiffComment(diffCommentsRef.current, {
         worktreeId,
         filePath,
         lineNumber,
         body,
         createdAt: Date.now()
       })
-      if (!result.comment) {
+      if (!comment) {
         return false
       }
       const sync = notesSync
@@ -175,7 +174,7 @@ export function useMobileSessionDiffComments(
       setDiffCommentBusy(true)
       triggerSelection()
       try {
-        await saveDiffComments(result.comments)
+        await saveNewNote(comment, () => saveDiffComments(comments))
         announceNoteAdded(sourceTab, () => sync.active)
         return true
       } catch (err) {

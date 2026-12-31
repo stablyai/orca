@@ -2065,6 +2065,7 @@
       "addFileNote": "Dosyaya not ekle",
       "pullRequest": "Pull request",
       "discardChanges": "Değişiklikleri At",
+      "rangeGone": "Bu satırlar değişti. Bunu kapatıp yeniden seçin. Notunuz saklanır.",
       "rangeLine": "{{line}}. satır",
       "rangeLines": "{{startLine}}–{{line}}. satırlar",
       "rangePlaceholder": "Burada ne değişmeli?",

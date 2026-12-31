@@ -1707,6 +1707,7 @@
       "addFileNote": "Add File Note",
       "pullRequest": "Pull Request",
       "discardChanges": "Discard changes",
+      "rangeGone": "These lines have changed. Close this and pick them again. Your note is kept.",
       "rangeLine": "Line {{line}}",
       "rangeLines": "Lines {{startLine}}–{{line}}",
       "rangePlaceholder": "What should change here?",

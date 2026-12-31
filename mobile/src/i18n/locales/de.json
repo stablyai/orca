@@ -2131,6 +2131,7 @@
       "addFileNote": "Dateinotiz hinzufügen",
       "pullRequest": "Pull Request",
       "discardChanges": "Änderungen verwerfen",
+      "rangeGone": "Diese Zeilen haben sich geändert. Schließe das hier und wähle sie neu aus. Deine Notiz bleibt erhalten.",
       "rangeLine": "Zeile {{line}}",
       "rangeLines": "Zeilen {{startLine}}–{{line}}",
       "rangePlaceholder": "Was soll hier geändert werden?",

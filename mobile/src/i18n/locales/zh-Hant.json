@@ -2055,6 +2055,7 @@
       "addFileNote": "新增檔案備註",
       "pullRequest": "PR",
       "discardChanges": "放棄變更",
+      "rangeGone": "這些行已變更。請關閉此處並重新選取，你的備註會保留。",
       "rangeLine": "第 {{line}} 行",
       "rangeLines": "第 {{startLine}}–{{line}} 行",
       "rangePlaceholder": "這裡應該如何修改？",

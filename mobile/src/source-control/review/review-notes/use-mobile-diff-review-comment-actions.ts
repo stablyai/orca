@@ -4,6 +4,7 @@ import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { addMobileDiffComment, removeMobileDiffComments } from './mobile-diff-comments'
 import { updateMobileDiffComment } from './mobile-diff-comment-edit'
+import { saveNewNote } from './unanswered-notes'
 import { useMobileDiffReviewSave } from './use-mobile-diff-review-save'
 import {
   clearMobileDiffReviewFileReviewed,
@@ -107,7 +108,6 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
             updatedAt: now
           })
         : addMobileDiffComment(screenState.comments, {
-            id: `mobile-${now}-${Math.random().toString(36).slice(2)}`,
             worktreeId,
             filePath: currentItem.filePath,
             oldPath: currentItem.oldPath,
@@ -118,11 +118,12 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
             diffIdentity: currentItem.diffIdentity,
             unstagedDiffContentId: readUnstagedDiffContentId?.()
           })
-    if (!result.comment) {
+    const { comment, comments } = result
+    if (!comment) {
       return
     }
     triggerSelection()
-    await saveReviewNotes(result.comments)
+    await saveNewNote(comment, () => saveReviewNotes(comments))
     closeSheet('composer', sheet)
     if (composer.mode === 'create') {
       clearSavedNote(composerBody)
