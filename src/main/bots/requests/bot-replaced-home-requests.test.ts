@@ -271,6 +271,7 @@ function limitedHandoff(ids: string[]) {
     body: { kind: 'message', from: { orchestration: { message: 'mail-notice', messages } } }
   }
   let notice: Notice = 'held'
+  const waiting = Promise.withResolvers<void>()
   const next = {
     itemId: 'next',
     body: {
@@ -347,7 +348,10 @@ function limitedHandoff(ids: string[]) {
         }
       },
       noticeAt: async () => notice,
-      disposition: async () => (notice === undefined ? 'ended' : 'pending')
+      disposition: async () => {
+        waiting.resolve()
+        return notice === undefined ? 'ended' : 'pending'
+      }
     },
     journalReads: async () => reads,
     readUsageLimitContinue: async () => undefined
@@ -356,6 +360,7 @@ function limitedHandoff(ids: string[]) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies only the host reads used by the mailbox.
   setStructuredAgentSessionHost(host as never)
   return {
+    waiting: waiting.promise,
     fail: async (value: Notice, id = 'a') => {
       notice = value
       await settleBotRequestFailure(runtime, { ...failure, id })
@@ -387,12 +392,14 @@ it('keeps two handoffs open through a hold and a move without telling either sen
   ])
   expect(askerTold()).toHaveLength(1)
 })
+
 it('drops a superseded limit before it closes the handoff', async () => {
   const { fail } = limitedHandoff(['msg_old'])
   await fail('superseded')
   expect(askerTold()).toEqual([])
   expect(db.botRequestOutcomes.getBotRequestOutcome('msg_old')).toBeNull()
 })
+
 it('keeps a timed reset notice separate from the final result on repeated observations', async () => {
   const id = 'msg_reset'
   const { fail } = limitedHandoff([id])
@@ -404,10 +411,11 @@ it('keeps a timed reset notice separate from the final result on repeated observ
   expect(db.botRequestOutcomes.getBotRequestOutcome(id)).toBe('unanswered')
   expect(askerTold()).toHaveLength(2)
 })
+
 it.each([false, true])(
   'settles a cancelled hold once, including after a restart (%s)',
   async (restart) => {
-    const { fail, end } = limitedHandoff(['msg_cancel'])
+    const { fail, end, waiting } = limitedHandoff(['msg_cancel'])
     await fail('held')
     expect(askerTold()).toEqual([])
     const mailed = Promise.withResolvers<void>()
@@ -416,6 +424,7 @@ it.each([false, true])(
       vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() =>
         mailed.resolve()
       )
+      await waiting
       end(restart)
       await mailed.promise
       expect(askerTold()).toHaveLength(1)

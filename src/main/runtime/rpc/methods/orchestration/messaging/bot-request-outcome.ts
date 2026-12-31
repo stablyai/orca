@@ -62,7 +62,7 @@ export async function settleBotRequestTurn(
 export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure,
-  recheckingHandoff = false
+  handoffStillCurrent?: () => Promise<boolean>
 ): Promise<void> {
   const bot = botOfSession(runtime.parts.bots.records, failure.sessionId)
   if (!bot) {
@@ -71,7 +71,7 @@ export async function settleBotRequestFailure(
   const { error, submission } = await readChatRequestFailure(failure)
   // A refused send whose rows can't be read (its chat was replaced or is gone) proves nothing about
   // its requests: never tell their senders to take them over on that.
-  if (failure.kind === 'refused-send' && (error === null || !submission)) {
+  if (error === null || (failure.kind === 'refused-send' && !submission)) {
     return
   }
   const limited = failure.kind === 'turn' && error?.kind === 'usageLimitReached'
@@ -79,29 +79,18 @@ export async function settleBotRequestFailure(
   const notice = limited
     ? await host?.usageLimitContinue?.noticeAt(failure.sessionId, failure.id)
     : undefined
-  if (
-    notice === 'moved' ||
-    notice === 'superseded' ||
-    failure.turn?.superseded.aborted ||
-    error === null
-  ) {
+  if (notice === 'moved' || notice === 'superseded' || failure.turn?.superseded.aborted) {
     return
   }
-  if (recheckingHandoff) {
-    if (!host || !limited) {
+  if (handoffStillCurrent) {
+    if (
+      !limited ||
+      (typeof notice !== 'number' &&
+        (await host?.usageLimitContinue.disposition(failure.sessionId, failure.id)) !== 'ended')
+    ) {
       return
     }
-    const reads = await host.journalReads(failure.sessionId)
-    const cut = await reads.usageLimitSweepCut()
-    if ((cut?.signedOut?.turnItemId ?? cut?.turnItemId) !== failure.id) {
-      return
-    }
-  }
-  if (
-    notice === 'held' &&
-    (!recheckingHandoff ||
-      (await host?.usageLimitContinue.disposition(failure.sessionId, failure.id)) !== 'ended')
-  ) {
+  } else if (notice === 'held') {
     return
   }
   const continues = limited
@@ -114,8 +103,11 @@ export async function settleBotRequestFailure(
       : await failureNamingHostCap(runtime.parts.orchestration.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
-  if (recheckingHandoff) {
-    return settleBotRequests(runtime, failure.sessionId, failure.id, { why, reason })
+  if (handoffStillCurrent) {
+    if (await handoffStillCurrent()) {
+      await settleBotRequests(runtime, failure.sessionId, failure.id, { why, reason })
+    }
+    return
   }
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
   // A send never handed to the agent never reached it: the request is still open, and Orca hands it

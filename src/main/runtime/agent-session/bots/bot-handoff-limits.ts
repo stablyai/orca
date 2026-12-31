@@ -23,8 +23,11 @@ export function watchBotHandoffLimits(runtime: OrcaRuntimeService, db: Orchestra
         return
       }
       const reads = await host.journalReads(sessionId)
-      const cut = await reads.usageLimitSweepCut()
-      const id = cut?.signedOut?.turnItemId ?? cut?.turnItemId
+      const latest = async () => {
+        const cut = await reads.usageLimitSweepCut()
+        return cut?.signedOut?.turnItemId ?? cut?.turnItemId
+      }
+      const id = await latest()
       if (!id) {
         return
       }
@@ -41,11 +44,14 @@ export function watchBotHandoffLimits(runtime: OrcaRuntimeService, db: Orchestra
             outcome: 'failure',
             read: () => reads.requestFailure('turn', id)
           },
-          true
+          async () => (await latest()) === id && active && !db.isClosed
         )
       }
     }
     const changed = (only?: string) => {
+      if (db.isClosed) {
+        return
+      }
       const rows = db.db
         .prepare(`SELECT DISTINCT m.to_handle FROM open_bot_requests o
         CROSS JOIN bot_requests r ON r.message_id=o.message_id
