@@ -56,6 +56,13 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
         )
       expect(await resolve()).toMatchObject([{ relativePath: '__init__.py', line: 3 }])
 
+      // Nested definitions do not bind a package attribute.
+      for (const scope of ['def helper():', 'class Coupon:']) {
+        clearDefinitionResolutionCache()
+        files['/repo/__init__.py'] = `${scope}\n    def discount(total): return total`
+        expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
+      }
+
       // A stub alone must not shadow the real source module.
       clearDefinitionResolutionCache()
       delete files['/repo/__init__.py']
