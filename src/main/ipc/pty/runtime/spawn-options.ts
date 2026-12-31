@@ -78,6 +78,8 @@ export async function buildRuntimePtySpawnOptions(
     historyIsolationEnabled,
     headlessHost: ctx.deps.runtime?.parts.host.servesWithoutWindow() === true,
     launchSessionOptions: args.appliedSessionOptions,
+    authoredAgentArgs: args.authoredAgentArgs,
+    extraAgentArgs: args.extraAgentArgs,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth

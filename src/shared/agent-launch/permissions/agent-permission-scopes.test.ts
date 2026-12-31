@@ -23,6 +23,10 @@ import {
 import { structuredLaunchRequestedOptions } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { structuredAgentSessionOptionView } from '../../agent-session/options/view/structured-agent-session-option-view'
 import { createStructuredAgentSessionOptionState } from '../../agent-session/options/structured-agent-session-options'
+import {
+  agentPickerChoiceSeeds,
+  resolveAgentPickerPermissionScope
+} from '../picker/agent-launch-picker-defaults'
 import type { AgentPermissionSettings } from './tui-agent-permission-choice'
 
 describe('agent permission scope path validation and matching', () => {
@@ -470,5 +474,32 @@ describe('chat, terminal, and launch settings integration', () => {
       { model: 'claude-sonnet-4-6' }
     )
     expect(view.permissionMode).toBe('full-access')
+  })
+
+  it('prefers trimmed non-empty launchCwd over workspace and repo root in picker permission scope', () => {
+    const repo = { id: 'repo-1', path: '/repo', displayName: 'Repo' }
+    const workspace = { repoId: 'repo-1', path: '/repo' }
+    const settings: AgentPermissionSettings = {
+      agentPermissionDefault: 'full-access',
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        '/repo/restricted': { default: 'ask' }
+      }
+    }
+
+    const narrowedScope = resolveAgentPickerPermissionScope(repo, workspace, '  /repo/restricted  ')
+    expect(narrowedScope).toEqual({
+      projectId: 'repo-1',
+      projectRootPath: '/repo',
+      projectName: 'Repo',
+      cwd: '/repo/restricted'
+    })
+    const narrowedSeeds = agentPickerChoiceSeeds('claude', settings, 'configured', narrowedScope)
+    expect(narrowedSeeds.terminal.permissionMode).toBe('ask')
+    expect(narrowedSeeds.structured.permissionMode).toBe('ask')
+
+    // Whitespace-only or empty launchCwd falls back to workspace path, then repo path.
+    expect(resolveAgentPickerPermissionScope(repo, workspace, '   ').cwd).toBe('/repo')
+    expect(resolveAgentPickerPermissionScope(repo, undefined, '').cwd).toBe('/repo')
   })
 })

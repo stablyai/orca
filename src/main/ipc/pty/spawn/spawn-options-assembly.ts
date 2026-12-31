@@ -24,7 +24,7 @@ import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
-import { applyScopedPermissionToSpawn } from './spawn-scoped-permission'
+import { applyScopedPermissionToLaunch } from './spawn-scoped-permission'
 import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 import type { Repo } from '#shared/repository/repo-types'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
@@ -82,6 +82,10 @@ export type PtySpawnLaunchOptionsInput = {
   headlessHost?: boolean
   /** Explicit per-launch session options, used to preserve explicit permission picks over folder rules. */
   launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
+  /** Per-launch authored CLI arguments override (`null` means no args; `undefined` means Settings default). */
+  authoredAgentArgs?: string | null
+  /** Per-launch authored extra arguments (for example automation extras). */
+  extraAgentArgs?: string
   getSettings?: () => GlobalSettings | undefined
   store:
     | (Omit<NonNullable<TrustInput['store']>, 'getRepo'> & {
@@ -182,15 +186,21 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     pluginDir && mcp.command
       ? withClaudeAgentViewPlugin(mcp.command, pluginDir, shell)
       : mcp.command
+  // Reconcile inherited folder permissions before Claude root handling so root hosts never regain bypass flags.
+  const scopedCommand = await applyScopedPermissionToLaunch(
+    input,
+    { launchAgent, command: viewedCommand, env },
+    shell
+  )
   // Claude exits as root on its bypass switch; only a shell on this host shares main's uid.
   const rootLaunch = planClaudeRootLaunch({
-    command: viewedCommand,
+    command: scopedCommand,
     agent: launchAgent,
     shell,
     isRoot: !connectionId && input.codexRuntime !== 'wsl' && process.getuid?.() === 0,
     env: [env, process.env]
   })
-  const launchCommand = rootLaunch?.command ?? viewedCommand
+  const launchCommand = rootLaunch?.command ?? scopedCommand
   promoteAgentTeamsShimPath(env, input.requestedAgentTeamsPath)
   const startupIngress = getStartupTerminalIngressIntent(args)
   const spawnOptions: PtySpawnOptions = {
@@ -296,7 +306,6 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       }
     }
   }
-  await applyScopedPermissionToSpawn(input, spawnOptions, shell, env)
   const applyTeamRules = (options: PtySpawnOptions): void =>
     applyFullAccessRuleToSpawn(input, options, shell)
   applyTeamRules(spawnOptions)

@@ -66,6 +66,8 @@ export type PtyIpcSpawnState = {
   paneAgentLaunch: PaneAgentLaunch | null
   startupFollowup?: TerminalCreateOptions['startupFollowup']
   launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
+  authoredAgentArgs?: string | null
+  extraAgentArgs?: string
   isClaudeLaunch: boolean
   claudeAuth: ClaudeRuntimeAuthPreparation | null
   terminalRuntimeOptions: {
@@ -162,7 +164,12 @@ export function createPtyIpcSpawnState(
     paneAgentLaunch: null,
     // A main-planned launch sets its own; a renderer-built command names the options it applied.
     ...(args.agentLaunch === undefined && args.command
-      ? { launchSessionOptions: readLaunchSessionOptions(args.launchSessionOptions) }
+      ? {
+          launchSessionOptions: readLaunchSessionOptions(args.launchSessionOptions),
+          ...(typeof args.authoredAgentArgs === 'string' || args.authoredAgentArgs === null
+            ? { authoredAgentArgs: args.authoredAgentArgs }
+            : {})
+        }
       : {}),
     isClaudeLaunch: false,
     claudeAuth: null,

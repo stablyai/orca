@@ -37,6 +37,12 @@ function stubPlatform(platform: NodeJS.Platform): void {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true })
 }
 
+function stubProcessUid(uid: number): void {
+  if (typeof process.getuid === 'function') {
+    vi.spyOn(process, 'getuid').mockReturnValue(uid)
+  }
+}
+
 beforeEach(() => {
   // A root CI container may export these; the gate must be tested apart from the runner's env.
   vi.stubEnv('IS_SANDBOX', '')
@@ -104,6 +110,8 @@ describe('host canonical realpath scoped permission reconciliation on spawn', ()
   let sandbox: string
 
   beforeEach(async () => {
+    // Control UID deterministically so explicit-choice assertions pass on root and non-root runners.
+    stubProcessUid(1000)
     sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-spawn-perm-')))
   })
 
@@ -211,4 +219,154 @@ describe('host canonical realpath scoped permission reconciliation on spawn', ()
       expect(escapeLaunch.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'applies scoped permissions before Claude root fallback so root hosts never regain --dangerously-skip-permissions',
+    async () => {
+      stubProcessUid(0)
+      const workspaceDir = join(sandbox, 'root-workspace')
+      const restrictedDir = join(sandbox, 'root-restricted')
+      await mkdir(workspaceDir, { recursive: true })
+      await mkdir(restrictedDir, { recursive: true })
+
+      const settings = {
+        ...getDefaultPersistedState(sandbox).settings,
+        agentPermissionDefault: 'full-access' as const,
+        agentPermissionOverrides: {},
+        agentPermissionFolders: {
+          [restrictedDir]: { default: 'ask' as const }
+        }
+      }
+
+      // Inherited full-access with an unrelated folder rule on an unsandboxed root host must drop
+      // the bypass flag and preserve the Claude root fallback notice.
+      const rootFullAccess = await assemble({
+        cwd: workspaceDir,
+        launchCommand: "claude '--dangerously-skip-permissions' --prefill 'Hello'",
+        getSettings: () => settings
+      })
+      expect(rootFullAccess.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+      expect(rootFullAccess.spawnOptions.startupNotice).toContain('root')
+
+      // When a matching folder rule resolves to ask, root fallback is not needed and ask wins.
+      const rootRestricted = await assemble({
+        cwd: restrictedDir,
+        launchCommand: "claude '--dangerously-skip-permissions' --prefill 'Hello'",
+        getSettings: () => settings
+      })
+      expect(rootRestricted.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+      expect(rootRestricted.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+      expect(rootRestricted.spawnOptions.startupNotice).toBeUndefined()
+    }
+  )
+
+  it('preserves explicit per-launch authored agentArgs permission flags while still reconciling inherited recipes', async () => {
+    const trustedDir = join(sandbox, 'trusted-authored')
+    const restrictedDir = join(sandbox, 'restricted-authored')
+    await mkdir(trustedDir, { recursive: true })
+    await mkdir(restrictedDir, { recursive: true })
+
+    const trustedSettings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'ask' as const,
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [trustedDir]: { default: 'full-access' as const }
+      }
+    }
+    const authoredDefault = await assemble({
+      cwd: trustedDir,
+      launchCommand: "claude '--permission-mode' 'default'",
+      authoredAgentArgs: '--permission-mode default',
+      getSettings: () => trustedSettings
+    })
+    expect(authoredDefault.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(authoredDefault.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+
+    const restrictedSettings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'full-access' as const,
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [restrictedDir]: { default: 'ask' as const }
+      }
+    }
+    const authoredBypass = await assemble({
+      cwd: restrictedDir,
+      launchCommand: "claude '--dangerously-skip-permissions'",
+      authoredAgentArgs: '--dangerously-skip-permissions',
+      getSettings: () => restrictedSettings
+    })
+    expect(authoredBypass.spawnOptions.command).toContain('--dangerously-skip-permissions')
+
+    // Per-launch args without permission flags do not exempt inherited recipes from reconciliation.
+    const modelOnlyAuthored = await assemble({
+      cwd: restrictedDir,
+      launchCommand: "claude '--dangerously-skip-permissions' --model sonnet",
+      authoredAgentArgs: '--model sonnet',
+      getSettings: () => restrictedSettings
+    })
+    expect(modelOnlyAuthored.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(modelOnlyAuthored.spawnOptions.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+  })
+
+  it('preserves agentCmdOverrides permission flags when resolved choice is own while stripping renderer-inherited typed flags', async () => {
+    const workspaceDir = join(sandbox, 'cmd-override-workspace')
+    const otherDir = join(sandbox, 'cmd-override-other')
+    await mkdir(workspaceDir, { recursive: true })
+    await mkdir(otherDir, { recursive: true })
+
+    // Unrelated folder rule + global default `own` must preserve permission flags in agentCmdOverrides.
+    const ownAcceptEditsSettings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'own' as const,
+      agentPermissionOverrides: {},
+      agentCmdOverrides: { claude: 'claude --permission-mode acceptEdits' },
+      agentPermissionFolders: {
+        [otherDir]: { default: 'ask' as const }
+      }
+    }
+    const ownAcceptEdits = await assemble({
+      cwd: workspaceDir,
+      launchCommand: "claude --permission-mode acceptEdits --prefill 'Hi'",
+      getSettings: () => ownAcceptEditsSettings
+    })
+    expect(ownAcceptEdits.spawnOptions.command).toBe(
+      "claude --permission-mode acceptEdits --prefill 'Hi'"
+    )
+
+    // Even a bypass flag authored inside agentCmdOverrides is preserved when resolved choice is own.
+    const ownBypassSettings = {
+      ...ownAcceptEditsSettings,
+      agentCmdOverrides: { claude: 'claude --dangerously-skip-permissions' }
+    }
+    const ownBypass = await assemble({
+      cwd: workspaceDir,
+      launchCommand: "claude --dangerously-skip-permissions --prefill 'Hi'",
+      getSettings: () => ownBypassSettings
+    })
+    expect(ownBypass.spawnOptions.command).toBe(
+      "claude --dangerously-skip-permissions --prefill 'Hi'"
+    )
+
+    // Renderer-inherited typed flag appended after agentCmdOverrides IS stripped when a folder rule resolves to own.
+    const folderOwnSettings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'full-access' as const,
+      agentPermissionOverrides: {},
+      agentCmdOverrides: { claude: 'claude --permission-mode acceptEdits' },
+      agentPermissionFolders: {
+        [workspaceDir]: { default: 'own' as const }
+      }
+    }
+    const strippedInherited = await assemble({
+      cwd: workspaceDir,
+      launchCommand:
+        "claude --permission-mode acceptEdits '--dangerously-skip-permissions' --prefill 'Hi'",
+      getSettings: () => folderOwnSettings
+    })
+    expect(strippedInherited.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(strippedInherited.spawnOptions.command).toContain('--permission-mode acceptEdits')
+    expect(strippedInherited.spawnOptions.command).toContain("--prefill 'Hi'")
+  })
 })

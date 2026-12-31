@@ -112,29 +112,15 @@ export class ManagedWorktreeCreation {
     }
   }
 
-  private async createInResolvedProject(
+  private async planInitialStartup(
     args: RuntimeManagedWorktreeCreateArgs,
     repo: Repo,
-    creation: WorkspaceCreationHandle | undefined,
-    rearm: PreparationRearmHolder,
-    events: RuntimeWorkspaceCreateEvents
-  ): Promise<CreateWorktreeResult> {
-    const store = this.host.requireStore()
-    const onWorkspaceCreated = (worktreeId: string): void => {
-      creation?.named(worktreeId)
-      args.onWorkspaceCreated?.(worktreeId)
-    }
-    assertWslMoveRepoWritable(store, repo)
-    const createSettings = store.getSettings()
-    const [
-      { resolveManagedWorktreeCreateStartup, shouldDeferManagedWorktreeStartupForFolderRules },
-      { createdWorkspaceActivationCallbacks },
-      { resolveWorktreeCreateRoute }
-    ] = await Promise.all([
-      import('../startup/managed-worktree-create-startup'),
-      import('../startup/workspace-create-activation'),
-      import('../../../workspaces/creation/worktree-create-execution-host-route')
-    ])
+    createSettings: ReturnType<
+      ReturnType<ManagedWorktreeCreationHost['requireStore']>['getSettings']
+    >
+  ) {
+    const { resolveManagedWorktreeCreateStartup, shouldDeferManagedWorktreeStartupForFolderRules } =
+      await import('../startup/managed-worktree-create-startup')
     const folderRepo = isFolderRepo(repo)
     // Defer final planning only when host folder rules exist so single-plan creates skip duplicate preflight.
     const needsWorktreePathStartup = shouldDeferManagedWorktreeStartupForFolderRules({
@@ -155,6 +141,37 @@ export class ManagedWorktreeCreation {
       })
     )
     const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
+    return { startup, needsWorktreePathStartup }
+  }
+
+  private async createInResolvedProject(
+    args: RuntimeManagedWorktreeCreateArgs,
+    repo: Repo,
+    creation: WorkspaceCreationHandle | undefined,
+    rearm: PreparationRearmHolder,
+    events: RuntimeWorkspaceCreateEvents
+  ): Promise<CreateWorktreeResult> {
+    const store = this.host.requireStore()
+    const onWorkspaceCreated = (worktreeId: string): void => {
+      creation?.named(worktreeId)
+      args.onWorkspaceCreated?.(worktreeId)
+    }
+    assertWslMoveRepoWritable(store, repo)
+    const createSettings = store.getSettings()
+    const [
+      { resolveDeferredManagedWorktreeStartup },
+      { createdWorkspaceActivationCallbacks },
+      { resolveWorktreeCreateRoute }
+    ] = await Promise.all([
+      import('../startup/managed-worktree-create-startup'),
+      import('../startup/workspace-create-activation'),
+      import('../../../workspaces/creation/worktree-create-execution-host-route')
+    ])
+    const { startup, needsWorktreePathStartup } = await this.planInitialStartup(
+      args,
+      repo,
+      createSettings
+    )
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
       args.navigation,
@@ -257,14 +274,15 @@ export class ManagedWorktreeCreation {
     })
     const { worktree, worktreePath, created, addResult, metadataResult } = localCreate
     const { lineage, workspaceLineage } = metadataResult
-    const finalStartup = needsWorktreePathStartup
-      ? await resolveManagedWorktreeCreateStartup(
+    const deferredStartup = needsWorktreePathStartup
+      ? await resolveDeferredManagedWorktreeStartup({
           args,
-          createSettings,
-          this.createStartupBuilders(repo, { worktreePath, startupCwd: args.startupCwd }),
-          startup.gitBashProbe
-        )
-      : startup
+          initialStartup: startup,
+          latestSettings: store.getSettings(),
+          build: this.createStartupBuilders(repo, { worktreePath, startupCwd: args.startupCwd })
+        })
+      : { startup }
+    const finalStartup = deferredStartup.startup
     const repoHostId = getRepoExecutionHostId(repo)
     // Register the fresh row (and any new instanceId) with window ownership before terminals bind or activate.
     await this.host.noteWorkspaceCreated(
@@ -282,7 +300,12 @@ export class ManagedWorktreeCreation {
       shouldUseSetupRunner:
         this.host.canShowSetupTerminal() || Boolean(finalStartup.effectiveStartup),
       warning:
-        [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]
+        [
+          localCreate.staleBaseWarning,
+          localCreate.includeCopyWarning,
+          addResult.upstreamWarning,
+          deferredStartup.warning
+        ]
           .filter(Boolean)
           .join(' ') || undefined
     })

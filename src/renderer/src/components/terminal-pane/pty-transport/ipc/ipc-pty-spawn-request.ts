@@ -201,6 +201,13 @@ export async function spawnIpcPty(
     connectOptions.command === undefined &&
     !admittedSessionId
       ? { launchSessionOptions }
+      : {}),
+    ...(transportOptions.agentArgsOverride !== undefined &&
+    !resumesAgent &&
+    command &&
+    connectOptions.command === undefined &&
+    !admittedSessionId
+      ? { authoredAgentArgs: transportOptions.agentArgsOverride }
       : {})
   })
 }

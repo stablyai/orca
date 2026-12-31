@@ -128,6 +128,10 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ...(sequencedStartup.sessionOptions
           ? { appliedSessionOptions: sequencedStartup.sessionOptions }
           : {}),
+        ...(request.startupAgentArgs !== undefined ? { agentArgs: request.startupAgentArgs } : {}),
+        ...(request.startupExtraAgentArgs !== undefined
+          ? { extraAgentArgs: request.startupExtraAgentArgs }
+          : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }

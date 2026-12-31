@@ -150,6 +150,10 @@ export type RuntimePtySpawnArgs = {
   launchConfig?: SleepingAgentLaunchConfig
   /** Options `command` applies, recorded for the process once it commits. */
   appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
+  /** Per-launch authored CLI arguments override (`null` means no args; `undefined` means Settings default). */
+  authoredAgentArgs?: string | null
+  /** Per-launch authored extra arguments (for example automation extras). */
+  extraAgentArgs?: string
   launchToken?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery

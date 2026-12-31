@@ -3,7 +3,10 @@ import {
   getTuiAgentDetectCommands,
   TUI_AGENT_CONFIG
 } from '#shared/agent-launch/catalog/tui-agent-config'
-import { withoutFullAccessCommand } from '#shared/agent-launch/permissions/agent-full-access-args'
+import {
+  withoutFullAccessArgs,
+  withoutFullAccessCommand
+} from '#shared/agent-launch/permissions/agent-full-access-args'
 import { allowedAgentPermission } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import {
   agentArgsSetPermission,
@@ -39,7 +42,6 @@ import {
 } from '#shared/worktree/host-qualified-identity'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { resolveScopedAgentPermissionOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
-import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
 type TokenRange = readonly [start: number, end: number]
@@ -76,11 +78,118 @@ function cutTokenRanges(
   return from === 0 ? text : (kept + text.slice(from)).trim()
 }
 
+function stripRecipesFromRange(
+  agent: TuiAgent,
+  text: string,
+  shell: AgentStartupShell,
+  startIndex: number
+): string {
+  const parsed = tokenizeStartupCommand(text, shell)
+  if (!parsed.ok) {
+    return text
+  }
+  const recipes = recipeTokensForAgent(agent)
+  if (recipes.length === 0 || startIndex >= parsed.tokens.length) {
+    return text
+  }
+  const afterStart = parsed.tokens.slice(startIndex)
+  const { roles } = analyzeAgentChoiceWords(agent, afterStart)
+  const ranges: TokenRange[] = []
+  for (let index = 0; index < afterStart.length; index += 1) {
+    if (roles[index]?.startsWith('value:')) {
+      continue
+    }
+    if (afterStart[index] === '--') {
+      break
+    }
+    const matched = recipes.find(
+      (recipe) =>
+        index + recipe.length <= afterStart.length &&
+        recipe.every((word, offset) => afterStart[index + offset] === word)
+    )
+    if (matched) {
+      ranges.push([startIndex + index, startIndex + index + matched.length])
+      index += matched.length - 1
+    }
+  }
+  return cutTokenRanges(text, parsed.spans, ranges)
+}
+
+function resolveCommandOverrideProtectedEnd(
+  agent: TuiAgent,
+  parsedTokens: readonly string[],
+  executable: number,
+  override: string | undefined,
+  shell: AgentStartupShell
+): { protectedEnd: number; matchedOverride: boolean } {
+  const fallback = { protectedEnd: executable + 1, matchedOverride: false }
+  const trimmed = override?.trim()
+  if (!trimmed) {
+    return fallback
+  }
+  const overrideParsed = tokenizeStartupCommand(trimmed, shell)
+  if (!overrideParsed.ok || overrideParsed.tokens.length === 0) {
+    return fallback
+  }
+  const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
+  const overrideExec = findAgentExecutableIndex(overrideParsed.tokens, shell, (token) =>
+    isAgentExecutableToken(token, names)
+  )
+  if (overrideExec === -1) {
+    return fallback
+  }
+  const overrideTrailing = overrideParsed.tokens.slice(overrideExec + 1)
+  if (executable + 1 + overrideTrailing.length > parsedTokens.length) {
+    return fallback
+  }
+  const matchesTrailing = overrideTrailing.every(
+    (token, offset) => parsedTokens[executable + 1 + offset] === token
+  )
+  if (!matchesTrailing) {
+    return fallback
+  }
+  return {
+    protectedEnd: executable + 1 + overrideTrailing.length,
+    matchedOverride: overrideTrailing.length > 0 || overrideExec > 0
+  }
+}
+
 function stripOrcaPermissionRecipes(
   agent: TuiAgent,
   command: string,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  preserveCommandOverride?: string
 ): string {
+  if (preserveCommandOverride) {
+    const parsed = tokenizeStartupCommand(command, shell)
+    if (parsed.ok) {
+      const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
+      const executable = findAgentExecutableIndex(parsed.tokens, shell, (token) =>
+        isAgentExecutableToken(token, names)
+      )
+      if (executable !== -1) {
+        const { protectedEnd, matchedOverride } = resolveCommandOverrideProtectedEnd(
+          agent,
+          parsed.tokens,
+          executable,
+          preserveCommandOverride,
+          shell
+        )
+        if (matchedOverride) {
+          const splitPos = parsed.spans[protectedEnd - 1]!.end
+          const head = command.slice(0, splitPos)
+          const tail = command.slice(splitPos)
+          const cleanedTail = stripRecipesFromRange(
+            agent,
+            withoutFullAccessArgs(agent, tail, shell),
+            shell,
+            0
+          ).trim()
+          return cleanedTail ? `${head} ${cleanedTail}` : head
+        }
+      }
+    }
+  }
   const withoutFullAccess = withoutFullAccessCommand(agent, command, shell)
   const parsed = tokenizeStartupCommand(withoutFullAccess, shell)
   if (!parsed.ok) {
@@ -93,40 +202,22 @@ function stripOrcaPermissionRecipes(
   if (executable === -1) {
     return withoutFullAccess
   }
-  const recipes = recipeTokensForAgent(agent)
-  if (recipes.length === 0) {
-    return withoutFullAccess
-  }
-  const afterExec = parsed.tokens.slice(executable + 1)
-  const { roles } = analyzeAgentChoiceWords(agent, afterExec)
-  const ranges: TokenRange[] = []
-  for (let index = 0; index < afterExec.length; index += 1) {
-    if (roles[index]?.startsWith('value:')) {
-      continue
-    }
-    if (afterExec[index] === '--') {
-      break
-    }
-    const matched = recipes.find(
-      (recipe) =>
-        index + recipe.length <= afterExec.length &&
-        recipe.every((word, offset) => afterExec[index + offset] === word)
-    )
-    if (matched) {
-      ranges.push([executable + 1 + index, executable + 1 + index + matched.length])
-      index += matched.length - 1
-    }
-  }
-  return cutTokenRanges(withoutFullAccess, parsed.spans, ranges)
+  return stripRecipesFromRange(agent, withoutFullAccess, shell, executable + 1)
 }
 
 function rewriteCommandPermission(
   agent: TuiAgent,
   command: string,
   targetChoice: AgentPermissionChoice,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  commandOverride?: string
 ): string {
-  const stripped = stripOrcaPermissionRecipes(agent, command, shell)
+  const stripped = stripOrcaPermissionRecipes(
+    agent,
+    command,
+    shell,
+    targetChoice === 'own' ? commandOverride : undefined
+  )
   const targetRaw = agentPermissionArgs(agent, targetChoice)
   if (!targetRaw) {
     return stripped
@@ -213,11 +304,12 @@ function hasScopedFolderRules(settings: GlobalSettings | undefined): settings is
 
 /**
  * Reconciles inherited terminal launch permissions against canonical host `realpath` folder rules
- * before PTY spawn so symlinked or renderer-planned launches cannot bypass host folder policies.
- * Explicit per-launch permission choices and user-authored permission flags in `agentDefaultArgs`
- * retain priority and are never rewritten.
+ * before Claude root handling and PTY spawn so symlinked or renderer-planned launches cannot
+ * bypass host folder policies. Explicit per-launch permission choices, user-authored permission
+ * flags in `agentDefaultArgs` / per-launch `agentArgs` / `extraAgentArgs`, and `agentCmdOverrides`
+ * permission flags under `own` retain priority and are preserved.
  */
-export async function applyScopedPermissionToSpawn(
+export async function applyScopedPermissionToLaunch(
   input: Pick<
     PtySpawnLaunchOptionsInput,
     | 'args'
@@ -227,35 +319,44 @@ export async function applyScopedPermissionToSpawn(
     | 'getSettings'
     | 'store'
     | 'launchSessionOptions'
+    | 'authoredAgentArgs'
+    | 'extraAgentArgs'
   >,
-  spawnOptions: PtySpawnOptions,
-  shell: AgentStartupShell,
-  extraEnv?: Record<string, string>
-): Promise<void> {
-  const agent = spawnOptions.launchAgent
-  const hasSequencedCommand = Boolean(
-    spawnOptions.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] ||
-    extraEnv?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-  )
+  launch: {
+    launchAgent: TuiAgent | undefined
+    command: string | undefined
+    env: Record<string, string>
+  },
+  shell: AgentStartupShell
+): Promise<string | undefined> {
+  const agent = launch.launchAgent
+  const hasSequencedCommand = Boolean(launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV])
   if (
     !agent ||
     input.args.connectionId ||
     input.preAdoptedStablePane ||
     input.args.resumeProviderSession ||
     !input.cwd ||
-    (!spawnOptions.command && !hasSequencedCommand)
+    (!launch.command && !hasSequencedCommand)
   ) {
-    return
+    return launch.command
   }
   const settings = input.getSettings?.()
   if (!hasScopedFolderRules(settings)) {
-    return
+    return launch.command
   }
   if (readLaunchPermissionChoice(input.launchSessionOptions) !== undefined) {
-    return
+    return launch.command
   }
-  if (agentArgsSetPermission(agent, settings.agentDefaultArgs?.[agent])) {
-    return
+  const effectiveAuthoredArgs =
+    input.authoredAgentArgs !== undefined
+      ? input.authoredAgentArgs
+      : settings.agentDefaultArgs?.[agent]
+  if (
+    agentArgsSetPermission(agent, effectiveAuthoredArgs) ||
+    agentArgsSetPermission(agent, input.extraAgentArgs)
+  ) {
+    return launch.command
   }
 
   const platform: NodeJS.Platform = input.codexRuntime === 'wsl' ? 'linux' : process.platform
@@ -266,30 +367,27 @@ export async function applyScopedPermissionToSpawn(
     platform
   })
   const targetChoice = allowedAgentPermission(resolved.choice)
-  if (spawnOptions.command) {
-    spawnOptions.command = rewriteCommandPermission(
+  const commandOverride = settings.agentCmdOverrides?.[agent]
+  const nextCommand = launch.command
+    ? rewriteCommandPermission(agent, launch.command, targetChoice, shell, commandOverride)
+    : launch.command
+
+  applyScopedPermissionEnv(
+    agent,
+    launch.env,
+    targetChoice,
+    platform,
+    settings.agentDefaultEnv?.[agent]
+  )
+  const sequenced = launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+  if (sequenced) {
+    launch.env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = rewriteCommandPermission(
       agent,
-      spawnOptions.command,
+      sequenced,
       targetChoice,
-      shell
+      shell,
+      commandOverride
     )
   }
-
-  const userAuthoredEnv = settings.agentDefaultEnv?.[agent]
-  const envTargets = [
-    ...(spawnOptions.env ? [spawnOptions.env] : []),
-    ...(extraEnv && extraEnv !== spawnOptions.env ? [extraEnv] : [])
-  ]
-  for (const env of envTargets) {
-    applyScopedPermissionEnv(agent, env, targetChoice, platform, userAuthoredEnv)
-    const sequenced = env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
-    if (sequenced) {
-      env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV] = rewriteCommandPermission(
-        agent,
-        sequenced,
-        targetChoice,
-        shell
-      )
-    }
-  }
+  return nextCommand
 }

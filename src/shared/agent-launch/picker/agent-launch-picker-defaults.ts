@@ -31,6 +31,20 @@ export type AgentPickerDefaultSettings = Partial<
   >
 >
 
+export function resolveAgentPickerPermissionScope(
+  repo: { id: string; path?: string; displayName?: string } | null,
+  matchedWorkspace: { repoId?: string; path?: string } | undefined,
+  launchCwd: string | null | undefined
+): AgentPermissionScopeTarget {
+  const trimmedLaunchCwd = launchCwd?.trim() || undefined
+  return {
+    projectId: (repo?.id ?? matchedWorkspace?.repoId) || undefined,
+    projectRootPath: repo?.path,
+    projectName: repo?.displayName,
+    cwd: trimmedLaunchCwd ?? (matchedWorkspace?.path || repo?.path || undefined)
+  }
+}
+
 export function agentPickerChoiceSeeds(
   agent: TuiAgent,
   settings: AgentPickerDefaultSettings | null | undefined,

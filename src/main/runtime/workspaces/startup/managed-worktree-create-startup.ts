@@ -116,3 +116,67 @@ export async function resolveManagedWorktreeCreateStartup(
     gitBashProbe
   }
 }
+
+export type ResolvedManagedWorktreeCreateStartup = Awaited<
+  ReturnType<typeof resolveManagedWorktreeCreateStartup>
+>
+
+const DISABLED_AGENT_STARTUP_SKIPPED_WARNING =
+  'Selected agent is disabled. Startup terminal was skipped.'
+
+function skippedDeferredStartup(initialStartup: ResolvedManagedWorktreeCreateStartup): {
+  startup: ResolvedManagedWorktreeCreateStartup
+  warning: string
+} {
+  return {
+    startup: {
+      effectiveStartup: undefined,
+      effectiveStartupFollowup: undefined,
+      startupLaunchRuntime: undefined,
+      effectiveCreatedWithAgent: initialStartup.effectiveCreatedWithAgent,
+      effectiveDraftPaste: undefined,
+      gitBashProbe: initialStartup.gitBashProbe
+    },
+    warning: DISABLED_AGENT_STARTUP_SKIPPED_WARNING
+  }
+}
+
+/**
+ * Re-plans startup against the actual created worktree path while keeping the selected agent
+ * consistent with pass 1. If updated settings disable that agent after checkout exists, skips
+ * terminal startup with a warning instead of aborting registration or switching to another agent.
+ */
+export async function resolveDeferredManagedWorktreeStartup(params: {
+  args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>
+  initialStartup: ResolvedManagedWorktreeCreateStartup
+  latestSettings: Partial<Pick<GlobalSettings, 'disabledTuiAgents' | 'terminalWindowsShell'>>
+  build: StartupBuilders
+}): Promise<{ startup: ResolvedManagedWorktreeCreateStartup; warning?: string }> {
+  const { args, initialStartup, latestSettings, build } = params
+  const selectedAgent = initialStartup.effectiveCreatedWithAgent
+  if (!initialStartup.effectiveStartup && !selectedAgent) {
+    return { startup: initialStartup }
+  }
+  if (selectedAgent && !isTuiAgentEnabled(selectedAgent, latestSettings.disabledTuiAgents)) {
+    return skippedDeferredStartup(initialStartup)
+  }
+  const pinnedArgs =
+    selectedAgent && args.startupDraft ? { ...args, startupDraftAgent: selectedAgent } : args
+  try {
+    const replanned = await resolveManagedWorktreeCreateStartup(
+      pinnedArgs,
+      latestSettings,
+      build,
+      initialStartup.gitBashProbe
+    )
+    if (selectedAgent && replanned.effectiveCreatedWithAgent !== selectedAgent) {
+      return skippedDeferredStartup(initialStartup)
+    }
+    return { startup: replanned }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Selected agent is disabled.')) {
+      return skippedDeferredStartup(initialStartup)
+    }
+    throw error
+  }
+}

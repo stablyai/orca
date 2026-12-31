@@ -22,7 +22,10 @@ import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatch/dispat
 import { CLIENT_UI_METHODS } from '../runtime/rpc/methods/client-state/client-ui'
 import { TerminalIdentityReadContext } from '../runtime/terminal/query/terminal-identity-read-context'
 import { resolveAgentTerminalCreateOptions } from '../runtime/terminal/launch/runtime-agent-terminal-startup'
-import { shouldDeferManagedWorktreeStartupForFolderRules } from '../runtime/workspaces/startup/managed-worktree-create-startup'
+import {
+  resolveDeferredManagedWorktreeStartup,
+  shouldDeferManagedWorktreeStartupForFolderRules
+} from '../runtime/workspaces/startup/managed-worktree-create-startup'
 import { WorktreeStartupPlans } from '../runtime/workspaces/startup/worktree-startup-plans'
 import { resolveStartupAgentLaunchRuntime } from '../runtime/terminal/launch/agent-launch-scope-runtime'
 import { StructuredAgentAccountHomes } from '../runtime/session-tabs/chat/structured-session-account-home'
@@ -738,5 +741,80 @@ describe('terminal launch wiring with folder and project overrides', () => {
         agentPermissionFolders: { '/worktrees/app': { default: 'ask' } }
       })
     ).toBe(false)
+  })
+
+  it('skips deferred startup with a warning and preserves selected agent when settings disable it between plans', async () => {
+    const initialAgentStartup = {
+      effectiveStartup: { command: 'claude' },
+      effectiveStartupFollowup: undefined,
+      startupLaunchRuntime: undefined,
+      effectiveCreatedWithAgent: 'claude' as const,
+      effectiveDraftPaste: undefined,
+      gitBashProbe: undefined
+    }
+
+    // (a) Agent startup disabled between pass 1 and pass 2 must not throw and must skip startup with a warning.
+    const disabledAgentBuild = {
+      agent: vi.fn().mockRejectedValue(new Error('Selected agent is disabled.')),
+      draft: vi.fn()
+    }
+    const disabledResult = await resolveDeferredManagedWorktreeStartup({
+      args: { startupAgent: 'claude' },
+      initialStartup: initialAgentStartup,
+      latestSettings: { disabledTuiAgents: ['claude'] },
+      build: disabledAgentBuild
+    })
+    expect(disabledAgentBuild.agent).not.toHaveBeenCalled()
+    expect(disabledResult.startup.effectiveStartup).toBeUndefined()
+    expect(disabledResult.startup.effectiveCreatedWithAgent).toBe('claude')
+    expect(disabledResult.warning).toContain('disabled')
+
+    // (b) Draft startup where agent A (claude) becomes disabled before pass 2 must NOT fall back to agent B (codex).
+    const initialDraftStartup = {
+      effectiveStartup: { command: 'claude' },
+      effectiveStartupFollowup: undefined,
+      startupLaunchRuntime: undefined,
+      effectiveCreatedWithAgent: 'claude' as const,
+      effectiveDraftPaste: { agent: 'claude' as const, content: 'draft' },
+      gitBashProbe: undefined
+    }
+    const fallbackDraftBuild = {
+      agent: vi.fn(),
+      draft: vi.fn().mockResolvedValue({
+        agent: 'codex',
+        startup: { command: 'codex' },
+        draftPaste: { agent: 'codex', content: 'draft' },
+        launchRuntime: new Error('unused')
+      })
+    }
+    const disabledDraftResult = await resolveDeferredManagedWorktreeStartup({
+      args: { startupDraft: 'draft' },
+      initialStartup: initialDraftStartup,
+      latestSettings: { disabledTuiAgents: ['claude'] },
+      build: fallbackDraftBuild
+    })
+    expect(fallbackDraftBuild.draft).not.toHaveBeenCalled()
+    expect(disabledDraftResult.startup.effectiveStartup).toBeUndefined()
+    expect(disabledDraftResult.startup.effectiveDraftPaste).toBeUndefined()
+    expect(disabledDraftResult.startup.effectiveCreatedWithAgent).toBe('claude')
+    expect(disabledDraftResult.warning).toContain('disabled')
+
+    // (c) Draft startup where agent A gets disabled mid-pass-2 causing builder fallback to B still discards B.
+    const racedDraftResult = await resolveDeferredManagedWorktreeStartup({
+      args: { startupDraft: 'draft' },
+      initialStartup: initialDraftStartup,
+      latestSettings: { disabledTuiAgents: [] },
+      build: fallbackDraftBuild
+    })
+    expect(fallbackDraftBuild.draft).toHaveBeenCalledWith(
+      'draft',
+      'claude',
+      undefined,
+      expect.objectContaining({ startupDraftAgent: 'claude' })
+    )
+    expect(racedDraftResult.startup.effectiveStartup).toBeUndefined()
+    expect(racedDraftResult.startup.effectiveDraftPaste).toBeUndefined()
+    expect(racedDraftResult.startup.effectiveCreatedWithAgent).toBe('claude')
+    expect(racedDraftResult.warning).toContain('disabled')
   })
 })

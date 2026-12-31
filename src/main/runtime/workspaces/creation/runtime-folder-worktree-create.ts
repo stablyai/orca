@@ -224,6 +224,10 @@ export async function createRuntimeFolderWorktree(args: {
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
         appliedSessionOptions: args.startup.sessionOptions,
+        ...(request.startupAgentArgs !== undefined ? { agentArgs: request.startupAgentArgs } : {}),
+        ...(request.startupExtraAgentArgs !== undefined
+          ? { extraAgentArgs: request.startupExtraAgentArgs }
+          : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }

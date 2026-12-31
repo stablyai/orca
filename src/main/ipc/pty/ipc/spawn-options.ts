@@ -49,6 +49,8 @@ export async function buildPtyIpcSpawnOptions(
     // Window callers may declare restore intents only; other intents belong to the host.
     spawnIntent: isRestoreSpawnIntent(args.spawnIntent) ? args.spawnIntent : undefined,
     launchSessionOptions: ctx.launchSessionOptions,
+    authoredAgentArgs: ctx.authoredAgentArgs,
+    extraAgentArgs: ctx.extraAgentArgs,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth
