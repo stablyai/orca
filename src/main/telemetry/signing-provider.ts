@@ -10,11 +10,11 @@ import {
 import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
-export type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
+type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
 
 let memoizedRead: Promise<WindowsSigningProvider> | undefined
 
-export function parseWindowsSigningProvider(raw: unknown): WindowsSigningProvider {
+function parseWindowsSigningProvider(raw: unknown): WindowsSigningProvider {
   return raw === 'signpath' || raw === 'azure' || raw === 'unsigned' ? raw : 'unsigned'
 }
 
