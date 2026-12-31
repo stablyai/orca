@@ -1,9 +1,10 @@
+import { hasClaudeTranscript } from '../../session-lifecycle/projection/manual-pane-move'
 import { transcriptOwner } from '../../terminal/launch/claude-kept-pane'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { Pick } from './manual-switch-selection'
 import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 
-export function sleepingPanes(pick: Pick, previous?: Map<string, () => boolean>) {
+export async function sleepingPanes(pick: Pick, previous?: Map<string, () => boolean>) {
   const saves = new Map<string, () => boolean>()
   const terminal = pick.adapter?.terminal
   if (pick.provider !== 'claude' || !terminal?.resumePaneAccount) {
@@ -18,7 +19,7 @@ export function sleepingPanes(pick: Pick, previous?: Map<string, () => boolean>)
       row.connectionId ||
       row.executionHost ||
       row.structuredHost ||
-      !session?.id ||
+      !session?.id.trim() ||
       !sleep?.incarnationId ||
       terminal.paneForKey?.(paneKey)
     ) {
@@ -32,7 +33,7 @@ export function sleepingPanes(pick: Pick, previous?: Map<string, () => boolean>)
     const saved = terminal.resumePaneAccount({ paneKey, pty: { ptyId, incarnationId }, session })
     const owner =
       saved === undefined && router ? transcriptOwner(router, session.transcriptPath) : saved
-    if (owner === pick.accountId) {
+    if (owner === pick.accountId || !(await hasClaudeTranscript(session.transcriptPath))) {
       continue
     }
     saves.set(key, () => {
