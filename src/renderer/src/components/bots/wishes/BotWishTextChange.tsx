@@ -1,5 +1,5 @@
 // The part of the bot's soul or memory a wish would change, set apart from the bot's own words: what goes
-// in the diffs' red, struck out; what comes in their green; unchanged lines in between folded.
+// in the diffs' red, struck out; what comes in their green, underlined; unchanged lines in between folded.
 import { useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -11,19 +11,20 @@ import {
 const PART = {
   same: undefined,
   old: 'text-[color-mix(in_srgb,var(--diff-removed)_70%,var(--foreground))]',
-  new: 'text-[color-mix(in_srgb,var(--diff-added)_70%,var(--foreground))] no-underline'
+  new: 'text-[color-mix(in_srgb,var(--diff-added)_70%,var(--foreground))] [del+&]:ml-1'
 } as const
 const TAG = { same: 'span', old: 'del', new: 'ins' } as const
 
 function Line({ line }: { line: BotWishTextChangeLine }): React.JSX.Element {
   return (
-    <p className={line.parts.some((part) => part.text) ? undefined : 'h-2'}>
+    <p className={line.changed || line.parts.some((part) => part.text) ? undefined : 'h-2'}>
       {line.parts.map(({ kind, text }, index) => {
         const Tag = TAG[kind]
         return (
           // oxlint-disable-next-line react-doctor/no-array-index-as-key -- a line and its words have no identity but their place.
           <Tag key={index} className={PART[kind]}>
-            {text}
+            {/* An empty line that goes or comes. */}
+            {text || (kind === 'same' ? '' : '↵')}
           </Tag>
         )
       })}
@@ -65,7 +66,7 @@ export function BotWishTextChange({
   return (
     <figure className="px-3 py-2.5">
       <figcaption className="mb-1 text-xs text-muted-foreground">{caption}</figcaption>
-      <div className="text-[13px] leading-[19px] text-foreground [overflow-wrap:anywhere]">
+      <div className="text-[13px] leading-[19px] whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
         {rows.map((row, index) =>
           'hidden' in row ? (
             // oxlint-disable-next-line react-doctor/no-array-index-as-key -- a line and its words have no identity but their place.

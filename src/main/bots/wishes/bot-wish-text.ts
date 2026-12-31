@@ -93,8 +93,9 @@ export function readBotWish(
   return after === before ? { fit: 'there' } : { fit: 'fits', text: { before, after } }
 }
 
-/** What the line a wish names became by wishes approved since, and the text with the wish in its place;
- *  nothing when somebody changed it another way, which nothing here says. */
+/** Today's line in the place of the one a wish names, and the text with the wish there instead. Only when that
+ *  is certain: the named line is gone, exactly one wish approved since took it, and what that one put there
+ *  stands once. */
 export function readNewerLine(
   wish: StoredWish,
   text: string,
@@ -104,15 +105,24 @@ export function readNewerLine(
   if (!edit?.old || more.length > 0) {
     return {}
   }
-  const key = (line: string): string => (wish.file === 'soul' ? line : botMemoryLineFact(line).text)
-  let today: { line: string; askedBy: string | null } | undefined
-  for (const { edits, askedBy } of others
-    .filter(({ file, decided }) => file === wish.file && decided?.how === 'yes')
-    .toSorted((a, b) => a.decided!.at - b.decided!.at)) {
-    const line = today?.line ?? edit.old
-    const next = edits.find(({ old, next }) => old && next && key(old) === key(line))?.next
-    today = next ? { line: next, askedBy } : today
+  const soul = wish.file === 'soul'
+  const key = (lines: string): string =>
+    soul ? lines.split(LINE_BREAK).join('\n') : botMemoryLineFact(lines).text
+  const facts = soul ? [] : parseBotMemoryFacts(text)
+  const times = (lines: string): number =>
+    soul
+      ? `\n${key(text)}\n`.split(`\n${key(lines)}\n`).length - 1
+      : facts.filter((fact) => fact.text === key(lines)).length
+  const [newer, ...competing] = others.flatMap(({ file, edits, askedBy, decided }) =>
+    file === wish.file && decided?.how === 'yes' && decided.at > wish.createdAt
+      ? edits
+          .filter(({ old }) => old && key(old) === key(edit.old))
+          .map(({ next }) => ({ line: next, askedBy }))
+      : []
+  )
+  if (!newer?.line || competing.length > 0 || times(edit.old) > 0 || times(newer.line) !== 1) {
+    return {}
   }
-  const placed = today && readBotWish({ ...wish, edits: [{ ...edit, old: today.line }] }, text)
-  return placed?.text ? { today, text: placed.text } : {}
+  const placed = readBotWish({ ...wish, edits: [{ ...edit, old: newer.line }] }, text)
+  return placed.text ? { today: newer, text: placed.text } : {}
 }

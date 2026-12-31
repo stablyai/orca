@@ -2162,7 +2162,6 @@
       "conflict": "{{name}}’s suggestion conflicts with {{other}}’s newer change.",
       "decline": "Decline",
       "declines": "{{name}}’s wish is declined.",
-      "lineGoes": "Today’s line goes away.",
       "lineGone": "This line has changed or was removed since then.",
       "list": "{{file}}: {{title}}",
       "listConflict": "{{file}} conflict: {{title}}",

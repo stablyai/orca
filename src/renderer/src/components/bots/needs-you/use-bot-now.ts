@@ -140,7 +140,7 @@ export function readBotNow(bot: Bot, view: AppStateView): BotNowView {
       ),
       waitingChats: botWaitingChats(readBotChats(bot)),
       pairedAsks: readPairedServerAsks(botRefKey(bot)),
-      wishes: readBotWishes(bot)
+      wishes: botMemberReason(bot) ? [] : readBotWishes(bot)
     },
     readBotOthersWorkScope(bot),
     bot.hostId

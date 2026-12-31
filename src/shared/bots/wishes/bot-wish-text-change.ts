@@ -17,9 +17,6 @@ function changedWords(before: string, after: string): BotWishTextChangePart[] {
     if (old) {
       parts.push({ kind: 'old', text: old })
     }
-    if (old && next && !/\s$/.test(old)) {
-      parts.push({ kind: 'same', text: ' ' })
-    }
     if (next) {
       parts.push({ kind: 'new', text: next })
     }
@@ -63,9 +60,7 @@ function linesOf(text: string, file: BotWish['file']): string[] {
 const wordsOf = (line: string): string[] => line.toLowerCase().match(/[\p{L}\p{N}#]+/gu) ?? []
 
 /** Whether two lines are one line reworded, not one gone and another new. */
-function reworded(before: string, after: string): boolean {
-  const old = wordsOf(before)
-  const next = new Set(wordsOf(after))
+function reworded(old: string[], next: ReadonlySet<string>): boolean {
   return old.filter((word) => next.has(word)).length * 2 >= Math.max(old.length, next.size)
 }
 
@@ -77,33 +72,46 @@ export function botWishTextChange(
   named: BotWishText
 ): BotWishTextChangeLine[] {
   const all: BotWishTextChangeLine[] = []
-  let gone: string[] = []
+  let gone: { line: string; words: string[] }[] = []
   const whole = (kind: 'old' | 'new', text: string) =>
     all.push({ changed: true, parts: [{ kind, text }] })
   const flush = (): void => {
-    gone.forEach((line) => whole('old', line))
+    gone.forEach(({ line }) => whole('old', line))
     gone = []
   }
   const hunks = diffArrays(linesOf(before, file), linesOf(after, file), {
     maxEditLength: MAX_CHANGED
-  }) ?? [
-    { removed: true, added: false, value: linesOf(named.before, file) },
-    { removed: false, added: true, value: linesOf(named.after, file) }
-  ]
+  })
+  if (!hunks) {
+    linesOf(named.before, file).forEach((line) => whole('old', line))
+    linesOf(named.after, file).forEach((line) => whole('new', line))
+    return all
+  }
   for (const hunk of hunks) {
     if (hunk.removed) {
-      gone = hunk.value
+      gone = hunk.value.map((line) => ({ line, words: wordsOf(line) }))
     } else if (hunk.added) {
-      for (const line of hunk.value) {
-        const at = gone.findIndex((old) => reworded(old, line))
-        if (at === -1) {
+      const came = hunk.value.map((line) => ({ line, words: new Set(wordsOf(line)) }))
+      let from = 0
+      const pairs = came.map(({ words }) => {
+        const at = gone.findIndex((old, index) => index >= from && reworded(old.words, words))
+        from = at === -1 ? from : at + 1
+        return at
+      })
+      let shown = 0
+      came.forEach(({ line }, index) => {
+        // What goes stands before what comes.
+        const until = pairs.slice(index).find((at) => at !== -1) ?? gone.length
+        gone.slice(shown, until).forEach((old) => whole('old', old.line))
+        shown = Math.max(shown, until)
+        if (pairs[index] === -1) {
           whole('new', line)
-          continue
+        } else {
+          all.push({ changed: true, parts: changedWords(gone[until]!.line, line) })
+          shown = until + 1
         }
-        gone.slice(0, at).forEach((old) => whole('old', old))
-        all.push({ changed: true, parts: changedWords(gone[at]!, line) })
-        gone = gone.slice(at + 1)
-      }
+      })
+      gone = gone.slice(shown)
       flush()
     } else {
       flush()

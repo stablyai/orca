@@ -395,6 +395,7 @@ describe('a wish for the soul or memory', () => {
     const first = await ask({ id: 'w2', edits: [newer], askedBy: 'Rosa Klein' })
     const id = await ask()
     const { mark } = await show(id)
+    vi.setSystemTime(NOW + 1)
     await press(first)
     // Seen before the newer line was there.
     await expect(call(null, 'decide', { id, yes: true, mark })).rejects.toMatchObject({
@@ -409,7 +410,15 @@ describe('a wish for the soul or memory', () => {
     writeFileSync(soul(), now.replace(newer.next, 'Deploy when you like.'))
     expect(await show(id)).not.toHaveProperty('today')
     await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    // The named line is back twice, or the newer one stands twice: no telling which is meant.
+    for (const line of [`${FRIDAY.old}\n${FRIDAY.old}`, newer.next]) {
+      writeFileSync(soul(), `${now}${line}\n`)
+      expect(await show(id)).not.toHaveProperty('today')
+      await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    }
     writeFileSync(soul(), now)
+    const later = await ask({ id: 'w3', createdAt: Date.now() + 1 })
+    expect(await show(later)).not.toHaveProperty('today')
     await press(id)
     expect(text()).toBe(SOUL.replace(FRIDAY.old, FRIDAY.next))
   })

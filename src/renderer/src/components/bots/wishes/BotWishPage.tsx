@@ -1,6 +1,7 @@
 // A wish's page in the open item's place: what somebody wants, the change on today's text, and the answers.
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
+import { isBotHostAway } from '@/lib/bot-host-views'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,7 +19,7 @@ import {
   BotItemQuickReplyRows
 } from '../items/questions/BotItemQuickReplyRows'
 import { BotWishTextChange } from './BotWishTextChange'
-import { useBotWishPage } from './use-bot-wishes'
+import { isBotWishGone, useBotWishPage } from './use-bot-wishes'
 
 const TEXT = 'text-[13px] leading-[19px]'
 
@@ -38,10 +39,13 @@ export function BotWishPage({
   const [sending, setSending] = useState(false)
   const card = useMemo(() => page && botWishCard(page, bot.name, t), [page, bot.name, t])
   useEffect(() => {
-    if (page || error) {
-      onRestored?.(page ? 'shown' : 'missing')
+    if (page) {
+      onRestored?.('shown')
+    } else if (error) {
+      const failed = isBotHostAway(bot.hostId) ? 'offline' : 'read_failed'
+      onRestored?.(isBotWishGone(error) ? 'missing' : failed)
     }
-  }, [page, error, onRestored])
+  }, [page, error, onRestored, bot.hostId])
   if (!page || !card) {
     return error ? (
       <p role="alert" className={cn('pt-4 text-xs text-muted-foreground', BOT_ITEM_GUTTER)}>
@@ -56,7 +60,7 @@ export function BotWishPage({
     (viewer ? (viewer.ownerName ?? t('settings.bots.memoryHistory.theOwner', 'the owner')) : you)
   const toldBy = told && nameOf(told.by, t('bots.items.activity.you', 'You'))
   const send = async (answer: BotWishAnswer | { words: string }): Promise<void> => {
-    if (!mark) {
+    if (!mark || offline || sending) {
       return
     }
     setSending(true)
@@ -149,7 +153,6 @@ export function BotWishPage({
                   void (picked && send(picked.answer))
                 }}
                 onOther={say}
-                onAnswerInBox={say}
               />
             </div>
           ) : null}

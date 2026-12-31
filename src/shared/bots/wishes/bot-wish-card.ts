@@ -37,6 +37,9 @@ export const botWishRests = ({ status }: Pick<BotWish, 'status'>): boolean => st
 /** How a sentence calls somebody already named in full. */
 const short = (name: string): string => (name.includes(',') ? name : name.split(/\s+/)[0]!)
 
+/** Longer than this, an answer doesn't repeat it. */
+const MAX_WORDS = 60
+
 const oneLine = (text: string): boolean => !text.includes('\n')
 
 function questionOf(file: BotWish['file'], edits: readonly BotWishEdit[], t: Translate): string {
@@ -137,7 +140,12 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
     wanted.before,
     today.line
   )
-  const came = now.lines.flatMap(({ parts }) => parts.filter(({ kind }) => kind === 'new'))
+  const [came = '', ...more] = now.lines.flatMap(({ parts }) =>
+    parts.flatMap(({ kind, text }) =>
+      kind === 'new' ? text.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '') : []
+    )
+  )
+  const goes = came && came.length <= MAX_WORDS && more.length === 0 && !wanted.after.includes(came)
   return {
     sentence: t(
       'bots.wish.conflict',
@@ -158,13 +166,14 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
       {
         ...approve,
         label: t('bots.wish.theirs', '{{name}}’s version', { name: short(asker) }),
-        detail:
-          came.length === 1
-            ? t('bots.wish.wordsGo', '{{name}}’s “{{words}}” goes away.', {
+        ...(goes
+          ? {
+              detail: t('bots.wish.wordsGo', '{{name}}’s “{{words}}” goes away.', {
                 name: short(other),
-                words: came[0]!.text.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, '')
+                words: came
               })
-            : t('bots.wish.lineGoes', 'Today’s line goes away.')
+            }
+          : {})
       },
       {
         ...decline,

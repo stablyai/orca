@@ -36472,7 +36472,6 @@
       "askConflict": "Which one should stay?",
       "theirs": "{{name}}’s version",
       "wordsGo": "{{name}}’s “{{words}}” goes away.",
-      "lineGoes": "Today’s line goes away.",
       "today": "Today’s line",
       "declines": "{{name}}’s wish is declined."
     }

@@ -144,10 +144,13 @@ function botNow<Connector = never, Request = never>({
   }
   const stoppedForSignIn =
     connectors.length > 0 ? activity.automations.filter((row) => row.needsSignIn === true) : []
-  // Listed though it rests, or nobody could reach it if the bot never answers.
-  const ownNeeds = needs.filter((need) => need.kind !== 'wish' || !botWishRests(need.wish))
+  const ownNeeds = needs.filter(botNeedWaits)
   return { needs, ownNeeds, stoppedForSignIn, needsYou: ownNeeds.length, working }
 }
+
+/** Whether it counts. A wish that rests is listed too, or nobody could reach it if the bot never answers. */
+export const botNeedWaits = (need: BotNeed<unknown, unknown>): boolean =>
+  need.kind !== 'wish' || !botWishRests(need.wish)
 
 /** `botNow` as its reader counts it: every need listed, but only their own work counted (needs you,
  *  working), other people's chats, workers and runs left out (`BotOthersWorkScope`). */
@@ -163,7 +166,7 @@ export function botNowForReader<Connector = never, Request = never>(
     return all
   }
   const own = botNow({ ...input, activity, waitingChats })
-  return { ...all, ownNeeds: own.needs, needsYou: own.needsYou, working: own.working }
+  return { ...all, ownNeeds: own.ownNeeds, needsYou: own.needsYou, working: own.working }
 }
 
 /**
