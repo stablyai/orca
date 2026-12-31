@@ -192,7 +192,8 @@ async function stopChat(
         chatGone: true,
         skipBotHandover: true
       })
-      if (!closed.stopped) {
+      // A chat still starting stops once its start has ended.
+      if (!closed.stopped && !(await closed.whenStartEnds)) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
         return false
       }
