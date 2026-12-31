@@ -69,6 +69,8 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   const dragEndedAtRef = useRef(0)
   // Back takes the sidebar from a finger still down, so the rest of that drag is ignored.
   const dragHeldRef = useRef(false)
+  // Android's edge Back swipe cancels the page's touch first, and that Back is not the sidebar's.
+  const dragCancelledRef = useRef(false)
   const openRef = useRef(open)
   useEffect(() => {
     openRef.current = open
@@ -76,6 +78,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
 
   const hide = () => setShown(false)
   const settle = (target: 0 | 1, velocity?: number) => {
+    dragCancelledRef.current = false
     setOpen(target === 1)
     if (target === 1) {
       setShown(true)
@@ -130,6 +133,9 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   useBackClaim(
     shown && !docked
       ? () => {
+          if (dragCancelledRef.current && !openRef.current) {
+            return false
+          }
           dragHeldRef.current = false
           settle(0)
           return true
@@ -141,6 +147,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   // One set of phases for every drag: the card (gesture handler) and the page's own swipe.
   const dragBegin = () => {
     dragHeldRef.current = true
+    dragCancelledRef.current = false
     cancelAnimation(progress)
     dragStart.value = progress.value
     setShown(true)
@@ -178,6 +185,7 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
       triggerEdgeBump()
     }
     settle(target, velocity)
+    dragCancelledRef.current = !success
   }
   const dragHandlersRef = useRef({ begin: dragBegin, follow: dragFollow, end: dragEnd })
   useEffect(() => {
