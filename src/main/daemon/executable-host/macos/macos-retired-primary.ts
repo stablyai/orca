@@ -1,10 +1,14 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
-import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  readDaemonPidRecordAsync,
+  sameEndpointIdentity
+} from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { DaemonStartError } from '../../launch/daemon-start-error'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
@@ -55,6 +59,16 @@ export async function discoverRetiredMacPrimary(
   )
 }
 
+/** Orca still reaches a daemon that gave its address to a successor and kept its chats, so Restart leaves it out. */
+async function hasMovedAside(
+  runtimeDir: string,
+  protocol: number,
+  owner: DaemonEndpointIdentity
+): Promise<boolean> {
+  const aside = await readDaemonPidRecordAsync(getDaemonPidPath(runtimeDir, protocol - 1))
+  return aside?.pid === owner.pid && aside.launchNonce === owner.launchNonce
+}
+
 /** Explicit Restart covers both primary slots across all supported protocols. */
 export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[] | undefined> {
   if (!canInspectMacPrimaries()) {
@@ -88,6 +102,9 @@ export async function discoverRetiredMacPrimaries(): Promise<RetiredMacPrimary[]
         throw new DaemonEndpointOwnershipError(
           'The macOS terminal service changed during discovery'
         )
+      }
+      if (await hasMovedAside(dir, protocol, owner)) {
+        continue
       }
       const kept = await retiredMacDaemonHoldsTerminalHost(owner.pid, dir).catch(() => false)
       retired.push({ protocol, suffix, owner, ...(kept ? { kept } : {}) })
