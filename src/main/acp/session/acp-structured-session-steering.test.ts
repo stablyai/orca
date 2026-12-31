@@ -36,6 +36,7 @@ const SESSION = 'native-session'
 const MAIL_TEXT = 'Follow the coordinator instructions.'
 const STEERING = { steering: { supported: true } }
 const CHATS = {
+  hermes: { spec: acpLaunchSpecFor('hermes')!, home: 'HERMES_HOME' },
   omp: { spec: acpLaunchSpecFor('omp')!, home: 'PI_CODING_AGENT_DIR' },
   cursor: { spec: CURSOR_LAUNCH_SPEC, home: 'CURSOR_CONFIG_DIR' },
   dsh: { spec: DSH_LAUNCH_SPEC, home: 'DSH_HOME' }
@@ -77,6 +78,22 @@ async function openChat(
     )
     const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
     next.on('session/new', (r) => next.reply(r, { sessionId: SESSION, models }))
+    if (provider === 'hermes') {
+      next.on('session/set_config_option', (request) =>
+        next.reply(request, {
+          configOptions: [
+            {
+              id: 'mode',
+              category: 'mode',
+              name: 'Permission mode',
+              type: 'select',
+              currentValue: 'ask',
+              options: [{ value: 'ask', name: 'Ask' }]
+            }
+          ]
+        })
+      )
+    }
     next.on('session/resume', (r) => next.reply(r, { sessionId: SESSION, models }))
     agentsList.push(next)
     return next
@@ -228,6 +245,31 @@ async function openChat(
 }
 
 describe('ACP orchestration mail steering', () => {
+  it('records Hermes mail once in the running turn even when /steer answers first', async () => {
+    const chat = await openChat(undefined, 'hermes')
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'available_commands_update',
+        availableCommands: [{ name: 'steer', description: 'Steer the running turn' }]
+      }
+    })
+    await chat.rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+    const draft = await chat.mail()
+    const steer = await chat.request(PROMPT, 1)
+    expect(steer.params).toMatchObject({
+      prompt: [{ type: 'text', text: '/steer Follow the coordinator instructions.' }]
+    })
+    chat.agent.reply(steer, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(draft)).toMatchObject([
+        { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
+      ])
+    })
+    await chat.finish()
+    expect(await chat.endedTurns(1)).toHaveLength(1)
+  })
+
   it('settles an injected card once and places its original message in the running turn', async () => {
     const chat = await openChat(STEERING)
     const draft = await chat.mail()

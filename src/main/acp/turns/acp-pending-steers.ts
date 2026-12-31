@@ -28,10 +28,29 @@ export function refuseLiveModelCommand(): never {
   throw new AgentSessionOptionRejectedError('notDelivered', 'optionRejected', undelivered())
 }
 
-export function acpSteerCommand(session: AcpStructuredSession, body: AgentJournalMessageItem) {
+export function canSteerAcpMail(session: AcpStructuredSession): boolean {
+  return (
+    session.turns.steersMail ||
+    (session.options.hasSteerCommand && !!session.connection.sideCommand)
+  )
+}
+
+// A side command must carry the entire prepared notice, including its reply instructions.
+function mailSteerText(prompt: AcpTurnSend['prompt']): string | undefined {
+  const [block] = prompt
+  return prompt.length === 1 && block?.type === 'text' ? block.text : undefined
+}
+
+export function acpSteerCommand(
+  session: AcpStructuredSession,
+  body: AgentJournalMessageItem,
+  mailPrompt?: AcpTurnSend['prompt']
+) {
   const { options, connection } = session
-  const text =
-    options.hasSteerCommand && session.turns.running ? acpSteerCommandText(body) : undefined
+  if (!options.hasSteerCommand || !session.turns.running) {
+    return undefined
+  }
+  const text = mailPrompt ? mailSteerText(mailPrompt) : acpSteerCommandText(body)
   if (!text) {
     return undefined
   }
@@ -94,7 +113,7 @@ export class AcpPendingSteers {
     const mode =
       this.deps.dialect?.promptSteers === true
         ? 'wait'
-        : this.cancelsToSteer(send)
+        : this.cancelsToSteer(send, steer)
           ? 'cancel'
           : steer
     this.queue.push({ send, mode })
@@ -105,8 +124,11 @@ export class AcpPendingSteers {
     }
   }
 
-  private cancelsToSteer(send: AcpTurnSend): boolean {
-    return !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand
+  private cancelsToSteer(send: AcpTurnSend, mode: AcpSteerMode): boolean {
+    // Mail must wait if /steer disappears during dispatch or cannot carry the prompt.
+    return (
+      mode !== 'mail' && !this.deps.steering && !this.deps.steeringUnconfirmed && !send.steerCommand
+    )
   }
 
   /** Held steers join the running turn now, or interrupt it when the agent turned out not to steer. */
@@ -152,7 +174,7 @@ export class AcpPendingSteers {
         } while (steer && this.turns.canPromptSteer?.())
         return
       }
-      if (next.mode !== 'wait' && this.cancelsToSteer(next.send)) {
+      if (next.mode !== 'wait' && this.cancelsToSteer(next.send, next.mode)) {
         next.mode = 'cancel'
       }
       if (next.mode === 'cancel') {
