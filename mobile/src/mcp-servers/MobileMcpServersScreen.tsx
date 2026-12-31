@@ -346,7 +346,7 @@ export function MobileMcpServersScreen() {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
+  page: { flex: 1, backgroundColor: colors.panelPage },
   // Out to the sheet's edges, so its pages slide the full width.
   sheet: { flex: 1, marginHorizontal: -layout.groupInset },
   scroll: { flex: 1 }
