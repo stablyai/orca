@@ -1,6 +1,6 @@
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { matchesRecentTabSwitcherChord } from '../../../../../../shared/keybindings/window-shortcut-policy'
+import { matchesRecentTabSwitcherChord } from '#shared/keybindings/window-shortcut-policy'
 import {
   globalShortcutTargetYields,
   findPluginCommandForKeybinding
@@ -9,13 +9,13 @@ import { getKeybindingContext } from '../../../terminal/workbench/terminal-works
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
-} from '../../../../../../shared/keybindings/modifier-double-tap-detector'
+} from '#shared/keybindings/modifier-double-tap-detector'
 import { useAppStore } from '../../../../store/index'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import { resolveNativeChatTabAgentEvidence } from '../../../tab-bar/session-actions/native-chat-tab-agent-evidence'
-import { canToggleNativeChat } from '../../../../../../shared/native-chat/native-chat-availability'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { canToggleNativeChat } from '#shared/native-chat/native-chat-availability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 import { maskDisabledAgentOverrides } from '#shared/keybindings/keybinding-feature-gates'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { matchesNativeChatToggleShortcut } from '@/lib/keyboard/native-chat-shortcut'
@@ -28,7 +28,7 @@ import {
 } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
-export function resolveNativeChatToggleShortcutDetectedAgent({
+function resolveNativeChatToggleShortcutDetectedAgent({
   terminalTabId,
   terminalLayout,
   agentStatusByPaneKey

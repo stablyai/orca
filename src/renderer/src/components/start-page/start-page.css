@@ -5,7 +5,7 @@
 
 [data-start-page-chips] fieldset :is(label, label + button),
 [data-start-page-chips] fieldset .h-5:has(> label),
-[data-start-page-chips] fieldset > :not(.grid) {
+[data-start-page-chips] fieldset:not(.contents) > :not(.grid) {
   display: none;
 }
 
@@ -22,11 +22,7 @@
 }
 
 [data-start-page-chips]
-  :is(
-    [data-project-combobox-root]:not(input),
-    [data-run-target-combobox-root]:not(input),
-    [data-project-combobox-locked]
-  ) {
+  :is([data-run-target-combobox-root]:not(input), [data-project-combobox-locked]) {
   width: auto;
   height: 1.5rem;
   gap: 0.25rem;
@@ -40,34 +36,26 @@
 }
 
 [data-start-page-chips]
-  :is(
-    [data-project-combobox-root]:not(input),
-    [data-run-target-combobox-root]:not(input),
-    [data-project-combobox-locked]
-  ):not(:focus-within),
+  :is([data-run-target-combobox-root]:not(input), [data-project-combobox-locked]):not(
+    :focus-within
+  ),
 [data-start-page-name] [data-workspace-source-pill]:not(:focus-within) {
   border-color: transparent;
   box-shadow: none;
 }
 
 /* Hover and open look like the choice-chip buttons beside them. */
-[data-start-page-chips]
-  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input):hover {
+[data-start-page-chips] [data-run-target-combobox-root]:not(input):hover {
   background-color: var(--accent);
   color: var(--accent-foreground);
 }
 
-.dark
-  [data-start-page-chips]
-  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input):hover {
+.dark [data-start-page-chips] [data-run-target-combobox-root]:not(input):hover {
   background-color: color-mix(in oklab, var(--accent) 50%, transparent);
 }
 
 [data-start-page-chips]
-  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input):is(
-    :focus-within,
-    :has([aria-expanded='true'])
-  ) {
+  [data-run-target-combobox-root]:not(input):is(:focus-within, :has([aria-expanded='true'])) {
   background-color: var(--accent);
   color: var(--accent-foreground);
 }
@@ -77,22 +65,12 @@
   width: 0.875rem;
 }
 
-/* Without a project the empty icon box would indent the chip. */
-[data-start-page-chips] [data-project-combobox-root]:not(input) > span:first-child:empty {
-  display: none;
-}
-
 /* The chosen name sets the chip's width; typing over it widens the field instead. */
-[data-start-page-chips]
-  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input)
-  > .relative {
+[data-start-page-chips] [data-run-target-combobox-root]:not(input) > .relative {
   display: grid;
 }
 
-[data-start-page-chips]
-  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input)
-  > .relative
-  > :not(.sr-only) {
+[data-start-page-chips] [data-run-target-combobox-root]:not(input) > .relative > :not(.sr-only) {
   grid-area: 1 / 1;
   position: static;
   max-width: 14rem;
@@ -101,9 +79,7 @@
   field-sizing: content;
 }
 
-[data-start-page-chips]
-  :is([data-project-combobox-root], [data-run-target-combobox-root]):not(input)
-  > button {
+[data-start-page-chips] [data-run-target-combobox-root]:not(input) > button {
   width: 0.75rem;
   margin-right: 0;
   background-color: transparent;

@@ -3,7 +3,7 @@
 
 import { iterateProcessOutputLines } from '../../process-observation/process-output-field-scanner'
 
-export type GitRemoteVerboseEntry = {
+type GitRemoteVerboseEntry = {
   name: string
   url: string
   direction: 'fetch' | 'push'

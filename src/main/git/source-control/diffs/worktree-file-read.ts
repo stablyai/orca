@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { validateWorktreeLeafPath } from '#shared/git/paths/git-discard-path-safety'
-import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { joinWslUncGitPath } from '#shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { gitReportedPath } from '../git-pathspec'
 import {
   type GitBlobReadResult,

@@ -8,6 +8,15 @@ export function foldGitRefNameCase(name: string): string {
   return name.normalize('NFD').toLowerCase().toUpperCase().normalize('NFD')
 }
 
+export function branchBlockedReason(
+  branchName: string,
+  blockingBranchName: string,
+  conflictKind: BranchNamespaceConflictScope = 'local'
+): string {
+  const scope = conflictKind === 'remote' ? 'existing remote branch' : 'existing branch'
+  return `Branch "${branchName}" is blocked by ${scope} "${blockingBranchName}".`
+}
+
 export class BranchNamespaceConflictError extends WorktreeCreateCollisionError {
   readonly branchName: string
   readonly blockingBranchName: string
@@ -18,9 +27,8 @@ export class BranchNamespaceConflictError extends WorktreeCreateCollisionError {
     blockingBranchName: string,
     conflictKind: BranchNamespaceConflictScope = 'local'
   ) {
-    const scope = conflictKind === 'remote' ? 'existing remote branch' : 'existing branch'
     super(
-      `Branch "${branchName}" is blocked by ${scope} "${blockingBranchName}". Pick a different branch name.`
+      `${branchBlockedReason(branchName, blockingBranchName, conflictKind)} Pick a different branch name.`
     )
     this.name = 'BranchNamespaceConflictError'
     this.branchName = branchName

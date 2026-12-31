@@ -65,7 +65,7 @@ export function BotTeamsNotes({
       ? [
           {
             key: 'old-name',
-            text: t('bots.teams.update.old', 'Teams still shows {{name}}’s old name or picture.', {
+            text: t('bots.teams.update.old', 'Teams still shows {{name}}’s old name.', {
               name
             }),
             button: oldName

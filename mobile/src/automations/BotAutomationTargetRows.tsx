@@ -2,18 +2,21 @@
 // Send results to, in its order, offering only the places this agent can send to.
 import type { ReactNode } from 'react'
 import { CircleOff, Hash, MessageCircle, MessageSquare } from 'lucide-react-native'
-import type { AgentType } from '../../../src/shared/agent-status/contracts/agent-status-types'
-import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session/options/agent-session-option-catalog'
-import type { AutomationBotTarget } from '../../../src/shared/automations/automation-definition'
-import { botResultsPlace } from '../../../src/shared/automation-bot-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { botResultsPlace } from '#shared/automation-bot-target'
 import {
   botResultsToChoice,
   botResultsToOf,
   withBotResultsPlace,
   type BotResultsToChoice
-} from '../../../src/shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../src/shared/bots/settings/bot-agent-setup'
-import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import { AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { botResultApps } from '#shared/connectors/chat-app-registry'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
@@ -129,6 +132,8 @@ export function BotAutomationTargetRows(props: {
   ]
 
   const choice = botResultsToChoice(target.resultsTo)
+  const anyApp = useRouteCapability(AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY)
+  const channelApps = botResultApps(bot).filter((app) => anyApp || app === 'slack')
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const threadReady = props.threadReplies && props.hasEventThread && target.runsIn === 'new'
   const icon = (Icon: typeof MessageSquare) => () => (
@@ -147,8 +152,8 @@ export function BotAutomationTargetRows(props: {
           }
         ]
       : []),
-    // A channel post goes through the agent's Slack app, so it needs one.
-    ...(bot.slack || choice === 'channel'
+    // A channel post goes through a chat app the agent is in, so it needs one.
+    ...(channelApps.length > 0 || choice === 'channel'
       ? [
           {
             value: 'channel' as const,
@@ -275,7 +280,9 @@ export function BotAutomationTargetRows(props: {
           value={botResultsPlace(posted)}
           placeholder={
             choice === 'channel'
-              ? t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
+              ? channelApps.some((app) => app !== 'slack')
+                ? t('automations.botTarget.anyChannelPlaceholder', 'Name of a channel or group')
+                : t('automations.botTarget.channelPlaceholder', '#channel or a Slack link')
               : t(
                   'automations.botTarget.linearIssuePlaceholder',
                   'Issue key (e.g. ENG-123) or a Linear link'

@@ -53,9 +53,9 @@ export const MANY_WORKSPACES = [
   ...WORKSPACES,
   ...[
     'fix-connectors-say-so-when-a-long-approval-is-waiting',
-    'cart-badge',
-    'payment-retries',
-    'mobile-nav',
+    'ana/cart-badge',
+    'ana/payment-retries',
+    'ana/mobile-nav',
     'invoice-export',
     'dark-mode',
     'rate-limits',
@@ -159,7 +159,7 @@ export function StartPage({
             onPick: noop,
             onCleared: noop
           },
-          noProject: { selected: false, onSelect: noop },
+          noProject: { selected: false, onSelect: noop, onNewChat: noop },
           contacts: {
             offered: true,
             list: CONTACTS,

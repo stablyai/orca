@@ -1,3 +1,4 @@
+import { overlayEnvironmentKeepingNames } from '../../shell/launch/environment-overlay'
 import { addWslEnvKeys } from '../../shell/wsl/wsl-env'
 
 const GIT_CONFIG_WSLENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
@@ -8,7 +9,7 @@ export function mergeGitConfigEnvProtocol(
   baseEnv: NodeJS.ProcessEnv,
   overrideEnv: NodeJS.ProcessEnv | undefined
 ): NodeJS.ProcessEnv {
-  const next = { ...baseEnv, ...overrideEnv }
+  const next = overlayEnvironmentKeepingNames(baseEnv, overrideEnv)
   if (!overrideEnv || !Object.keys(overrideEnv).some((key) => GIT_CONFIG_WSLENV_KEY_RE.test(key))) {
     return next
   }
@@ -28,7 +29,7 @@ export function mergeGitConfigEnvProtocol(
 }
 
 /** Return the safe append position for Git's indexed-config environment protocol. */
-export function readValidGitConfigEnvCount(env: NodeJS.ProcessEnv): number | null {
+function readValidGitConfigEnvCount(env: NodeJS.ProcessEnv): number | null {
   const rawCount = env.GIT_CONFIG_COUNT
   const indexedKeys = Object.keys(env).filter((key) => GIT_CONFIG_INDEXED_KEY_RE.test(key))
   if (rawCount === undefined) {

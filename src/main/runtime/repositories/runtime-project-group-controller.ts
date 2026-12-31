@@ -1,5 +1,8 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
+import {
+  THREAD_HOME_REQUEST,
+  UNNAMED_THREAD_HOME
+} from '../../../shared/folder-workspaces/thread-home'
 import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
@@ -31,6 +34,7 @@ import {
   getFolderWorkspacePathStatus,
   getFolderWorkspacePathStatusForPath
 } from '../../project-groups/folder-workspace-path-status'
+import { offlineWslFolderRefusal } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
   runtimeVisibleFolderWorkspace,
@@ -200,7 +204,7 @@ export class RuntimeProjectGroupController {
       return createThreadWorkspace(store, (thread) =>
         this.createInGroup(store, {
           ...thread,
-          name: 'New thread',
+          name: UNNAMED_THREAD_HOME,
           pendingFirstAgentMessageRename: true,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
@@ -228,10 +232,15 @@ export class RuntimeProjectGroupController {
       // An explicit folder on a WSL host must not be a Windows drive; refused before any store write.
       await refuseWslHostWindowsDrivePath(folderPath)
     }
+    const connectionId = input.connectionId ?? group.connectionId ?? null
+    const offlineRefusal = connectionId ? null : offlineWslFolderRefusal(folderPath)
+    if (offlineRefusal) {
+      throw new FolderWorkspaceCreateRefusedError(offlineRefusal)
+    }
     const status = await getFolderWorkspacePathStatusForPath({
       folderPath,
       projectGroupId: group.id,
-      connectionId: input.connectionId ?? group.connectionId ?? null,
+      connectionId,
       projectGroups,
       repos: store.getRepos()
     })

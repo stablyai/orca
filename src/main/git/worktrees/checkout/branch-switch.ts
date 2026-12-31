@@ -105,7 +105,8 @@ export async function withCheckoutLock<T>(worktreePath: string, run: () => Promi
 }
 
 function changedFilesReason(status: GitStatusResult): string {
-  const count = status.statusLength ?? status.entries.length
+  // Why: a partially staged file has a staged and an unstaged entry; count it once.
+  const count = status.statusLength ?? new Set(status.entries.map((entry) => entry.path)).size
   const first = status.entries[0]
   const submodule = status.entries.find((entry) => entry.submodule)
   if (submodule) {
@@ -357,7 +358,9 @@ export async function switchBranchGuarded(
               "Orca couldn't check out this commit. Check this repository in a terminal, then try again."
           )
         }
-        throw typeof target === 'string' ? error : branchSwitchFailure(error, branch)
+        throw typeof target === 'string'
+          ? error
+          : branchSwitchFailure(error, branch, resolved.creation?.kind)
       }
       deps.onSwitched?.()
       const stderr = readGitCommandFailureStderr(error) ?? ''

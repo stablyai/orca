@@ -1,5 +1,5 @@
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { CodexRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { ProviderAccountSelection } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import {
   getProviderAccountRuntime,

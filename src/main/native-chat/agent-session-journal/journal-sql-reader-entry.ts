@@ -1,7 +1,7 @@
 import { JournalProviderHistoryPages } from './provider-history/journal-provider-history-pages'
 import { legacyProofReply } from './legacy-retirement/journal-legacy-proof-reply'
 import { measureJournalConversionStorage } from './conversion/journal-conversion-storage'
-import { JournalForkPreparation } from './forks/journal-fork-preparation'
+import type { JournalForkPreparation } from './forks/journal-fork-preparation'
 import { parentPort, workerData } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -22,7 +22,11 @@ import * as WorkerLedger from '../../worker-threads/worker-send-ledger'
 import { settleJournalLazyOutputs } from './output/journal-stored-output'
 import { measureJournalReaderReply } from './sql-reader/journal-sql-reader-reply-limit'
 import * as ReplyCredit from './sql-reader/journal-sql-reader-reply-credit'
-import { SlowSnapshotTimer } from './sql-reader/journal-read-snapshot-span'
+import {
+  JOURNAL_READ_SNAPSHOT_SLOW_MS,
+  SlowSnapshotTimer,
+  timedSqliteStatement
+} from './sql-reader/journal-read-snapshot-span'
 import { JournalSqlReaderWalGap } from './sql-reader/journal-sql-reader-wal-gap'
 
 WorkerLedger.installWorkerSendLedger('orca-journal-sql-reader')
@@ -157,15 +161,45 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     if (!fork && operation.kind !== 'conversion-release') {
       await walGap.wait()
     }
+    // A staged export releases each read transaction before formatting and file writes.
+    if (
+      operation.kind === 'point' &&
+      operation.request.operation.kind === 'continuation-transcript'
+    ) {
+      const { stageContinuationTranscript } =
+        await import('../conversation-context/agent-session-continuation-transcript')
+      let longest = 0
+      const transcript = await stageContinuationTranscript(
+        db,
+        operation.request.sessionId,
+        operation.request.operation.input,
+        (source, request) =>
+          timedSqliteStatement(
+            (ms) => {
+              longest = Math.max(longest, ms)
+            },
+            () => readJournalSqlPoint(source, request)
+          )
+      )
+      reply({
+        type: 'point',
+        id,
+        result: { kind: 'continuation-transcript', transcript },
+        ...(longest >= JOURNAL_READ_SNAPSHOT_SLOW_MS ? { snapshotMs: longest } : {})
+      })
+      return
+    }
     snapshotTimer.start(operation)
     switch (operation.kind) {
-      case 'fork-prepare':
+      case 'fork-prepare': {
         if (fork || conversions.size) {
           throw new Error('fork reader reservation is not exclusive')
         }
+        const { JournalForkPreparation } = await import('./forks/journal-fork-preparation')
         fork = { id, preparation: new JournalForkPreparation(db, operation.input) }
         reply({ type: 'fork-prepared', id })
         break
+      }
       case 'fork-next':
         if (fork?.id !== operation.preparationId) {
           throw new Error('fork reader preparation is no longer available')

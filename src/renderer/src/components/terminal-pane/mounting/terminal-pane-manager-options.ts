@@ -218,9 +218,8 @@ export function createTerminalPaneManagerOptions(
         getActionDestinations: (linkUrl) => context.getHttpLinkActionDestinations(paneId, linkUrl)
       })
     },
-    linkOpenHint: context.getUrlOpenLinkHint,
-    formatLinkTooltip: (paneId, url, hint) =>
-      formatTerminalUrlTooltip(url, hint, context.getHttpLinkSourceOwnerForPane(paneId)),
+    formatLinkTooltip: (paneId, url) =>
+      formatTerminalUrlTooltip(url, context.getHttpLinkSourceOwnerForPane(paneId)),
     initialRenderingSuspended: !isVisibleRef.current,
     // Reopening the floating panel must rebuild silently corrupted glyph atlases.
     retainHiddenWebgl: worktreeId !== FLOATING_TERMINAL_WORKTREE_ID,

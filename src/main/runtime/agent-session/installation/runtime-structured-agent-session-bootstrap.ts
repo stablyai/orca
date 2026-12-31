@@ -1,3 +1,7 @@
+import {
+  openCodeProfileStatus,
+  replacementOpenCodeHome
+} from '../../../opencode/accounts/opencode-account-removal'
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
@@ -38,6 +42,7 @@ import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-
 import type { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { isPhoneFinishSnoozed } from '../../push/notifications/thread-notification-snoozes'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/chat/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../agent-acp/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
@@ -188,8 +193,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      resolveSwitchAccountHome: (agent, record, permissionMode) =>
-        context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
+      openCodeProfileStatus,
+      resolveSwitchAccountHome: async (agent, record, permissionMode, model) =>
+        agent === record.provider
+          ? replacementOpenCodeHome(context.requireStore().getSettings(), model, record.accountHome)
+          : context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,
@@ -245,6 +253,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         context.structuredChatMessageOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),
       attentionDelivery: createStructuredAttentionMobileDelivery({
+        isFinishSnoozed: (paneKey, news) =>
+          isPhoneFinishSnoozed(context.requireStore(), paneKey, news),
         readNotificationSettings: () => context.requireStore().getSettings().notifications,
         readWorkspaceLabels: (scope) =>
           readStructuredAttentionWorkspaceLabels(context.requireStore(), scope),

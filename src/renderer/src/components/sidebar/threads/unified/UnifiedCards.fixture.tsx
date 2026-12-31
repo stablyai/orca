@@ -118,7 +118,14 @@ function card(
           ? {
               ...NO_UNIFIED_THREADS,
               projection: useAppStore.getState().agentStatusByPaneKey.projection,
-              actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
+              actions: {
+                open: () => {},
+                archive: () => {},
+                restore: () => {},
+                remove: () => {},
+                snooze: async () => true,
+                wake: () => {}
+              },
               threadPanes: new Map(panes.map((key) => [key, 'open'])),
               archivedPanes: new Map(archived ? [[worktrees[0].id, new Set([panes[1]])]] : []),
               earlier: new Map([

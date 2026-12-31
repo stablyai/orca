@@ -49,9 +49,7 @@ function BundledAgentSkillSetupPanel({
   showInstallWhenInstalled = true,
   showRecheckWhenInstalled = true,
   installLabel,
-  installedInstallLabel,
   installVariant = 'outline',
-  actionHint,
   footer,
   onRecheck,
   freshnessSkillName
@@ -61,9 +59,6 @@ function BundledAgentSkillSetupPanel({
   const t = useTranslate()
   const resolvedInstallLabel =
     installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
-  const resolvedInstalledInstallLabel =
-    installedInstallLabel ??
-    t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
   const recheckAfterInstall = useCallback(
     () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
     [freshnessSkillName, onRecheck]
@@ -157,7 +152,7 @@ function BundledAgentSkillSetupPanel({
                 : action.kind === 'run' && action.changes
                   ? bundledSkillSetupActionLabel(action.changes, t)
                   : installed
-                    ? resolvedInstalledInstallLabel
+                    ? t('auto.components.settings.AgentSkillSetupPanel.updateLabel', 'Update')
                     : resolvedInstallLabel}
           </Button>
         </BundledSkillReplaceHint>
@@ -220,7 +215,6 @@ function BundledAgentSkillSetupPanel({
           }
           className="mt-2"
         />
-        {actionHint}
         {footerContent}
       </SkillSetupRow>
     )
@@ -304,7 +298,6 @@ function BundledAgentSkillSetupPanel({
             }
             className="mt-2"
           />
-          {actionHint ? <div className="mt-2">{actionHint}</div> : null}
         </div>
         {footerContent ? (
           <div className="mt-5 border-t border-border/60 pt-5">{footerContent}</div>

@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { joinHostModelListingWait } from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -153,4 +154,51 @@ export function useSavedAgentPickerAnswers(
       prefetchSavedAgentPickerAnswers(target, worktree, wanted.split(' ').filter(isTuiAgent))
     }
   }, [enabled, executionHostId, worktree, wanted])
+}
+
+/** Has the host list one agent's models while its menu is closed, and again once that list is dropped. */
+export function useListedAgentPickerAnswer(
+  agent: Agent | undefined,
+  executionHostId: string | undefined,
+  worktree: string | undefined
+): void {
+  const [drops, setDrops] = useState(0)
+  useEffect(() => {
+    const target = agent && structuredAgentSessionTargetForHost(executionHostId)
+    if (!target) {
+      return
+    }
+    const listed = optionCatalogAgent(agent)
+    const hostKey = structuredAgentSessionHostKey(target)
+    const generation = hostModelCatalogAgentGeneration(target, listed)
+    const leave = joinHostModelListingWait(
+      `picker\u0000${answerKey(target, listed, worktree)}\u0000${generation}`,
+      async () => {
+        const params = { agent: listed, ...(worktree ? { worktree } : {}) }
+        const answer = await callStructuredAgentSession(target, 'agentSession.modelCatalog', params)
+        // Old hosts refuse waitForListing, so wait only once the host says a listing is running.
+        return answer.listingInProgress
+          ? callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+              ...params,
+              waitForListing: true
+            })
+          : answer
+      },
+      (answer) => {
+        // An account change since makes it another account's.
+        if (answer && hostModelCatalogAgentGeneration(target, listed) === generation) {
+          rememberAgentPickerAnswer(target, agent, worktree, answer)
+        }
+      }
+    )
+    const unsubscribe = subscribeHostModelCatalogForgotten((key, agents) => {
+      if (key === hostKey && (!agents || agents.includes(listed))) {
+        setDrops((count) => count + 1)
+      }
+    })
+    return () => {
+      leave()
+      unsubscribe()
+    }
+  }, [agent, executionHostId, worktree, drops])
 }

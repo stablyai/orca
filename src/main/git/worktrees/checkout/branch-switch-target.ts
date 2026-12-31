@@ -2,21 +2,23 @@ import {
   type BranchSwitchTarget,
   type BranchSwitchCreation,
   isBranchNameValid
-} from '../../../../shared/git/branch-switch-target'
+} from '#shared/git/branch-switch-target'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { branchBlockedReason } from '../../refs/resolution/branch-namespace-conflict'
+import { HostCopyError, type HostCopyErrorData } from '#shared/host-copy/host-copy-error'
 
-export class BranchSwitchCollisionError extends Error {
+export class BranchSwitchCollisionError extends HostCopyError {
+  declare readonly data: HostCopyErrorData & { existingBranch: string }
+
   constructor(readonly branch: string) {
-    super(`A local branch named ${branch} already exists. Switch to that branch instead.`)
-  }
-  get data() {
-    return { existingBranch: this.branch }
+    super('branchAlreadyExists', { branch })
+    this.data = { ...this.data, existingBranch: branch }
   }
 }
 
@@ -50,13 +52,13 @@ export async function validateNewBranchName(
   options: GitRuntimeOptions
 ): Promise<void> {
   if (!isBranchNameValid(name)) {
-    throw new Error('This branch name is invalid. Choose a different name.')
+    throw new HostCopyError('branchNameInvalid')
   }
   await gitExecFileAsync(
     ['check-ref-format', '--branch', name],
     gitOptionsForWorktree(path, options)
   ).catch(() => {
-    throw new Error('This branch name is invalid. Choose a different name.')
+    throw new HostCopyError('branchNameInvalid')
   })
 }
 
@@ -72,7 +74,7 @@ export async function resolveBranchSwitchTarget(
     return { branch: target.name, creation: { kind: 'new' } }
   }
   if (!isBranchNameValid(target.name)) {
-    throw new Error('This branch name is invalid. Choose a different name.')
+    throw new HostCopyError('branchNameInvalid')
   }
   const full =
     target.kind === 'local'
@@ -90,9 +92,7 @@ export async function resolveBranchSwitchTarget(
     .map((line) => line.split('\t'))
   const selected = rows.find((row) => row[0] === full)
   if (!selected || selected[2]) {
-    throw new Error(
-      'This branch is no longer available. Refresh the branch list and choose another branch.'
-    )
+    throw new HostCopyError('branchNoLongerAvailable')
   }
   if (target.kind === 'local') {
     return { branch: target.name }
@@ -107,9 +107,7 @@ export async function resolveBranchSwitchTarget(
       if (options.signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
         throw error
       }
-      throw new Error(
-        "Orca couldn't read this repository's remotes. Check its remote settings in a terminal, then try again."
-      )
+      throw new HostCopyError('branchRemotesUnreadable')
     })
   ).stdout
     .trim()
@@ -118,9 +116,7 @@ export async function resolveBranchSwitchTarget(
   const remotePath = full.slice('refs/remotes/'.length)
   const remote = remotes.find((name) => name && remotePath.startsWith(`${name}/`))
   if (!remote) {
-    throw new Error(
-      'This remote is no longer configured. Fetch from a configured remote, then try again.'
-    )
+    throw new HostCopyError('branchRemoteNotConfigured')
   }
   const branch = remotePath.slice(remote.length + 1)
   if (rows.some((row) => row[0] === `refs/heads/${branch}`)) {
@@ -129,7 +125,11 @@ export async function resolveBranchSwitchTarget(
   return { branch, creation: { kind: 'remote', startPoint: full } }
 }
 
-export function branchSwitchFailure(error: unknown, branch: string): Error {
+export function branchSwitchFailure(
+  error: unknown,
+  branch: string,
+  creationKind?: BranchSwitchCreation['kind']
+): Error {
   if (error instanceof BranchSwitchCollisionError) {
     return error
   }
@@ -142,37 +142,31 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
     text
   )
   if (occupied) {
-    return new Error(
-      `Checked out in ${occupied[2]}. Open that workspace or switch its branch in a terminal, then try again.`
-    )
+    return new HostCopyError('branchCheckedOutElsewhere', { path: occupied[2] })
   }
-  const blocked = blockedBranchNameFailure(text, branch)
-  if (blocked) {
-    return new Error(blocked)
+  const blocker = blockingBranchOf(text)
+  if (blocker) {
+    const reason = branchBlockedReason(branch, blocker)
+    return new Error(creationKind === 'remote' ? reason : `${reason} Pick a different branch name.`)
   }
-  const tracking = branchSwitchTrackingFailure(text, branch)
-  if (tracking) {
-    return new Error(tracking)
-  }
-  return new Error(
-    "Orca couldn't switch branches. Check this repository in a terminal, then try again."
-  )
+  return trackingFailure(text, branch) ?? new HostCopyError('branchSwitchFailed')
 }
 
 /** Git cannot hold both `feature` and `feature/login`; it names the branch in the way. */
-export function blockedBranchNameFailure(text: string, branch: string): string | null {
-  const blocking = /'refs\/heads\/([^']+)' exists; cannot create 'refs\/heads\//.exec(text)?.[1]
-  return blocking
-    ? `Branch "${branch}" is blocked by existing branch "${blocking}". Pick a different branch name.`
-    : null
+export function blockingBranchOf(text: string): string | undefined {
+  return /'refs\/heads\/([^']+)' exists; cannot create 'refs\/heads\//.exec(text)?.[1]
 }
 
 export function branchSwitchTrackingFailure(text: string, branch: string): string | null {
+  return trackingFailure(text, branch)?.message ?? null
+}
+
+function trackingFailure(text: string, branch: string): HostCopyError | null {
   if (/cannot set up tracking information/.test(text)) {
-    return `Orca couldn't set up tracking for ${branch} because this remote branch isn't included in the remote's fetch settings. Update that remote's fetch settings, fetch the branch, then try again.`
+    return new HostCopyError('branchTrackingNotFetched', { branch })
   }
   if (/could not lock config|config.*lock|config.lock/.test(text)) {
-    return "Orca couldn't set up tracking because another Git action is updating this repository. Wait for it to finish, then try again."
+    return new HostCopyError('branchTrackingBusy')
   }
   return null
 }

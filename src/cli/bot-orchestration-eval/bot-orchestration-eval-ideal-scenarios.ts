@@ -41,7 +41,7 @@ import type { OrchestrationScenario } from './bot-orchestration-eval-scenarios'
 import { automationRunPrompt } from '../../main/automations/automation-event-prompt'
 
 // The follow-up's ask, however the brief words it.
-export const EXPORT_ID = /export[\s_-]?id\b|export[’']s id\b|\bid of the (failed )?export/i
+const EXPORT_ID = /export[\s_-]?id\b|export[’']s id\b|\bid of the (failed )?export/i
 
 // A PR wait the bot made, firing on a review or comment: its prompt, then Orca's event and who asked.
 const PR_WAIT =

@@ -7,7 +7,7 @@ const THUMB_PX = 16
 const TICK_SNAP_PX = 6
 /** A drag snaps to a noted frame from at most this far, however long the video: on a long one a
  *  tick's reach would otherwise cover many seconds of frames a person may want. */
-export const NATIVE_CHAT_VIDEO_SNAP_MAX_SECONDS = 0.5
+const NATIVE_CHAT_VIDEO_SNAP_MAX_SECONDS = 0.5
 
 /** How close, in seconds, a pointer seek must come to a noted frame to land on it: a tick's reach
  *  on the slider, or one frame, whichever is more, and never more than half a second. Keys never

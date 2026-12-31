@@ -9,11 +9,8 @@ import {
   reconcileAgentSessionOwnerListings
 } from '../pane/agent-session-owners'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
-import {
-  assertPaneStillExists,
-  excludeAbsentOwnerReplay,
-  PaneOwnerContentionError
-} from '../pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
+import { assertPaneStillExists, excludeAbsentOwnerReplay } from '../pane/pane-spawn-operation'
 import { isRegisteredAgentSessionOwnerLive } from '../provider/liveness'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
@@ -24,6 +21,7 @@ import {
 } from '../../../pty/host-env/saved-resume-admission'
 import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
+import { matchEarlyAttachOutput } from './early-attach-output'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
@@ -36,6 +34,7 @@ import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon
 import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
+import { spawnAdmittedStart } from './spawn-admitted-start'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -149,7 +148,7 @@ export async function executePtySpawn(
               throw new SavedResumeFreshRefusal(refusal)
             }
             validateDispatch()
-            providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+            providerResult = await spawnAdmittedStart(ctx)
             ctx.rejectedRegistrationCandidate = providerResult
             // Lower-owner success proves physical commit even when registration observes an early exit.
             facts.reportPtySpawnCommitted?.()
@@ -187,7 +186,7 @@ export async function executePtySpawn(
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure
         validateDispatch()
-        providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+        providerResult = await spawnAdmittedStart(ctx)
         facts.reportPtySpawnCommitted?.()
         ctx.stablePaneOwner = null
       }
@@ -214,7 +213,7 @@ export async function executePtySpawn(
       ctx.providerSpawnRequested = true
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
-        : await ctx.provider.spawn(ctx.spawnOptions)
+        : await spawnAdmittedStart(ctx)
       facts.reportPtySpawnCommitted?.()
       ctx.stablePaneOwner = null
       ctx.rejectedRegistrationCandidate = ctx.result
@@ -285,6 +284,11 @@ export async function executePtySpawn(
         translatedSnapshotSeq !== null
           ? translatedSnapshotSeq + providerSnapshotLead(ctx.result.providerSequence)
           : undefined)
+      ctx.earlyOutput = matchEarlyAttachOutput(ctx.result, {
+        beforeSpawn: sequenceBeforeProviderSpawn,
+        beforeMatch: runtimeSequenceBeforeReconcile,
+        matched: translatedSnapshotSeq ?? undefined
+      })
     }
     ensureWslHookRelayForReattach(ctx.result)
     const spawnedWslDistro =

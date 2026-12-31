@@ -145,7 +145,8 @@ export function useNativeChatComposerKeyDown({
           autocomplete.dispatchable
         ) {
           event.preventDefault()
-          dispatchPickerCommand(item)
+          const pick = item.insertOnPick ? completePickerItem : dispatchPickerCommand
+          pick(item)
           return
         }
         if (picks && items.length > 0) {
@@ -185,7 +186,8 @@ export function useNativeChatComposerKeyDown({
           return
         }
         // With no picker open, Esc first drops a reply the message box holds, then interrupts.
-        if (!cancelNativeChatReplyFrom(event.target)) {
+        // A held key is one press, so it cannot confirm its own Stop.
+        if (!event.repeat && !cancelNativeChatReplyFrom(event.target)) {
           interrupt?.()
         }
         return
@@ -194,8 +196,9 @@ export function useNativeChatComposerKeyDown({
       const recallingDown =
         event.key === 'ArrowDown' &&
         Boolean(recallRef.current && isNativeChatRecallActive(recallRef.current.position, draft))
+      // Why: a picker with no matches lets Enter through; inside a code fence it must still add a line.
       if (
-        autocomplete.mode === 'none' &&
+        (autocomplete.mode === 'none' || (enter === 'send' && !event.repeat)) &&
         !recallingDown &&
         !isSendChord &&
         applyMarkdownKey(event, inputRef?.current ?? null, enterAddsLine)
