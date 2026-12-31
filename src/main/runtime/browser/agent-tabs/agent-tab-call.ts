@@ -7,7 +7,7 @@ import type { AgentOwnTabs, AgentTab } from './agent-own-tabs'
 type TabTarget = { page?: string; worktree?: string }
 type TabRow = Record<string, unknown>
 
-export type AgentTabCall = {
+type AgentTabCall = {
   method: string
   params: unknown
   /** Null when Orca can't tell which agent called; its commands then follow the workspace's tab. */
