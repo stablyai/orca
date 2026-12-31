@@ -8,7 +8,16 @@ import type { BackendWslMoveBrowserAction } from '#shared/backend/backend-runtim
 import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import { finishJournaledProjectMoves } from '../startup/wsl-startup/journaled-project-moves'
-import { adoptWslHostsGate, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import {
+  isDistroWorktreeMoveSettled,
+  listDistroWorktreeMoves
+} from '../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
+import { listWslDriveUncConversionsForProfile } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
+import {
+  adoptWslHostsGate,
+  wslHostsGateOpen,
+  wslHostsServing
+} from '../wsl/host-lifecycle/wsl-host-gate'
 
 type CallBrowserHost = (params: {
   op: 'wslMoveBrowser'
@@ -58,17 +67,64 @@ export async function configureBackendWslHostsGate(
   })
 }
 
+type MoveRestartReason = 'wsl-drive-conversion' | 'distro-worktree-move'
+
+function pendingMoveRestart(
+  userDataPath: string,
+  profileId: string,
+  coreReadyAt: number
+): MoveRestartReason | undefined {
+  try {
+    if (
+      wslHostsGateOpen() &&
+      listWslDriveUncConversionsForProfile(userDataPath, profileId).some(
+        ({ phase, createdAt }) => phase === 'prepared' && Date.parse(createdAt) > coreReadyAt
+      )
+    ) {
+      return 'wsl-drive-conversion'
+    }
+  } catch (error) {
+    console.warn('[wsl-drive-unc] Could not check for a pending conversion:', error)
+  }
+  // A branch can be between folders even with the gate closed.
+  try {
+    if (
+      listDistroWorktreeMoves(userDataPath).some(
+        (move) =>
+          move.profileId === profileId &&
+          !isDistroWorktreeMoveSettled(move) &&
+          Date.parse(move.createdAt) > coreReadyAt
+      )
+    ) {
+      return 'distro-worktree-move'
+    }
+  } catch (error) {
+    console.warn('[wsl-move] Could not check for a pending worktree move:', error)
+  }
+  return undefined
+}
+
 /**
  * `progress` re-arms the supervisor's 30 s no-progress kill: before each step and each conversion
  * store, so a slow conversion or move pass reads as progress rather than a stuck startup.
  */
 export function createBackendWslStartup(
-  userDataPath: string,
+  { paths, coreReadyAt }: Pick<BackendBootstrap, 'paths' | 'coreReadyAt'>,
   progress: (stage: string) => void,
-  callHost: CallBrowserHost
+  callHost: CallBrowserHost,
+  restartToFinishMove: (reason: MoveRestartReason) => void
 ): ProfileStateWslStartup {
+  const userDataPath = paths.userData
   return {
     async beforeDriveAnswers(profileId) {
+      if (coreReadyAt !== undefined) {
+        // A clock change can suppress a restart, but never allow a rewrite under live windows.
+        const reason = pendingMoveRestart(userDataPath, profileId, coreReadyAt)
+        if (reason) {
+          restartToFinishMove(reason)
+        }
+        return
+      }
       await finishJournaledProjectMoves(userDataPath, profileId, progress)
     },
     async beforeStore() {
@@ -85,6 +141,24 @@ export function createBackendWslStartup(
       progress('wsl-move-startup')
       const { startWslMoveStartup } =
         await import('../persistence/moving-wsl-projects/startup/wsl-move-startup')
+      if (coreReadyAt !== undefined) {
+        // Until the window relay takes over, a surviving page cannot confirm a safe rewrite.
+        const { setWslMoveReloadableWindows } =
+          await import('../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold')
+        const noop = () => {}
+        setWslMoveReloadableWindows(() => [
+          {
+            isDestroyed: () => false,
+            lockAndSave: async () => ({ saved: false, unsavedFiles: [] }),
+            unsavedFiles: async () => [],
+            unlock: noop,
+            reload: noop,
+            allowUnload: () => noop,
+            onPageLeft: () => noop,
+            onLoadedOrGone: () => noop
+          }
+        ])
+      }
       await startWslMoveStartup(
         userDataPath,
         store,
