@@ -313,5 +313,6 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
 > & {
   target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'instanceId'>
   allowUnverifiedPtyStop?: boolean
+  beforeCompanionDelete?: (path: string) => Promise<void>
   keepCompanionChanges?: boolean
 }
