@@ -16,6 +16,8 @@ export function useCommentBoxOverKeyboard(below: number, bottomInset: number) {
   const columnRef = useRef<HostInstance>(null)
   const scrollRef = useRef<ScrollViewInstance>(null)
   const atEnd = useRef(false)
+  // A sent comment, or the word that it was refused, moves the box with the keyboard down too.
+  const justSent = useRef(false)
   const overInset = useMobileSessionKeyboardLift(bottomInset, columnRef)
   const lift = Math.max(0, overInset - (below - bottomInset))
   const isUp = lift > 0
@@ -28,7 +30,7 @@ export function useCommentBoxOverKeyboard(below: number, bottomInset: number) {
   }, [isUp])
   const ride = useKeyboardRide(columnRef, { pad: lift, floor: 0, below })
   const holdEnd = () => {
-    if (isUp && atEnd.current) {
+    if ((isUp || justSent.current) && atEnd.current) {
       scrollRef.current?.scrollToEnd({ animated: false })
     }
   }
@@ -37,8 +39,14 @@ export function useCommentBoxOverKeyboard(below: number, bottomInset: number) {
   return {
     column: { ref: columnRef, ride },
     lift,
+    onSend: () => {
+      justSent.current = true
+    },
     scroll: {
       ref: scrollRef,
+      onTouchStart: () => {
+        justSent.current = false
+      },
       onLayout: holdEnd,
       onContentSizeChange: holdEnd,
       scrollEventThrottle: 1,
