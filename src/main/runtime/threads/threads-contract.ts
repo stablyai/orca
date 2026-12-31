@@ -1,4 +1,10 @@
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type {
+  AgentSessionArchiveResult,
+  AgentSessionSidebarListResult,
+  AgentSessionUnarchiveResult
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-sidebar-params'
 import type {
   ThreadsChangeRequest,
   ThreadsSyncRequest
@@ -38,6 +44,12 @@ export type Threads = {
   placedAt(source: RuntimeWorktreeAgentSource): number
   listClosed(revision?: string): Promise<ThreadsListResult>
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult>
+  listSidebarChats(params: {
+    worktreeId?: string
+    includeArchived?: boolean
+  }): Promise<AgentSessionSidebarListResult>
+  archiveSidebarChat(conv: AgentSessionConversationView): Promise<AgentSessionArchiveResult>
+  unarchiveSidebarChat(conv: AgentSessionConversationView): Promise<AgentSessionUnarchiveResult>
 
   /** What this host keeps of every thread, after taking in what a desktop kept. */
   sync(request: ThreadsSyncRequest): ThreadsSyncResult
@@ -58,14 +70,37 @@ export type Threads = {
 }
 
 export type ThreadsDeps = {
-  host: RuntimeHost
-  records: TerminalRecords
-  catalog: WorkspaceLookups
-  events: RuntimeEvents
-  agents: PaneAgents
-  bots: RuntimeBots
-  mail: AgentMail
-  queries: TerminalQueries
-  tabClose: SessionTabClosing
-  ptyHost: PtyHost
+  host: Pick<RuntimeHost, 'store' | 'requireStore'> & {
+    inputs: Pick<RuntimeHost['inputs'], 'retireUserClosedPaneResume'>
+  }
+  records: Pick<
+    TerminalRecords,
+    'hasLiveTerminalForPaneKey' | 'getTerminalHandleForPaneKey' | 'getPtyRecordForPaneKey'
+  >
+  catalog: Pick<
+    WorkspaceLookups,
+    'listResolvedWorktreeSnapshot' | 'visibleResolvedWorktreeSnapshot'
+  >
+  events: Pick<RuntimeEvents, 'emitClientEvent' | 'notifyThreadsChanged'> & {
+    agentList: Pick<RuntimeEvents['agentList'], 'noteFallback'>
+  }
+  agents: Pick<
+    PaneAgents,
+    | 'readAgentStatusOfPanes'
+    | 'readPaneAgentIdentity'
+    | 'getAgentStatusOrchestrationContextForPaneKey'
+  > & {
+    paneAgentStatuses: Pick<PaneAgents['paneAgentStatuses'], 'list'>
+    agentTransitions: Pick<PaneAgents['agentTransitions'], 'subscribeHostLists'>
+  }
+  bots: Pick<
+    RuntimeBots,
+    'agentOrchestrationByPaneKey' | 'agentListChangedBotIds' | 'botOfWorkspace'
+  >
+  mail: {
+    orchestrationSenderNames: Pick<AgentMail['orchestrationSenderNames'], 'agentRowNamer'>
+  }
+  queries: Pick<TerminalQueries, 'inspectTerminalProcess'>
+  tabClose: Pick<SessionTabClosing, 'closeTerminal' | 'closeMobileSessionTab'>
+  ptyHost: Pick<PtyHost, 'ptyController'>
 }

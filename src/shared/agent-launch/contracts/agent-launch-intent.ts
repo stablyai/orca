@@ -59,6 +59,10 @@ export type AgentLaunchIntent = {
   nativeChatDefault?: boolean
   /** `agent.launch`'s `surface`: the user's pick for this launch, ahead of either default. */
   surface?: AgentLaunchSurface
+  /** Ephemeral helper chats auto-archive from the sidebar once settled without an open tab. */
+  ephemeral?: true
+  /** Optional explicit parent Orca session ID for delegated chat provenance. */
+  parentSessionId?: string
   /** Host-only: efforts this host's own listing offers this launch's model; never read from a client. */
   listedEfforts?: readonly string[]
 }

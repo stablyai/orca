@@ -20,8 +20,14 @@ import {
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_EPHEMERAL_RUNTIME_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '#shared/agent-session/identity/orca-session-address'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -52,6 +58,21 @@ export type CliAgentLaunch = {
   sessionOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
+  ephemeral?: true
+  parentSessionId?: string
+}
+
+function readParentSessionFlag(flags: Flags): string | undefined {
+  if (!flags.has('parent-session')) {
+    return undefined
+  }
+  const raw = getRequiredStringFlag(flags, 'parent-session')
+  const normalized = normalizeAgentReference(raw)
+  const sessionId = parseOrcaSessionAddress(normalized) ?? normalized
+  if (!isOrcaSessionId(sessionId)) {
+    throw new RuntimeClientError('invalid_argument', 'Malformed --parent-session session ID')
+  }
+  return sessionId
 }
 
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
@@ -105,10 +126,14 @@ export function readCliAgentLaunch(
   if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
     throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
   }
+  const ephemeral = flags.get('ephemeral') === true ? (true as const) : undefined
+  const parentSessionId = readParentSessionFlag(flags)
   return {
     agent,
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
+    ...(ephemeral ? { ephemeral } : {}),
+    ...(parentSessionId ? { parentSessionId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
   }
@@ -136,6 +161,18 @@ export function readCliCustomCliLaunch(flags: Flags): { prompt?: string } {
     throw new RuntimeClientError(
       'invalid_argument',
       '--retry-launch is not supported for custom CLI agents.'
+    )
+  }
+  if (flags.has('ephemeral')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--ephemeral is only supported for native chat agents, not custom CLI agents.'
+    )
+  }
+  if (flags.has('parent-session')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--parent-session is only supported for native chat agents, not custom CLI agents.'
     )
   }
   const prompt = getOptionalPromptFlag(flags)
@@ -176,6 +213,15 @@ export async function callAgentLaunch(
   }
   if (launch.surface && !capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)
+  }
+  if (
+    (launch.ephemeral || launch.parentSessionId) &&
+    !capabilities.includes(AGENT_LAUNCH_EPHEMERAL_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host does not support --ephemeral or --parent-session on agent launch. Update Orca on the execution host, or omit those flags.'
+    )
   }
   if (
     launch.agent === 'pi' &&

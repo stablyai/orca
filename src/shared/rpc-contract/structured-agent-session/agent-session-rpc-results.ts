@@ -59,6 +59,11 @@ import type {
   AgentSessionMcpAppReadResourceResult
 } from './structured-agent-session-mcp-app-params'
 import type {
+  AgentSessionArchiveResult,
+  AgentSessionSidebarListResult,
+  AgentSessionUnarchiveResult
+} from './structured-agent-session-sidebar-params'
+import type {
   EarlierOperationsResult,
   SendRecordedResult
 } from './structured-agent-session-send-recorded-params'
@@ -85,6 +90,7 @@ export type AgentSessionRpcResults = {
   'agentSession.acknowledgeAttention': { acknowledged: boolean }
   'agentSession.adoptCodexThreadNames': Record<string, never>
   'agentSession.approveAutoReviewDenial': AgentSessionAutoReviewApprovalResult
+  'agentSession.archive': AgentSessionArchiveResult
   'agentSession.backgroundCommand': { command: string | null }
   'agentSession.cancel': AgentSessionMutationResult<AgentSessionCancelResult>
   'agentSession.cancelUsageLimitContinue': { ok: true }
@@ -112,6 +118,7 @@ export type AgentSessionRpcResults = {
   'agentSession.history': AgentSessionHistoryResult
   'agentSession.hold': { held: true }
   'agentSession.item': AgentSessionItemResult
+  'agentSession.list': AgentSessionSidebarListResult
   'agentSession.liveTextShown': { ok: true }
   'agentSession.mcp': AgentSessionMcpResult
   'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolResult
@@ -161,6 +168,7 @@ export type AgentSessionRpcResults = {
   'agentSession.signInEnv': AgentSessionSignInEnv
   'agentSession.skipAsyncQuestions': { ok: true }
   'agentSession.threadGoal': AgentSessionMutationResult<AgentSessionThreadGoalResult>
+  'agentSession.unarchive': AgentSessionUnarchiveResult
   'agentSession.workflowAgentTranscript': AgentSessionWorkflowAgentTranscript
   'agentSessionAttachment.read': RuntimeFilePreviewResult
   'agentSessionAttachment.readTextChunk': AttachmentTextChunk

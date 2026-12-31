@@ -38,6 +38,8 @@ export type AgentLaunchSurfaceFactory = {
     /** Keep chat idle until the caller submits its first message. */
     withoutPrompt?: true
     firstMessage?: StructuredAgentSessionFirstMessage
+    ephemeral?: true
+    parentSessionId?: string
     signal?: AbortSignal
   }): Promise<AgentLaunchStructuredSurface>
   createTerminalAgent(args: {

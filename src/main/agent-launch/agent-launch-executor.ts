@@ -296,6 +296,8 @@ async function createSurface(
       ...(intent.chatOptions ? { chatOptions: intent.chatOptions } : {}),
       ...(intent.sessionId ? { sessionId: intent.sessionId } : {}),
       ...(reservedTabId ? { tabId: reservedTabId } : {}),
+      ...(intent.ephemeral ? { ephemeral: true as const } : {}),
+      ...(intent.parentSessionId ? { parentSessionId: intent.parentSessionId } : {}),
       ...launchPromptCreateInputs(intent, execution.signal)
     })
     return {

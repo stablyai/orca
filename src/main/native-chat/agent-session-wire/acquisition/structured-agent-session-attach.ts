@@ -71,6 +71,9 @@ export type AgentSessionAttachParams = {
   surfaceTabId?: string
   /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
   hostTab?: false
+  launchedByAgent?: true
+  parentSessionId?: string
+  ephemeral?: true
   launchArgs?: string[]
   /** Omit only for create intent; fingerprint the client wire form before adapter proof. */
   providerHandle?: AgentSessionWireProviderHandle
@@ -258,6 +261,9 @@ export function reserveRequestFor(input: {
     ...(input.userConversationName === undefined
       ? { conversationName: params.adopt?.conversationName ?? params.fork?.conversationName }
       : { conversationName: input.userConversationName, conversationNameSource: 'user' }),
+    ...(params.launchedByAgent ? { launchedByAgent: true as const } : {}),
+    ...(params.parentSessionId ? { parentSessionId: params.parentSessionId } : {}),
+    ...(params.ephemeral ? { ephemeral: true as const } : {}),
     expectedFence: params.envelope.expectedRuntimeFence,
     spawnToken: authority.spawnToken,
     claimKeyId: authority.claimKeyId,

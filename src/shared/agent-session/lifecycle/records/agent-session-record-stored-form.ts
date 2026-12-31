@@ -15,6 +15,7 @@ import {
   isStructuredAgentId
 } from '../provider-handles/agent-session-provider-handle-encoding'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
+import { isOrcaSessionId } from '../../identity/orca-session-address'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionBotContextKeys, AgentSessionRecord } from '../agent-session-record'
 
@@ -102,17 +103,31 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     instructionsKey,
     openedInstructionsKey,
     botContextKeys: rawContextKeys,
+    launchedByAgent: rawLaunchedByAgent,
+    parentSessionId: rawParentSessionId,
+    ephemeral: rawEphemeral,
     pastConversations: _savedInOwnRows,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
-  }: typeof record & { pendingProviderSwitch?: unknown } = record
+  }: typeof record & {
+    pendingProviderSwitch?: unknown
+    launchedByAgent?: unknown
+    parentSessionId?: unknown
+    ephemeral?: unknown
+  } = record
   const validSleep = typeof sleptAt === 'number' && Number.isFinite(sleptAt) && sleptAt > 0
   const validReopen =
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey = isKey(instructionsKey)
   const validOpenedKey = isKey(openedInstructionsKey)
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
+  const launchedByAgent = rawLaunchedByAgent === true ? (true as const) : undefined
+  const parentSessionId =
+    typeof rawParentSessionId === 'string' && isOrcaSessionId(rawParentSessionId)
+      ? rawParentSessionId
+      : undefined
+  const ephemeral = rawEphemeral === true ? (true as const) : undefined
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {
     record: {
@@ -122,6 +137,9 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validKey ? { instructionsKey } : {}),
       ...(validOpenedKey ? { openedInstructionsKey } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
+      ...(launchedByAgent ? { launchedByAgent } : {}),
+      ...(parentSessionId ? { parentSessionId } : {}),
+      ...(ephemeral ? { ephemeral } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
@@ -134,6 +152,9 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (instructionsKey !== undefined && !validKey) ||
       (openedInstructionsKey !== undefined && !validOpenedKey) ||
       (rawContextKeys !== undefined && botContextKeys === undefined) ||
+      (rawLaunchedByAgent !== undefined && launchedByAgent === undefined) ||
+      (rawParentSessionId !== undefined && parentSessionId === undefined) ||
+      (rawEphemeral !== undefined && ephemeral === undefined) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }
 }

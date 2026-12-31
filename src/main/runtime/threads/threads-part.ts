@@ -44,7 +44,9 @@ import {
   createRuntimeWorktreePsSummaryLookup
 } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { closedThreads, closedThreadTitles, loosePath } from './closed-thread-list'
+import { maybeAutoArchiveEphemeralChat } from './ephemeral-chat-auto-archive'
 import { openThreadState, placedAt, runningPanes, withChatFacts } from './open-thread-states'
+import { archiveSidebarChat, listSidebarChats, unarchiveSidebarChat } from './sidebar-chat-threads'
 import { ThreadRecordStore } from './thread-record-store'
 import { readThreadTabs, threadOfRow, type NamedRow, type ThreadTabs } from './thread-tabs'
 import type { Threads, ThreadsDeps } from './threads-contract'
@@ -151,6 +153,14 @@ export class ThreadsPart implements Threads {
     }
     this.store.saveSeen(thread, row)
     this.refreshLook(row)
+    if (thread.chat && row.state === 'done') {
+      maybeAutoArchiveEphemeralChat({
+        sessionId: thread.chat,
+        store: this.store,
+        deps: this.deps,
+        row
+      })
+    }
     if (this.hasUnsettledNews(row)) {
       this.lookAgain(row.paneKey)
     }
@@ -297,6 +307,12 @@ export class ThreadsPart implements Threads {
     ) {
       this.store.put(saved)
     }
+    maybeAutoArchiveEphemeralChat({
+      sessionId,
+      store: this.store,
+      deps: this.deps,
+      ...(row ? { row } : {})
+    })
   }
 
   agentEnded({ payload, ...ended }: EnrichedAgentHookEventPayload): void {
@@ -304,6 +320,12 @@ export class ThreadsPart implements Threads {
     const chat = chatPaneKeySessionId(row.paneKey)
     if (chat) {
       this.captureChat(chat, row)
+      maybeAutoArchiveEphemeralChat({
+        sessionId: chat,
+        store: this.store,
+        deps: this.deps,
+        row
+      })
     } else if (row.executionHost !== 'shared') {
       this.capture(row)
     }
@@ -371,6 +393,15 @@ export class ThreadsPart implements Threads {
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult> {
     return this.changes.change(request)
   }
+
+  listSidebarChats: Threads['listSidebarChats'] = (params) =>
+    listSidebarChats(this.deps, this.store, params)
+
+  archiveSidebarChat: Threads['archiveSidebarChat'] = (conv) =>
+    archiveSidebarChat(this.deps, this.store, this.changes, conv)
+
+  unarchiveSidebarChat: Threads['unarchiveSidebarChat'] = (conv) =>
+    unarchiveSidebarChat(this.deps, this.store, this.changes, conv)
 
   /** Finds a thread by its id: an open one also by its pane, or by a workspace its tab has moved from. */
   private locate(id: string): LocatedThread | undefined {

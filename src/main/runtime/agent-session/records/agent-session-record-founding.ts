@@ -20,6 +20,9 @@ export type AgentSessionRecordIdentity = Pick<
   | 'movedFrom'
   | 'conversationName'
   | 'conversationNameSource'
+  | 'launchedByAgent'
+  | 'parentSessionId'
+  | 'ephemeral'
 > & { localCopy?: true }
 
 export function agentSessionRecordIdentityFields(
@@ -57,6 +60,9 @@ export function agentSessionRecordIdentityFields(
     ...(conversationName && identity.conversationNameSource
       ? { conversationNameSource: identity.conversationNameSource }
       : {}),
+    ...(identity.launchedByAgent ? { launchedByAgent: true as const } : {}),
+    ...(identity.parentSessionId ? { parentSessionId: identity.parentSessionId } : {}),
+    ...(identity.ephemeral ? { ephemeral: true as const } : {}),
     createdAt: now,
     updatedAt: now
   }
