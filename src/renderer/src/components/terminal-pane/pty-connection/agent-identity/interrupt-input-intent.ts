@@ -11,7 +11,6 @@ import {
 } from '../../agent-status/input-inference/agent-question-answered-inference'
 import { routeQuestionAnsweredInference } from '../../agent-status/input-inference/agent-question-inference-route'
 import type { AgentInterruptInputIntent } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import { markTerminalBracketedPasteInterrupted } from '../../input/paste/terminal-bracketed-paste'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { dismissRetainedProgramResult } from '@/lib/program-status/result-retention'
 import { isRetainedProgramResult } from '../../../../../../shared/program-status/program-status-row'
@@ -41,7 +40,7 @@ export type InterruptInputIntent = {
   inputMatchesIntent: (intent: AgentInterruptInputIntent, data: string) => boolean
   inferIntentFromExactTerminalInput: (data: string) => AgentInterruptInputIntent | null
   observeSentTerminalInputIntent: (data: string, intent?: AgentInterruptInputIntent | null) => void
-  observeAcceptedTerminalInput: (data: string, intent?: AgentInterruptInputIntent | null) => void
+  observeAcceptedTerminalInput: (data: string) => void
   setPendingTerminalInputWrite: (promise: Promise<boolean | null>) => void
   flushPendingInterruptInference: () => boolean | Promise<boolean>
 }
@@ -191,13 +190,7 @@ export function installInterruptInputIntent(session: InterruptInputIntentSession
       session.observeTitleOnlyInterrupt()
     }
   }
-  session.observeAcceptedTerminalInput = (
-    data: string,
-    intent: AgentInterruptInputIntent | null = null
-  ): void => {
-    if (intent === 'ctrl-c' || data === '\x03') {
-      markTerminalBracketedPasteInterrupted(session.pane.terminal)
-    }
+  session.observeAcceptedTerminalInput = (data: string): void => {
     // All delivered input meets here; submitting AskUserQuestion must infer an answer no hook will report.
     session.questionAnsweredInference.observeSentTerminalInput(data)
     if (!isPassiveTerminalInputReport(data)) {

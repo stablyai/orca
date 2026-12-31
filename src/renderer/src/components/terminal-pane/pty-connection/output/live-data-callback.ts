@@ -2,7 +2,6 @@ import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
 import { recordAgentHibernationPaneOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
-import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import { sendTerminalOscColorQueryReplies } from '../../emulation/terminal-capability-replies'
 import {
@@ -187,7 +186,6 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
         return
       }
     }
-    observeTerminalBracketedPasteModeOutput(session.pane.terminal, data)
     // Why: under main side-effect authority these facts arrive via pty:sideEffect; byte-scanning here would double-fire. Remote PTYs / kill-switch-off keep this path.
     if (!session.mainSideEffectAuthority) {
       for (const link of session.observeTerminalGitHubPRLink(data)) {
