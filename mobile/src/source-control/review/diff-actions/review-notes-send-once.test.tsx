@@ -185,30 +185,43 @@ it('never types the noted code, which a shell would run, and still marks the not
   expect(saved.map(sentIds)).toEqual([['first']])
 })
 
-it('gives a chat the note with its code, once, though the first answer was lost', async () => {
+it('gives a chat the note with its code once, though the answers were lost and it is sent again', async () => {
   const noted = { ...note('first'), selectedText: 'const rate = 1.19' }
   const { client, saved, sendToChat } = renderSendActions({ comments: [noted] })
-  await act(async () => {
-    void sendToChat('s1', [noted])
-  })
-  await act(async () =>
-    client.requests.forEach(({ method, resolve }) =>
-      resolve(
-        rpcSuccess('r', method === 'agentSession.history' ? { ok: true, page: { fence: 3 } } : {})
-      )
-    )
-  )
   const sends = () => client.requests.filter(({ method }) => method === 'agentSession.send')
+  const replies: Record<string, unknown> = {
+    'agentSession.history': { ok: true, page: { fence: 3 } }
+  }
+  const sendNoted = async () => {
+    const before = client.requests.length
+    await act(async () => {
+      void sendToChat('s1', [noted])
+    })
+    await act(async () =>
+      client.requests
+        .slice(before)
+        .forEach(({ method, resolve }) => resolve(rpcSuccess('r', replies[method] ?? {})))
+    )
+  }
+  await sendNoted()
   await act(async () => sends()[0].reject(markRpcDeliveryUnknown(new Error('Lost'))))
-  expect(sends()).toHaveLength(2)
-  expect(sends()[1].args[1]).toEqual(sends()[0].args[1])
+  await act(async () => sends()[1].reject(markRpcDeliveryUnknown(new Error('Lost'))))
   expect(sends()[0].args[1]).toMatchObject({
     envelope: { sessionId: 's1', expectedRuntimeFence: 3 },
     body: { blocks: [{ text: formatDiffComments([noted]) }] }
   })
+  expect(saved).toEqual([])
+
+  // The host refuses a known id that now asks to wait in the queue.
+  replies['status.get'] = { capabilities: ['agent-session.queued-messages.v2'] }
+  replies['agentSession.options'] = { steering: 'queue' }
+  await sendNoted()
+  expect(sends()).toHaveLength(3)
+  expect(sends()[1].args[1]).toEqual(sends()[0].args[1])
+  expect(sends()[2].args[1]).toEqual(sends()[0].args[1])
 
   await act(async () =>
-    sends()[1].resolve(
+    sends()[2].resolve(
       rpcSuccess('r', { ok: true, value: { clientMessageId: 'm', submission: {} } })
     )
   )

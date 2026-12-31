@@ -64,10 +64,15 @@ export async function sendReviewTerminalText(
   )
 }
 
-/** Sends text to a chat as its own box would now. Throws the reason when it did not get there, or may not have. */
+type ReviewChatSend = { clientMessageId: string; delivery?: 'queue-if-active' }
+
+// Outlives the screen: the person leaves it to check the chat. The host compares delivery too, so both stay.
+const unconfirmedChatSends = new Map<string, ReviewChatSend>()
+
+/** Sends notes to a chat as its own box would now. Throws the reason when they did not get there, or may not have. */
 export async function sendReviewChatMessage(
   client: RpcClient,
-  { sessionId, text }: { sessionId: string; text: string },
+  { sessionId, noteIds, text }: { sessionId: string; noteIds: readonly string[]; text: string },
   refusalFallback: string
 ): Promise<void> {
   const terms = await readSendTerms(client, sessionId, false)
@@ -75,7 +80,11 @@ export async function sendReviewChatMessage(
     throw new Error(refusalFallback)
   }
   let refusal = refusalFallback
-  const clientMessageId = structuredSessionOperationId()
+  const sendKey = JSON.stringify([sessionId, noteIds, text])
+  const message: ReviewChatSend = unconfirmedChatSends.get(sendKey) ?? {
+    clientMessageId: structuredSessionOperationId(),
+    ...(terms.keepsQueue && terms.queues ? { delivery: 'queue-if-active' as const } : {})
+  }
   const send = () =>
     sendMobileStructuredAgentSessionMessage({
       client,
@@ -83,8 +92,7 @@ export async function sendReviewChatMessage(
       expectedRuntimeFence: terms.fence,
       text,
       attachments: [],
-      ...(terms.keepsQueue && terms.queues ? { delivery: 'queue-if-active' as const } : {}),
-      clientMessageId,
+      ...message,
       onError: (reason) => {
         refusal = reason
       }
@@ -97,8 +105,13 @@ export async function sendReviewChatMessage(
   ) {
     outcome = await send()
   }
+  if (outcome === 'unknown') {
+    unconfirmedChatSends.set(sendKey, message)
+    throw new Error(unconfirmedSendMessage())
+  }
+  unconfirmedChatSends.delete(sendKey)
   if (outcome !== 'accepted' && outcome !== 'queued') {
-    throw new Error(outcome === 'unknown' ? unconfirmedSendMessage() : refusal)
+    throw new Error(refusal)
   }
 }
 

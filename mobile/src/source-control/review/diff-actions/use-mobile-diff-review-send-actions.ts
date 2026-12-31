@@ -128,7 +128,11 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         if ('sessionId' in target) {
           await sendReviewChatMessage(
             client,
-            { sessionId: target.sessionId, text: formatDiffComments(comments) },
+            {
+              sessionId: target.sessionId,
+              noteIds: comments.map((comment) => comment.id),
+              text: formatDiffComments(comments)
+            },
             sendFailed
           )
         } else {
