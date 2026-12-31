@@ -55,13 +55,15 @@ export type WindowShortcutAction =
   | { type: 'worktreeHistoryNavigate'; direction: 'back' | 'forward' }
   | { type: 'dictationKeyDown' }
 
-const TAB_CYCLE_ACTION_IDS = [
+const TAB_CYCLE_AND_MOVE_ACTION_IDS = [
   'tab.nextSameType',
   'tab.previousSameType',
   'tab.nextAllTypes',
   'tab.previousAllTypes',
   'tab.nextTerminal',
-  'tab.previousTerminal'
+  'tab.previousTerminal',
+  'tab.moveLeft',
+  'tab.moveRight'
 ] as const
 
 export function matchesRecentTabSwitcherChord(
@@ -82,7 +84,7 @@ export function matchesRecentTabSwitcherChord(
     keybindingMatchesAction('tab.previousRecent', unshifted, platform, keybindings, options) &&
     (!(input.shift ?? input.shiftKey) ||
       !keybindings ||
-      !TAB_CYCLE_ACTION_IDS.some(
+      !TAB_CYCLE_AND_MOVE_ACTION_IDS.some(
         (actionId) =>
           Object.hasOwn(keybindings, actionId) &&
           keybindingMatchesAction(actionId, input, platform, keybindings, options)

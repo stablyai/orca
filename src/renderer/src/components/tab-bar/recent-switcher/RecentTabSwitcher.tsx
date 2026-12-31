@@ -355,6 +355,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         cancel()
       } else if (!event.repeat) {
         settleReleasedLookup()
+        // A saved shortcut owns this chord, so releasing Ctrl must not switch again.
+        if (event.code === 'Tab' && event.ctrlKey && event.shiftKey) {
+          cancel()
+        }
       }
     }
     const onKeyUp = (event: KeyboardEvent): void => {
