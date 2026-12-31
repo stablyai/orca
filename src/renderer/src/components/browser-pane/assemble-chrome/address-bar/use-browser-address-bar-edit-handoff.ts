@@ -19,9 +19,9 @@ export function useBrowserAddressBarEditHandoff({
   /** The typed text while the bar shows a previewed or inline-completed suggestion. */
   prePreviewValueRef: MutableRefObject<string | null>
   openedAtRef: MutableRefObject<number>
-  setSelectedValueOverride: (url: string | null) => void
+  setSelectedValueOverride: (value: string | null) => void
   setOpen: (open: boolean) => void
-  live: { value: string; open: boolean; inlineShown: boolean }
+  live: { value: string; selectedValueOverride: string | null; open: boolean; inlineShown: boolean }
 }): void {
   const editSessionPageId = editSession?.pageId ?? null
   const resumedChrome = editSession?.resumed ?? null
@@ -62,12 +62,13 @@ export function useBrowserAddressBarEditHandoff({
       if (document.activeElement !== input) {
         return
       }
+      const { value, selectedValueOverride, open, inlineShown } = liveEditRef.current
       const typedQuery = prePreviewValueRef.current
       // Why: an inline completion is not kept across a remount, so hand on what was typed.
-      const inlineTyped = liveEditRef.current.inlineShown ? typedQuery : null
+      const inlineTyped = inlineShown ? typedQuery : null
       saveBrowserAddressBarEditSession(editSessionPageId, {
         addressAtFocus: addressAtFocusRef.current,
-        draft: inlineTyped ?? liveEditRef.current.value,
+        draft: inlineTyped ?? value,
         selection:
           inlineTyped !== null
             ? { start: inlineTyped.length, end: inlineTyped.length, direction: 'none' }
@@ -76,12 +77,12 @@ export function useBrowserAddressBarEditHandoff({
                 end: input.selectionEnd ?? input.value.length,
                 direction: input.selectionDirection ?? 'none'
               },
-        suggestionsOpen: liveEditRef.current.open,
-        // During preview the draft holds a suggestion URL; retain the separate typed query for Escape.
+        suggestionsOpen: open,
+        // The draft shows the readable path. Restore the row by key because workspaces can share a path.
         preview:
           typedQuery === null || inlineTyped !== null
             ? null
-            : { typedQuery, previewedUrl: liveEditRef.current.value }
+            : { typedQuery, previewedUrl: selectedValueOverride ?? value }
       })
     }
   }, [addressAtFocusRef, editSessionPageId, inputRef, prePreviewValueRef])

@@ -1,5 +1,8 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import type { BrowserAddressBarSuggestion } from './browser-address-bar-suggestions'
+import {
+  browserAddressBarSuggestionValue,
+  type BrowserAddressBarSuggestion
+} from './browser-address-bar-suggestions'
 
 /** Arrowing through the dropdown fills the bar with the row while remembering what was typed. */
 export function useBrowserAddressBarSuggestionPreview({
@@ -30,12 +33,12 @@ export function useBrowserAddressBarSuggestionPreview({
   }, [clearInline, prePreviewValueRef, setSelectedValueOverride])
 
   const previewSuggestion = useCallback(
-    (url: string): void => {
+    (suggestion: BrowserAddressBarSuggestion): void => {
       if (prePreviewValueRef.current === null) {
         prePreviewValueRef.current = autocompleteQuery
       }
-      setSelectedValueOverride(url)
-      onChange(url)
+      setSelectedValueOverride(browserAddressBarSuggestionValue(suggestion))
+      onChange(suggestion.url)
     },
     [autocompleteQuery, onChange, prePreviewValueRef, setSelectedValueOverride]
   )
@@ -61,7 +64,7 @@ export function useBrowserAddressBarSuggestionPreview({
         onChange(suggestion.inlineText)
         return
       }
-      previewSuggestion(suggestion.url)
+      previewSuggestion(suggestion)
     },
     [
       autocompleteQuery,
