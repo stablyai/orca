@@ -5787,7 +5787,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Orca-Logo",
         "c1cf168479": "Ausblenden",
-        "00cee697c1": "\"gh auth login\" in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
+        "00cee697c1": "„gh auth login“ in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
         "9f96d018b7": "GitHub CLI ist nicht authentifiziert",
         "73e1ad4282": "Orca verwendet die GitHub CLI (gh), um Pull Requests, Issues und Checks anzuzeigen.",
         "5beaef5f9e": "GitHub CLI ist nicht installiert",
@@ -15752,7 +15752,7 @@
           "invalidArtifact": "Eine Datei für einen Hintergrundprozess oder ein Panel fehlt oder ist unsicher. Behebe das Problem und lade die Plugins anschließend neu.",
           "consentChanged": "Dieses Plugin wurde während deiner Prüfung geändert. Prüfe es erneut.",
           "installGitMoved": "Das Repository hat sich geändert, nachdem Orca es geprüft hat. Erneut versuchen.",
-          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork \"id\" in orca-plugin.json so, dass sie nicht mit \"orca-\" beginnt, und setze \"publisher\" auf deinen eigenen Namen."
+          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork „id“ in orca-plugin.json so, dass sie nicht mit „orca-“ beginnt, und setze „publisher“ auf deinen eigenen Namen."
         },
         "plugins": {
           "search": {
@@ -23942,7 +23942,7 @@
         "forkedFrom": "Abgezweigt von",
         "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
         "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
-        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
+        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe „agy update“ aus und starte dann einen neuen Chat.",
         "dshSandboxKept": "Dieser Chat wurde mit aktivierter DeepSeek-Harness-Sandbox gespeichert, daher starten Befehle und Dateiänderungen in der Sandbox. Mit Vollzugriff werden Anfragen zur Ausführung außerhalb der Sandbox automatisch genehmigt. Für die Arbeit ohne Sandbox einen neuen Chat starten.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "compactionTokens": "{{before}} → {{after}} Tokens",
@@ -31975,7 +31975,7 @@
       "recipeResultNotJsonObject": "stdout des Rezepts muss genau ein JSON-Objekt sein.",
       "recipeResultPairingCodeInvalid": "pairingCode im Rezeptergebnis ist kein gültiger Orca-Kopplungscode.",
       "recipeResultProjectRootNotAbsolute": "projectRoot im Rezeptergebnis muss ein absoluter Pfad in der Laufzeitumgebung sein.",
-      "provisionedRootResultRequired": "Rezepte mit bereitgestelltem Stammverzeichnis müssen schemaVersion 2 mit checkoutMode \"provisioned-root\" zurückgeben.",
+      "provisionedRootResultRequired": "Rezepte mit bereitgestelltem Stammverzeichnis müssen schemaVersion 2 mit checkoutMode „provisioned-root“ zurückgeben.",
       "provisionedRootNotConfigured": "Das Rezeptergebnis fordert einen Checkout mit bereitgestelltem Stammverzeichnis an, aber das Rezept ist dafür nicht konfiguriert.",
       "destroyExited": "Löschen wurde mit Code {{exitCode}} beendet.",
       "destroyFailed": "Löschen fehlgeschlagen.",
@@ -37421,7 +37421,7 @@
     "codexAppServerTimedOut": "Die codex app-server-Sitzung hat {{limit}} überschritten.",
     "codexNoSignInLink": "Codex hat keinen Anmeldelink zurückgegeben.",
     "codexLoginWithoutEmail": "Die Codex-Anmeldung wurde abgeschlossen, aber Orca konnte die E-Mail-Adresse des Kontos nicht ermitteln.",
-    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Provider {{provider}} festlegt. Verwende für diesen Provider weiterhin die Codex-CLI-Anmeldung oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
+    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Provider {{provider}} festlegt. Verwende für diesen Provider weiterhin die Codex-CLI-Anmeldung oder entferne model_provider (oder setze es auf „openai“), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
     "claudeCommandExited": "Der Claude-Befehl wurde mit Code {{code}} beendet.",
     "claudeCommandExitedWithoutCode": "Der Claude-Befehl wurde mit unbekanntem Code beendet.",
     "claudeSignInDenied": "Die Claude-Anmeldung wurde abgelehnt. Versuche es bitte erneut.",
