@@ -23,11 +23,16 @@ type ShellOptionTokenKind =
 
 function isFishProcessName(processName: string): boolean {
   const leaf = processName.trim().split(/[\\/]/).pop()?.toLowerCase() ?? ''
-  return leaf === 'fish' || leaf === 'fish.exe'
+  return leaf === 'fish' || leaf === '-fish' || leaf === 'fish.exe'
 }
 
 function isFishInitCommandOption(token: string): boolean {
-  if (token === '--init-command' || token.startsWith('--init-command=')) {
+  if (
+    token === '--init-command' ||
+    token.startsWith('--init-command=') ||
+    token === '--command' ||
+    token.startsWith('--command=')
+  ) {
     return true
   }
   return (
@@ -40,7 +45,7 @@ function isFishInitCommandOption(token: string): boolean {
 
 function classifyShellOptionToken(token: string, isFish = false): ShellOptionTokenKind {
   if (isFish && isFishInitCommandOption(token)) {
-    // Fish -C / --init-command runs init code and then opens an interactive prompt.
+    // Fish -C / --init-command and --command run code and then open an interactive prompt.
     return 'c-cluster'
   }
   if (token === '--') {
@@ -53,7 +58,7 @@ function classifyShellOptionToken(token: string, isFish = false): ShellOptionTok
     return 'long-option'
   }
   if (token.startsWith('-') && token.length > 1) {
-    // Short clusters with 'c' (command string) or 's' (read commands from stdin, next token only $1) have no script operand.
+    // Short clusters with 'c' (command string), 's' (stdin), or fish 'C' (init command) have no script operand.
     return /[cs]/.test(token.slice(1)) ? 'c-cluster' : 'flag'
   }
   if (token.startsWith('+')) {

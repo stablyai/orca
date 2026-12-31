@@ -231,32 +231,11 @@ it('requires argv script proof for shell-named foreground and rejects idle shell
     expect(isShellScriptWrapperCommandLine(line, target)).toBe(expected)
   }
 
-  const fishArgCases: [string[], string | null][] = [
-    [['--no-config', '-i', '-C', '/opt/bin/wrapper'], null],
-    [['-iC', '/opt/bin/wrapper'], null],
-    [['--init-command', '/opt/bin/wrapper'], null],
-    [['--init-command=/opt/bin/wrapper'], null],
-    [['/opt/bin/wrapper'], '/opt/bin/wrapper']
-  ]
-  for (const [commandArgs, expected] of fishArgCases) {
-    expect(
-      await resolveCustomCliPromptScriptTarget(
-        {
-          command: 'fish',
-          commandArgs,
-          localHome: '/home/local',
-          isRemoteScope: false,
-          remainingBudgetMs: 10_000
-        },
-        async () => null
-      )
-    ).toBe(expected)
-  }
   expect(
     await resolveCustomCliPromptScriptTarget(
       {
-        command: 'bash',
-        commandArgs: ['-C', '/opt/bin/wrapper'],
+        command: 'fish',
+        commandArgs: ['/opt/bin/wrapper'],
         localHome: '/home/local',
         isRemoteScope: false,
         remainingBudgetMs: 10_000
@@ -486,6 +465,25 @@ it('derives script operand from shell command plus args for readiness and refuse
       lookup
     )
   ).toBeNull()
+  for (const args of [
+    ['--no-config', '-i', '-C', '/opt/bin/my-wrapper'],
+    ['-iC', '/opt/bin/my-wrapper'],
+    ['--init-command', '/opt/bin/my-wrapper'],
+    ['--init-command=/opt/bin/my-wrapper']
+  ]) {
+    expect(
+      await resolveCustomCliPromptScriptTarget(
+        { ...base, command: 'fish', commandArgs: args },
+        lookup
+      )
+    ).toBeNull()
+  }
+  expect(
+    await resolveCustomCliPromptScriptTarget(
+      { ...base, command: 'bash', commandArgs: ['-C', '/opt/bin/my-wrapper'] },
+      lookup
+    )
+  ).toBe('/opt/bin/my-wrapper')
 })
 
 it('reads argv script lines from inspectProcess for shell-named foreground', async () => {
