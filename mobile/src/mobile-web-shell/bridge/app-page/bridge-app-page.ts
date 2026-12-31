@@ -70,6 +70,11 @@ export const BridgeAppFactsSchema = z.object({
   /** Where the user tapped the picture this launch opened with, in the page's px. */
   launchTap: salvagedOptional('launchTap', z.object({ x: z.number(), y: z.number() })).optional(),
   sentWorkspaces: salvagingArray(sentWorkspaceSchema).optional(),
+  /** The tab another screen went back to Home for. */
+  homeTab: salvagedOptional(
+    'homeTab',
+    z.object({ tab: z.string().min(1).max(64), at: z.number() })
+  ).optional(),
   /** What was last put away in a session, for the Home it goes back to. */
   putAside: salvagedOptional('putAside', ThreadPutAsideNoticeSchema).optional()
 })

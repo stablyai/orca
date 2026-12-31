@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
+import { useHomeTabRequest } from '../../navigation/home-tab-request'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
+
+let answeredAt: number | null = null
 
 /** Home's tabs: Feed, or the tab the app was closed on. */
 export function useHomeTabs() {
@@ -31,6 +34,15 @@ export function useHomeTabs() {
       }
     })
   }, [showTab])
+  // Answered once, also across a remount.
+  const asked = useHomeTabRequest()
+  useEffect(() => {
+    const known = HOME_TABS.find((id) => id === asked?.tab)
+    if (known && asked && asked.at !== answeredAt) {
+      answeredAt = asked.at
+      showTab(known)
+    }
+  }, [asked, showTab])
   useEffect(() => recordHomeTab(tab), [tab])
 
   return { tab, visitedTabs, selectTab, secondTaps }

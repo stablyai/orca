@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
 import {
   ChevronLeft,
+  GitBranch,
   MessageSquare,
   MoreHorizontal,
   PanelLeftOpen,
@@ -48,6 +49,11 @@ import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useNavRail } from '../layout/nav-rail'
+import { prStateIcon } from '../source-control/review/status/pr-state-token'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
+import { useCachedHostWorktrees } from './tabs/use-cached-host-worktrees'
+import { SessionThreadsButton } from './threads/SessionThreadsButton'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
@@ -120,6 +126,30 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   )
 })
 
+/** The workspace's changes, one tap away in a side strip; marked as the sidebar marks them. */
+const SourceControlButton = asNavBarButton(function SourceControlButton({
+  hostId,
+  worktreeId,
+  active,
+  onPress
+}: {
+  hostId: string
+  worktreeId: string
+  active: boolean
+  onPress: () => void
+}) {
+  const t = useMobileTranslation()
+  const pr = useCachedHostWorktrees(hostId)?.find((row) => row.worktreeId === worktreeId)?.linkedPR
+  return (
+    <NavBarButton
+      icon={pr ? prStateIcon(pr.state) : GitBranch}
+      active={active}
+      accessibilityLabel={t('session.header.sourceControl', 'Source control')}
+      onPress={onPress}
+    />
+  )
+})
+
 /** The tab the remembered strip says this opens on, named before the computer confirms it. */
 function useOpeningTab(
   { bulkClose, terminalState }: MobileSessionHeaderController,
@@ -152,7 +182,7 @@ export function MobileSessionHeader({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { hostId, worktreeId } = controller.route
+  const { hostId, worktreeId, isFloatingWorkspaceRoute } = controller.route
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
@@ -168,7 +198,7 @@ export function MobileSessionHeader({
     : presentation.terminalSummary
   const statusDot = answering ? { state: 'reconnecting' as const } : presentation.statusDot
   const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
-  const { activePanel } = controller.screenLayout
+  const { activePanel, canDockPanel } = controller.screenLayout
   const { handlePanelTap } = controller.panelRoutes
   const { terminalResume } = controller.subscriptions
   const { activeSessionTab } = controller.selection
@@ -179,9 +209,10 @@ export function MobileSessionHeader({
   const showRefreshLine = useRefreshHint(
     (catchingUp || pendingTab !== null) && connState === 'connected'
   )
+  const inRail = useNavRail()
   const moreRef = useRef<HostInstance>(null)
   const titleRef = useRef<HostInstance>(null)
-  // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
+  // A bot's home trades ⋯ for its Items; in the side strip both fit, elsewhere the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
   const openMenu = () => {
     controller.terminalWebview.stopTerminalScroll()
@@ -296,11 +327,23 @@ export function MobileSessionHeader({
       onRetry={press(redial)}
     />
   )
+  // In the side strip one tab needs no switcher; what else it opened is in ⋯.
+  const showsTabs =
+    !inRail || tabs.length > 1 || pendingTab !== null || (sidebar.docked && sidebar.open)
   const trailing = (
     <>
+      {inRail && !botItems && !isFloatingWorkspaceRoute ? (
+        <SourceControlButton
+          hostId={hostId}
+          worktreeId={worktreeId}
+          active={canDockPanel && activePanel === 'sourceControl'}
+          onPress={press(() => handlePanelTap('sourceControl'))}
+        />
+      ) : null}
       {botItems ? (
         <NavBarButton
-          icon={botItems.needsYou > 0 ? ItemsNeedYouIcon : ItemsIcon}
+          icon={botItems.needsYou > 0 && !inRail ? ItemsNeedYouIcon : ItemsIcon}
+          badge={inRail ? botItems.needsYou : 0}
           active={activePanel === 'items'}
           accessibilityLabel={
             botItems.needsYou > 0
@@ -314,7 +357,8 @@ export function MobileSessionHeader({
             activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
           )}
         />
-      ) : (
+      ) : null}
+      {!botItems || inRail ? (
         <NavBarButton
           ref={moreRef}
           accessibilityLabel={t('session.header.moreActions', 'More session actions')}
@@ -322,15 +366,17 @@ export function MobileSessionHeader({
           disabled={pendingTab !== null}
           onPress={press(openMenu)}
         />
-      )}
-      <MobileSessionTabsButton
-        tabs={tabs}
-        loaded={tabs.length > 0 || controller.terminalState.terminalsLoaded}
-        activeTabId={activeSessionTabId}
-        opening={pendingTab !== null && !isPendingTabListed(pendingTab, tabs)}
-        active={sidebar.docked && sidebar.open}
-        onPress={press(sidebar.toggle)}
-      />
+      ) : null}
+      {showsTabs ? (
+        <MobileSessionTabsButton
+          tabs={tabs}
+          loaded={tabs.length > 0 || controller.terminalState.terminalsLoaded}
+          activeTabId={activeSessionTabId}
+          opening={pendingTab !== null && !isPendingTabListed(pendingTab, tabs)}
+          active={sidebar.docked && sidebar.open}
+          onPress={press(sidebar.toggle)}
+        />
+      ) : null}
     </>
   )
   return (
@@ -355,6 +401,12 @@ export function MobileSessionHeader({
               trailing={trailing}
               style={barStyles.inChrome}
             />
+            {inRail ? (
+              <SessionThreadsButton
+                hostId={hostId}
+                openPaneKey={sessionTabPaneKey(activeSessionTab)}
+              />
+            ) : null}
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>
         </View>
@@ -362,8 +414,9 @@ export function MobileSessionHeader({
       <MobileSessionHeaderMoreMenu
         controller={controller}
         tabs={tabs}
-        anchorRef={botItems ? titleRef : moreRef}
-        align={botItems ? 'center' : 'end'}
+        anchorRef={botItems && !inRail ? titleRef : moreRef}
+        align={botItems && !inRail ? 'center' : 'end'}
+        onShowTabs={showsTabs ? undefined : sidebar.toggle}
       />
     </View>
   )

@@ -4713,7 +4713,8 @@
       "sourceControl": "Quellcodeverwaltung",
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
-      "items": "Einträge"
+      "items": "Einträge",
+      "tabsAndFiles": "Tabs und Dateien"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",

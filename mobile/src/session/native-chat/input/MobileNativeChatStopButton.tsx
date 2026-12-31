@@ -1,4 +1,5 @@
 import { Square } from 'lucide-react-native'
+import { useRailButtonStyle } from '../../../components/nav-bar/NavBarButton'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { triggerSelection } from '../../../platform/haptics/haptics'
@@ -20,6 +21,8 @@ export function MobileNativeChatStopButton({
   const styles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const inRail = useRailButtonStyle()
+  const markColor = inRail ? colors.statusRed : colors.textPrimary
   return (
     <MobilePendingButton
       label={
@@ -28,9 +31,7 @@ export function MobileNativeChatStopButton({
           : t('chat.stopButton.stopAgent', 'Stop the agent')
       }
       iconOnly
-      icon={
-        <Square size={13} color={colors.textPrimary} strokeWidth={2.4} fill={colors.textPrimary} />
-      }
+      icon={<Square size={inRail ? 18 : 13} color={markColor} strokeWidth={2.4} fill={markColor} />}
       pending={held}
       onPress={() => {
         // Every Stop press sends; a terminal chat's Stop ends the turn at once, so it has no wait to show.
@@ -39,7 +40,7 @@ export function MobileNativeChatStopButton({
           onStop()
         }
       }}
-      style={styles.controlButton}
+      style={inRail ?? styles.controlButton}
       spinnerColor={colors.textPrimary}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     />

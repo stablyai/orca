@@ -4633,7 +4633,8 @@
       "sourceControl": "Kaynak kontrolü",
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
-      "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor"
+      "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
+      "tabsAndFiles": "Sekmeler ve dosyalar"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",

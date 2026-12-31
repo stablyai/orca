@@ -4706,7 +4706,8 @@
       "sourceControl": "ソース管理",
       "itemsNeedYou": "アイテム、確認が必要 {{count}} 件",
       "quickCommands": "クイックコマンド",
-      "items": "アイテム"
+      "items": "アイテム",
+      "tabsAndFiles": "タブとファイル"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agent 履歴",

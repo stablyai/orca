@@ -1,0 +1,36 @@
+import { useCallback, useSyncExternalStore } from 'react'
+import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
+import { BRIDGE_HOME_TAB_GRANT } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import { usePageBridgeClientIfPresent } from '../transport/connection/client-context.web'
+import { homeTabHref } from './home-tab-href'
+import type { HomeTabRequest } from './home-tab-request'
+import { useRouteHandoff } from './route-handoff.web'
+
+const never = (): (() => void) => () => {}
+
+// The app sends its facts anew on every change; the same request stays one object.
+let kept: HomeTabRequest | null = null
+function requested(): HomeTabRequest | null {
+  const next = readPageComputers()?.facts().homeTab ?? null
+  if (next?.at !== kept?.at) {
+    kept = next
+  }
+  return kept
+}
+
+export function useHomeTabRequest(): HomeTabRequest | null {
+  return useSyncExternalStore(readPageComputers()?.onFacts ?? never, requested)
+}
+
+/** Goes back to Home, on this tab where the app can say which. */
+export function useOpenHomeTab(): (tab: string) => void {
+  const router = useRouteHandoff()
+  const client = usePageBridgeClientIfPresent()
+  return useCallback(
+    (tab) => {
+      const held = client?.getShellSession()?.grants.native ?? []
+      router.dismissTo(held.includes(BRIDGE_HOME_TAB_GRANT) ? homeTabHref(tab) : '/')
+    },
+    [client, router]
+  )
+}

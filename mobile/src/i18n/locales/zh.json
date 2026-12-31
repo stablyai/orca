@@ -4637,7 +4637,8 @@
       "sourceControl": "源代码控制",
       "itemsNeedYou": "事项，{{count}} 个需要你",
       "quickCommands": "快捷命令",
-      "items": "事项"
+      "items": "事项",
+      "tabsAndFiles": "标签页和文件"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "智能体历史记录",

@@ -4,7 +4,7 @@ import { useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { RouteBackActiveContext, useRouteShown } from '../navigation/route-shown'
 import { SideRail, useSideRailGround, useSideRailStrip } from './side-rail'
 import type { SideRailSlot } from './side-rail-claims'
-import { sideRailInUse } from './side-rail-strip'
+import { sideRailInUse, sideRailRoomOverKeyboard } from './side-rail-strip'
 
 const OutsideNavRailContext = createContext(false)
 const NavRailFrontContext = createContext(true)
@@ -14,6 +14,11 @@ export function useNavRail(): boolean {
   const strip = useSideRailStrip()
   const outside = useContext(OutsideNavRailContext)
   return useContext(InsideBottomDrawerContext) || outside ? false : sideRailInUse(strip)
+}
+
+/** How many single buttons the strip holds over the keyboard; null while the keyboard is down. */
+export function useNavRailRoomOverKeyboard(): number | null {
+  return sideRailRoomOverKeyboard(useSideRailStrip())
 }
 
 function useInFront(): boolean {
