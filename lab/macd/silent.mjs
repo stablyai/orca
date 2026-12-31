@@ -11,6 +11,16 @@ const ROWS = {
     rounds: 3,
     moved: true
   },
+  'A moved aside': {
+    steps: [
+      'prepare start open:1 chat',
+      'other start aside ask works aside',
+      'other start open:1 aside freeze',
+      'other start ask works aside'
+    ],
+    rounds: 3,
+    aside: true
+  },
   'Q recovers before the answer': {
     steps: ['prepare start open:2 freeze', 'start ask:thaw works', LAST],
     rounds: 3,
@@ -54,9 +64,55 @@ const ROWS = {
   },
   'E healthy': { steps: ['prepare start open:2 ask works', LAST], rounds: 3, asBase: true }
 }
+/** RULE.txt SILENT 3: what must hold while a service with a chat lives at the address one version down. */
+export function asideFaults(r, baseQuestions) {
+  const wrong = []
+  const checks = r.pick(r.all, 'aside')
+  const asks = r.pick(r.all, 'ask')
+  const works = r.pick(r.all, 'works')
+  if (checks.length !== 4 || asks.length !== 2 || works.length !== 2) {
+    wrong.push(`${checks.length} of 4 looks, ${asks.length} of 2 Restarts, ${works.length} of 2`)
+  }
+  checks.forEach((x, i) => {
+    const there = x.serviceAlive && x.record === x.service && x.helloPid === x.service
+    if (!there || !x.chatAlive || !x.current || x.current === x.service) {
+      wrong.push(
+        `${i ? 'look' : 'UNANSWERED, it never moved aside'} ${i}: ${JSON.stringify({ ...x, hosts: undefined })}`
+      )
+    }
+  })
+  asks.forEach((ask, i) => {
+    if (!ask.result.success) {
+      wrong.push(`Restart ${i}: ${JSON.stringify(ask.result)}`)
+    }
+    if (ask.result.olderServiceKept || ask.questions.some((q) => q.olderServiceKept)) {
+      wrong.push(`Restart ${i} calls the reachable service an unreachable older one`)
+    }
+    if (ask.endedAtMs === null) {
+      wrong.push(`Restart ${i}: the service it was about is still there`)
+    }
+  })
+  const [healthy, frozen] = asks.map((ask) => ask.questions.map((q) => q.kind).join(' '))
+  if (baseQuestions !== undefined && asks[0]?.questions.length > baseQuestions) {
+    wrong.push(`more questions than main: ${healthy}`)
+  }
+  if (frozen !== 'silent') {
+    wrong.push(`frozen, questions: ${frozen}`)
+  }
+  if (asks[1]?.tookMs > 28_000) {
+    wrong.push(`${asks[1].tookMs} ms`)
+  }
+  works.forEach((w, i) => {
+    if (!w.terminal || w.running.length !== 2) {
+      wrong.push(`works ${i}: ${w.terminal}, ${w.running.length} services`)
+    }
+  })
+  return wrong
+}
 export function silent({ one, say, verdict }) {
   for (const [name, row] of Object.entries(ROWS)) {
-    if (process.env.HANG_EXTRA === '1' && !row.moved) {
+    const only = { 1: 'moved', 2: 'aside' }[process.env.HANG_EXTRA]
+    if (only && !row[only]) {
       continue
     }
     for (const runtime of row.bunOnly ? ['bun-jit'] : ['node', 'bun-jit']) {
@@ -65,6 +121,24 @@ export function silent({ one, say, verdict }) {
         for (let round = 0; round < (arm === 'fix' || row.asBase ? row.rounds : 1); round++) {
           const r = one(arm, runtime, name, round, row.steps)
           if (!r) {
+            continue
+          }
+          if (row.aside) {
+            const asks = r.pick(r.all, 'ask')
+            seen[arm].push(asks[0]?.questions.length)
+            const wrong = asideFaults(r, arm === 'fix' ? seen.base[0] : undefined)
+            const what = asks
+              .map(
+                (a) =>
+                  `${a.questions.map((q) => q.kind + (q.olderServiceKept ? '+older' : '')).join(' ')}${a.result.olderServiceKept ? ' -> older' : ''}, ${a.tookMs} ms`
+              )
+              .join(' / ')
+            say(`ASIDE ${r.label}: ${JSON.stringify(r.pick(r.all, 'aside'))}`)
+            if (arm === 'base') {
+              say(`MAIN ${r.label}, recorded only: ${what}; ${wrong.join('; ') || 'nothing wrong'}`)
+            } else {
+              verdict(!wrong.length, r.label, wrong.join('; ') || what)
+            }
             continue
           }
           const ask = r.pick(r.all, 'ask')[0]

@@ -35,7 +35,7 @@ jobs:
         OLD: '${{ matrix.job.old }}',
         HELPER_RUN: '${{ fromJSON(needs.plan.outputs.j).helper_run }}',
         FIX: '${{ matrix.job.fix || 0 }}',
-        HANG_COMMITS: '${{ fromJSON(needs.plan.outputs.j).commits }}',
+        HANG_COMMITS: '${{ matrix.job.commits || fromJSON(needs.plan.outputs.j).commits }}',
         HANG_EXTRA: '${{ matrix.job.extra || 0 }}',
         PART: '${{ matrix.job.part }}'
       }

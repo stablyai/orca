@@ -28,6 +28,7 @@ import {
   setInstalledBunAotRuntimePath
 } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import { Session } from './launchd-daemon-session'
+import { below, lookAside, startChat, type ChatHost } from './launchd-moved-aside'
 import {
   JIT_VERSION,
   prepareCopy,
@@ -38,13 +39,16 @@ import {
 import { commandLine, isAlive, run, runtimeOf, type Runtime } from './macos-process-inspection'
 
 const SWITCH = DAEMON_JIT_HELPERS.darwin!
-const wanted = process.env.HANG_RUNTIME as Runtime
+let wanted = process.env.HANG_RUNTIME as Runtime
 profile.userData = process.env.HANG_PROFILE ?? ''
 profile.version = JIT_VERSION
 const statePath = join(profile.userData, 'hang-state.json')
-const state: { pid: number; ids: string[]; shells?: number[] } = existsSync(statePath)
-  ? JSON.parse(readFileSync(statePath, 'utf8'))
-  : { pid: 0, ids: [] }
+const state: {
+  pid: number
+  ids: string[]
+  shells?: number[]
+  chat?: ChatHost
+} = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : { pid: 0, ids: [] }
 const say = (what: string, row: unknown) => console.log(`HANG ${JSON.stringify([what, row])}`)
 const servicePid = (): number => readPidFile(getDaemonPidPath(getDaemonRuntimeDir()))?.pid ?? 0
 const services = (): number[] =>
@@ -292,18 +296,12 @@ async function restart(thawAfterMs?: number): Promise<void> {
     ...now()
   })
 }
-/** Every process below a service, so an ended terminal shows. */
-function below(pid: number): number[] {
-  const all = run('/bin/ps', ['axww', '-o', 'pid=,ppid='])
-    .split('\n')
-    .map((l) => l.trim().split(/\s+/).map(Number))
-  const found = [pid]
-  for (const p of found) {
-    found.push(...all.filter(([, parent]) => parent === p).map(([child]) => child!))
-  }
-  return found.slice(1)
+type Answer = {
+  success: boolean
+  reason?: string
+  adoptedNonce?: string
+  olderServiceKept?: boolean
 }
-type Answer = { success: boolean; reason?: string; adoptedNonce?: string }
 /** What the window does, question by question. `when`: do that before the first answer, or that many ms after it. */
 async function ask(when?: string): Promise<void> {
   const old = state.pid
@@ -323,9 +321,10 @@ async function ask(when?: string): Promise<void> {
   }, 10)
   const questions: unknown[] = []
   let other = 0
-  const question = (kind: string) =>
+  const question = (kind: string, from?: Answer) =>
     questions.push({
       kind,
+      olderServiceKept: from?.olderServiceKept ?? false,
       atMs: at(),
       oldAlive: isAlive(old),
       shellsAlive: (state.shells ?? []).filter(isAlive).length,
@@ -361,7 +360,7 @@ async function ask(when?: string): Promise<void> {
       question('plain')
       result = await press(null)
     } else if (result.adoptedNonce) {
-      question('adopted')
+      question('adopted', result)
       token = result.adoptedNonce
       result = await press(null, token)
     } else {
@@ -425,6 +424,14 @@ async function main(): Promise<void> {
       await socket()
     } else if (name === 'works') {
       await works()
+    } else if (name === 'other') {
+      wanted = wanted === 'node' ? 'bun-jit' : 'node'
+    } else if (name === 'chat') {
+      state.chat = await startChat()
+    } else if (name === 'aside') {
+      // From here on "the service" is the one at the usual address.
+      state.pid = servicePid()
+      say('aside', { ...(await lookAside(state.chat!)), ...now() })
     }
     say('marker', await hasBunAotDisabledAfterFailureMarker(profile.userData, JIT_VERSION, SWITCH))
   }

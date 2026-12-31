@@ -352,6 +352,22 @@ SILENT 2 Added before its run, asked for by the coordinator: main got #95190 (mo
           behind the path (LOCAL_PEERPID on a fresh connection), and the PID in the service's own answer there; and it is the only service running. Logged, not judged, to show why the
           first lookup was empty: every name lsof lists for the service, whether that name still exists, the inodes, the real path, and lookups by each of these names.
 
+SILENT 3 Added before any run, asked for by the coordinator: main got #97423 (protocol 77; a service with chats can move to the address one version down) and #97634 (a changed Bun
+          setting replaces a running service; one with chats moves aside first). BASE = main, frozen when the Macs are free; FIX = that main + #94528 + #93937. Both commits are in
+          jobs.json. All SILENT rows and "S moved socket", both chips, same rules and limits, U as before. The signed app and Bun file must speak protocol 77, so they are the first
+          published release that does, no longer v1.4.327's.
+          Read before the run: such a moved service keeps its launchd job. #94528 took that job for an unreachable older service, and Restart would have said "Orca can't reach them"
+          about chats it does reach. Fixed in #94528 (05a0291dbf05). One new row, Node to Bun and Bun to Node, FIX three rounds, BASE one, recorded only:
+          A moved aside   one terminal and one chat, app closed, opened with the other runtime wanted: the service must move aside by itself, else the row is UNANSWERED (= FAILED).
+                          Restart while all is healthy, then app closed, opened, terminal, the CURRENT service frozen, app closed, opened, Restart.
+                          At four moments: the service with the chat is alive, answers at the lower address with its own PID, its chat lives below it, another service is the current one.
+                          Neither question nor message speaks of an older service that can't be reached. Healthy: not more questions than BASE. Frozen: exactly one question, the
+                          silent one, at most 28 s: the 20 s of S, and 7 s that main waits at every start for the launchd slot which the moved service still holds. The service that
+                          Restart was about has ended, a new terminal works, and exactly two services run: the current one and the moved one.
+          The same row once on arm64 with FIX = b18f6e32118e, the same two PRs without that fix: expected to FAIL on "unreachable older one" only. If it passes, the row can't show the
+          fault and proves nothing about it. That commit's main is 6e2651d1956b.
+          Afterwards the frozen main is compared with the then current one: only files that either PR touches and the start and replacement code.
+
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
           a Restart). One Mac each, macOS 15 arm64, test project only. Two terminals, app closed, service frozen, app opened, the button in the window pressed.
           silent        FIX: the message says the service isn't responding and the terminal may still run, never "Quit and reopen"; one question; the frozen service gone;

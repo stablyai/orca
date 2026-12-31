@@ -1,9 +1,15 @@
 {
-  "adhoc": "1.4.327",
+  "adhoc": "1.4.329",
   "helper_run": "",
-  "commits": "6a697146216b3c521ffffdc09ebe96991dabef14 3274ee22e7613b3ac4f401152771709968b078cf",
+  "commits": "0fff771e3d5d0ad3288686740a1507ab2e21f43d d6fe8a61bc5438e3e096ed077ed60e465e1c380b",
   "check": [
-    { "os": "macos-15", "part": "silent", "extra": 1 },
-    { "os": "macos-15-intel", "part": "silent", "extra": 1 }
+    { "os": "macos-15", "part": "silent" },
+    { "os": "macos-15-intel", "part": "silent" },
+    {
+      "os": "macos-15",
+      "part": "silent",
+      "extra": 2,
+      "commits": "6e2651d1956b5580eacbb89ed63d521bcdcbcafa b18f6e32118e5dedbcc448b610f9872dcbfcee7b"
+    }
   ]
 }
