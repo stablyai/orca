@@ -17,6 +17,11 @@ import { GitHubItemDialogPRHeader } from './github-item-dialog-pr-header'
 import { GitHubItemDialogPRTabs } from './github-item-dialog-pr-tabs'
 import { GHEditSection } from '../edit-item-fields/gh-edit-section'
 import { useGitHubWorkItemDetails } from '../load-item-details/use-github-work-item-details'
+import {
+  FailedDetailsRereadContext,
+  FailedDetailsRereadNotice,
+  useFailedDetailsReread
+} from '../load-item-details/failed-details-reread'
 import { WorkItemDetailsErrorPane } from '../load-item-details/work-item-details-error-pane'
 import { useGitHubItemDialogLinkCopy } from './use-github-item-dialog-link-copy'
 
@@ -137,13 +142,16 @@ function GitHubItemDialogItem({
   const { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink } =
     useGitHubItemDialogLinkCopy(workItem)
 
-  const resolvedWorkItemState = details?.item.state ?? workItemState
+  // GitHub cannot undo a merge, so a merged row is newer than unmerged details.
+  const resolvedWorkItemState =
+    workItemState === 'merged' ? workItemState : (details?.item.state ?? workItemState)
   // Why: the opening list row can be stale; the detail payload has authoritative state, so refresh the local edit UI from it.
   useEffect(() => {
     if (resolvedWorkItemState) {
       setLocalState(resolvedWorkItemState)
     }
   }, [workItemId, resolvedWorkItemState])
+  const reread = useFailedDetailsReread(detailsCacheKey)
   // Chips follow the displayed item (its pending edits included), and only when its labels change.
   const displayedLabels = displayWorkItem?.labels ?? workItemLabels
   const syncLabels = useEffectEvent(() => {
@@ -241,6 +249,14 @@ function GitHubItemDialogItem({
         />
       )}
 
+      {!error && !isIssuePage ? (
+        <FailedDetailsRereadNotice
+          reread={reread}
+          className="px-4 py-1.5"
+          onRetry={retryStartingWsl}
+        />
+      ) : null}
+
       <div className="min-h-0 flex-1">
         {error ? (
           <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
@@ -302,7 +318,9 @@ function GitHubItemDialogItem({
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-md border border-border/50 bg-background shadow-sm"
     >
       <GitHubWorkItemTargetContext.Provider value={targetContext}>
-        {content}
+        <FailedDetailsRereadContext.Provider value={reread}>
+          {content}
+        </FailedDetailsRereadContext.Provider>
       </GitHubWorkItemTargetContext.Provider>
     </div>
   )

@@ -5694,6 +5694,7 @@
         "resolvedThreadBy": "Resolved thread by {{author}}",
         "resolvedCommentBy": "Resolved comment by {{author}}",
         "unableToIdentifyItem": "Unable to identify this GitHub item. Open it again from Tasks.",
+        "stillCannotRefresh": "Still couldn't refresh from GitHub. Showing the last known status.",
         "unableToLoadDetails": "Unable to load details for this GitHub item."
       },
       "GitLabItemDialog": {

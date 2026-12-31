@@ -5677,6 +5677,7 @@
         "resolvedThreadBy": "{{author}} 發起的已解決討論串",
         "resolvedCommentBy": "{{author}} 的已解決留言",
         "unableToIdentifyItem": "無法識別此 GitHub 項目。請從「任務」重新開啟。",
+        "stillCannotRefresh": "仍無法從 GitHub 重新整理。正在顯示上次已知狀態。",
         "unableToLoadDetails": "無法載入此 GitHub 項目的詳細資訊。",
         "reactionCount_one": "{{count}} 個「{{reaction}}」反應",
         "filesViewed_one": "已檢視 {{viewed}} / {{count}} 個檔案"

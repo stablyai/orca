@@ -20804,6 +20804,7 @@
         "refreshTaskFailed": "Não foi possível atualizar esta tarefa. Tente novamente.",
         "refreshTaskUnsupported": "Atualize o Orca neste servidor para atualizar as tarefas aqui.",
         "unableToIdentifyItem": "Não foi possível identificar este item do GitHub. Abra-o novamente em Tarefas.",
+        "stillCannotRefresh": "Ainda não foi possível atualizar a partir do GitHub. Mostrando o último status conhecido.",
         "unableToLoadDetails": "Não foi possível carregar os detalhes deste item do GitHub."
       },
       "terminal": {

@@ -5680,6 +5680,7 @@
         "refreshTaskFailed": "Diese Aufgabe konnte nicht aktualisiert werden. Versuche es erneut.",
         "refreshTaskUnsupported": "Aktualisiere Orca auf diesem Server, um Aufgaben hier zu aktualisieren.",
         "unableToIdentifyItem": "Dieses GitHub-Element konnte nicht identifiziert werden. Öffne es erneut über Aufgaben.",
+        "stillCannotRefresh": "Die Daten von GitHub konnten erneut nicht aktualisiert werden. Der letzte bekannte Status wird angezeigt.",
         "unableToLoadDetails": "Details für dieses GitHub-Element konnten nicht geladen werden."
       },
       "GitLabItemDialog": {

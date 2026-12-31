@@ -5942,6 +5942,7 @@
         "resolvedThreadBy": "Решённое обсуждение от {{author}}",
         "resolvedCommentBy": "Решённый комментарий от {{author}}",
         "unableToIdentifyItem": "Не удалось определить этот элемент GitHub. Откройте его снова из раздела «Задачи».",
+        "stillCannotRefresh": "По-прежнему не удаётся получить обновление с GitHub. Показан последний известный статус.",
         "unableToLoadDetails": "Не удалось загрузить сведения для этого элемента GitHub."
       },
       "GitLabItemDialog": {

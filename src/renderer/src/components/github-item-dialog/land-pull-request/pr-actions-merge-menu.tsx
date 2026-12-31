@@ -21,6 +21,7 @@ export function PRActionsMergeMenu({
   itemUrl,
   mergePending,
   mergeDisabled,
+  mergeUnverified,
   canMergeWithRepoContext,
   mergePresentation,
   mergeMethods,
@@ -30,6 +31,7 @@ export function PRActionsMergeMenu({
   itemUrl: string
   mergePending: boolean
   mergeDisabled: boolean
+  mergeUnverified: boolean
   canMergeWithRepoContext: boolean
   mergePresentation: ReturnType<typeof presentGitHubPRMergeState>
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
@@ -45,6 +47,7 @@ export function PRActionsMergeMenu({
             <Button
               type="button"
               size="sm"
+              disabled={mergeUnverified}
               className={cn(
                 'w-full justify-center gap-2 bg-green-600 text-white hover:bg-green-700',
                 'h-auto min-h-8 whitespace-normal',

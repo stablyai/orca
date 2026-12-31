@@ -31,6 +31,8 @@ export type WorkItemDetailsCacheEntry = {
   errorCode?: 'unavailable'
   // Why: invalidation keeps the shown details but owes one fresh read; the read's start clears it.
   rereadOwed?: true
+  /** Failed reads since the last accepted one; only an accepted read clears it. */
+  failedReads?: number
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
 }
 export const optimisticWorkItemComments = new Map<string, PRComment[]>()
@@ -108,6 +110,7 @@ function markWorkItemDetailsRereadOwed(key: string): boolean {
       details: prev.details,
       fetchedAt: prev.fetchedAt,
       rereadOwed: true,
+      failedReads: prev.failedReads,
       viewed: prev.viewed
     })
   } else {
