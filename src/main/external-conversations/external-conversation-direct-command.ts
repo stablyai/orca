@@ -10,14 +10,21 @@ import {
   AGENT_SESSION_WRITE_NOTICE_COPY,
   type AgentSessionWriteNoticePart
 } from '#shared/agent-session/failures/agent-session-write-notice-copy'
+import { STRUCTURED_COMPOSER_FAILURE_COPY } from '#shared/agent-session/failures/structured-agent-session-composer-failure'
 import { structuredAgentSessionCommandWriteRefusalCause } from '#shared/agent-session/failures/structured-agent-session-command-refusal-cause'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { CHAT_GONE_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import { heldConversationCommandParts } from '#shared/native-chat/input/commands/structured-conversation-command-hold'
 import { NATIVE_CHAT_NOTICE_COPY } from '#shared/native-chat/transcript/notices/native-chat-notice'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { joinSentences } from '#shared/text/sentence-joining'
-import { SYSTEM_NOTE_TURN } from '#shared/agent-session/journal/journal-connector-reply'
-import { directCommandWord } from '#shared/connectors/direct-command-word'
+import {
+  SYSTEM_NOTE_TURN,
+  type JournalConnectorFilledReply
+} from '#shared/agent-session/journal/journal-connector-reply'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import { directCommandWord, isCompactCommand } from '#shared/connectors/direct-command-word'
 import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
 import { translateMain } from '../bots/shared-with-me/shared-bot-host-answers'
@@ -32,7 +39,7 @@ import {
   type Delivery
 } from './external-conversation-types'
 
-/** The command a message is: its words alone, from a person, outside a thread or topic. */
+/** The command a message is, from a person. `!new` is one only outside a thread or topic of a direct message. */
 export function directCommandOf(
   { source, externalId }: ConversationKey,
   message: Partial<ConnectorMessage>
@@ -50,17 +57,25 @@ export function directCommandOf(
         : source === 'plugin'
           ? externalId.endsWith(':direct')
           : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
-  const ordinary = !main || images?.length || notAnAnswer || asker?.app || asker?.via
-  return ordinary || asker?.place.kind !== 'direct_message' ? null : directCommandWord(asker.text)
+  const ordinary = !asker || images?.length || notAnAnswer || asker.app || asker.via
+  if (ordinary) {
+    return null
+  }
+  if (isCompactCommand(source, asker.text)) {
+    return 'compact'
+  }
+  const isNew =
+    main && asker.place.kind === 'direct_message' && directCommandWord(asker.text) === 'new'
+  return isNew ? 'new' : null
 }
 
 // The app's words name its own commands.
 const asTyped = (words: string) =>
-  words.replace(/\/clear\b/g, '!new').replace(/\/(?=compact\b|\{\{command\}\})/g, '!')
+  words.replace(/\/clear\b/g, '!new').replace(/\/(?=compact\b|\{\{(?:command|name)\}\})/g, '!')
 const sayFailure = agentFailureSay((key, english) => asTyped(translateMain(key, english)))
 
 /** Why the chat did not take a command, in the app's words. */
-const commandRefused = (parts: readonly AgentSessionWriteNoticePart[]): string =>
+export const commandRefused = (parts: readonly AgentSessionWriteNoticePart[]): string =>
   joinSentences(
     agentSessionWriteNoticeSentences(
       parts,
@@ -75,8 +90,26 @@ const commandRefused = (parts: readonly AgentSessionWriteNoticePart[]): string =
     )
   )
 
+/** Why the chat did not finish `!compact`. */
+export const compactFailed = (failure: AgentSessionFailureFact) =>
+  agentSessionFailureSentence(failure, 'row', { command: 'compact' }, sayFailure)
+const compactUnavailable = (agent: string) => {
+  const context = { agentName: formatAgentTypeLabel(agent) }
+  return agentSessionFailureSentence({ kind: 'commandUnavailable' }, 'row', context, sayFailure)
+}
+const takesNoWords = () =>
+  asTyped(
+    translateMain(
+      'components.native-chat.composerErrors.commandTakesNoArguments',
+      STRUCTURED_COMPOSER_FAILURE_COPY.commandTakesNoArguments
+    )
+  ).replace('{{name}}', 'compact')
+
 /** The operation a delivery asks for: the same one when a plugin's inbox sends it again as `id/2`. */
-const deliveryOperationId = ({ source, externalId }: ConversationKey, deliveryId: string) => {
+export const deliveryOperationId = (
+  { source, externalId }: ConversationKey,
+  deliveryId: string
+) => {
   const first = source === 'plugin' ? deliveryId.split('/', 2).join('/') : deliveryId
   const digest = createHash('sha256').update(JSON.stringify([source, externalId, first]))
   return createStructuredAgentSessionOperationId(() => digest.digest('hex').slice(0, 32))
@@ -137,6 +170,44 @@ export async function clearChat(
   }
 }
 
+/** What `!compact` runs as; the app's words where the chat's agent can't, null for any other message. */
+export async function compactOf(
+  chats: ConversationChatHost | undefined,
+  key: ConversationKey,
+  sessionId: string,
+  message: Partial<ConnectorMessage>
+): Promise<string | { instructions?: string } | null> {
+  if (directCommandOf(key, message) !== 'compact') {
+    return null
+  }
+  const chat = await chats?.ensure()
+  if (!chat) {
+    return commandRefused(['notDoneCommand'])
+  }
+  const provider = chat.deps.store.getConversation(sessionId)?.provider
+  if (!provider) {
+    return null
+  }
+  const can = chat.deps.agents?.capabilities(provider)
+  const instructions = message.asker!.text.trim().slice('!compact'.length).trim()
+  if (!can?.compact) {
+    return compactUnavailable(provider)
+  }
+  return !instructions ? {} : can.compactInstructions ? { instructions } : takesNoWords()
+}
+
+/** Whether a message is a command its chat takes, so an open question is not answered by it. */
+export const answersNothing = async (
+  chats: ConversationChatHost | undefined,
+  key: ConversationKey,
+  sessionId: string | undefined,
+  message: Partial<ConnectorMessage>
+): Promise<boolean> =>
+  directCommandOf(key, message) === 'new' ||
+  (sessionId !== undefined && (await compactOf(chats, key, sessionId, message)) !== null)
+
+export const compacted = () =>
+  translateMain('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
 export const cleared = () =>
   translateMain(
     'components.native-chat.notices.contextCleared',
@@ -148,7 +219,8 @@ export const sayInOrcasWords = (
   { source, externalId }: ConversationKey,
   sessionId: string,
   { account, bindingId, deliveryId }: { account: string; bindingId?: string; deliveryId: string },
-  prose: string
+  prose: string,
+  outcome?: JournalConnectorFilledReply['outcome']
 ): Promise<boolean> =>
   enqueueLocalFilledReply(localReplyJournal(), {
     account,
@@ -157,6 +229,7 @@ export const sayInOrcasWords = (
     conversation: { source, externalId },
     sessionId,
     prose,
+    ...(outcome ? { outcome } : {}),
     filledAt: Date.now(),
     turnStartedAt: SYSTEM_NOTE_TURN
   })
