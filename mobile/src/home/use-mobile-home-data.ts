@@ -56,6 +56,7 @@ import { useHomeActiveAgents } from './use-home-active-agents'
 import { useHomeAnswers } from './use-home-answers'
 import { hydrateHomeTabHosts } from './tabs/home-tab-host'
 import { useHomeWorktreeInfo } from './use-home-wsl-agents'
+import { useLeftQueuedMessages } from './use-left-queued-messages'
 import { useKeptWorkspaces } from './workspaces/use-kept-workspaces'
 import { useWorkspaceReadAhead } from './workspaces/use-workspace-read-ahead'
 
@@ -112,6 +113,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
   const keptWorkspaces = useKeptWorkspaces(worktreeInfo)
+  useLeftQueuedMessages({ allClients, hostLastConnected, worktreeInfo, focused: homeFocused })
   useWorkspaceReadAhead(allClients, worktreeInfo, homeFocused)
   const statsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeStatsQuery, host)),

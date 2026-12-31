@@ -62,7 +62,7 @@ export function waitForPendingWorktreeRemoval(
   return settlementsByWorktreeId.get(worktreeId)?.result
 }
 
-export function assertAcceptedBranchChoice(
+function assertAcceptedBranchChoice(
   record: WorktreeRemovalRecord | undefined,
   deleteBranch: boolean | undefined
 ): void {

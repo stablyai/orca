@@ -10,9 +10,9 @@ import { sleep as delay } from '#shared/timers/sleep'
 export const PRESERVED_ENDPOINT_LOSS_PROBE_DELAYS_MS: readonly number[] = [
   500, 2_000, 5_000, 30_000
 ]
-export const PRESERVED_ENDPOINT_LOSS_REQUIRED_GONE = 3
+const PRESERVED_ENDPOINT_LOSS_REQUIRED_GONE = 3
 
-export type PreservedEndpointLossVerdict = 'gone' | 'reachable' | 'abandoned'
+type PreservedEndpointLossVerdict = 'gone' | 'reachable' | 'abandoned'
 
 /**
  * A gone endpoint alone does not prove the process is gone on POSIX: its socket name can be
