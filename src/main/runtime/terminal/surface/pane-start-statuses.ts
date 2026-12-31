@@ -1,5 +1,6 @@
 // Start facts are live-only and expire on a new binding; failures persist until another start unless a later bind supersedes them.
 
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { NEWER_DAEMON_HOLD_ERROR } from '#shared/terminal/daemon/newer-daemon-hold'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
@@ -101,7 +102,7 @@ export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
 
 /** A pane's resume outcome, given the pane's current binding (`bindingOf`). */
-export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
+type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
 /** A pane's live start facts as laid over its published copy: its start status, resume outcome or both. */
 export type PaneLaidFact = Partial<PaneStartFact> & {
@@ -193,8 +194,12 @@ export function isPaneStartHeld(
   return newerDaemonHolding && statuses.peekBoundTo(paneKey, boundPtyId)?.status === 'held'
 }
 
-/** A start that threw: held when a newer build's terminal service may still run it, else failed. */
-export function paneStartFailure(error: unknown): PaneStartFact {
+/** A start that threw: held when a newer build's terminal service may still run it, asleep when the
+ *  host put off an automatic one, else failed. */
+export function paneStartFailure(error: unknown, automatic = false): PaneStartFact {
   const reason = errorMessage(error)
+  if (automatic && parseTerminalSpawnDeferral(reason)) {
+    return { status: 'sleeping', reason }
+  }
   return { status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed', reason }
 }

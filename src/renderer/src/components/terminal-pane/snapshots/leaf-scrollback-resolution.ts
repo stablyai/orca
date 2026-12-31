@@ -1,14 +1,14 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { TERMINAL_SCROLLBACK_SESSION_HOMES } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { TERMINAL_SCROLLBACK_SESSION_HOMES } from '#shared/workspace-session/workspace-session-terminal-buffers'
 
 /** Track every persisted scrollback home; adding one must also extend this resolver. */
-export type TerminalScrollbackSessionHomes = Pick<
+type TerminalScrollbackSessionHomes = Pick<
   WorkspaceSessionState,
   (typeof TERMINAL_SCROLLBACK_SESSION_HOMES)[number]
 >
 
-export type LeafScrollbackHomes = {
+type LeafScrollbackHomes = {
   /** `TerminalLayoutSnapshot.buffersByLeafId` — shared with peers through the remote projection. */
   shared: Pick<TerminalLayoutSnapshot, 'buffersByLeafId'> | undefined
   /** `localOnlyScrollbackByTabId[tabId]` — never leaves this client. */

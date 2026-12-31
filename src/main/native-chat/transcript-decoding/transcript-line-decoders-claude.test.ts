@@ -4,6 +4,33 @@ import {
   decodeClaudeTranscriptLine
 } from './transcript-line-decoders-claude'
 import { isNativeChatProviderTurnStart } from '#shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import {
+  claudeToolResults,
+  readClaudeMessageEnvelope
+} from '../../claude/structured/journal/claude-structured-item-translation'
+
+it('preserves ToolSearch names in order in the transcript and live journal', () => {
+  const content = [
+    { type: 'tool_reference', tool_name: 'list_tasks' },
+    { type: 'text', text: 'Next' },
+    { type: 'tool_reference', tool_name: 'read_task' }
+  ]
+  const frame = {
+    type: 'user',
+    uuid: 'u',
+    session_id: 's',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content }] }
+  }
+  const output = 'list_tasks\nNext\nread_task'
+  expect(decodeClaudeTranscriptLine(JSON.stringify(frame), 'u')?.blocks).toEqual([
+    { type: 'tool-result', callId: 't', output }
+  ])
+  const envelope = readClaudeMessageEnvelope(frame)
+  if (!envelope) {
+    throw new Error('Expected Claude message')
+  }
+  expect(claudeToolResults(envelope)).toEqual([{ toolUseId: 't', output, failed: false }])
+})
 
 function compactBoundaryLine(isSidechain: boolean): string {
   return JSON.stringify({

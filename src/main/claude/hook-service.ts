@@ -1,16 +1,16 @@
 import { rmSync } from 'node:fs'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   listClaudeProfileHomes,
   listClaudeProfileHomesAsync
 } from '../claude-accounts/profiles/claude-profile-homes'
-import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookTarget,
   AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
@@ -81,6 +81,8 @@ type ClaudeHookServiceOptions = {
 
 type ClaudeHookInstallOptions = {
   claudeVersion?: string
+  /** Leaves out Orca's PermissionRequest hook, which disables a variable this host uses. */
+  skipsPermissionGuard?: boolean
   spoolClaudeToolEvents?: boolean
   shouldContinue?: () => boolean
 }
@@ -123,7 +125,7 @@ export class ClaudeHookService {
     posixScript = process.platform !== 'win32'
   ): ClaudeManagedHookPlan {
     return this.options.agent === 'claude'
-      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript)
+      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript, options.skipsPermissionGuard)
       : (this.options.hookPlan ?? OPENCLAUDE_MANAGED_HOOK_PLAN)
   }
 

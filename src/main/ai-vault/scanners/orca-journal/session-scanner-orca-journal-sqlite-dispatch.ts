@@ -1,18 +1,15 @@
 import { existsSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
-import {
-  isAiVaultAgent,
-  type AiVaultScanIssue
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { extractString } from '../../../../shared/text/trimmed-string'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { isAiVaultAgent, type AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { extractString } from '#shared/text/trimmed-string'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   JOURNAL_BUSY_TIMEOUT_MS,
   journalDatabaseHoldsAgentSessions
 } from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
-import { tableExists } from '../../../opencode-usage/schema-helpers'
+import { tableExists } from '../../../sqlite/sqlite-schema-probes'
 import Database from '../../../sqlite/sync-database'
 import { asRecord } from '../../parsing/session-record-fields'
 import {

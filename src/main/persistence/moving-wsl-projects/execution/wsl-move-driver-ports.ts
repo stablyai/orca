@@ -45,9 +45,7 @@ import type { WslMoveDriveShares } from '../manifest-scope/wsl-move-mapped-drive
 import type { WslMoveWindowsGitVerdict } from '../manifest-scope/wsl-move-windows-git-worktrees'
 
 /** Throws `WslMoveScopeChangedError` when a planned row is gone: plan again. */
-export type WslMoveManifestExporter = (
-  request: WslMoveManifestExportRequest
-) => WslMoveManifestExport
+type WslMoveManifestExporter = (request: WslMoveManifestExportRequest) => WslMoveManifestExport
 
 export type WslMoveHostServerState = 'update-pending' | 'restart-offered' | 'current'
 
@@ -116,8 +114,22 @@ export type WslMoveDriverDeps = {
   ) => Promise<WslMoveWindowsGitVerdict>
   /** Reads workspaces on a Windows drive; absent off Windows, where no project has one. */
   driveWorkspaces?: WslMoveDriveWorkspacePorts
+  /** Archived, holding unsaved text or named by an automation: never left out for the move's size. */
+  workspacesThatMustTravel?: () => (worktreeId: string) => boolean
   /** Which of these Linux paths the connected host's distro has. Reads only; throws when it can't tell. */
   foldersPresent: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlySet<string>>
+  /** The real path of each of them that is there, links followed. Reads only; throws when it can't tell. */
+  realFolders: (
+    environmentId: string,
+    distro: string,
+    paths: readonly string[]
+  ) => Promise<ReadonlyMap<string, string>>
+  /** Which of them surely don't exist: not one it can't read. Reads only; throws when it can't tell. */
+  foldersAbsent?: (
     environmentId: string,
     distro: string,
     paths: readonly string[]
@@ -147,13 +159,14 @@ export type WslMoveDriverDeps = {
     workspaceIds: readonly string[],
     reported: readonly WslMoveRestoreHintPane[]
   ) => readonly WslMoveRestoreHintPane[]
-  /** Live bridge panes' shell folders by pane key, read in their distro; absent off Windows. */
+  /** Live bridge panes' shell folders by session id, read in their distro; absent off Windows. */
   shellCwds?: (panes: readonly WslMoveRestoreHintPane[]) => Promise<ReadonlyMap<string, string>>
   /** Whether this desktop's saved session holds the file's unsaved text, which the move carries. */
   holdsUnsavedText?: (file: WslMoveUnsavedFile) => boolean
   quiesce: Pick<
     WslMoveQuiesceDeps,
     | 'sleepWorkspaces'
+    | 'lateSleepEnds'
     | 'livePtyIds'
     | 'terminalName'
     | 'captureRestoreHints'
@@ -188,6 +201,8 @@ export type WslMoveDriverDeps = {
   /** After commit: rewrite this desktop's main-process stores; the renderer then reloads. */
   finishOnDesktop: () => Promise<void>
   progress: (event: WslMoveProgressEvent) => void
+  /** After a move, once nothing waits for it: workspaces the host doesn't show, by name. */
+  noteUnlistedWorkspaces?: (distro: string, names: readonly string[]) => void
   /** The run ended without a commit: every window may show, and so wake, what the pause slept. */
   resumePausedWorkspaces: (when: ProjectMoveResumeWhen) => void
   newMigrationId: () => string

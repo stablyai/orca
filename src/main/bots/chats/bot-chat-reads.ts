@@ -11,7 +11,7 @@ import {
   type BotGroupTurnStretch
 } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { botGroupWokenOperation } from '#shared/bots/groups/bot-group'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -20,7 +20,7 @@ import type { JournalSqlReads } from '../../native-chat/agent-session-journal/jo
 import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
 import { gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 
-export type BotChatReads = {
+type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
    *  submissions that say who opened each turn and which sends it took; callers still filter by time. */
   messagesSince: (
@@ -164,7 +164,7 @@ export function botChatJournal(
   }
 }
 
-export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
+export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
   // Tidy-up and group replies read messages and turns, never tool output.
   const window = async (
     sessionId: string,

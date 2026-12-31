@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import type { Translate } from '../i18n/mobile-i18n'
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
@@ -20,8 +21,16 @@ import { createMobileUsageLimitClock } from '../bots/core/mobile-usage-limit-cop
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
-import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import {
+  automationRunScope,
+  type AutomationRunObservation,
+  type AutomationRunScope
+} from './use-automation-runs'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../src/shared/quick-open/quick-open-path-search'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
@@ -91,9 +100,14 @@ function useAutomationRunRows(
   }, [runs, now, intlLocale, onSelect, ownPage])
 }
 
+// Offline before the first read: these runs are unread, not none.
+export const unreadRunsLine = (host: string, t: Translate) =>
+  t('automations.mobile.runsWhenBack', 'Runs show when {{host}} is back', { host })
+
 /** The detail's last three runs, as rows under its Recent runs header. */
 export function AutomationRecentRuns(props: {
   history: AutomationRunObservation
+  hostName: string
   connected: boolean
   /** False while a page covers it, so its clock stops. */
   live: boolean
@@ -122,7 +136,9 @@ export function AutomationRecentRuns(props: {
           <SettingsEmptyRow>
             {history.loading
               ? t('automations.mobile.loadingRuns', 'Loading runs…')
-              : t('automations.mobile.noRunsYet', 'No runs yet')}
+              : history.loaded || props.connected
+                ? t('automations.mobile.noRunsYet', 'No runs yet')
+                : unreadRunsLine(props.hostName, t)}
           </SettingsEmptyRow>
         ) : null}
         {rows}
@@ -136,6 +152,7 @@ export function AutomationRunsView(props: {
   query: string
   outcome: string
   history: AutomationRunObservation
+  hostName: string
   connected: boolean
   /** False while a page covers it, so its clock stops. */
   live: boolean
@@ -143,16 +160,15 @@ export function AutomationRunsView(props: {
 }) {
   const t = useMobileTranslation()
   const { history, outcome } = props
-  const query = props.query.trim().toLocaleLowerCase()
-  const visible = useMemo(
-    () =>
-      history.runs.filter(
-        (run) =>
-          runMatchesOutcome(run, outcome) &&
-          (!query || run.title.toLocaleLowerCase().includes(query))
-      ),
-    [history.runs, outcome, query]
-  )
+  const query = foldSearchText(props.query.trim())
+  const visible = useMemo(() => {
+    const composed = toComposedSearchQuery(query)
+    return history.runs.filter(
+      (run) =>
+        runMatchesOutcome(run, outcome) &&
+        includesComposedSearchText(foldSearchText(run.title), composed)
+    )
+  }, [history.runs, outcome, query])
   const rows = useAutomationRunRows(visible, props.live, props.onSelect)
   const loadMore =
     history.cursor && props.connected
@@ -171,6 +187,9 @@ export function AutomationRunsView(props: {
   }
   if (history.loading && visible.length === 0) {
     return <MobileStateView loading title={t('automations.mobile.loadingRuns', 'Loading runs…')} />
+  }
+  if (!history.loaded && !props.connected) {
+    return <MobileStateView icon={History} title={unreadRunsLine(props.hostName, t)} />
   }
   if (visible.length === 0) {
     return (
@@ -223,13 +242,22 @@ export function useAutomationRunFilters(rows: readonly MobileAutomationRow[]) {
     if (!id) {
       setScope(null)
     } else if (selected) {
-      setScope({
-        automationId: id,
-        expectedOwner: toAutomationOwnerPrecondition(selected.item.selector)
-      })
+      setScope(automationRunScope(selected))
     }
   }
-  return { scope, selectAutomation, outcome, setOutcome, query, setQuery, barHeight, setBarHeight }
+  const automationName = rows.find(({ automation }) => automation.id === scope?.automationId)
+    ?.automation.name
+  return {
+    scope,
+    automationName,
+    selectAutomation,
+    outcome,
+    setOutcome,
+    query,
+    setQuery,
+    barHeight,
+    setBarHeight
+  }
 }
 type RunFilters = ReturnType<typeof useAutomationRunFilters>
 

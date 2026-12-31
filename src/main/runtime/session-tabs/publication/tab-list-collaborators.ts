@@ -31,7 +31,7 @@ import { TabListTouches } from './tab-list-touches'
 import { WorkspaceTabFrames, WorkspaceTabListing } from './workspace-tab-frames'
 
 /** What the part itself holds, for the collaborators that write or read it. */
-export type SessionTabListState = {
+type SessionTabListState = {
   readonly lists: HeldTabLists
   readonly hostedPages: ClientHostedPageReconciliationWindow
   readonly removedFences: Map<string, RemovedMobileSessionWorktree>
@@ -83,6 +83,7 @@ export function createTabListCollaborators(
   const projection = new SessionTabProjection(deps, {
     lists,
     theme,
+    tabs,
     titles: labels.sessionTitles,
     captureMainOwnership: () => tabs.captureMainOwnership()
   })

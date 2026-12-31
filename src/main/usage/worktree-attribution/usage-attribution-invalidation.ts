@@ -1,20 +1,25 @@
 import { realpath } from 'node:fs/promises'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import { normalizeComparablePath, normalizeFsPath } from './usage-path-comparison'
 import { createUsageWorktreeResolver } from './usage-worktree-resolver'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
-const worktreeRowSchema = lazyZodSchema(() =>
-  z.object({
-    repoId: z.string(),
-    worktreeId: z.string(),
-    path: z.string(),
-    displayName: z.string()
-  })
-)
-const fingerprintSchema = lazyZodSchema(() => z.array(z.string()))
+function parseWorktreeRow(raw: unknown): UsageScanWorktreeRef | null {
+  if (!isPlainRecord(raw)) {
+    return null
+  }
+  const { repoId, worktreeId, path, displayName } = raw
+  if (
+    typeof repoId !== 'string' ||
+    typeof worktreeId !== 'string' ||
+    typeof path !== 'string' ||
+    typeof displayName !== 'string'
+  ) {
+    return null
+  }
+  return { repoId, worktreeId, path, displayName }
+}
 
 function parseFingerprintRows(
   fingerprint: string | null
@@ -23,17 +28,20 @@ function parseFingerprintRows(
     return null
   }
   try {
-    const rows = fingerprintSchema.safeParse(JSON.parse(fingerprint))
-    if (!rows.success) {
+    const rows: unknown = JSON.parse(fingerprint)
+    if (!Array.isArray(rows)) {
       return null
     }
     const parsed = new Map<string, UsageScanWorktreeRef>()
-    for (const row of rows.data) {
-      const worktree = worktreeRowSchema.safeParse(JSON.parse(row))
-      if (!worktree.success) {
+    for (const row of rows) {
+      if (typeof row !== 'string') {
         return null
       }
-      parsed.set(row, worktree.data)
+      const worktree = parseWorktreeRow(JSON.parse(row))
+      if (!worktree) {
+        return null
+      }
+      parsed.set(row, worktree)
     }
     return parsed
   } catch {
@@ -141,7 +149,7 @@ function collectAttributionKeys(source: unknown): { keys: Set<string>; worktreeI
 const REREAD_MTIME_MS = -1
 
 /** Keeps the record, so ownership and deleted-owner checks still see it, but forces a full re-read. */
-function markForReread<T>(source: T): T {
+export function markForReread<T>(source: T): T {
   return typeof source === 'object' && source !== null
     ? { ...source, mtimeMs: REREAD_MTIME_MS, parseResumeState: null }
     : source

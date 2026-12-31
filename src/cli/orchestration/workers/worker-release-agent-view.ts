@@ -1,9 +1,9 @@
 import type { OrchestrationAgentView, OrchestrationFailure } from '../agent-view'
-import type { WorkerReleaseReceipt } from './worker-output'
+import type { WorkerReleaseResult } from '#shared/orchestration/workers/orchestration-worker-view-results'
 import type {
   HelperStopOutcome,
   WorkerStopReceipt
-} from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+} from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 
 type WorkerReleaseFields = {
   dispatchId: string
@@ -15,30 +15,28 @@ type WorkerReleaseFields = {
   next?: string
 }
 
-export const WORKER_RELEASE_VIEW: OrchestrationAgentView<
-  WorkerReleaseReceipt,
-  WorkerReleaseFields
-> = {
-  fields: (value) => ({
-    dispatchId: value.dispatchId,
-    state: value.state,
-    reason: value.reason,
-    processAction: value.processAction,
-    archive: value.archive?.source
-      ? `${value.archive.source} [${value.archive.status ?? 'unknown'}]`
-      : undefined,
-    lastError: value.lastError,
-    next: value.recovery
-  }),
-  // Retained, pending, and already-released are settled outcomes; only release_unknown fails.
-  failure: (value) =>
-    value.state === 'release_unknown'
-      ? {
-          code: 'release_unknown',
-          message: value.lastError ?? `Release of ${value.dispatchId} is unconfirmed.`
-        }
-      : undefined
-}
+export const WORKER_RELEASE_VIEW: OrchestrationAgentView<WorkerReleaseResult, WorkerReleaseFields> =
+  {
+    fields: (value) => ({
+      dispatchId: value.dispatchId,
+      state: value.state,
+      reason: value.reason,
+      processAction: value.processAction,
+      archive: value.archive?.source
+        ? `${value.archive.source} [${value.archive.status ?? 'unknown'}]`
+        : undefined,
+      lastError: value.lastError,
+      next: value.recovery
+    }),
+    // Retained, pending, and already-released are settled outcomes; only release_unknown fails.
+    failure: (value) =>
+      value.state === 'release_unknown'
+        ? {
+            code: 'release_unknown',
+            message: value.lastError ?? `Release of ${value.dispatchId} is unconfirmed.`
+          }
+        : undefined
+  }
 
 const HELPER_STOP_TEXT: Record<HelperStopOutcome['outcome'], string> = {
   stopped: 'stopped',

@@ -1,4 +1,6 @@
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -10,7 +12,7 @@ import {
   useManagedRuntimeInstall,
   type ManagedRuntimeInstallObservation
 } from '@/runtime/hosts/installation/use-managed-runtime-install'
-import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
 import { NativeChatInstallStrip } from './NativeChatInstallStrip'
 import {
   NativeChatSignInStrip,
@@ -129,6 +131,10 @@ function installSlotSendBlockedReason(
       )
 }
 
+type ActiveInstallStrip =
+  | { kind: 'install'; slot: NativeChatInstallSlotInstall; agentLabel: string }
+  | { kind: 'signIn'; state: NativeChatSignInStripState; agentLabel: string }
+
 /** Setup stays reachable whenever the empty pane is not showing the hero. */
 export function NativeChatInstallSlot(props: {
   install: {
@@ -140,19 +146,68 @@ export function NativeChatInstallSlot(props: {
   inCard?: boolean
 }): React.JSX.Element | null {
   const { slot, signIn, agentLabel } = props.install
-  const strip = props.inCard ? null : slot.kind === 'install' && slot.layout === 'strip' ? (
-    <NativeChatInstallStrip slot={slot} agentLabel={agentLabel} />
-  ) : signIn ? (
-    <NativeChatSignInStrip state={signIn} agentLabel={agentLabel} />
-  ) : null
-  if (!strip) {
+  const active: ActiveInstallStrip | null = props.inCard
+    ? null
+    : slot.kind === 'install' && slot.layout === 'strip'
+      ? { kind: 'install', slot, agentLabel }
+      : signIn
+        ? { kind: 'signIn', state: signIn, agentLabel }
+        : null
+  const [strip, setStrip] = useState({ present: active !== null, animateArrival: false })
+  if (active !== null && !strip.present) {
+    setStrip({ present: true, animateArrival: true })
+  }
+
+  // Return null while idle so the tray stack remains the composer's direct sibling.
+  if (!strip.present) {
     return null
   }
   return (
-    <div className="min-h-0 shrink overflow-hidden bg-chat-pane">
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4">
-        {strip}
-      </div>
+    <InstallSlotCollapse
+      active={active}
+      animateOnMount={strip.animateArrival}
+      onCloseEnd={() => setStrip({ present: false, animateArrival: false })}
+    />
+  )
+}
+
+function InstallSlotCollapse({
+  active,
+  animateOnMount,
+  onCloseEnd
+}: {
+  active: ActiveInstallStrip | null
+  animateOnMount: boolean
+  onCloseEnd: () => void
+}): React.JSX.Element {
+  const closing = active === null
+  const closeEnd = useEffectEvent(onCloseEnd)
+  const [ready, setReady] = useState(!animateOnMount)
+  useLayoutEffect(() => {
+    if (!ready) {
+      setReady(true)
+    }
+  }, [ready])
+  useEffect(() => {
+    if (!closing) {
+      return
+    }
+    const timer = window.setTimeout(() => closeEnd(), 220)
+    return () => window.clearTimeout(timer)
+  }, [closing])
+  return (
+    <div className="min-h-0 shrink bg-chat-pane">
+      <CollapsePresence value={ready ? active : null}>
+        {(shown) => (
+          <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4">
+            {shown.kind === 'install' ? (
+              <NativeChatInstallStrip slot={shown.slot} agentLabel={shown.agentLabel} />
+            ) : (
+              <NativeChatSignInStrip state={shown.state} agentLabel={shown.agentLabel} />
+            )}
+          </div>
+        )}
+      </CollapsePresence>
     </div>
   )
 }

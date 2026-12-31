@@ -14,6 +14,7 @@ import type {
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
  *  keeps its own pointer, and the same account again moves nothing. */
@@ -71,6 +72,11 @@ export function countClaudeSessionHolders(
   return holders
 }
 
+type MoveAdds<Field extends keyof ClaudeHostRunningSessionsMove> = AddedReplyField<
+  ClaudeHostRunningSessionsMove,
+  Field
+>
+
 export function buildClaudeHostMoveSummary(
   restarting: number,
   notMoved: number,
@@ -83,8 +89,8 @@ export function buildClaudeHostMoveSummary(
   return {
     restarting,
     notMoved,
-    ...(canRestart ? { canRestart } : {}),
-    ...(askId ? { askId } : {})
+    ...(canRestart ? ({ canRestart } satisfies MoveAdds<'canRestart'>) : {}),
+    ...(askId ? ({ askId } satisfies MoveAdds<'askId'>) : {})
   }
 }
 

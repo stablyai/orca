@@ -3,8 +3,8 @@ import { openClientPageTabFirst } from './browser-client-page-tab-record'
 import { BrowserError } from '../../../browser/browser-error'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { retireFailedBrowserClientPagePublication } from './browser-client-page-close'
-import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import { browserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
+import type { RuntimeNavigationTarget } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserHostLease } from '../../browser-host/leases/browser-host-lease-records'
 import {
   publishCreatedBrowserSessionTab,
@@ -54,7 +54,7 @@ export type BrowserClientPageCreateParams = {
   placement: { kind: 'client'; browserHostClientId: string }
 }
 
-export type BrowserClientPageCaller = {
+type BrowserClientPageCaller = {
   pairedDeviceId?: string
   clientKind?: 'mobile' | 'runtime'
   selectsHostList?: boolean

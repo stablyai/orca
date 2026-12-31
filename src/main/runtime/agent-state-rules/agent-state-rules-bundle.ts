@@ -5,8 +5,8 @@ import {
   AGENT_STATE_RULES_ENGINE_VERSION,
   type AgentStateRulesFile
 } from './agent-state-rules-schema'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Published live-update envelope; bundledOnly forces shipped-rule fallback. */
 

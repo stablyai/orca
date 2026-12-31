@@ -22,7 +22,11 @@ export function agentSessionCompactCommandArgument(text: string): string | null 
 export function agentSessionConversationCommandFields(
   command: AgentSessionConversationCommand,
   options: { instructions?: string; delivery?: 'queue-if-active' } = {}
-): Record<string, string> {
+): {
+  command: AgentSessionConversationCommand
+  instructions?: string
+  delivery?: 'queue-if-active'
+} {
   return {
     command,
     ...(options.instructions ? { instructions: options.instructions } : {}),

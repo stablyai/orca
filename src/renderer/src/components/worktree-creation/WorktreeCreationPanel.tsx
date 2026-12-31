@@ -13,16 +13,20 @@ import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import {
   retryBackgroundWorktreeCreation,
+  retryWithoutSetup,
   switchCreationToChat
 } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
   canSwitchCreationToChat,
   getCreationProgressLabel,
   getVisibleCheckoutProgress,
+  needsSetupDecision,
+  pendingCreationTitle,
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { Progress } from '@/components/ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
+import { getComposerWorkspaceSetupLabels } from '../new-workspace/setup/workspace-setup-composer-copy'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { formatElapsedTime, useWorktreeCreationClock } from './worktree-creation-clock'
 import { VmBuildSheet } from './VmBuildSheet'
@@ -61,7 +65,7 @@ export default function WorktreeCreationPanel({
   const isError = entry.status === 'error'
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
   const isVmCreation = entry.phase === 'provisioning-vm'
-  const title = entry.request.displayName || entry.request.name
+  const title = pendingCreationTitle(entry, t)
   const elapsedLabel = formatElapsedTime(now - entry.startedAt)
   const checkoutProgress = getVisibleCheckoutProgress(entry)
   const agentLabel =
@@ -125,6 +129,15 @@ export default function WorktreeCreationPanel({
             </span>
             {entry.errorHelp && !repair.state ? (
               <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
+            {!repair.state && needsSetupDecision(entry) ? (
+              <button
+                type="button"
+                onClick={() => retryWithoutSetup(creationId)}
+                className="text-foreground hover:underline"
+              >
+                {getComposerWorkspaceSetupLabels(t).kinds.setup.skipButtonLabel}
+              </button>
             ) : null}
             {repair.state === 'rejected' ? (
               <button

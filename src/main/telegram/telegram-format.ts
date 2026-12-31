@@ -1,8 +1,14 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
+import { findTextBreak } from '../local-connectors/text-break'
 import { readFencedCodeBlock } from './telegram-markdown-code'
-import { holdMarkdownEscapes, releaseMarkdownEscapes } from './telegram-markdown-escapes'
+import {
+  decodeMarkdownAddress,
+  holdCharacterReferences,
+  holdMarkdownEscapes,
+  releaseMarkdownEscapes
+} from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
@@ -21,6 +27,10 @@ const SAFE_LINK_PROTOCOL = new RegExp(`^${SAFE_SCHEME}`, 'i')
 // link of its own.
 const LINKED_IMAGE = String.raw`(?<!\\)\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\(`
 const LINKED_IMAGE_OPEN = new RegExp(String.raw`${LINKED_IMAGE}(?=<?${SAFE_SCHEME}[^\s)]+\))`, 'gi')
+// `<https://a.example>`: an address the apps link by themselves. Text touching it on either side would
+// join the address, so there the brackets stay.
+const AUTOLINK =
+  /<(?<=(?:^|\s|<br\s*\/?>)[*_~(["']*<)(https?:\/\/[^\s<>\uE000]+)>(?=[*_~.,;:!?)\]"']*(?:\s|$))/gi
 const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
@@ -65,11 +75,15 @@ function formatInlineMarkdown(raw: string): string {
         CODE_PLACEHOLDER,
         (_m, i: string) => codeSpans[Number(i)] ?? ''
       )
-      linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
+      linkPlaceholders.push(`<a href="${escapeAttr(decodeMarkdownAddress(url))}">${plainLabel}</a>`)
       return `\uE000LINK${idx}\uE001`
     },
     { includeImages: true }
   )
+  text = text.replace(AUTOLINK, (_link, address: string) => {
+    linkPlaceholders.push(escapeTelegramHtml(decodeMarkdownAddress(address)))
+    return `\uE000LINK${linkPlaceholders.length - 1}\uE001`
+  })
   text = formatInlineEmphasis(text)
   text = text.replace(
     /\uE000LINK(\d+)\uE001/g,
@@ -84,7 +98,9 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
-  let out = escapeTelegramHtml(holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
+  const lines = holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v')
+  // Why after the tags: a character reference stands for text, so `<b&#114;>` is no line break.
+  let out = escapeTelegramHtml(holdCharacterReferences(lines))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
@@ -116,7 +132,11 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
   )
 }
 
-function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
+function formatTableAsCards(
+  headerLine: string,
+  bodyLines: readonly string[],
+  layout: ReplyLayout
+): string {
   const headers = parseTableRow(headerLine).map((header) =>
     formatInlineMarkdown(header).replaceAll('\n', ' ')
   )
@@ -129,11 +149,11 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
       if (!value) {
         continue
       }
-      const key = headers[i] ?? ''
+      // Telegram's bold sets the first cell apart; plain text needs its heading.
+      const key = i > 0 || layout === 'plain' ? headers[i] : ''
+      const label = key ? `${key}: ` : ''
       const formatted = formatInlineMarkdown(value).replaceAll('\n', '\n  ')
-      lines.push(
-        i === 0 ? `• <b>${formatted}</b>` : key ? `  ${key}: ${formatted}` : `  ${formatted}`
-      )
+      lines.push(i === 0 ? `• <b>${label}${formatted}</b>` : `  ${label}${formatted}`)
     }
     if (lines.length > 0) {
       cards.push(lines.join('\n'))
@@ -202,13 +222,17 @@ export function markdownToTelegramHtml(
     if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
-      while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
+      while (
+        (lines[j] ?? '').includes('|') &&
+        !BLOCK_LINE.test(lines[j] ?? '') &&
+        !readFencedCodeBlock(lines, j)
+      ) {
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
       // Why: cards are built from filled body cells, so a table without any keeps its own lines.
       blocks.push(
-        formatTableAsCards(line, bodyLines) ||
+        formatTableAsCards(line, bodyLines, layout) ||
           [
             formatInlineMarkdown(line),
             escapeTelegramHtml(delimiterLine),
@@ -289,17 +313,7 @@ function findSafeSplitIndex(text: string, maxLen: number): number {
   if (text.length <= maxLen) {
     return text.length
   }
-  const minSplit = Math.floor(maxLen * 0.4)
-  let cut = text.lastIndexOf('\n\n', maxLen)
-  if (cut < minSplit) {
-    cut = text.lastIndexOf('\n', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = text.lastIndexOf(' ', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = maxLen
-  }
+  let cut = findTextBreak(text, maxLen)
   // Never split inside an HTML tag or entity.
   const lastOpenLt = text.lastIndexOf('<', cut - 1)
   const lastCloseGt = text.lastIndexOf('>', cut - 1)

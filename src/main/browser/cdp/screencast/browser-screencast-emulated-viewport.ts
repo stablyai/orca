@@ -21,7 +21,7 @@ import {
   type BrowserScreencastReemulateSource
 } from './browser-screencast-reemulate-scheduler'
 
-export type BrowserScreencastApplyMetricsOptions = {
+type BrowserScreencastApplyMetricsOptions = {
   maxAttempts?: number
   deadlineAt?: number
   isCancelled?: () => boolean
@@ -29,7 +29,7 @@ export type BrowserScreencastApplyMetricsOptions = {
   throwIfUnconfirmed?: boolean
 }
 
-export type BrowserScreencastEmulatedViewport = {
+type BrowserScreencastEmulatedViewport = {
   /** A viewer asked for this viewport; the guest view limit may shrink what is emulated. */
   request: (viewport: BrowserScreencastViewport) => void
   /** Rolls back an unconfirmed requested viewport (e.g. queue budget timeout) so later snapshots cannot apply it silently. */
@@ -81,7 +81,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     viewportWidth: options.viewportWidth,
     viewportHeight: options.viewportHeight,
     deviceScaleFactor: options.deviceScaleFactor,
-    mobile: options.mobile
+    mobile: options.mobile,
+    fitMobileViewport: options.fitMobileViewport
   }
   let requestedViewport: BrowserScreencastViewport = { ...initialViewport }
   let appliedViewport: BrowserScreencastViewport = { ...UNAPPLIED_VIEWPORT }
@@ -228,7 +229,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           viewportWidth: options.viewportWidth,
           viewportHeight: options.viewportHeight,
           deviceScaleFactor: options.deviceScaleFactor,
-          mobile: options.mobile
+          mobile: options.mobile,
+          fitMobileViewport: options.fitMobileViewport
         }
         const clearHost = nextHostSize === null && hostViewportTouched && needsClear()
         const applied = await deviceMetrics.apply({
@@ -278,7 +280,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     request: (viewport) => {
       requestVersion += 1
       pendingHostRollback = false
-      requestedViewport = { ...viewport }
+      requestedViewport = { fitMobileViewport: undefined, ...viewport }
       if (!sameHostViewportSize(failedHostViewportSize, hostViewportSizeFor(viewport))) {
         failedHostViewportSize = null
       }

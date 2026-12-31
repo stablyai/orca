@@ -23,7 +23,7 @@ type SendFields<Fields> = Prettify<
 >
 
 /** Unlisted wrappers (record/tuple/lazy/intersection) retain the shipped z.output fallback. */
-export type RpcSendInput<Schema> =
+type RpcSendInput<Schema> =
   Schema extends z.ZodOptional<infer Inner>
     ? RpcSendInput<Inner> | undefined
     : Schema extends z.ZodDefault<infer Inner>
@@ -33,7 +33,7 @@ export type RpcSendInput<Schema> =
         : Schema extends z.ZodNullable<infer Inner>
           ? RpcSendInput<Inner> | null
           : Schema extends z.ZodArray<infer Element>
-            ? RpcSendInput<Element>[]
+            ? readonly RpcSendInput<Element>[]
             : // Match shape to include strict/extend/superRefine object variants.
               Schema extends { shape: infer Fields }
               ? keyof Fields extends never
@@ -47,8 +47,31 @@ export type RpcSendInput<Schema> =
                   ? z.output<Schema>
                   : never
 
-/** The params a client may send for `Method`; `void` for the methods that take none. */
+/** The host reads missing params as `{}`, which their schema's type cannot say. */
+type ParamsMayBeMissing =
+  | 'agentSession.restartResumable'
+  | 'automation.list'
+  | 'bots.agentChoices'
+  | 'diagnostics.memory'
+  | 'jira.searchUsers'
+  | 'preflight.check'
+  | 'preflight.detectAgents'
+  | 'preflight.refreshAgents'
+  | 'project.list'
+  | 'repo.list'
+  | 'runtime.automaticWork.resume'
+  | 'status.get'
+
+/** The params a client may send for `Method`; for the methods that take none, nothing, which the host never reads. */
 export type RpcSendParams<Method extends RpcMethodName> =
-  (typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
-    ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
-    : void
+  | ((typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
+      ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
+      : void | null)
+  | (Method extends ParamsMayBeMissing ? undefined : never)
+
+/** `satisfies` this where the client holds `Field` as looser than its schema, and only the host checks it. */
+export type RpcSendParamsExcept<Method extends RpcMethodName, Field extends PropertyKey> = Omit<
+  RpcSendParams<Method>,
+  Field
+> &
+  Partial<Record<Field, unknown>>

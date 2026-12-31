@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
-import { BotGroupSend } from '../../../src/shared/bots/groups/bot-group-command-schemas'
+import type { BotGroup, BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { BotGroupSend } from '#shared/bots/groups/bot-group-command-schemas'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
@@ -48,6 +48,9 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
     await import('./use-mobile-bot-group-send')
   const { updateMobileNativeChatDraftInputs, useMobileNativeChatDraftInputs } =
     await import('../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs')
+  const { loadMobileNativeChatDrafts, flushMobileNativeChatDraftSave } =
+    await import('../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence')
+  const { resetDurableDraftRowsForTests } = await import('../drafts/durable-draft-rows')
   const { markRpcDeliveryUnknown } = await import('../transport/rpc/rpc-delivery-ambiguity')
   let replyIsLost = false
   let holdSend: Promise<void> | null = null
@@ -88,12 +91,12 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
   const changeImages = (next: (held: typeof images) => typeof images): void =>
     updateMobileNativeChatDraftInputs(draft.key, (held) => ({ ...held, images: next(held.images) }))
   let draft: ReturnType<typeof useMobileBotGroupDraft>
-  let send: ReturnType<typeof useMobileBotGroupSend>
+  let posting: ReturnType<typeof useMobileBotGroupSend>
   function Room() {
     draft = useMobileBotGroupDraft('host', group.id, roomId)
     images = useMobileNativeChatDraftInputs(draft.key, 'images')
     roomError = useMobileBotGroupRoomError()
-    send = useMobileBotGroupSend({
+    posting = useMobileBotGroupSend({
       client,
       group,
       threadId: roomId === group.id ? undefined : roomId,
@@ -118,23 +121,53 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
   if (room) {
     mounted.push(room)
   }
+  /** Puts the post that failed back in the box. */
+  const putBack = () => {
+    const post = posting.pending.at(-1)
+    if (post?.failed) {
+      posting.pendingActions.edit(post)
+    }
+  }
   return {
-    unmount: () => act(() => room?.unmount()),
+    unsent: () => posting.pending.map(({ text, failed }) => ({ text, failed })),
+    send: (text: string, reply: 'answered' | 'lost') =>
+      act(async () => {
+        replyIsLost = reply === 'lost'
+        draft.edit(text)
+        await posting.send(text)
+      }),
+    sendAgain: () =>
+      act(async () => {
+        replyIsLost = false
+        await posting.pendingActions.sendAgain(posting.pending[0]!)
+      }),
+    unmount: () => {
+      resetDurableDraftRowsForTests()
+      act(() => room?.unmount())
+    },
+    settled: () => loadMobileNativeChatDrafts('host', `bot-groups:${group.id}`),
+    flush: () => flushMobileNativeChatDraftSave(draft.key),
+    clearAndType: (text: string) =>
+      act(async () => {
+        draft.edit('')
+        draft.edit(text)
+      }),
     box: () => draft.text,
     photos: () => images.map(({ path }) => path),
     error: () => roomError.message,
-    setOtherError: (message: string) => act(async () => roomError.setError(message)),
     attach: (path: string) =>
       act(async () => changeImages((held) => [...held, { id: path, path, previewUri: path }])),
     detach: (path: string) =>
       act(async () => changeImages((held) => held.filter((image) => image.path !== path))),
     type: (text: string) => act(async () => draft.edit(text)),
-    post: (text: string, reply: 'answered' | 'lost' = 'answered') =>
-      act(async () => {
+    post: async (text: string, reply: 'answered' | 'lost' = 'answered') => {
+      await act(async () => {
         replyIsLost = reply === 'lost'
         draft.edit(text)
-        await send(text)
-      }),
+        await posting.send(text)
+      })
+      act(putBack)
+    },
     postWhileTyping: async (sentText: string, typedInFlight: string) => {
       const gate = Promise.withResolvers<void>()
       holdSend = gate.promise
@@ -144,7 +177,7 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
       })
       let pending!: Promise<boolean>
       await act(async () => {
-        pending = send(sentText)
+        pending = posting.send(sentText)
       })
       await act(async () => {
         draft.edit(typedInFlight)
@@ -154,6 +187,7 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
       await act(async () => {
         await pending
       })
+      act(putBack)
     },
     showPosts: () =>
       act(async () => {
@@ -308,6 +342,143 @@ it('keeps a restored 9,000-character failed post and an 8,000-character thread d
   expect(threadRoom.box()).toBe(threadDraft)
 })
 
+it('keeps an already-saved thread draft and the earlier room draft when an expanded edit exceeds the fallback cap', async () => {
+  const randomCjk = (seed: number, length: number): string => {
+    let state = seed >>> 0
+    const chars: string[] = []
+    for (let index = 0; index < length; index += 1) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      chars.push(String.fromCharCode(0x4e00 + (state % 20_000)))
+    }
+    return chars.join('')
+  }
+  const posts = new Map<string, BotGroupMessage>()
+  // Saved thread (12k) is larger than expanded main (10k); each fits alone, together they exceed 16,384 chars even compressed.
+  const threadDraft = randomCjk(1, 12_000)
+  const expandedMainDraft = randomCjk(2, 10_000)
+
+  let mainRoom = await openRoom(posts)
+  await mainRoom.post('short main draft', 'lost')
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).toContain('short main draft')
+  )
+  mainRoom.unmount()
+
+  const beforeThreadSave = await AsyncStorage.getItem(STORAGE_KEY)
+  let threadRoom = await openRoom(posts, 'thread-1')
+  await threadRoom.type(threadDraft)
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeThreadSave)
+  )
+  threadRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('short main draft')
+  // Retrying the saved failed post and failing again must not poison clear tracking before a later over-cap edit.
+  await mainRoom.post('short main draft', 'lost')
+  await mainRoom.settled()
+  const writes = vi.spyOn(AsyncStorage, 'setItem')
+  await mainRoom.type(expandedMainDraft)
+  await vi.waitFor(() => expect(writes).toHaveBeenCalled())
+  await mainRoom.settled()
+  writes.mockRestore()
+  expect(mainRoom.box()).toBe(expandedMainDraft)
+  mainRoom.unmount()
+
+  threadRoom = await openRoom(posts, 'thread-1')
+  expect(threadRoom.box()).toBe(threadDraft)
+  threadRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('short main draft')
+  // Preserving the earlier draft keeps its retry id, so resending it still creates one post.
+  await mainRoom.post('short main draft')
+  expect(posts.size).toBe(1)
+  expect(mainRoom.box()).toBe('')
+  await mainRoom.settled()
+  mainRoom.unmount()
+
+  // Explicit sending removes the main draft instead of resurrecting it.
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('')
+
+  // Explicit manual clearing also removes a saved draft, even when followed by an over-cap edit before the clear lands,
+  // including when the over-cap text matches the previous omitted snapshot.
+  const beforeNote = await AsyncStorage.getItem(STORAGE_KEY)
+  await mainRoom.type('temporary note')
+  await vi.waitFor(async () => expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeNote))
+  await mainRoom.settled()
+  await mainRoom.type(expandedMainDraft)
+  await mainRoom.flush()
+  // Clear and re-enter the exact same omitted over-cap text in the same turn so `latestSnapshot` is unchanged.
+  await mainRoom.clearAndType(expandedMainDraft)
+  await mainRoom.flush()
+  mainRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('')
+  mainRoom.unmount()
+
+  threadRoom = await openRoom(posts, 'thread-1')
+  expect(threadRoom.box()).toBe(threadDraft)
+})
+
+it('keeps prior saved text and photo when a failed post settles after attaching another photo and expanding past the cap', async () => {
+  const randomCjk = (seed: number, length: number): string => {
+    let state = seed >>> 0
+    const chars: string[] = []
+    for (let index = 0; index < length; index += 1) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      chars.push(String.fromCharCode(0x4e00 + (state % 20_000)))
+    }
+    return chars.join('')
+  }
+  const posts = new Map<string, BotGroupMessage>()
+  const threadDraft = randomCjk(3, 12_000)
+  const expandedMainDraft = randomCjk(4, 10_000)
+
+  let mainRoom = await openRoom(posts)
+  await mainRoom.attach('/tmp/a.png')
+  await mainRoom.post('short with photo', 'lost')
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).toContain('short with photo')
+  )
+  await mainRoom.settled()
+  mainRoom.unmount()
+
+  const beforeThreadSave = await AsyncStorage.getItem(STORAGE_KEY)
+  const threadRoom = await openRoom(posts, 'thread-1')
+  await threadRoom.type(threadDraft)
+  await vi.waitFor(async () =>
+    expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeThreadSave)
+  )
+  await threadRoom.settled()
+  threadRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  const writeGate = Promise.withResolvers<void>()
+  const originalSetItem = AsyncStorage.setItem.bind(AsyncStorage)
+  let heldOnce = false
+  const writes = vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
+    if (!heldOnce) {
+      heldOnce = true
+      await writeGate.promise
+    }
+    return originalSetItem(key, value)
+  })
+  await mainRoom.attach('/tmp/b.png')
+  await mainRoom.showPosts()
+  await mainRoom.type(expandedMainDraft)
+  writeGate.resolve()
+  await mainRoom.flush()
+  writes.mockRestore()
+  mainRoom.unmount()
+
+  mainRoom = await openRoom(posts)
+  expect(mainRoom.box()).toBe('short with photo')
+  expect(mainRoom.photos()).toEqual(['/tmp/a.png', '/tmp/b.png'])
+})
+
 it('reuses a legacy persisted unconfirmedPost retry id without double-posting', async () => {
   const legacyPostId = '550e8400-e29b-41d4-a716-446655440000'
   const posts = new Map<string, BotGroupMessage>([
@@ -353,18 +524,29 @@ it('reuses a legacy persisted unconfirmedPost retry id without double-posting', 
   expect(posts.size).toBe(1)
 })
 
-it('scopes late confirmation banner dismissal to the matching send without hiding a Stop failure', async () => {
+it('keeps a post that was not sent through a restart and sends it again as the same post', async () => {
   const posts = new Map<string, BotGroupMessage>()
-  const room = await openRoom(posts)
-  await room.post('first follow up', 'lost')
-  expect(room.error()).not.toBeNull()
-  await room.showPosts()
-  expect(room.error()).toBeNull()
+  let room = await openRoom(posts)
+  await room.attach('/tmp/shot.png')
+  await room.send('cut release 2.4', 'lost')
+  expect(room.unsent()).toEqual([{ text: 'cut release 2.4', failed: true }])
+  expect(room.box()).toBe('')
+  await room.type('and tell the docs team')
+  await room.settled()
+  await room.flush()
+  room.unmount()
 
-  await room.post('second follow up', 'lost')
-  expect(room.error()).not.toBeNull()
-  await room.setOtherError('Stop could not be confirmed.')
-  expect(room.error()).toBe('Stop could not be confirmed.')
-  await room.showPosts()
-  expect(room.error()).toBe('Stop could not be confirmed.')
+  room = await openRoom(posts)
+  await vi.waitFor(() => expect(room.unsent()).toEqual([{ text: 'cut release 2.4', failed: true }]))
+  expect(room.box()).toBe('and tell the docs team')
+  expect(room.photos()).toEqual([])
+  await room.sendAgain()
+  expect(room.unsent()).toEqual([])
+  expect([...posts.values()].map(({ text }) => text)).toEqual(['cut release 2.4'])
+  await room.flush()
+  room.unmount()
+
+  room = await openRoom(posts)
+  await room.settled()
+  expect(room.unsent()).toEqual([])
 })

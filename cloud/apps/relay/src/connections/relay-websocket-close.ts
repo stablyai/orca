@@ -1,6 +1,6 @@
 import type WebSocket from 'ws'
 
-export const RELAY_WEBSOCKET_FORCE_CLOSE_MS = 1_000
+const RELAY_WEBSOCKET_FORCE_CLOSE_MS = 1_000
 const forceCloseTimers = new WeakMap<WebSocket, ReturnType<typeof setTimeout>>()
 
 // Write close before any wait so responsive peers receive rejection before FIN; the 1s termination bound frees admission.

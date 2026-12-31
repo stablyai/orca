@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 type ConflictWatch = { reported: boolean }
 

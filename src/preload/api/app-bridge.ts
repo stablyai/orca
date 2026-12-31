@@ -50,8 +50,6 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restartAsAdministrator'),
       awaitBeforeUnloadCheckpoint
     ),
-  getFeatureWallAssetBaseUrl: (): Promise<string> =>
-    ipcRenderer.invoke('app:getFeatureWallAssetBaseUrl'),
   getLocalHostname: (): Promise<string> => ipcRenderer.invoke('app:getLocalHostname'),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),

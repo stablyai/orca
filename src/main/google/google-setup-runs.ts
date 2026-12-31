@@ -1,7 +1,7 @@
 // Each bot's Google setup run on this computer, saved beside this runtime's data so it survives a
 // restart. The bot moves it with `orca bot google-setup`; the owner's card answers change its path.
 // Nothing a bot sends can hand itself the clicks back: only an owner answer leaves Guide me here.
-import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -12,10 +12,10 @@ import {
   type GoogleSetupRun,
   type GoogleSetupStep,
   type GoogleSetupStepStatus
-} from '../../shared/google/google-setup-run'
-import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
+} from '#shared/google/google-setup-run'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
 import { reserveGoogleSetupCards, confirmGoogleSetupCards } from './google-setup-card-delivery'
-import type { GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import type { GoogleSetupCardRef } from '#shared/google/google-setup-card'
 import { GoogleSetupRunFile } from './google-setup-run-file'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import {
@@ -148,10 +148,11 @@ export class GoogleSetupRuns {
     }
   }
 
-  /** Called after every change, with the run as saved. When `replay` is `'on-load'`, also
-   *  replays saved runs once the store loads (including after a transient read failure). */
-  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-load'): () => void {
-    this.listeners.add(listener)
+  /** Announces changes as saved. Optional replay includes initial runs, or delivers only those. */
+  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-load' | 'load-only'): () => void {
+    if (replay !== 'load-only') {
+      this.listeners.add(listener)
+    }
     if (replay && !this.file.isLoaded()) {
       this.file.initialListeners.add(listener)
     }

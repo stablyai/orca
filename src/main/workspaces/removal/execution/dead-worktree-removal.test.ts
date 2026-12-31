@@ -51,7 +51,11 @@ vi.mock('../../catalog/local-worktree-path-presence', async (importOriginal) => 
   return {
     ...actual,
     localWorktreePathPresence: async (path: string) => {
-      await duringParentCheck.run?.()
+      const { run } = duringParentCheck
+      if (run && path === scratchDir) {
+        duringParentCheck.run = undefined
+        await run()
+      }
       return actual.localWorktreePathPresence(path)
     }
   }
@@ -96,14 +100,15 @@ function createTestContext(
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: () => {},
       parts: {
         browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
           closeFileWatchersForRemoval: async () => {}
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: { publishWorktreeRemovalChange: () => {} }
       }
     },

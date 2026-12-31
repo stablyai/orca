@@ -1,7 +1,10 @@
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { CreateSupportRuntime } from '../../../../../../../agent-launch/agent-launch-support-place'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../../../construction/runtime-host-part'
+import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
   THIS_COMPUTER,
@@ -19,6 +22,7 @@ import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveWorkerStartModeOnHost } from '../../../structured-workers/orchestration-worker-start-mode'
+import { readAntigravityConfiguredEffort } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import { structuredAgentChatProgramInstalled } from '../../../../../../agent-session/launch/structured-agent-availability'
 
 export const WORKER_AGENT_UNAVAILABLE = 'worker_agent_unavailable'
@@ -61,16 +65,46 @@ export async function preflightWorkerLaunchMode(
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning
   )
-  return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+  const launch =
+    mode.mode === 'terminal' && !args.reopensTerminal && !args.params.inheritedLaunchPreferences
+      ? await withAntigravityConfiguredEffort(args, settled.launch)
+      : settled.launch
+  return { mode, launch, warning: joinWorkerStartWarnings(settled.warning) }
+}
+
+/** A chat takes agy's configured level itself; a terminal's bare `--model` needs it spelled out. */
+async function withAntigravityConfiguredEffort(
+  args: Pick<
+    Parameters<typeof preflightWorkerLaunchMode>[0],
+    'runtime' | 'agent' | 'resolvedWorktree' | 'creationTarget'
+  >,
+  launch: Parameters<typeof preflightWorkerLaunchMode>[0]['resolvedLaunch']['launch']
+) {
+  const { model, effort } = launch.preferences ?? {}
+  if (args.agent !== 'antigravity' || !model || effort) {
+    return launch
+  }
+  const configured = await readAntigravityConfiguredEffort(args.runtime, model, async () =>
+    args.creationTarget
+      ? { repo: args.creationTarget.repoSelector }
+      : { worktree: args.resolvedWorktree && `id:${args.resolvedWorktree.id}` }
+  )
+  return configured && launch.receipt.effective
+    ? {
+        preferences: { ...launch.preferences, ...configured },
+        receipt: {
+          ...launch.receipt,
+          effective: { ...launch.receipt.effective, effort: configured.effort }
+        }
+      }
+    : launch
 }
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */
 export function nameRefusingComputer(error: unknown, computer: string): unknown {
+  // Matched by data alone: the server's answer carries this code as `runtime_error`.
   const data =
-    error instanceof OrchestrationError &&
-    error.code === WORKER_AGENT_UNAVAILABLE &&
-    typeof error.data === 'object' &&
-    error.data !== null
+    error instanceof OrchestrationError && typeof error.data === 'object' && error.data !== null
       ? error.data
       : null
   const agent = data && 'agent' in data ? data.agent : undefined
@@ -83,11 +117,14 @@ export function nameRefusingComputer(error: unknown, computer: string): unknown 
     : error
 }
 
-type PreflightRuntime = Pick<
-  OrcaRuntimeService,
-  'getStructuredAgentSessionCreateSupport' | 'detectProjectLaunchContext'
-> &
-  Partial<Pick<OrcaRuntimeService, 'requireStore'>>
+type InstalledAgentRuntime = {
+  parts: {
+    host: Pick<RuntimeHostPart, 'requireStore'>
+    catalog: Pick<WorkspaceLookupsPart, 'detectProjectLaunchContext'>
+  }
+}
+
+type PreflightRuntime = InstalledAgentRuntime & CreateSupportRuntime
 
 /**
  * Settle the worker's mode, and that its agent can run, on the computer that runs it, before any
@@ -121,8 +158,7 @@ export async function preflightWorkerAgentOnHost(args: {
 /** Every worker start's installed-agent check, before any workspace, terminal or Dispatch exists. An
  *  unreadable host (an unserved SSH target, a folder without one repo) is left to the launch. */
 export async function refuseUninstalledWorkerAgent(
-  runtime: Pick<OrcaRuntimeService, 'detectProjectLaunchContext'> &
-    Partial<Pick<OrcaRuntimeService, 'requireStore'>>,
+  runtime: InstalledAgentRuntime,
   target: {
     agent: TuiAgent | undefined
     repoSelector: string | undefined
@@ -134,7 +170,9 @@ export async function refuseUninstalledWorkerAgent(
   if (!agent || target.terminal || !repoSelector) {
     return
   }
-  const context = await runtime.detectProjectLaunchContext(repoSelector, agent).catch(() => null)
+  const context = await runtime.parts.catalog
+    .detectProjectLaunchContext(repoSelector, agent)
+    .catch(() => null)
   if (!context || context.agents.includes(agent)) {
     return
   }
@@ -144,14 +182,7 @@ export async function refuseUninstalledWorkerAgent(
     context.executionContext.kind === 'host' &&
     context.executionContext.projectRuntime.status === 'resolved' &&
     context.executionContext.projectRuntime.runtime.kind !== 'wsl'
-  const requireStore = runtime.requireStore
-  if (
-    localChatHost &&
-    typeof requireStore === 'function' &&
-    (await structuredAgentChatProgramInstalled(agent, {
-      requireStore: () => requireStore.call(runtime)
-    }))
-  ) {
+  if (localChatHost && (await structuredAgentChatProgramInstalled(agent, runtime.parts.host))) {
     return
   }
   throw new OrchestrationError(

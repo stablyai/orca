@@ -33,6 +33,10 @@ export type DiffCommentsSlice = {
     owner: DiffCommentOwner,
     input: Omit<DiffComment, 'id' | 'createdAt'>
   ) => Promise<DiffComment | null>
+  moveMarkdownReviewNotes: (
+    owner: DiffCommentOwner,
+    movedPath: (path: string) => string | null
+  ) => void
   updateDiffComment: (owner: DiffCommentOwner, commentId: string, body: string) => Promise<boolean>
   clearDeliveredDiffComments: (
     owner: DiffCommentOwner,
@@ -115,6 +119,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     const comment: DiffComment = normalizeDiffComment({
       ...input,
+      ...(input.source === 'markdown' ? { countsFileLines: true } : {}),
       id: createNonSecureContextUuid(),
       createdAt: Date.now()
     })
@@ -131,6 +136,27 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     recordReviewNoteInteraction(get)
     return comment
+  },
+
+  moveMarkdownReviewNotes: (owner, movedPath) => {
+    const result = mutateDiffComments(set, owner, (existing) => {
+      let next: DiffComment[] | null = null
+      for (const [index, note] of existing.entries()) {
+        // Git diff notes stay with the change they describe.
+        const filePath = note.source === 'markdown' ? movedPath(note.filePath) : null
+        if (filePath && filePath !== note.filePath) {
+          next ??= existing.slice()
+          next[index] = { ...note, filePath }
+        }
+      }
+      return next
+    })
+    if (result) {
+      // The move already succeeded. Its Undo must be available while the notes save.
+      enqueueDiffCommentPersist(set, owner.worktreeId, get, result).catch((err: unknown) => {
+        console.error('Failed to move review notes:', err)
+      })
+    }
   },
 
   updateDiffComment: async (owner, commentId, body) => {

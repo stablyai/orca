@@ -2,7 +2,10 @@ import { isCommandAvailable } from './preflight-command-exec'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import { prunePreflightWslCache } from '../wsl/discovery/preflight-wsl-cache'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
-import type { PreflightStatus, ProviderCliStatus } from './preflight-status'
+import type {
+  PreflightStatus,
+  ProviderCliStatus
+} from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import { probeGhAuthentication, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 type HostedCliCommand = 'gh' | 'glab'
