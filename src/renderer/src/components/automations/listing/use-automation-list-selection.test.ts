@@ -46,4 +46,8 @@ it('offers and deletes only what is still listed, still named so and still allow
   const { stillOffered } = result.current
   rerender({ rows: [backups, row('2', 'Audit v2'), triage, notes], locked: triage.key })
   expect(names(stillOffered(asked ?? [], 'delete'))).toEqual(['Backups'])
+
+  act(() => result.current.onMenuOpenChange(backups, false))
+  act(() => result.current.onMenuOpenChange(backups, true))
+  expect(result.current.menuRowsFor(backups)).toBeNull()
 })

@@ -329,6 +329,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     stillOffered: selection.stillOffered,
     onSelectionGesture: selection.updateSelectionForGesture,
     onOpenMenu: selection.openMenu,
+    onMenuOpenChange: selection.onMenuOpenChange,
     onClearSelection: selection.clearSelection,
     onDelete: props.requestDeleteAutomation,
     onReviewSetup: props.reviewSkippedSetup

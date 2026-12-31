@@ -35,6 +35,12 @@ export function useAutomationListSelection(
     },
     [selectForContextMenu]
   )
+  // A long press opens the menu without a right click, so both opening and closing are handled here.
+  const onMenuOpenChange = useCallback(
+    (row: AutomationListRow, open: boolean) =>
+      open ? openMenu(row) : setMenu((current) => (current?.openedOn === row.key ? null : current)),
+    [openMenu]
+  )
   // Clicking an open menu clears the selection, so the menu keeps its own keys and reads the rows as listed now.
   const menuRows = useMemo(() => rows.filter((row) => menu?.keys.has(row.key)), [rows, menu])
   const stillOffered = useLatestHandler(
@@ -70,6 +76,7 @@ export function useAutomationListSelection(
     clearSelection,
     updateSelectionForGesture,
     openMenu,
+    onMenuOpenChange,
     menuRowsFor: (row: AutomationListRow) => (menu?.openedOn === row.key ? menuRows : null),
     stillOffered
   }

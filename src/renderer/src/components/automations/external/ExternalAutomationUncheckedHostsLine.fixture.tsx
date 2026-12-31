@@ -92,6 +92,7 @@ function Rows(): React.JSX.Element {
           stillOffered={(asked) => asked}
           onSelectionGesture={() => false}
           onOpenMenu={noop}
+          onMenuOpenChange={noop}
           onClearSelection={noop}
           onDelete={noop}
         />

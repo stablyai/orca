@@ -47,7 +47,8 @@ export function createAutomationManagementActions({
   /** Runs one action on every row; one that fails stops none of the others. */
   const runOnRows = async (
     rows: readonly AutomationListRow[],
-    action: (row: AutomationListRow) => Promise<AutomationDispatchResult<unknown>>
+    action: (row: AutomationListRow) => Promise<AutomationDispatchResult<unknown>>,
+    fromSelection: boolean
   ): Promise<void> => {
     const results = await Promise.all(rows.map(async (row) => ({ row, result: await action(row) })))
     const failed: { row: AutomationListRow; notice: AutomationActionNotice }[] = []
@@ -59,7 +60,9 @@ export function createAutomationManagementActions({
       }
     }
     const first = failed[0]
-    if (first) {
+    if (first && !fromSelection) {
+      reportOwnerAction(first.row.key, first.notice)
+    } else if (first) {
       const namesByReason = new Map<string, string[]>()
       for (const { row, notice } of failed) {
         const names = namesByReason.get(notice.message) ?? []
@@ -85,19 +88,23 @@ export function createAutomationManagementActions({
 
   const setAutomationsEnabled = (
     rows: readonly AutomationListRow[],
-    enabled: boolean
+    enabled: boolean,
+    fromSelection = true
   ): Promise<void> =>
-    runOnRows(rows, (row) =>
-      dispatchAutomationUpdate(
-        automationDispatchContext,
-        { rowKey: row.key, automationId: row.automation.id },
-        { enabled },
-        () => updateAutomationForTarget(row.automation, { enabled }, automationHostTargetFor(row))
-      )
+    runOnRows(
+      rows,
+      (row) =>
+        dispatchAutomationUpdate(
+          automationDispatchContext,
+          { rowKey: row.key, automationId: row.automation.id },
+          { enabled },
+          () => updateAutomationForTarget(row.automation, { enabled }, automationHostTargetFor(row))
+        ),
+      fromSelection
     )
 
   const toggleAutomation = (row: AutomationListRow): Promise<void> =>
-    setAutomationsEnabled([row], !row.automation.enabled)
+    setAutomationsEnabled([row], !row.automation.enabled, false)
 
   const updateAutomationRow = async (
     row: AutomationListRow,
@@ -129,21 +136,28 @@ export function createAutomationManagementActions({
     })
   }
 
-  const deleteAutomations = (rows: readonly AutomationListRow[]): Promise<void> =>
-    runOnRows(rows, async (row) => {
-      const result = await dispatchAutomationDelete(
-        automationDispatchContext,
-        { rowKey: row.key, automationId: row.automation.id },
-        () => deleteAutomationForTarget(row.automation, automationHostTargetFor(row))
-      )
-      if (result.ok && selectedRowKey === row.key) {
-        selectAutomationId(null)
-        setIsDetailOpen(false)
-        setSelectedAutomationRunPageId(null)
-        setActivePaneTab('overview')
-      }
-      return result
-    })
+  const deleteAutomations = (
+    rows: readonly AutomationListRow[],
+    fromSelection = true
+  ): Promise<void> =>
+    runOnRows(
+      rows,
+      async (row) => {
+        const result = await dispatchAutomationDelete(
+          automationDispatchContext,
+          { rowKey: row.key, automationId: row.automation.id },
+          () => deleteAutomationForTarget(row.automation, automationHostTargetFor(row))
+        )
+        if (result.ok && selectedRowKey === row.key) {
+          selectAutomationId(null)
+          setIsDetailOpen(false)
+          setSelectedAutomationRunPageId(null)
+          setActivePaneTab('overview')
+        }
+        return result
+      },
+      fromSelection
+    )
 
   const persistDeleteAutomationPreference = (): void => {
     persistConfirmationSkipPreference('skipDeleteAutomationConfirm')
@@ -151,7 +165,7 @@ export function createAutomationManagementActions({
 
   const requestDeleteAutomation = (row: AutomationListRow): void => {
     if (settings?.skipDeleteAutomationConfirm) {
-      void deleteAutomations([row])
+      void deleteAutomations([row], false)
       return
     }
     setDontAskDeleteAgain(false)
@@ -167,7 +181,7 @@ export function createAutomationManagementActions({
     const target = deleteTarget
     setDeleteTarget(null)
     setDontAskDeleteAgain(false)
-    await deleteAutomations([target])
+    await deleteAutomations([target], false)
   }
 
   return {

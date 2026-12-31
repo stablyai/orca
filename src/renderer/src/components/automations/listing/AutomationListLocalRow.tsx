@@ -105,6 +105,7 @@ export type AutomationListLocalRowProps = {
     row: AutomationListRow
   ) => boolean
   onOpenMenu: (row: AutomationListRow) => void
+  onMenuOpenChange: (row: AutomationListRow, open: boolean) => void
   onClearSelection: () => void
   onDelete: (row: AutomationListRow) => void
   onReviewSetup?: (row: AutomationListRow, content: SetupTrustMismatch) => void
@@ -142,6 +143,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   stillOffered,
   onSelectionGesture,
   onOpenMenu,
+  onMenuOpenChange,
   onClearSelection,
   onDelete,
   onReviewSetup
@@ -275,7 +277,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
   )
 
   return (
-    <ContextMenu>
+    <ContextMenu onOpenChange={(open) => onMenuOpenChange(row, open)}>
       <ContextMenuTrigger asChild>
         <div
           role="button"
