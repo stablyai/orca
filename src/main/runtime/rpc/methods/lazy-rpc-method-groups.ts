@@ -154,6 +154,18 @@ const SESSION_GROUPS = [
       (await import('./workspaces/worktree-auto-name-methods')).WORKTREE_AUTO_NAME_METHODS,
     { exactNames: Object.values(AUTO_NAME_RPC_METHODS) }
   ),
+  group(
+    [],
+    async () => (await import('./workspaces/worktree-catalog-methods')).WORKTREE_CATALOG_METHODS,
+    {
+      exactNames: [
+        'worktree.ps',
+        'worktree.list',
+        'worktree.listRetiredNames',
+        'worktree.detectedList'
+      ]
+    }
+  ),
   group(['worktree.'], async () => (await import('./workspaces/worktree')).WORKTREE_METHODS),
   group(
     ['workspaceCleanup.'],

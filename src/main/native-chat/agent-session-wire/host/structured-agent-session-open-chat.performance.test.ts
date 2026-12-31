@@ -217,7 +217,7 @@ it('opening an idle Codex chat does zero filesystem reads at N and 10N dated ses
         await statusPublished
         await vi.advanceTimersByTimeAsync(500)
       },
-      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 8 }, io, cleanup: (s) => s.cleanup() }
+      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 6 }, io, cleanup: (s) => s.cleanup() }
     )
   } finally {
     io.restore()
@@ -235,7 +235,7 @@ it('opening a Codex chat with a gone running turn does zero filesystem reads at 
         expect(revealed.readable).toBe(true)
         await statusPublished
       },
-      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 10 }, io, cleanup: (s) => s.cleanup() }
+      { n: 10, ceiling: { fs: 0, rpc: 0, sql: 8 }, io, cleanup: (s) => s.cleanup() }
     )
   } finally {
     io.restore()
