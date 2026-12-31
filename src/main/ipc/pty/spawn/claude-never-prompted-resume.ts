@@ -31,7 +31,7 @@ type NeverPromptedResumeInput = Pick<
   >
 }
 
-export type ClaudeNeverPromptedResume = {
+type ClaudeNeverPromptedResume = {
   command: string | undefined
   /** The launch starts a fresh session, so the pane no longer holds the saved one. */
   resumeArgvDropped: boolean

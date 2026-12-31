@@ -1,4 +1,4 @@
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 
 export type TabGroupEdgeTouch = {
   top: boolean

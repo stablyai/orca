@@ -17,7 +17,7 @@ export type JournalHistoryItem = {
   openedTurnIds?: readonly string[]
 }
 
-export type JournalHistoryItemSource = {
+type JournalHistoryItemSource = {
   canonicalItemId: (key: string) => string
   item: (key: string) => AgentJournalRenderItem | null
   presentationRemoved: (key: string) => boolean

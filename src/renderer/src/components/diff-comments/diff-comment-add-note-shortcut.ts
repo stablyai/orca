@@ -24,7 +24,7 @@ type AddNoteShortcutEditor = Pick<
   | 'getTopForLineNumber'
 >
 
-export function resolveDiffCommentShortcutTarget(
+function resolveDiffCommentShortcutTarget(
   selection: Selection | null,
   commentableLineSet: ReadonlySet<number> | null
 ): DiffCommentLineTarget | null {

@@ -1,4 +1,4 @@
-export type AppImageEphemeralRoot = { kind: 'mount' | 'extract'; path: string }
+type AppImageEphemeralRoot = { kind: 'mount' | 'extract'; path: string }
 
 /** The AppImage runtime's per-launch FUSE mount or extract-and-run copy holding path; both vanish with that launch. */
 export function appImageEphemeralRootOf(path: string): AppImageEphemeralRoot | null {

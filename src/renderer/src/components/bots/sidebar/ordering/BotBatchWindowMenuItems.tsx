@@ -22,12 +22,12 @@ import {
   workspaceIdentityOf,
   type BotWindowClaim,
   type WindowOwnershipSnapshot
-} from '../../../../../../shared/window-ownership/window-claims'
-import type { WindowMoveDestination } from '../../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-claims'
+import type { WindowMoveDestination } from '#shared/window-ownership/window-ownership-contracts'
 import {
   landsOnlyInMain,
   releaseDestinationsOf
-} from '../../../../../../shared/window-ownership/window-release-destinations'
+} from '#shared/window-ownership/window-release-destinations'
 
 /** Window actions section for a multi-selected Bots sidebar batch menu. */
 export function BotBatchWindowMenuItems({

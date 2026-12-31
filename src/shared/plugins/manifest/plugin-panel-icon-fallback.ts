@@ -44,7 +44,7 @@ export function pluginPanelWarningLabel(title: unknown): string {
   return `Panel "${typeof title === 'string' ? loggable(title) : ''}"`
 }
 
-export function pluginPanelIconWarning(title: unknown, reason: string): string {
+function pluginPanelIconWarning(title: unknown, reason: string): string {
   return `${pluginPanelWarningLabel(title)}: icon isn't used (${loggable(reason)}). Showing the puzzle icon instead.`
 }
 

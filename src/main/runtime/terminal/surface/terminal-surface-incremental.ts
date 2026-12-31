@@ -36,7 +36,7 @@ export type IncrementalSurfaceState = {
   spillHeldPtyIds: Set<string>
 }
 
-export type IncrementalSurfaceUpdateArgs = {
+type IncrementalSurfaceUpdateArgs = {
   hostIds: readonly WorkspaceSessionPartitionId[]
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
   titles: boolean

@@ -41,6 +41,8 @@ export const AUTOMATION_EVENT_KINDS = {
     'workflow_finished'
   ],
   linear: ['assigned', 'mentioned', 'issue_created', 'issue_moved'],
+  // Only where the host's Orca Cloud lists `triggers.teams`.
+  teams: ['mentioned', 'message'],
   // Heard and matched on the host that holds the app's connection; never sent to Orca Cloud.
   lark: ['message'],
   telegram: ['message'],
@@ -114,7 +116,7 @@ export type AutomationLocalChatTrigger = Extract<
   AutomationConnectorEventTrigger,
   { source: LocalChatEventSource }
 >
-/** A Slack, GitHub or Linear rule: the ones Orca Cloud matches. */
+/** A Slack, GitHub, Linear or Teams rule: the ones Orca Cloud matches. */
 export type AutomationCloudEventTrigger = Exclude<
   AutomationConnectorEventTrigger,
   AutomationLocalChatTrigger
@@ -144,7 +146,7 @@ export type AutomationConnectorEventTrigger = {
     id: string
     source: Source
     event: (typeof AUTOMATION_EVENT_KINDS)[Source][number]
-    /** Slack channel ids, GitHub "owner/name" repos, Linear team keys ("ENG") or Feishu/Lark and Telegram refs; absent listens wherever the bot hears. */
+    /** Slack channel ids, GitHub "owner/name" repos, Linear team keys ("ENG") or Teams, Feishu/Lark and Telegram refs; absent listens wherever the bot hears. */
     in?: string[]
     /** Linear only: issues in one of these projects, as refs (linear:<org>:project:<projectId>). */
     project?: string[]
@@ -181,6 +183,10 @@ export type AutomationWebhookTrigger = WebhookFilters & {
   /** Raised on each filter edit; the id, and so the URL, stays. */
   rev: number
 }
+
+/** Whether these rules ask the host for a webhook it has yet to make. */
+export const asksForNewWebhook = (on: readonly AutomationEventTrigger[] | undefined): boolean =>
+  on?.some((trigger) => isWebhookTrigger(trigger) && trigger.id === '') ?? false
 
 export function isWebhookTrigger(
   trigger: AutomationEventTrigger
@@ -312,7 +318,7 @@ function assertThreadResults(automation: Automation): void {
   const refuse = (why: string) => new Error(automation.once ? `${why} ${CALLER_THREAD_WAIT}` : why)
   if (hasAutomationSchedule(automation) || triggers.length === 0) {
     throw refuse(
-      "--results-to thread answers in each event's thread, so only events can start the automation."
+      "--results-to thread answers in each event's thread, so only events can start the automation. To answer in the thread of one of the bot's chats, add --runs-in chat:<id>."
     )
   }
   if (triggers.some(isWebhookTrigger)) {
@@ -323,7 +329,7 @@ function assertThreadResults(automation: Automation): void {
   }
   if (automation.bot?.runsIn !== 'new') {
     throw refuse(
-      "A run that answers in the event's thread needs its own conversation (--runs-in new)."
+      "A run that answers in the event's thread needs its own conversation (--runs-in new); --runs-in chat:<id> answers in that chat's own thread."
     )
   }
 }

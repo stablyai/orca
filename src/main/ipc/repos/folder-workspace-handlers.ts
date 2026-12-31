@@ -8,7 +8,7 @@ import type {
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { FolderWorkspacePathStatusRequest } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import {
   FolderWorkspaceCreateArgs,
   FolderWorkspacePathStatusArgs,

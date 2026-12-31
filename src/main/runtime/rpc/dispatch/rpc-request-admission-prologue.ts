@@ -6,7 +6,10 @@ import type {
   RpcResponse,
   RpcStreamingMethod
 } from '../core'
-import { reportAgentShareFailure } from '../../../telemetry/agent-share-failure'
+import {
+  AgentShareFailureStreaks,
+  reportAgentShareFailure
+} from '../../../telemetry/agent-share-failure'
 import { errorResponse } from '../responses/rpc-response'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { orchestrationMigrationFence } from '../orchestration/compatibility/orchestration-contract-fence'
@@ -27,8 +30,17 @@ import {
 } from '../orchestration/callers/orchestration-session-caller'
 import { admitOrchestrationPeerCall } from '../orchestration/callers/orchestration-peer-caller'
 import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/worker-caller-identity-restore-wait'
-import { admitBotShareCall } from './bot-share-call-admission'
-import { browserTarget, reachesHostWindow } from '../../../bots/team-share/teammate-rules'
+import {
+  BOT_MEMBER_REFUSED,
+  BOT_TEAM_PAUSED,
+  botMemberRefusalText
+} from '#shared/bots/sharing/bot-share-role'
+import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
+import {
+  browserTarget,
+  reachesHostWindow,
+  teammateMethodClass
+} from '../../../bots/team-share/teammate-rules'
 import { withOwnTabList } from '../../browser/tabs/teammate-own-tab-list'
 import {
   runsInSharedList,
@@ -40,10 +52,14 @@ import {
   teammateAgentRefusal
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
+import { memberTurnRefuses } from '../methods/bots/access/member-turn'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
+
+// Reported once per method and app run: a teammate's Orca repeats some calls while it is connected.
+const refusedMethods = new AgentShareFailureStreaks()
 
 type RpcRequestAdmissionDeps = {
   runtime: OrcaRuntimeService
@@ -70,7 +86,20 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   )
   if (denial) {
     if (callerScope.kind === 'bot-share') {
-      reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
+      // Only a name this host knows is sent; any other is the caller's own text.
+      refusedMethods.report(method?.name ?? '', {
+        stage: 'admission_refused',
+        reason: 'method_not_found',
+        ...(method ? { method: method.name } : {})
+      })
+      if (callerScope.paused) {
+        const data = { reason: BOT_TEAM_PAUSED }
+        return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial, data))
+      }
+      if (callerScope.member && teammateMethodClass(rawRequest.method) !== 'refused') {
+        const { message, data } = botMemberRefusal(runtime, callerScope.botId)
+        return reject(errorResponse(rawRequest.id, meta, 'forbidden', message, data))
+      }
     }
     return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial))
   }
@@ -116,7 +145,22 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     const admitted = { method, request, caller, params: parsedParams.value }
     if (callerScope.kind !== 'bot-share') {
-      return admitted
+      const refuses = memberTurnRefuses(
+        runtime,
+        method.name,
+        admitted.params,
+        request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
+        options
+      )
+      // Names nobody: the bot may repeat it where people outside the team read.
+      const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
+      return refuses
+        ? refuses.then((refused) =>
+            refused
+              ? reject(errorResponse(request.id, meta, 'forbidden', botMemberRefusalText([]), data))
+              : admitted
+          )
+        : admitted
     }
     // Every teammate call, either tier: nothing it opens, focuses or drives lands on the host's window.
     // A browser call's bucket (`TEAMMATE_BROWSER_METHODS`) and list are decided once, here.
@@ -153,11 +197,7 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       const refusal = teammateAgentRefusal(context, callerScope, method.name, admitted.params)
       const answered = refusal
         ? Promise.resolve({ refusal })
-        : callerScope.workspaceTier
-          ? admitTeammateCall(context, callerScope, admitted)
-          : admitBotShareCall(runtime, callerScope, method.share, admitted.params).then((answer) =>
-              'refusal' in answer ? answer : { ...admitted, params: answer.params }
-            )
+        : admitTeammateCall(context, callerScope, admitted)
       return answered.then(
         (answer) => {
           if (!('refusal' in answer)) {
@@ -166,6 +206,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
               : answer
           }
           reportAgentShareFailure({ stage: 'admission_refused', reason: answer.refusal })
+          if (answer.refusal === 'member_refused') {
+            const { message, data } = botMemberRefusal(runtime, callerScope.botId)
+            return reject(errorResponse(request.id, meta, 'forbidden', message, data))
+          }
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
         },
         (error) => reject(mapDispatcherError(request, meta, error))

@@ -17,6 +17,8 @@ export type RemoteDispatchIdentity = {
   agent?: string | null
   worktreeId?: string | null
   earlierDispatchId?: string | null
+  /** Set only for a follow-up: it serves the room request of the Dispatch it continues. */
+  followUpOf?: string | null
 }
 
 /** Identity only: which server runs the Dispatch, for which Task, in which workspace, and who started
@@ -24,12 +26,12 @@ export type RemoteDispatchIdentity = {
  *  here, so its creator is stamped in this one place: its placement's (whoever started the Task
  *  there), else the earlier Dispatch's it continues or was started by. The first creator stands; a
  *  later answer only fills what is missing, so the queue and a start's answer agree in any order.
- *  `known`: the Dispatch's record, when the caller already read it. */
+ *  `known`: the Dispatch's record, as the caller read it. */
 export function ensureRemoteDispatchRecord(
   db: OrchestrationDb,
   link: RemoteRunLinkRow,
   identity: RemoteDispatchIdentity,
-  known = getRemoteDispatch(db, identity.dispatchId)
+  known: RemoteDispatchRow | undefined
 ): RemoteDispatchRow {
   // Dispatch IDs are global: one recorded for another server, Run or Task is not this link's to
   // change, so a paired server naming it is refused before anything is written.
@@ -95,5 +97,16 @@ export function ensureRemoteDispatchRecord(
       identity.worktreeId ?? null,
       identity.earlierDispatchId ?? null
     )
+  // The storage check first: a host without rooms has no room tables to read.
+  if (identity.followUpOf && db.botGroups.botGroupStorageState() === 'populated') {
+    const { messages } = db.botGroups
+    const operationId = messages.getBotGroupWorkerOperation(identity.followUpOf)
+    if (
+      operationId &&
+      getRemoteDispatch(db, identity.followUpOf)?.conversation_id === link.conversation_id
+    ) {
+      messages.bindBotGroupWorker(identity.dispatchId, operationId)
+    }
+  }
   return writtenRow(getRemoteDispatch(db, identity.dispatchId), `Dispatch ${identity.dispatchId}`)
 }

@@ -1,4 +1,4 @@
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 
 /** Seed users first, with the avatar (and optionally the name) they lack filled in from metadata. */
 export function mergeReviewerSuggestions(

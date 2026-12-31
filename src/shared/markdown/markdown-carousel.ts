@@ -12,6 +12,7 @@ const CAROUSEL_CLASS_PATTERN = /(?:^|\s)language-carousel(?:\s|$)/i
 const SAFE_IMAGE_SCHEME_PATTERN = /^(?:https?|file):/i
 const NATIVE_WINDOWS_PATH = /^(?:[A-Za-z]:\\|\\\\)(?!\\)/
 const PARENTHESIZED_WINDOWS_FOLDER = /\\\([^()<>/\\\s]+\)(?=[/\\])/y
+const PARENTHESIZED_WINDOWS_FOLDER_WITH_SPACES = /\\\([^()<>/\\\r\n]+\)(?=[/\\])/y
 const OPTIONAL_LINE_SPACE_PATTERN = /[ \t]*(?:\r\n?|\n)?[ \t]*/y
 const MARKDOWN_ESCAPE_OR_ENTITY_PATTERN =
   /\\([!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~])|&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/g
@@ -113,9 +114,12 @@ function parseImageAlt(slide: string): { alt: string; nextIndex: number } | null
   return null
 }
 
-function startsWindowsRouteGroup(value: string, index: number): boolean {
-  PARENTHESIZED_WINDOWS_FOLDER.lastIndex = index
-  return PARENTHESIZED_WINDOWS_FOLDER.test(value)
+function startsWindowsRouteGroup(value: string, index: number, allowSpaces = false): boolean {
+  const pattern = allowSpaces
+    ? PARENTHESIZED_WINDOWS_FOLDER_WITH_SPACES
+    : PARENTHESIZED_WINDOWS_FOLDER
+  pattern.lastIndex = index
+  return pattern.test(value)
 }
 
 function unescapeImageDestination(rawUrl: string): string {
@@ -129,7 +133,7 @@ function unescapeImageDestination(rawUrl: string): string {
       return index === 0 ? slashes.repeat(2) : slashes
     }
     const next = rawUrl[index + 1]
-    if (next === ')' || (next === '(' && !startsWindowsRouteGroup(rawUrl, index))) {
+    if (next === ')' || (next === '(' && !startsWindowsRouteGroup(rawUrl, index, true))) {
       return slashes
     }
     return '\\\\'

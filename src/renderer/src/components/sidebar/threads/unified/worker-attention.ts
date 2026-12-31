@@ -5,19 +5,34 @@ import {
 } from '#shared/agent-status/contracts/agent-status-types'
 import { shallow } from '@/store/shallow'
 import type { AgentPaneThread } from '../../../activity/threads/activity-thread-types'
-import type { SidebarThread } from '../thread-record'
+import type { SidebarThread, WorkerRequests } from '../thread-record'
+import { observedWorkerPrompts } from '../snooze/thread-snooze'
 
 const decorated = new WeakMap<SidebarThread, SidebarThread>()
 
 export function withWaitingWorkers(
   thread: SidebarThread,
-  workers: readonly AgentPaneThread[]
+  workers: readonly AgentPaneThread[],
+  requests: readonly WorkerRequests[] = []
 ): SidebarThread {
   const previous = decorated.get(thread)
-  if (previous && shallow(previous.waitingWorkers, workers)) {
+  const prior = previous?.waitingWorkerRequests
+  if (
+    previous &&
+    shallow(previous.waitingWorkers, workers) &&
+    prior?.length === requests.length &&
+    requests.every(
+      (item, i) =>
+        prior[i].pane === item.pane &&
+        prior[i].dispatch === item.dispatch &&
+        prior[i].approval === item.approval &&
+        prior[i].input === item.input &&
+        shallow(prior[i].prompts, item.prompts)
+    )
+  ) {
     return previous
   }
-  const row = { ...thread, waitingWorkers: workers }
+  const row = { ...thread, waitingWorkers: workers, waitingWorkerRequests: requests }
   decorated.set(thread, row)
   return row
 }
@@ -86,11 +101,8 @@ export function workerAttention(
   { contexts, pending }: Workers,
   listed: (key: string) => boolean
 ) {
-  const waiting = new Map<string, AgentPaneThread[]>()
+  const waiting = new Map<string, { workers: AgentPaneThread[]; requests: WorkerRequests[] }>()
   const unowned: SidebarThread[] = []
-  if (!pending.size) {
-    return { waiting, unowned }
-  }
   const resolved = new Map<string, string | undefined>()
   function coordinator(key: string): string | undefined {
     const seen = new Set<string>()
@@ -130,11 +142,51 @@ export function workerAttention(
       }
       continue
     }
-    const workers = waiting.get(parent) ?? []
+    const group = waiting.get(parent) ?? { workers: [], requests: [] }
     if (worker && worker.paneKey !== parent) {
-      workers.push(worker)
+      group.workers.push(worker)
     }
-    waiting.set(parent, workers)
+    const context = contexts.get(key)
+    if (!context) {
+      continue
+    }
+    const attention = context.attention
+    group.requests.push({
+      pane: key,
+      dispatch: context.dispatchId,
+      approval: attention?.categories.includes('approval')
+        ? (attention.pendingApprovalSequence ?? 0)
+        : undefined,
+      input: attention?.categories.includes('input')
+        ? (attention.pendingInputSequence ?? 0)
+        : undefined,
+      prompts: observedWorkerPrompts(worker)
+    })
+    waiting.set(parent, group)
   }
-  return { waiting, unowned }
+  return { waiting, unowned, coordinator }
+}
+
+const noThreads: readonly SidebarThread[] = []
+
+export function combineListedThreads(
+  attention: ReturnType<typeof workerAttention> | null,
+  running: readonly SidebarThread[],
+  openThreads: readonly SidebarThread[],
+  isBotWorkspace: (worktree: SidebarThread['worktree']) => boolean
+): readonly SidebarThread[] {
+  if (!attention) {
+    return noThreads
+  }
+  if (!running.length && !attention.unowned.length && !attention.waiting.size) {
+    return openThreads
+  }
+  return [
+    ...openThreads,
+    ...running,
+    ...attention.unowned.filter((thread) => !isBotWorkspace(thread.worktree))
+  ].map((thread) => {
+    const group = attention.waiting.get(thread.paneKey)
+    return group ? withWaitingWorkers(thread, group.workers, group.requests) : thread
+  })
 }

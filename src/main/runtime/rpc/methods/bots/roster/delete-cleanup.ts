@@ -42,7 +42,7 @@ function resolveMemoizedRoot(
 }
 
 /** Collects every known session id (and /clear root) belonging to `bot` before its home is removed. */
-export function collectBotSessionIds(
+function collectBotSessionIds(
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>
 ): string[] {
   const ids = new Set<string>()
@@ -132,14 +132,14 @@ export async function deleteBotHandler(
   params: BotDeleteParams,
   runtime: OrcaRuntimeService
 ): Promise<{ deleted: boolean }> {
-  const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+    refuseUnsavedFolderDrafts(runtime.parts.host.requireStore(), bot.folderWorkspaceId)
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }
-  const deleted = await runtime.bots.delete(params)
+  const deleted = await runtime.parts.bots.records.delete(params)
   const cleanup = googleSetupRuns()
     .forget(params.botId)
     .catch((error) => {

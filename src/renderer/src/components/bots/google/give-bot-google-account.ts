@@ -1,11 +1,8 @@
 import { toast } from 'sonner'
 import { botHostTarget, type BotRef } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  botGoogleAccess,
-  botMayUseGoogleAccount
-} from '../../../../../shared/google/google-bot-accounts'
+import type { Bot } from '#shared/bot-types'
+import { botGoogleAccess, botMayUseGoogleAccount } from '#shared/google/google-bot-accounts'
 import { botErrorMessage, botFailureOf } from '../core/bot-presentation'
 import { withGoogleAccount } from './google-account-choice'
 import { googleBotRead, setBotGoogle, type GoogleBotRead } from './set-bot-google'

@@ -11,9 +11,9 @@ import type {
   GitLabWorkItem,
   GitLabWorkItemDetails,
   MRComment
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/gitlab/gitlab-types'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,
@@ -40,14 +40,14 @@ export const HOSTED_REVIEW_PROVIDERS = [
 ] as const
 
 const HOSTED_REVIEW_STATE = ['open', 'closed', 'merged', 'draft'] as const
-const MR_STATES = ['opened', 'closed', 'merged', 'locked', 'draft'] as const
+export const MR_STATES = ['opened', 'closed', 'merged', 'locked', 'draft'] as const
 const REVIEW_DECISIONS = ['approved', 'changes_requested', 'review_required'] as const
 
-export const gitlabProjectRefSchema = z
+const gitlabProjectRefSchema = z
   .looseObject({ host: z.string().min(1), path: z.string().min(1) })
   .transform((ref): GitLabProjectRef => ({ host: ref.host, path: ref.path }))
 
-export const prConflictSummarySchema = z
+const prConflictSummarySchema = z
   .looseObject({
     baseRef: prText('baseRef'),
     baseRemote: prText('baseRemote'),
@@ -152,7 +152,7 @@ const gitlabPipelineSchema = z
     ...(pipeline.finishedAt ? { finishedAt: pipeline.finishedAt } : {})
   }))
 
-export const gitlabPipelineJobSchema = z
+const gitlabPipelineJobSchema = z
   .looseObject({
     id: z.number().int().positive(),
     pipelineId: prCount('pipelineId'),

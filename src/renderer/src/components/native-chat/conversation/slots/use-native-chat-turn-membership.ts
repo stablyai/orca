@@ -2,18 +2,18 @@ import { useMemo } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { AgentSessionLatestTurn } from '../../../../../../shared/agent-session/agent-session-wire'
-import { nativeChatTurnMembership } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import { nativeChatTurnMembership } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   nativeChatRowsInDrawOrder,
   nativeChatRevisedRowsInDrawOrder
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import {
   projectionBesideStreamedText,
   rowsBesideStreamedText
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 export type NativeChatTurnRows = {
   messages: readonly NativeChatMessage[]

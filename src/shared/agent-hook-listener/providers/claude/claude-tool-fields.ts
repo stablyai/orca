@@ -22,7 +22,8 @@ export function extractClaudeToolFields(
   } else if (
     eventName === 'PreToolUse' ||
     eventName === 'PostToolUse' ||
-    eventName === 'PermissionRequest'
+    eventName === 'PermissionRequest' ||
+    (eventName === 'UserPromptSubmit' && readString(hookPayload, 'tool_name') !== undefined)
   ) {
     const toolName = readString(hookPayload, 'tool_name')
     Object.assign(

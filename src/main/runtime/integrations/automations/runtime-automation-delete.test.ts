@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { AutomationCreateInput } from '../../../../shared/automations/automation-definition'
+import type { AutomationCreateInput } from '#shared/automations/automation-definition'
 import { AutomationService } from '../../../automations/automation-service'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
@@ -20,8 +20,8 @@ import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RuntimeAutomationController } from './runtime-automation-controller'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW as NOW,
@@ -204,8 +204,10 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
   const { store, automation } = await storeWith({ agentId: 'codex', reuseSession: true })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse only opens the chat store and host.
   const runtime = {
-    openAgentSessionRecordStore: async () => current.store,
     parts: {
+      host: {
+        openAgentSessionRecordStore: async () => current.store
+      },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: {
         chatTabPersonOf: () => undefined,

@@ -16,6 +16,7 @@ import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import { envSelectsAgyAdcAuth, envValue } from '../chat/antigravity-chat-credential'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isNonBlankString } from '#shared/validation/non-empty-string'
 
 type AuthFileSummary = {
   nonGoogleSettings: boolean
@@ -49,9 +50,6 @@ const readField = (record: Record<string, unknown>, key: string): unknown =>
 const statIdentity = (s: { size: bigint; mtimeNs: bigint; ctimeNs: bigint; ino: bigint }): string =>
   `${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.ino}`
 
-const isNonEmptyString = (value: unknown): boolean =>
-  typeof value === 'string' && value.trim().length > 0
-
 function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
   const provider = readField(parsed, 'modelProvider')
   const auth = readField(parsed, 'auth')
@@ -67,8 +65,8 @@ function parseAuthSummary(parsed: Record<string, unknown>): AuthFileSummary {
     gatewayEnabled: typeof enabled === 'boolean' ? enabled : null,
     gatewayHasUrl:
       isPlainRecord(gateway) &&
-      (isNonEmptyString(readField(gateway, 'url')) ||
-        isNonEmptyString(readField(gateway, 'baseUrl'))),
+      (isNonBlankString(readField(gateway, 'url')) ||
+        isNonBlankString(readField(gateway, 'baseUrl'))),
     unusable: false
   }
 }

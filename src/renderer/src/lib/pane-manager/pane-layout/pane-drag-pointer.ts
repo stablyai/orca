@@ -108,11 +108,18 @@ export function beginPaneDragFromPointerDown(
       showDropOverlay(state)
       external = callbacks.beginExternalPaneDrag?.(paneId, refresh) ?? null
     }
+    if (dragging) {
+      external?.followOutside?.(ev)
+    }
     refresh()
   }
 
   const onPointerUp = (ev: PointerEvent): void => {
     if (ev.pointerId === pointerId) {
+      if (dragging && external?.dropOutside?.(ev)) {
+        cleanupDrag(false)
+        return
+      }
       const previous = state.currentExternalDropTarget?.id
       const moved = x !== ev.clientX || y !== ev.clientY
       x = ev.clientX
@@ -181,7 +188,11 @@ function updateDropTarget(
   state.currentExternalDropTarget = external?.resolve(clientX, clientY) ?? null
   if (state.currentExternalDropTarget) {
     const { rect, overlayKind } = state.currentExternalDropTarget
-    positionDropOverlay(overlay, rect, overlayKind)
+    if (overlayKind === 'elsewhere') {
+      overlay.style.display = 'none'
+    } else {
+      positionDropOverlay(overlay, rect, overlayKind)
+    }
     return
   }
   const panes = callbacks.getPanes()

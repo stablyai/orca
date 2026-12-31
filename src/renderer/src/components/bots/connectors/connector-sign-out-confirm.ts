@@ -1,19 +1,16 @@
 import { useCallback } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '#shared/bot-types'
 
 /** What "Not you?" signs out of: a Linear workspace, GitHub, or Discord account. */
-export type ConnectorSignOut =
+type ConnectorSignOut =
   | { source: 'linear'; workspaceId: string; workspaceName: string }
   | { source: 'github'; login: string }
   | { source: 'discord'; username: string }
 
 /** This computer's bots that answer there now: on for it, and not paused. */
-export function botsAnsweringThere(
-  bots: readonly Bot[],
-  signOut: ConnectorSignOut
-): readonly Bot[] {
+function botsAnsweringThere(bots: readonly Bot[], signOut: ConnectorSignOut): readonly Bot[] {
   return bots.filter(
     (bot) =>
       !bot.paused &&
@@ -26,7 +23,7 @@ export function botsAnsweringThere(
 }
 
 /** "Scout", "Scout and Triage", "Scout, Triage and 2 others". */
-export function botNamesLabel(names: readonly string[]): string {
+function botNamesLabel(names: readonly string[]): string {
   const [first = '', second = ''] = names
   if (names.length <= 1) {
     return first

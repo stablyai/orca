@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react'
 
 /** Marks a control whose presses leave focus where it is, so outside-press focus release skips it. */
-export const KEEPS_FOCUS_ATTRIBUTE = 'data-keeps-focus'
+const KEEPS_FOCUS_ATTRIBUTE = 'data-keeps-focus'
 
 /** Spread on a control so a mouse press leaves focus where it is; keyboard activation still focuses it. */
 export const keepFocusPressProps = {
@@ -51,6 +51,8 @@ export function isFocusKeepingPress(target: EventTarget | null, button?: number)
   return (
     target instanceof Element &&
     (isInFocusKeeper(target) ||
+      // Sonner draws this button, so it can't carry the attribute.
+      target.closest('[data-sonner-toast] [data-close-button]') !== null ||
       (button === 1 && target.closest('[data-closes-on-middle-click="true"]') !== null))
   )
 }

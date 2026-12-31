@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { PeerMailItem } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { PeerMailItem } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
@@ -279,7 +279,7 @@ describe('agents here messaging agents on a paired computer', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
     runtime.parts.host.botShareDevices = {
       isPairingGone: gone
-    } as unknown as typeof runtime.botShareDevices
+    } as unknown as typeof runtime.parts.host.botShareDevices
     await settleOffline()
     expect(await reply(answer)).toMatchObject(REFUSED)
     expect(repliesQueued()).toBe(0)

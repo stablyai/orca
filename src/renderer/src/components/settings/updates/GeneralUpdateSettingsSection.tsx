@@ -9,6 +9,12 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { GeneralRemoteServerUpdates } from './GeneralRemoteServerUpdates'
+import { ServerAutomaticUpdatesSetting } from './ServerAutomaticUpdatesSetting'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '@/runtime/hosts/selection/settings-host-scope'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ReleaseChannelSection } from './ReleaseChannelSection'
 import { UpdateDelaySetting } from './UpdateDelaySetting'
 import { AutomaticUpdatesSetting } from './AutomaticUpdatesSetting'
@@ -27,13 +33,17 @@ import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
 import { getCheckForUpdatesSearchEntry } from './updates-search'
 
 export function GeneralUpdateSettingsSection({
-  headerAction
-}: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
+  headerAction,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
+}: { headerAction?: React.ReactNode; hostScope?: SettingsHostScope } = {}): React.JSX.Element {
   const t = useTranslate()
   const updateStatus = useAppStoreKey('updateStatus')
   // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
   const searchQuery = useAppStoreKey('settingsSearchQuery')
-  const showAllRows = matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
+  // Orca web has only server rows, so any match shows them instead of a heading over nothing.
+  const showAllRows =
+    isWebClientLocation() ||
+    matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
   // Older hosts omit error versions; retain the target for accurate failure copy. Derived state,
   // not a ref, so the render stays pure.
   const [retainedVersion, setRetainedVersion] = useState<string | null>(null)
@@ -144,6 +154,10 @@ export function GeneralUpdateSettingsSection({
   return (
     <SettingsGroup
       key="updates"
+      // Hidden, not unmounted: the rows load what decides whether they show.
+      className={
+        isWebClientLocation() ? 'has-[[data-settings-group-body]:empty]:hidden' : undefined
+      }
       title={t('settings.general.about.title', 'Updates')}
       action={
         // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
@@ -152,37 +166,45 @@ export function GeneralUpdateSettingsSection({
       onHeaderClick={(event) => {
         // Only the title reveals channels; an Option-click on the header's Star must stay a star.
         const onAction = event.target instanceof Element && event.target.closest('button')
-        if (event.altKey && !onAction) {
+        if (event.altKey && !onAction && !isWebClientLocation()) {
           setChannelSwitcherRevealed((revealed) => !revealed)
         }
       }}
     >
-      <SearchableSetting
-        title={t(
-          'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
-          'Check for updates'
-        )}
-        description={t(
-          'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
-          'Check for app updates and install a newer Orca version.'
-        )}
-        keywords={getCheckForUpdatesSearchEntry().keywords}
-        forceVisible={showAllRows}
-      >
-        <UpdateStatusRow
-          model={model}
-          status={updateStatus}
-          appVersion={appVersion}
-          iconUrl={getBuiltInAppIconUrl(appIcon)}
-          onDownload={handleDownload}
-          onRestart={handleRestartToUpdate}
-        />
-      </SearchableSetting>
       {isWebClientLocation() ? null : (
-        <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+        <>
+          <SearchableSetting
+            title={t(
+              'auto.components.settings.GeneralUpdateSettingsSection.6d27bd46e3',
+              'Check for updates'
+            )}
+            description={t(
+              'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
+              'Check for app updates and install a newer Orca version.'
+            )}
+            keywords={getCheckForUpdatesSearchEntry().keywords}
+            forceVisible={showAllRows}
+          >
+            <UpdateStatusRow
+              model={model}
+              status={updateStatus}
+              appVersion={appVersion}
+              iconUrl={getBuiltInAppIconUrl(appIcon)}
+              onDownload={handleDownload}
+              onRestart={handleRestartToUpdate}
+            />
+          </SearchableSetting>
+          <AutomaticUpdatesSetting appVersion={appVersion} forceVisible={showAllRows} />
+          {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
+        </>
       )}
-      {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
+      <ServerAutomaticUpdatesSetting
+        // A save still on its way belongs to the server it was made for.
+        key={getRuntimeTargetHostId(hostScope.target)}
+        hostScope={hostScope}
+        forceVisible={showAllRows}
+      />
       <GeneralRemoteServerUpdates forceVisible={showAllRows} />
     </SettingsGroup>
   )

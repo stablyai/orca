@@ -8,9 +8,9 @@ const NODE_STANDBY_DELAY_MS = 2_500
 
 type EntryFileName = Parameters<typeof macBundle.materializeMacDaemonBundle>[2]
 
-export type NodeDaemonStandby = {
-  /** Resolves once Node's copy is ready or failed; the Node launch reports any failure itself. */
-  settled: () => Promise<void>
+type NodeDaemonStandby = {
+  /** Resolves to Node's copy once ready, or null; the Node launch reports any failure itself. */
+  settled: () => Promise<macBundle.MacDaemonBundle | null>
   discard: () => Promise<void>
 }
 
@@ -31,7 +31,7 @@ export function startNodeDaemonStandby(
   return {
     settled: async () => {
       clearTimeout(timer)
-      await copying
+      return copying
     },
     discard: async () => {
       clearTimeout(timer)

@@ -2,11 +2,15 @@
  * Host automation writes for a released move: its copies there turn off, and the ones an older
  * build's refused undo left off turn back on.
  */
-import { openWslHostAutomationApi, type WslHostAutomationApi } from './wsl-host-automation-enable'
+import {
+  AUTOMATION_NOT_FOUND,
+  openWslHostAutomationApi,
+  type WslHostAutomationApi
+} from './wsl-host-automation-enable'
 import { errorMessage } from '#shared/errors/error-message'
 
 /** A disable that refused partway and could not turn back on `leftOff`, which stay off. */
-export class WslHostAutomationsLeftOffError extends Error {
+class WslHostAutomationsLeftOffError extends Error {
   constructor(
     message: string,
     readonly leftOff: string[]
@@ -34,6 +38,10 @@ export async function disableWslHostAutomations(
     for (const id of automationIds) {
       const updated = await request('automation.update', { id, updates: { enabled: false } })
       if (!updated.ok) {
+        // Deleted on the host since the move: nothing left to turn off.
+        if (updated.error.message.includes(AUTOMATION_NOT_FOUND)) {
+          continue
+        }
         throw new Error(`wsl_move_automation_disable_failed:${updated.error.message}`)
       }
       turnedOff.push(id)
@@ -76,7 +84,8 @@ async function turnOnEach(
   for (const [index, id] of ids.entries()) {
     try {
       const updated = await request('automation.update', { id, updates: { enabled: true } })
-      if (!updated.ok) {
+      // Deleted on the host since the move: nothing left to turn back on.
+      if (!updated.ok && !updated.error.message.includes(AUTOMATION_NOT_FOUND)) {
         leftOff.push(id)
       }
     } catch {

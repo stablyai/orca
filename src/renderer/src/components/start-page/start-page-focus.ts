@@ -8,11 +8,7 @@ import {
   shouldFocusNativeChatInputForPaste,
   shouldRedirectNativeChatTyping
 } from '@/lib/text-input/focus/native-chat-typing-redirect'
-import { EDITOR_PARK_SCOPE_ATTR } from '@/components/diff-comments/active-diff-comment-drafts'
-import { returnFocusFromBody } from '@/components/languages/focus-return'
-import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
-import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import {
   hasVisiblePendingCreation,
   selectWorkspaceShown
@@ -50,15 +46,16 @@ const PRESSED_LIST = '[data-worktree-sidebar]:not([data-keyboard-navigation])'
 /** What leaving can leave focused: the hidden page, a menu it had open, or the card that was pressed. */
 const LEFT_FOCUSED = `:is([data-start-page], [data-start-page] *, [data-radix-popper-content-wrapper] *, ${PRESSED_LIST}, ${PRESSED_LIST} :not(input))`
 
-/** Where a front editor tab takes the keys, as after a dialog (useModalReturnFocus). */
-const EDITOR_SURFACE =
-  ':is(.monaco-editor textarea, .rich-markdown-editor[contenteditable="true"], .markdown-preview)'
-
-const isFocusUnclaimed = (): boolean => document.activeElement === document.body
+const shownPageTrigger = (menuId: string): string =>
+  `[data-start-page]:not([hidden]) [aria-controls="${CSS.escape(menuId)}"]`
 
 /** A menu closes once focus lands outside it, but the front pane may have nothing to focus. */
 function closeOpenMenu(): void {
-  const menu = document.querySelector('[data-radix-popper-content-wrapper] > [data-state="open"]')
+  const menus = document.querySelectorAll(
+    '[data-radix-popper-content-wrapper] > [data-state="open"]'
+  )
+  // Another page can come up with its options open; those are not what was left behind.
+  const menu = [...menus].find(({ id }) => !document.querySelector(shownPageTrigger(id)))
   if (!menu) {
     return
   }
@@ -84,36 +81,7 @@ export function returnFocusToFrontPane(): void {
     if (tab && focused instanceof HTMLElement && focused.matches(LEFT_FOCUSED)) {
       focused.blur()
     }
-    if (!tab || !isFocusUnclaimed()) {
-      return
-    }
-    if (tab.contentType === 'terminal') {
-      focusTerminalTabSurface(
-        tab.entityId,
-        state.terminalLayoutsByTabId[tab.entityId]?.activeLeafId,
-        // A pane that was just shown may have taken it by then.
-        { shouldFocus: isFocusUnclaimed, oneShotChatComposerFocus: true, refreshImeContext: true }
-      )
-      return
-    }
-    requestNativeChatComposerFocus(tab.id, { onlyIfFocusUnclaimed: true })
-    // An editor or a browser has no such handle: back to where the user typed in it, else to its page.
-    returnFocusFromBody(getStartPageOpener())
-    if (!isFocusUnclaimed()) {
-      return
-    }
-    const pageId = state.browserTabsByWorktree[activeWorktreeId]?.find(
-      ({ id }) => id === tab.entityId
-    )?.activePageId
-    if (pageId) {
-      requestBrowserFocus({ pageId, target: 'webview' })
-    } else {
-      document
-        .querySelector<HTMLElement>(
-          `[${EDITOR_PARK_SCOPE_ATTR}="${CSS.escape(tab.id)}"] ${EDITOR_SURFACE}`
-        )
-        ?.focus({ preventScroll: true })
-    }
+    focusFrontPane(activeWorktreeId, getStartPageOpener())
   })
 }
 

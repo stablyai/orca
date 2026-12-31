@@ -10,7 +10,7 @@ import {
   type MainTerminalSurfaces
 } from './terminal-surface-index'
 import { pairedRuntimeHostOfBinding } from './terminal-surface-routing'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyComposedLeafCache } from './terminal-surface-oracle'
 import type { MainSurfacesDelta } from './terminal-surface-splice'
 

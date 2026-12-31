@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, resolve } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { writeFileAtomicallyIfUnchanged } from '../../../filesystem/atomic-file-publication'
 import {
   createLocalWorktreeGoneProbe,
@@ -59,8 +60,9 @@ export class ClaudeObservedConfigDirs {
   }
 
   private withSettings(dirs: string[]): string[] {
+    // Read as the launch hands it to Claude, so both mean the same folder.
     const fromSettings = resolveAbsoluteDirOverride(
-      this.getSettings().agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+      expandHomePrefix(this.getSettings().agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR ?? ''),
       ''
     )
     return fromSettings ? [fromSettings, ...dirs] : dirs
