@@ -1,13 +1,16 @@
 // Wishes for a bot's soul or memory, for its owner and its team's admins; to anybody else there are none.
 import {
+  BotWishesAsk,
   BotWishesDecide,
   BotWishesList,
+  BotWishesSay,
   BotWishesShow
 } from '#shared/rpc-contract/bots-wishes-params'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import { defineMethod, type RpcContext } from '../../../core'
 import { ownerActor } from '../items/owner-person'
+import { askForBotChange } from './ask-for-bot-change'
 
 const FOR_DECIDERS = {
   permission: 'workspace',
@@ -76,5 +79,24 @@ export const BOT_WISH_METHODS = [
       await context.runtime.parts.bots.botWishes.decide({ ...params, ...decider })
       return {}
     }
+  }),
+  defineMethod({
+    name: 'bots.wishes.say',
+    ...FOR_DECIDERS,
+    params: BotWishesSay,
+    handler: async (params, context) => {
+      const decider = deciderOf(context, params.botId)
+      await context.runtime.parts.bots.botWishes.say({ ...params, ...decider })
+      return {}
+    }
+  }),
+  defineMethod({
+    // A bot's own `orca bot change`.
+    name: 'bots.wishes.ask',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotWishesAsk,
+    handler: askForBotChange
   })
 ]

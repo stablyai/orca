@@ -190,7 +190,7 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-const REFUSED = expect.stringMatching(/^forbidden: Only an Admin can do this\.$/)
+const REFUSED = expect.stringMatching(/^forbidden: Only an Admin can do this\./)
 
 it('refuses what changes the bot in a Member’s turn, a method nobody decided on too, and nothing else', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]

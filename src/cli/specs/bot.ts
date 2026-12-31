@@ -132,6 +132,24 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'change'],
+    hidden: true,
+    summary: 'Ask an Admin for a change to your soul or memory that somebody else wants',
+    usage:
+      'orca bot change <soul|memory> [--old <lines>] [--new <lines>] --title <text> --why <text> [--request <id>] [--json]',
+    positionalArgs: ['file'],
+    allowedFlags: [...GLOBAL_FLAGS, 'file', 'old', 'new', 'title', 'why', 'request'],
+    notes: [
+      'Run it from the bot’s chat it was asked in. With --new alone it adds, with --old alone it removes.',
+      '--old is whole lines, exactly as they stand in SOUL.md or MEMORY.md. For memory, ask line by line.',
+      '--title says the change in 25 characters, --why who wants it and what for in one sentence of 120.',
+      '--request sends a new version of a request somebody answered.'
+    ],
+    examples: [
+      "orca bot change soul --old 'Never deploy on Fridays.' --new 'Never deploy on weekends.' --title 'No weekend deploys' --why 'Lea wants quiet weekends.'"
+    ]
+  },
+  {
     path: ['bot', 'suggest'],
     hidden: true,
     summary: 'From a look-around run: add one next step to the owner’s Suggestions',

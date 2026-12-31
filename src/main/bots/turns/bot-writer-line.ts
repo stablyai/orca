@@ -26,7 +26,7 @@ export type BotWriterLines = {
   forget: (sessionId: string) => void
 }
 
-type Kind = 'member' | 'admin' | 'byHand' | 'unsure' | 'anyone'
+type Kind = 'member' | 'guest' | 'admin' | 'byHand' | 'unsure' | 'anyone'
 type Writers = { kind: Kind; people: [accountId: string, name: string][] }
 
 const keyOf = ({ kind, people }: Writers): string =>
@@ -61,6 +61,14 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
     ]
     if (of(true).length > 0) {
       return { kind: 'member', people: of(true) }
+    }
+    const guests = wrote.flatMap((asker): [string, string][] =>
+      asker.kind === 'person' && asker.role !== 'owner' && !teammateOf(asker)
+        ? [[`${asker.source}:${asker.userId}`, asker.name ?? '']]
+        : []
+    )
+    if (guests.length > 0 && shareRoles.teamOf(botId)) {
+      return { kind: 'guest', people: [...new Map(guests)] }
     }
     const members = shareRoles.teamOf(botId)?.people.some(({ role }) => role === 'member')
     if (members && turns.some(({ turn }) => turn.typedByUnnamed)) {
@@ -144,16 +152,21 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
   }
 }
 
+const ASK_FOR_IT =
+  "don't edit the file: run `orca bot change soul|memory --old '<line as it stands there>' --new '<line>' --title '<2 to 4 words>' --why '<who wants it and what for>'` (without --old it adds, without --new it removes), then tell them it waits for a yes."
+
 function writerText(kind: Kind, names: Record<'who' | 'owner' | 'admins' | 'now', string>): string {
   switch (kind) {
     case 'member':
-      return `[Orca: a Member writes here: ${names.who}. A Member may use you but not change you. This holds for the whole turn, whoever else writes in it. Asked to change your soul, memory, skills, settings or somebody else's automation, or to remember something, don't: tell them an Admin can, and to ask ${names.admins}. Asked to change your connectors or who can ask, don't: tell them to ask ${names.owner}.]`
+      return `[Orca: a Member writes here: ${names.who}. A Member may use you but not change you. This holds for the whole turn, whoever else writes in it. Asked to change your soul or memory, or to remember something, ${ASK_FOR_IT} It waits for a yes from ${names.admins}. Asked to change your skills, settings or somebody else's automation, don't: tell them to ask ${names.admins}. Asked to change your connectors or who can ask, don't: tell them to ask ${names.owner}.]`
+    case 'guest':
+      return `[Orca: somebody Orca doesn't know from your team writes here: ${names.who}. This holds for the whole turn, whoever else writes in it. If you are asked to change your soul or memory, or to remember something, ${ASK_FOR_IT}]`
     case 'admin':
       return `[Orca: an Admin writes here: ${names.who}. An Admin may change your soul, memory and skills as your owner does. Connecting a service, who can ask, sharing and account-wide settings are your owner's alone. Asked for one of those, don't start it: tell them to ask ${names.owner}.]`
     case 'byHand':
       return `[Orca: this message is from ${names.who}. They have full access to you now, given by your owner: they may change your soul, memory, skills and settings as your owner does. What Orca said about who wrote before no longer counts.]`
     case 'unsure':
-      return `[Orca: several people may have written this message, and Orca can't say who. If it asks to change your soul, memory, skills or settings, or to remember something, first ask who wants it: a Member may not have you do that.]`
+      return `[Orca: several people may have written this message, and Orca can't say who. If it asks to change your soul or memory, or to remember something, ${ASK_FOR_IT} If it asks to change your skills or settings, first ask who wants it: a Member may not have you do that.]`
     case 'anyone':
       return `[Orca: this message is from ${names.now}. What Orca said about who wrote before no longer counts.]`
   }

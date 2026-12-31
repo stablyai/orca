@@ -27,6 +27,15 @@ vi.mock('../chats/chat-reach', () => ({
   })
 }))
 
+const writers = vi.hoisted((): { wrote: unknown[] } => ({ wrote: [] }))
+vi.mock('../access/write-turn', () => ({
+  readBotWriteTurn: async () => ({
+    bot: BOT,
+    turn: { wrote: writers.wrote, askers: writers.wrote },
+    inConversation: false
+  })
+}))
+
 const NOW = Date.UTC(2026, 11, 30)
 const [BEN, LEA, ROSA] = ['ben', 'lea', 'rosa']
 const share = (accountId: string, name: string, byHand = false) => ({
@@ -437,5 +446,80 @@ describe('a wish for the soul or memory', () => {
     reach.kind = 'reachable'
     await wishes.tellOwed()
     expect(sent).toHaveLength(1)
+  })
+
+  describe('asked for by the bot itself', () => {
+    const person = (userId: string, more = {}) => ({
+      kind: 'person',
+      source: 'orca',
+      userId,
+      name: userId,
+      workspaceId: null,
+      role: 'member',
+      asked: true,
+      ...more
+    })
+    const change = (wrote: unknown[], more = {}) => {
+      writers.wrote = wrote
+      const [title, why] = ['No weekend deploys', 'Lea wants quiet weekends.']
+      const params = { callerSessionId: 'lea-chat', file: 'soul', old: FRIDAY.old, title, why }
+      return call(null, 'ask', { ...params, next: FRIDAY.next, ...more })
+    }
+
+    it.each([
+      ['the owner', [{ kind: 'owner' }], 'allowed'],
+      ['an admin', [person(BEN)], 'allowed'],
+      ['an admin through another assistant', [person(BEN, { relayed: true })], 'asked'],
+      ['a Member', [person(LEA)], 'asked'],
+      ['a Member and the owner', [{ kind: 'owner' }, person(LEA)], 'asked'],
+      ['somebody with the bot by hand', [person(ROSA)], 'asked'],
+      ['somebody in Slack without an account', [person('U9', { source: 'slack' })], 'asked'],
+      ['somebody Orca can’t name', [{ kind: 'unknown' }], 'asked'],
+      ['nobody Orca knows of', [], 'asked']
+    ])('needs a yes unless everybody who wrote may change it: %s', async (_who, wrote, kind) => {
+      expect(await change(wrote)).toMatchObject({ kind })
+      expect(await call(null, 'list')).toHaveLength(kind === 'asked' ? 1 : 0)
+      expect(text()).toBe(SOUL)
+    })
+
+    it('makes one request of the same people’s same change', async () => {
+      const first = await change([person(LEA)])
+      expect(await change([person(LEA)])).toEqual({ ...Object(first), again: true })
+      expect(await change([person('tom')])).toMatchObject({ again: false })
+      expect(await call(null, 'list')).toHaveLength(2)
+    })
+
+    it('needs a new yes for a new version, whatever was pressed or said before', async () => {
+      const id = await ask()
+      const { mark } = await show(id)
+      await expect(call(LEA, 'say', { id, mark, words: null })).rejects.toMatchObject({
+        code: 'not_found'
+      })
+      await call(BEN, 'say', { id, mark, words: 'Only in summer.' })
+      expect(await show(id)).toMatchObject({ status: 'told', told: { by: 'Ben Cole' } })
+      await vi.waitFor(() => expect(sent).toHaveLength(1))
+      // The thread it was asked in hears nothing before it is decided.
+      expect(sent[0]).toMatchObject({ payload: expect.not.stringContaining('askedInConversation') })
+      const told = await show(id)
+      await change([{ kind: 'unknown' }], { requestId: id, next: 'Never deploy in summer.' })
+      for (const seen of [mark, told.mark]) {
+        await expect(call(null, 'decide', { id, mark: seen, yes: true })).rejects.toMatchObject({
+          code: 'item_changed'
+        })
+      }
+      expect(text()).toBe(SOUL)
+      await press(id)
+      expect(text()).toContain('Never deploy in summer.')
+      await expect(change([person(LEA)], { requestId: id })).rejects.toMatchObject({
+        code: 'item_closed'
+      })
+    })
+
+    it('takes a new version from the chat it was asked in alone', async () => {
+      const id = await ask()
+      await expect(
+        change([person(LEA)], { requestId: id, callerSessionId: 'tom-chat' })
+      ).rejects.toMatchObject({ code: 'not_found' })
+    })
   })
 })

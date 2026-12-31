@@ -28,6 +28,12 @@ const StoredWish = lazyZodSchema(() =>
     people: z.array(
       z.custom<BotRequestAsker>((one) => typeof one === 'object' && one !== null && 'kind' in one)
     ),
+    /** The bot sent a new version of it. */
+    reworded: z.literal(true).optional(),
+    /** Words to the bot, until its new version; none: it is to combine both texts. */
+    told: z
+      .object({ words: z.string().nullable(), by: z.string().nullable(), at: z.number() })
+      .optional(),
     /** Noted right before the text is written, until it is known whether it was. */
     saving: z
       .object({
@@ -47,7 +53,7 @@ const StoredWish = lazyZodSchema(() =>
         text: z.object({ before: z.string(), after: z.string() }).optional()
       })
       .optional(),
-    /** The chat has not heard the answer yet. */
+    /** The chat has not heard the answer, or the words to the bot, yet. */
     owed: z.boolean().optional()
   })
 )
