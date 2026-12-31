@@ -1,5 +1,5 @@
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { nativeChatNoticeFromError } from '../composer/controls/native-chat-composer-notice'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'

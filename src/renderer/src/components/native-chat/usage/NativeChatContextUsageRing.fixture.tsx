@@ -109,7 +109,7 @@ const longBreakdown = summarizeContextUsage({
     ...['github', 'linear', 'slack', 'notion', 'sentry', 'figma'].map((server, index) => ({
       name: `mcp__${server}`,
       tokens: 40_000 - index * 4_000,
-      deferred: true
+      deferred: true as const
     }))
   ]
 })
