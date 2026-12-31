@@ -806,6 +806,7 @@
       "updateHost": "Actualiza este servidor para editar su configuración de inicio de agentes.",
       "readFailed": "No se pudo leer la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
       "saveFailed": "No se pudo guardar la configuración de agentes. Comprueba la conexión con el host e inténtalo de nuevo.",
+      "choiceSaveUnconfirmed": "Orca no pudo confirmar que tu elección se haya guardado.",
       "hostDefaults": "Valores predeterminados para nuevos agentes en el host seleccionado.",
       "defaultOpensAs": "Abrir {{value0}} como",
       "defaultOpensAsChat": "Chat",
@@ -14330,7 +14331,7 @@
           "regenerate": "Regenerar",
           "generate": "Generar código QR",
           "refresh": "Actualizar interfaces de red",
-          "overview": "Genera un código QR y luego escanéalo en Orca Mobile, en «Emparejar un equipo».",
+          "generateAndScan": "Genera un código QR y luego escanéalo en Orca Mobile.",
           "step1Title": "Método de conexión",
           "step2Title": "Dirección de este equipo",
           "step2LocalDescription": "El teléfono debe poder conectarse a esta dirección por Tailscale o Wi‑Fi.",
@@ -18351,7 +18352,7 @@
           "androidHelp": {
             "guide": "Guía de instalación"
           },
-          "openAppAndScan": "Abre Orca Mobile, toca <strong>Emparejar un equipo</strong> y escanea el código."
+          "scanWithApp": "Abre Orca Mobile y escanea este código."
         },
         "MobilePage": {
           "e17393c6a3": "Vista previa del teléfono",
@@ -25816,7 +25817,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Variables de entorno disponibles",
-        "saveFailed": "Es posible que la configuración de hooks de {{name}} no se haya guardado. Revísala e inténtalo de nuevo."
+        "saveFailed": "Es posible que la configuración de hooks de {{name}} no se haya guardado. Revísala e inténtalo de nuevo.",
+        "savedLater": "Un guardado posterior en {{name}} funcionó. Aún puedes copiar el texto que falló antes."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Aprobar",
@@ -30199,6 +30201,7 @@
       "deletedApproveBody": "El espacio de trabajo se eliminó sin ejecutar el script. Apruébalo para que pueda ejecutarse al eliminar espacios de trabajo en el futuro. Apruébalo solo si confías en <repo/>.",
       "inspectionFailed": "No se pudo cargar orca.yaml para la aprobación.",
       "inspectionFailedDescription": "Comprueba que se pueda acceder al host del repositorio y que orca.yaml sea válido. Luego, inténtalo de nuevo.",
+      "unreadableKept": "El script de archivado no se ejecutó: no se puede leer orca.yaml. El espacio de trabajo se conservó. Corrige el archivo o elimínalo de nuevo para eliminarlo sin el script.",
       "saveFailed": "No se pudo guardar la aprobación de orca.yaml.",
       "saveFailedDescription": "Comprueba que se pueda acceder al host del repositorio e inténtalo de nuevo."
     },
@@ -32324,6 +32327,26 @@
       "replaceDetails": "Se reemplazarán el nombre, el prompt, la programación y el período de gracia de la automatización.",
       "discardNamed": "Se perderán los cambios de «{{name}}».",
       "discardDetails": "Si cierras el editor, se eliminará este borrador."
+    },
+    "batch": {
+      "failed": "No se pudo cambiar {{names}}: {{reason}}",
+      "deleteTitle_one": "¿Eliminar {{count}} automatización?",
+      "deleteTitle_many": "¿Eliminar {{count}} automatizaciones?",
+      "deleteTitle_other": "¿Eliminar {{count}} automatizaciones?",
+      "deleteDescription": "También se elimina su historial de ejecuciones. Los espacios de trabajo se conservan.",
+      "more": "y {{count}} más",
+      "deleteConfirm_one": "Eliminar {{count}} automatización",
+      "deleteConfirm_many": "Eliminar {{count}} automatizaciones",
+      "deleteConfirm_other": "Eliminar {{count}} automatizaciones",
+      "pause_one": "Pausar {{count}} automatización",
+      "pause_many": "Pausar {{count}} automatizaciones",
+      "pause_other": "Pausar {{count}} automatizaciones",
+      "resume_one": "Reanudar {{count}} automatización",
+      "resume_many": "Reanudar {{count}} automatizaciones",
+      "resume_other": "Reanudar {{count}} automatizaciones",
+      "delete_one": "Eliminar {{count}} automatización…",
+      "delete_many": "Eliminar {{count}} automatizaciones…",
+      "delete_other": "Eliminar {{count}} automatizaciones…"
     }
   },
   "codeHost": {
@@ -34197,7 +34220,8 @@
       "waitingForUntil": "Esperando {{label}} · hasta {{time}}",
       "connecting": "Conectando…",
       "share": "Compartir…",
-      "permissionNeeded": "Se necesita permiso"
+      "permissionNeeded": "Se necesita permiso",
+      "deleteDescriptionNoPath": "Su carpeta se queda en {{host}}, con su alma y su memoria."
     },
     "items": {
       "view": {
@@ -35441,7 +35465,8 @@
       "picked": "Selección: {{count}}",
       "filter": "Filtrar bots",
       "pickTwo": "Elige 2 o más bots",
-      "sameComputer": "Los bots de un grupo deben estar en el mismo equipo.",
+      "changeOnGroupComputer": "Para añadir o quitar bots que no están en {{host}}, abre este grupo en Orca allí.",
+      "notChangeableHere": "Los bots que no están en el equipo del grupo no se pueden cambiar desde aquí.",
       "pairedComputersOnly": "Los grupos solo pueden añadir bots de equipos emparejados.",
       "relayedWslUnsupported": "Los bots del host WSL de otro equipo solo pueden estar en un grupo con bots de ese mismo host.",
       "needsLocalBot": "Este grupo necesita al menos un bot en este equipo.",
@@ -36067,7 +36092,13 @@
       "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
       "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
-      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host.",
+      "deleteChatsUnavailable": "Orca no puede abrir los chats de este bot ahora mismo, así que no se eliminó nada.",
+      "deleteWorkerRunning": "En su carpeta sigue en ejecución un worker que no inició. Detenlo y luego elimina el bot.",
+      "deleteSharedWorkspace": "Otro bot usa el espacio de trabajo de este bot, así que no se puede eliminar.",
+      "deleteTrashFailed": "No se pudieron mover sus archivos a la Papelera, así que no se eliminó nada.",
+      "deleteRecycleBinFailed": "No se pudieron mover sus archivos a la Papelera de reciclaje, así que no se eliminó nada.",
+      "deleteUnfinished": "No se pudo eliminar uno de los chats de este bot. Elimina el bot otra vez para terminar."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
@@ -36862,13 +36893,36 @@
       "deleteTitle_one": "¿Eliminar {{count}} bot?",
       "deleteTitle_many": "¿Eliminar {{count}} bots?",
       "deleteTitle_other": "¿Eliminar {{count}} bots?",
-      "deleteDescription": "Sus carpetas permanecen en el disco, con su alma y su memoria: {{names}}.",
       "deleteConfirm_one": "Eliminar {{count}} bot",
       "deleteConfirm_many": "Eliminar {{count}} bots",
       "deleteConfirm_other": "Eliminar {{count}} bots",
       "andMore": "{{names}} y {{count}} más",
       "muteCount": "Silenciar notificaciones ({{count}})",
-      "unmuteCount": "Reactivar notificaciones ({{count}})"
+      "unmuteCount": "Reactivar notificaciones ({{count}})",
+      "trash": "Sus archivos se mueven a la Papelera.",
+      "recycleBin": "Sus archivos se mueven a la Papelera de reciclaje.",
+      "noTrash": "Sus archivos se quedan en ese ordenador.",
+      "deleted": "Eliminados: {{names}}.",
+      "notDeleted": "No eliminados: {{names}}.",
+      "unclear_other": "No se pudo confirmar que {{names}} se hayan eliminado.",
+      "unclear_one": "No se pudo confirmar que {{names}} se haya eliminado.",
+      "unclear_many": "No se pudo confirmar que {{names}} se hayan eliminado.",
+      "chats_one": "Esto elimina para siempre este bot y todos sus chats.",
+      "chats_many": "Esto elimina para siempre estos {{count}} bots y todos sus chats.",
+      "chats_other": "Esto elimina para siempre estos {{count}} bots y todos sus chats.",
+      "chatsShared_one": "Esto elimina para siempre este bot y los chats de todos con él.",
+      "chatsShared_many": "Esto elimina para siempre estos {{count}} bots y los chats de todos con ellos.",
+      "chatsShared_other": "Esto elimina para siempre estos {{count}} bots y los chats de todos con ellos.",
+      "botsOnly_one": "Esto elimina para siempre este bot.",
+      "botsOnly_many": "Esto elimina para siempre estos {{count}} bots.",
+      "botsOnly_other": "Esto elimina para siempre estos {{count}} bots.",
+      "bothBins": "Sus archivos se mueven a la Papelera o a la Papelera de reciclaje.",
+      "filesStay": "Sus archivos se quedan donde están.",
+      "someFilesStay": "Algunos de sus archivos se quedan donde están.",
+      "olderStay": "Sus chats y archivos se quedan.",
+      "olderExcept": "Sus chats también se eliminan, salvo en ordenadores con un Orca más antiguo.",
+      "changed": "Algo ha cambiado, así que estos bots aún no se han eliminado.",
+      "olderExceptShared": "Los chats de todos con ellos también se eliminan, salvo en ordenadores con un Orca más antiguo."
     },
     "sideChats": "Chats laterales",
     "imessage": {
@@ -37180,6 +37234,19 @@
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto.",
       "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
+    },
+    "delete": {
+      "chats": "Esto elimina para siempre a {{name}} y todos sus chats.",
+      "chatsShared": "Esto elimina para siempre a {{name}} y los chats de todos con él.",
+      "trash": "Sus archivos se mueven a la Papelera.",
+      "recycleBin": "Sus archivos se mueven a la Papelera de reciclaje.",
+      "noTrash": "Sus archivos se quedan en ese ordenador.",
+      "inUse": "Su carpeta se queda, porque contiene un proyecto o espacio de trabajo.",
+      "notItsOwn": "Su carpeta se queda, porque puede que algo más la use.",
+      "changed": "Algo ha cambiado, así que {{name}} aún no se ha eliminado.",
+      "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
+      "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
+      "agentCopies_many": "{{agents}} guardan sus propias copias de los chats."
     }
   },
   "plugins": {
@@ -37859,7 +37926,9 @@
     },
     "looseFilesAcrossDrives": "Orca no pudo vincular algunos archivos fuera de Git entre distintas unidades. Ábrelos en la carpeta del proyecto o crea un espacio de trabajo en la misma unidad que el proyecto.",
     "looseFilesUnavailable": "Orca no pudo vincular algunos archivos fuera de Git a este espacio de trabajo. Ábrelos en la carpeta del proyecto.",
-    "memberOnOtherFilesystem": "«{{member}}» está en {{memberPlace}}, pero la carpeta de este espacio de trabajo está en {{rootPlace}}, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo en {{memberPlace}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo."
+    "memberOnOtherFilesystem": "«{{member}}» está en {{memberPlace}}, pero la carpeta de este espacio de trabajo está en {{rootPlace}}, donde su checkout no funcionaría. Elige una carpeta de espacios de trabajo en {{memberPlace}} en la configuración de este proyecto, o deja fuera «{{member}}», y vuelve a intentarlo.",
+    "wslHomeUnreadable": "No se pudo leer la carpeta personal de la distribución de WSL {{distro}}, donde van los nuevos worktrees de este proyecto. Vuelve a intentarlo o, en la configuración del proyecto, indica en «Ubicación del worktree» una ruta relativa como ../worktrees.",
+    "wslHomeUnreadableRetry": "No se pudo leer la carpeta personal de la distribución de WSL {{distro}}, donde van los nuevos worktrees de este proyecto. Vuelve a intentarlo."
   },
   "orchestration": {
     "progressNote": {

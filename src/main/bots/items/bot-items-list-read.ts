@@ -63,7 +63,9 @@ export function readStopFacts(
   return Object.fromEntries(
     db
       .prepare(
-        `SELECT items.uid,
+        `SELECT facts.*, COALESCE(
+           (SELECT created_at FROM item_events WHERE id = facts.since), made) AS at
+         FROM (SELECT items.uid, items.created_at AS made,
            MAX(
              COALESCE((SELECT MAX(added_event) FROM item_links
                WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')), 0),
@@ -77,12 +79,16 @@ export function readStopFacts(
            OR EXISTS (SELECT 1 FROM item_events WHERE id = items.wait_event
              AND json_extract(actor, '$.why') = '${BOT_ITEM_USAGE_LIMIT_WAIT}')
            OR ${WAITS_FOR_OPEN_ITEM_SQL} AS orca_wakes
-         FROM json_each(?) AS named CROSS JOIN items ON items.uid = named.value`
+         FROM json_each(?) AS named CROSS JOIN items ON items.uid = named.value) AS facts`
       )
       .all(JSON.stringify(uids))
       .map((row) => [
         String(row.uid),
-        { since: Number(row.since), orcaWakes: Number(row.orca_wakes) === 1 }
+        {
+          since: Number(row.since),
+          at: Number(row.at),
+          orcaWakes: Number(row.orca_wakes) === 1
+        }
       ])
   )
 }

@@ -195,7 +195,8 @@ it('keeps owner chats private and scopes even identical work to the current audi
     activeWork: async () => ({ key: '1', text: 'Build' }),
     choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => null,
-    routeIdleItems: () => undefined
+    routeIdleItems: () => undefined,
+    itemUidsInMail: async () => []
   })
   const chat = bot('Scout', '', 'person', { recentChats })
   await chat.started()

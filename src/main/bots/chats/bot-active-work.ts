@@ -25,21 +25,23 @@ export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or 
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: items in progress or waiting with nothing behind them, newest stop first; their note is said apart
- *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
+/** `idle`: items in progress or waiting with nothing behind them, oldest stop first; their note is said apart
+ *  from the section (`botIdleItemsNote`), so another item's change never repeats it. `moving`: the keys
+ *  of those with something behind them, whose next stop is a new one. */
 export type BotActiveWorkSection = {
   text: string
   key: string
   idle?: readonly BotIdleItemInChat[]
+  moving?: readonly string[]
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
 }
 
-/** `since`: the event that last put work behind the item (a worker or wait linked) or made it In
+/** `since`, written `at`: the event that last put work behind the item (a worker or wait linked) or made it In
  *  progress or Waiting from another status. `orcaWakes`: Orca itself wakes its bot for it, by an
  *  active pull request watch, its own usage-limit wait or the open item it waits for. */
-export type BotItemStopFact = { since: number; orcaWakes: boolean }
+export type BotItemStopFact = { since: number; at: number; orcaWakes: boolean }
 
 export type BotIdleItem = Pick<BotItem, 'number' | 'title' | 'chat'> & {
   status?: BotItem['status']
@@ -237,24 +239,34 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
+  const stopKey = (item: ItemRead) =>
+    JSON.stringify([item.number, stops?.[item.uid]?.since ?? 0, ...workersOf(item)])
+  const stoppedAt = (item: ItemRead) =>
+    Math.max(
+      stops?.[item.uid]?.at ?? 0,
+      ...item.links.map((link) => (link.kind === 'dispatch' ? (link.settledAt ?? 0) : 0))
+    )
+  const isStopped = (item: ItemRead) => nothingBehind(item, stops?.[item.uid])
   const stopped = items
-    .filter((item) => nothingBehind(item, stops?.[item.uid]))
-    .toSorted((a, b) => (stops?.[b.uid]?.since ?? 0) - (stops?.[a.uid]?.since ?? 0))
-  const idle = stopped.flatMap(({ status, ...item }): BotIdleItemInChat[] =>
-    item.chat && (status === 'working' || status === 'waiting')
+    .filter(isStopped)
+    .toSorted((a, b) => stoppedAt(a) - stoppedAt(b) || a.number - b.number)
+  const moving = items.filter((item) => !isStopped(item)).map(stopKey)
+  const idle = stopped.flatMap((item): BotIdleItemInChat[] => {
+    const { status } = item
+    return item.chat && (status === 'working' || status === 'waiting')
       ? [
           {
             uid: item.uid,
             number: item.number,
             title: title(item.title, agent),
             status,
-            key: JSON.stringify([item.number, stops?.[item.uid]?.since ?? 0, ...workersOf(item)]),
+            key: stopKey(item),
             chatId: item.chat.id,
             workers: workersOf(item)
           }
         ]
       : []
-  )
+  })
   const idleLookItems: BotIdleItem[] = [
     ...stopped.filter((item) => item.chat && item.status === 'working'),
     ...items
@@ -311,7 +323,7 @@ export function botActiveWorkSection(
       .toSorted(([a], [b]) => a.localeCompare(b)),
     more
   ])
-  return { text, key, idle, idleLookItems, needsYou }
+  return { text, key, idle, moving, idleLookItems, needsYou }
 }
 
 /** `#12 "title" asks: "…"`: its question line (`--ask`), else its comment's first line. */

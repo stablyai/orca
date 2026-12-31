@@ -143,7 +143,8 @@ async function turnText(
     choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
-    routeIdleItems: () => (chatId) => chatId
+    routeIdleItems: () => (chatId) => chatId,
+    itemUidsInMail: async () => []
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,
@@ -180,7 +181,7 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it('says a stop once, through comments, status moves and a restart, and again only after work was linked', async () => {
+it('says each stop once, the oldest first, through comments, a restart and a turn taken back', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
   const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
   const [item] = items.list({
@@ -190,10 +191,11 @@ it('says a stop once, through comments, status moves and a restart, and again on
     limit: 1
   }).items
   // As after a restart: only what the chat's record saved is known.
-  const noteAfter = async (saved: string | undefined, inMail: string[] = []) => {
-    const { idle } = await readBotActiveWork(runtime(), BOT, scope)
-    return botIdleItemsNote(new Map(), OWNER_CHAT, idle ?? [], (c) => c, saved, 'orca', inMail)
+  const noteAfter = async (saved: string | undefined, inMail: string[] | null = []) => {
+    const work = await readBotActiveWork(runtime(), BOT, scope)
+    return botIdleItemsNote(new Map(), OWNER_CHAT, work, (c) => c, saved, inMail)
   }
+  expect(await noteAfter(undefined, null)).toBeNull()
   const first = await noteAfter(undefined)
   expect(first?.text).toBe(
     '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked.]'
@@ -211,23 +213,28 @@ it('says a stop once, through comments, status moves and a restart, and again on
   expect(second?.text).toContain('Item 1')
   expect(await noteAfter(second?.idleKey)).toBeNull()
 
-  for (let n = 0; n < 30; n++) {
+  for (const title of ['Part 1', 'Part 2', 'Part 3']) {
     items.add(
       {
         ownerBotId: BOT,
         chatId: OWNER_CHAT,
         source: { kind: 'home', title: null },
         actsForAccounts: null,
-        title: `Part ${n}`,
+        title,
         status: 'working',
         links: []
       },
       actor
     )
   }
-  const many = await noteAfter(second?.idleKey)
-  expect(many?.text).toContain('30 items have no live worker or wake-up linked')
-  expect(await noteAfter(many?.idleKey)).toBeNull()
+  const part1 = await noteAfter(second?.idleKey)
+  expect(part1?.text).toContain('Part 1')
+  expect((await noteAfter(part1?.unsay?.()))?.text).toContain('Part 1')
+  const [part2] = items.list({ botId: BOT, statuses: ['working'], limit: 2 }).items.slice(-1)
+  items.set(part2.uid, { status: 'planned' }, actor)
+  const part3 = await noteAfter(part1?.idleKey)
+  expect(part3?.text).toContain('Part 3')
+  expect(await noteAfter(part3?.idleKey)).toBeNull()
 })
 
 it('never says nothing is live when an item changes status between the reads', async () => {
