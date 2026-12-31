@@ -1884,7 +1884,8 @@
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的电脑",
       "reconnect": "重新连接",
-      "nothingChanged": "无法连接到你的电脑。未做任何更改"
+      "nothingChanged": "无法连接到你的电脑。未做任何更改",
+      "mayHaveGoneThrough": "连接已断开。操作可能已经完成，请先确认再重试。"
     },
     "noMatch": {
       "title": "无匹配结果",
@@ -5176,6 +5177,9 @@
       "stopWaiting": "{{title}} 正在等你处理，关闭标签页会将其停止",
       "stopWorking": "{{title}} 仍在工作，关闭标签页会将其停止",
       "stopConfirm": "停止并关闭",
+      "unsentTitle": "要关闭这个聊天吗？",
+      "unsent": "{{title}} 中有一条未发送的消息，关闭标签页会将其删除",
+      "unsentToo": "未发送的内容会被删除",
       "olderCount": "更早的 {{count}} 个",
       "closeFinished": "关闭已完成",
       "tabs": "标签页",
