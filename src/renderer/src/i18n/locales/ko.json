@@ -33865,6 +33865,7 @@
       }
     },
     "search": {
+      "filterStatus": "상태별 필터",
       "open": "봇 검색",
       "label": "봇 검색",
       "clear": "검색 지우기",

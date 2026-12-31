@@ -34498,6 +34498,7 @@
       }
     },
     "search": {
+      "filterStatus": "Filtrar por estado",
       "open": "Buscar bots",
       "label": "Buscar bots",
       "clear": "Borrar búsqueda",

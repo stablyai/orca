@@ -35404,6 +35404,7 @@
       "homeTitle": "Ana sayfa"
     },
     "search": {
+      "filterStatus": "Duruma göre filtrele",
       "open": "Bots’ta ara",
       "label": "Bots’ta ara",
       "clear": "Aramayı temizle",

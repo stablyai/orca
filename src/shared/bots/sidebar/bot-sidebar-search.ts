@@ -294,7 +294,12 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
   /** Every entry, filters ignored, for the hidden paused bots that match. */
   all: readonly E[]
   purposeOf: (entry: E) => string | null
-}): (query: string, currentPurposeOf?: (entry: E) => string | null) => BotSidebarSearchResult<E> {
+}): (
+  query: string,
+  currentPurposeOf?: (entry: E) => string | null,
+  /** Set while a filter is on: it narrows every match, and lists all it accepts without a query. */
+  accepts?: ((entry: E) => boolean) | null
+) => BotSidebarSearchResult<E> {
   const nameOf = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
   const indexed: IndexedEntry<E>[] = shown.map((entry) => {
     return {
@@ -306,16 +311,24 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
   const shownIds = new Set(shown.map((entry) => entry.id))
   const hiddenPaused = all
     .filter((entry) => entry.kind === 'bot' && entry.bot.paused && !shownIds.has(entry.id))
-    .map((entry) => indexText(nameOf(entry)))
-  return (query, currentPurposeOf = purposeOf) => {
+    .map((entry) => ({ entry, name: indexText(nameOf(entry)) }))
+  return (query, currentPurposeOf = purposeOf, accepts = null) => {
     const parsed = parseBotSearchQuery(query)
     if (!parsed) {
-      return { matches: [], hiddenPausedMatches: 0 }
+      return {
+        matches: accepts
+          ? shown.filter(accepts).map((entry) => ({ entry, nameRanges: [], purpose: null }))
+          : [],
+        hiddenPausedMatches: accepts ? hiddenPaused.filter(({ entry }) => accepts(entry)).length : 0
+      }
     }
     const byName: BotSearchMatch<E>[] = []
     const byPurpose: BotSearchMatch<E>[] = []
     for (const item of indexed) {
       const { entry, name } = item
+      if (accepts && !accepts(entry)) {
+        continue
+      }
       const nameRanges = matchIndexed(name, parsed)
       if (nameRanges) {
         byName.push({ entry, nameRanges, purpose: null })
@@ -337,7 +350,9 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
     }
     return {
       matches: [...byName, ...byPurpose],
-      hiddenPausedMatches: hiddenPaused.filter((name) => matchIndexed(name, parsed) !== null).length
+      hiddenPausedMatches: hiddenPaused.filter(
+        ({ entry, name }) => (!accepts || accepts(entry)) && matchIndexed(name, parsed) !== null
+      ).length
     }
   }
 }

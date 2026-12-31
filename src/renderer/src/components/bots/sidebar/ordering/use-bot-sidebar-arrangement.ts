@@ -209,11 +209,11 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
-type GroupEntry = Extract<Entry, { kind: 'group' }>
+type GroupEntry = Pick<Extract<Entry, { kind: 'group' }>, 'id' | 'group'>
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
-const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
-const createRoomStatusesSelector = () =>
+export const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
+export const createRoomStatusesSelector = () =>
   createAgentStatusEpochSelector(
     (
       state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,

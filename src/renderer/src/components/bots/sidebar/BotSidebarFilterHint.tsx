@@ -9,6 +9,8 @@ type SearchHint = {
   pausedMatches: number
   hasOtherFilters: boolean
   clearSearch: () => void
+  /** Set while the search's own status filter is on. */
+  clearStatuses?: () => void
 }
 
 /** A filtered-out list, an empty search, or matching paused bots below the visible results. */
@@ -21,9 +23,13 @@ export function BotSidebarFilterHint({
 }): React.JSX.Element {
   const t = useTranslate()
   const paused = search && search.pausedMatches > 0
-  const clearFilters = !search || search.hasOtherFilters
+  // The search's own filter goes first, so the saved list filters stay as they are.
+  const clearStatuses = paused ? undefined : search?.clearStatuses
+  const clearFilters = !search || search.hasOtherFilters || clearStatuses !== undefined
   const recover = (event: React.MouseEvent<HTMLButtonElement>): void => {
-    if (!search || search.hasOtherFilters) {
+    if (clearStatuses) {
+      clearStatuses()
+    } else if (!search || search.hasOtherFilters) {
       // Leave the sort order and worker visibility alone.
       appStoreActions.setBotSidebarView({
         hidePausedBots: false,

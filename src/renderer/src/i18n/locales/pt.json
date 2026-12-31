@@ -36211,6 +36211,7 @@
       "serverReconnect": "Reconectar"
     },
     "search": {
+      "filterStatus": "Filtrar por status",
       "open": "Buscar bots",
       "label": "Buscar bots",
       "clear": "Limpar busca",

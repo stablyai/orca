@@ -33605,6 +33605,7 @@
       }
     },
     "search": {
+      "filterStatus": "Nach Status filtern",
       "open": "Bots suchen",
       "label": "Bots suchen",
       "clear": "Suche leeren",

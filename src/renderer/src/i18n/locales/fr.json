@@ -34260,6 +34260,7 @@
       }
     },
     "search": {
+      "filterStatus": "Filtrer par statut",
       "open": "Rechercher des bots",
       "label": "Rechercher des bots",
       "clear": "Effacer la recherche",

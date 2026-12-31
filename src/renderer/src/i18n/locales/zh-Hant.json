@@ -33649,6 +33649,7 @@
       }
     },
     "search": {
+      "filterStatus": "依狀態篩選",
       "open": "搜尋 bots",
       "label": "搜尋 bots",
       "clear": "清除搜尋",

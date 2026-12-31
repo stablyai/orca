@@ -35458,6 +35458,7 @@
       }
     },
     "search": {
+      "filterStatus": "Filter by status",
       "open": "Search bots",
       "label": "Search bots",
       "clear": "Clear search",

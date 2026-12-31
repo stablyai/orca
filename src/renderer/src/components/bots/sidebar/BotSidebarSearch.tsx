@@ -13,6 +13,7 @@ import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBots
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { createBotSidebarSearchIndex } from '#shared/bots/sidebar/bot-sidebar-search'
+import type { BotSearchStatus } from '#shared/bots/sidebar/bot-search-status'
 import { getBotPurpose, useBotPurposeReader } from '../create/bot-purpose-cache'
 import { refreshBotPurposes, useKnownBotPurposes } from '../create/use-bot-purposes'
 import {
@@ -24,6 +25,8 @@ import {
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
+import { BotSearchStatusMenu } from './BotSearchStatusMenu'
+import { useBotSearchStatusFilter } from './use-bot-search-status-filter'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
@@ -189,6 +192,7 @@ function BotSidebarSearchPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
+  const [statuses, setStatuses] = useState<ReadonlySet<BotSearchStatus>>(() => new Set())
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
   const hidePaused = useAppStoreKey(
@@ -205,6 +209,8 @@ function BotSidebarSearchPanel({
   )
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
+  const searching = hasQuery || statuses.size > 0
+  const accepts = useBotSearchStatusFilter(allEntries, statuses)
   const rosterPurposes = useKnownBotPurposes()
   const search = useMemo(
     () =>
@@ -240,26 +246,41 @@ function BotSidebarSearchPanel({
         : (memberNames.get(entry.group) ?? null),
     [readRowPurpose, rosterPurposes, memberNames]
   )
-  const result = useMemo(() => search(query, readPurpose), [search, query, readPurpose])
+  const result = useMemo(
+    () => search(query, readPurpose, accepts),
+    [search, query, readPurpose, accepts]
+  )
   // Before the first paint, so the open field never shows at a height typing would then change.
   useLayoutEffect(() => {
     const input = inputRef.current
     return input ? holdSidebarBotsHeightForSearch(input) : undefined
   }, [])
-  useBotSearchViewport(inputRef, hasQuery)
+  useBotSearchViewport(inputRef, searching)
   // Before paint: the host hides the list and fills the box in the same frame as the first keystroke,
   // so a no-match line never shows at the top and then moves to the middle.
   useLayoutEffect(() => {
-    onHasQueryChange(hasQuery)
-  }, [hasQuery, onHasQueryChange])
+    onHasQueryChange(searching)
+  }, [searching, onHasQueryChange])
   useEffect(() => () => onHasQueryChange(false), [onHasQueryChange])
 
-  const changeQuery = (value: string): void => {
-    if (value.trim() && !requestedPurposes.current) {
+  const requestPurposes = (): void => {
+    if (!requestedPurposes.current) {
       requestedPurposes.current = true
       void refreshBotPurposes()
     }
+  }
+  const changeQuery = (value: string): void => {
+    if (value.trim()) {
+      requestPurposes()
+    }
     setQuery(value)
+    onSupersede()
+  }
+  const changeStatuses = (next: ReadonlySet<BotSearchStatus>): void => {
+    if (next.size > 0) {
+      requestPurposes()
+    }
+    setStatuses(next)
     onSupersede()
   }
   const clear = (): void => {
@@ -269,7 +290,7 @@ function BotSidebarSearchPanel({
   const label = t('bots.search.label', 'Search bots')
   const first = result.matches[0]
   // Nothing to list: the no-match line fills the held box under the field, centered in it.
-  const empty = hasQuery && result.matches.length === 0
+  const empty = searching && result.matches.length === 0
   const paused = result.hiddenPausedMatches > 0
   return (
     <div
@@ -278,7 +299,7 @@ function BotSidebarSearchPanel({
       // Only an empty result grows to fill: a growing panel as the list comes back would clamp its kept scroll.
       className={cn(
         'group/bot-search flex flex-col',
-        hasQuery ? 'min-h-0' : 'shrink-0',
+        searching ? 'min-h-0' : 'shrink-0',
         empty && 'grow'
       )}
       data-bot-sidebar-search={entries.length <= 1 ? 'single-row' : 'multiple-rows'}
@@ -297,7 +318,7 @@ function BotSidebarSearchPanel({
           density="compact"
           focusFeedback="border"
           inset="leadingIcon"
-          adornment={hasQuery ? 'trailing' : 'none'}
+          adornment={hasQuery ? 'filterAndClear' : 'trailing'}
           className="[&::-webkit-search-cancel-button]:hidden"
           onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -329,7 +350,7 @@ function BotSidebarSearchPanel({
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="absolute top-1/2 right-2.5 size-6 -translate-y-1/2"
+            className="absolute top-1/2 right-8.5 size-6 -translate-y-1/2"
             aria-label={t('bots.search.clear', 'Clear search')}
             // Keeps focus in the field: clearing unmounts this button.
             onMouseDown={(event) => event.preventDefault()}
@@ -338,8 +359,9 @@ function BotSidebarSearchPanel({
             <X className="size-3" />
           </Button>
         ) : null}
+        <BotSearchStatusMenu picked={statuses} onChange={changeStatuses} focusRef={inputRef} />
       </div>
-      {hasQuery ? (
+      {searching ? (
         <div
           className={cn(
             'bot-sidebar-scrollbar flex min-h-0 flex-col overflow-y-auto overscroll-y-contain pb-1 px-1',
@@ -366,14 +388,15 @@ function BotSidebarSearchPanel({
                 empty,
                 pausedMatches: result.hiddenPausedMatches,
                 hasOtherFilters: otherFilters && entries.length < allEntries.length,
-                clearSearch: clear
+                clearSearch: clear,
+                clearStatuses: statuses.size > 0 ? () => changeStatuses(new Set()) : undefined
               }}
             />
           ) : null}
         </div>
       ) : null}
       <BotSearchAnnouncement
-        active={hasQuery}
+        active={searching}
         count={result.matches.length}
         pausedCount={result.hiddenPausedMatches}
       />

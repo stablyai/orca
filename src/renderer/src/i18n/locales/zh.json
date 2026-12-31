@@ -33935,6 +33935,7 @@
       "lookingShort": "正在巡视"
     },
     "search": {
+      "filterStatus": "按状态筛选",
       "open": "搜索 bots",
       "label": "搜索 bots",
       "clear": "清除搜索",
