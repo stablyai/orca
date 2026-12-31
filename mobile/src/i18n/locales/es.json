@@ -1998,6 +1998,20 @@
       "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
       "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
+    },
+    "install": {
+      "title": "Instala {{agent}} para empezar a chatear",
+      "continueTitle": "Instala {{agent}} para continuar",
+      "install": "Instalar {{agent}}",
+      "installShort": "Instalar",
+      "tryAgain": "Reintentar",
+      "failedTitle": "No se pudo instalar {{agent}}",
+      "installing": "Instalando {{agent}}",
+      "checkCommand": "Revisa su Comando en Ajustes › Agentes",
+      "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
+      "website": "Abre el sitio web de {{agent}}.",
+      "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
+      "terminalShort": "Se instala en un terminal"
     }
   },
   "common": {
@@ -2007,6 +2021,7 @@
       "title": "No se pudo cargar",
       "generic": "Algo salió mal. Vuelve a intentarlo.",
       "unreachable": "No se pudo conectar con tu equipo. Vuelve a intentarlo.",
+      "stillLoading": "Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
       "denied": "Tu equipo no le dio permiso a Orca para esto.",
       "exists": "Ya existe algo con este nombre.",
       "missing": "Esto ya no está en tu equipo.",
@@ -2217,9 +2232,9 @@
       "untracked": "Sin seguimiento",
       "viewed": "Visto",
       "renamedFrom": "Renombrado desde {{oldPath}}",
-      "threadsWhenInSync_many": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con la pull request.",
-      "threadsWhenInSync_one": "Su comentario de GitHub aparecerá aquí cuando esta rama coincida con la pull request.",
-      "threadsWhenInSync_other": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con la pull request."
+      "threadsWhenInSync_many": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con el pull request.",
+      "threadsWhenInSync_one": "Su comentario de GitHub aparecerá aquí cuando esta rama coincida con el pull request.",
+      "threadsWhenInSync_other": "Sus {{count}} comentarios de GitHub aparecerán aquí cuando esta rama coincida con el pull request."
     },
     "diffReviewFooter": {
       "nextFile": "Archivo siguiente",
@@ -2268,7 +2283,7 @@
       "serverTooLarge": "{{name}}: demasiados espacios de trabajo para listar"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Comprobando la compatibilidad del host"
+      "checkingCompatibility": "Comprobando el ordenador"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Descartar aviso"
@@ -2346,7 +2361,7 @@
     "prSidebar": {
       "loading": "Cargando pull request…",
       "notPermitted": "Acceso no permitido: tu cuenta de GitHub no está conectada.",
-      "retryLoading": "Reintentar cargar la pull request",
+      "retryLoading": "Reintentar cargar el pull request",
       "notPermittedGitLab": "Sin permiso: tu cuenta de GitLab no está conectada.",
       "loadingMr": "Cargando merge request…",
       "retryLoadingMr": "Reintentar cargar merge request"
@@ -3861,7 +3876,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Error al confiar en el script de archivado.",
       "keptUnconfirmed": "No se pudo verificar con Git, así que Orca conservó el espacio de trabajo.",
-      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo."
+      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo.",
+      "archiveScriptChanged": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script."
     }
   },
   "navigation": {
@@ -3870,7 +3886,7 @@
       "agentSessionHistory": "Historial de agentes",
       "changes": "Cambios",
       "host": "Host",
-      "pullRequest": "Solicitud de extracción",
+      "pullRequest": "Pull request",
       "sourceControl": "Control de código fuente",
       "tasks": "Tareas",
       "terminal": "Terminal",
@@ -4080,8 +4096,8 @@
       "details": "Detalles"
     },
     "prActionsSection": {
-      "unlinkFailed": "No se pudo desvincular la pull request.",
-      "mergeConfirmTitle": "¿Hacer merge de la pull request?",
+      "unlinkFailed": "No se pudo desvincular el pull request.",
+      "mergeConfirmTitle": "¿Hacer merge del pull request?",
       "mergeButton": "Hacer merge",
       "closeConfirmMessage": "Se cerrará #{{number}} sin hacer merge.",
       "closeConfirmTitle": "¿Cerrar el pull request?",
@@ -4119,7 +4135,7 @@
       "mergeQueueAutoMergeOnLabel": "Merge automático activado",
       "mergeQueueHint": "Esta rama base usa la merge queue de GitHub",
       "mergeQueueLabel": "Mergear cuando esté listo",
-      "mergeStackMessage": "GitHub fusionará esta solicitud de extracción y todas las solicitudes de extracción que se encuentren debajo de ella en la pila.",
+      "mergeStackMessage": "GitHub fusionará este pull request y todos los pull requests que se encuentren debajo de él en la pila.",
       "mergeStatusUnavailableHint": "El estado de merge no está disponible para este PR",
       "mergeStatusUnavailableLabel": "Merge",
       "mergeThrough_many": "Hacer merge hasta #{{number}} · {{count}} PR",
@@ -4138,7 +4154,7 @@
       "methodMerge": "Crear commit de merge",
       "methodRebase": "Rebase y merge",
       "methodSquash": "Squash y merge",
-      "queueStackMessage": "GitHub agregará esta solicitud de extracción y todas las solicitudes de extracción debajo de ella a la cola de combinación.",
+      "queueStackMessage": "GitHub agregará este pull request y todos los pull requests debajo de él a la cola de combinación.",
       "queueThrough_many": "Encolar hasta #{{number}} · {{count}} PR",
       "queueThrough_one": "Encolar hasta #{{number}} · {{count}} PR",
       "queueThrough_other": "Encolar hasta #{{number}} · {{count}} PR",
@@ -4185,9 +4201,9 @@
     },
     "tab": {
       "updated": "actualizado {{time}}",
-      "moreActions": "Más acciones de la pull request",
-      "unlinkConfirmTitle": "¿Desvincular la pull request?",
-      "unlinkConfirmMessage": "#{{number}} seguirá abierta en GitHub; este espacio de trabajo dejará de hacerle seguimiento.",
+      "moreActions": "Más acciones del pull request",
+      "unlinkConfirmTitle": "¿Desvincular el pull request?",
+      "unlinkConfirmMessage": "#{{number}} seguirá abierto en GitHub; este espacio de trabajo dejará de hacerle seguimiento.",
       "createPullRequest": "Crear pull request",
       "mergedInto": "Mergeado en {{base}}",
       "merged": "Mergeado",
@@ -4291,12 +4307,12 @@
       "severityTrivial": "Trivial",
       "thread": "Hilo",
       "backToComments": "Volver a los comentarios",
-      "threadGone": "Este hilo ya no está en la pull request.",
+      "threadGone": "Este hilo ya no está en el pull request.",
       "threadSubtitle_many": "{{author}} · {{count}} mensajes",
       "threadSubtitle_one": "{{author}} · {{count}} mensaje",
       "threadSubtitle_other": "{{author}} · {{count}} mensajes",
       "replyPlaceholder": "Responder…",
-      "back": "Volver a la pull request",
+      "back": "Volver al pull request",
       "noPullRequest": "Ahora esta rama no tiene ninguna pull request.",
       "fixWith": "Corregir con {{agent}}",
       "live": "En directo",
@@ -4372,7 +4388,7 @@
       "checksNeedAction_many": "{{count}} verificaciones requieren acción"
     },
     "prSidebarCreateEmptyState": {
-      "branchRequired": "Haz checkout de una rama antes de crear una pull request.",
+      "branchRequired": "Haz checkout de una rama antes de crear un pull request.",
       "branchNotLinked": "La rama {{branch}} no está vinculada a ningún PR abierto.",
       "currentBranchNotLinked": "La rama actual no está vinculada a ningún PR abierto.",
       "linkExistingPullRequest": "Vincular pull request",
@@ -4855,8 +4871,8 @@
       "promptUnconfirmed": "El agente se inició, pero no se pudo confirmar el envío del prompt."
     },
     "prActionsEngine": {
-      "mergeFailed": "No se pudo hacer merge de la pull request.",
-      "refreshFailed": "No se pudo actualizar la solicitud de extracción.",
+      "mergeFailed": "No se pudo hacer merge del pull request.",
+      "refreshFailed": "No se pudo actualizar el pull request.",
       "refreshFailedMr": "No se pudo actualizar el merge request."
     },
     "prAiTriageLaunch": {
@@ -4867,7 +4883,7 @@
       "promptNotSent": "El agente se inició, pero no se envió el prompt."
     },
     "prSidebarState": {
-      "loadFailed": "No se pudo cargar la pull request"
+      "loadFailed": "No se pudo cargar el pull request"
     },
     "queuedCardText": {
       "showLessHint": "Muestra menos contenido del mensaje",
@@ -5384,7 +5400,7 @@
     },
     "presentation": {
       "loadingTabs": "Cargando pestañas",
-      "tapToRetry": "{{status}} — toca para reintentar"
+      "tapToRetry": "{{status}} · Reintentar"
     },
     "documentReaders": {
       "markdownFailed": "No se pudo cargar el Markdown",
@@ -5398,7 +5414,7 @@
       "copyLink": "Copiar enlace"
     },
     "usePrTextAction": {
-      "updateFailed": "No se pudo actualizar la pull request."
+      "updateFailed": "No se pudo actualizar el pull request."
     },
     "smartKeys": {
       "always": "Siempre",
@@ -5962,8 +5978,8 @@
     "header": {
       "backToSession": "Volver a la sesión",
       "close": "Cerrar el control de código fuente",
-      "openNumberedPrWeb": "Abrir la pull request #{{number}} en la web",
-      "openPrWeb": "Abrir la pull request en la web",
+      "openNumberedPrWeb": "Abrir el pull request #{{number}} en la web",
+      "openPrWeb": "Abrir el pull request en la web",
       "refresh": "Actualizar el control de código fuente",
       "title": "Control de código fuente",
       "moreActions": "Más acciones de control de código fuente"
@@ -5977,7 +5993,7 @@
       "prCopy": {
         "reviewLabel": "pull request",
         "shortLabel": "PR",
-        "titleLabel": "Solicitud de extracción"
+        "titleLabel": "Pull request"
       }
     },
     "hostedReviewCopy": {
@@ -5994,10 +6010,10 @@
       "pushSucceeded": "El push se completó, pero no se pudo crear {{shortLabel}}: {{error}}"
     },
     "hostedReviewCreateIntent": {
-      "branchChanged": "La rama cambió mientras se preparaba la pull request.",
+      "branchChanged": "La rama cambió mientras se preparaba el pull request.",
       "generateMessageFailed": "No se pudo generar un mensaje de commit. Añade uno en Control de código fuente y vuelve a intentarlo.",
-      "resolveConflicts": "Resuelve los conflictos antes de crear una pull request.",
-      "resolveOrStageChanges": "Resuelve los conflictos o agrega los cambios al stage antes de crear una pull request.",
+      "resolveConflicts": "Resuelve los conflictos antes de crear un pull request.",
+      "resolveOrStageChanges": "Resuelve los conflictos o agrega los cambios al stage antes de crear un pull request.",
       "reviewCommitMessage": "Revisa el mensaje de commit y vuelve a intentar Crear PR."
     },
     "hostedReviewGitPreparation": {
@@ -6012,7 +6028,7 @@
       "pushFailed": "No se pudo hacer push de los commits"
     },
     "hostedReviewService": {
-      "createFailed": "No se pudo crear la pull request",
+      "createFailed": "No se pudo crear el pull request",
       "pushBeforeCreateFailed": "El push falló. Resuelve el error de push y vuelve a intentarlo."
     },
     "hubTab": {
@@ -6029,9 +6045,9 @@
       "discardConfirmMessage": "¿Descartar los cambios de \"{{path}}\"? Esta acción no se puede deshacer.",
       "discardTitle": "Descartar cambio",
       "loadBranchesFailed": "No se pudieron cargar las ramas",
-      "openPrMessage": "¿Abrirla en tu navegador?",
-      "openPrWithWarning": "¿Abrirla en tu navegador?\n\n{{warning}}",
-      "prCreatedTitle": "Solicitud de extracción creada",
+      "openPrMessage": "¿Abrirlo en tu navegador?",
+      "openPrWithWarning": "¿Abrirlo en tu navegador?\n\n{{warning}}",
+      "prCreatedTitle": "Pull request creado",
       "switchBranchTitle": "Cambiar de rama"
     },
     "panel": {
@@ -6074,13 +6090,13 @@
       "emptyDescription": "No se generó ninguna descripción de pull request"
     },
     "prLink": {
-      "updatePullRequestFailed": "No se pudo actualizar la pull request vinculada",
+      "updatePullRequestFailed": "No se pudo actualizar el pull request vinculado",
       "updateReviewFailed": "No se pudo actualizar la revisión vinculada"
     },
     "primaryAction": {
       "commit": "Commit",
       "forcePush": "Force Push",
-      "forcePushFromDesktop": "Haz force push de la rama de esta pull request desde el escritorio",
+      "forcePushFromDesktop": "Haz force push de la rama de este pull request desde el escritorio",
       "publishBranch": "Publicar rama",
       "commitFiles_many": "Hacer commit de {{count}} archivos",
       "commitFiles_one": "Hacer commit de {{count}} archivo",
@@ -6215,7 +6231,7 @@
       "emptyJiraSummary": "{{label}} devolvió un resumen vacío.",
       "emptyJiraSummaryWithDetail": "{{label}} devolvió un resumen vacío. Salida de la CLI: {{detail}}",
       "commitMessageUnparseable": "No se pudo analizar el mensaje de commit generado.",
-      "pullRequestDetailsUnparseable": "No se pudieron analizar los detalles generados de la pull request.",
+      "pullRequestDetailsUnparseable": "No se pudieron analizar los detalles generados del pull request.",
       "jiraSummaryEmptyAfterSanitization": "El resumen generado quedó vacío tras la limpieza.",
       "jiraDescriptionRequired": "La descripción es obligatoria.",
       "jiraAccountDisconnected": "Vuelve a conectar la cuenta de Jira seleccionada en este host.",
@@ -6256,7 +6272,7 @@
       "generateFailed": "No se pudo generar el mensaje de commit"
     },
     "useMobileCreatePrRunner": {
-      "branchRequired": "Haz checkout de una rama antes de crear una pull request."
+      "branchRequired": "Haz checkout de una rama antes de crear un pull request."
     },
     "useMobileGitRequests": {
       "actionFailed": "No se pudo realizar la acción de control de código fuente",
@@ -6376,7 +6392,7 @@
     "reviewErrors": {
       "failedToLoadJobLog": "Error al cargar el registro del trabajo",
       "requestFailed": "Error en la solicitud",
-      "unableToLoadPrDetails": "No se pueden cargar los detalles de la pull request.",
+      "unableToLoadPrDetails": "No se pueden cargar los detalles del pull request.",
       "connectionChanged": "Cambió la conexión del servidor de Orca. Inténtalo de nuevo.",
       "targetCheckTimedOut": "Se agotó el tiempo de espera al confirmar el servidor de Orca en ejecución.",
       "desktopUpdateRequired": "Actualiza Orca de escritorio para editar este elemento o cargar las opciones de su repositorio."
@@ -6496,7 +6512,7 @@
     },
     "composerSource": {
       "baseFailed": "No se pudo resolver la rama base.",
-      "forkPushWarning": "Esta PR tiene desactivada la opción \"Allow edits from maintainers\"; GitHub podría rechazar el push al fork."
+      "forkPushWarning": "Este PR tiene desactivada la opción \"Allow edits from maintainers\"; GitHub podría rechazar el push al fork."
     },
     "detailCommentRenderers": {
       "commentPlaceholder": "Agregar un comentario",
@@ -6607,7 +6623,7 @@
       "mergePullRequestTitle": "Fusionar pull request",
       "mergeRequestMergeMessage": "Elige cómo hacer merge de esta merge request.",
       "mergeRequestTitle": "Solicitud de fusión",
-      "pullRequestMergeMessage": "Elige cómo hacer merge de esta pull request.",
+      "pullRequestMergeMessage": "Elige cómo hacer merge de este pull request.",
       "retryLoadingIssues": "Reintentar cargar los issues de {{source}}",
       "retrying": "Reintentando…",
       "sourceFallback": "La fuente de issues preferida, upstream, no está disponible para {{repo}}. Se usa origin.",
@@ -6855,6 +6871,8 @@
       "loadGitLabTasksFailed": "Error al cargar las tareas de GitLab",
       "loadGitHubTasksFailed": "Error al cargar las tareas de GitHub",
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
+      "linearCredentialLocked": "No se pudo descifrar la credencial guardada de Linear. Permite el acceso al llavero o vuelve a conectar Linear.",
+      "loadLinearIssuesFailed": "No se pudieron cargar los issues de Linear. Inténtalo de nuevo.",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
       "updateIssueSourceFailed": "Error al actualizar la fuente de issues",
@@ -6974,7 +6992,7 @@
       "megabytes": "{{received}} de {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "Comprobando el host",
+      "checkingHost": "Comprobando el ordenador",
       "connectToDownload": "Conéctate a este host para descargar la última versión de la aplicación",
       "documentLoadFailed": "No se pudo abrir la aplicación descargada.",
       "downloadFailed": "No se pudo descargar la última versión de la aplicación desde este host.",
@@ -7021,7 +7039,7 @@
       "existingHint": "Los nuevos commits se añaden a esta rama.",
       "newHint": "Crear una nueva rama local",
       "newName": "Nombre de la nueva rama",
-      "title": "Rama para este árbol de trabajo"
+      "title": "Rama para este worktree"
     },
     "activity": {
       "permission": "Necesita permiso"
@@ -7318,6 +7336,7 @@
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
       "mailSenderNotConfirmed": "Un correo nuevo coincidía con esta regla, pero Orca no pudo confirmar el remitente con las comprobaciones de Gmail, así que se omitió.",
       "chatMoveInProgress": "Se está trasladando este chat. No se envió ningún mensaje.",
+      "gitIndexLocked": "El archivo index.lock de Git está bloqueando este espacio de trabajo, así que Orca omitió esta ejecución. Espera a que Git termine. Si aquí no se está ejecutando ningún comando de Git, elimina el archivo e inténtalo de nuevo. Para encontrarlo, ejecuta esto en el espacio de trabajo: git rev-parse --git-path index.lock",
       "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
@@ -8685,7 +8704,7 @@
         "waitWoke": "La espera {{name}} se activó",
         "waitWokeOn": "La espera {{name}} se activó: {{event}}",
         "setWait": "configuró la espera {{name}}",
-        "onPr": "en la PR #{{number}}",
+        "onPr": "en el PR #{{number}}",
         "workerStarted": "Worker iniciado:",
         "workerFailed": "Worker detenido:",
         "workerFinished": "Worker finalizado:",
@@ -8736,7 +8755,7 @@
         "fileInOtherWorkspace": "{{path}} no está en la carpeta de este bot. Ábrelo desde Archivos en el espacio de trabajo al que pertenece.",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "watchingPr": "Vigilando la PR #{{number}}"
+        "watchingPr": "Vigilando el PR #{{number}}"
       },
       "open": {
         "failed": "No se pudo abrir este elemento.",
@@ -10078,8 +10097,10 @@
         "slackRefusedReason": "Slack se negó a configurar la app: {{reason}}",
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
+        "workspaceLimit": "Este bot ya está en {{count}} espacios de trabajo de Slack, el máximo posible. Quítalo de uno y vuelve a intentarlo.",
         "notInstalled": "Primero añade este bot a Slack.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
+        "appLimit": "Este espacio de trabajo de Slack ha alcanzado su límite de aplicaciones. Libera espacio quitando aplicaciones en Slack o mejora el plan de Slack, e inténtalo de nuevo.",
         "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "setup": {

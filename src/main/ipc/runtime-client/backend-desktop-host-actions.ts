@@ -333,8 +333,7 @@ export async function handleDesktopHostAction(
     return readDesktopMetrics()
   }
   if (parsed.op === 'desktopNotice') {
-    getRuntimeDesktopSurface().showNotification(parsed.notice)
-    return null
+    return getRuntimeDesktopSurface().showNotification(parsed.notice)
   }
   if (parsed.op === 'removeNotices') {
     getRuntimeDesktopSurface().removeNotifications?.(parsed.paneKey, parsed.ids)

@@ -5,6 +5,9 @@ import {
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
 import { hostedBrowserChange, registerHostedServer } from './backend-hosted-browser-control'
+import { runDesktopBrowserScreencast } from './backend-browser-screencast'
+import { acknowledgeBrowserScreencastFrame } from '../runtime/browser/screencast/browser-screencast-frame-credit'
+import { respondToStreamedBrowserPagePrompt } from '../browser/guest-lifecycle/prompts/browser-page-prompts'
 import { BrowserError } from '../browser/browser-error'
 import { assertTeamAllowsBrowserRpc } from '../browser/browser-team-policy'
 import { runWithRequestedPageUrl } from '../browser/cdp/input/browser-expected-page-url'
@@ -91,6 +94,15 @@ async function runBrowserService(request: BrowserServiceRequest, signal: AbortSi
   }
   assertTeamAllowsBrowserRpc(request.service, request.caller?.caller)
   switch (request.service) {
+    case 'browser.screencast.ack':
+      return acknowledgeBrowserScreencastFrame(...request.args)
+    case 'browser.pagePromptAnswer': {
+      const caller = request.caller?.caller
+      if (caller?.kind !== 'paired-device' || caller.agent || caller.deviceId !== request.args[0]) {
+        return 'rejected'
+      }
+      return respondToStreamedBrowserPagePrompt(...request.args)
+    }
     case 'browser.identity.get':
       return hostIdentity().get()
     case 'browser.identity.set':
@@ -137,7 +149,6 @@ export async function handleBrowserCommand(
     assertTeamAllowsBrowserRpc(method, caller?.caller)
     const kind = browserCommandArguments[command]
     if (
-      kind === 'stream' ||
       kind === 'watch' ||
       kind === 'host' ||
       command === 'browserOpenUrlOnClient' ||
@@ -157,7 +168,16 @@ export async function handleBrowserCommand(
     assertTeamAllowsBrowserRpc(method, caller?.caller)
     const run = () =>
       runWithBrowserRpcCall(caller, connection, () =>
-        runWithRequestedPageUrl(args[0], () => Reflect.apply(commands[command], commands, args))
+        runWithRequestedPageUrl(args[0], () =>
+          kind === 'stream'
+            ? runDesktopBrowserScreencast(
+                commands,
+                request,
+                control ?? browserHostUnavailable(),
+                signal
+              )
+            : Reflect.apply(commands[command], commands, args)
+        )
       )
     const value: unknown = await (control && snapshot
       ? desktopBrowserCall.run({ control, snapshot }, run)

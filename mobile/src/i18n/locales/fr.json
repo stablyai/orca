@@ -1998,6 +1998,20 @@
       "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
       "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat.",
       "openInItems": "Ouvrir dans Éléments"
+    },
+    "install": {
+      "title": "Installez {{agent}} pour commencer à discuter",
+      "continueTitle": "Installez {{agent}} pour continuer",
+      "install": "Installer {{agent}}",
+      "installShort": "Installer",
+      "tryAgain": "Réessayer",
+      "failedTitle": "Impossible d’installer {{agent}}",
+      "installing": "Installation de {{agent}}",
+      "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents",
+      "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
+      "website": "Ouvre le site web de {{agent}}.",
+      "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
+      "terminalShort": "S’installe dans un terminal"
     }
   },
   "common": {
@@ -2007,6 +2021,7 @@
       "title": "Chargement impossible",
       "generic": "Une erreur s’est produite. Réessayez.",
       "unreachable": "Impossible de joindre votre ordinateur. Réessayez.",
+      "stillLoading": "Orca est encore en cours de chargement sur votre ordinateur. Réessayez dans un instant.",
       "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
       "exists": "Un élément portant ce nom existe déjà.",
       "missing": "Cet élément n’est plus sur votre ordinateur.",
@@ -2268,7 +2283,7 @@
       "serverTooLarge": "{{name}} : trop d’espaces de travail à lister"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Vérification de la compatibilité de l'hôte"
+      "checkingCompatibility": "Vérification de l’ordinateur"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Masquer l'avis"
@@ -2642,9 +2657,9 @@
         "permissionFullAccessSharedDescription": "Ne demande jamais avant les modifications ou les commandes",
         "permissionAgentSettings": "Paramètres de {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
-        "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
-        "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses compétences.",
-        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les compétences de ce serveur : Claude Code détient sa connexion.",
+        "mcpSkillConnecting": "Connexion… ses skills apparaîtront dès qu’il sera prêt.",
+        "mcpSkillNeedsSignIn": "Connexion requise. Connectez-vous depuis /mcp pour utiliser ses skills.",
+        "mcpSkillSignInNotShared": "Le chat ne peut pas vérifier les skills de ce serveur : Claude Code détient sa connexion.",
         "commands": "Commandes",
         "skills": "Skills",
         "agents": "Agents",
@@ -3861,7 +3876,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage.",
       "keptUnconfirmed": "Impossible de vérifier avec Git, donc Orca a conservé l’espace de travail.",
-      "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail."
+      "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail.",
+      "archiveScriptChanged": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script."
     }
   },
   "navigation": {
@@ -5344,7 +5360,7 @@
     },
     "presentation": {
       "loadingTabs": "Chargement des onglets",
-      "tapToRetry": "{{status}} — touchez pour réessayer"
+      "tapToRetry": "{{status}} · Réessayer"
     },
     "documentReaders": {
       "markdownFailed": "Impossible de charger le Markdown",
@@ -6855,6 +6871,8 @@
       "loadGitLabTasksFailed": "Échec du chargement des tâches GitLab",
       "loadGitHubTasksFailed": "Échec du chargement des tâches GitHub",
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
+      "linearCredentialLocked": "Impossible de déchiffrer l’identifiant Linear enregistré. Autorisez l’accès au trousseau ou reconnectez Linear.",
+      "loadLinearIssuesFailed": "Impossible de charger les tickets Linear. Réessayez.",
       "loadMoreGitHubTasksFailed": "Échec du chargement de plus de tâches GitHub",
       "loadTasksFailed": "Échec du chargement des tâches",
       "updateIssueSourceFailed": "Échec de la mise à jour de la source d'issues",
@@ -6974,7 +6992,7 @@
       "megabytes": "{{received}} sur {{total}} Mo"
     },
     "shellStateScreen": {
-      "checkingHost": "Vérification de l'hôte",
+      "checkingHost": "Vérification de l’ordinateur",
       "connectToDownload": "Connectez-vous à cet hôte pour télécharger la dernière version de l'application",
       "documentLoadFailed": "Impossible d'ouvrir l'application téléchargée.",
       "downloadFailed": "Impossible de télécharger la dernière version de l'application depuis cet hôte.",
@@ -7318,6 +7336,7 @@
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
       "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
       "chatMoveInProgress": "Le déplacement de cette discussion est en cours. Aucun message n’a été envoyé.",
+      "gitIndexLocked": "Le fichier index.lock de Git bloque cet espace de travail, Orca a donc ignoré cette exécution. Attendez que Git ait terminé. Si aucune commande Git n’est en cours ici, supprimez le fichier et réessayez. Pour le trouver, exécutez ceci dans l’espace de travail : git rev-parse --git-path index.lock",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -8818,7 +8837,7 @@
       },
       "readFailedTitle": "Impossible de charger les éléments",
       "readFailedClosedPage": "Impossible de lire davantage d’éléments fermés.",
-      "skillLimit": "Message non envoyé. Sélectionnez au plus {{limit}} fichiers de compétences et réessayez.",
+      "skillLimit": "Message non envoyé. Sélectionnez au plus {{limit}} fichiers de skills et réessayez.",
       "ask": {
         "replaced": "L’agent a posé une nouvelle question. Lisez-la, puis répondez.",
         "replacedByNewer": "Remplacée par une question plus récente",
@@ -9240,7 +9259,7 @@
       "newChatsUse": "Les nouveaux chats et automatisations utilisent {{agent}}",
       "groupsSwitchToo": "Les groupes changent aussi",
       "staysSameHeading": "Inchangé",
-      "keptItems": "Historique du chat principal, mémoire, compétences et outils",
+      "keptItems": "Historique du chat principal, mémoire, skills et outils",
       "otherChatsKeep": "Les autres chats conservent leur agent"
     },
     "tools": {
@@ -10078,8 +10097,10 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
+        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "appLimit": "Cet espace de travail Slack a atteint sa limite d’applications. Faites de la place en retirant des applications dans Slack ou passez à un forfait Slack supérieur, puis réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "setup": {

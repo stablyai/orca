@@ -290,8 +290,8 @@ export function MountedBottomDrawer({
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   const { claimPageBack, goBack } = useDrawerBack(visible && interactive, dismiss)
 
-  const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
-    {
+  const { scrollHandler, scrollGesture, scrollMeasure, handlePanGesture, contentPanGesture } =
+    useBottomDrawerDrag({
       ...motion,
       sheetHeight,
       screenHeight: stageHeight,
@@ -302,8 +302,7 @@ export function MountedBottomDrawer({
       // A gesture in progress must not cancel the committed hide and strand its Modal.
       dismissible: visible && dismissible,
       onDismissBlocked: visible && !dismissible ? onDismissBlocked : undefined
-    }
-  )
+    })
 
   useSheetContentPullDown(
     scrollRef,
@@ -364,6 +363,7 @@ export function MountedBottomDrawer({
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
+            {...scrollMeasure}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}
           >

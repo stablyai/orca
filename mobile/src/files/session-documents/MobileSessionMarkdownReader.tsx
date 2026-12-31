@@ -311,6 +311,7 @@ export function MarkdownReader({
       <MobileRichMarkdownEditor
         key={documentId}
         content={orphanedSelfDraft ? orphanedSelfDraft.content : ready!.localContent}
+        savedFrom={ready?.savedFrom}
         editable={!orphaned && ready !== null && ready.editable && !ready.saving}
         onChange={onChange}
         onOpenLink={handleOpenLink}
@@ -348,6 +349,7 @@ function noteBar(
         onPress: actions.onDiscard
       },
       primary: {
+        id: doc.conflict ? 'overwrite' : 'save',
         label: doc.conflict
           ? t('files.filePreviewScreen.overwrite', 'Overwrite')
           : t('common.save', 'Save'),
@@ -365,6 +367,7 @@ function noteBar(
     ? {
         reason,
         primary: {
+          id: 'refresh',
           label: t('common.refresh', 'Refresh'),
           secondary: true,
           onPress: actions.onRefresh
@@ -387,8 +390,13 @@ function offerBar(
     },
     quiet: { label: t('files.unsavedEditsOffer.discard', 'Discard'), onPress: actions.onDiscard },
     primary: offer.baseMatches
-      ? { label: t('files.unsavedEditsOffer.restore', 'Restore'), onPress: actions.onRestore }
+      ? {
+          id: 'restore',
+          label: t('files.unsavedEditsOffer.restore', 'Restore'),
+          onPress: actions.onRestore
+        }
       : {
+          id: 'copy',
           label: t('files.unsavedEditsOffer.copyMyEdits', 'Copy my edits'),
           onPress: actions.onCopy
         }
