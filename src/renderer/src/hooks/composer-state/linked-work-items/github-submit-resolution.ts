@@ -19,6 +19,7 @@ import {
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 import {
   GitHubNumberChoiceNeeded,
+  hasNoGitHubToAsk,
   readGroupGitHubLookups,
   type GitHubNumberChoice
 } from '@/lib/work-items/github/group-github-number-lookup'
@@ -165,21 +166,27 @@ export function useGitHubSubmitResolution(
       const { items: groupItems, uncheckedRepos } = readGroupGitHubLookups(
         groupRepos,
         await Promise.allSettled(
-          groupRepos.map((repo) =>
-            lookupSmartGitHubSubmitItem({
+          groupRepos.map((repo) => {
+            const sourceContext = buildTaskSourceContextFromRepo({
+              provider: 'github',
+              projectId: repo.id,
+              repo
+            })
+            return lookupSmartGitHubSubmitItem({
               repoPath: repo.path,
               repoId: repo.id,
-              sourceContext: buildTaskSourceContextFromRepo({
-                provider: 'github',
-                projectId: repo.id,
-                repo
-              }),
+              sourceContext,
               intent,
               wakeWslDistro: true,
               workItem: lookupGitHubWorkItemForSource,
               workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
+            }).catch(async (error: unknown) => {
+              if (await hasNoGitHubToAsk(error, repo, sourceContext)) {
+                return null
+              }
+              throw error
             })
-          )
+          })
         )
       )
       // A bare number names one item per repo, so only the user can say which one it is.
