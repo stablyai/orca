@@ -7,20 +7,33 @@ import {
   codexSpeedPick,
   type NativeChatSessionOptionSettingsMutation
 } from '#shared/native-chat/input/native-chat-session-options'
+import { codexLaunchOptions } from '#shared/native-chat/input/session-options/codex-chat-speed'
 import { chosenModelOptionPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+
+export type HarnessSwitchSpeed = { fastTier?: boolean; pickedForModel?: string }
 
 /** Remember a model chosen with its agent, so the next new chat starts on it. */
 export function rememberChosenModel(
   target: RuntimeClientTarget,
   agent: string,
   options: Readonly<Record<string, string>> | undefined,
-  sessionId: string
+  sessionId: string,
+  speed?: HarnessSwitchSpeed
 ): void {
-  const picks = chosenModelOptionPicks(options)
+  const picks = [...chosenModelOptionPicks(options)]
+  const modelId = agent === 'codex' ? speed?.pickedForModel : undefined
+  const tier = modelId && options ? codexLaunchOptions(agent, options).serviceTier : undefined
+  if (modelId && tier) {
+    picks.push({ modelId, optionId: 'serviceTier', value: tier, adoptModelAsLaunchDefault: false })
+  }
   if (picks.length) {
-    void enqueueSessionOptionSettingsWrite(target, { type: 'apply-picks', agent, picks, sessionId })
+    void enqueueSessionOptionSettingsWrite(
+      target,
+      { type: 'apply-picks', agent, picks, sessionId },
+      { fastServiceTier: speed?.fastTier ? tier : undefined }
+    )
   }
 }
 

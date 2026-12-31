@@ -13,7 +13,10 @@ import { translate } from '@/i18n/i18n'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
+import {
+  rememberChosenModel,
+  type HarnessSwitchSpeed
+} from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   harnessSwitchModelLabel,
@@ -77,7 +80,7 @@ export type NativeChatHarnessSwitchControl = {
     options?: Readonly<Record<string, string>>,
     modelLabel?: string,
     confirmedHomeSwitch?: boolean,
-    fastTier?: boolean
+    speed?: HarnessSwitchSpeed
   ) => Promise<boolean>
   /** What each send carries while switching is released: the pick, or the chat's own agent. */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -309,7 +312,7 @@ export function useNativeChatHarnessSwitch(args: {
       options?: Readonly<Record<string, string>>,
       modelLabel?: string,
       confirmedHomeSwitch?: boolean,
-      fastTier?: boolean
+      speed?: HarnessSwitchSpeed
     ): Promise<boolean> => {
       if (unavailable) {
         return agent === activeAgent
@@ -327,7 +330,7 @@ export function useNativeChatHarnessSwitch(args: {
               ...(options ? { options } : {}),
               ...(modelLabel ? { modelLabel } : {}),
               pickedOnHost: hostId,
-              fastTier,
+              fastTier: speed?.fastTier,
               pickedFromAgent: activeAgent
             }
       const clearingOtherHost =
@@ -337,7 +340,7 @@ export function useNativeChatHarnessSwitch(args: {
       }
       const remember = () => {
         if (agent !== activeAgent) {
-          rememberChosenModel(target, agent, options, sessionId)
+          rememberChosenModel(target, agent, options, sessionId, speed)
         }
       }
       if (!stagedTargetSupported) {

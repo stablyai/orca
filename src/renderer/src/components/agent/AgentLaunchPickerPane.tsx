@@ -221,7 +221,12 @@ function BuiltInPickerPane(
     const draft = submitted ?? setup.getDraft()
     const accepted = draft && acceptAgentPickerArguments(entry, draft)
     const picked = accepted && (surface ? { ...accepted, surface } : accepted)
-    if (!picked || !setup.accept(picked, !close)) {
+    if (!picked) {
+      return
+    }
+    // Only the submission that includes the speed edit should remember it.
+    const retained = picked.speedPicked ? { ...picked, speedPicked: undefined } : picked
+    if (!setup.accept(retained, !close)) {
       return
     }
     onPick(entry.agent, picked, entry, surface, permissionPicked.current, modelPicked)

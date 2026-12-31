@@ -1,3 +1,4 @@
+import { isFastServiceTier } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
@@ -49,11 +50,24 @@ export function switchOptionsFromChoices(
   return Object.keys(result).length > 0 ? result : undefined
 }
 
-export function switchModel(entry: AgentPickerEntry, choices: AgentDedicatedChoices) {
-  if (typeof choices.model !== 'string' || !entry.catalog || !('models' in entry.catalog)) {
-    return undefined
+export function switchModelDetails(
+  entry: AgentPickerEntry | undefined,
+  picked: Record<string, string> | undefined,
+  speedPicked?: boolean
+) {
+  const models = entry && entry.catalog.origin !== 'unknown' ? entry.catalog.models : []
+  const listed = models.find((model) => model.id === picked?.model)
+  const tier = listed?.serviceTiers?.find((item) => item.value === picked?.serviceTier)
+  // A model-less speed edit needs a catalog id for the write, without picking that model.
+  const pickedForModel =
+    entry?.agent === 'codex' && speedPicked
+      ? (picked?.model ??
+        models.find((model) => model.serviceTiers?.length || model.supportsFastMode)?.id)
+      : undefined
+  return {
+    label: listed?.label,
+    speed: { fastTier: tier && isFastServiceTier(tier), pickedForModel }
   }
-  return entry.catalog.models.find((item) => item.id === choices.model)
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
