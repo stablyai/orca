@@ -15,7 +15,7 @@ import { isSurfaceReleasableAgentSessionRecord } from '../../../runtime/agent-se
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 
 /** A writer without exit or delivered-kill evidence remains unverifiable. */
-export type StructuredAgentSessionChildCloseVerdict = 'exited' | 'unverifiable'
+type StructuredAgentSessionChildCloseVerdict = 'exited' | 'unverifiable'
 
 export async function joinStructuredAgentSessionChildClose(
   context: StructuredAgentSessionLifetimeContext,
@@ -173,7 +173,7 @@ function closeProviderRoot(
 }
 
 /** Retain the handle while its first-hand exit proof is needed to release the matching lease. */
-export function structuredAgentSessionEndedChildHoldsLease(
+function structuredAgentSessionEndedChildHoldsLease(
   context: Pick<StructuredAgentSessionLifetimeContext, 'deps' | 'sessions'>,
   sessionId: string
 ): boolean {

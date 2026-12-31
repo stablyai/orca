@@ -10,7 +10,7 @@ import {
 } from '../cookies/sources/browser-cookie-source-profiles'
 import { translateMain } from '../../i18n/main-i18n'
 
-export type BrowserHistoryReadResult =
+type BrowserHistoryReadResult =
   | { ok: true; entries: BrowserHistoryEntry[]; skippedCount: number }
   | { ok: false; error: string }
 

@@ -86,7 +86,7 @@ export const BOT_FAILURE_COPY = {
   groupBotGone: 'A selected bot is no longer available.',
   groupLocalOnly: 'Groups currently support bots on this local execution host only.',
   groupChanged: 'The group changed. Reopen this dialog and try again.',
-  groupReplierGone: 'Choose a current member in Room replies.',
+  groupReplierGone: 'Choose a current member under “Replies:”.',
   groupEmptyBeforeThread: 'Every bot has left this group. Add a bot before starting a thread.',
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:

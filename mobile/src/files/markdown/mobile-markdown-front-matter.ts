@@ -1,5 +1,5 @@
-import { extractFrontMatter } from '../../../../src/shared/markdown/markdown-front-matter'
-import { withoutByteOrderMark } from '../../../../src/shared/text/byte-order-mark'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 /** Front matter as a code block: read as Markdown, its closing `---` turns the fields into a heading. */
 export function withFrontMatterAsCode(content: string): string {

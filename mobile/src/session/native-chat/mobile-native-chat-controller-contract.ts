@@ -1,11 +1,11 @@
 import type { TerminalAskWait } from './input/prompts/mobile-native-chat-prompt-drafts'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
-import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
+import type { NativeChatSkillDiscoverySnapshot } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import type { AgentSessionRewindSurface } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { MobileNativeChatRewindUnavailable } from './transcript/message-actions/mobile-native-chat-rewind-context'
-import type { NativeChatSendFollowUp } from '../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { StructuredMobileSendAttachment } from './composer/delivery/use-mobile-structured-send-with-outcome'
 import type { MobileSessionView } from '../../storage/session-view-preferences'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
@@ -13,8 +13,8 @@ import type {
   AskAnswerSelection,
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource
-} from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type { MobileChatPermission } from './input/prompts/mobile-native-chat-permission'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 import type { MobileNativeChatCollapsedPrompt } from './input/prompts/MobileNativeChatPromptStrip'
@@ -22,11 +22,11 @@ import type { MobileChatQuestion } from './input/prompts/mobile-native-chat-ques
 import type {
   NativeChatLiveTurnIndicator,
   NativeChatSettledTurns
-} from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { AgentSessionOptionsResult } from '../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
-import type { NativeChatTurnJournal } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
-import type { NativeChatAwaitingInput } from '../../../../src/shared/native-chat/transcript/turns/native-chat-terminal-turn'
-import type { NativeChatResolvedPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatAwaitingInput } from '#shared/native-chat/transcript/turns/native-chat-terminal-turn'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
@@ -42,7 +42,7 @@ import type { MobileNativeChatSessionOptionPickersProps } from './input/session-
 import type { MobileStructuredMcpPanel } from './mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from './usage/use-mobile-structured-account-usage'
 import type { MobileNativeChatVisualSource } from './visual/mobile-native-chat-visual-read'
-import type { NativeChatContextUsageSummary } from '../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
 import type { useMobileStructuredSessionCommands } from './composer/commands/use-mobile-structured-session-commands'
 import type { MobileChatAttentionRead } from './status/use-mobile-chat-attention-read'
 import type { MobileNativeChatUsageLimit } from './status/use-mobile-native-chat-usage-limit'

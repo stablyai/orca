@@ -80,7 +80,7 @@ export type SessionTabsFrameFreshnessDeps = {
   readonly getAcceptedRendererSnapshot: (worktreeId: string) => unknown
 }
 
-export type SessionTabsFreshnessHost = {
+type SessionTabsFreshnessHost = {
   readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
   readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
   readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>

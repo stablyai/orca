@@ -1,6 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { mapWithConcurrency } from '../../../src/shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
 import {
@@ -11,14 +11,14 @@ import { useOptionalRouteCapability } from '../worktree/execution-hosts/use-rout
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
-} from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
-import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
-import { journalRowReplyText } from '../../../src/shared/agent-session/view/messages/antigravity-invented-user-turn'
-import type { StructuredAgentSessionForkSource } from '../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
-import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
-import { nativeChatMessageCopyText } from '../../../src/shared/native-chat/transcript/messages/native-chat-message-copy-text'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { journalRowReplyText } from '#shared/agent-session/view/messages/antigravity-invented-user-turn'
+import type { StructuredAgentSessionForkSource } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatMessageCopyText } from '#shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import { MobileNativeChatForkedFromContext } from './native-chat/transcript/notices/mobile-native-chat-notice-context'
 import {
   forkMobileStructuredChat,

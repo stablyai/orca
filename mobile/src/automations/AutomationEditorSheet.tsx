@@ -1,7 +1,7 @@
 // The editor sheet over the Automations page: the agents' editor for an agent's automation, the
 // automation editor for any other, and the pickers and confirms both open, in one modal host.
 import type { ReactNode } from 'react'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
