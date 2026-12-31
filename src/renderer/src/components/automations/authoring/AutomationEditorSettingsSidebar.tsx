@@ -126,7 +126,8 @@ export function AutomationEditorSettingsSidebar({
     }))
   }
   // A saved automation cannot move between a bot and a project, so an edit offers only its own kind.
-  const offeredBots = isEditing && !botTarget ? [] : bots
+  // A shared bot makes new ones in its chat.
+  const offeredBots = isEditing ? (botTarget ? bots : []) : bots.filter((bot) => !bot.shareViewer)
   const targetPicker = (
     <Field
       className="mb-4"
