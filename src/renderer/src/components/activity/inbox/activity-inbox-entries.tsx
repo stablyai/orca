@@ -30,6 +30,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { Bot } from '#shared/bot-types'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import {
@@ -403,8 +404,7 @@ function AccessEntryRow({
 }: RowProps<'access'>): React.JSX.Element {
   const { request, bot } = entry
   const t = useTranslate()
-  // The name can be empty; the request toast falls back to the handle the same way.
-  const requester = request.requester.name || request.requester.handle
+  const requester = accessRequestPerson(request)
   const source = CONNECTOR_SOURCE_NAMES[request.source]
   return (
     <ActivityInboxRow
