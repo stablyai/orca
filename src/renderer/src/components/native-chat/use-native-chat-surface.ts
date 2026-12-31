@@ -26,6 +26,7 @@ import { useNativeChatFind } from './viewport/find/use-native-chat-find'
 import { useNativeChatFontSize } from './appearance/use-native-chat-font-size'
 import { useNativeChatStoreAppearanceStyle } from './appearance/use-native-chat-store-appearance-style'
 import {
+  matchesBotSettingsShortcut,
   matchNativeChatPaneShortcut,
   type NativeChatPaneShortcut
 } from './pane/routing/native-chat-pane-shortcut'
@@ -66,6 +67,7 @@ export type NativeChatSurfaceArgs = {
   menu?: NativeChatSurfaceMenu
   /** Runs a split or equalize shortcut; false leaves the key to the rest of the app. */
   onSplit?: (shortcut: NativeChatPaneShortcut) => boolean
+  onOpenBotSettings?: () => void
   onPointerDownCapture?: (event: ReactPointerEvent<HTMLDivElement>) => void
   /** Bubbling keys the screen handles after its children, e.g. Esc leaving a subagent view. */
   onKeyDown?: (event: ReactKeyboardEvent<HTMLDivElement>) => void
@@ -89,6 +91,7 @@ export function useNativeChatSurface({
   conversationShown,
   menu: { actions: screenActions, ...screenMenu } = {},
   onSplit,
+  onOpenBotSettings,
   onPointerDownCapture: screenPointerDownCapture,
   onKeyDown,
   sessionHistory = 'conversation'
@@ -153,6 +156,18 @@ export function useNativeChatSurface({
       rootInput.onPointerDownCapture(event)
     },
     onKeyDownCapture: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (
+        active &&
+        onOpenBotSettings &&
+        matchesBotSettingsShortcut(event.nativeEvent, event.currentTarget, keybindings)
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!event.repeat) {
+          onOpenBotSettings()
+        }
+        return
+      }
       find.onKeyDownCapture(event)
       onSplitKey(event)
       rootInput.onKeyDownCapture(event)
