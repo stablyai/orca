@@ -1,4 +1,7 @@
-import { MOBILE_MARKDOWN_EDIT_MAX_BYTES } from '#shared/editor/markdown/mobile-markdown-document'
+import {
+  isMarkdownContentByteLengthOverLimit,
+  MOBILE_MARKDOWN_EDIT_MAX_BYTES
+} from '#shared/editor/markdown/mobile-markdown-document'
 import type { DiffBudget } from '#shared/markdown/rich-markdown-source/rich-markdown-diff-budget'
 import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 import { RICH_MARKDOWN_EDITOR_MARKUP } from './document/document-markup'
@@ -36,7 +39,7 @@ export function withSourceStyle(source: string, edited: string): string {
       return edited
     }
     const bodyOf = (markdown: string) => markdown.slice(head.length)
-    return (
+    const styled =
       head +
       reconcileSerializedMarkdown({
         originalSource: bodyOf(source),
@@ -46,7 +49,10 @@ export function withSourceStyle(source: string, edited: string): string {
         budget: SAVE_DIFF_BUDGET,
         maxLength: MOBILE_MARKDOWN_EDIT_MAX_BYTES
       })
-    )
+    // The file's own spelling can be longer, and the computer refuses a note over the limit.
+    return isMarkdownContentByteLengthOverLimit(styled, MOBILE_MARKDOWN_EDIT_MAX_BYTES)
+      ? edited
+      : styled
   } catch {
     // Only spelling is at stake here, never the edit.
     return edited
