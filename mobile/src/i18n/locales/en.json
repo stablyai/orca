@@ -8720,6 +8720,7 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
