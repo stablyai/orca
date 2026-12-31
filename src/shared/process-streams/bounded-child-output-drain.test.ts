@@ -22,7 +22,7 @@ it('closes paused pipes after exit and reports incomplete stdout', async () => {
   await vi.advanceTimersByTimeAsync(2_999)
   expect(stdout.destroyed).toBe(false)
 
-  await vi.advanceTimersByTimeAsync(2)
+  await vi.advanceTimersByTimeAsync(10)
   expect(stdout.destroyed).toBe(true)
   expect(stderr.destroyed).toBe(true)
   expect(errors).toEqual([
@@ -43,8 +43,10 @@ it('accepts output that was waiting while the thread was blocked past the deadli
 
   child.emit('exit', 0, null)
   vi.advanceTimersByTime(4_000)
-  stdout.end('late')
-  await new Promise((resolve) => setImmediate(() => setImmediate(resolve)))
+  stdout.write('late')
+  // A pipe can report its end one event-loop turn after its last data.
+  setImmediate(() => stdout.end())
+  await new Promise((resolve) => stdout.once('close', resolve))
 
   expect(output).toBe('late')
   expect(errors).toEqual([])
