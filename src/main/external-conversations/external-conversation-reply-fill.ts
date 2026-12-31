@@ -72,7 +72,7 @@ export type EndedTurnReplies = {
 export type FilledTurn = {
   covered: ReadonlySet<string>
   paused: boolean
-  resumesAt?: number
+  resumesAt?: () => Promise<number | undefined>
 }
 
 /** Whether the bot's owner sent the message that admitted a row (its journal body's asker): the
@@ -99,7 +99,7 @@ export type ConversationReplyFill = (turn: EndedTurnReplies) => Promise<FilledTu
 export type UsageLimitPause = (
   turn: EndedTurnReplies,
   rows: readonly JournalConnectorReplyRow[]
-) => Promise<false | { resumesAt?: number }>
+) => Promise<false | { resumesAt?: () => Promise<number | undefined> }>
 
 const keyOf = (account: string, deliveryId: string): string => `${account}\0${deliveryId}`
 const groupOf = (row: Pick<JournalConnectorReplyRow, 'account' | 'conversation'>) =>
