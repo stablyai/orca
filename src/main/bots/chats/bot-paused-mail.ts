@@ -35,10 +35,6 @@ export function pausedBotOfChat(
   if (!records.list().some((bot) => bot.paused)) {
     return null
   }
-  // With bots off its home is a plain folder, where nothing offers a Resume.
-  if (!records.enabled()) {
-    return null
-  }
   const seatBotId = loadedBotGroupMemberBotId(runtime, sessionId)
   if (seatBotId) {
     return records.list().find((bot) => bot.id === seatBotId && bot.paused) ?? null
@@ -58,10 +54,12 @@ export function pausedBotOfChat(
     : null
 }
 
-/** A room store that can't be read now is asked again by the queue, as its own room check is. */
+/** With bots off a home is a plain folder with no Resume, so its chats run; only mail stays held.
+ *  A room store that can't be read now is asked again by the queue, as its own room check is. */
 export function chatPaused(...args: Parameters<typeof pausedBotOfChat>): boolean {
+  const [runtime] = args
   try {
-    return pausedBotOfChat(...args) !== null
+    return runtime.parts.bots.records.enabled() && pausedBotOfChat(...args) !== null
   } catch (error) {
     throw new QueuedMessageAdmissionUnavailableError(error)
   }
