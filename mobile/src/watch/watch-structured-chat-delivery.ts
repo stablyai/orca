@@ -1,4 +1,4 @@
-import type { StructuredAgentSessionState } from '../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { mobileStructuredAgentSessionWorking } from '../session/native-chat/agent-session/mobile-structured-agent-session-working'
 import { mobileStructuredSendQueues } from '../session/native-chat/composer/delivery/mobile-structured-send-queue-rule'
 
