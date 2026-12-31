@@ -57,13 +57,15 @@ export class SharedQueryAnswers {
     const lastSeq = known.at(-1)?.seq ?? -1
     const at = Date.now()
     for (const { seq, data } of queries) {
-      const kind = seq > lastSeq ? kindOf(data, 0) : null
-      if (kind !== null) {
+      const kind = kindOf(data, 0)
+      // A view that joined halfway through a query did not note it, but can have noted later ones.
+      if (kind !== null && !known.some((query) => query.seq === seq && query.kind === kind)) {
         known.push({ seq, kind, at, answeredBy: [] })
       } else if (seq > lastSeq && COLOR_QUERY.test(data)) {
         known.length = 0
       }
     }
+    known.sort((a, b) => a.seq - b.seq)
     if (known.length > 0) {
       this.terminals.set(ptyId, { numbering, queries: known.slice(-MAX_QUERIES) })
     } else {
