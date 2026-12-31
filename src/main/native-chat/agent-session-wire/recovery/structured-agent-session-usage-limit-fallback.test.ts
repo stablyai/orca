@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
+import type { HostUnresponsiveCut } from '../../agent-session-journal/journal-sql-unresponsive-cut'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
@@ -199,6 +200,18 @@ describe('usage-limit provider fallback', () => {
     const rig = harness([...order])
     expect(await rig.move(cut)).toBe('none')
     expect(rig.sends).toHaveLength(0)
+  })
+
+  it('moves a hung turn whose chat got a new model meanwhile, though a limited one stays on it', async () => {
+    const rig = harness(['codex'])
+    rig.setRecord({
+      ...record,
+      options: { model: 'sonnet' },
+      lastModelPick: { fromModel: 'opus', toModel: 'sonnet', changedBy: { at: RESET_AT - 800 } }
+    } as AgentSessionRecord)
+    expect(await rig.move()).toBe('none')
+    const hung: HostUnresponsiveCut = { ...limited, unresponsive: 'hung' }
+    expect(await rig.move(hung)).toBe('sent')
   })
 
   it('waits while the chat’s workspace is asleep', async () => {
