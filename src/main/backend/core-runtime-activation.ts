@@ -50,6 +50,7 @@ import {
   startOrcadManagedRuntimeReleases,
   sweepOrcadWorktreeTrash
 } from '../orcad/host-runtime/orcad-runtime-attachments'
+import { startBackendRuntimeRpc } from './backend-runtime-rpc-startup'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -71,7 +72,7 @@ export async function activateBackendRuntime(
   const { registerHeadlessPtyRuntime } = await import('../ipc/pty/register-headless-runtime')
   const { getLocalPtyProvider } = await import('../providers/pty/registry')
   const { installOrcadObservability } = await import('../orcad/diagnostics/orcad-observability')
-  setObservabilityCleanup(installOrcadObservability())
+  setObservabilityCleanup(installOrcadObservability(host.desktopProfile))
   const { ServeReadinessPublisher } = await import('../server/serve-readiness')
   const { servePublishMode } = await import('../server/serve-pairing-readiness')
   const { markProfileServedByOrcaServe } =
@@ -209,6 +210,16 @@ export async function activateBackendRuntime(
 
   // Install the daemon provider before PTY handlers can route their first call.
   await daemonStartup
+  if (host.elevatedTerminalRestart && getDaemonProvider()) {
+    const { signal, confirm } = host.elevatedTerminalRestart
+    await timed('administrator-terminals', async () => {
+      const { restartLocalTerminalsAfterElevation } =
+        await import('../startup/quit/restart-local-terminals-after-elevation')
+      await restartLocalTerminalsAfterElevation(signal, confirm, () =>
+        host.onProgress?.('administrator-daemon-start')
+      )
+    }).catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
+  }
 
   // Runtime constructor callbacks use this index only after it is installed.
   let sessionSearch: { apply(settings: AiVaultSearchSettings): void; dispose(): void } | null = null
@@ -365,7 +376,7 @@ export async function activateBackendRuntime(
   if (host.hasSavedTabWindows) {
     runtime.parts.window.windowOwnership.expectInitialRestore()
   }
-  await timed('rpc', () => rpc.start())
+  await timed('rpc', () => startBackendRuntimeRpc(rpc, host.onRuntimeRpcStartFailure))
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
     () =>

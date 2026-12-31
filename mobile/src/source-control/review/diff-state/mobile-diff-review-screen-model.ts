@@ -17,18 +17,20 @@ import type { MobileHighlightedDiffLine } from '../../../files/session-documents
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { Translate } from '../../../i18n/mobile-i18n'
 
+export type ReviewReadyState = {
+  kind: 'ready'
+  status: MobileGitStatusResult
+  branchCompare: MobileGitBranchCompareResult | null
+  branchError?: string
+  /** Set when the screen shows one commit's files instead of the worktree's changes. */
+  commit?: MobileDiffReviewCommit
+  comments: DiffComment[]
+  reviewState: MobileDiffReviewState
+}
+
 export type ReviewScreenState =
   | { kind: 'loading' }
-  | {
-      kind: 'ready'
-      status: MobileGitStatusResult
-      branchCompare: MobileGitBranchCompareResult | null
-      branchError?: string
-      /** Set when the screen shows one commit's files instead of the worktree's changes. */
-      commit?: MobileDiffReviewCommit
-      comments: DiffComment[]
-      reviewState: MobileDiffReviewState
-    }
+  | ReviewReadyState
   /** `hostUpdate`: the computer's Orca is too old, rather than this phone's. */
   | { kind: 'unavailable'; message: string; hostUpdate?: true }
   | { kind: 'error'; message: string }
@@ -66,8 +68,6 @@ export type SendSheetState =
   | { kind: 'loading' }
   | { kind: 'ready'; terminals: MobileReviewTerminalTab[] }
   | { kind: 'error'; message: string; terminals: MobileReviewTerminalTab[] }
-
-export type GitMutationMethod = 'git.stage' | 'git.unstage' | 'git.discard'
 
 export function firstReviewParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
@@ -107,16 +107,14 @@ export function nextReviewIndexAfterMarkReviewed({
   return nextIndex !== -1 ? nextIndex : wrappedIndex !== -1 ? wrappedIndex : null
 }
 
-/** The diff's nav subtitle, "docs · Unstaged · 5 of 5": the folder (cut first when long), then the area and position. */
+/** The diff's nav subtitle, "docs · Unstaged · 5 of 5": the folder (cut first when long), then the area and, once known, the position. */
 export function mobileDiffReviewPositionLabel(
   {
     item,
-    position,
-    count
+    place
   }: {
-    item: MobileDiffReviewQueueItem
-    position: number
-    count: number
+    item: Pick<MobileDiffReviewQueueItem, 'filePath' | 'area' | 'scope'>
+    place: { position: number; count: number } | null
   },
   t: Translate
 ): { folder: string; detail: string } {
@@ -127,11 +125,13 @@ export function mobileDiffReviewPositionLabel(
       : item.scope === 'commit'
         ? t('sourceControl.commitDetail.title', 'Commit')
         : mobileReviewScopeLabel(item, t)
-  const where = t('chat.ask.previewPosition', '{{current}} of {{total}}', {
-    current: position,
-    total: count
-  })
-  return { folder, detail: `${area} · ${where}` }
+  const where =
+    place &&
+    t('chat.ask.previewPosition', '{{current}} of {{total}}', {
+      current: place.position,
+      total: place.count
+    })
+  return { folder, detail: where ? `${area} · ${where}` : area }
 }
 
 /** The jump-to-file sheet's subtitle: what is left in this section. */
@@ -167,7 +167,10 @@ export function mobileDiffReviewFilesSubtitle(
   })
 }
 
-function mobileReviewScopeLabel(item: MobileDiffReviewQueueItem, t: Translate): string {
+function mobileReviewScopeLabel(
+  item: Pick<MobileDiffReviewQueueItem, 'scope'>,
+  t: Translate
+): string {
   if (item.scope === 'branch') {
     return t('session.diffReviewScreenModel.branch', 'Branch')
   }

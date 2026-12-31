@@ -1,5 +1,6 @@
 package expo.modules.twowayaudio
 
+import android.content.pm.PackageManager
 import androidx.annotation.RequiresApi
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
@@ -21,8 +22,9 @@ import kotlinx.coroutines.withContext
 // ML Kit GenAI speech recognition: Advanced (Gemini Nano) where the device has it, otherwise Basic,
 // Google's on-device model on Android 12+. AICore owns the models, so nothing ships in the APK.
 @RequiresApi(31)
-internal class MlKitSpeechEngine : OnDeviceSpeechEngine {
+internal class MlKitSpeechEngine(private val packageManager: PackageManager) : OnDeviceSpeechEngine {
   override suspend fun resolve(candidates: List<Locale>): SpeechTarget? {
+    if (!hasSpeechServices()) return null
     for (locale in candidates) {
       var pending: SpeechTarget? = null
       for (mode in MODES) {
@@ -102,6 +104,14 @@ internal class MlKitSpeechEngine : OnDeviceSpeechEngine {
       else -> "failed"
     }
     else -> "failed"
+  }
+
+  // ML Kit speech 1.0.0-alpha1 requires this version in both modes but queues metrics even when unsupported.
+  private fun hasSpeechServices(): Boolean = try {
+    @Suppress("DEPRECATION")
+    packageManager.getPackageInfo("com.google.android.tts", 0).longVersionCode >= 210_592_173L
+  } catch (_: PackageManager.NameNotFoundException) {
+    false
   }
 
   private suspend fun status(locale: Locale, mode: Int): Int = client(locale, mode).use { checkStatus(it) }

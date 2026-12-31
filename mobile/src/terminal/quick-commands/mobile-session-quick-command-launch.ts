@@ -24,7 +24,7 @@ export function launchMobileSessionQuickCommand(
 ): boolean {
   if (
     !scope.connection.client ||
-    scope.connection.connState !== 'connected' ||
+    scope.feedback.refusesInputWhileReconnecting() ||
     scope.creation.creatingTerminalRef.current ||
     scope.creation.creatingBrowser ||
     scope.creation.creatingMarkdown

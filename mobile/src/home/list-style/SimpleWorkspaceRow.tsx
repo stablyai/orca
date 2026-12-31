@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff, Trash2 } from 'lucide-react-native'
-import { memo } from 'react'
+import { memo, useEffect, useRef } from 'react'
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
@@ -8,9 +8,11 @@ import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { SwipeRowActions, type SwipeRowAction } from '../../components/list/SwipeRowActions'
+import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/workspace-delete-loss'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spokenPullRequest } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
 import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
@@ -113,6 +115,13 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
 }) {
   const { item, view, swipe } = props
   const status = settledStatus(props.status, item)
+  // What reaches a row already on screen, as a live read's agents do a stored one, fades into its place.
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+  }, [])
+  const reduceMotion = useReduceMotion()
+  const fadesIn = mounted.current && reduceMotion === false
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -146,9 +155,11 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const place = (
     <>
       {session ? (
-        <Text style={[styles.where, styles.session]} numberOfLines={1}>
-          {session}
-        </Text>
+        <ArrivalFade animate={fadesIn} style={styles.session}>
+          <Text style={styles.where} numberOfLines={1}>
+            {session}
+          </Text>
+        </ArrivalFade>
       ) : null}
       {where ? (
         <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
@@ -194,6 +205,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
     : null
   return (
     <SwipeRowActions
+      inMenu
       enabled={!props.isReadOnly && (swipe !== undefined || deleteAction !== null)}
       // Both on the trailing side: a swipe right from the left edge is the system's Back.
       trailing={
@@ -285,7 +297,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                 {failed ? (
                   <FailedLabel />
                 ) : agentKinds.length > 0 ? (
-                  <View style={styles.faces}>
+                  <ArrivalFade animate={fadesIn} style={styles.faces}>
                     {agentKinds.slice(0, MAX_FACES).map((agentType, index) => (
                       <View
                         key={agentType}
@@ -304,10 +316,10 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                     {agentKinds.length > MAX_FACES ? (
                       <Text style={styles.more}>+{agentKinds.length - MAX_FACES}</Text>
                     ) : null}
-                  </View>
+                  </ArrivalFade>
                 ) : null}
               </View>
-              {session || where || health || at !== null ? (
+              {session || where || health || at !== null || item.keptLine ? (
                 <View style={styles.whereLine}>
                   {health ? (
                     <View style={styles.trouble}>
@@ -328,7 +340,11 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                     place
                   )}
                   {/* Under the agent marks, so the right edge scans for recency. */}
-                  {at !== null ? <AgentRelativeTime at={at} style={styles.when} /> : null}
+                  {at !== null ? (
+                    <ArrivalFade animate={fadesIn} style={styles.when}>
+                      <AgentRelativeTime at={at} style={styles.whenText} />
+                    </ArrivalFade>
+                  ) : null}
                 </View>
               ) : null}
               {props.unsavedName ? <WorktreeUnsavedName name={props.unsavedName} /> : null}
@@ -418,7 +434,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   faceStacked: { marginLeft: -3 },
   more: { ...type.meta, marginLeft: 4, color: colors.textMuted },
   where: { ...type.rowSubtitle, color: colors.textMuted },
-  whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
+  // As tall with only a time in it as with a chat's name, which may come later.
+  whereLine: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    minWidth: 0,
+    minHeight: type.rowSubtitle.lineHeight
+  },
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
@@ -427,13 +449,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // The names before a host's trouble word truncate first, then the word itself.
   health: { flexShrink: 0, maxWidth: '100%', color: colors.statusAmber },
   healthAfterName: { maxWidth: '80%' },
-  when: {
-    ...type.meta,
-    marginLeft: 'auto',
-    paddingLeft: spacing.sm,
-    flexShrink: 0,
-    color: colors.textMuted
-  },
+  when: { marginLeft: 'auto', paddingLeft: spacing.sm, flexShrink: 0 },
+  whenText: { ...type.meta, color: colors.textMuted },
   // Brand colour, toned down so a column of marks doesn't shout.
   toned: { opacity: 0.55 },
   children: {

@@ -1,3 +1,4 @@
+import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
@@ -32,10 +33,13 @@ type BackendDesktopCoreResult =
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
   | boolean
+  | Record<string, unknown>
+  | null
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
+  const disposeGroups = registerBackendDesktopGroups(deps)
   let disposed = false
 
   registrar.handle(
@@ -50,6 +54,15 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
       }
+      if (req.call === 'trustFloatingDirectory') {
+        const { trustFloatingWorkspaceDirectory } =
+          await import('../workspaces/paths/floating-workspace-directory')
+        if (!(await trustFloatingWorkspaceDirectory(store, req.args.path))) {
+          return false
+        }
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+        return true
+      }
       if (req.call === 'saveNativeUiState') {
         if (Object.keys(req.args.updates).length > 0) {
           store.updateUI(req.args.updates)
@@ -62,6 +75,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         await restoreTerminalsForWindow(runtime, req.args.step)
         return true
       }
+      if (req.call === 'flushDiagnostics') {
+        const { flushCoreDiagnostics } = await import('../observability/index')
+        return flushCoreDiagnostics(req.cutoffMs)
+      }
       if (req.call === 'settleCloudSessions') {
         const { settleCloudSessions } =
           await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
@@ -69,6 +86,16 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return true
       }
       if (req.call === 'prepareRestart') {
+        if (req.reason === 'windows-administrator') {
+          const { preserveAgentAuthBeforeRestart } =
+            await import('../providers/accounts/agent-auth-restart-preservation')
+          await preserveAgentAuthBeforeRestart({ codexRuntimeHome: services?.codexRuntimeHome })
+          await store.flushPendingOrThrowAsync({
+            drainToStableGeneration: false,
+            trackedOnly: true
+          })
+          return true
+        }
         const { preserveStateBeforeUpdateRestart } =
           await import('../core-desktop/update-restart-preservation')
         await preserveStateBeforeUpdateRestart({
@@ -152,6 +179,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       return
     }
     disposed = true
+    disposeGroups()
     registrar.removeHandler?.(BACKEND_DESKTOP_CORE_CHANNEL)
   }
 }

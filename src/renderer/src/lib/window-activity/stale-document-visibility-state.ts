@@ -1,11 +1,11 @@
-export type StaleVisibilityRecoveryReason =
+type StaleVisibilityRecoveryReason =
   | 'user-input'
   | 'native-window-wake'
   | 'native-window-shown'
   | 'native-window-hidden'
   | 'document-visibilitychange'
 
-export type StaleVisibilityRecoveryEvent = {
+type StaleVisibilityRecoveryEvent = {
   stale: boolean
   visible: boolean
   reason: StaleVisibilityRecoveryReason
