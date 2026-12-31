@@ -5,7 +5,8 @@ import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
-  type AgentJournalSubmission
+  type AgentJournalSubmission,
+  type OutgoingAgentMessage
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionSendCarriesStoppedHistory,
@@ -24,6 +25,7 @@ import {
   sendCarriesRideAlong,
   withRideAlong
 } from './structured-agent-session-automation-results'
+import { workerMailLine } from './structured-worker-mail-line'
 import {
   markReplacementCaughtUp,
   readReplacementCatchUp,
@@ -38,7 +40,7 @@ export type StructuredAgentSessionRideAlong = {
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
   prepareCatchUp: (signal?: AbortSignal) => Promise<void>
   /** `sent` with what rides along, behind any provider `handoff` context. */
-  outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => AgentJournalMessageItem
+  outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => OutgoingAgentMessage
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
   uncertain: () => Promise<void>
@@ -181,17 +183,24 @@ export function structuredAgentSessionRideAlong(
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
-      if (!carried && text) {
-        // One context block ahead of the words: merging them would glue it on with a single `\n`.
-        return {
-          ...sent,
-          blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
+      const compose = (words: AgentJournalMessageItem): AgentJournalMessageItem => {
+        if (!carried && text) {
+          // One context block ahead of the words: merging them would glue it on with a single `\n`.
+          return {
+            ...words,
+            blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...words.blocks]
+          }
         }
+        return prepend(
+          withRideAlong(words, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
+          ahead
+        )
       }
-      return prepend(
-        withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
-        ahead
-      )
+      const line = ctx.record?.()?.provider === 'codex' ? workerMailLine(ctx.sessionId, sent) : null
+      return {
+        ...compose(sent),
+        ...(line ? { beside: { blocks: compose(line.words).blocks, mail: line.mail } } : {})
+      }
     },
     uncertain: async () => {
       const keys = plan?.uncertain?.()
