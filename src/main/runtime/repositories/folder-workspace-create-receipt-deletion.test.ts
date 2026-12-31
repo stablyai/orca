@@ -37,6 +37,7 @@ it.each(['folderWorkspace.delete', 'projectGroup.delete', 'desktop projectGroups
           return { folderWorkspace }
         }
       )
+      const dedupe = vi.spyOn(runtime.parts.workspaceCreation, 'dedupeFolderWorkspaceCreate')
       const group = (name: string) =>
         store.createProjectGroup({ name, parentPath: path, createdFrom: 'manual' }).id
       const [doomed, kept] = [group('doomed'), group('kept')]
@@ -73,6 +74,7 @@ it.each(['folderWorkspace.delete', 'projectGroup.delete', 'desktop projectGroups
 
       // Still running: a retry joins it instead of creating a second workspace.
       const joined = create(doomed)
+      await vi.waitFor(() => expect(dedupe).toHaveBeenCalledTimes(3))
       finishSetup()
       for (const response of await Promise.all([pending[0], joined])) {
         expect(response).toMatchObject({ result: { folderWorkspace: { id: deletedId } } })
