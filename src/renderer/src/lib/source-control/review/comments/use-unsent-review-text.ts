@@ -9,7 +9,7 @@ import {
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
-import type { GitHubPRReviewEvent } from '../../../../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRReviewEvent } from '#shared/github/pull-requests/pr-review-submission'
 
 type UnsentReviewText = {
   body: string

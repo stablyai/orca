@@ -5,7 +5,7 @@ import {
 } from '@/store/slices/diff-comments/diff-comment-owner'
 import type { RefObject } from 'react'
 import type { Root } from 'react-dom/client'
-import { formatDiffComments } from '../../../../shared/file-review/diff-comments-format'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { appStoreActions } from '@/store/actions'
 import { DiffCommentCard } from './DiffCommentCard'
@@ -58,7 +58,7 @@ function getSingleCommentSendScopes(
 }
 
 // Callbacks arrive as refs so the rendered props keep the decorator's identity semantics.
-export type DiffCommentZoneCardContext = {
+type DiffCommentZoneCardContext = {
   owner: DiffCommentOwner | null
   worktreeId: string
   filePath: string
@@ -146,7 +146,7 @@ export function renderDiffCommentZoneCard(
   )
 }
 
-export type DiffCommentDraftCardContext = {
+type DiffCommentDraftCardContext = {
   imageUploadAddress?: GitHubImageIntake['address']
   placeholder?: string
   submitLabel?: string

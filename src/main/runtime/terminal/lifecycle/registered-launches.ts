@@ -33,7 +33,7 @@ export type PtyRegistrationBinding = {
   reattach?: { launchNote?: DaemonLaunchNote | null }
 }
 
-export type RegisteredLaunchesHost = {
+type RegisteredLaunchesHost = {
   paneOf(pty: RuntimePtyWorktreeRecord): { paneKey: string | null }
   watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
 }

@@ -1,5 +1,5 @@
 import * as Query from '@tanstack/react-query'
-import * as Host from '../../../src/shared/execution-host/execution-host'
+import * as Host from '#shared/execution-host/execution-host'
 import { refetchHostQueryAfterInFlight } from '../query/host-event-router'
 import { defineHostQuery, hostObserverOptions } from '../query/host-query'
 import type { HostQueryKey, HostQueryParams } from '../query/host-query-key'

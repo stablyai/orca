@@ -20,15 +20,12 @@ import {
   getPRCommentGroupSurfaceClasses,
   type PRCommentPresentationClasses
 } from './pr-comment-presentation'
-import type {
-  GitHubReactionContent,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import type { GitHubReactionContent, PRComment } from '#shared/github/comments/comment-types'
 import {
   getPRCommentGroupId,
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import {
   RightPanelCommentComposer,

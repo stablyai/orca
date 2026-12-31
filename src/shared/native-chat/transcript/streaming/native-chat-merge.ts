@@ -5,7 +5,7 @@ import {
   type NativeChatSource
 } from '../../native-chat-types'
 
-export type NativeChatSourcePriority = Record<NativeChatSource, number>
+type NativeChatSourcePriority = Record<NativeChatSource, number>
 
 /** Keep the recent tail without splitting a provider row. A non-positive limit means no cap. */
 export function boundNativeChatWindow(

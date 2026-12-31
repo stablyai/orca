@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { describeSkippedBrowserPasswords } from '@/lib/browser/browser-password-import-summary'
 import { translate } from '@/i18n/i18n'
-import type { BrowserPasswordImportResult } from '../../../../../../shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordImportResult } from '#shared/browser/passwords/browser-passwords-types'
 
 export function toastBrowserPasswordImportResult(result: BrowserPasswordImportResult): void {
   if (!result.ok) {

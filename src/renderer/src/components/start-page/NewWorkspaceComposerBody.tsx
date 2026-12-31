@@ -104,6 +104,11 @@ function useComposerLaunch(
   } = composer
   const [openedInWorkspace] = useState(() => Boolean(useAppStore.getState().activeWorktreeId))
   const requestedProject = hasRequestedProject(modalData)
+  // A bare request for a new workspace needs no project either; one without gets its own folder.
+  const defaultToChat =
+    isGenericStartPage({ ...modalData, startsWorkspace: undefined }) &&
+    composer.projectChips?.ranked.length === 0
+  const startInChat = isGenericStartPage(modalData) && modalData.startInChat === true
   const noProject = useNoProjectChoice({
     onStartPage: renderPage !== undefined && !modalData.lockProject,
     // An environment made on create is not a host yet, so its agents stay unknown.
@@ -119,11 +124,8 @@ function useComposerLaunch(
       ((requestedProject || openedInWorkspace) && cardProps.projectOptions.length > 0),
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed,
-    // A bare request for a new workspace needs no project either; one without gets its own folder.
-    defaultToChat:
-      isGenericStartPage({ ...modalData, startsWorkspace: undefined }) &&
-      composer.projectChips?.ranked.length === 0,
-    startInChat: isGenericStartPage(modalData) && modalData.startInChat === true
+    defaultToChat,
+    startInChat
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
   const { quickAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } = agent
@@ -149,6 +151,10 @@ function useComposerLaunch(
     composer,
     taskBox,
     noProject,
+    // Only the main window opens a chat without a project; New workspace keeps to agents.
+    opensChat:
+      noProject.defaultChatHost !== null &&
+      (startInChat || (defaultToChat && !asksForNewWorkspace(modalData))),
     hostUpdate,
     agent: quickAgent,
     readAgentPick,

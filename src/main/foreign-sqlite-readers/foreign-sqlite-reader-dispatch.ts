@@ -2,6 +2,7 @@ import type {
   ForeignSqliteReaderRequest,
   ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
+import { browserHistoryCountResult } from './browser-history-result'
 import { readHistoryForImport } from './readers/browser-history-preview'
 import { readCursorProfile } from './readers/cursor-profile'
 import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
@@ -13,7 +14,7 @@ import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
 import { readHermesSubagents } from './readers/hermes-subagents'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
@@ -87,12 +88,12 @@ export function handleForeignSqliteReaderRequest(
               error: errorMessage(err)
             })
           )
-      case 'browserHistory':
-        return {
-          id,
-          ok: true,
-          value: readHistoryForImport(request)
-        }
+      case 'browserHistory': {
+        const result = readHistoryForImport(request)
+        const value =
+          request.scope?.purpose === 'preview' ? browserHistoryCountResult(result) : result
+        return { id, ok: true, value }
+      }
       case 'hermesSubagents':
         return {
           id,
