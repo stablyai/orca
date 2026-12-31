@@ -63,6 +63,7 @@ function createKeyboardRide(
   let following = true
   let first: Element | null = null
   let motions: Animation[] = []
+  let riding: ReturnType<typeof keyboardMotion> | undefined
   let release: (() => void) | null = null
 
   const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
@@ -141,7 +142,8 @@ function createKeyboardRide(
       return
     }
     target = next
-    const { ms: duration, passedMs } = keyboardMotion()
+    riding = keyboardMotion(riding)
+    const { ms: duration, passedMs } = riding
     const timing = { duration, startTime: passedMs > 0 ? performance.now() - passedMs : null }
     const shown =
       dragged === null ? laid - translatedY(column) : Math.max(dragged - next.below, next.floor)

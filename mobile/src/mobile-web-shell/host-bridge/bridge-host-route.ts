@@ -133,12 +133,13 @@ export function createBridgeHostRoute(args: {
     },
     keyboardInset: () => keyboard,
     publishKeyboardInset: (next, { motionMs, move }, deliverable) => {
+      // Kept for a height already known too: a host built with the keyboard up starts from the height alone.
+      keyboardMovesUntil = motionMs === undefined ? undefined : Date.now() + motionMs
+      keyboardMove = move
       if (keyboard === next) {
         return
       }
       keyboard = next
-      keyboardMovesUntil = motionMs === undefined ? undefined : Date.now() + motionMs
-      keyboardMove = move
       if (deliverable) {
         args.sendInit()
       }

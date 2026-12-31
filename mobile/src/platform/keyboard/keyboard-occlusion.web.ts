@@ -9,6 +9,8 @@ const CATCH_UP_MS = 120
 // A keyboard the app has not reported gone by then is still up.
 const CLOSING_LIMIT_MS = 1000
 
+export type KeyboardMotion = { ms: number; passedMs: number; startedAt?: number }
+
 export type ShellKeyboardSource = {
   read: () => number
   /** How long the keyboard takes to reach `read`; undefined from apps that do not say. */
@@ -83,8 +85,8 @@ function visualViewport(): VisualViewport | undefined {
   return window.visualViewport ?? undefined
 }
 
-/** How long what follows the keyboard takes, and how much of that has passed. */
-export function keyboardMotion(): { ms: number; passedMs: number } {
+/** How long what follows the keyboard takes, and how much of that has passed. What is `riding` a move already goes on from where it is. */
+export function keyboardMotion(riding?: KeyboardMotion): KeyboardMotion {
   if (shellKeyboard === null) {
     return { ms: 0, passedMs: 0 }
   }
@@ -94,10 +96,15 @@ export function keyboardMotion(): { ms: number; passedMs: number } {
     const ms = shellKeyboard.motionMs() ?? (hostOs() === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0)
     return { ms, passedMs: 0 }
   }
-  const passedMs = Math.max(0, Date.now() - move.startedAt)
-  return move.ms - passedMs < CATCH_UP_MS
-    ? { ms: Math.min(move.ms, CATCH_UP_MS), passedMs: 0 }
-    : { ms: move.ms, passedMs }
+  const { startedAt } = move
+  const passedMs = Math.max(0, Date.now() - startedAt)
+  const left = move.ms - passedMs
+  if (left < CATCH_UP_MS) {
+    return { ms: Math.min(move.ms, CATCH_UP_MS), passedMs: 0, startedAt }
+  }
+  return riding?.startedAt === startedAt
+    ? { ms: left, passedMs: 0, startedAt }
+    : { ms: move.ms, passedMs, startedAt }
 }
 
 export function keyboardMotionMs(): number {

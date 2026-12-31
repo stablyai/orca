@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react'
-import { keyboardMotion, keyboardMotionMs } from '../../platform/keyboard/keyboard-occlusion'
+import {
+  keyboardMotion,
+  keyboardMotionMs,
+  type KeyboardMotion
+} from '../../platform/keyboard/keyboard-occlusion'
 import { hostOs } from '../../platform/host-os'
 import { cssTransition, type TransitionedProperty } from './css-transition'
 import type { MotionCurve } from './sheet-motion-values'
@@ -8,14 +12,18 @@ import type { MotionCurve } from './sheet-motion-values'
 export const KEYBOARD_CURVE: MotionCurve =
   hostOs() === 'android' ? [0.2, 0, 0, 1] : [0.38, 0.7, 0.125, 1]
 
-const AT_REST = { ms: 0, passedMs: 0 }
+const AT_REST: KeyboardMotion = { ms: 0, passedMs: 0 }
 
 /** Beside a moving `keyboard`, a change to `to` moves with it; one that comes on its own lands at once. */
 function useKeyboardTransition(properties: TransitionedProperty[], to: number, keyboard: number) {
   const [drawn, setDrawn] = useState({ to, keyboard, motion: AT_REST })
   const moved = drawn.keyboard !== keyboard
   if (moved || drawn.to !== to) {
-    setDrawn({ to, keyboard, motion: moved || drawn.motion.ms > 0 ? keyboardMotion() : AT_REST })
+    setDrawn({
+      to,
+      keyboard,
+      motion: moved || drawn.motion.ms > 0 ? keyboardMotion(drawn.motion) : AT_REST
+    })
   }
   const { ms, passedMs } = drawn.motion
   useEffect(() => {

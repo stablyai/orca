@@ -8,6 +8,7 @@ import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
 const IOS_KEYBOARD_MOTION_MS = 250
+export type KeyboardMotion = { ms: number; passedMs: number; startedAt?: number }
 let androidMove: KeyboardMove | null = null
 
 // iOS frames are window-relative, and a resized iPad window can leave some or all of the keyboard outside it.
@@ -173,7 +174,7 @@ export function keyboardMotionMs(): number {
 }
 
 /** What the app draws starts with the keys; only the page can be told late, and joins them part-way. */
-export function keyboardMotion(): { ms: number; passedMs: number } {
+export function keyboardMotion(_riding?: KeyboardMotion): KeyboardMotion {
   return { ms: keyboardMotionMs(), passedMs: 0 }
 }
 

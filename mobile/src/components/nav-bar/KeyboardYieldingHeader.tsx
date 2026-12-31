@@ -1,10 +1,8 @@
-import type { ReactNode, RefObject } from 'react'
+import { useState, type ReactNode, type RefObject } from 'react'
 import { StyleSheet, useWindowDimensions, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useOwnKeyboardOcclusion } from '../../platform/keyboard/own-keyboard'
 import { hostOs } from '../../platform/host-os'
-import { useSystemTextScale } from '../../theme/use-system-text-scale'
-import { navBarHeightAt } from './NavBar'
 
 /** A chat's box with its buttons, or a terminal's keys over its last lines. */
 const LEAST_ROOM = 100
@@ -23,13 +21,22 @@ export function KeyboardYieldingHeader({
 }): React.JSX.Element {
   const { height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
-  const header = insets.top + navBarHeightAt(useSystemTextScale())
+  const [header, setHeader] = useState(0)
   const keyboard = useOwnKeyboardOcclusion(column)
   // Android's keyboard is measured from over the navigation bar.
   const below = hostOs() === 'android' ? insets.bottom : 0
-  const folded = keyboard > 0 && height - header - keyboard - below < LEAST_ROOM
+  const folded =
+    keyboard > 0 && height - (insets.top - keeps) - header - keyboard - below < LEAST_ROOM
   return (
-    <View style={folded && [styles.folded, { height: keeps }]} aria-hidden={folded}>
+    <View
+      style={folded && [styles.folded, { height: keeps }]}
+      aria-hidden={folded}
+      onLayout={(event) => {
+        if (!folded) {
+          setHeader(event.nativeEvent.layout.height)
+        }
+      }}
+    >
       {children}
     </View>
   )

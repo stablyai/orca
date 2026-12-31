@@ -216,6 +216,7 @@ export function startBlurringOnKeyboardClose(): () => void {
 
   const onKeyDown = (event: KeyboardEvent): void => {
     lastKeyAt = performance.now()
+    setKeyboardLeaving(false)
     // Only a physical key has a code; soft keyboards type through the IME as keyCode 229 with none.
     if (event.code !== '') {
       lastPhysicalKeyAt = lastKeyAt
