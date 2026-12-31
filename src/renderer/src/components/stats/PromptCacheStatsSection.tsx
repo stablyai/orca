@@ -236,7 +236,7 @@ export function PromptCacheStatsTable({
         <p className="mt-2 text-xs text-muted-foreground">
           {t(
             'auto.components.stats.promptCache.recording',
-            'Still recording worker usage; these numbers may be incomplete.'
+            'Still recording usage; these numbers may be incomplete.'
           )}
         </p>
       ) : null}

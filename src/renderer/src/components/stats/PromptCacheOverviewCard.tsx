@@ -30,9 +30,12 @@ function headlineRate(summary: PromptCacheSummary): number | null {
   })
 }
 
-/** Why a provider has no bar: words, never 0%. */
-function noRateText(summary: PromptCacheSummary, t: Translate): string {
+/** Why a provider has no bar: words, never 0%. No runs yet proves nothing while usage is recording. */
+function noRateText(summary: PromptCacheSummary, pending: boolean, t: Translate): string {
   if (!hasPromptCacheRuns(summary)) {
+    if (pending) {
+      return '—'
+    }
     return t('auto.components.stats.PromptCacheOverviewCard.noRuns', 'No runs')
   }
   return summary.short.runs > 0 && summary.unknownRuns === 0
@@ -111,7 +114,7 @@ export function PromptCacheOverviewSummary({
                 <>
                   <div className="h-2 flex-1 rounded-full border border-dashed border-border/60 bg-muted/40" />
                   <span className="w-24 shrink-0 text-right text-muted-foreground">
-                    {noRateText(provider.total, t)}
+                    {noRateText(provider.total, breakdown.pending, t)}
                   </span>
                 </>
               ) : (
@@ -128,6 +131,14 @@ export function PromptCacheOverviewSummary({
           )
         })}
       </div>
+      {breakdown.pending ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t(
+            'auto.components.stats.promptCache.recording',
+            'Still recording usage; these numbers may be incomplete.'
+          )}
+        </p>
+      ) : null}
     </section>
   )
 }

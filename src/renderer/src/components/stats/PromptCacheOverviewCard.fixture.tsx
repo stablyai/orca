@@ -17,6 +17,18 @@ const summary = (
   short = none
 ): PromptCacheSummary => ({ first, resumed, short, unknownRuns })
 
+export const recording = defineFixture({
+  width: 720,
+  render: () => (
+    <div className="@container bg-background p-4">
+      <PromptCacheOverviewSummary
+        onViewBreakdown={() => {}}
+        breakdown={{ pending: true, rows: [], items: [] }}
+      />
+    </div>
+  )
+})
+
 export const overview = defineFixture({
   width: 720,
   render: () => (

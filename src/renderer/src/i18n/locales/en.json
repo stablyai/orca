@@ -8932,7 +8932,7 @@
           "shortDetail_other": "{{count}} short runs: {{rate}} from cache, left out above.",
           "unmeasuredDetail_one": "{{count}} run from an agent without usage data is not shown.",
           "unmeasuredDetail_other": "{{count}} runs from agents without usage data are not shown.",
-          "recording": "Still recording worker usage; these numbers may be incomplete."
+          "recording": "Still recording usage; these numbers may be incomplete."
         },
         "PromptCacheItemsTable": {
           "shortColumn": "Short runs"
