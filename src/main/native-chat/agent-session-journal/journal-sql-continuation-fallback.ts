@@ -8,9 +8,9 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { nativeChatTaskListTool } from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {

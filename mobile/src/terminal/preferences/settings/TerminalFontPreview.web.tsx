@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { hostOs } from '../../../platform/host-os'
-import { pageTextZoom } from '../../document/terminal-text-unzoom'
+import { terminalTextZoom } from '../../document/terminal-text-unzoom'
 import { terminalPageFontCss } from '../../fonts/terminal-page-font-css'
 import {
   TERMINAL_FONT_PREVIEW_SAMPLE,
@@ -21,7 +21,7 @@ export function TerminalFontPreview(props: TerminalFontPreviewProps) {
   const look = terminalFontPreviewLook(textScale, fontStyle, hostOs() === 'ios')
   const { family, px, lineHeight, weight, bold } = look
   // The system font size scales page text; a terminal's stays the size it says.
-  const zoom = useMemo(() => pageTextZoom(document), [])
+  const zoom = useMemo(() => terminalTextZoom(document), [])
 
   useLayoutEffect(() => {
     if (document.getElementById(STYLE_ID) === null) {

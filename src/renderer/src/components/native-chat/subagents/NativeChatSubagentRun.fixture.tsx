@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { NativeChatSubagentGroupBlock } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentGroupBlock } from '#shared/native-chat/native-chat-types'
 import { NativeChatSubagentRun } from './NativeChatSubagentRun'
 
 const now = Date.now()

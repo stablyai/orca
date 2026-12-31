@@ -1,59 +1,70 @@
+import type { BackendTeamRules } from '#shared/backend/backend-team-rules-contract'
+import { orcaCloudTeamPolicySchema } from '#shared/orca-profiles/orca-cloud-team-policy-schema'
 import type { OrcaProfileSummary } from '#shared/orca-profiles/orca-profiles'
+import {
+  areActiveTeamCapabilitiesKnown,
+  observeActiveTeamProfile,
+  observeActiveTeamSession
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   initializeTeamCapabilities,
   type TeamCapabilitiesLoadStatus
 } from '../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { initializeManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
 
 type TeamCapabilitiesLoad = {
-  key: string
-  promise: Promise<TeamCapabilitiesLoadStatus>
+  root: string
+  profileId: string
+  managedPolicy: ReturnType<typeof initializeManagedPolicy>
+  session: Promise<TeamCapabilitiesLoadStatus>
 }
 
 let current: TeamCapabilitiesLoad | null = null
-let status: TeamCapabilitiesLoadStatus = 'unknown'
 
-/** Starts main's team-capability load once in backend mode without delaying first paint. */
+/** Only device policy gates the first window. Browser sessions also wait for the saved rules. */
 export function startBackendTeamCapabilities(
-  userDataPath: string,
+  root: string,
   profile: OrcaProfileSummary
-): Promise<TeamCapabilitiesLoadStatus> {
-  const key = `${userDataPath}\0${profile.id}`
-  if (current?.key === key) {
-    return current.promise
+): ReturnType<typeof initializeManagedPolicy> {
+  if (current?.root === root && current.profileId === profile.id) {
+    return current.managedPolicy
   }
-  status = 'unknown'
-  const load: TeamCapabilitiesLoad = {
-    key,
-    promise: initializeTeamCapabilities(userDataPath, profile)
-      .then((result): TeamCapabilitiesLoadStatus => {
-        if (current === load) {
-          status = result
-        }
-        return result
-      })
-      .catch((error: unknown): TeamCapabilitiesLoadStatus => {
-        if (current === load) {
-          status = 'unknown'
-        }
-        console.warn('[team-capabilities] Failed to initialize team capabilities:', error)
-        return 'unknown'
-      })
+  const managedPolicy = initializeManagedPolicy()
+  current = {
+    root,
+    profileId: profile.id,
+    managedPolicy,
+    session: initializeTeamCapabilities(root, profile, managedPolicy).catch((error: unknown) => {
+      console.warn('[team-capabilities] Failed to initialize team capabilities:', error)
+      return 'unknown' as const
+    })
   }
-  current = load
-  return load.promise
+  return managedPolicy
 }
 
-/** Awaits main's one startup team-capability load without rejecting so manual browsing can start. */
+export function applyBackendTeamRules({ profile, session }: BackendTeamRules): void {
+  if (current?.profileId !== profile.id) {
+    return
+  }
+  if (session?.capabilities.teamPolicy) {
+    const policy = orcaCloudTeamPolicySchema.safeParse(session.capabilities.teamPolicy)
+    if (!policy.success) {
+      return
+    }
+    session = { ...session, capabilities: { ...session.capabilities, teamPolicy: policy.data } }
+  }
+  observeActiveTeamProfile(current.root, profile)
+  observeActiveTeamSession(current.root, profile.id, session ?? undefined)
+}
+
 export function whenBackendTeamCapabilitiesReady(): Promise<TeamCapabilitiesLoadStatus> {
-  return current?.promise ?? Promise.resolve('unknown')
+  return current?.session ?? Promise.resolve('unknown')
 }
 
-/** Whether stored team rules for the active profile are known (false before load, on failure, or unreadable cloud rules). */
 export function areBackendTeamCapabilitiesKnown(): boolean {
-  return status === 'known'
+  return current !== null && areActiveTeamCapabilitiesKnown()
 }
 
 export function resetBackendTeamCapabilities(): void {
   current = null
-  status = 'unknown'
 }

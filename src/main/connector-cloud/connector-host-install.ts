@@ -23,7 +23,9 @@ import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/comp
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
-import { withGitHubMembersTagged } from '../../shared/bot-types'
+import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import { LOCAL_GROUP_CHAT_SOURCES } from '#shared/connectors/external-conversation-link'
+import { withGitHubMembersTagged } from '#shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { installRuntimeLocalItemCards } from '../bots/items/bot-item-local-cards-runtime'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
@@ -31,9 +33,9 @@ import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
-import { splitBotsByOlderBuildSupport } from '../../shared/bots/sharing/bot-older-build-support'
+import { splitBotsByOlderBuildSupport } from '#shared/bots/sharing/bot-older-build-support'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { onOrcaCloudSessionInvalidated } from '../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 
@@ -242,13 +244,13 @@ export function installConnectorHost({
       runtime.parts.bots.imessageHost = null
     })
   }
-  for (const source of ['telegram', 'lark'] as const) {
+  const muted = LOCAL_GROUP_CHAT_SOURCES.filter(
+    (source) => source !== 'plugin' || PLUGIN_CHAT_APPS_ENABLED
+  )
+  for (const source of muted) {
     installLocalThreadMute(source, localLinkThreadMute(store, source))
   }
-  stops.push(() => {
-    installLocalThreadMute('telegram', null)
-    installLocalThreadMute('lark', null)
-  })
+  stops.push(() => muted.forEach((source) => installLocalThreadMute(source, null)))
   stops.push(installRuntimeLocalItemCards(runtime))
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),

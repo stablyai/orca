@@ -1,7 +1,7 @@
 // Lost acknowledgements may hide delivered sends: hold them quietly until the transcript confirms them, or hand them back at the deadline. Structured sends own a separate hold.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   findLandedUnconfirmedSends,
   type UnconfirmedSend

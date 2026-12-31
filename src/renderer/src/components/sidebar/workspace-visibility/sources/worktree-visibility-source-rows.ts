@@ -6,19 +6,19 @@ import type {
   ExternalWorktreeVisibility,
   Repo,
   WorktreeVisibilityDefaults
-} from '../../../../../../shared/repository/repo-types'
+} from '#shared/repository/repo-types'
 import {
   effectiveBuiltInWorktreeSourceVisibility,
   effectiveDefaultBuiltInWorktreeSourceVisibility,
   effectiveDefaultCustomWorktreeSourceVisibility,
   normalizeWorktreeVisibilitySourcePreferences,
   type WorktreeVisibilitySourceMatch
-} from '../../../../../../shared/worktree/visibility/visibility-sources'
+} from '#shared/worktree/visibility/visibility-sources'
 import {
   effectiveExternalWorktreeVisibility,
   isLegacyRepoForExternalWorktreeVisibility
-} from '../../../../../../shared/worktree/visibility/external-worktree-visibility'
-import { getRuntimePathBasename } from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/worktree/visibility/external-worktree-visibility'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 
 export type WorktreeVisibilitySourceRow =
   | { kind: 'built-in'; id: BuiltInWorktreeVisibilitySourceId }

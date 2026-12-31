@@ -54,7 +54,7 @@ export type FencedWindowViewUpdate = {
   readonly split?: WindowOwnershipView['split']
 }
 
-export function extractWindowSelectionUpdate(
+function extractWindowSelectionUpdate(
   source: Pick<
     WorkspaceSessionPatch,
     'activeRepoId' | 'activeWorkspaceKey' | 'activeWorkspaceExecutionHostId' | 'activeWorktreeId'
@@ -91,18 +91,30 @@ export function extractWindowSelectionUpdate(
   return update
 }
 
-/** Fence a full session:set or shutdown save to only the sender's owned workspaces. */
-export function fenceWindowSessionStateSave(
-  stored: WorkspaceSessionState,
-  incoming: WorkspaceSessionState,
-  hostId: string | null | undefined,
-  senderWindowKey: string,
-  ownerOf: WorkspaceOwnerLookup,
-  hasSecondaryClaims?: boolean,
-  closeIntentProvenance?: CloseIntentProvenanceTracker,
-  shareOf?: WorkspaceShareLookup,
+type WindowSessionStateSave = {
+  stored: WorkspaceSessionState
+  incoming: WorkspaceSessionState
+  hostId: string | null | undefined
+  senderWindowKey: string
+  ownerOf: WorkspaceOwnerLookup
+  hasSecondaryClaims?: boolean
+  closeIntentProvenance?: CloseIntentProvenanceTracker
+  shareOf?: WorkspaceShareLookup
   canDropStoredWorkspace?: (workspace: WorkspaceIdentity) => boolean
-): {
+}
+
+/** Fence a full session:set or shutdown save to only the sender's owned workspaces. */
+export function fenceWindowSessionStateSave({
+  stored,
+  incoming,
+  hostId,
+  senderWindowKey,
+  ownerOf,
+  hasSecondaryClaims,
+  closeIntentProvenance,
+  shareOf,
+  canDropStoredWorkspace
+}: WindowSessionStateSave): {
   readonly state: WorkspaceSessionState
   readonly windowViewUpdate: FencedWindowViewUpdate | null
   readonly rejectedForeignWrite: boolean

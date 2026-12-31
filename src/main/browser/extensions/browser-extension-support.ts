@@ -1,9 +1,9 @@
 import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, ipcMain } from 'electron'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-webstore'
 import type { SavedBrowserTabsSource } from './tabs-and-windows/browser-extension-discarded-tabs'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const BROWSER_EXTENSIONS_DIR_NAME = 'browser-extensions'
 const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
@@ -89,13 +89,18 @@ export function ensureBrowserExtensionSupportInitialized(): Promise<void> {
 /** Avoid loading the browser-extension startup graph when extensions are disabled or unused. */
 export async function initializeBrowserExtensionSupportIfEnabled(options: {
   enabled: boolean
+  attachToOpenPages?: boolean
   savedBrowserTabs?: SavedBrowserTabsSource
 }): Promise<void> {
   if (options.enabled) {
     if (await hasPersistedBrowserExtensionFiles()) {
       deferredStartupPending = false
-      const { initializeBrowserExtensionSupport } = await import('./browser-extension-startup')
-      initializeBrowserExtensionSupport(options)
+      const startup = await import('./browser-extension-startup')
+      if (options.attachToOpenPages) {
+        startup.ensureBrowserExtensionSupportLoaded(options)
+      } else {
+        startup.initializeBrowserExtensionSupport(options)
+      }
       return
     }
     pendingSavedBrowserTabs = options.savedBrowserTabs ?? null

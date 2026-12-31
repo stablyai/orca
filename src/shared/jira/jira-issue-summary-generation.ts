@@ -1,7 +1,7 @@
 import type { TextGenerationFailureFields } from '../text-generation/text-generation-failure-copy'
 
 /** Jira rejects summaries longer than 255 characters. */
-export const JIRA_ISSUE_SUMMARY_MAX_LENGTH = 255
+const JIRA_ISSUE_SUMMARY_MAX_LENGTH = 255
 
 export type JiraIssueSummaryGenerationContext = {
   description: string

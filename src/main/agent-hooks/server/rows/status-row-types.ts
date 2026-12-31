@@ -7,6 +7,8 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Live acknowledgement of the matching renderer retirement; never cached. */
   authorityRestartId?: string
+  /** Live Claude /clear boundary; published only, never stored, persisted, or sent over IPC. */
+  sessionCleared?: true
   receivedAt: number
   /** Persisted evidence age survives replay; absent values fall back to receivedAt, which tracks delivery order. */
   evidenceObservedAt?: number

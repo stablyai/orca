@@ -20,6 +20,7 @@ import {
   type SlashCommand
 } from './rich-markdown-slash-command-primitives'
 import { headingSlashCommands } from './rich-markdown-heading-slash-commands'
+import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox-toggle'
 
 export const slashCommands: SlashCommand[] = [
   ...headingSlashCommands,
@@ -105,7 +106,7 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
-      editor.chain().focus().toggleTaskList().run()
+      toggleRichMarkdownChecklist(editor)
     }
   },
   {

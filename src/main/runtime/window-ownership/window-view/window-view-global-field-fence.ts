@@ -141,18 +141,18 @@ function mergeRuntimeLayoutField({
   } else if (incomingMap === undefined && storedMap === undefined) {
     return
   }
-  const merged = mergeOwnedRecord(
-    storedMap,
-    incomingMap ?? {},
+  const merged = mergeOwnedRecord({
+    stored: storedMap,
+    incoming: incomingMap ?? {},
     isOwned,
     onForeignRejected,
-    isPatch,
+    omitIfUnchangedPatch: isPatch,
     canDropStored,
-    canDropStored
+    mergeProtectedValue: canDropStored
       ? (storedValue, incomingValue) =>
           mergeProtectedEntriesSetValue(field, storedValue, incomingValue)
       : undefined
-  )
+  })
   if (merged === undefined) {
     Reflect.deleteProperty(next, field)
   } else {
@@ -257,27 +257,27 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     has('clientHostedBrowserCloseIntentsByEnvironment') &&
     incoming.clientHostedBrowserCloseIntentsByEnvironment !== undefined
   ) {
-    next.clientHostedBrowserCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment(
-      stored.clientHostedBrowserCloseIntentsByEnvironment,
-      incoming.clientHostedBrowserCloseIntentsByEnvironment,
+    next.clientHostedBrowserCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment({
+      stored: stored.clientHostedBrowserCloseIntentsByEnvironment,
+      incoming: incoming.clientHostedBrowserCloseIntentsByEnvironment,
       ownerOf,
       senderWindowKey,
-      'clientHostedBrowserCloseIntentsByEnvironment',
-      closeIntentProvenance
-    )
+      field: 'clientHostedBrowserCloseIntentsByEnvironment',
+      provenance: closeIntentProvenance
+    })
   }
   if (
     has('pairedTerminalTabCloseIntentsByEnvironment') &&
     incoming.pairedTerminalTabCloseIntentsByEnvironment !== undefined
   ) {
-    next.pairedTerminalTabCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment(
-      stored.pairedTerminalTabCloseIntentsByEnvironment,
-      incoming.pairedTerminalTabCloseIntentsByEnvironment,
+    next.pairedTerminalTabCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment({
+      stored: stored.pairedTerminalTabCloseIntentsByEnvironment,
+      incoming: incoming.pairedTerminalTabCloseIntentsByEnvironment,
       ownerOf,
       senderWindowKey,
-      'pairedTerminalTabCloseIntentsByEnvironment',
-      closeIntentProvenance
-    )
+      field: 'pairedTerminalTabCloseIntentsByEnvironment',
+      provenance: closeIntentProvenance
+    })
   }
 
   // Fence workspace-keyed layout maps on every partition so non-owning windows cannot write foreign tabs/groups.

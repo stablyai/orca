@@ -10,16 +10,16 @@ import type {
   BrowserCertificateProceedFailureReason,
   BrowserCertificateProceedResult,
   BrowserLoadError
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserCertificatePresentationLoadError,
   browserCertificateProceedFailureKind,
   matchBrowserCertificateFailure
-} from '../../../../../shared/browser/certificate-trust/browser-certificate-failure-match'
+} from '#shared/browser/certificate-trust/browser-certificate-failure-match'
 import {
   describeBrowserLoadFailure,
   type BrowserLoadFailureRoute
-} from '../../../../../shared/browser/navigation/browser-load-failure'
+} from '#shared/browser/navigation/browser-load-failure'
 import {
   formatLoadFailureDescription,
   formatLoadFailureTitle,
