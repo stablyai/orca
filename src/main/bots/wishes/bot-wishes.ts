@@ -358,9 +358,7 @@ export class BotWishes {
    *  is never stored here, nor told to the bot. */
   private named(wish: StoredWish): StoredWish {
     const shares = this.botOf(wish.botId)?.shares ?? []
-    const unnamed = whoAsked(wish.people).filter(
-      (one) => one.kind === 'person' && (!one.name || one.name.includes('@'))
-    )
+    const unnamed = whoAsked(wish.people).filter((one) => one.kind === 'person' && !one.name)
     const names = unnamed.flatMap((one) => {
       const share = shares.find(
         (entry) => entry.kind === 'account' && entry.accountId === teammateOf(one)?.accountId

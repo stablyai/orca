@@ -18,6 +18,15 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { readBotWriteTurn } from '../access/write-turn'
 
+/** What is kept of who asked goes to the bot with the answer: a mail address in place of a name doesn't. */
+function withoutMail(one: BotRequestAsker): BotRequestAsker {
+  if (one.kind !== 'person' || !one.name?.includes('@')) {
+    return one
+  }
+  const { name: _mail, ...unnamed } = one
+  return unnamed
+}
+
 export async function askForBotChange(
   { requestId, old, next, ...params }: z.output<typeof BotWishesAsk>,
   {
@@ -80,13 +89,12 @@ export async function askForBotChange(
   }
   // Whoever joined the turn wants it as well.
   const people: BotRequestAsker[] = itsTurn
-    ? distinctAskers([...turnsWorkIsFor(turn), ...wrote.map(askedBy)])
+    ? distinctAskers([...turnsWorkIsFor(turn), ...wrote.map(askedBy)]).map(withoutMail)
     : [{ kind: 'unknown' }]
   const wantIt = turn.onlyPeopleWrote ? wrote.filter((one) => !mayChange(one)) : people
-  const names = wantIt.flatMap((one) => {
-    const name = one.kind === 'person' ? one.name?.trim() : undefined
-    return name && !name.includes('@') ? [name] : []
-  })
+  const names = wantIt
+    .map(withoutMail)
+    .flatMap((one) => (one.kind === 'person' && one.name?.trim()) || [])
   const made = await botWishes.make({
     ...words,
     askedBy: [...new Set(names)].join(', ') || null,
