@@ -15,7 +15,10 @@ const MAX_HEADING_LINE_LENGTH = 1000
 const ATX_HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
 // Backtick fence info strings cannot contain backticks (CommonMark §4.5), so ```x``` is inline.
-const FENCE_OPEN = /^(?:( {0,3}(?:[-+*]|(\d{1,9})[.)]))([ \t]{1,4})| {0,3})(`{3,}(?![^`]*`)|~{3,})/
+const FENCE_OPEN = /^(?:( {0,3}(?:[-+*]|\d{1,9}[.)]))([ \t]{1,4})| {0,3})(`{3,}(?![^`]*`)|~{3,})/
+const LIST_MARKER = /^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)/
+// Outside a list, an ordered item can interrupt a paragraph only at 1 (CommonMark §5.2).
+const LATER_ORDERED_ITEM = /^ {0,3}(?!0*1[.)])\d{1,9}[.)](?:[ \t]|$)/
 const FRONT_MATTER_FENCE = /^(---|\+\+\+)[ \t]*$/
 // HTML blocks that continue across blank lines until their closer (CommonMark §4.6).
 const HTML_COMMENT_OPEN = /^ {0,3}<!--/
@@ -128,6 +131,7 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
   let fence: string | null = null
   let isFenceIndented = false
   let listColumn = 0
+  let inList = false
   let htmlBlockClose: RegExp | null = null
   let previousIsParagraph = false
   const firstLine = frontMatterEnd(lines)
@@ -152,18 +156,20 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
       previousIsParagraph = false
       continue
     }
+    if (previousIsParagraph && !inList && LATER_ORDERED_ITEM.test(line)) {
+      continue
+    }
     if (line.length > MAX_HEADING_LINE_LENGTH) {
+      inList ||= LIST_MARKER.test(line)
       previousIsParagraph = true
       continue
     }
     const fenceOpen = line.match(FENCE_OPEN)
     if (fenceOpen) {
-      const [, marker, ordinal, gap, run] = fenceOpen
-      // An ordered list can interrupt a paragraph only at 1 (CommonMark §5.2).
-      const continuesParagraph =
-        previousIsParagraph && ordinal !== undefined && Number(ordinal) !== 1
+      const [, marker, gap, run] = fenceOpen
       listColumn = marker ? indentColumn(gap, marker.length) : 0
-      if (!marker || (!continuesParagraph && listColumn - marker.length <= 4)) {
+      inList ||= marker !== undefined
+      if (!marker || listColumn - marker.length <= 4) {
         fence = run
         isFenceIndented = listColumn > 0 || line.startsWith(' ')
       }
@@ -192,10 +198,17 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
       previousIsParagraph = false
       continue
     }
-    previousIsParagraph =
-      line.trim() !== '' &&
-      (!NON_PARAGRAPH_START.test(line) ||
-        (MARKER_LIKE_TEXT.test(line) && startsBlock(lines, index, firstLine, headings)))
+    if (NON_PARAGRAPH_START.test(line)) {
+      inList ||= LIST_MARKER.test(line)
+      previousIsParagraph =
+        MARKER_LIKE_TEXT.test(line) && startsBlock(lines, index, firstLine, headings)
+    } else {
+      previousIsParagraph = line.trim() !== ''
+    }
+    // Unindented text ends the list unless it directly continues an item's paragraph.
+    if (inList && previousIsParagraph && !line.startsWith(' ')) {
+      inList = !startsBlock(lines, index, firstLine, headings)
+    }
   }
   return headings
 }
