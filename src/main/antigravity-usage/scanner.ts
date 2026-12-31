@@ -130,13 +130,14 @@ export async function scanAntigravityUsageFiles(
   const currentPaths = new Set(logs.map((log) => log.path))
   const eventOwnerByKey = new Map<string, string>()
   const claimFor =
-    (path: string) =>
+    (path: string, newlyClaimed: string[]) =>
     (eventKey: string): boolean => {
       const owner = eventOwnerByKey.get(eventKey)
-      if (owner !== undefined && owner !== path) {
-        return false
+      if (owner !== undefined) {
+        return owner === path
       }
       eventOwnerByKey.set(eventKey, path)
+      newlyClaimed.push(eventKey)
       return true
     }
 
@@ -175,6 +176,7 @@ export async function scanAntigravityUsageFiles(
   const changedPaths = new Set(toParse.map(({ log }) => log.path))
   let parsedCount = 0
   const parseAndRecord = async (log: AntigravityTranscriptInfo, sessionCwd: string | null) => {
+    const newlyClaimed: string[] = []
     try {
       processedByPath.set(
         log.path,
@@ -183,11 +185,16 @@ export async function scanAntigravityUsageFiles(
           conversationId: log.conversationId,
           sessionCwd,
           resolveWorktree,
-          claimEventKey: claimFor(log.path)
+          claimEventKey: claimFor(log.path, newlyClaimed)
         })
       )
     } catch {
-      // Retry vanished or unreadable logs on the next scan.
+      // Roll back keys claimed before a partial read failure so fallback transcripts can claim them.
+      for (const key of newlyClaimed) {
+        if (eventOwnerByKey.get(key) === log.path) {
+          eventOwnerByKey.delete(key)
+        }
+      }
     }
     onFilesScanned?.(1)
     parsedCount++
