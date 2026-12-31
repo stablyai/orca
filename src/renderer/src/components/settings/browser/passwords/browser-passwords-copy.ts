@@ -3,11 +3,11 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../../search/settings-search'
 import { searchKeywords } from '../../search/settings-search-keywords'
 
-export function getBrowserPasswordsTitle(t: Translate = translate): string {
+function getBrowserPasswordsTitle(t: Translate = translate): string {
   return t('settings.browser.passwords.title', 'Passwords')
 }
 
-export function getBrowserPasswordsDescription(t: Translate = translate): string {
+function getBrowserPasswordsDescription(t: Translate = translate): string {
   return t(
     'settings.browser.passwords.description',
     'Saved logins for Orca’s browser: add, import, edit and delete them.'

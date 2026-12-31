@@ -9,9 +9,9 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
-import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
+import { buildUsageOverview } from './usage-overview-model'
+import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { unpricedCostLabel } from './unpriced-cost-label'
-import { formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -291,7 +291,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                   },
                   t
                 )}
-                value={formatUsageCost(overview.estimatedCostUsd)}
+                value={formatCost(overview.estimatedCostUsd, intlLocale)}
                 icon={<Coins className="size-4" />}
               />
               <StatCard

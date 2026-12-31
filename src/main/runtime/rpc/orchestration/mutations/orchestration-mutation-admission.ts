@@ -1,11 +1,12 @@
 import { isOrchestrationRetryRequestId } from '../../../../../shared/orchestration/orchestration-retry-request-id'
-import { AGENT_CONVERSATION_REFUSAL_CODES as CODES } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { retryNotReplayable } from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
-import { AgentConversationRefusal } from '../../../agent-conversations/agent-conversation-refusal'
+import {
+  resolveAgentConversation,
+  terminalAgentSendRefusal
+} from '../../../agent-conversations/agent-conversation-address'
 import { orchestrationDbClassLoading } from '../../../orchestration/db/orchestration-db-class'
 
 /** Validates method-specific request IDs and opens the orchestration DB without creating one on a miss or cold refusal. */
@@ -56,10 +57,7 @@ async function refuseUnsupportedFreshAgentSend(
       : ''
   const resolved = await resolveAgentConversation(runtime.parts.host, id)
   if (resolved.kind === 'terminal') {
-    throw new AgentConversationRefusal(
-      CODES.terminalUnsupported,
-      `Agent ${resolved.orcaSessionId} is a terminal agent. This Orca host can't send to terminal agents by ID yet; message it with \`orca orchestration send\` to its terminal handle, which \`orca agent show\` lists. Nothing was sent.`
-    )
+    throw terminalAgentSendRefusal(resolved.orcaSessionId)
   }
 }
 

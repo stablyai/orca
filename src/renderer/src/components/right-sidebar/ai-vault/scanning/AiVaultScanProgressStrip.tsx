@@ -11,8 +11,8 @@ import { cn } from '@/lib/class-names'
 import type {
   AiVaultScanAgentProgress,
   AiVaultScanProgress
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+} from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { agentLabel } from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import { formatTimeAgo } from '../session-list/ai-vault-session-time'
 
 // Why: interpolated so locales place the emphasized count; U+0000 never appears in copy.

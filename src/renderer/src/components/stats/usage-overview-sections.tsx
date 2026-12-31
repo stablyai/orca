@@ -1,8 +1,7 @@
 import { AlertCircle } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { formatUsageCost } from './usage-overview-model'
-import { formatTokens } from './usage-formatters'
+import { formatCost, formatTokens } from './usage-formatters'
 import type {
   UsageHeatmapDay,
   UsageOverviewDailyPoint,
@@ -301,13 +300,13 @@ export function ProviderUsageRow({
         <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
         <span>
           {provider.estimatedCostUsd === null
-            ? formatUsageCost(null)
+            ? formatCost(null, intlLocale)
             : provider.hasPartialCost
               ? t('stats.overview.providerCostPartial', '{{cost}} est. (partial)', {
-                  cost: formatUsageCost(provider.estimatedCostUsd)
+                  cost: formatCost(provider.estimatedCostUsd, intlLocale)
                 })
               : t('stats.overview.providerCostEstimate', '{{cost}} est.', {
-                  cost: formatUsageCost(provider.estimatedCostUsd)
+                  cost: formatCost(provider.estimatedCostUsd, intlLocale)
                 })}
         </span>
       </div>

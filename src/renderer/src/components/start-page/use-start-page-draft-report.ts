@@ -8,6 +8,7 @@ import {
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
 import type { ComposerModalData } from '../new-workspace/composer/composer-modal-data'
+import { withFilled } from './start-page-resume'
 import { MAX_DRAFT_TITLE } from './start-page-title'
 
 // Resume data consists of immutable records and arrays. Skip shared subtrees.
@@ -82,22 +83,12 @@ export function useStartPageDraftReport({
     ) {
       return
     }
-    const { autoFills, pullRequest } = readFilled()
     const draft: StartPageDraft = {
       text,
       repoId,
       projectGroupId,
       ...(startsTerminal ? { startsTerminal } : {}),
-      resume: resume
-        ? {
-            ...resume,
-            initialGitHubWorkItem: pullRequest ?? undefined,
-            resumed: resume.resumed && {
-              ...resume.resumed,
-              choices: { ...resume.resumed.choices, ...autoFills }
-            }
-          }
-        : {}
+      resume: resume ? withFilled(resume, readFilled()) : {}
     }
     reported.current = { draft, form: resume }
     onDraftChange(draft)

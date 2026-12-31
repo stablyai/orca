@@ -6,7 +6,7 @@ import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/termin
 
 const PROCEED: AgentLaunchPaneVerdict = { kind: 'proceed' }
 
-export type AgentLaunchPane = { worktreeId: string; paneKey: string }
+type AgentLaunchPane = { worktreeId: string; paneKey: string }
 
 type RunningLaunch = {
   pane: AgentLaunchPane

@@ -23,6 +23,7 @@ import {
 import { readJournalDomainQueuePauseContext } from '../queued-messages/journal-domain-queue-pauses'
 import {
   queuePauseHoldingInContext,
+  queuedBefore,
   type QueuePauseContext
 } from '../queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
@@ -40,6 +41,7 @@ type JournalDomainQueueSelection = {
   activeTurnItemId?: string
   /** Manual sends pass edit holds; automatic delivery waits behind them. */
   automatic: boolean
+  queueBehindFailure?: true
   releasedMailTurn?: string
   mail?: JournalMailCustody
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
@@ -71,7 +73,12 @@ export type JournalQueuePicks = {
 const FROM_KIND = QUEUE_CARD_SENDER_KIND_SQL
 
 export type JournalDomainQueuePick =
-  | { kind: 'selected'; card: QueuedMessageRow | null; owed?: QueuedMessageOwed }
+  | {
+      kind: 'selected'
+      card: QueuedMessageRow | null
+      owed?: QueuedMessageOwed
+      failureHeld?: true
+    }
   | { kind: 'needs-custody'; source: AgentMessageSource }
   /** A card picked for another agent comes next: the host says whether the chat owes work. */
   | { kind: 'needs-owed-work' }
@@ -213,6 +220,12 @@ export function nextJournalDomainQueueCard(
         return { kind: 'needs-owed-work' }
       }
       if (pause === 'held') {
+        if (
+          selection.queueBehindFailure &&
+          context.pauses.some((p) => p.reason === 'failed' && queuedBefore(p, card))
+        ) {
+          return { kind: 'selected', card: null, failureHeld: true }
+        }
         pastHeldCard = true
         continue
       }

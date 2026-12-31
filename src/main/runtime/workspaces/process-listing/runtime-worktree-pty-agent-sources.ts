@@ -100,6 +100,7 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         : undefined)
     rowSources.set(entry.paneKey, {
       paneKey: entry.paneKey,
+      status: entry,
       ptyId,
       terminalHandle,
       tabId: entry.tabId,
@@ -118,7 +119,8 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       interrupted: false,
       ...agentVerdictFields(entry),
       stateStartedAt: entry.stateStartedAt,
-      ...(entry.state === 'done' && entry.sessionBoundary === true
+      ...(entry.state === 'done' &&
+      (entry.sessionBoundary === true || entry.attentionTurnAt !== undefined)
         ? { attentionTurnAt: agentAttentionTurnAt(entry) }
         : {}),
       ...(entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true as const } : {}),

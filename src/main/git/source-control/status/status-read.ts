@@ -3,17 +3,17 @@ import type {
   GitStatusEntry,
   GitStatusResult,
   GitUpstreamStatus
-} from '../../../../shared/git/status/git-status-types'
-import { resolveGitStatusLimit } from '../../../../shared/git/status/git-status-limit'
-import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { beginGitStatusLineStatsCacheWrite } from '../../../../shared/git/status/git-status-line-stats-write-token'
+} from '#shared/git/status/git-status-types'
+import { resolveGitStatusLimit } from '#shared/git/status/git-status-limit'
+import { stableInFlightKey } from '#shared/concurrency/in-flight-promise-dedupe'
+import { beginGitStatusLineStatsCacheWrite } from '#shared/git/status/git-status-line-stats-write-token'
 import {
   clearGitStatusLineStatsCacheKey,
   reuseOrRecomputeGitStatusLineStats
-} from '../../../../shared/git/status/git-status-line-stats-cache'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/git/status/git-status-line-stats-cache'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
 import { readIgnoreCaseForStatus } from './status-untracked-directories'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
@@ -28,9 +28,9 @@ import {
   readOperationRunIdentity,
   readStableRunIdentity
 } from '../mutations/operation-run-identity'
-import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
-import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { parseUnmergedEntry } from '#shared/git/status/git-status-conflict-entries'
+import { getPublishTargetDisplayName } from '#shared/git/remotes/git-publish-target-status'
+import { errorMessage } from '#shared/errors/error-message'
 import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
 import {
   getShortBranchName,
@@ -110,7 +110,7 @@ async function runGetStatus(
   let upstreamProbe: Promise<GitUpstreamStatus | undefined> | undefined
   let statusSucceeded = false
   let readError: string | undefined
-  const limit = resolveGitStatusLimit(options.limit)
+  const requestedLimit = resolveGitStatusLimit(options.limit)
 
   // Inside the shared lease, so callers arriving during the wait join this read.
   await waitForIndexLockRelease(worktreePath, options)
@@ -136,7 +136,9 @@ async function runGetStatus(
     stoppedEarly,
     error: statusError,
     stampedConfig: porcelainStampedConfig
-  } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
+  } = await readStatusPorcelain(worktreePath, options, requestedLimit, sharedLinks)
+  // Keep one observed row beyond the cutoff even when the byte budget stopped Git first.
+  const limit = stoppedEarly ? Math.min(requestedLimit, parser.statusLength - 1) : requestedLimit
   let didHitLimit = false
   if (statusError === undefined) {
     didHitLimit = stoppedEarly
@@ -337,7 +339,9 @@ async function runGetStatus(
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
-    ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
+    ...(didHitLimit
+      ? { didHitLimit: true, statusLimit: limit, statusLength: parser.statusLength }
+      : {}),
     ...(statusSucceeded && isUpstreamStatusSettled && resolvedUpstreamStatus
       ? { upstreamStatus: resolvedUpstreamStatus }
       : {})

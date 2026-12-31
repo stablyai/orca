@@ -12,6 +12,7 @@ import type {
   BridgeInitHost,
   BridgeUiLocale
 } from './bridge-envelope'
+import type { BridgeAppFacts } from '../app-page/bridge-app-page'
 import type { BridgeConnectionSnapshot } from './bridge-connection-snapshot'
 import type { BridgeInitRoute } from './bridge-init-route'
 import {
@@ -20,6 +21,7 @@ import {
   type BridgeSafeAreaInsets
 } from '../page-geometry/bridge-safe-area-insets'
 import type { BridgeFoldDivision } from '../page-geometry/bridge-fold-division'
+import type { BridgeKeyboardMove } from '../page-geometry/bridge-keyboard-inset'
 import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-terminal-key'
 import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
 import { isCompleteShellHostStatus } from '../../../transport/connection/proven-host-status'
@@ -38,17 +40,22 @@ export function createBridgeInitFrame(args: {
   pageRoutes: readonly string[]
   safeAreaInsets?: BridgeSafeAreaInsets
   keyboardInset?: number
+  keyboardMotionMs?: number
+  keyboardMove?: BridgeKeyboardMove
   /** The fold splitting the page, in its px; null or absent when none does. */
   pageGeometry?: BridgePageGeometry
   foldDivision?: BridgeFoldDivision | null
   /** The keys the shell's rail shows beside the page; omitted while none does. */
   terminalKeyRail?: BridgeTerminalKeyRail
   colorScheme?: BridgeColorScheme
+  fontScale?: number
   uiLocale?: BridgeUiLocale
   // Omit absent manifest pairs so older routing behavior remains available.
   pageRouteGrants?: readonly { pathname: string; grants: readonly string[] }[]
   granted: readonly string[]
-  host: BridgeInitHost
+  /** Absent for an app page, which belongs to no computer. */
+  host?: BridgeInitHost
+  app?: BridgeAppFacts
   storage: Readonly<Record<string, string>>
   refreshTerminalShortcuts?: boolean
   storageWriteId?: number
@@ -81,6 +88,8 @@ export function createBridgeInitFrame(args: {
     ...(args.keyboardInset === undefined || args.keyboardInset === 0
       ? {}
       : { keyboardInset: args.keyboardInset }),
+    ...(args.keyboardMotionMs === undefined ? {} : { keyboardMotionMs: args.keyboardMotionMs }),
+    ...(args.keyboardMove === undefined ? {} : { keyboardMove: args.keyboardMove }),
     ...(args.pageGeometry === undefined || samePageGeometry(args.pageGeometry, EMPTY_PAGE_GEOMETRY)
       ? {}
       : {
@@ -98,6 +107,7 @@ export function createBridgeInitFrame(args: {
       : { terminalKeyRail: [...args.terminalKeyRail] }),
     // Omit dark: it is what pages assume when an older shell sends nothing.
     ...(args.colorScheme === 'light' ? { colorScheme: 'light' as const } : {}),
+    ...(args.fontScale === undefined || args.fontScale === 1 ? {} : { fontScale: args.fontScale }),
     // Sent even for English: an absent field lets the page fall back to the WebView's language.
     ...(args.uiLocale === undefined ? {} : { uiLocale: args.uiLocale }),
     pageRoutes: [...args.pageRoutes],
@@ -110,7 +120,8 @@ export function createBridgeInitFrame(args: {
             grants: [...entry.grants]
           }))
         }),
-    host: args.host,
+    ...(args.host === undefined ? {} : { host: args.host }),
+    ...(args.app === undefined ? {} : { app: args.app }),
     // Copy storage too; held shell state must not be reachable through emitted frames.
     storage: { ...args.storage },
     ...(args.storageWriteId === undefined ? {} : { storageWriteId: args.storageWriteId }),

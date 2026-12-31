@@ -1,5 +1,6 @@
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   AGENT_SESSION_MODEL_SWITCHED_PRESENTATION,
@@ -15,6 +16,25 @@ export type LaunchOptionsStageTarget = {
   sessionId: string
   targetSelection: StructuredAgentSessionTargetSelection | null
 }
+
+// Consecutive picks keep the model the last turn ran on, so picking it again undoes the switch.
+function modelPick(
+  record: AgentSessionRecord,
+  toModel: string | undefined,
+  at: number
+): AgentSessionPendingModelChange {
+  const prior = record.lastModelPick
+  const current = record.options?.model
+  const fromModel =
+    prior && prior.toModel === current && prior.changedBy.at > (record.lastTurn?.at ?? 0)
+      ? prior.fromModel
+      : current
+  return { fromModel, toModel, changedBy: { at } }
+}
+
+// The desktop app names only its surface; a plugin, bot or CLI call must not count as a person.
+const isPersonsPick = ({ by, via }: AgentSessionChangeOrigin): boolean =>
+  by ? by.kind === 'device' : via === 'composer' || via === 'settings'
 
 export function replaceAgentSessionRecordOptions(
   record: AgentSessionRecord,
@@ -35,6 +55,7 @@ export function replaceAgentSessionRecordOptions(
   }
   if ('options' in replacement) {
     const { pendingModelChange: existingPending, ...rest } = record
+    const changedBy = replacement.pendingModelChange?.changedBy
     const nextPending =
       replacement.pendingModelChange === undefined
         ? existingPending
@@ -42,6 +63,9 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
+      ...(changedBy && isPersonsPick(changedBy)
+        ? { lastModelPick: modelPick(record, replacement.options.model, changedBy.at) }
+        : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
       updatedAt: replacement.now
     }
@@ -101,11 +125,18 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
-  return replaceAgentSessionRecordOptions(record, {
+  const { ultracode, ...options } = record.options ?? {}
+  // An older client turns Ultracode on by picking it as the level, over whatever was set before.
+  const replaced = ultracode === undefined || (key === 'effort' && value === ULTRACODE_EFFORT)
+  const next = replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value },
+    options: { ...options, ...(replaced ? {} : { ultracode }), [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
+  if (key !== 'model' || options.model === value) {
+    return next
+  }
+  return { ...next, lastModelPick: modelPick(record, value, at.now) }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */

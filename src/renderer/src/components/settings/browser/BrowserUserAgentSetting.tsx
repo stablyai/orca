@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import type {
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
-} from '../../../../../shared/browser/identity/browser-user-agent-mode'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/browser/identity/browser-user-agent-mode'
+import { errorMessage } from '#shared/errors/error-message'
 import { BROWSER_USER_AGENT_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'

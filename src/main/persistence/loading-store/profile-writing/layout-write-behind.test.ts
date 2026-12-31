@@ -20,6 +20,52 @@ describe('layout-only write-behind persistence', () => {
     vi.useRealTimers()
   })
 
+  it('starts an unchanged pane during a background snapshot but waits for a save-first change', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { store, seedTabs, pauseWrite } = await createAdversarialHarness()
+    const { tabId, leafId } = seedTabs.localTab1
+    const paneKey = `${tabId}:${leafId}`
+    const starts: string[] = []
+    const start = () =>
+      store.applyLayoutCommand({ type: 'startPane', workspace: LOCAL_WS, paneKey }, [LOCAL_HOST], {
+        onEffects: (effects) => starts.push(...effects.startPaneKeys)
+      })
+
+    await store.applyLayoutCommand({
+      type: 'splitPane',
+      workspace: LOCAL_WS,
+      tabId,
+      leafId,
+      direction: 'vertical',
+      newLeafId: deterministicUuid(603)
+    })
+    const snapshot = pauseWrite()
+    vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_DEBOUNCE_MS)
+    await snapshot.started.promise
+    const first = start()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(starts).toEqual([paneKey])
+    expect((await first).ok).toBe(true)
+    snapshot.finish.resolve()
+
+    const save = pauseWrite()
+    const rename = store.applyLayoutCommand({
+      type: 'renameTab',
+      workspace: LOCAL_WS,
+      tabId,
+      kind: 'custom',
+      title: 'renamed'
+    })
+    await save.started.promise
+    const second = start()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(starts).toEqual([paneKey])
+    save.finish.resolve()
+    expect((await rename).ok).toBe(true)
+    expect((await second).ok).toBe(true)
+    expect(starts).toEqual([paneKey, paneKey])
+  })
+
   it('preserves strict FIFO ordering across save-first and write-behind commands, and never blocks write-behind on a background flush', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const harness = await createAdversarialHarness()

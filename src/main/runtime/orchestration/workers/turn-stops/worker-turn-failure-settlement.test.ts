@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
@@ -488,7 +488,7 @@ describe('settleFailedWorkerTurn', () => {
     expect(w.target()).toMatchObject({ attachment: { state: 'ready' } })
   })
 
-  it.each(['within-deadline', 'late-write'] as const)(
+  it.each(['within-deadline', 'earlier-account', 'late-write'] as const)(
     'reports a worker quota stop once on %s without sending a second escalation',
     async (mode) => {
       const w = await startChat(false, undefined, { enabled: true })
@@ -512,18 +512,22 @@ describe('settleFailedWorkerTurn', () => {
       await w.failTurn('usageLimitReached')
       await entered.promise
       expect(await rig!.host.usageLimitContinue.disposition(SESSION, 'other-turn')).toBe('ended')
-      if (mode === 'within-deadline') {
+      const earlier = resetsAt - 30_000
+      if (mode === 'earlier-account') {
+        rig!.host.deps.usageLimitAutoContinue!.earliestSwitchResetAt = () => earlier
+      }
+      if (mode !== 'late-write') {
         await fill()
       }
       resetRead.resolve(undefined)
       const escalations = await w.mail()
       expect(escalations).toHaveLength(1)
-      if (mode === 'within-deadline') {
+      if (mode !== 'late-write') {
         const iso = new Date(resetsAt).toISOString()
         expect(escalations[0]).toMatchObject({
           orcaContinues: true,
           resetsAt: iso,
-          continuesAt: iso
+          continuesAt: mode === 'earlier-account' ? new Date(earlier).toISOString() : iso
         })
       } else {
         expect(escalations[0]).not.toHaveProperty('orcaContinues')

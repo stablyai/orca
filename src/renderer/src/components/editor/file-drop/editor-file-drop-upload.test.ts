@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { wslDistroWindowsPathAccess } from '../../../../../shared/file-access/windows-path-access'
+import { wslDistroWindowsPathAccess } from '#shared/file-access/windows-path-access'
 import { splitWslHostDropPaths } from './editor-file-drop-upload'
 
 describe('splitWslHostDropPaths', () => {

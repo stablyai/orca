@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react'
 import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
-import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { PINNED_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
 
 export const GROUP_HEADER_ROW_HEIGHT = 28
@@ -10,7 +10,7 @@ export const HOST_HEADER_ROW_HEIGHT = 36
 export const WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP = 0
 const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
-const PENDING_CREATION_ROW_HEIGHT = 56
+const PENDING_CREATION_ROW_HEIGHT = 36
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
 const PROJECT_WINDOW_MARKER_ROW_HEIGHT = 36
 

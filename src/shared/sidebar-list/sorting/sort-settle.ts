@@ -1,9 +1,9 @@
 import type { WorkspaceSortBy } from '../../workspace-view/workspace-row-sort'
 
 // Why: time-decaying scores would make rows jump on every bump; coalesce a burst into one re-sort.
-export const SORT_SETTLE_MS = 3_000
+const SORT_SETTLE_MS = 3_000
 
-export type SortSettleState = {
+type SortSettleState = {
   /** Why from the last bump (not the previous write): a row change that skipped its bump (stale-host purge) must not re-sort on its own. */
   liveCountAtLastBump: number
   /** When the pending burst settles; null when nothing is pending. */
@@ -22,7 +22,7 @@ export type SortSettleEvent =
     }
   | { kind: 'deadline' }
 
-export type SortSettleStep = { state: SortSettleState; settle: boolean }
+type SortSettleStep = { state: SortSettleState; settle: boolean }
 
 export const INITIAL_SORT_SETTLE_STATE: SortSettleState = { liveCountAtLastBump: 0, deadline: null }
 

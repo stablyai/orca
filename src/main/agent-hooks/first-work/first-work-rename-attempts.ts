@@ -25,8 +25,14 @@ export type FirstWorkAttemptResult = {
   finishedAt: number
 }
 
+/** A name already shown as the title whose branch rename has not landed yet. */
+export type FirstWorkShownName = { rawOutput: string; title: string }
+
 export type FirstWorkAttempt = {
   readonly attemptId: number
+  /** An earlier attempt's shown name: a retry reuses it so the branch matches the title. */
+  readonly shownName: FirstWorkShownName | undefined
+  rememberShownName: (name: FirstWorkShownName) => void
   readonly workspaceAgent: string | undefined
   /** False once the workspace was replaced, the lookup expired or a newer attempt superseded this one. */
   isCurrent: () => boolean
@@ -67,6 +73,7 @@ export class FirstWorkWorkspaceReplacedError extends Error {
 const inFlight = new Map<string, AttemptEntry>()
 const settled = new Map<string, string>()
 const workspaceAgents = new Map<string, { incarnation: string; agent: string }>()
+const shownNames = new Map<string, { incarnation: string; name: FirstWorkShownName }>()
 let lastAttemptId = 0
 export const FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT = 500
 
@@ -74,6 +81,7 @@ export function resetFirstWorkBranchRenameState(): void {
   inFlight.clear()
   settled.clear()
   workspaceAgents.clear()
+  shownNames.clear()
   resetFirstWorkGenerationBackoff()
 }
 
@@ -111,6 +119,7 @@ export function waitForFirstWorkAttempt(
 }
 
 function rememberSettled(worktreeId: string, incarnation: string): void {
+  shownNames.delete(worktreeId)
   // Bound long-lived deduplication at the cost of occasional re-probes.
   settled.delete(worktreeId)
   settled.set(worktreeId, incarnation)
@@ -140,6 +149,21 @@ function rememberWorkspaceAgent(worktreeId: string, incarnation: string, agent: 
   }
 }
 
+function rememberShownName(
+  worktreeId: string,
+  incarnation: string,
+  name: FirstWorkShownName
+): void {
+  shownNames.delete(worktreeId)
+  shownNames.set(worktreeId, { incarnation, name })
+  for (const oldest of shownNames.keys()) {
+    if (shownNames.size <= FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT) {
+      return
+    }
+    shownNames.delete(oldest)
+  }
+}
+
 /** Admits one attempt; a stale entry for another incarnation is superseded, never joined. */
 export function startFirstWorkAttempt(
   worktreeId: string,
@@ -156,8 +180,11 @@ export function startFirstWorkAttempt(
     lookupExpired: false,
     promise: Promise.resolve({ attemptId, outcome: { kind: 'failed' }, finishedAt: 0 })
   }
+  const shown = shownNames.get(worktreeId)
   const attempt: FirstWorkAttempt = {
     attemptId,
+    shownName: shown?.incarnation === incarnation ? shown.name : undefined,
+    rememberShownName: (name) => rememberShownName(worktreeId, incarnation, name),
     workspaceAgent,
     isCurrent: () =>
       inFlight.get(worktreeId) === entry && !entry.lookupExpired && incarnationCurrent(),
@@ -210,7 +237,11 @@ async function settleAttempt(
       rememberSettled(worktreeId, entry.incarnation)
     } else if (verdict.generationFailed) {
       recordFirstWorkGenerationFailure(worktreeId, entry.incarnation)
-    } else if (verdict.noBranch && !isFirstWorkRenameSettled(worktreeId, entry.incarnation)) {
+    } else if (
+      // With the title already shown, a failed branch rename can wait instead of rescanning refs on every event.
+      (verdict.noBranch || shownNames.get(worktreeId)?.incarnation === entry.incarnation) &&
+      !isFirstWorkRenameSettled(worktreeId, entry.incarnation)
+    ) {
       // A Dismiss that landed mid-attempt already settled the incarnation; leave no pause behind.
       pauseFirstWorkAutomaticAttempts(worktreeId, entry.incarnation)
     }

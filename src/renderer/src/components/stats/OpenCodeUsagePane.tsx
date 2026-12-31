@@ -5,7 +5,7 @@ import { Activity, Brain, Coins, DatabaseZap, FolderKanban, Sparkles } from 'luc
 import type {
   OpenCodeUsageRange,
   OpenCodeUsageScope
-} from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+} from '#shared/agent-usage/analytics/opencode-usage-types'
 import {
   normalizeCustomModelPricingEntries,
   resolveOpenCodeUsageCosts
@@ -232,7 +232,7 @@ export function OpenCodeUsagePane({
               summary,
               t
             )}
-            value={formatCost(summary?.estimatedCostUsd ?? null)}
+            value={formatCost(summary?.estimatedCostUsd ?? null, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

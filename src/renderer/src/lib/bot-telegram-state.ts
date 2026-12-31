@@ -2,9 +2,9 @@
 import {
   BOT_TELEGRAM_OFF,
   type ConnectorTelegramState
-} from '../../../shared/connector-bot-telegram-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+} from '#shared/connector-bot-telegram-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botTelegramCalls } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 

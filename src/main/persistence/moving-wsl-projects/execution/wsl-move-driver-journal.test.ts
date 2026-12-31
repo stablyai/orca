@@ -80,7 +80,7 @@ describe('journalSleptWslMove', () => {
       prepared as WslMovePrepared,
       'move-1',
       new Date('2026-10-13T00:00:00.000Z'),
-      { buffers: new Map(), problems: [], dispose: () => {} },
+      { buffers: new Map(), problems: [], rereadChanged: async () => {}, dispose: () => {} },
       FOCUS
     )
   }

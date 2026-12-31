@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -18,8 +19,11 @@ import {
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
 import type * as DriveLocality from '../../wsl/filesystem/wsl-drive-project-drive-locality'
 import type * as NewDriveDefault from '../../wsl/filesystem/wsl-drive-project-new-default'
+import type * as WorkingDirectoryValidation from '../../providers/working-directory/validation'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
 import { AutomationService } from '../../automations/automation-service'
+import type { EventStartGate } from '../../automations/automation-trigger-runs'
+import { AGENT_HOME, bot, storeWith } from '../../automations/automation-launch.test-fixture'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import type { OrchestrationSessionCaller } from '../orchestration/addressing/orchestration-caller-identity'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
@@ -44,6 +48,11 @@ vi.mock('../../wsl/discovery/distro-catalog', async (importOriginal) => ({
 const drive = vi.hoisted(() => ({
   hostsOn: vi.fn(() => false),
   lookUp: vi.fn(async (_letter: string) => 'unknown')
+}))
+// The workspaces on C: exist only in these tests.
+vi.mock('../../providers/working-directory/validation', async (importOriginal) => ({
+  ...(await importOriginal<typeof WorkingDirectoryValidation>()),
+  validateWorkingDirectoryAsync: async () => undefined
 }))
 vi.mock('../../wsl/filesystem/wsl-drive-project-new-default', async (importOriginal) => ({
   ...(await importOriginal<typeof NewDriveDefault>()),
@@ -643,4 +652,81 @@ it('refuses an agent’s chat launch in a stopped distro without checking the ag
   ).toMatchObject({ ok: false, error: { code: 'wsl_distro_stopped' } })
   expect(checkProgram).not.toHaveBeenCalled()
   expect(record).not.toHaveBeenCalled()
+})
+
+it('skips a scheduled run whose new workspace goes into a stopped distro', async () => {
+  const distro = 'scheduled-workspace'
+  await chatIn(distro)
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-stopped-distro-test-'))
+  const store = createStore()
+  store.addRepo({
+    id: 'repo',
+    path: 'C:\\code\\proj',
+    displayName: 'repo',
+    badgeColor: '#fff',
+    addedAt: 1
+  })
+  store.updateSettings({ workspaceDir: `\\\\wsl.localhost\\${distro}\\home\\dev\\work` })
+  const automation = store.createAutomation({
+    name: 'Check',
+    prompt: 'Check',
+    agentId: 'claude',
+    projectId: 'repo',
+    workspaceMode: 'new_per_run',
+    timezone: 'UTC',
+    rrule: 'FREQ=DAILY',
+    dtstart: HOST_TEST_NOW
+  })
+  const launch = vi.fn().mockRejectedValue(new Error('reached'))
+  const service = new AutomationService(store, {
+    terminalLauncher: { available: () => true, launch }
+  })
+  const spread = store.parts.automations.getAutomationScheduleSpreadMs(
+    automation,
+    automation.nextRunAt
+  )
+  vi.spyOn(Date, 'now').mockReturnValue(automation.nextRunAt + spread + 1)
+  service.start()
+  await vi.waitFor(() =>
+    expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({
+      status: 'skipped_unavailable',
+      error: `The WSL distro ${distro} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.`
+    })
+  )
+  service.stop()
+  expect(launch).not.toHaveBeenCalled()
+})
+
+it('asks the start gate before a bot’s event run in a stopped distro', async () => {
+  const distro = 'event-bot'
+  await chatIn(distro)
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-stopped-distro-test-'))
+  const { store, automation } = await storeWith({
+    bot: { botId: bot.id, runsIn: 'chat', chat: { sessionId: 'home-chat' }, resultsTo: 'chat' },
+    on: [{ id: 'rule', source: 'telegram', event: 'message' }]
+  })
+  vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([
+    { ...AGENT_HOME, folderPath: `\\\\wsl.localhost\\${distro}\\home\\dev\\bot` }
+  ])
+  const launch = vi.fn().mockRejectedValue(new Error('reached'))
+  const service = new AutomationService(store, { botDispatcher: launch })
+  const event: AutomationRunEvent = {
+    triggerId: 'rule',
+    source: 'telegram',
+    event: 'message',
+    key: 'message-1',
+    occurredAt: Date.now()
+  }
+  const reserve = vi.fn<EventStartGate['reserve']>()
+  const gate = { reserve, created: vi.fn() }
+
+  reserve.mockResolvedValueOnce({ retryAt: Date.now() + 60_000 })
+  expect(await service.runForEvent(automation.id, event, gate)).toBeNull()
+  expect(reserve).toHaveBeenCalledTimes(1)
+  expect(store.listAutomationRuns(automation.id)).toEqual([])
+
+  // An event is not repeated, so once let through it may start the distro.
+  reserve.mockResolvedValueOnce({ event, runId: 'run-1' })
+  await service.runForEvent(automation.id, event, gate)
+  expect(launch).toHaveBeenCalledTimes(1)
 })

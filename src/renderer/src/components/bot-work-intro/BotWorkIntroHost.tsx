@@ -6,6 +6,7 @@ import {
   SIDEBAR_SECTIONS_INTRO_BLOCKERS,
   sidebarSectionsIntroDue
 } from '@/components/sidebar/sections-intro/sidebar-sections-intro-due'
+import { useUnifiedIntroShowing } from '@/components/sidebar/unified-intro/launcher-intro'
 import { readBots, useBotsEnabled, useBotWorkIntros } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { openBotWorkSettings } from '@/lib/bots/settings/bot-settings-open'
@@ -48,6 +49,7 @@ export function BotWorkIntroHost({
   const [closed, setClosed] = useState(false)
   const [hadTurn, setHadTurn] = useState(false)
   const stackOccupied = useNotificationCardStackOccupied()
+  const unifiedIntro = useUnifiedIntroShowing()
   const blocked = useAppStoreFields(
     [...SIDEBAR_SECTIONS_INTRO_BLOCKERS, 'settings'],
     (state) =>
@@ -72,7 +74,13 @@ export function BotWorkIntroHost({
   }, [intros])
   const due = mergeBotWorkIntros(intros).card && botsEnabled && !isPairedWebClientWindow()
   // Once open, the card itself occupies the stack.
-  const open = due && !closed && onboarded && !blocked && (hadTurn || !(noticeDue || stackOccupied))
+  const open =
+    due &&
+    !closed &&
+    onboarded &&
+    !unifiedIntro &&
+    !blocked &&
+    (hadTurn || !(noticeDue || stackOccupied))
   if (open && !hadTurn) {
     setHadTurn(true)
   }

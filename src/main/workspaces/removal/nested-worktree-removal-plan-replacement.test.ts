@@ -30,7 +30,7 @@ it('stops nested child deletion and reports replacementCheckoutAtPath without de
   )
 
   expect(outcome).toEqual({
-    preserved: [
+    nestedPreservedBranches: [
       { worktreeId: composeWorktreeId('repo-1', deepest.path), branchName: 'leaf', head: '1111111' }
     ],
     replacementCheckoutAtPath: true

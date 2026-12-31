@@ -1,3 +1,4 @@
+import { withSignInReason } from '../../telemetry/sign-in-failure'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -43,7 +44,7 @@ export async function prepareClaudeSignInBrowser(
 ): Promise<ClaudeSignInBrowser> {
   const isWsl = folder.linuxPath !== null && folder.wslDistro !== null
   if (!canCopyClaudeSignInLink(process.platform === 'win32', isWsl ? 'wsl' : 'host')) {
-    throw new HostCopyError('claudeSignInFailed')
+    throw withSignInReason(new HostCopyError('claudeSignInFailed'), 'unknown')
   }
   const helperPath = join(folder.windowsPath, HELPER_NAME)
   const linkPath = `${helperPath}${LINK_SUFFIX}`
@@ -58,7 +59,7 @@ export async function prepareClaudeSignInBrowser(
   } catch (error) {
     console.warn('[claude-accounts] Could not prepare the Claude sign-in browser:', error)
     await dispose().catch(() => {})
-    throw new HostCopyError('claudeSignInFailed')
+    throw withSignInReason(new HostCopyError('claudeSignInFailed'), 'storage')
   }
   return {
     path: isWsl && folder.linuxPath ? posix.join(folder.linuxPath, HELPER_NAME) : helperPath,

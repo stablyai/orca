@@ -9,7 +9,7 @@ const MAX_RESTORED_PASTES = 256
 
 type PathApi = typeof path.posix
 
-export type RestoredNativeChatPaste = { path: string; kept: boolean; exists: boolean }
+type RestoredNativeChatPaste = { path: string; kept: boolean; exists: boolean }
 
 export function nativeChatPasteFolder(): string {
   return path.join(getAppEnvironment().getPath('userData'), NATIVE_CHAT_PASTE_FOLDER)

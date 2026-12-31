@@ -1,8 +1,12 @@
+import { ClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-router'
+import { ClaudeAccountSelection } from '../claude-accounts/selection/claude-account-selection'
+import { CodexAccountSelection } from '../codex-accounts/account-management/codex-account-selection'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { rmSync, mkdtempSync, mkdirSync, symlinkSync } from 'node:fs'
+import { existsSync, writeFileSync, rmSync, mkdtempSync, mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
+  readPersistedState,
   closeTestStores,
   testState,
   createStore,
@@ -10,11 +14,11 @@ import {
   writeDataFile,
   makeRepo
 } from './persistence-test-harness'
-import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
-import '../../shared/orca-profiles/constants'
+import '#shared/orca-profiles/constants'
 
 import '../observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './loading-store/terminal-bindings/pty-binding-span'
@@ -71,6 +75,123 @@ describe('Store', () => {
     _resetPtyBindingSpanSamplingForTests()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  async function savedAccount(provider: 'claude' | 'codex') {
+    const store = createStore()
+    const home = join(testState.dir, 'saved')
+    const login = join(home, provider === 'claude' ? '.credentials.json' : 'auth.json')
+    mkdirSync(home)
+    writeFileSync(login, 'fixture')
+    const account = {
+      id: 'a',
+      email: 'a@example.test',
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    }
+    await store.updateSettingsAndFlush(
+      provider === 'claude'
+        ? {
+            claudeManagedAccounts: [
+              {
+                ...account,
+                managedAuthPath: home,
+                managedAuthRuntime: 'host',
+                authMethod: 'subscription-oauth'
+              }
+            ]
+          }
+        : {
+            codexManagedAccounts: [
+              { ...account, managedHomePath: home, managedHomeRuntime: 'host' }
+            ]
+          }
+    )
+    const removeLogin = async () => rmSync(login, { force: true })
+    const selection =
+      provider === 'claude'
+        ? new ClaudeAccountSelection(
+            store,
+            {
+              evictInactiveClaudeCache: vi.fn(),
+              refreshForClaudeAccountChange: vi.fn().mockResolvedValue(undefined)
+            },
+            {
+              router: new ClaudeProfileRouter({
+                getSettings: () => store.getSettings(),
+                dataRoot: testState.dir,
+                userHome: testState.dir,
+                env: {}
+              }),
+              syncForCurrentSelection: vi.fn(),
+              publishAll: vi.fn(),
+              prepareAccountFolder: vi.fn(),
+              removeAccountFolder: removeLogin
+            }
+          )
+        : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only removal runs, with an isolated login file.
+          new CodexAccountSelection({
+            store,
+            lifecycle: {},
+            rateLimits: { evictInactiveCodexCache: vi.fn() },
+            runtimeHome: { syncForCurrentSelection: vi.fn() },
+            removeManagedHome: removeLogin,
+            discardResetAttempts: vi.fn(),
+            resolveSystemDefault: vi.fn()
+          } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
+    await store.updateSettingsAndFlush({ pausedAccounts: { [provider]: ['a'] } })
+    return { selection, login, store }
+  }
+
+  it.each(['claude', 'codex'] as const)(
+    'saves the %s removal before returning even if Orca stops immediately',
+    async (provider) => {
+      const { selection, login, store } = await savedAccount(provider)
+      const announced = {}
+      store.onSettingsChanged((updates) => Object.assign(announced, updates))
+      await selection.remove('a')
+      expect(existsSync(login)).toBe(false)
+      expect(readPersistedState().settings[`${provider}ManagedAccounts`]).toEqual([])
+      expect(announced).toMatchObject({ providerAccountOrder: { [provider]: [] } })
+      expect(announced).toHaveProperty('pausedAccounts', {})
+      expect(announced).not.toHaveProperty('notifications')
+    }
+  )
+
+  it('keeps the Codex login when saving fails and lets the user retry', async () => {
+    const { selection, login, store } = await savedAccount('codex')
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      throw new Error('settings write failed')
+    })
+    await expect(selection.remove('a')).rejects.toThrow('settings write failed')
+    expect(existsSync(login)).toBe(true)
+    expect(store.getSettings()).toMatchObject({
+      pausedAccounts: { codex: ['a'] },
+      providerAccountOrder: { codex: ['a'] }
+    })
+    await selection.remove('a')
+    expect(existsSync(login)).toBe(false)
+    expect(readPersistedState().settings.codexManagedAccounts).toEqual([])
+  })
+
+  it('does not restore a Codex selection cleared ahead of a queued removal', async () => {
+    const { selection, store } = await savedAccount('codex')
+    const [account] = store.getSettings().codexManagedAccounts
+    store.updateSettings({
+      codexManagedAccounts: [account, { ...account, id: 'b' }],
+      activeCodexManagedAccountId: 'b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} }
+    })
+    const cleared = store.updateSettingsAndFlush({
+      activeCodexManagedAccountId: null,
+      activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
+    })
+    await Promise.all([cleared, selection.remove('a')])
+    expect(readPersistedState().settings.activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
   })
 
   it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {

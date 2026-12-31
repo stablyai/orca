@@ -1,6 +1,6 @@
-import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
-import { ARTIFACT_MAX_CONTENT_BYTES } from '../../../../../shared/artifacts/artifacts'
-import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
+import type { ArtifactWriteRequest } from '#shared/artifacts/artifacts'
+import { ARTIFACT_MAX_CONTENT_BYTES } from '#shared/artifacts/artifacts'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
 import { ArtifactPublishPreparationError } from '@/components/artifacts/artifact-publish-flow'
 import {

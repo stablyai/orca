@@ -47,7 +47,7 @@ const RuntimeRelayReachSchema = lazyZodSchema(() =>
   })
 )
 
-export type RuntimeRelayReach = z.infer<typeof RuntimeRelayReachSchema>
+type RuntimeRelayReach = z.infer<typeof RuntimeRelayReachSchema>
 
 export function runtimeRelayEndpoint(relay: PairingRelay): string {
   const reach: RuntimeRelayReach = {

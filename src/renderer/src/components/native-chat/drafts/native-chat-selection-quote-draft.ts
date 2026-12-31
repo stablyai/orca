@@ -4,7 +4,7 @@ import {
   updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { appendPromptDocumentText } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { appendNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { appendNativeChatQuote } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 
 export function withQuoteAppended<Draft extends { text: string; document?: JSONContent }>(
   draft: Draft,

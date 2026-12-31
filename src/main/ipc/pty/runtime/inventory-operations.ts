@@ -3,7 +3,7 @@ import { getProvider, localProvider, registeredPtyProviders } from '../../../pro
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
@@ -19,8 +19,8 @@ import {
   inventoriesCurrentDaemon
 } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
 import { daemonRuntimeDirFor } from '../../../daemon/endpoint/publication/daemon-runtime-dir'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { errorMessage } from '#shared/errors/error-message'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import { mayUnaskedDaemonRunSessions } from '../../../daemon/providers/routing/daemon-unlisted-session'
 

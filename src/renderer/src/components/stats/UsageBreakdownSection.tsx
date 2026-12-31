@@ -54,18 +54,18 @@ function usageRowCounts(row: UsageBreakdownRow, unit: 'events' | 'turns', t?: Tr
   return `${sessionCountLabel(row.sessions, t)} • ${activityCountLabel(row.eventsOrTurns, unit, t)}`
 }
 
-function rowCostSuffix(row: UsageBreakdownRow, t: Translate): string {
+function rowCostSuffix(row: UsageBreakdownRow, t: Translate, intlLocale: string): string {
   if (row.pricingSource === 'custom' && row.isExplicitZeroRate) {
     return ` • ${t('stats.usageBreakdown.customZeroCost', '$0.00 est. (custom $0 rate)')}`
   }
   if (row.estimatedCostUsd !== null && row.estimatedCostUsd !== undefined) {
     if (row.pricingSource === 'custom') {
       return ` • ${t('stats.usageBreakdown.customCostEstimate', '{{cost}} est. (custom)', {
-        cost: formatCost(row.estimatedCostUsd)
+        cost: formatCost(row.estimatedCostUsd, intlLocale)
       })}`
     }
     return ` • ${t('stats.usageBreakdown.costEstimate', '{{cost}} est.', {
-      cost: formatCost(row.estimatedCostUsd)
+      cost: formatCost(row.estimatedCostUsd, intlLocale)
     })}`
   }
   if (row.pricingSource === 'unpriced') {
@@ -108,7 +108,7 @@ export function UsageBreakdownSection({
                 {row.hasInferredPricing
                   ? ` ${t('auto.components.stats.UsageBreakdownSection.247c93ca92', '• inferred pricing')}`
                   : ''}
-                {rowCostSuffix(row, t)}
+                {rowCostSuffix(row, t, intlLocale)}
               </span>
               {onConfigureModelPricing && row.canConfigurePricing ? (
                 <Button

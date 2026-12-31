@@ -57,6 +57,8 @@ export const realpath = (path: string): Promise<string> => nativeFs().realpath(p
 export const open: typeof nodeFs.promises.open = (path, flags, mode) =>
   nativeFs().promises.open(path, flags, mode)
 export const lstatBigInt = (path: string) => nativeFs().promises.lstat(path, { bigint: true })
+export const readFileBytes = (path: string, options?: { signal?: AbortSignal }): Promise<Buffer> =>
+  nativeFs().promises.readFile(path, options)
 export const readUtf8File = (path: string): Promise<string> =>
   nativeFs().promises.readFile(path, 'utf8')
 

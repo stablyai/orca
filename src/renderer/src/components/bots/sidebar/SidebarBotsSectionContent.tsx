@@ -7,6 +7,8 @@ import { BotFolderProvider } from '../folders/BotFolderProvider'
 import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from '../sharing/use-review-folder'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import type { Bot } from '#shared/bot-types'
 import React, { useRef, useState } from 'react'
 import { WorktreeSidebarDropIndicator } from '@/components/sidebar/worktree-list/drag/WorktreeSidebarDropIndicator'
 import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
@@ -123,6 +125,10 @@ export function SidebarBotsSectionContent({
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
   const review = useReviewFolder(onOpenBot)
+  // Stable, so one bot's waiting panes don't re-render every row.
+  const reviewBot = useLatestHandler((bot: Bot) =>
+    review({ bots: [bot], permissions: list.permissions, rooms: [] }, 'bot')
+  )
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
     activeWorkspaceId: botWorkspaceId,
@@ -350,6 +356,7 @@ export function SidebarBotsSectionContent({
                         const props = {
                           bot: entry.bot,
                           asks: list.permissions.get(botRefKey(entry.bot))?.length ?? 0,
+                          elsewhere: list.elsewhere.get(entry.id),
                           home: entry.home,
                           rowRef,
                           isActive: isActiveHome(entry.bot, entry.home.id),
@@ -359,6 +366,7 @@ export function SidebarBotsSectionContent({
                           alwaysExpanded: tabScoped,
                           ignoreSleepingWorkers: tabScoped,
                           onShortcutWorkersChange,
+                          onReview: reviewBot,
                           ...rename,
                           selection: selectionForEntry(entry)
                         }
