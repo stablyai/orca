@@ -74,7 +74,10 @@ export function renderSidebarFeedRows(
 }
 
 export function sectionSidebarFeedRows(
-  planned: Pick<SidebarFeedPlan, 'plan' | 'workspaceHostOrder' | 'orderedHostOptions' | 'hostScoped'>,
+  planned: Pick<
+    SidebarFeedPlan,
+    'plan' | 'workspaceHostOrder' | 'orderedHostOptions' | 'hostScoped'
+  >,
   view: SidebarHostSectionView,
   rows: SidebarFeedRows['rows'],
   collapsed: ReadonlySet<string>,

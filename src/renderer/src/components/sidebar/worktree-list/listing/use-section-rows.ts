@@ -20,8 +20,8 @@ import type { Row } from '#shared/sidebar-list/row-types'
 import type { SectionRowsArgs } from './sidebar-list-model'
 import { getLogicalRepoOrderRankById } from '#shared/sidebar-list/sections/project-section-order'
 import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
-import { sectionSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import { deferHostSectionCollapse } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { sectionSidebarFeedRows } from '#shared/sidebar-list/feed/sidebar-feed-rows'
+import { deferHostSectionCollapse } from '#shared/sidebar-list/hosts/host-section-collapse'
 import {
   mayDrawHostSections,
   usesSidebarHostSections

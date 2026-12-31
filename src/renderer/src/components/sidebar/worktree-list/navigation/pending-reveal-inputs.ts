@@ -34,7 +34,7 @@ import {
   rowKeyMatchesRenderRow
 } from './render-row-lookup'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
-import { hasHostScopedGroups } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { hasHostScopedGroups } from '#shared/sidebar-list/hosts/host-section-collapse'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'

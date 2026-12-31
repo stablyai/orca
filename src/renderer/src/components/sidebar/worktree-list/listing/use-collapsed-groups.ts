@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { renderSidebarFeedRows } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import { hasHostScopedGroups } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { renderSidebarFeedRows } from '#shared/sidebar-list/feed/sidebar-feed-rows'
+import { hasHostScopedGroups } from '#shared/sidebar-list/hosts/host-section-collapse'
 import { getWorktreeRevealCollapsedGroupKeys } from '../navigation/worktree-reveal-group-keys'
 import type { AppState } from '@/store/types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

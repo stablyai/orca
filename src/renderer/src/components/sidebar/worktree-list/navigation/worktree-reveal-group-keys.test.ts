@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { repo, worktree } from '../grouping/worktree-list-groups-test-fixtures'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
 

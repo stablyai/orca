@@ -1,4 +1,4 @@
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 
 type UiUnloadState = Parameters<typeof buildActiveViewUnloadPatch>[0] & {
