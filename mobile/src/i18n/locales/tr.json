@@ -4384,12 +4384,11 @@
       "tookTooLongNotSent": "Çok uzun sürdüğü için mesajınız gönderilmedi.",
       "mayStillBeClosing": "{{agent}} hâlâ kapanıyor olabilir. Biraz bekleyip yeniden deneyin.",
       "closeOtherCodexChats": "Diğer Codex sohbetlerinizi kapatın, iki dakika bekleyip yeniden deneyin.",
-      "programMissing": "{{host}} üzerinde gerekli bir program eksik.",
+      "programMissing": "{{host}} üzerinde gerekli bir şey eksik.",
       "notAllowed": "{{host}} üzerinde Orca'nın izinlerini kontrol edin.",
       "storageFull": "{{host}} üzerinde depolama alanı açın.",
       "folderNotPrivate": "Diğer kullanıcılar {{host}} üzerindeki Orca veri klasörünü açabilir.",
       "exitedWhileStarting": "{{agent}} başlatılırken sonlandı {{status}}.",
-      "checkInTerminal": "{{agent}} uygulamasının {{host}} üzerinde bir terminalde başladığını kontrol edin.",
       "keepFolderPrivate": "Klasörün sahibi yalnızca Orca’yı çalıştıran kullanıcı olsun ve klasörü yalnızca o açabilsin.",
       "heldByOrcaServer": "Orca'nın kendi Codex sunucusu bu konuşmayı hâlâ tutuyor.",
       "couldNotContinue": "{{agent}} yeniden başlatmanın ardından devam edemedi."

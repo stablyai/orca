@@ -71,8 +71,19 @@ describe('saved start-failure rows on the phone', () => {
       'a missing program under /compact',
       "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Run /compact again.",
       { kind: 'startFailed', startProblem: { reason: 'programMissing' } },
-      "Claude couldn't start. A program it needs is missing on MacBook Pro. Run /compact again.",
-      'Check that Claude starts in a terminal on MacBook Pro.'
+      "Claude couldn't start. Something it needs is missing on MacBook Pro. Run /compact again.",
+      undefined
+    ],
+    [
+      'a missing program with its exit and output',
+      "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Check that Claude starts in a terminal there, then send your message again.",
+      {
+        kind: 'startFailed',
+        startProblem: { reason: 'programMissing' },
+        detail: { text: '(code 127)\nnode: not found', audience: 'log' }
+      },
+      "Claude couldn't start. Something it needs is missing on MacBook Pro.",
+      'Claude exited while starting (code 127).\nnode: not found'
     ],
     [
       'an open folder under /clear',
