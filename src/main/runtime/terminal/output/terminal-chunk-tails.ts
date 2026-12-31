@@ -9,6 +9,7 @@ import {
   tailGainedNewerBlockedReason
 } from '../wait/terminal-wait-tail-state'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
+import type { PublishedTerminalOutput } from './terminal-published-output-ring'
 import type { ShellCommandMarks } from './shell-command-marks'
 import { appendNormalizedToTailBuffer } from './tail/terminal-tail-buffer'
 import {
@@ -20,7 +21,7 @@ import {
 } from './tail/terminal-tail-state'
 import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-normalization'
 
-type OutputChunk = { ptyId: string; data: string; at: number }
+type OutputChunk = PublishedTerminalOutput & { ptyId: string; at: number }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
 
 /** Appends each chunk to the last lines kept for a terminal, and to those of the panes showing it. */
@@ -33,9 +34,9 @@ export class TerminalChunkTails {
     private readonly shellCommandMarks: ShellCommandMarks
   ) {}
 
-  record(ptyId: string, data: string, at: number): void {
+  record(chunk: OutputChunk): void {
     const { records, registry } = this.deps
-    const chunk: OutputChunk = { ptyId, data, at }
+    const { ptyId, data } = chunk
     const pty = registry().ensurePtyRecord(ptyId)
     const leaves = records.getLeavesForPty(ptyId)
     const pendingAnsiBefore = pty?.tailPendingAnsi ?? null
@@ -75,7 +76,7 @@ export class TerminalChunkTails {
 
   private appendToPty(
     pty: RuntimePtyWorktreeRecord,
-    { ptyId, data, at }: OutputChunk
+    { ptyId, data, at, seq, rawLength, transformed }: OutputChunk
   ): NormalizedChunk {
     this.deps.records.terminalIdentity.setPtyConnected(pty, true)
     pty.disconnectedAt = null
@@ -84,13 +85,31 @@ export class TerminalChunkTails {
     if (normalized.text) {
       pty.lastTextOutputAt = at
     }
-    pty.tailPendingAnsi = normalized.pendingAnsi
     this.shellCommandMarks.notePaintMarks(
       ptyId,
       observeTerminalCommandPaint(pty, data, normalized.text, at)
     )
-    appendToTail(pty, normalized)
-    this.deps.input.waitBlockedChecks.schedule(ptyId, normalized.text, at)
+    // The snapshot may already show this live output. Only the line buffers skip it.
+    let tail = normalized
+    if (pty.tailSeedThrough !== undefined) {
+      const covered = pty.tailSeedThrough - (seq - rawLength)
+      if (seq >= pty.tailSeedThrough) {
+        pty.tailSeedThrough = undefined
+      }
+      if (covered > 0) {
+        if (covered >= rawLength) {
+          return normalized
+        }
+        if (transformed || rawLength !== data.length) {
+          pty.tailTruncated = true
+          return normalized
+        }
+        tail = normalizeTerminalChunk(data.slice(covered), pty.tailPendingAnsi)
+      }
+    }
+    pty.tailPendingAnsi = tail.pendingAnsi
+    appendToTail(pty, tail)
+    this.deps.input.waitBlockedChecks.schedule(ptyId, tail.text, at)
     return normalized
   }
 

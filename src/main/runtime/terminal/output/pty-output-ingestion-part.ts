@@ -63,7 +63,14 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       escapeTail,
       ...(titleScan.headlessOscTitle ? { oscTitle: titleScan.headlessOscTitle } : {})
     })
-    this.chunkTails.record(ptyId, data, at)
+    this.chunkTails.record({
+      ptyId,
+      data,
+      at,
+      seq: outputSequence,
+      rawLength: sequenceChars,
+      transformed
+    })
     this.applyTitlesAndStatus(ptyId, statusChunk, titleScan, previousTitleTail)
     output.terminalStreamConsumers.publish(
       ptyId,

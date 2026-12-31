@@ -45,7 +45,7 @@ export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRe
 }
 
 // Deliberately untouched: historical bytes must not read as fresh activity or a live wait signal.
-function applyRestoredTerminalTailSeed(
+export function applyRestoredTerminalTailSeed(
   record: RestorableTerminalTailRecord,
   seed: RestoredTerminalTailSeed,
   options: { cloneRings?: boolean; claimOwner?: boolean } = {}

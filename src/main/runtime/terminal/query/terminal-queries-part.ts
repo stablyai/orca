@@ -12,6 +12,7 @@ import type { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-fil
 import type { LocalTerminalCensus } from '../../session-tabs/inventory/local-terminal-census'
 import type { RestoredTerminalPlacement } from '../../workspaces/persisted-surfaces/restored-terminal-placement'
 import type { LiveTerminalPlacement } from '../adoption/unshown-live-terminal-placement'
+import { readHandlePtyId } from '../input/terminal-send-target'
 import type { ActiveTerminalLookup } from '../focus/active-terminal-lookup'
 import type { TerminalFocus } from '../focus/terminal-focus'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
@@ -73,9 +74,19 @@ export class TerminalQueriesPart implements TerminalQueries {
 
   readTerminal(
     handle: string,
-    opts: { cursor?: number; limit?: number; screen?: boolean } = {},
+    opts: { cursor?: number; limit?: number; screen?: boolean; waitForAttach?: boolean } = {},
     providerSnapshot: RuntimeProviderSnapshotReadOptions = {}
   ): Promise<RuntimeTerminalRead> {
+    const { records, ptyHost } = this.deps
+    const ptyId = opts.waitForAttach && !opts.screen ? readHandlePtyId(records, handle) : null
+    if (ptyId) {
+      // A cursor issued against early output would repeat those lines once their prefix arrives.
+      ptyHost.mainDaemonAttachments.ensure(ptyId)
+      const pending = ptyHost.mainDaemonAttachments.pending(ptyId)
+      if (pending) {
+        return pending.then(() => this.controls.terminalReads.read(handle, opts, providerSnapshot))
+      }
+    }
     return this.controls.terminalReads.read(handle, opts, providerSnapshot)
   }
 

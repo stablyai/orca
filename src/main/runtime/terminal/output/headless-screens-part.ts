@@ -22,10 +22,16 @@ import type {
   HeadlessTerminalSnapshots
 } from './headless-terminal-snapshots'
 import type { PaintedTerminalReads } from './painted-terminal-reads'
-import type { AttachProviderSequence } from './provider-sequence-reconciliation'
+import type { TerminalPublishedOutputRing } from './terminal-published-output-ring'
+import { prepareLeafTailMirrorMatches } from './tail/terminal-tail-state'
+import {
+  providerSnapshotLead,
+  type AttachProviderSequence
+} from './provider-sequence-reconciliation'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import {
+  applyRestoredTerminalTailSeed,
   applyRestoredTerminalTailSeedToTargets,
   buildRestoredTerminalTailSeed,
   restoredTerminalTailSeedAllowed
@@ -120,10 +126,20 @@ export class HeadlessScreensPart implements HeadlessScreens {
 
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
-    runtimeSequenceAtSpawnStart?: number
+    providerSequence: AttachProviderSequence,
+    runtimeSequenceAtSpawnStart?: number,
+    snapshot?: string,
+    ring?: TerminalPublishedOutputRing
   ): number {
     const { output, pruning } = this.deps
+    if (
+      ring &&
+      snapshot &&
+      providerSequence.generation === 'continued' &&
+      !output.outputSequences.reconciled().has(ptyId)
+    ) {
+      this.joinFirstAttachTail(ptyId, providerSequence, snapshot, ring)
+    }
     const synchronized = output.outputSequences.synchronize(
       ptyId,
       providerSequence,
@@ -149,6 +165,49 @@ export class HeadlessScreensPart implements HeadlessScreens {
       })
     }
     return synchronized.sequence
+  }
+
+  private joinFirstAttachTail(
+    ptyId: string,
+    sequence: AttachProviderSequence,
+    snapshot: string,
+    ring: TerminalPublishedOutputRing
+  ): void {
+    const { records, output, registry, input } = this.deps
+    const early = output.getPtyOutputSequence(ptyId)
+    const lead = providerSnapshotLead(sequence)
+    const pty = early || lead ? registry().ensurePtyRecord(ptyId) : null
+    if (!pty) {
+      return
+    }
+    const leaves = records.getLeavesForPty(ptyId)
+    const mirrors = prepareLeafTailMirrorMatches(pty, leaves)
+    const targets = [pty, ...leaves.filter((_, i) => mirrors[i])]
+    // Still in the pre-attach numbering and grid. A later checkpoint may cover part of this stream.
+    const point = ring.pointAt(lead)
+    const suffix = early <= lead ? [] : point && ring.readAfter(point, early)
+    if (!suffix) {
+      for (const target of targets) {
+        target.tailTruncated = true
+      }
+      return
+    }
+    const seed = buildRestoredTerminalTailSeed(
+      snapshot + suffix.map((chunk) => chunk.data).join('')
+    )
+    if (!seed) {
+      return
+    }
+    const checks = input().waitBlockedChecks
+    checks.flushPending(ptyId)
+    for (const target of targets) {
+      applyRestoredTerminalTailSeed(target, seed, { claimOwner: target === pty })
+      target.tailWaitState = undefined
+    }
+    if (lead > early) {
+      pty.tailSeedThrough = sequence.value + lead
+    }
+    checks.primeBaselineFromSeededTail(ptyId, true)
   }
 
   resolveProviderSnapshotSequence(

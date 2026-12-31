@@ -25,6 +25,7 @@ export function clearObservedPtyState(pty: RuntimePtyWorktreeRecord): void {
   pty.managementTitle = null
   pty.managementTitleAt = null
   pty.waitBlockedAt = null
+  pty.tailSeedThrough = undefined
   pty.tailWaitState = undefined
   pty.commandPaint = undefined
 }
@@ -49,6 +50,7 @@ export function releasePtyTranscript(pty: RuntimePtyWorktreeRecord): void {
   pty.tailPartialLine = ''
   pty.tailPendingAnsi = ''
   pty.tailRedrawCursor = null
+  pty.tailSeedThrough = undefined
   pty.tailTruncated = false
   pty.tailLinesTotal = 0
   pty.tailPreview = keptPreview

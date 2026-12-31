@@ -114,7 +114,7 @@ export class WaitBlockedChecks {
   }
 
   // Prime seeded history without timestamps; only newly gained prompts in live output may stamp waitBlockedAt.
-  primeBaselineFromSeededTail(ptyId: string): void {
+  primeBaselineFromSeededTail(ptyId: string, replace = false): void {
     const pty = this.host.getPty(ptyId)
     if (!pty) {
       return
@@ -124,7 +124,7 @@ export class WaitBlockedChecks {
       state = createWaitBlockedCheckState()
       this.states.set(ptyId, state)
     }
-    if (state.lastWaitState === null) {
+    if (replace || state.lastWaitState === null) {
       state.lastWaitState = computeTerminalTailWaitState(pty.tailBuffer, pty.tailPartialLine, () =>
         readTerminalTailPreview(pty)
       )

@@ -71,6 +71,9 @@ export async function completePaneAdoption(
   })
   const beforeAttach = runtime?.parts.output.getPtyOutputSequence(owner.ptyId) ?? 0
   const initial = args.connectionId ? undefined : args.store?.getSettings?.()
+  const held = args.connectionId
+    ? undefined
+    : runtime?.parts.output.holdFirstAttachOutput(owner.ptyId)
   let incarnationId = owner.incarnationId
   try {
     const attempt = await attemptStablePaneAttach(args)
@@ -108,7 +111,9 @@ export async function completePaneAdoption(
       ? runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
           result.id,
           result.providerSequence,
-          beforeAttach
+          beforeAttach,
+          result.snapshot,
+          held?.ring
         )
       : undefined
     const earlyOutput = matchEarlyAttachOutput(result, {
@@ -268,6 +273,7 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
+    held?.release()
     runtime?.parts.registry.cancelPendingPtyRegistration(owner.ptyId, incarnationId, claim)
   }
 }

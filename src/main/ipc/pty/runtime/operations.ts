@@ -66,15 +66,23 @@ export async function attachPtyFromRuntimeController(
   if (!isRendererViewShowingPty(ptyId) && !isHiddenRendererPty(ptyId)) {
     hideRuntimeOwnedRendererDelivery(deps, ptyId)
   }
+  const records = deps.runtime?.parts.records
+  const generation = records?.ptyGenerations.of(ptyId)
+  const held = deps.runtime?.parts.output.holdFirstAttachOutput(ptyId)
   try {
     const sequenceBeforeProviderAttach = deps.runtime?.parts.output.getPtyOutputSequence(ptyId) ?? 0
     const sizeBeforeAttach = ptySizes.get(ptyId)
     const attachResult = await provider.attach(ptyId)
+    if (generation !== undefined && !records?.ptyGenerations.isCurrent(ptyId, generation)) {
+      return false
+    }
     if (attachResult?.providerSequence) {
       deps.runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
         ptyId,
         attachResult.providerSequence,
-        sequenceBeforeProviderAttach
+        sequenceBeforeProviderAttach,
+        attachResult.snapshot,
+        held?.ring
       )
     }
     if (attachResult) {
@@ -87,6 +95,8 @@ export async function attachPtyFromRuntimeController(
     return true
   } catch {
     return false
+  } finally {
+    held?.release()
   }
 }
 

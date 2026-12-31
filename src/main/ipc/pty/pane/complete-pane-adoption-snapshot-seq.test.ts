@@ -80,6 +80,7 @@ describe('continued attach snapshotSeq during live output', () => {
   it('places output that beats the first reattach reply against its snapshot, so none is repeated or lost', async () => {
     const runtime = createRuntime()
     const ptyId = 'pty-adopt-early-output'
+    const pty = runtime.parts.registry.recordPtyWorktree(ptyId, WORKTREE_ID, { connected: true })
     const window = new FakeWindow()
     const session = createPtyIpcSession({ mainWindow: window.asDelivery(), runtime })
     wirePtyIpcSession(session)
@@ -122,6 +123,7 @@ describe('continued attach snapshotSeq during live output', () => {
       print('five')
       session.flushPendingData()
 
+      expect(pty.tailPartialLine).toBe('zero one two three four five')
       const early = adopted?.result.earlyOutput
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow records the payloads main sent on pty:data.
       const sent = window.webContents.sentOn('pty:data') as { data: string; seq?: number }[]

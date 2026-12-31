@@ -189,7 +189,7 @@ type PublishedOutputSource = {
   subscribe: (listener: TerminalDataListener) => () => void
 }
 
-/** Rings exist only while a phone stream, or a stream it may resume, holds one, so desktop-only PTYs pay nothing. */
+/** Shared while a first attach or a resumable phone stream holds the PTY output. */
 export class TerminalPublishedOutputRings {
   private readonly rings = new Map<
     string,

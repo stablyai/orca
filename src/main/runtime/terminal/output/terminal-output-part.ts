@@ -29,6 +29,7 @@ import {
   type RuntimeTerminalDataMeta,
   RuntimeTerminalStreamConsumers
 } from './runtime-terminal-stream-consumers'
+import { restoredTerminalTailSeedAllowed } from './tail/terminal-tail-restore-seed'
 import { terminalLastOutput } from './tail/terminal-tail-read'
 import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
 import type { TerminalOutput, TerminalOutputDeps } from './terminal-output-contract'
@@ -197,6 +198,14 @@ export class TerminalOutputPart implements TerminalOutput {
     listener: (data: string, meta?: RuntimeTerminalDataMeta) => void
   ): () => void {
     return this.terminalStreamConsumers.subscribe(ptyId, listener)
+  }
+
+  holdFirstAttachOutput(ptyId: string) {
+    const pty = this.deps.records.ptysById.get(ptyId)
+    if (this.outputSequences.has(ptyId) || (pty && !restoredTerminalTailSeedAllowed(pty))) {
+      return undefined
+    }
+    return this.retainPublishedTerminalOutput(ptyId)
   }
 
   /** Keeps this PTY's published output from now on, so a phone stream can later resume from it. */

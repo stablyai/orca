@@ -38,6 +38,12 @@ import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 import { forwardLaunchEnvToWsl } from './terminal-project-env'
 import { spawnAdmittedStart } from './spawn-admitted-start'
 
+function holdResumedOutput(ctx: PtySpawnOperationState, ptyId: string) {
+  return ctx.ownsNewIncarnation
+    ? undefined
+    : ctx.deps.runtime?.parts.output.holdFirstAttachOutput(ptyId)
+}
+
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
   facts: PtySpawnExecutionFacts,
@@ -45,6 +51,7 @@ export async function executePtySpawn(
 ): Promise<void> {
   const args = ctx.args
   let awaitingAnotherStart = false
+  let held: ReturnType<typeof holdResumedOutput>
   // A terminal start proves its distro started only if it began after any stop of it.
   const spawnStartedAt = performance.now()
   try {
@@ -87,6 +94,7 @@ export async function executePtySpawn(
             preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
           }
         ) ?? false
+      held = holdResumedOutput(ctx, expectedPtyId)
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
       ? (ctx.deps.runtime?.parts.output.getPtyOutputSequence(expectedPtyId) ?? 0)
@@ -292,7 +300,9 @@ export async function executePtySpawn(
         ctx.deps.runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
           ctx.result.id,
           ctx.result.providerSequence,
-          sequenceBeforeProviderSpawn
+          sequenceBeforeProviderSpawn,
+          ctx.result.snapshot,
+          ctx.result.id === expectedPtyId ? held?.ring : undefined
         ) ?? null
       ctx.provedSnapshotSeq =
         continuedSnapshotSeq ??
@@ -329,6 +339,7 @@ export async function executePtySpawn(
       joinedAnotherStart: awaitingAnotherStart
     })
   } finally {
+    held?.release()
     if (facts.preAllocatedHandle) {
       ctx.deps.trustedTerminalHandleEnv.delete(facts.preAllocatedHandle)
     }
