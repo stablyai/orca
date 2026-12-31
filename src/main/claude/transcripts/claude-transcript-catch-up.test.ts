@@ -182,6 +182,31 @@ it('never lands outside turns below a newer turn the chat already holds', async 
   ])
 })
 
+it.each([
+  ['a hidden delivery', { isMeta: true, origin: { kind: 'task' } }],
+  ['a hidden row of unknown origin', { isMeta: true }]
+])('never lands outside turns below the reply to %s the chat already holds', async (_, hidden) => {
+  const session = await chat()
+  const first = turn(0, 'root')
+  await session.append(first.lines)
+  await session.reopen('root')
+  await session.append(turn(1, first.leaf, 17 * MiB).lines)
+  await session.append(turn(2, 'd-1').lines)
+  const [prompt, reply, end] = turn(3, 'd-2').lines.trimEnd().split('\n')
+  const delivery = { ...JSON.parse(prompt), ...hidden }
+  await session.append(`${line(delivery)}${reply}\n${end}\n`)
+  // Its reply was saved here after a missed catch-up; the hidden row itself is never shown.
+  await session.reopen('d-2')
+
+  expect(await session.reopen(first.leaf)).toEqual({ covered: true, leaf: 'd-3' })
+  expect(await session.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    '(continued-outside)',
+    'assistant:answer 3'
+  ])
+})
+
 it('says so when the terminal rewound to a new first turn and the read stops before the saved leaf', async () => {
   const session = await chat()
   const first = turn(0, 'root')
