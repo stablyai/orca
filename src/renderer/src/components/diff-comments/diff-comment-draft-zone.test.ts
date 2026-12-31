@@ -189,6 +189,13 @@ it('sends each note with the code it was left on, wherever later edits move that
   rerender({ ...initialProps, editor: createFakeEditor(['// header', '', ...lines]) })
   act(runFrames)
   await act(() => lastDraftCard().context.onSubmit('Extract this'))
+  act(() => result.current.onAddCommentClickRef.current({ lineNumber: 7, top: 0 }))
+  rerender({
+    ...initialProps,
+    editor: createFakeEditor(['// header', '', ...lines.slice(0, 4), 'run()'])
+  })
+  act(runFrames)
+  await act(() => lastDraftCard().context.onSubmit('Why this value?'))
 
   expect(formatDiffComments(notes)).toBe(`File: src/app.ts
 Line: 9
@@ -206,5 +213,11 @@ Excerpt:
 >     if (open) {
 >         count += 1
 >     }
-User comment: "Extract this"`)
+User comment: "Extract this"
+
+File: src/app.ts
+Line: 7
+Excerpt:
+> const LIMIT = 5000
+User comment: "Why this value?"`)
 })

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { COMBINED_DIFF_VIEWPORT_SELECTOR } from '../editor/combined-diff/scroll-viewport/combined-diff-viewport'
+import { getDiffCommentExcerpt } from './diff-comment-excerpt'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { wasNoteBoxLeftInUse } from './note-edit-focus'
 
@@ -33,6 +34,8 @@ export type DraftZoneEntry = {
   draft: { lineNumber: number; startLine?: number }
   // The model lines `draft` was placed on; a refresh maps the draft through the edit from these.
   baseLines: string[]
+  // Read once when the box opens; by the time of a save, the noted lines may be gone.
+  selectedText: string | undefined
   body: string
   createComment: (args: SubmittedDiffComment) => Promise<boolean>
   // A save is in flight: the body must not be carried to another card, or the note could post twice.
@@ -197,7 +200,7 @@ export function showOpenedDiffCommentDraft(
 
 export type CarriedDiffCommentDraft = Pick<
   DraftZoneEntry,
-  'draft' | 'body' | 'createComment' | 'baseLines'
+  'draft' | 'body' | 'createComment' | 'baseLines' | 'selectedText'
 > & { focused: boolean; selection?: [number, number] }
 type DraftFocusRestore = Pick<CarriedDiffCommentDraft, 'focused' | 'selection'>
 export type OpenDiffCommentDraft = (
@@ -214,7 +217,7 @@ export function createDiffCommentDraftZoneEntry(
   baseLines: string[],
   initialBody: string,
   createComment: DraftZoneEntry['createComment'],
-  restore?: DraftFocusRestore
+  restore?: CarriedDiffCommentDraft
 ): DraftZoneEntry {
   const dom = document.createElement('div')
   dom.className = 'orca-diff-comment-inline'
@@ -234,6 +237,7 @@ export function createDiffCommentDraftZoneEntry(
     root,
     draft,
     baseLines,
+    selectedText: restore ? restore.selectedText : getDiffCommentExcerpt(baseLines, draft),
     body: initialBody,
     createComment,
     submitting: false,
@@ -251,6 +255,7 @@ export function snapshotDiffCommentDraft(entry: DraftZoneEntry): CarriedDiffComm
     body: entry.body,
     createComment: entry.createComment,
     baseLines: entry.baseLines,
+    selectedText: entry.selectedText,
     focused: entry.delegate.focused || (textarea !== null && wasNoteBoxLeftInUse(textarea)),
     selection: textarea ? [textarea.selectionStart, textarea.selectionEnd] : undefined
   }
