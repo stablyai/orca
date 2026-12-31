@@ -6,10 +6,10 @@ const CLICK_OVERDUE_MS = 60
 const SAME_TAP_MS = 500
 
 /** For half a second after a sideways flick Chrome gives a tap no click, so the finger's lift stands in for it. */
-export const useTapAfterFlick: typeof Native = (onPress) => {
+export const useTapAfterFlick: typeof Native = (onPress, disabled) => {
   const overdue = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const pressedAt = useRef(-Infinity)
-  useEffect(() => () => clearTimeout(overdue.current), [])
+  useEffect(() => () => clearTimeout(overdue.current), [disabled])
   const press = () => {
     clearTimeout(overdue.current)
     if (performance.now() - pressedAt.current > SAME_TAP_MS) {
@@ -20,7 +20,7 @@ export const useTapAfterFlick: typeof Native = (onPress) => {
   return {
     onPress: press,
     onPointerUp: ({ nativeEvent }) => {
-      if (nativeEvent.pointerType === 'touch') {
+      if (!disabled && nativeEvent.pointerType === 'touch') {
         clearTimeout(overdue.current)
         overdue.current = setTimeout(press, CLICK_OVERDUE_MS)
       }

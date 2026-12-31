@@ -77,7 +77,8 @@ export default function VoiceSettingsScreen({
   } | null>(null)
   // What the computer last said, to put a refused change back to.
   const confirmedSetup = useRef<MobileSpeechSetup | null>(null)
-  const readOperations = useRef(operations)
+  // The connection the last failure came from; null for one made while the computer was away.
+  const failedOn = useRef<VoiceSettingsOperations | null>(null)
   const requestEpoch = useRef(0)
   const pendingChanges = useRef(0)
   const rereadWhenSettled = useRef(false)
@@ -107,8 +108,7 @@ export default function VoiceSettingsScreen({
       setLoadError(null)
       setHostTooOld(false)
       // Back from an outage, the rows are true again and what failed meanwhile has nothing left to say.
-      if (readOperations.current !== operations) {
-        readOperations.current = operations
+      if (failedOn.current !== operations) {
         setError(null)
         setModelFailure(null)
       }
@@ -164,6 +164,7 @@ export default function VoiceSettingsScreen({
     async (params: Parameters<VoiceSettingsOperations['configure']>[0]) => {
       if (!operations) {
         triggerError()
+        failedOn.current = null
         setError('unreachable')
         return
       }
@@ -194,6 +195,7 @@ export default function VoiceSettingsScreen({
       } else {
         triggerError()
         setSetup(confirmedSetup.current)
+        failedOn.current = operations
         setError(result.error instanceof Error ? { message: result.error.message } : 'updateFailed')
       }
     },
@@ -202,6 +204,7 @@ export default function VoiceSettingsScreen({
 
   const failModel = (modelId: string, error: unknown, fallback: VoiceSettingsError) => {
     triggerError()
+    failedOn.current = operations
     setModelFailure({
       modelId,
       error: error instanceof Error ? { message: error.message } : fallback

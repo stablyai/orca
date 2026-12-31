@@ -228,8 +228,8 @@ export default function TerminalSettingsScreen() {
       show(saved)
     } catch {
       // A lost reply may still have saved it.
-      const current = await readConfirmed(hostId, client).catch(
-        () => confirmedMs.current.get(hostId) ?? null
+      const current = await readConfirmed(hostId, client).catch(() =>
+        confirmedMs.current.get(hostId)
       )
       show(current)
       if (isLatest() && current !== opt.ms) {

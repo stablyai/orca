@@ -27,6 +27,7 @@ export function useLauncherThreadStart(args: {
   placeName: string
   /** The project that workspace belongs to. */
   project: string
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
   bot: LauncherBot | null
   agent: string
   prompt: string
@@ -42,7 +43,8 @@ export function useLauncherThreadStart(args: {
   const [starting, setStarting] = useState(false)
   const inFlight = useRef(false)
   const retry = useRef<{ target: string; text: string; id: string } | null>(null)
-  const unanswered = useRef(false)
+  // Where a start with no answer yet went.
+  const unanswered = useRef<SentPlace | null>(null)
   // Set once the launcher closed on a start with no answer yet: how it ends is told there.
   const left = useRef<WorkspaceSend | null>(null)
   const closed = useRef(false)
@@ -59,7 +61,13 @@ export function useLauncherThreadStart(args: {
       return
     }
     inFlight.current = true
-    unanswered.current = true
+    const server = bot ? serverOf(bot.executionHost) : args.repoServer
+    unanswered.current = {
+      project: bot ? '' : args.project,
+      executionHost: server,
+      computer: server && args.hostLabelById?.get(server),
+      thread: true
+    }
     setStarting(true)
     try {
       const target =
@@ -93,7 +101,7 @@ export function useLauncherThreadStart(args: {
               hostSettings: args.hostSettings
             })
           : null
-      unanswered.current = false
+      unanswered.current = null
       if (!result) {
         return
       }
@@ -129,6 +137,7 @@ export function useLauncherThreadStart(args: {
       }
     } finally {
       inFlight.current = false
+      unanswered.current = null
       setStarting(false)
     }
   }
@@ -143,17 +152,17 @@ export function useLauncherThreadStart(args: {
         source: null,
         place: SentPlace,
         withNote: boolean
-      ) => WorkspaceSend,
-      projectComputer: string | undefined
+      ) => WorkspaceSend
     ): boolean => {
+      // A second Back while the sheet slides away has nothing more to hand over.
+      if (left.current) {
+        return true
+      }
       if (!unanswered.current) {
         return false
       }
-      const place: SentPlace = args.bot
-        ? { project: '', executionHost: serverOf(args.bot.executionHost) }
-        : { project: args.project, executionHost: args.repoServer, computer: projectComputer }
       // The text goes along, so it can't be sent a second time.
-      left.current = send(true, null, { ...place, thread: true }, false)
+      left.current = send(true, null, unanswered.current, false)
       return true
     }
   }

@@ -449,7 +449,7 @@ function SwipeActionButton({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const Icon = action.icon
-  const tap = useTapAfterFlick(onPress)
+  const tap = useTapAfterFlick(onPress, disabled)
   const inward = side === 'leading' ? 1 : -1
   const full = actionsWidth(count)
   const rest = ACTION_GAP + place * (ACTION_SIZE + ACTION_GAP)
