@@ -39123,6 +39123,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Чтобы отправить, вернитесь к чату на исходном компьютере или удалите упоминания ботов.",
     "searchingFor": "Поиск «{{query}}»…",
     "chatWith": "Чат с {{name}}",
     "messageContact": "Написать {{name}}",

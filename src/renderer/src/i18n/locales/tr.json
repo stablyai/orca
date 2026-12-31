@@ -37757,6 +37757,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Göndermek için özgün bilgisayardaki sohbete geri dönün veya bot bahsetmelerini kaldırın.",
     "searchingFor": "“{{query}}” aranıyor…",
     "chatWith": "{{name}} ile sohbet et",
     "messageContact": "{{name}} adlı kişiye mesaj gönder",

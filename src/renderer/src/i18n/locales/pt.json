@@ -38456,6 +38456,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Volte para o chat no computador original ou remova as menções a bots para enviar.",
     "searchingFor": "Buscando por “{{query}}”…",
     "chatWith": "Conversar com {{name}}",
     "messageContact": "Enviar mensagem para {{name}}",
