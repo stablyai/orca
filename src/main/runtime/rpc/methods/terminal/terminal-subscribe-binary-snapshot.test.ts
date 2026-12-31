@@ -35,6 +35,8 @@ const BEFORE_CUT = '$ claude\r\n\x1b[38;2;200;'
 const AFTER_CUT = '30;30mError\x1b[0m'
 
 type PhonePublication = {
+  /** The server saw nothing of `beforeCut`. */
+  reattached?: boolean
   /** Bytes the model parsed before the snapshot; its seq is their length. */
   beforeCut?: string
   /** Live bytes the phone receives once the stream is live. */
@@ -81,7 +83,8 @@ async function publishToPhone({
   lateFrom,
   lateQueriesOverflow = false,
   lateFirst,
-  isMobile = true
+  isMobile = true,
+  reattached = false
 }: PhonePublication = {}): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
   await model.write(beforeCut)
@@ -93,10 +96,10 @@ async function publishToPhone({
   const snapshotChunks: string[] = []
   const live: string[] = []
   const everything = beforeCut + afterCut
-  let received = 0
-  const reader = { settledSeq: 0 }
+  let received = reattached ? beforeCut.length : 0
+  const reader = { settledSeq: received }
   const escapeTails = new PtyEscapeTails()
-  const unreadOutput = new UnreadTerminalOutput('', 0, () => 0)
+  const unreadOutput = new UnreadTerminalOutput('', received, () => 0)
   unreadOutput.readers.add(reader)
   const receive = (end: number): void => {
     if (end > received) {
@@ -323,6 +326,14 @@ describe('phone terminal snapshot cut inside an escape', () => {
 
   it('lets the next live chunk finish the escape instead of printing it', async () => {
     const { phone } = await writePhone(await publishToPhone())
+    expect(visibleRows(phone.terminal)[1]).toBe('Error')
+    await expectPhoneMatchesDesktop(phone)
+  })
+
+  it('finishes an escape that began before the server reattached', async () => {
+    const { phone } = await writePhone(
+      await publishToPhone({ reattached: true, lateFrom: BEFORE_CUT.length })
+    )
     expect(visibleRows(phone.terminal)[1]).toBe('Error')
     await expectPhoneMatchesDesktop(phone)
   })
