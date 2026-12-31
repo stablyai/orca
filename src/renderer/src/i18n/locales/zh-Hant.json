@@ -11939,8 +11939,7 @@
           "682293cadf": "在左側邊欄頂部顯示 Orca Mobile 按鈕。",
           "d4f2b65f30": "在側邊欄中顯示 Orca Mobile 按鈕。",
           "49089c92b3": "顯示 Orca Mobile 按鈕",
-          "signInOutro": "，然後在下方登入或配對。",
-          "accountAccessNote": "已登入你帳戶的手機可以開啟這台電腦。"
+          "signInAsOutro": "，然後以 {{email}} 登入，或在下方配對。"
         },
         "NotificationsPane": {
           "2772d2f257": "當觸發工作樹已經可見時跳過通知。",
@@ -16509,7 +16508,6 @@
           "restartAsWslHost": {
             "button": "以 WSL 主機身分重新啟動",
             "title": "要以 WSL 主機身分重新啟動嗎？",
-            "description": "結束 {{host}} 上的所有終端機和代理程式（包括 SSH 主機開啟的），然後以 WSL 主機身分重新啟動 Orca 的伺服器。",
             "cancel": "取消",
             "action": "結束終端機並重新啟動"
           },
@@ -17360,7 +17358,8 @@
           "cursorSignedOut": "在 {{server}} 上找不到 Cursor 登入資訊",
           "cursorSignedOutHelp": "請在 {{server}} 上使用 Cursor IDE 登入或執行 cursor-agent login，然後點選此處的「重新整理用量」。",
           "copilotSignedOut": "在 {{server}} 上找不到 GitHub Copilot CLI 登入資訊",
-          "copilotSignedOutHelp": "請在 {{server}} 上執行 copilot login，然後點選此處的「重新整理用量」。"
+          "copilotSignedOutHelp": "請在 {{server}} 上執行 copilot login，然後點選此處的「重新整理用量」。",
+          "permissionNeededHelp": "{{server}} 上的 macOS 可能會詢問是否允許存取 Cursor 的鑰匙圈項目。請在那台電腦上回答，選擇「永遠允許」後只會詢問一次。"
         },
         "TerminalConfigImport": {
           "applyFailed": "無法套用設定"
@@ -19407,6 +19406,7 @@
           "androidHelp": {
             "guide": "安裝指南"
           },
+          "openAppAndSignIn": "開啟 Orca Mobile，以 <strong>{{email}}</strong> 登入，或掃描此 QR 碼。",
           "scanWithApp": "開啟 Orca Mobile，然後掃描此 QR 碼。"
         },
         "MobilePage": {
@@ -36438,7 +36438,8 @@
       "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
     }
   },
   "plugins": {
@@ -37641,6 +37642,7 @@
     "limited": "受限",
     "unconfirmed": "未確認",
     "newChat": "新聊天",
+    "newChatIn": "在 {{project}} 中開始新聊天",
     "options": "討論串選項",
     "optionsActiveFilters_one": "討論串選項（已啟用 {{count}} 個篩選條件）",
     "optionsActiveFilters_other": "討論串選項（已啟用 {{count}} 個篩選條件）",

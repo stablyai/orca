@@ -240,8 +240,9 @@ export function RemoteCliUsageAccountsSection({
               </p>
               <p className="text-xs text-muted-foreground">
                 {t(
-                  'auto.components.settings.CursorAccountsSection.permissionNeededHelp',
-                  "macOS may ask about Cursor's Keychain entry. Choose Always Allow to be asked only once."
+                  'auto.components.settings.RemoteCliUsageAccountsSection.permissionNeededHelp',
+                  "macOS may ask about Cursor's Keychain entry on {{server}}. Answer there, and choose Always Allow to be asked only once.",
+                  { server: hostLabel }
                 )}
               </p>
             </>

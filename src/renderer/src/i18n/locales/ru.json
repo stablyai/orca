@@ -12474,8 +12474,7 @@
           "682293cadf": "Показывать кнопку Orca Mobile вверху левой боковой панели.",
           "d4f2b65f30": "Показывать ярлык Orca Mobile в боковой панели.",
           "49089c92b3": "Показать кнопку Orca Mobile",
-          "signInOutro": ", затем войдите в аккаунт или выполните сопряжение ниже.",
-          "accountAccessNote": "Телефоны, на которых выполнен вход в ваш аккаунт, могут открывать этот компьютер."
+          "signInAsOutro": ", затем войдите как {{email}} или выполните сопряжение ниже."
         },
         "NotificationsPane": {
           "2772d2f257": "Не показывать уведомления, если вызвавшее их рабочее дерево уже видно.",
@@ -17089,7 +17088,6 @@
           "restartAsWslHost": {
             "button": "Перезапустить как сервер WSL",
             "title": "Перезапустить как сервер WSL?",
-            "description": "Завершает все терминалы и агенты на {{host}}, включая открытые SSH-сервером, затем перезапускает сервер Orca как сервер WSL.",
             "cancel": "Отмена",
             "action": "Завершить терминалы и перезапустить"
           },
@@ -17925,7 +17923,8 @@
           "cursorSignedOut": "Вход в Cursor на {{server}} не найден",
           "cursorSignedOutHelp": "Войдите через Cursor IDE или выполните cursor-agent login на {{server}}, затем нажмите «Обновить расход» здесь.",
           "copilotSignedOut": "Вход в GitHub Copilot CLI на {{server}} не найден",
-          "copilotSignedOutHelp": "Выполните copilot login на {{server}}, затем нажмите «Обновить расход» здесь."
+          "copilotSignedOutHelp": "Выполните copilot login на {{server}}, затем нажмите «Обновить расход» здесь.",
+          "permissionNeededHelp": "macOS может запросить доступ к записи Cursor в связке ключей на {{server}}. Ответьте там и выберите «Всегда разрешать», чтобы запрос появился только один раз."
         },
         "TerminalConfigImport": {
           "applyFailed": "Не удалось применить настройки"
@@ -20076,6 +20075,7 @@
           "androidHelp": {
             "guide": "Инструкция по установке"
           },
+          "openAppAndSignIn": "Откройте Orca Mobile и войдите как <strong>{{email}}</strong> или отсканируйте этот код.",
           "scanWithApp": "Откройте Orca Mobile и отсканируйте этот код."
         },
         "MobilePage": {
@@ -37742,7 +37742,8 @@
       "agentCopies_one": "{{agents}} хранит свою копию чатов.",
       "agentCopies_other": "{{agents}} хранят свои копии чатов.",
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
-      "agentCopies_few": "{{agents}} хранят свои копии чатов."
+      "agentCopies_few": "{{agents}} хранят свои копии чатов.",
+      "copiesLeft": "Некоторые чаты, возможно, остались в {{agents}}."
     }
   },
   "plugins": {
@@ -39016,6 +39017,7 @@
     "limited": "Ограничено",
     "unconfirmed": "Не подтверждено",
     "newChat": "Новый чат",
+    "newChatIn": "Новый чат в {{project}}",
     "options": "Параметры обсуждений",
     "optionsActiveFilters_one": "Параметры обсуждений (активен {{count}} фильтр)",
     "optionsActiveFilters_few": "Параметры обсуждений (активно {{count}} фильтра)",

@@ -11784,8 +11784,7 @@
           "682293cadf": "Mostra o botão do Orca Mobile no topo da barra lateral esquerda.",
           "d4f2b65f30": "Mostra o atalho do Orca Mobile na barra lateral.",
           "49089c92b3": "Mostrar Botão do Orca Mobile",
-          "signInOutro": ", depois entre na sua conta ou pareie abaixo.",
-          "accountAccessNote": "Celulares conectados à sua conta podem abrir este computador."
+          "signInAsOutro": ", depois entre como {{email}} ou pareie abaixo."
         },
         "PrivacyDiagnosticBundleControls": {
           "dc8404a930": "Criar arquivo de diagnóstico",
@@ -12981,7 +12980,6 @@
           "restartAsWslHost": {
             "button": "Reiniciar como host WSL",
             "title": "Reiniciar como host WSL?",
-            "description": "Encerra todos os terminais e agentes em {{host}}, incluindo os abertos por um host SSH, e depois reinicia o servidor do Orca como host WSL.",
             "cancel": "Cancelar",
             "action": "Encerrar terminais e reiniciar"
           },
@@ -13848,7 +13846,8 @@
           "cursorSignedOut": "Nenhum login do Cursor encontrado em {{server}}",
           "cursorSignedOutHelp": "Entre com o Cursor IDE ou execute cursor-agent login em {{server}} e clique em Atualizar uso aqui.",
           "copilotSignedOut": "Nenhum login da GitHub Copilot CLI encontrado em {{server}}",
-          "copilotSignedOutHelp": "Execute copilot login em {{server}} e clique em Atualizar uso aqui."
+          "copilotSignedOutHelp": "Execute copilot login em {{server}} e clique em Atualizar uso aqui.",
+          "permissionNeededHelp": "O macOS pode perguntar em {{server}} sobre o item do Cursor nas Chaves. Responda lá e escolha Sempre Permitir para que ele pergunte só uma vez."
         },
         "TerminalConfigImport": {
           "applyFailed": "Falha ao aplicar configurações"
@@ -21331,6 +21330,7 @@
           "androidHelp": {
             "guide": "Guia de instalação"
           },
+          "openAppAndSignIn": "Abra o Orca Mobile e entre como <strong>{{email}}</strong> ou escaneie este código.",
           "scanWithApp": "Abra o Orca Mobile e escaneie este código."
         },
         "WindowsFirewallNotice": {
@@ -37160,7 +37160,8 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
+      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
     }
   },
   "speechModelUpdate": {
@@ -38370,6 +38371,7 @@
       "quarterHour": "15 minutos"
     },
     "newChat": "Novo chat",
+    "newChatIn": "Novo chat em {{project}}",
     "options": "Opções de threads",
     "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
     "optionsActiveFilters_other": "Opções de threads ({{count}} filtros ativos)",

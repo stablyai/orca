@@ -5427,6 +5427,7 @@
       "selectAll": "すべて選択"
     },
     "terminalInput": {
+      "notSentAsking": "送信されませんでした。Agent から質問があります",
       "notSentReconnecting": "送信されませんでした。再接続中です"
     }
   },
@@ -10490,7 +10491,8 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
     }
   },
   "hostMutation": {

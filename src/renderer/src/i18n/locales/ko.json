@@ -10552,8 +10552,7 @@
           "installOutro": "에서 설치한 뒤 아래에서 페어링하세요.",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Orca Mobile 버튼 표시",
-          "signInOutro": "에서 설치한 뒤 아래에서 로그인하거나 페어링하세요.",
-          "accountAccessNote": "내 계정에 로그인된 휴대폰은 이 컴퓨터를 열 수 있습니다."
+          "signInAsOutro": "에서 설치한 뒤 {{email}}(으)로 로그인하거나 아래에서 페어링하세요."
         },
         "NotificationsPane": {
           "2772d2f257": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다.",
@@ -15229,7 +15228,6 @@
           "restartAsWslHost": {
             "button": "WSL 호스트로 다시 시작",
             "title": "WSL 호스트로 다시 시작할까요?",
-            "description": "{{host}}에서 실행 중인 모든 터미널과 에이전트(SSH 호스트가 연 것 포함)를 종료한 뒤 Orca 서버를 WSL 호스트로 다시 시작합니다.",
             "cancel": "취소",
             "action": "터미널 종료 후 다시 시작"
           },
@@ -16027,7 +16025,8 @@
           "cursorSignedOut": "{{server}}에서 Cursor 로그인을 찾을 수 없음",
           "cursorSignedOutHelp": "{{server}}에서 Cursor IDE로 로그인하거나 cursor-agent login을 실행한 다음 여기서 사용량 새로고침을 클릭하세요.",
           "copilotSignedOut": "{{server}}에서 GitHub Copilot CLI 로그인을 찾을 수 없음",
-          "copilotSignedOutHelp": "{{server}}에서 copilot login을 실행한 다음 여기서 사용량 새로고침을 클릭하세요."
+          "copilotSignedOutHelp": "{{server}}에서 copilot login을 실행한 다음 여기서 사용량 새로고침을 클릭하세요.",
+          "permissionNeededHelp": "{{server}}의 macOS에서 Cursor의 키체인 항목에 대해 물을 수 있습니다. 해당 컴퓨터에서 응답하고 항상 허용을 선택하면 한 번만 묻습니다."
         },
         "TerminalConfigImport": {
           "applyFailed": "설정을 적용하지 못했습니다"
@@ -18074,6 +18073,7 @@
           "androidHelp": {
             "guide": "설치 가이드"
           },
+          "openAppAndSignIn": "Orca Mobile을 열고 <strong>{{email}}</strong>(으)로 로그인하거나 이 코드를 스캔하세요.",
           "scanWithApp": "Orca Mobile을 열고 이 코드를 스캔하세요."
         },
         "MobilePage": {
@@ -36586,7 +36586,8 @@
       "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
       "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
+      "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
     }
   },
   "plugins": {
@@ -37655,6 +37656,7 @@
       "quarterHour": "15분"
     },
     "newChat": "새 채팅",
+    "newChatIn": "{{project}}에서 새 채팅",
     "options": "스레드 옵션",
     "optionsActiveFilters_one": "스레드 옵션(필터 {{count}}개 활성)",
     "optionsActiveFilters_other": "스레드 옵션(필터 {{count}}개 활성)",
