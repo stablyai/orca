@@ -150,6 +150,10 @@ export class PtyInputJournals {
     const progressed = ack.applied > line.confirmed
     const refused = ack.reason === 'not-ready' || (!!ack.reason && ack.applied >= line.confirmed)
     if (progressed) {
+      if (line.held) {
+        // A new target makes the resume below send again, also when nothing was typed meanwhile.
+        line.target = this.targetOf(id, () => line)
+      }
       line.confirmed = ack.applied
       clearTimeout(line.expiry)
       line.expiry = undefined
@@ -160,6 +164,9 @@ export class PtyInputJournals {
     if (!line.journal.hasUnacknowledgedInput()) {
       line.last = undefined
       this.settle(line, 'delivered')
+      if (!this.shells.has(id)) {
+        this.forget(id)
+      }
     } else if (refused) {
       line.held = true
       line.journal.acknowledge(ack.applied, 'resend')
@@ -193,6 +200,15 @@ export class PtyInputJournals {
     this.forgetWaiting(id, true)
     this.forget(id)
     this.shells.delete(id)
+  }
+
+  /** Another window shows the terminal now. A key on its way keeps its line until it is answered or expires. */
+  movedAway(id: string): void {
+    this.shells.delete(id)
+    this.forgetWaiting(id, true)
+    if (!this.lines.get(id)?.journal.hasUnacknowledgedInput()) {
+      this.forget(id)
+    }
   }
 
   /** What is still unconfirmed is dropped without a notice. */
@@ -277,6 +293,7 @@ export class PtyInputJournals {
   private restartStream(id: string, line: Line): boolean {
     const { last } = line
     if (
+      !this.shells.has(id) ||
       !last ||
       last.seq === 1 ||
       last.seq !== line.confirmed + 1 ||

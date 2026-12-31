@@ -59,9 +59,13 @@ function bindInterruptedLine(previous: string, id: string): void {
 
 function loseInput(id: string, ended: boolean): void {
   if (interruptLine(id, ended)) {
-    droppedReconnectInputPtyIds.add(id)
-    reportDropped()
+    announceLost(id)
   }
+}
+
+function announceLost(id: string): void {
+  droppedReconnectInputPtyIds.add(id)
+  reportDropped()
 }
 
 function refuseInterruptedInput(id: string, data: string): boolean {
@@ -174,7 +178,7 @@ function startPtyDelivery(): void {
   onStream('pty:exit', forgetInput)
   onStream('pty:detached', (payload) => {
     if (hasPtyId(payload)) {
-      journals.forgetWaiting(payload.id, true)
+      journals.movedAway(payload.id)
     }
   })
   ipcRenderer.on('runtime:terminalDriverChanged', (_event, change: TerminalDriverChange) => {
@@ -328,9 +332,13 @@ export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   const id = (fenced || channel === 'pty:kill') && hasPtyId(payload) ? payload.id : undefined
   // Closed while the backend is away: the stop reaches the shell late, and waiting text must not run first.
   const dropped = id && journals.forgetWaiting(id, false)
+  // The rest of the line is refused from here on. Only a refused close announces the loss.
+  const unannounced = id && dropped && fenced && interruptLine(id, dropped.endsLine)
   const reply = invokeDirect(channel, payload)
-  if (id && dropped && fenced) {
-    void reply.then(isRefused, () => true).then((alive) => alive && loseInput(id, dropped.endsLine))
+  if (unannounced) {
+    void reply
+      .then(isRefused, () => true)
+      .then((alive) => (alive ? announceLost(id) : interrupted.delete(id)))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The same registered IPC handler supplies the bridge's typed return value on both transports.
   return reply as Promise<T>

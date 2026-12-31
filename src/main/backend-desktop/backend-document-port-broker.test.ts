@@ -468,8 +468,9 @@ it('delivers typing once and in order through two lost connections, or none of w
     await flush()
     settle(last, { stream, shell: 'shell-1', applied: 5, reason: 'gap' })
     await flush()
-    settle(last, { stream, shell: 'shell-1', applied: 7 })
+    settle(last, { stream, shell: 'shell-1', applied: 6 })
     await flush()
+    expect(third.at(-1)?.p).toMatchObject({ data: 'g', resumed: true })
     ptyApi.write('t', 'h', 'driving')
     await flush()
     third.splice(0).forEach((frame) => apply(frame, () => {}))
@@ -494,6 +495,26 @@ it('delivers typing once and in order through two lost connections, or none of w
     await attach()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(third).toEqual([])
+    // Moved to another window: the record goes, but a key still on its way keeps its notice.
+    const moveAway = () =>
+      last.backendSide.postMessage({ t: 'pty', c: 'pty:detached', p: { id: 't' } })
+    ptyApi.write('t', 'l', 'driving')
+    await flush()
+    settle(last, { ...third.splice(0)[0].p, applied: 1 })
+    moveAway()
+    await flush()
+    expect(ptyApi.keepsInput?.('t')).toBe(false)
+    await attach()
+    ptyApi.write('t', 'm', 'driving')
+    await flush()
+    const moved = third.splice(0)[0].p
+    lost.length = 0
+    moveAway()
+    await flush()
+    expect(lost).toEqual([])
+    settle(last, { ...moved, applied: 0, reason: 'refused' })
+    await flush()
+    expect(lost).toEqual(['t'])
   } finally {
     ;[pair, replacement, last].forEach((port) => port.backendSide.close())
     vi.useRealTimers()
