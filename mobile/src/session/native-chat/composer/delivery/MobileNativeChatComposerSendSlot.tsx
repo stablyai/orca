@@ -94,6 +94,7 @@ export function MobileNativeChatComposerSendSlot({
   )
   return (
     <ReadFirst
+      inBox
       style={[styles.trailingControls, rail.message && styles.trailingControlsBesideRail]}
       onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
     >

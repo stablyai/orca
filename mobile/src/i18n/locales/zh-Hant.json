@@ -3404,7 +3404,7 @@
       "nothingWasWaiting": "截至 {{time}}，沒有等待你處理的事項",
       "moreInSessions": "「討論串」中還有 {{count}} 個",
       "ask": {
-        "plan": "計畫等待你審閱",
+        "plan": "計畫等待你審查",
         "runProgram": "想執行 {{program}}",
         "runCommand": "想執行指令",
         "browser": "想使用瀏覽器",
@@ -9073,7 +9073,7 @@
       "outfitTie": "領帶",
       "outfitDetective": "偵探",
       "outfitHardHat": "安全帽",
-      "outfitReviewer": "審閱者",
+      "outfitReviewer": "審查者",
       "outfitNightShift": "夜班",
       "outfitArtist": "藝術家",
       "outfitScientist": "科學家",
