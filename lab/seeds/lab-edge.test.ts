@@ -1,4 +1,5 @@
 /* oxlint-disable max-lines, curly, no-control-regex, no-unused-expressions, no-unused-vars, prefer-template, typescript/no-explicit-any, unicorn/prefer-regexp-test -- throwaway measuring code, kept equal to the locally checked version */
+import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import {
   bindDesktopCapabilityReplyGate,
   installPaneCapabilityReplies
@@ -332,6 +333,26 @@ const watch = (t: any, seen: string[], muted = () => false, answers = true) => {
     t.onData((d: string) => {
       if (!muted()) replies(d, seen)
     })
+}
+/** What main sends when a pane whose output it kept back is shown again, through the product's own handler. */
+const revealMarker = (session: any, p: any, markerSeq: number) => {
+  session.transport.resetCrossChunkParserState = p.resetAgentStatusCarry
+  session.agentCompletionCoordinator.observeHiddenOutputActivity ??= () => {}
+  // The product listens once per window, so the listener outlives this seed.
+  ;(globalThis as any).window.api.pty.onModelRestoreNeeded = (listener: any) => {
+    ;(globalThis as any).__restoreListener = listener
+  }
+  session.modelRestoreSubscribedPtyId ??= null
+  session.unregisterModelRestoreNeeded ??= null
+  const id = session.transport.getPtyId()
+  bindModelRestoreNeededSubscription(session)(id)
+  session.dropEpisode = (session.dropEpisode ?? 0) + 1
+  ;(globalThis as any).__restoreListener({
+    id,
+    reason: 'unhide',
+    markerSeq,
+    hiddenDropEpisode: session.dropEpisode
+  })
 }
 const processorOf = (seen: string[]) =>
   createPtyOutputProcessor({
@@ -789,7 +810,10 @@ async function run(all: string, from: number) {
     const reveal = () => {
       if (gated && session.deps.isVisibleRef.current) {
         gated = false
-        session.markHiddenOutputRestoreNeeded()
+        if (process.env.MARKER) {
+          wire.push(`REVEAL MARKER at ${fed}`)
+          revealMarker(session, p, fed)
+        } else session.markHiddenOutputRestoreNeeded()
         session.requestHiddenOutputRestoreIfNeeded()
       }
     }

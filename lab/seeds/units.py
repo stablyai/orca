@@ -112,14 +112,15 @@ elif which == "set6":
     query_sets(BOTH, "S6", 1640001)
     strings(1650001, 1660001)
 elif which == "statuspart":
-    # Main against main plus one fix; not a counted set.
+    # Main against main plus one fix; not a counted set. Where main keeps output back, once with the real reveal marker and once as before.
     general(BOTH, "p", 1700001, 1710001)
-    tiny(BOTH, "p", 1720001)
     viewers(BOTH, "P", 1730001)
     query_sets(BOTH, "P1", 1740001)
     query_sets(BOTH, "P2", 1750001)
+    tiny(BOTH, "p", 1720001)
     for tree, letter in BOTH:
         split(tree, f"e{letter}", "edge", 1760001, 500, 4, first=0, SETTLE="1")
+    units += [{**u, "name": f"{u['name']}k", "env": {**u["env"], "MARKER": "1"}} for u in units if u["lab"] in ("q", "qp", "edge")]
 else:
     sys.exit("unknown set")
 names = [u["name"] for u in units]
