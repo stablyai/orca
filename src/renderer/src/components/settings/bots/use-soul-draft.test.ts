@@ -48,8 +48,11 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
     return { ok }
   }
 }))
+const closeWindow = vi.hoisted(() => ({ save: async (_automatic: boolean) => true }))
 vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
-  useSaveBeforeWindowClose: () => {}
+  useSaveBeforeWindowClose: (_draft: unknown, save: typeof closeWindow.save) => {
+    closeWindow.save = save
+  }
 }))
 
 let homes = 0
@@ -312,4 +315,23 @@ it('asks when an undo meets the text of a save whose reply was lost', async () =
   await act(async () => page.soul.current.saveDraft())
   expect(host.disk).toBe('one')
   expect(page.soul.current).toMatchObject({ draft: 'start', changedOnDisk: true })
+})
+
+it('stops only the first close over a text that could not be saved', async () => {
+  const page = await openSoul()
+  const close = (automatic = false) => act(() => closeWindow.save(automatic))
+  expect(await close()).toBe(true)
+  host.unreachable = true
+  act(() => page.soul.current.setDraft('mine'))
+  expect(await close(true)).toBe(true)
+  expect(await close()).toBe(false)
+  expect(page.soul.current.draft).toBe('mine')
+  expect(await close()).toBe(true)
+
+  host.unreachable = false
+  expect(await close()).toBe(true)
+  expect(host.disk).toBe('mine')
+  host.unreachable = true
+  act(() => page.soul.current.setDraft('later'))
+  expect(await close()).toBe(false)
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
@@ -9,6 +9,7 @@ import {
   leaveSoulEdit,
   saveSoulEdit,
   soulEditAt,
+  stopFirstClose,
   subscribeToSoulEdits,
   typeSoul
 } from './soul-edits'
@@ -47,27 +48,14 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
   const changedOnDisk = edit !== undefined && !landed && disk !== edit.base && disk !== saving?.text
 
   useSaveOnClose(() => void leaveSoulEdit(editKey, write))
-  // A conflict stops the first close, so its notice can be answered; the next close goes through.
-  const conflictStoppedClose = useRef(false)
-  useEffect(() => {
-    if (!changedOnDisk) {
-      conflictStoppedClose.current = false
-    }
-  }, [changedOnDisk])
   useSaveBeforeWindowClose(draft, async (automatic) => {
-    if (!changedOnDisk || saving) {
-      const outcome = await saveSoulEdit(editKey, write)
-      if (outcome !== 'changed-on-disk') {
-        return true
-      }
+    const outcome =
+      !changedOnDisk || saving ? await saveSoulEdit(editKey, write) : 'changed-on-disk'
+    // Nobody sees an automatic stop, so it must not let the owner's next close through.
+    if (outcome === 'saved' || automatic) {
+      return outcome !== 'changed-on-disk'
     }
-    // Nobody saw this stop, so it must not let the owner's next close through.
-    if (automatic) {
-      return false
-    }
-    const stoppedBefore = conflictStoppedClose.current
-    conflictStoppedClose.current = true
-    return stoppedBefore
+    return !stopFirstClose(editKey)
   })
   const takeTheirs = (): void => dropSoulEdit(editKey)
 

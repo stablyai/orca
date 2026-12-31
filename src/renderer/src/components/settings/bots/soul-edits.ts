@@ -10,6 +10,7 @@ type SoulEdit = {
   base: string
   /** The last save on its way; earlier ones finish before it. */
   saving: { text: string; done: Promise<BotHomeFileWrite> } | null
+  stoppedClose?: true
 }
 
 // Boxed, so a save still running after "Use theirs" can't change a newer edit under the same key.
@@ -49,6 +50,16 @@ export function typeSoul(key: string, draft: string, disk: string): void {
   const entry = held.get(key) ?? { edit: { draft, base: disk, saving: null } }
   held.set(key, entry)
   change(entry, { draft })
+}
+
+/** Whether to keep the window open over text the file doesn't have: once, so its owner sees why. */
+export function stopFirstClose(key: string): boolean {
+  const entry = held.get(key)
+  if (!entry || entry.edit.stoppedClose) {
+    return false
+  }
+  change(entry, { stoppedClose: true })
+  return true
 }
 
 /** Saves the draft after the saves that still run; `over` is someone else's text the owner chose to replace. */
