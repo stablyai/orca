@@ -1,5 +1,5 @@
 import type { PairedE2EEFraming } from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '#shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
+import { DIRECT_E2EE_HANDSHAKE_DEADLINE_MS } from '#shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import type { PairedE2EEFramingPolicy } from '#shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
@@ -278,7 +278,7 @@ export class RpcClientSocketSession {
       this.options.onForcedClose(this)
       return
     }
-    this.deadlines.arm('handshake', PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
+    this.deadlines.arm('handshake', DIRECT_E2EE_HANDSHAKE_DEADLINE_MS)
   }
 
   private deliverRpcText(plaintext: string): void {
