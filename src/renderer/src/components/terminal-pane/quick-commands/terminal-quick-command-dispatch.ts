@@ -1,4 +1,4 @@
-import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { quickCommandHostTarget } from '@/lib/terminal/quick-commands/quick-command-host-platform'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   buildTerminalQuickCommandInput,
@@ -16,19 +16,17 @@ type QuickCommandPane = {
   }
 }
 
-type QuickCommandTransport = Pick<PtyTransport, 'sendInput'>
+type QuickCommandTransport = Pick<PtyTransport, 'sendInput' | 'getLocalSessionMetadata'>
 
 export function sendTerminalQuickCommandToPane({
   command,
-  hostPlatform,
-  shellFamily,
+  worktreeId,
   pane,
   tabId,
   transport
 }: {
   command: TerminalQuickCommand
-  hostPlatform: NodeJS.Platform | undefined
-  shellFamily?: AgentStartupShell
+  worktreeId: string
   pane: QuickCommandPane
   tabId: string
   transport: QuickCommandTransport | null | undefined
@@ -40,6 +38,10 @@ export function sendTerminalQuickCommandToPane({
     return false
   }
 
+  const { hostPlatform, shellFamily } = quickCommandHostTarget(worktreeId, {
+    tabId,
+    liveShellOverride: transport.getLocalSessionMetadata?.()?.shellOverride
+  })
   const sent = transport.sendInput(
     buildTerminalQuickCommandInput(
       flattenTerminalQuickCommand(

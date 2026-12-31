@@ -1,3 +1,4 @@
+import type { TerminalCommandQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import {
   activePaneIsCoveredByNativeChat,
@@ -13,6 +14,7 @@ export type RegisteredTerminalTab = {
   getManager: () => PaneManager | null
   getContainer: () => HTMLDivElement | null
   getPtyIdForPane: (paneId: number) => string | null
+  sendQuickCommand?: (command: TerminalCommandQuickCommand) => boolean
   getTabWideAgentHintLeafId: () => string | null
 }
 
