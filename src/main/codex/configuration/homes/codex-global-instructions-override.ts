@@ -8,28 +8,30 @@ import {
   hashCopiedResourceContents
 } from './codex-managed-home-resource-copy-marker'
 import {
-  cleanupRemovedManagedOverrideBestEffort,
+  assertManagedOverrideMatches,
   CodexGlobalInstructionsOverrideError,
-  inspectSafeOverrideMarker,
   isCodexGlobalInstructionsOverrideError,
-  isOrcaOwnedLink,
   isPathWithinDirectory,
-  materializeManagedOverride,
   probeAsync,
   readGlobalOverrideSource,
-  RESOURCE_COPIES_DIR,
+  resolveSafeManagedHomeRealPath,
   sameNormalizedPath,
   shortSha,
-  type GlobalOverrideSource,
+  wrapManagedFsError,
+  type CodexGlobalInstructionsOverrideVerificationResult,
+  type GlobalOverrideSource
+} from './codex-global-instructions-override-source'
+import {
+  cleanupRemovedManagedOverrideBestEffort,
+  inspectSafeOverrideMarker,
+  isOrcaOwnedLink,
+  materializeManagedOverride,
+  RESOURCE_COPIES_DIR,
+  withManagedHomeOverrideLock,
   type MarkerInspection
 } from './codex-global-instructions-override-io'
 
 export { CodexGlobalInstructionsOverrideError, isCodexGlobalInstructionsOverrideError }
-
-type CodexGlobalInstructionsOverrideVerificationResult = {
-  sha256: string
-  systemOverridePath: string
-}
 
 export function isCodexGlobalInstructionsOverrideRequired(
   settings:
@@ -38,92 +40,6 @@ export function isCodexGlobalInstructionsOverrideRequired(
     | undefined
 ): boolean {
   return settings?.codexRequireGlobalInstructionsOverride === true
-}
-
-async function resolveSafeManagedHomeRealPath(
-  managedHomePath: string,
-  systemOverridePath: string
-): Promise<string> {
-  const homeProbe = await probeAsync(() => lstat(managedHomePath))
-  if (
-    homeProbe.kind !== 'present' ||
-    homeProbe.value.isSymbolicLink() ||
-    !homeProbe.value.isDirectory()
-  ) {
-    throw new CodexGlobalInstructionsOverrideError({
-      reason: 'stale-managed-override',
-      systemOverridePath,
-      managedOverridePath: join(managedHomePath, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY),
-      message: `Codex launch stopped: managed Codex home directory ${managedHomePath} is unavailable or unsafe for ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} verification.`
-    })
-  }
-  return realpath(managedHomePath)
-}
-
-async function assertManagedOverrideMatches(args: {
-  managedHomeRealPath: string
-  managedOverridePath: string
-  source: GlobalOverrideSource
-}): Promise<CodexGlobalInstructionsOverrideVerificationResult> {
-  const { managedHomeRealPath, managedOverridePath, source } = args
-  const targetProbe = await probeAsync(() => lstat(managedOverridePath))
-  if (targetProbe.kind !== 'present') {
-    throw new CodexGlobalInstructionsOverrideError({
-      reason: 'stale-managed-override',
-      systemOverridePath: source.systemOverridePath,
-      managedOverridePath,
-      expectedSha256: source.sha256,
-      message: `Codex launch stopped: managed home ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} at ${managedOverridePath} is missing after refresh (expected sha256:${shortSha(source.sha256)} from ${source.systemOverridePath}).`
-    })
-  }
-  if (targetProbe.value.isSymbolicLink()) {
-    const targetReal = await probeAsync(() => realpath(managedOverridePath))
-    if (
-      targetReal.kind !== 'present' ||
-      !sameNormalizedPath(targetReal.value, source.systemOverrideRealPath)
-    ) {
-      throw new CodexGlobalInstructionsOverrideError({
-        reason: 'unsafe-symlink',
-        systemOverridePath: source.systemOverridePath,
-        managedOverridePath,
-        expectedSha256: source.sha256,
-        message: `Codex launch stopped: managed home ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} at ${managedOverridePath} is a symlink that does not point to ${source.systemOverridePath}. Orca preserved it untouched.`
-      })
-    }
-  } else if (!targetProbe.value.isFile()) {
-    throw new CodexGlobalInstructionsOverrideError({
-      reason: 'account-conflict',
-      systemOverridePath: source.systemOverridePath,
-      managedOverridePath,
-      expectedSha256: source.sha256,
-      message: `Codex launch stopped: managed home ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} at ${managedOverridePath} is not a regular file. Orca preserved it untouched.`
-    })
-  } else if (!isPathWithinDirectory(await realpath(managedOverridePath), managedHomeRealPath)) {
-    throw new CodexGlobalInstructionsOverrideError({
-      reason: 'unsafe-symlink',
-      systemOverridePath: source.systemOverridePath,
-      managedOverridePath,
-      expectedSha256: source.sha256,
-      message: `Codex launch stopped: managed home ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} at ${managedOverridePath} resolves outside the managed home.`
-    })
-  }
-  const [actualBytes, currentSystemBytes] = await Promise.all([
-    readFile(managedOverridePath),
-    readFile(source.systemOverridePath)
-  ])
-  const actualSha256 = hashCopiedResourceContents(actualBytes)
-  const currentSystemSha256 = hashCopiedResourceContents(currentSystemBytes)
-  if (actualSha256 !== currentSystemSha256 || actualSha256 !== source.sha256) {
-    throw new CodexGlobalInstructionsOverrideError({
-      reason: 'stale-managed-override',
-      systemOverridePath: source.systemOverridePath,
-      managedOverridePath,
-      expectedSha256: currentSystemSha256,
-      actualSha256,
-      message: `Codex launch stopped: managed home ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} at ${managedOverridePath} (sha256:${shortSha(actualSha256)}) is stale compared to global ${source.systemOverridePath} (sha256:${shortSha(currentSystemSha256)}).`
-    })
-  }
-  return { sha256: currentSystemSha256, systemOverridePath: source.systemOverridePath }
 }
 
 async function handleManagedSymlinkOverride(args: {
@@ -141,21 +57,44 @@ async function handleManagedSymlinkOverride(args: {
   ) {
     return assertManagedOverrideMatches({ managedHomeRealPath, managedOverridePath, source })
   }
-  const linkTarget = await readlink(managedOverridePath)
+  let linkTarget: string
+  try {
+    linkTarget = await readlink(managedOverridePath)
+  } catch (error) {
+    throw wrapManagedFsError({ error, source, managedOverridePath, action: 'read symlink' })
+  }
   if (markerInfo.safe && isOrcaOwnedLink(linkTarget, markerInfo.marker)) {
-    await unlink(managedOverridePath)
+    try {
+      await unlink(managedOverridePath)
+    } catch (error) {
+      throw wrapManagedFsError({ error, source, managedOverridePath, action: 'retire stale link' })
+    }
     await rm(
       getResourceCopyMarkerPath(managedHomeRealPath, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY),
       { force: true }
     ).catch(() => {})
-    await materializeManagedOverride({
-      managedHomeRealPath,
-      managedOverridePath,
-      source,
-      preferCopy,
-      previousMarkerRawText: null,
-      forceCopy: false
-    })
+    let outcome: 'published' | 'appeared'
+    try {
+      outcome = await materializeManagedOverride({
+        managedHomeRealPath,
+        managedOverridePath,
+        source,
+        preferCopy,
+        previousMarkerRawText: null,
+        allowReplaceExisting: false
+      })
+    } catch (error) {
+      throw wrapManagedFsError({ error, source, managedOverridePath, action: 'refresh link' })
+    }
+    if (outcome === 'appeared') {
+      return inspectAndVerifyManagedHome({
+        managedHomeRealPath,
+        managedOverridePath,
+        source,
+        preferCopy,
+        allowMissingPublish: false
+      })
+    }
     return assertManagedOverrideMatches({ managedHomeRealPath, managedOverridePath, source })
   }
   const escapesHome =
@@ -179,7 +118,18 @@ async function handleManagedFileOverride(args: {
   preferCopy: boolean
 }): Promise<CodexGlobalInstructionsOverrideVerificationResult> {
   const { managedHomeRealPath, managedOverridePath, source, markerInfo, preferCopy } = args
-  const actualSha256 = hashCopiedResourceContents(await readFile(managedOverridePath))
+  let actualBytes: Buffer
+  try {
+    actualBytes = await readFile(managedOverridePath)
+  } catch (error) {
+    throw wrapManagedFsError({
+      error,
+      source,
+      managedOverridePath,
+      action: 'read managed override'
+    })
+  }
+  const actualSha256 = hashCopiedResourceContents(actualBytes)
   if (actualSha256 === source.sha256) {
     return assertManagedOverrideMatches({ managedHomeRealPath, managedOverridePath, source })
   }
@@ -205,7 +155,7 @@ async function handleManagedFileOverride(args: {
       source,
       preferCopy,
       previousMarkerRawText: markerInfo.rawText,
-      forceCopy: true
+      allowReplaceExisting: true
     })
   } catch (error) {
     throw new CodexGlobalInstructionsOverrideError({
@@ -238,14 +188,15 @@ async function handleMissingManagedOverride(args: {
       message: `Codex launch stopped: managed home mirror metadata under ${join(managedHomeRealPath, RESOURCE_COPIES_DIR)} is an unsafe symlink or non-directory. Orca preserved it untouched.`
     })
   }
+  let outcome: 'published' | 'appeared'
   try {
-    await materializeManagedOverride({
+    outcome = await materializeManagedOverride({
       managedHomeRealPath,
       managedOverridePath,
       source,
       preferCopy,
       previousMarkerRawText: markerInfo.rawText,
-      forceCopy: false
+      allowReplaceExisting: false
     })
   } catch (error) {
     throw new CodexGlobalInstructionsOverrideError({
@@ -257,31 +208,26 @@ async function handleMissingManagedOverride(args: {
       message: `Codex launch stopped: failed to mirror global ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} into ${managedOverridePath} (${errorMessage(error)}).`
     })
   }
+  if (outcome === 'appeared') {
+    return inspectAndVerifyManagedHome({
+      managedHomeRealPath,
+      managedOverridePath,
+      source,
+      preferCopy,
+      allowMissingPublish: false
+    })
+  }
   return assertManagedOverrideMatches({ managedHomeRealPath, managedOverridePath, source })
 }
 
-/**
- * Strictly verifies that the global AGENTS.override.md exists and matches the target managed
- * home's effective AGENTS.override.md by exact byte-level SHA-256 before Codex starts.
- */
-export async function verifyCodexGlobalInstructionsOverrideForLaunch(options: {
-  managedHomePath: string | null
-  systemHomePath?: string
-  preferCopy?: boolean
+async function inspectAndVerifyManagedHome(args: {
+  managedHomeRealPath: string
+  managedOverridePath: string
+  source: GlobalOverrideSource
+  preferCopy: boolean
+  allowMissingPublish: boolean
 }): Promise<CodexGlobalInstructionsOverrideVerificationResult> {
-  const source = await readGlobalOverrideSource(options.systemHomePath)
-  if (options.managedHomePath === null) {
-    return { sha256: source.sha256, systemOverridePath: source.systemOverridePath }
-  }
-  const managedHomeRealPath = await resolveSafeManagedHomeRealPath(
-    options.managedHomePath,
-    source.systemOverridePath
-  )
-  const sourceHomeRealPath = await realpath(source.sourceHomePath)
-  if (sameNormalizedPath(managedHomeRealPath, sourceHomeRealPath)) {
-    return { sha256: source.sha256, systemOverridePath: source.systemOverridePath }
-  }
-  const managedOverridePath = join(managedHomeRealPath, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY)
+  const { managedHomeRealPath, managedOverridePath, source, preferCopy, allowMissingPublish } = args
   const markerInfo = await inspectSafeOverrideMarker(managedHomeRealPath)
   const targetProbe = await probeAsync(() => lstat(managedOverridePath))
   if (targetProbe.kind === 'error') {
@@ -294,8 +240,10 @@ export async function verifyCodexGlobalInstructionsOverrideForLaunch(options: {
       message: `Codex launch stopped: could not inspect ${managedOverridePath} (${errorMessage(targetProbe.error)}).`
     })
   }
-  const preferCopy = options.preferCopy === true
   if (targetProbe.kind === 'absent') {
+    if (!allowMissingPublish) {
+      return assertManagedOverrideMatches({ managedHomeRealPath, managedOverridePath, source })
+    }
     return handleMissingManagedOverride({
       managedHomeRealPath,
       managedOverridePath,
@@ -332,6 +280,48 @@ export async function verifyCodexGlobalInstructionsOverrideForLaunch(options: {
 }
 
 /**
+ * Strictly verifies that the global AGENTS.override.md exists and matches the target managed
+ * home's effective AGENTS.override.md by exact byte-level SHA-256 before Codex starts.
+ */
+export async function verifyCodexGlobalInstructionsOverrideForLaunch(options: {
+  managedHomePath: string | null
+  systemHomePath?: string
+  preferCopy?: boolean
+}): Promise<CodexGlobalInstructionsOverrideVerificationResult> {
+  const source = await readGlobalOverrideSource(options.systemHomePath)
+  if (options.managedHomePath === null) {
+    return { sha256: source.sha256, systemOverridePath: source.systemOverridePath }
+  }
+  const managedHomeRealPath = await resolveSafeManagedHomeRealPath(options.managedHomePath, source)
+  let sourceHomeRealPath: string
+  try {
+    sourceHomeRealPath = await realpath(source.sourceHomePath)
+  } catch (error) {
+    throw new CodexGlobalInstructionsOverrideError({
+      reason: 'unreadable-global-override',
+      systemOverridePath: source.systemOverridePath,
+      managedOverridePath: join(managedHomeRealPath, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY),
+      expectedSha256: source.sha256,
+      cause: error,
+      message: `Codex launch stopped: global ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} home at ${source.sourceHomePath} could not be resolved (${errorMessage(error)}).`
+    })
+  }
+  if (sameNormalizedPath(managedHomeRealPath, sourceHomeRealPath)) {
+    return { sha256: source.sha256, systemOverridePath: source.systemOverridePath }
+  }
+  const managedOverridePath = join(managedHomeRealPath, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY)
+  return withManagedHomeOverrideLock(managedHomeRealPath, () =>
+    inspectAndVerifyManagedHome({
+      managedHomeRealPath,
+      managedOverridePath,
+      source,
+      preferCopy: options.preferCopy === true,
+      allowMissingPublish: true
+    })
+  )
+}
+
+/**
  * Mirrors AGENTS.override.md best-effort when `requireCurrent` is false, or enforces strict
  * SHA-256 verification when `requireCurrent` is true.
  */
@@ -345,7 +335,8 @@ export async function syncAndVerifyCodexGlobalInstructionsOverrideForLaunch(opti
     await verifyCodexGlobalInstructionsOverrideForLaunch(options)
     return
   }
-  if (options.managedHomePath === null) {
+  const { managedHomePath } = options
+  if (managedHomePath === null) {
     return
   }
   try {
@@ -355,13 +346,13 @@ export async function syncAndVerifyCodexGlobalInstructionsOverrideForLaunch(opti
       isCodexGlobalInstructionsOverrideError(error) &&
       error.reason === 'missing-global-override'
     ) {
-      const homeProbe = await probeAsync(() => lstat(options.managedHomePath!))
+      const homeProbe = await probeAsync(() => lstat(managedHomePath))
       if (
         homeProbe.kind === 'present' &&
         !homeProbe.value.isSymbolicLink() &&
         homeProbe.value.isDirectory()
       ) {
-        const managedHomeRealPath = await realpath(options.managedHomePath).catch(() => null)
+        const managedHomeRealPath = await realpath(managedHomePath).catch(() => null)
         if (managedHomeRealPath) {
           await cleanupRemovedManagedOverrideBestEffort(managedHomeRealPath)
         }

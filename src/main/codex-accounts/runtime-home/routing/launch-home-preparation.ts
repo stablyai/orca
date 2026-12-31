@@ -1,9 +1,12 @@
+import { join } from 'node:path'
 import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
+  CodexGlobalInstructionsOverrideError,
   isCodexGlobalInstructionsOverrideRequired,
   verifyCodexGlobalInstructionsOverrideForLaunch
 } from '../../../codex/configuration/homes/codex-global-instructions-override'
 import {
+  CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY,
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
@@ -137,13 +140,22 @@ export class LaunchHomePreparation {
         isCodexGlobalInstructionsOverrideRequired(store.getSettings())
       ) {
         const wslSystemHomePath = getWslSystemCodexHomePath(wslTarget)
-        if (wslSystemHomePath) {
-          await verifyCodexGlobalInstructionsOverrideForLaunch({
-            managedHomePath: homePath,
-            systemHomePath: wslSystemHomePath,
-            preferCopy: true
+        if (!wslSystemHomePath) {
+          const distroLabel = wslTarget.wslDistro?.trim() || 'default WSL distro'
+          throw new CodexGlobalInstructionsOverrideError({
+            reason: 'missing-global-override',
+            systemOverridePath: `~/.codex/${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} (${distroLabel})`,
+            managedOverridePath: homePath
+              ? join(homePath, CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY)
+              : undefined,
+            message: `Codex launch stopped: global ${CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY} is required by Orca settings, but Orca could not resolve the WSL global Codex home for ${distroLabel}.`
           })
         }
+        await verifyCodexGlobalInstructionsOverrideForLaunch({
+          managedHomePath: homePath,
+          systemHomePath: wslSystemHomePath,
+          preferCopy: true
+        })
       }
       // Re-read selection after async prep so a concurrent account switch prepares and returns the new home.
       if (wslHomes.getSelectedHomePath(wslTarget) === homePath) {

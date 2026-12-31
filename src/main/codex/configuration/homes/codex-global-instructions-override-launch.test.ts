@@ -28,11 +28,21 @@ import {
   codexReplayAccount,
   codexReplayAccountMatches
 } from '../../structured/launch/codex-structured-launch-account'
+import { orcadCodexAccountHomes } from '../../../orcad/account-launch/orcad-codex-account-homes'
+import { installWslOrcadAccountShim } from '../../../startup/wsl-startup/wsl-orcad-account-env-wiring'
+import {
+  getWslOrcadAccountEnvDependencies,
+  installWslOrcadAccountEnvDependencies,
+  prepareWslOrcadAccountEnv
+} from '../../../wsl/orcad/wsl-orcad-account-env'
 import {
   isCodexGlobalInstructionsOverrideError,
   verifyCodexGlobalInstructionsOverrideForLaunch
 } from './codex-global-instructions-override'
-import { syncCodexGlobalInstructionsIntoManagedHome } from './codex-home-paths'
+import {
+  syncCodexGlobalInstructionsIntoManagedHome,
+  syncSystemCodexResourcesIntoManagedHome
+} from './codex-home-paths'
 import { createCodexRuntimeHomeLaunchPreparation } from './codex-runtime-home-launch-preparation'
 
 vi.mock('electron', () => ({
@@ -288,5 +298,135 @@ describe('strict AGENTS.override.md enforcement across launch, switch, reuse, an
 
     const reloaded = createSqliteTestStore(RealStore, { dataFile })
     expect(reloaded.getSettings().codexRequireGlobalInstructionsOverride).toBe(true)
+  })
+
+  it('resolves custom CODEX_HOME AGENTS.override.md during pinned resume with strict mode both on and off', async () => {
+    const customGlobalHome = join(testState.fakeHomeDir, 'custom-codex-home')
+    const managedHome = join(testState.userDataDir, 'pinned-custom-home')
+    mkdirSync(customGlobalHome, { recursive: true })
+    mkdirSync(managedHome, { recursive: true })
+    writeFileSync(join(customGlobalHome, 'AGENTS.override.md'), OVERRIDE_V1)
+    vi.stubEnv('CODEX_HOME', customGlobalHome)
+
+    // Mirror via normal launch path (custom CODEX_HOME has override; ~/.codex does not).
+    syncSystemCodexResourcesIntoManagedHome(managedHome)
+    expect(readFileSync(join(managedHome, 'AGENTS.override.md'), 'utf8')).toBe(OVERRIDE_V1)
+
+    let strict = true
+    const deps = {
+      getRuntimeHome: () => ({
+        prepareAccountHistoryForPinnedHome: vi.fn(async () => {})
+      }),
+      getSettings: () => ({
+        ...getDefaultSettings(testState.fakeHomeDir),
+        codexRequireGlobalInstructionsOverride: strict
+      }),
+      ensureSocketGuard: vi.fn()
+    }
+
+    // Strict ON: pinned resume resolves custom CODEX_HOME and succeeds.
+    await expect(prepareCodexPinnedLaunchHome(deps, managedHome)).resolves.toBeUndefined()
+    expect(readFileSync(join(managedHome, 'AGENTS.override.md'), 'utf8')).toBe(OVERRIDE_V1)
+
+    // Update custom override -> pinned resume with strict ON keeps/refreshes to V2.
+    writeFileSync(join(customGlobalHome, 'AGENTS.override.md'), OVERRIDE_V2)
+    await expect(prepareCodexPinnedLaunchHome(deps, managedHome)).resolves.toBeUndefined()
+    expect(readFileSync(join(managedHome, 'AGENTS.override.md'), 'utf8')).toBe(OVERRIDE_V2)
+
+    // Strict OFF: pinned resume preserves the mirrored custom override instead of deleting it.
+    strict = false
+    await expect(prepareCodexPinnedLaunchHome(deps, managedHome)).resolves.toBeUndefined()
+    expect(readFileSync(join(managedHome, 'AGENTS.override.md'), 'utf8')).toBe(OVERRIDE_V2)
+  })
+
+  it('threads launchesCodex through the WSL orcad account shim so non-Codex launches are not blocked', async () => {
+    const observedCalls: { launchesCodex?: boolean }[] = []
+    const wslHome = String.raw`\\wsl.localhost\Ubuntu\home\alice\.local\share\orca\codex-accounts\acct-wsl\home`
+    const settings = {
+      ...getDefaultSettings(testState.fakeHomeDir),
+      codexRequireGlobalInstructionsOverride: true,
+      activeCodexManagedAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'acct-wsl' } },
+      codexManagedAccounts: [
+        {
+          ...createCodexAccountRecord('acct-wsl', 'wsl@synthetic.test', 'W', wslHome),
+          managedHomeRuntime: 'wsl' as const,
+          wslDistro: 'Ubuntu',
+          wslLinuxHomePath: '/home/alice/.local/share/orca/codex-accounts/acct-wsl/home'
+        }
+      ]
+    }
+    const fakeRuntimeHome = {
+      prepareForCodexLaunchAsync: vi.fn(
+        async (_target: unknown, _env: unknown, options?: { launchesCodex?: boolean }) => {
+          observedCalls.push({ launchesCodex: options?.launchesCodex })
+          if (options?.launchesCodex !== false) {
+            throw new Error('blocked codex override')
+          }
+          return wslHome
+        }
+      )
+    }
+    const fakeClaudeAuth = {
+      prepareForClaudeLaunch: vi.fn(async () => ({
+        configDir: '',
+        envPatch: {},
+        provenance: 'test',
+        runtime: 'wsl' as const,
+        wslDistro: 'Ubuntu'
+      }))
+    }
+    try {
+      installWslOrcadAccountShim(
+        { getSettings: () => settings },
+        {
+          claudeRuntimeAuth: fakeClaudeAuth,
+          codexRuntimeHome: fakeRuntimeHome
+        }
+      )
+      const deps = getWslOrcadAccountEnvDependencies()
+      if (!deps) {
+        throw new Error('Expected WSL orcad account env dependencies to be installed')
+      }
+      await expect(prepareWslOrcadAccountEnv('Ubuntu', null, deps)).resolves.toMatchObject({
+        CODEX_HOME: '/home/alice/.local/share/orca/codex-accounts/acct-wsl/home'
+      })
+      await expect(prepareWslOrcadAccountEnv('Ubuntu', 'claude', deps)).resolves.toMatchObject({
+        CODEX_HOME: '/home/alice/.local/share/orca/codex-accounts/acct-wsl/home'
+      })
+      await expect(prepareWslOrcadAccountEnv('Ubuntu', 'codex', deps)).rejects.toThrow(
+        'blocked codex override'
+      )
+      expect(observedCalls).toEqual([
+        { launchesCodex: false },
+        { launchesCodex: false },
+        { launchesCodex: true }
+      ])
+    } finally {
+      installWslOrcadAccountEnvDependencies(null)
+    }
+  })
+
+  it('verifies global AGENTS.override.md for WSL orcad system-default Codex launches when CODEX_HOME is absent', async () => {
+    const systemHome = join(testState.fakeHomeDir, '.codex')
+    const settings = {
+      ...getDefaultSettings(testState.fakeHomeDir),
+      codexRequireGlobalInstructionsOverride: true
+    }
+    const { selectLaunchHome } = orcadCodexAccountHomes(
+      () => settings,
+      () => {},
+      () => true
+    )
+
+    // Missing global override blocks WSL system-default Codex launch, not non-Codex launches.
+    await expect(selectLaunchHome(undefined, {}, { launchesCodex: true })).rejects.toSatisfy(
+      (error: unknown) =>
+        isCodexGlobalInstructionsOverrideError(error) && error.reason === 'missing-global-override'
+    )
+    await expect(selectLaunchHome(undefined, {}, { launchesCodex: false })).resolves.toBeNull()
+
+    // Once global AGENTS.override.md exists, WSL system-default Codex launch succeeds.
+    writeFileSync(join(systemHome, 'AGENTS.override.md'), OVERRIDE_V2)
+    await expect(selectLaunchHome(undefined, {}, { launchesCodex: true })).resolves.toBeNull()
   })
 })

@@ -261,9 +261,10 @@ describe('strict global AGENTS.override.md verification', () => {
       preferCopy: true
     })
     expect(first.sha256).toBe(sha256(OVERRIDE_V1))
-    expect(readFileSync(join(managedHome, 'AGENTS.override.md'))).toEqual(
-      Buffer.from(OVERRIDE_V1, 'utf8')
-    )
+    const actualV1 = readFileSync(join(managedHome, 'AGENTS.override.md'))
+    const expectedV1 = Buffer.from(OVERRIDE_V1, 'utf8')
+    expect(actualV1.length).toBe(expectedV1.length)
+    expect(actualV1.equals(expectedV1)).toBe(true)
 
     writeFileSync(join(systemHome, 'AGENTS.override.md'), OVERRIDE_V2)
     const second = await verifyCodexGlobalInstructionsOverrideForLaunch({
@@ -271,9 +272,10 @@ describe('strict global AGENTS.override.md verification', () => {
       preferCopy: true
     })
     expect(second.sha256).toBe(sha256(OVERRIDE_V2))
-    expect(readFileSync(join(managedHome, 'AGENTS.override.md'))).toEqual(
-      Buffer.from(OVERRIDE_V2, 'utf8')
-    )
+    const actualV2 = readFileSync(join(managedHome, 'AGENTS.override.md'))
+    const expectedV2 = Buffer.from(OVERRIDE_V2, 'utf8')
+    expect(actualV2.length).toBe(expectedV2.length)
+    expect(actualV2.equals(expectedV2)).toBe(true)
     expect(readCopiedResourceMarker(managedHome, 'AGENTS.override.md')?.contentHash).toBe(
       sha256(OVERRIDE_V2)
     )

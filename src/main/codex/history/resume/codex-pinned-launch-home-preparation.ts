@@ -58,9 +58,13 @@ export async function prepareCodexPinnedLaunchHome(
   }
   const isSystemHome =
     normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
+  const isDefaultSystemHome =
+    normalizeRuntimePathForComparison(systemHomePath) ===
+    normalizeRuntimePathForComparison(getSystemCodexHomePath())
+  // Match normal launches by resolving custom CODEX_HOME overrides for managed homes.
   await syncAndVerifyCodexGlobalInstructionsOverrideForLaunch({
     managedHomePath: isSystemHome ? null : home,
-    systemHomePath,
+    ...(isSystemHome || !isDefaultSystemHome ? { systemHomePath } : {}),
     requireCurrent: isCodexGlobalInstructionsOverrideRequired(deps.getSettings())
   })
   const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')

@@ -12,7 +12,7 @@ export function getCodexGlobalInstructionsOverrideTitle(t: Translate = translate
 export function getCodexGlobalInstructionsOverrideDescription(t: Translate = translate): string {
   return t(
     'settings.agents.codexGlobalInstructionsOverride.description',
-    'Verify managed Codex homes match your global AGENTS.override.md before launch. Stops launches on missing, stale, or conflicting files without overwriting account files.'
+    'Verify managed Codex homes against your global AGENTS.override.md before launch. Orca automatically creates and refreshes its mirrored copies, and stops Codex if the global file is missing or unreadable, or if an account file conflicts or cannot be refreshed, without overwriting account files.'
   )
 }
 

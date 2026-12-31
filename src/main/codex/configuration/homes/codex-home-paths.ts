@@ -224,8 +224,8 @@ function linkSystemCodexResource(
       return
     } catch (error) {
       const exists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
-      if (exists && !isCodexGlobalInstructionsEntry(entryName)) {
-        // Another launch is setting this folder up; clearing it could reach the one it is linking to.
+      if (exists && entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
+        // Another launch is setting this folder up, or an account AGENTS.override.md appeared concurrently.
         return
       }
       symlinkError = error
@@ -252,6 +252,14 @@ function holdsOnlyCodexSystemSkills(skillsPath: string): boolean {
   return entry.name === CODEX_SYSTEM_SKILLS_DIR && entry.isDirectory()
 }
 
+function isCopyExistError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'EEXIST' || error.code === 'ERR_FS_CP_EEXIST')
+  )
+}
+
 function copySystemCodexResourceAsOwnedFallback(
   sourcePath: string,
   targetPath: string,
@@ -260,11 +268,14 @@ function copySystemCodexResourceAsOwnedFallback(
   symlinkError?: unknown
 ): void {
   const isInstructions = isCodexGlobalInstructionsEntry(entryName)
+  const isOverride = entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
   // Renamed into place once marked: a crash that left it unmarked would freeze it as the user's own.
-  // The fixed name lets the next copy clear what a crash left.
-  const copyPath = isInstructions ? `${targetPath}.orca-copy.tmp` : targetPath
+  // For AGENTS.override.md, copy directly with errorOnExist=true so a concurrently created account file is never replaced.
+  const copyPath = isInstructions && !isOverride ? `${targetPath}.orca-copy.tmp` : targetPath
   try {
-    removeUnderOwnName(copyPath)
+    if (!isOverride) {
+      removeUnderOwnName(copyPath)
+    }
     cpSync(sourcePath, copyPath, {
       recursive: true,
       force: false,
@@ -278,6 +289,9 @@ function copySystemCodexResourceAsOwnedFallback(
       renameFileWithWindowsRetry(copyPath, targetPath)
     }
   } catch (copyError) {
+    if (isOverride && isCopyExistError(copyError)) {
+      return
+    }
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
     try {
       removeUnderOwnName(copyPath)

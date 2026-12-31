@@ -3305,7 +3305,7 @@
       "otherBuiltInClis": "Outras CLIs integradas não detectadas",
       "codexGlobalInstructionsOverride": {
         "title": "Exigir AGENTS.override.md global atual do Codex",
-        "description": "Verifica antes de iniciar se os diretórios gerenciados do Codex correspondem ao seu AGENTS.override.md global. Interrompe o início em caso de arquivo ausente, desatualizado ou em conflito, sem sobrescrever arquivos da conta.",
+        "description": "Verifica antes de iniciar os diretórios gerenciados do Codex em relação ao seu AGENTS.override.md global. O Orca cria e atualiza automaticamente suas cópias espelhadas e interrompe o Codex se o arquivo global estiver ausente ou ilegível, ou se um arquivo da conta entrar em conflito ou não puder ser atualizado, sem sobrescrever arquivos da conta.",
         "searchAgentsOverride": "AGENTS.override.md",
         "searchGlobalInstructions": "instruções globais",
         "searchStale": "desatualizado"
