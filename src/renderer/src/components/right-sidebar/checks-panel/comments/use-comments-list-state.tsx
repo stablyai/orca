@@ -6,12 +6,12 @@ import {
   filterPRCommentsByAudience,
   getPRCommentAudienceCounts,
   type PRCommentAudienceFilter
-} from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-audience'
 import {
   getPRCommentGroupId,
   groupPRComments,
   type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import {
   getPRCommentGroupActionState,
   isPRCommentGroupQueueableForAI,
@@ -20,10 +20,7 @@ import {
   sortPRCommentGroupsByRecency
 } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import { getPRCommentPresentationClasses } from './pr-comment-presentation'
-import type {
-  GitHubReactionContent,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import type { GitHubReactionContent, PRComment } from '#shared/github/comments/comment-types'
 import {
   RightPanelCommentComposer,
   type RightPanelCommentSubmitResult
@@ -38,6 +35,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
 import {
   discardBlankReviewTexts,
+  savedReviewTextKey,
   useHasUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { PRCommentGroupView } from './comment-group'
@@ -152,7 +150,7 @@ export function useCommentsListState({
   if (addingComment && addingComment.reviewKey !== reviewKey) {
     setAddingComment(null)
   }
-  const addCommentDraftKey = `${reviewKey}::add`
+  const addCommentDraftKey = React.useMemo(() => savedReviewTextKey(reviewKey, 'add'), [reviewKey])
   const hasUnsentComment = useHasUnsentReviewText(addCommentDraftKey)
   const isAddingComment = addingComment !== null || hasUnsentComment
   const addCommentSurfaceRef = useRef<HTMLDivElement>(null)
@@ -248,7 +246,7 @@ export function useCommentsListState({
   }
 
   const startReply = (commentId: number): void => {
-    discardBlankReviewTexts(`${reviewKey}::reply:`)
+    discardBlankReviewTexts(savedReviewTextKey(reviewKey, 'reply:'))
     setReplyingCommentId(commentId)
   }
 

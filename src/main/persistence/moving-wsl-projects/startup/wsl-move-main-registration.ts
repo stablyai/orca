@@ -1,6 +1,6 @@
 /** Main's on-demand move registration without pulling startup recovery modules. */
 import { BrowserWindow } from 'electron'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { WslMoveBrowserCookieCopyDependencies } from '../desktop-state/wsl-move-browser-cookie-copy'
 import type { Store } from '../../loading-store/store'
 import { ensureWslMoveStartupRegistered } from './wsl-move-registration'

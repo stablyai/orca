@@ -6,7 +6,7 @@ import {
   WorkspaceCleanupReleaseCodexHistoryDiskUsageParams,
   WorkspaceCleanupReportUnsavedEditorsParams,
   WorkspaceCleanupRunNowParams
-} from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
+} from '#shared/rpc-contract/workspace-cleanup/workspace-cleanup-runner-params'
 import { ensureWorkspaceCleanupRunner } from '../../../../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { reportClientUnsavedEditors } from '../../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
 import {
@@ -27,7 +27,7 @@ async function readCodexHistoryDiskUsage(
   consumerId: string | undefined,
   { runtime, connectionId, signal }: RpcContext
 ): ReturnType<typeof getCodexHistoryDiskUsage> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   if (!consumerId) {
     return getCodexHistoryDiskUsage(settings)
   }
@@ -39,7 +39,7 @@ async function readCodexHistoryDiskUsage(
     }
   }
   const usage = getCodexHistoryDiskUsage(settings, consumer)
-  const registration = runtime.registerOwnedSubscriptionCleanup(
+  const registration = runtime.parts.events.subscriptions.registerOwned(
     `codex-history-disk-usage:${consumer}`,
     release,
     connectionId

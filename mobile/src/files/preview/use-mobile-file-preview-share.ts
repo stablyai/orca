@@ -15,6 +15,15 @@ export type MobileFilePreviewShare = {
   retrySaveVideo: (() => void) | null
 }
 
+// iPadOS calls itself a Mac.
+function isIosPage(): boolean {
+  const device = globalThis.navigator
+  return (
+    /iP(ad|hone|od)/.test(device?.userAgent ?? '') ||
+    (device?.platform === 'MacIntel' && device.maxTouchPoints > 1)
+  )
+}
+
 export function useMobileFilePreviewShare(
   scope: string | null,
   worktreeId: string | undefined,
@@ -28,7 +37,10 @@ export function useMobileFilePreviewShare(
   if (!sharing) {
     return null
   }
-  const save = mobileFileMediaMime(relativePath)?.startsWith('video/') ? sharing.saveVideo : null
+  const mime = mobileFileMediaMime(relativePath)
+  // Photos is not expected to take WebM, which would only show after the whole download.
+  const canSave = mime?.startsWith('video/') && !(mime === 'video/webm' && isIosPage())
+  const save = canSave ? sharing.saveVideo : null
   const saveVideo = save
     ? (onSaved: () => void) => {
         if (navigation.isFocused()) {

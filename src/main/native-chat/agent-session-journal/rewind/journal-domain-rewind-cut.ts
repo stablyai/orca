@@ -51,10 +51,12 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   scope.examined(selected)
   const providerItemId = String(selected.provider_item_id)
   const key = parseAgentJournalItemKey(providerItemId)
-  const claude = key?.provider === 'claude' && target.provider === 'claude'
+  const messageAnchored =
+    (key?.provider === 'claude' && target.provider === 'claude') ||
+    (key?.provider === 'zcode' && target.provider === 'zcode')
   if (
     !target.portable &&
-    !claude &&
+    !messageAnchored &&
     (key?.provider !== 'codex' || target.provider !== 'codex' || key.threadId !== target.nativeId)
   ) {
     return null
@@ -63,13 +65,13 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     floor,
     boundary: rewindPosition(selected),
     nativeId: target.nativeId,
-    byTurnRecord: claude || target.portable === true
+    byTurnRecord: messageAnchored || target.portable === true
   }
   if (target.portable) {
     const cut: JournalRewindCut = { floor, providerItemId, freshSession: true }
     return { cut, membership }
   }
-  if (claude && key?.provider === 'claude') {
+  if (messageAnchored && (key?.provider === 'claude' || key?.provider === 'zcode')) {
     const cut: JournalRewindCut = {
       floor,
       providerItemId,

@@ -2,10 +2,7 @@ import {
   broadcastToFullWindowsOrFallback,
   type BroadcastableWindow
 } from '../../host/full-window-broadcast-port'
-import type {
-  GitStatusMetadataChangedEvent,
-  WorktreeHeadIdentity
-} from '../../../shared/worktree/types'
+import type { GitStatusMetadataChangedEvent, WorktreeHeadIdentity } from '#shared/worktree/types'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 
 export function notifyWorktreesChanged(

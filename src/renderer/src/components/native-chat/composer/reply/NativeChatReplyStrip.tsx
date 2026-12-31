@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Reply, X } from 'lucide-react'
 import { Trans } from 'react-i18next'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { i18n } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   cancelNativeChatReplyTarget,
   nativeChatReplyWasCancelled,
@@ -87,15 +88,17 @@ export function NativeChatReplyStrip({
     <>
       {/* Always mounted, so screen readers hear each change rather than a region appearing. */}
       <span ref={liveRef} className="sr-only" role="status" aria-live="polite" />
-      {target && words ? (
-        <ReplyStripRow
-          key={target.id}
-          words={words}
-          target={target}
-          onCancel={() => cancelNativeChatReplyTarget(scopeKey)}
-          onDone={onDone}
-        />
-      ) : null}
+      <CollapsePresence value={target && words ? { target, words } : null}>
+        {(row) => (
+          <ReplyStripRow
+            key={row.target.id}
+            words={row.words}
+            target={row.target}
+            onCancel={() => cancelNativeChatReplyTarget(scopeKey)}
+            onDone={onDone}
+          />
+        )}
+      </CollapsePresence>
     </>
   )
 }

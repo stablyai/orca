@@ -5,10 +5,10 @@ import {
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
   type PersonWorkspaceRef
-} from '../../../../shared/workspace/identity/person-workspace-key'
-import { structuredAgentSessionIdOfTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/workspace/identity/person-workspace-key'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { teammateOfPty } from './runtime-terminal-state-records'
 
@@ -17,7 +17,7 @@ type FiledPty = { readonly worktreeId?: string | null } | null | undefined
 /** The workspace a terminal is filed under: its record's, else the one its session id was minted
  *  in; null when neither names one (an unminted id with no record yet). */
 export function ptyWorkspaceOf(ptyId: string, pty?: FiledPty): string | null {
-  return pty?.worktreeId || parsePtySessionId(ptyId).worktreeId
+  return pty?.worktreeId || workspaceOfPtyId(ptyId)
 }
 
 /** Whether a terminal is the owner's: filed under a workspace that is not a teammate's own.

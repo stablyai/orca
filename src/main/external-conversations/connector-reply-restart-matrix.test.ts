@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { recordJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import {
+  readJournalDomainOperationWindow,
+  type JournalOperationWindowAnchors
+} from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 
 import {
@@ -11,8 +19,10 @@ import {
   installReplyMatrix,
   admit,
   asked,
+  stampOf,
   start,
-  submissionOf
+  submissionOf,
+  target
 } from './connector-reply-matrix.test-fixture'
 
 // Restart matrix, desktop side: a real journal file reopened on every "restart", the real
@@ -112,6 +122,58 @@ describe('a restart cut, continued at launch', () => {
   })
 })
 
+describe('a claimed reply whose own request is not in this journal', () => {
+  const claimed = () => {
+    const p = start({ continuationsSettled: Promise.resolve() })
+    const earlier = { sessionId: target.sessionId, epoch: 'earlier' }
+    recordJournalConnectorReplies(p.db, earlier, 'm1', false, asked('d1'))
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: { cutTurnId: 't1', cutKind: 'restart', origin: [stampOf('d1')] }
+    })
+    return p
+  }
+
+  it('takes the words of the continuation that claimed it', async () => {
+    const p = claimed()
+    p.show([p.message('c1'), ...p.turn('item:t2', 'c1', 'completed', 'All fixed.')])
+    await p.recovery.boot()
+    expect(p.outcomes()).toMatchObject({ d1: { outcome: 'answered', prose: 'All fixed.' } })
+  })
+
+  it('fails when that continuation was refused', async () => {
+    const p = claimed()
+    p.db.exec('BEGIN IMMEDIATE')
+    applyJournalDomainDispatch(
+      p.db,
+      target,
+      {
+        kind: 'dispatch',
+        input: {
+          clientMessageId: 'c1',
+          fence: 1,
+          state: 'rejected',
+          ...agentSessionFailureWords({ kind: 'writeFailed' }, { surface: 'rejection' })
+        }
+      },
+      NOW
+    )
+    p.db.exec('COMMIT')
+    // The real window, so the ids it is asked for decide what recovery sees.
+    const operationWindow = async (anchors: JournalOperationWindowAnchors) =>
+      readJournalDomainOperationWindow(
+        new JournalSqlScope(p.db, target.sessionId, target.epoch),
+        anchors
+      )
+    const reads = await p.chat.journalReads()
+    p.chat.journalReads = async () => ({ ...reads, operationWindow })
+    await p.recovery.boot()
+    expect(p.outcomes()).toMatchObject({ d1: { outcome: 'failed' } })
+  })
+})
+
 describe('no positional "answered together" across a restart', () => {
   const unrelated: AgentJournalMessageItem = {
     kind: 'message',
@@ -190,3 +252,50 @@ describe('a question a bot asked without waiting, before a tool', () => {
     })
   })
 })
+
+it.each([true, false, 'ended'])(
+  'keeps a refused unwritten Continue for the next account (recovery first %s)',
+  async (recover) => {
+    let disposition = 'pending'
+    const p = start({ usageLimitDisposition: async () => disposition })
+    admit(p.db, 'm1', asked('d1'))
+    const cut = { turnId: 'item:t1', kind: 'usage_limit' as const }
+    p.show([p.message('m1'), ...p.turn(cut.turnId, 'm1', 'failed')])
+    await p.limited(cut.turnId, 'm1', [stampOf('d1')])
+    const first = await p.recovery.claimFor('chat-1', cut)
+    const body = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'Continue.' }]
+    }
+    admit(p.db, 'c1', { ...body, connectorClaim: first! })
+    const refused = submissionOf('c1', {
+      rejection: { kind: 'notSignedIn' },
+      origin: 'host',
+      dispatchState: 'rejected',
+      handoverRecorded: true
+    })
+    p.show([...p.items(), p.message('c1')], [refused])
+    if (recover) {
+      await p.recovery.boot()
+    }
+    expect(p.outcomes()).toEqual({ d1: { outcome: null } })
+    if (recover === 'ended') {
+      disposition = 'ended'
+      await p.publish()
+      expect(p.outcomes()).toEqual({
+        d1: { outcome: 'failed', head: 'd1', category: 'signed_out' }
+      })
+      return
+    }
+    const next = await p.recovery.claimFor('chat-1', cut)
+    expect(next?.origin.map((s) => s.deliveryId)).toEqual(['d1'])
+    admit(p.db, 'c2', { ...body, connectorClaim: next! })
+    p.show(
+      [...p.items(), p.message('c2'), ...p.turn('item:t2', 'c2', 'completed', 'Done.')],
+      [refused]
+    )
+    await (recover ? p.publish() : p.recovery.boot())
+    expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Done.', head: 'd1' } })
+  }
+)

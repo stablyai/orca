@@ -19,7 +19,7 @@ export type WorktreeLineageTree = {
 /** Past this many in-place replacements a section rebuilds its tree, bounding the journal. */
 const MAX_ROW_REPLACEMENTS = 256
 
-export type WorktreeLineageRange = {
+type WorktreeLineageRange = {
   tree: WorktreeLineageTree
   index: number
   length: number

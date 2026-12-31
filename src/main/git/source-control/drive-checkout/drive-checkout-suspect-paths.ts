@@ -1,21 +1,17 @@
 import * as path from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
 // Minimal checkStat can miss same-size writes preserving whole-second mtime; recheck watcher paths with default stat.
 
 // At ~8ms per path, cap a poll's extra recheck cost near 2.4s.
-export const DRIVE_CHECKOUT_SUSPECT_LIMIT = 300
+const DRIVE_CHECKOUT_SUSPECT_LIMIT = 300
 
-export type SuspectDegradeReason =
-  | 'no-watcher'
-  | 'watcher-restart'
-  | 'watcher-interrupted'
-  | 'over-limit'
+type SuspectDegradeReason = 'no-watcher' | 'watcher-restart' | 'watcher-interrupted' | 'over-limit'
 
 /** A live watcher subscription; compared by identity, so a reinstall reads as a restart. */
-export type SuspectWatchRoot = { readonly rootPath: string }
+type SuspectWatchRoot = { readonly rootPath: string }
 
-export type SuspectWatchEvent = { readonly type: string; readonly path: string }
+type SuspectWatchEvent = { readonly type: string; readonly path: string }
 
 // Why `confirmed`: a recheck proved the file dirty, which no lost watcher event can undo.
 type Suspect = { seq: number; root: SuspectWatchRoot | null; confirmed: boolean }
@@ -29,7 +25,7 @@ function sameSegment(a: string, b: string, windows: boolean): boolean {
 }
 
 /** Preserve the reported tail via segment matching; reject repo roots, outside paths and .git. */
-export function repoRelativeWatcherPath(repoPath: string, eventPath: string): string | null {
+function repoRelativeWatcherPath(repoPath: string, eventPath: string): string | null {
   const windows = isWindowsAbsolutePathLike(repoPath)
   const pathApi = windows ? path.win32 : path.posix
   if (windows !== isWindowsAbsolutePathLike(eventPath)) {

@@ -5,12 +5,12 @@ import {
   useAppViewExternalStore
 } from '@/store/retained-views/app-state-view'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
   AgentSessionNamingError,
   AgentSessionConversationName
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
@@ -19,15 +19,16 @@ import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
 } from '../status/structured-agent-session-status-feed'
-import { agentSessionShownName } from '../../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
+import { agentSessionShownName } from '#shared/agent-session/conversation-naming/agent-session-fork-name'
 import {
   structuredChatForkSourceId,
   structuredChatForkSourceSavedName,
   structuredChatNameReadsSource
 } from './structured-chat-shown-name'
-import { resolvePreWorkChatTabPresentation } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import { resolvePreWorkChatTabPresentation } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
 import {
   readNativeChatComposerDraft,
+  readNativeChatComposerTargetSelection,
   setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -146,7 +147,7 @@ export type StructuredChatTabNamingFailure = {
 }
 
 /** Next-turn agent staged on a pre-work empty chat tab (`summary.status === null`), or null. */
-export function useStructuredChatTabPreWorkStagedAgent(
+function useStructuredChatTabPreWorkStagedAgent(
   tab: { entityId: string; executionHostId: string | null } | undefined
 ): string | null {
   const owner = tab?.executionHostId ?? null
@@ -189,7 +190,7 @@ export function useStructuredChatTabPreWorkStagedAgent(
     subscribeDraft,
     () =>
       scopeKey && hostState !== null
-        ? readNativeChatComposerDraft(scopeKey).targetSelection
+        ? readNativeChatComposerTargetSelection(scopeKey, owner)
         : undefined,
     () => undefined
   )
@@ -258,7 +259,6 @@ export function useStructuredChatTabPresentation(
   tab:
     | Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId' | 'agentSessionAgent' | 'customLabel'>
     | undefined,
-  liveAgent: string | undefined,
   tabLabel: string,
   isBotChat: boolean,
   homeTitle: string | undefined,
@@ -278,7 +278,8 @@ export function useStructuredChatTabPresentation(
   )
   const preWork = tab
     ? resolvePreWorkChatTabPresentation({
-        baseAgent: liveAgent ?? tab.agentSessionAgent,
+        // The host's record follows a harness switch; the saved tab keeps the agent it opened with.
+        baseAgent: note?.agent ?? tab.agentSessionAgent,
         preWorkStagedAgent,
         tabLabel,
         conversationName,

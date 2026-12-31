@@ -1,17 +1,15 @@
-import { GitCommandTimeoutError } from '../../../../shared/git/commands/git-command-timeout'
-import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import type { PRConflictSummary } from '#shared/github/pull-requests/pull-request-types'
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 
 // Throttle even manual refreshes to one base fetch per minute; GitHub recomputes mergeability asynchronously.
-export const CONFLICT_SUMMARY_BASE_FETCH_WINDOW_MS = 60_000
+const CONFLICT_SUMMARY_BASE_FETCH_WINDOW_MS = 60_000
 
 // TTL alone cannot bound retained repositories and PRs in a long-lived process.
 const BASE_OID_CACHE_MAX = 64
 const SUMMARY_CACHE_MAX = 128
 
-export type FreshBaseTipResolution =
-  | { kind: 'resolved'; oid: string }
-  | { kind: 'fallback-unresolved' }
+type FreshBaseTipResolution = { kind: 'resolved'; oid: string } | { kind: 'fallback-unresolved' }
 
 type CachedBaseTipResolution = {
   oid: string | null

@@ -1,9 +1,10 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
 import {
   collectSymbolCaptures,
+  isEcmascriptMember,
   isModuleLevelDefinition,
   isOversizedOrMinifiedSource,
   nodeToSite,
@@ -255,22 +256,20 @@ export function readModuleExports(
     sourceText,
     (tree, grammar) => {
       const hasUnparsedStatements = tree.rootNode.hasError
-      const readDefinitions = (name: string): Pick<ModuleExports, 'sites' | 'exportedSites'> => {
+      const readDefinitions = (name: string) => {
         const definitionNodes = collectSymbolCaptures(tree, grammar, name)?.definitionNodes ?? []
         const exportedNodes = definitionNodes.filter(
           (node) =>
             isExportedBinding(node) ||
             (hasUnparsedStatements && isExportedInUnparsedStatement(node, sourceText))
         )
-        return {
-          sites: definitionNodes.map(nodeToSite),
-          exportedSites: exportedNodes.map(nodeToSite)
-        }
+        return { definitionNodes, exportedSites: exportedNodes.map(nodeToSite) }
       }
       // A module exports a name once, so an exported declaration needs no export statement walk.
       const ownDefinitions = symbolName === 'default' ? null : readDefinitions(symbolName)
       if (ownDefinitions && ownDefinitions.exportedSites.length > 0) {
-        return { ...NO_MODULE_EXPORTS, ...ownDefinitions }
+        const { definitionNodes, exportedSites } = ownDefinitions
+        return { ...NO_MODULE_EXPORTS, sites: definitionNodes.map(nodeToSite), exportedSites }
       }
       const { links, localExport } = readExportStatements(tree.rootNode, symbolName, followStars)
       const localName = localExport ?? symbolName
@@ -289,9 +288,17 @@ export function readModuleExports(
           defaultExportLine: sites
         }
       }
-      const definitions =
+      const { definitionNodes, exportedSites } =
         ownDefinitions && localName === symbolName ? ownDefinitions : readDefinitions(localName)
-      return { links, localExport, ...definitions }
+      // `export { name }` names a binding, never a member; ambient methods also yield to `export *` and other definitions.
+      const bindings = definitionNodes.filter(
+        ({ parent }) =>
+          !parent ||
+          !(localExport ? isEcmascriptMember(parent) : parent.type === 'method_signature')
+      )
+      const localNodes =
+        localExport || links.length > 0 || bindings.length > 0 ? bindings : definitionNodes
+      return { links, localExport, sites: localNodes.map(nodeToSite), exportedSites }
     },
     NO_MODULE_EXPORTS
   )

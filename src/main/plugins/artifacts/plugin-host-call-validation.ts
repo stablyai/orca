@@ -4,8 +4,8 @@ import {
   pluginHostCallFindings,
   type PluginCodeRead,
   type PluginHostCallFindings
-} from '../../../shared/plugins/authoring/plugin-host-call-checks'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/authoring/plugin-host-call-checks'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { isInsidePluginRoot } from './plugin-contained-artifact'
 
 /** Reads a plugin file for the host-call scan: by its real path, and never past `maxBytes`. */

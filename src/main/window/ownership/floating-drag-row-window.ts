@@ -19,12 +19,12 @@ import {
   type FloatingRowOutcome,
   type FloatingRowMessage,
   type FloatingRowPlacement
-} from '../../../shared/window-ownership/floating-drag-row-contract'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+} from '#shared/window-ownership/floating-drag-row-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { markHiddenHelperContents } from '../../browser/hidden-helper-window'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { windowOfSender } from '../app-window-registry'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const PING_INTERVAL_MS = 1000
 const SILENCE_LIMIT_MS = 3500

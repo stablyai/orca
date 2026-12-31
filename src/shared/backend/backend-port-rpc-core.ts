@@ -45,7 +45,8 @@ export class BackendPortRpcCore {
     private readonly invoke: (
       method: string,
       params: unknown,
-      signal: AbortSignal
+      signal: AbortSignal,
+      connection: AbortSignal
     ) => Promise<unknown>,
     private readonly onDisconnect: () => void = () => {},
     /** A reply from any other backend incarnation means this port outlived its owner. */
@@ -73,6 +74,10 @@ export class BackendPortRpcCore {
       }),
       port.onClose(() => this.close())
     ]
+  }
+
+  get connectionSignal(): AbortSignal {
+    return this.lifetime.signal
   }
 
   get pendingCount(): number {
@@ -178,7 +183,8 @@ export class BackendPortRpcCore {
       const result = await this.invoke(
         request.method,
         request.params,
-        AbortSignal.any([this.lifetime.signal, cancel.signal])
+        AbortSignal.any([this.lifetime.signal, cancel.signal]),
+        this.lifetime.signal
       )
       reply = { id: request.id, ok: true, result, _meta: { runtimeId: this.incarnation } }
     } catch (error) {

@@ -3,8 +3,7 @@ import { OrchestrationError } from '../../orchestration-error'
 import type { TaskRow, TaskStatus } from '../orchestration-records'
 import { settleActiveDispatchesForTask } from '../dispatch-context/dispatch-completion'
 import { explicitTaskResult } from '../dispatch-context/dispatch-worker-result'
-import { remoteHoldOnTask } from '../remote-owned/remote-placements'
-import { retireNeverSentReservation } from '../remote-owned/remote-placement-hold'
+import { remoteHoldOnTask, retireNeverSentReservation } from '../remote-owned/remote-placements'
 import {
   beginLifecycleWriteTransaction,
   commitLifecycleWriteTransaction,
@@ -24,6 +23,9 @@ export class TaskStatusStore extends OrchestrationStore {
       // Reserve the WAL writer before lifecycle reads to avoid a stale snapshot.
       const transaction = beginLifecycleWriteTransaction(this.db, UPDATE_TASK_STATUS_SAVEPOINT)
       try {
+        if (terminalStatus || status === 'blocked') {
+          retireNeverSentReservation(this.orchestration, id)
+        }
         const task = this.orchestration.tasks.getTask(id)
         if (!task) {
           commitLifecycleWriteTransaction(this.db, transaction)
@@ -36,9 +38,6 @@ export class TaskStatusStore extends OrchestrationStore {
          ORDER BY rowid DESC LIMIT 1`
           )
           .get(id) as { id: string } | undefined
-        if (status === 'failed' || status === 'blocked') {
-          retireNeverSentReservation(this.orchestration, id)
-        }
         // A Task placed on a paired server is held by its attempt there exactly as by a local one.
         const remote = remoteHoldOnTask(this.orchestration, id)
         const remoteDispatch = { id: remote?.dispatchId ?? '(a start on a paired server)' }

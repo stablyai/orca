@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { translate } from '../../i18n/mobile-i18n'
 import { resolveMobileFileTabDoc } from './mobile-file-tab-doc'
-import { shouldIgnoreTrimWhitespace } from '../../../../src/shared/source-control/diff/diff-whitespace'
+import { shouldIgnoreTrimWhitespace } from '#shared/source-control/diff/diff-whitespace'
 import { useMobileSourceControlSettings } from '../../source-control/settings/mobile-source-control-settings'
 import { filePreviewTextRead } from '../preview/mobile-file-preview-operations'
 import { markdownTabRead } from './mobile-markdown-tab-operations'
@@ -26,6 +26,7 @@ import {
 } from './mobile-session-document-read-settlement'
 import type { FileDocState, MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
+import { askableRead } from '../../query/askable-reads'
 
 export function useMobileSessionDocumentReaders(
   scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'documents'>
@@ -103,10 +104,9 @@ export function useMobileSessionDocumentReaders(
         })
       }
       try {
-        const response = await markdownTabRead.request(client, {
-          worktree: `id:${worktreeId}`,
-          tabId: tab.id
-        })
+        const response = await askableRead(() =>
+          markdownTabRead.request(client, { worktree: `id:${worktreeId}`, tabId: tab.id })
+        )
         if (response.ok) {
           const result = markdownTabRead.interpret(response)
           publish({
@@ -189,17 +189,21 @@ export function useMobileSessionDocumentReaders(
       let resolvedPath: string | undefined
       try {
         resolvedPath = await tabPath(tab)
-        const doc = await resolveMobileFileTabDoc(client, {
-          worktreeId,
-          relativePath: resolvedPath,
-          diffSource: tab.diffSource,
-          ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
-          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
-          wakeWslDistro,
-          isCurrent: () =>
-            documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
-            sessionTabsRef.current.some((open) => open.id === tab.id)
-        })
+        const relativePath = resolvedPath
+        const doc = await askableRead(() =>
+          resolveMobileFileTabDoc(client, {
+            worktreeId,
+            relativePath,
+            diffSource: tab.diffSource,
+            stagedInSubmodule: tab.stagedInSubmodule,
+            ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
+            ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+            wakeWslDistro,
+            isCurrent: () =>
+              documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
+              sessionTabsRef.current.some((open) => open.id === tab.id)
+          })
+        )
         publish(doc)
       } catch (err) {
         const gitDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'

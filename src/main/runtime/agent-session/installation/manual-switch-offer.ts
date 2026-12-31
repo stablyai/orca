@@ -115,7 +115,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted = false) {
     pick.signal.throwIfAborted()
     if (!runtime.parts.orchestration.openedDb) {
       await loadOrchestrationDbClassIfPresent({})
-      runtime.getExistingOrchestrationDbForReceipts()
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     }
     if (!(await pick.credentials()) || !pick.current()) {
       return none

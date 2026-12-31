@@ -1,19 +1,18 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import {
   isAgentSessionCreateAdmissionRefusal,
   isDefinitiveAgentSessionCreateRefusal
-} from '../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
-import type { AgentSessionRefusalReference } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { readAgentSessionErrorRefusal } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { STRUCTURED_AGENT_SESSION_RESUME_WRITER_ADMISSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { parseStructuredLaunchSeedOptions } from '../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/failures/agent-session-definitive-refusal'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { readAgentSessionErrorRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
+import { STRUCTURED_AGENT_SESSION_RESUME_WRITER_ADMISSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/concurrency/abort-signal-reason'
+import { errorMessage } from '#shared/errors/error-message'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { sleep } from '#shared/timers/sleep'
@@ -54,12 +53,12 @@ export type StructuredLaunchAdmission =
 
 /** A resume asks the host about the conversation's other writers too, apart from the panes the
  *  caller closes before create. */
-export type StructuredLaunchResumeAdmission = {
+type StructuredLaunchResumeAdmission = {
   providerSessionId: string
-  closingPaneKeys?: readonly string[]
+  closingPaneKeys?: string[]
 }
 
-export type ResumeWritersAnswer = 'checked' | 'legacy' | 'unknown'
+type ResumeWritersAnswer = 'checked' | 'legacy' | 'unknown'
 
 export type HostCreateSupport =
   | Exclude<StructuredLaunchAdmission, { kind: 'unreachable' }>
@@ -74,7 +73,7 @@ export type HostCreateSupport =
 export async function askHostCreateSupport(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: string,
   resumeFrom?: StructuredLaunchResumeAdmission,
   options?: { signal?: AbortSignal }
 ): Promise<HostCreateSupport> {
@@ -97,11 +96,7 @@ export async function askHostCreateSupport(
   const rpcOptions = signal ? { signal, abortableLocal: true } : undefined
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const support = await callStructuredAgentSession<{
-        supported: boolean
-        reason?: string
-        seedOptions?: unknown
-      }>(
+      const support = await callStructuredAgentSession(
         target,
         'agentSession.createSupport',
         { worktree, agent, ...(asksWriters ? { resumeFrom } : {}) },
@@ -145,13 +140,13 @@ export async function askHostCreateSupport(
 
 /** How long a launch on this machine waits for its answer before anything shows. Past it the
  *  launch treats the host as unable to answer, and the chat's own create keeps asking. */
-export const LOCAL_ADMISSION_WAIT_MS = 3_000
+const LOCAL_ADMISSION_WAIT_MS = 3_000
 
 /** Asks a host to admit a chat before the client commits any of it. */
 export async function admitStructuredLaunchOnHost(
   target: RuntimeClientTarget,
   worktree: string,
-  agent: TuiAgent,
+  agent: string,
   resumeFrom?: StructuredLaunchResumeAdmission
 ): Promise<StructuredLaunchAdmission> {
   const asked = askHostCreateSupport(target, worktree, agent, resumeFrom).then(

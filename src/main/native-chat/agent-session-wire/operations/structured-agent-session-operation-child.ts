@@ -1,5 +1,5 @@
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
@@ -11,7 +11,7 @@ import { operationDidNotRun } from './structured-agent-session-operation-did-not
 
 export { operationDidNotRun }
 
-export type ReadyOperationChild = StructuredAgentSessionProviderChildIdentity | null
+type ReadyOperationChild = StructuredAgentSessionProviderChildIdentity | null
 export type ReadyOperationSelection = {
   ok: true
   child: ReadyOperationChild

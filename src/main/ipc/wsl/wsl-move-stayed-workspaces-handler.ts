@@ -3,11 +3,11 @@ import { ipcMain, type WebContents } from 'electron'
 import {
   WSL_MOVE_STAYED_WORKSPACES_CHANNEL,
   type WslMoveStayedWorkspace
-} from '../../../shared/wsl-move/wsl-move-stayed-workspace'
+} from '#shared/wsl-move/wsl-move-stayed-workspace'
 import { fullAppWindows } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
 
-export const WSL_MOVE_LIST_STAYED_WORKSPACES_CHANNEL = 'wslMove:listStayedWorkspaces'
+const WSL_MOVE_LIST_STAYED_WORKSPACES_CHANNEL = 'wslMove:listStayedWorkspaces'
 
 const noted = new Map<string, WslMoveStayedWorkspace>()
 

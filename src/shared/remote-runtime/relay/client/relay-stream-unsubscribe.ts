@@ -2,6 +2,7 @@
 // params, or by the subscription id the host names in its `ready` frame. Shared by the phone and the
 // desktop's relay clients.
 import { buildNativeChatUnsubscribe } from '../../../native-chat/transcript/streaming/native-chat-stream-unsubscribe'
+import { readPackStreamIdParam } from '../../../mobile-web-bundle/pack-stream-protocol'
 
 export type StreamUnsubscribe = { method: string; params: Record<string, unknown> }
 
@@ -34,6 +35,12 @@ export function buildStreamUnsubscribe(
 ): StreamUnsubscribe | null {
   if (!params || typeof params !== 'object') {
     return null
+  }
+  if (method === 'mobileWeb.bundle.packStream') {
+    const streamId = readPackStreamIdParam(params)
+    return streamId !== null
+      ? { method: 'mobileWeb.bundle.packStream.cancel', params: { streamId } }
+      : null
   }
   if (method === 'session.tabs.subscribe') {
     const worktree = (params as { worktree?: unknown }).worktree

@@ -1,17 +1,18 @@
 /** Chained mobile pairing offers minted on behalf of an already-paired caller (a relayed phone or
  *  a paired desktop). Never widens the listener (STA-2370); revoking the caller revokes the offer. */
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   DelegatedPhoneServerOfferParams,
   DelegatedPhoneServerOfferResult
-} from '../../../../../shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
+} from '#shared/remote-runtime/pairing/delegated-phone-server-offer-contract'
 import type {
   PairedDesktopCreateMobileOfferParams,
   PairedDesktopListMobileResult,
   PairedDesktopMobileOfferResult,
   PairedDesktopRevokeMobileResult
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
-import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { isPairingWildcardHostname } from '../../../../../shared/network/pairing-url'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
+import { isPairingWildcardHostname } from '#shared/remote-runtime/pairing/pairing-url'
 import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
 import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
 import { resolveAdvertisedPairingHostname } from './network/pairing-endpoint'
@@ -195,7 +196,12 @@ function answer(offer: MobilePairingOffer, direct: boolean): PairedDesktopMobile
       available: false,
       reason: offer.reason,
       guidance: phoneGuidance(offer),
-      ...(offer.relayFailure ? { relayFailure: offer.relayFailure } : {})
+      ...(offer.relayFailure
+        ? ({ relayFailure: offer.relayFailure } satisfies AddedReplyField<
+            Extract<PairedDesktopMobileOfferResult, { available: false }>,
+            'relayFailure'
+          >)
+        : {})
     }
   }
   return {

@@ -7,7 +7,7 @@ export const CODEX_PET_FRAME = { width: 192, height: 208 } as const
 export const CODEX_PET_DEFAULT_ANIMATION = 'idle'
 export const CODEX_PET_DEFAULT_FPS = 8
 // Codex sheets are 8 columns wide (its widest rows run 8 frames).
-export const CODEX_PET_DEFAULT_COLUMNS = 8
+const CODEX_PET_DEFAULT_COLUMNS = 8
 
 // As Codex animates pets: the final frame holds finalMs, others frameMs.
 function appStateDurations(frames: number, frameMs: number, finalMs: number): number[] {
