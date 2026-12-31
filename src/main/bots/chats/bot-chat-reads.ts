@@ -177,12 +177,10 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
     signal?.throwIfAborted()
     const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
     signal?.throwIfAborted()
-    return (
-      await reads.operationWindow(
-        { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
-        { signal }
-      )
-    ).snapshot
+    return reads.operationWindow(
+      { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
+      { signal }
+    )
   }
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.
@@ -197,16 +195,16 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
       }
       const all = await read({ observedSince: since }).catch(unlessTooLarge)
       if (all) {
-        return all
+        return all.snapshot
       }
       // Too much for one read: its newest turns, twice as many while they fit.
       let newest: AgentJournalSnapshot | null = null
       for (let turns = 1; ; turns *= 2) {
         const more = await read({ latestTurns: turns }).catch(unlessTooLarge)
-        if (!more || more.items.length === newest?.items.length) {
+        newest = more?.snapshot ?? newest
+        if (!more || more.complete) {
           return newest
         }
-        newest = more
       }
     },
     turnItems: async (sessionId, turns, signal, takesOver, neverReached) => {
@@ -216,7 +214,7 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
       const wokenPrefix = botGroupWokenOperation(sessionId, '')
       const wokenItemId = ({ operationId }: { operationId: string }) =>
         operationId.startsWith(wokenPrefix) ? operationId.slice(wokenPrefix.length) : undefined
-      const snapshot = await window(
+      const { snapshot } = await window(
         sessionId,
         {
           operationIds: turns.map((turn) => turn.operationId),
