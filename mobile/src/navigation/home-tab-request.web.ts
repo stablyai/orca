@@ -10,12 +10,22 @@ const never = (): (() => void) => () => {}
 
 // The app sends its facts anew on every change; the same request stays one object.
 let kept: HomeTabRequest | null = null
+// The app hears of it a moment later, and until then goes on naming it.
+let endedAt: number | null = null
 function requested(): HomeTabRequest | null {
   const next = readPageComputers()?.facts().homeTab ?? null
   if (next?.at !== kept?.at) {
     kept = next
   }
-  return kept
+  return kept?.at === endedAt ? null : kept
+}
+
+/** Home shows it, so it is not asked again. */
+export function endHomeTabRequest(at: number): void {
+  endedAt = at
+  void readPageComputers()
+    ?.act({ action: 'home-tab-shown', at })
+    .catch(() => undefined)
 }
 
 export function useHomeTabRequest(): HomeTabRequest | null {
