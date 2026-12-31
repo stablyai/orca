@@ -137,6 +137,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
   const repos = useAppStoreKey('repos')
   const folders = useAppStore(selectFolderWorkspaces)
   const statuses = useAppStoreKey('wslHostStatuses')
+  const environments = useAppStoreKey('runtimeEnvironments')
   const legacyIds = useAppStoreKey(
     'settings',
     (settings) => settings?.wslDriveLegacyGitRepoIds ?? EMPTY_LEGACY_IDS
@@ -168,6 +169,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
         folders: folders ?? [],
         settings: { wslDriveLegacyGitRepoIds: legacyIds },
         hostStatuses: Object.values(statuses),
+        environments,
         openedDistros: opened,
         now: Math.max(mountedAt, openedAt),
         mappedDrives,
@@ -181,6 +183,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
       folders,
       legacyIds,
       statuses,
+      environments,
       opened,
       mountedAt,
       openedAt,
