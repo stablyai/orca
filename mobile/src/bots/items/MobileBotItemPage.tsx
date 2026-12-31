@@ -446,6 +446,7 @@ export function MobileBotItemPage({
           </View>
           <MobileBotItemDock
             asking={askShown}
+            typing={keyboardUp}
             card={ask.card}
             strip={ask.strip}
             stepRow={stepRow}
