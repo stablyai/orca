@@ -35590,7 +35590,6 @@
       "deleteCount_other": "刪除 {{count}} 個 bot…",
       "deleteTitle_one": "確定要刪除 {{count}} 個 bot 嗎？",
       "deleteTitle_other": "確定要刪除 {{count}} 個 bot 嗎？",
-      "deleteDescription": "它們的資料夾連同靈魂和記憶會保留在磁碟上：{{names}}。",
       "deleteConfirm_one": "刪除 {{count}} 個 bot",
       "deleteConfirm_other": "刪除 {{count}} 個 bot",
       "andMore": "{{names}} 和另外 {{count}} 個",

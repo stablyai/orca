@@ -36168,7 +36168,6 @@
       "deleteCount_other": "봇 {{count}}개 삭제…",
       "deleteTitle_one": "봇 {{count}}개를 삭제하시겠습니까?",
       "deleteTitle_other": "봇 {{count}}개를 삭제하시겠습니까?",
-      "deleteDescription": "폴더는 소울과 메모리와 함께 디스크에 남습니다: {{names}}.",
       "deleteConfirm_one": "봇 {{count}}개 삭제",
       "deleteConfirm_other": "봇 {{count}}개 삭제",
       "andMore": "{{names}} 외 {{count}}개",

@@ -36864,7 +36864,6 @@
       "deleteTitle_few": "Удалить {{count}} бота?",
       "deleteTitle_many": "Удалить {{count}} ботов?",
       "deleteTitle_other": "Удалить {{count}} ботов?",
-      "deleteDescription": "Их папки с личностью и памятью останутся на диске: {{names}}.",
       "deleteConfirm_one": "Удалить {{count}} бота",
       "deleteConfirm_few": "Удалить {{count}} бота",
       "deleteConfirm_many": "Удалить {{count}} ботов",

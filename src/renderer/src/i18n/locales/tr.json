@@ -35915,7 +35915,6 @@
       "deleteCount_other": "{{count}} Botu Sil…",
       "deleteTitle_one": "{{count}} bot silinsin mi?",
       "deleteTitle_other": "{{count}} bot silinsin mi?",
-      "deleteDescription": "Klasörleri ruhu ve belleğiyle birlikte diskte kalır: {{names}}.",
       "deleteConfirm_one": "{{count}} botu sil",
       "deleteConfirm_other": "{{count}} botu sil",
       "andMore": "{{names}} ve {{count}} tane daha",

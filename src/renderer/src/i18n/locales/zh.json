@@ -36066,7 +36066,6 @@
       "deleteCount_other": "删除 {{count}} 个 bot…",
       "deleteTitle_one": "删除 {{count}} 个 bot？",
       "deleteTitle_other": "删除 {{count}} 个 bot？",
-      "deleteDescription": "它们的文件夹会保留在磁盘上，其中包含灵魂与记忆：{{names}}。",
       "deleteConfirm_one": "删除 {{count}} 个 bot",
       "deleteConfirm_other": "删除 {{count}} 个 bot",
       "andMore": "{{names}} 及另外 {{count}} 个",

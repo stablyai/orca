@@ -36203,7 +36203,6 @@
       "deleteCount_other": "{{count}} 件のボットを削除…",
       "deleteTitle_one": "{{count}} 件のボットを削除しますか？",
       "deleteTitle_other": "{{count}} 件のボットを削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともにディスクに残ります：{{names}}。",
       "deleteConfirm_one": "{{count}} 件のボットを削除",
       "deleteConfirm_other": "{{count}} 件のボットを削除",
       "andMore": "{{names}} 他 {{count}} 件",

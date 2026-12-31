@@ -95,7 +95,8 @@ export function botsDeleteSentence(
         '{{names}}. Their chats and folders, with their soul and memory, are deleted for good.',
         { names }
       )
-    default:
+    case 'gone':
+    case 'stays':
       return null
   }
 }

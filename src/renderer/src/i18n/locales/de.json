@@ -36024,7 +36024,6 @@
       "deleteCount_other": "{{count}} Bots löschen…",
       "deleteTitle_one": "{{count}} Bot löschen?",
       "deleteTitle_other": "{{count}} Bots löschen?",
-      "deleteDescription": "Ihre Ordner bleiben auf der Festplatte erhalten, samt Seele und Gedächtnis: {{names}}.",
       "deleteConfirm_one": "{{count}} Bot löschen",
       "deleteConfirm_other": "{{count}} Bots löschen",
       "andMore": "{{names}} und {{count}} weitere",

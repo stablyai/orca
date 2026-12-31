@@ -274,6 +274,10 @@
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
+    "delete": {
+      "chatsShared_one": "Its chats, and those of the {{count}} person it's shared with, are deleted.",
+      "chatsShared_other": "Its chats, and those of the {{count}} people it's shared with, are deleted."
+    },
     "groups": {
       "items": {
         "needsYouCount_one": "{{count}} needs you",

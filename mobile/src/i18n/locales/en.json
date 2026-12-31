@@ -9664,7 +9664,10 @@
       "staysInUse": "Its folder stays: a project or workspace uses it.",
       "staysOtherOrca": "Its folder stays: another Orca on that computer has this bot too.",
       "stays": "Its folder stays: {{path}} may not be only this bot's.",
-      "agentCopy": "Copies kept by {{agents}} stay."
+      "agentCopy": "Copies kept by {{agents}} stay.",
+      "manyTrash": "{{names}}. Their chats are deleted. Their folders, with their soul and memory, move to the Trash.",
+      "manyRecycleBin": "{{names}}. Their chats are deleted. Their folders, with their soul and memory, move to the Recycle Bin.",
+      "manyErased": "{{names}}. Their chats and folders, with their soul and memory, are deleted for good."
     }
   },
   "mobileWebShell": {

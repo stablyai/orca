@@ -36822,7 +36822,6 @@
       "deleteTitle_one": "¿Eliminar {{count}} bot?",
       "deleteTitle_many": "¿Eliminar {{count}} bots?",
       "deleteTitle_other": "¿Eliminar {{count}} bots?",
-      "deleteDescription": "Sus carpetas permanecen en el disco, con su alma y su memoria: {{names}}.",
       "deleteConfirm_one": "Eliminar {{count}} bot",
       "deleteConfirm_many": "Eliminar {{count}} bots",
       "deleteConfirm_other": "Eliminar {{count}} bots",

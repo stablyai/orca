@@ -36729,7 +36729,6 @@
       "deleteTitle_one": "Excluir {{count}} bot?",
       "deleteTitle_many": "Excluir {{count}} bots?",
       "deleteTitle_other": "Excluir {{count}} bots?",
-      "deleteDescription": "As pastas permanecem no disco, com sua alma e memória: {{names}}.",
       "deleteConfirm_one": "Excluir {{count}} bot",
       "deleteConfirm_many": "Excluir {{count}} bots",
       "deleteConfirm_other": "Excluir {{count}} bots",
