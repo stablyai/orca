@@ -224,7 +224,7 @@ export class DaemonClient {
   async request<T = unknown>(
     type: string,
     payload: unknown,
-    timeoutMs = REQUEST_TIMEOUT_MS,
+    timeoutMs: number | null = REQUEST_TIMEOUT_MS,
     signal?: AbortSignal
   ): Promise<T> {
     if (!this.connected || !this.controlSocket) {
