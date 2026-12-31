@@ -28,9 +28,8 @@ async function readPage<T>(
     for (;;) {
       const { done, value } = await reader.read()
       page += value ? decoder.decode(value) : ''
-      const whole = done || page.length >= HEAD_MAX_CHARS
-      const found = answer(page, whole)
-      if (found !== undefined || whole) {
+      const found = answer(page, done)
+      if (found !== undefined || done || page.length >= HEAD_MAX_CHARS) {
         return found
       }
     }
