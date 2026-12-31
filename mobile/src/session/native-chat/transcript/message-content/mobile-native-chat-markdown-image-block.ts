@@ -5,8 +5,9 @@ import { isRasterImagePath } from '../../../../../../src/shared/file-preview/fil
 import { isKnownRasterImageMimeType } from '../../../../../../src/shared/file-preview/raster-image-preview-limits'
 import { isSvgFilePath } from '../../../../../../src/shared/file-preview/svg-document'
 
-/** Raster https, data and absolute-path images draw on the phone (paths through the chat's host); anything else stays a link.
- *  The shell's CSP refuses plain http, and React Native's Image cannot draw SVG. */
+/** Raster https, data and absolute-path images draw on the phone (paths through the chat's host), and so do
+ *  local SVG files, which the phone's image draws like its file preview does; anything else stays a link.
+ *  The shell's CSP refuses plain http, and an SVG at a web URL stays a link. */
 export function mobileNativeChatMarkdownImageBlock(
   href: string,
   alt: string
@@ -26,7 +27,7 @@ export function mobileNativeChatMarkdownImageBlock(
   }
   return route.kind === 'file' &&
     isRuntimePathAbsolute(route.pathText) &&
-    isRasterImagePath(route.pathText)
+    (isRasterImagePath(route.pathText) || isSvgFilePath(route.pathText))
     ? { type: 'image-ref', path: route.pathText, ...label }
     : null
 }

@@ -230,8 +230,11 @@ export class RuntimeFileReads {
       const imagePath = await resolveLocalFileRequestPath(filePath, CHAT_IMAGE_ACCESS, store)
       // Paths inside project roots skip the rule's type check.
       const preview = filePreviewForPath(imagePath)
-      const extensionless = filePreviewExtension(imagePath) === ''
-      if (preview?.kind !== 'image' && !extensionless) {
+      const extension = filePreviewExtension(imagePath)
+      const extensionless = extension === ''
+      // SVG is an image the phone's chat draws (its file preview does too), though it has no raster header.
+      const svg = extension === '.svg'
+      if (preview?.kind !== 'image' && !extensionless && !svg) {
         throw new Error('not_an_image')
       }
       const buffer = await readPreviewBytes(
@@ -239,7 +242,11 @@ export class RuntimeFileReads {
         binaryPreviewMaxBytes(maxContentBytes)
       )
       const mimeType =
-        preview?.kind === 'image' ? preview.mimeType : detectImageFileSignature(buffer)?.mimeType
+        preview?.kind === 'image'
+          ? preview.mimeType
+          : svg
+            ? 'image/svg+xml'
+            : detectImageFileSignature(buffer)?.mimeType
       if (!mimeType) {
         throw new Error('not_an_image')
       }
