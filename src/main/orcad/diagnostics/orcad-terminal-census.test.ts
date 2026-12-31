@@ -21,6 +21,8 @@ import { rollbackRecountRefusal } from '../../managed-server/lifecycle/orcad-rol
 import { countOrcadTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
+import { DaemonRequestTimeoutError } from '../../daemon/protocol/daemon-errors'
+import { requestIdleRetirement } from '../../daemon/launch/daemon-idle-retirement'
 
 const cleanups: (() => Promise<void>)[] = []
 async function daemon(...options: Parameters<typeof createRelayCensusDaemon>) {
@@ -209,6 +211,26 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       liveRelays: null
     })
     await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+  })
+
+  it('censuses the replacement after the launch-layer idle retirement retires a daemon that lost a spawn reply', async () => {
+    const ownership = trackManagedProviderRelayOwnership()
+    cleanups.unshift(async () => ownership())
+    const retiring = await daemon()
+    const first = await retiring.start()
+    replaceDaemonProvider(first.adapter)
+    // The daemon never started this spawn, so its start stays unanswered on this instance.
+    await expect(
+      spawnSettlingUnanswered(providerRelayChannel(first.client), 'lost-reply', async () => {
+        throw new DaemonRequestTimeoutError('spawn reply lost')
+      })
+    ).rejects.toThrow()
+    // The stale-bundle replacement retires the idle daemon with this sender, not the adapter's.
+    // The adapter's client is the daemon's only connection, so the daemon accepts it as idle.
+    await expect(requestIdleRetirement(first.client, undefined)).resolves.toBe(true)
+    await first.stop()
+    replaceDaemonProvider((await retiring.start()).adapter)
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
   })
 
   it('refuses atomic retirement for a relay admitted after the stop census', async () => {

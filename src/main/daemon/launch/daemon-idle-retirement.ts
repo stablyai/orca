@@ -1,5 +1,6 @@
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../transport/client/daemon-client'
+import { settleRetiredProviderRelayStart } from '../../provider-relay/provider-relay-ownership'
 import { safeCallback, toUnackedExitResult } from './daemon-cleanup-probes'
 import { DaemonOperationCanceledError } from './daemon-endpoint-adoption'
 import { waitForDaemonEndpointAndProcessDeadStatus } from './daemon-endpoint-exit-wait'
@@ -21,9 +22,17 @@ export async function requestIdleRetirement(
   client: DaemonClient,
   isCanceled: (() => boolean) | undefined
 ): Promise<boolean> {
+  const instance = client.getDaemonIdentity()?.launchNonce
+  // Retiring fences spawns on the daemon itself, so the starts it still owned can no longer start.
+  const retired = (): true => {
+    if (instance) {
+      settleRetiredProviderRelayStart(instance)
+    }
+    return true
+  }
   const first = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
   if (first?.retiring === true) {
-    return true
+    return retired()
   }
   // A preceding short-lived probe client's disconnect may still be draining on the daemon.
   await new Promise((resolve) => setTimeout(resolve, IDLE_SHUTDOWN_RETRY_DELAY_MS))
@@ -31,7 +40,7 @@ export async function requestIdleRetirement(
     throw new DaemonOperationCanceledError('Daemon cleanup canceled')
   }
   const second = await client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined)
-  return second?.retiring === true
+  return second?.retiring === true && retired()
 }
 
 type RetiringDaemon = {
