@@ -1,8 +1,9 @@
 import { powerMonitor, type BrowserWindow } from 'electron'
+import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { SshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import { fullAppWindows, hasFullTrustWindow } from '../../window/app-window-registry'
 import { sendToAllFullWindows } from '../../window/app-window-routing'
-import { notifyReposChanged } from '../repos/repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 
 export function createElectronSshDesktopHost(
   getMainWindow: () => BrowserWindow | null
@@ -35,17 +36,21 @@ export function createElectronSshDesktopHost(
         powerMonitor.off('unlock-screen', listener)
       }
     },
-    async clearTargetBrowserStorage(targetId) {
-      const [partitions, storage] = await Promise.all([
-        import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions'),
-        import('../../browser/routing/partitions/browser-route-partition-storage-runtime')
-      ])
-      await partitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
-      await storage.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
-      // A prepare can re-register during removal; sweep again after the release/clear race.
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      await partitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
-      await storage.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
-    }
+    loadRuntimeTransports: () => import('../../runtime/environments/saved-runtime-environments'),
+    clearTargetBrowserStorage
   }
+}
+
+export async function clearTargetBrowserStorage(targetId: string): Promise<void> {
+  await loadBrowserHub()
+  const [partitions, storage] = await Promise.all([
+    import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions'),
+    import('../../browser/routing/partitions/browser-route-partition-storage-runtime')
+  ])
+  await partitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
+  await storage.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
+  // A prepare can re-register during removal; sweep again after the release/clear race.
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  await partitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
+  await storage.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
 }

@@ -2,7 +2,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { firstParam } from '../navigation/route-param-reader'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -17,13 +17,13 @@ export type BotGroupRoomPlace = {
   executionHost: ExecutionHostId | undefined
 }
 
-export type ParsedGroupRouteExecutionHost =
+type ParsedGroupRouteExecutionHost =
   | { kind: 'local'; executionHost: undefined }
   | { kind: 'runtime'; executionHost: ExecutionHostId }
   | { kind: 'invalid' }
 
-/** Strict group-route executionHost parser: only absent/empty/local selects the desktop; an explicit
- *  non-runtime value (e.g. `ssh:lab`, `invalid`) is rejected rather than falling back to the desktop. */
+/** Strict group-route executionHost parser: absent/empty/local selects the desktop, as does `ssh:`, whose
+ *  workspaces the desktop drives; a value that names no host is rejected rather than falling back. */
 export function parseGroupRouteExecutionHost(
   raw: string | string[] | undefined
 ): ParsedGroupRouteExecutionHost {
@@ -32,6 +32,9 @@ export function parseGroupRouteExecutionHost(
     return { kind: 'local', executionHost: undefined }
   }
   const parsed = parseExecutionHostId(value)
+  if (parsed?.kind === 'ssh') {
+    return { kind: 'local', executionHost: undefined }
+  }
   return parsed?.kind === 'runtime'
     ? { kind: 'runtime', executionHost: parsed.id }
     : { kind: 'invalid' }

@@ -1,22 +1,14 @@
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { dispatchCompletionEpoch } from '../../db/dispatch-context/dispatch-completion-epoch'
 import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow,
   WorkerDispatchRow
 } from '../../db/orchestration-records'
-
-const SETTLED_DISPATCH_STATUSES: ReadonlySet<string> = new Set([
-  'completed',
-  'failed',
-  'circuit_broken'
-])
+import { SETTLED_DISPATCH_CONTEXT_STATUSES } from './worker-terminal-ownership'
 
 // Abandoned starts may still have creation in flight before a terminal handle is written.
 const TERMINAL_LESS_RELEASABLE_STATES: ReadonlySet<string> = new Set(['failed', 'stopped'])
@@ -35,7 +27,7 @@ export function repoWorktreeHostScope(
   return JSON.stringify({ kind: 'local', hostId: 'local' })
 }
 
-export type CreatedWorktreeEffect = {
+type CreatedWorktreeEffect = {
   createdAt: number | null
   hostScope: string | null
 }
@@ -200,7 +192,7 @@ export function canReleaseWorkerWithoutOwnedTerminal(
   worker: WorkerDispatchRow,
   options?: { structuredSessionClosed?: boolean }
 ): boolean {
-  if (!SETTLED_DISPATCH_STATUSES.has(dispatch.status)) {
+  if (!SETTLED_DISPATCH_CONTEXT_STATUSES.has(dispatch.status)) {
     return false
   }
   // A worker that bound dispatch authority without a custody row (e.g. legacy terminal) may still run.

@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,10 +8,12 @@ import { SparseDirectoryPicker } from './SparseDirectoryPicker'
 import { SparseSelectedDirectoryList } from './SparseSelectedDirectoryList'
 import { addSparseDirectoryEntries } from './sparse-directory-entry-input'
 import { useTranslate } from '@/i18n/use-translate'
-import { normalizeSparseDirectoryLines } from '../../../../shared/worktree/creation/sparse-directory-paths'
+import { normalizeSparseDirectoryLines } from '#shared/worktree/creation/sparse-directory-paths'
 import type { SparsePresetDirectoryParseResult } from '@/components/sparse/sparse-preset-draft'
 
 export type SparsePresetDraft = {
+  /** A new preset stays selected on save even after its first save assigns an ID. */
+  editSession?: symbol
   mode: 'new' | 'edit'
   presetId?: string
   name: string
@@ -29,6 +32,7 @@ type SparseCheckoutPresetDraftFormProps = {
   onSave: () => void
   operationError?: string | null
   repoRootPath?: string
+  repoHostId: ExecutionHostId
   repoConnectionId?: string
 }
 
@@ -44,13 +48,16 @@ export function SparseCheckoutPresetDraftForm({
   onSave,
   operationError,
   repoRootPath,
+  repoHostId,
   repoConnectionId
 }: SparseCheckoutPresetDraftFormProps): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
   const [nameTouched, setNameTouched] = useState(false)
-  const visibleNameError = nameTouched || draft.name.length > 0 ? nameError : null
-  const directoryError = draft.directoriesText.length > 0 ? parsedDirectories?.error : null
+  const [attempted, setAttempted] = useState(false)
+  const visibleNameError = attempted || nameTouched || draft.name.length > 0 ? nameError : null
+  const directoryError =
+    attempted || draft.directoriesText.length > 0 ? parsedDirectories?.error : null
   // Why: chips must survive a preset whose saved paths no longer parse.
   const selectedDirectories = normalizeSparseDirectoryLines(draft.directoriesText)
   const setDirectories = (next: string[]): void => {
@@ -68,7 +75,10 @@ export function SparseCheckoutPresetDraftForm({
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        onSave()
+        setAttempted(true)
+        if (canSave && !nameError && parsedDirectories && !parsedDirectories.error) {
+          onSave()
+        }
       }}
     >
       <div className="space-y-3">
@@ -102,8 +112,11 @@ export function SparseCheckoutPresetDraftForm({
             )}
           </p>
           <SparseDirectoryPicker
+            key={JSON.stringify([repoHostId, repoConnectionId, repoRootPath])}
             rootPath={repoRootPath ?? ''}
+            hostId={repoHostId}
             connectionId={repoConnectionId}
+            invalid={!!directoryError}
             selected={selectedDirectories}
             disabled={submitting}
             describedById={`${id}-help ${id}-directory-status`}

@@ -1,6 +1,7 @@
-import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
-import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { PtyCreationDisposition } from '#shared/terminal/pty/lifecycle/pty-creation-disposition'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
@@ -11,6 +12,7 @@ export type TerminalHostOptions = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]

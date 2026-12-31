@@ -150,9 +150,12 @@ export type PluginMarketplaceHostInstallPreview = {
   accessGrowth?: PluginUpdateAccessGrowth
   /** For an update: the catalog now points at a different repository than the install. */
   repositoryMoved?: true
+  /** The release's repository claim, as an install records it: catalog metadata, not authorship. */
+  authorRepository?: string
 }
 
 export type PluginsApi = {
+  readonly backendOwned?: boolean
   list: () => Promise<PluginHostListEntry[]>
   listLanguagePacks: () => Promise<PluginLanguagePackRegistration[]>
   listThemes: () => Promise<PluginThemeRegistration[]>
@@ -240,7 +243,7 @@ export type PluginsApi = {
   installMarketplacePlugin: (
     preview: Pick<
       PluginMarketplaceHostInstallPreview,
-      'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit'
+      'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit' | 'source'
     > & {
       enableIfData?: true
       /** The preview's consentFingerprint; with it, main approves only those exact bytes. */

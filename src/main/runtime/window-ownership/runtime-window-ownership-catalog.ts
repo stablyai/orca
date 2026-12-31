@@ -1,23 +1,31 @@
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
+  parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   projectIdentityOf,
   workspaceIdentityOf,
   type ProjectIdentity,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   folderWorkspaceKey,
+  parseWorkspaceKey,
   getActiveSidebarWorkspaceId,
   workspaceKeyOfRow
-} from '../../../shared/workspace/identity/workspace-scope'
-import { buildCrossStoreLineageViewOfRows } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { folderLineageEdgeOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { Worktree } from '../../../shared/worktree/types'
-import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+} from '#shared/workspace/identity/workspace-scope'
+import { buildCrossStoreLineageViewOfRows } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { folderLineageEdgeOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { Worktree } from '#shared/worktree/types'
+import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -37,16 +45,20 @@ import {
   findCatalogWorkspaceRow,
   indexCatalogRowsByIdentity,
   lookupCatalogWorkspaceRow,
-  rowHostOf
+  rowHostOf,
+  type WindowMembershipScan
 } from './runtime-window-ownership-catalog-rows'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
+  readonly membershipScan?: WindowMembershipScan
   readonly getStore: () => RuntimeStore | null
   readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
+  readonly getRuntimeEnvironmentName?: (environmentId: string) => string | undefined
   readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
-  readonly refreshResolvedWorktrees?: () => Promise<void>
+  readonly hasCurrentResolvedWorktrees: () => boolean
+  readonly refreshResolvedWorktrees?: () => Promise<unknown>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
   readonly areBotsEnabled?: () => boolean
@@ -60,6 +72,7 @@ export function createRuntimeWindowOwnershipCatalog(
   const titleContext = () => ({
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
+    getRuntimeEnvironmentName: deps.getRuntimeEnvironmentName,
     pairedBotRosters: deps.getPairedBotRosters?.(),
     getLocalBotGroups: deps.areBotsEnabled?.() === false ? undefined : deps.getLocalBotGroups,
     collectRows: () => collectUnfilteredCatalogRows(deps).rows
@@ -67,11 +80,18 @@ export function createRuntimeWindowOwnershipCatalog(
 
   return {
     getMembershipInput() {
-      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity } =
-        collectUnfilteredCatalogRows(deps)
-      const lineageById = store?.getAllWorktreeLineage?.() ?? {}
-      const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
-      const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
+      const {
+        store,
+        rows,
+        installationIdByStoreKey,
+        pairedMetaByIdentity,
+        initialRowsAvailable,
+        unavailableWorktrees,
+        pairedSnapshot
+      } = collectUnfilteredCatalogRows(deps, deps.membershipScan)
+      const lineageById = store?.getAllWorktreeLineage() ?? {}
+      const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage() ?? {}
+      const ownWorkspaceLineage = store?.getAllWorkspaceLineage() ?? {}
       const pairedMetaOf = (row: Worktree) =>
         pairedMetaByIdentity.get(workspaceIdentityOf(rowHostOf(row.hostId), row.id))
       const ownOf = <T>(map: Record<string, T>, id: string): T | undefined =>
@@ -84,8 +104,43 @@ export function createRuntimeWindowOwnershipCatalog(
         },
         installationIdByStoreKey
       )
+      let liveHosts: Set<string> | undefined
+      let registered: Set<ProjectIdentity> | undefined
       return {
+        isListed(identity) {
+          const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
+          if (!hostId) {
+            return false
+          }
+          if (parseExecutionHostId(hostId)?.kind === 'runtime') {
+            liveHosts ??= new Set(
+              pairedSnapshot?.servers.filter((s) => s.freshness === 'live').map((s) => s.hostId)
+            )
+            return liveHosts.has(hostId)
+          }
+          const key = getWorktreeIdFromHostIdentity(identity)
+          if (parseWorkspaceKey(key)?.type === 'folder') {
+            return true
+          }
+          const repoId = splitWorktreeId(key)?.repoId
+          if (!repoId || !store) {
+            return false
+          }
+          registered ??= new Set(
+            store.getRepos().map((repo) => projectIdentityOf(getRepoExecutionHostId(repo), repo.id))
+          )
+          return (
+            !registered.has(projectIdentityOf(hostId, repoId)) ||
+            deps
+              .getWorkspaceRows()
+              ?.scannedRepoKeys()
+              ?.has(getRepoHostIdentityForParts(repoId, hostId)) === true
+          )
+        },
         rows,
+        initialRowsAvailable,
+        unavailableWorktrees,
+        listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {
@@ -113,7 +168,7 @@ export function createRuntimeWindowOwnershipCatalog(
           registeredProjects.add(projectIdentityOf(hostId, repo.id))
           repoHostIds.add(hostId)
         }
-        for (const folder of store.getFolderWorkspaces?.() ?? []) {
+        for (const folder of store.getFolderWorkspaces()) {
           const identity = workspaceIdentityOf(
             rowHostOf(folder.executionHostId),
             folderWorkspaceKey(folder.id)
@@ -214,7 +269,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveWorkspace() {
-      const session = deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+      const session = deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
       const workspaceKey = getActiveSidebarWorkspaceId(
         session?.activeWorkspaceKey ?? null,
         session?.activeWorktreeId ?? null
@@ -225,7 +280,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveRepoId: () =>
-      deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null,
+      deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).activeRepoId ?? null,
     describeClaimTitle: (claim, options) =>
       describeWindowClaimTitle({ claim, ...titleContext(), options }),
     describeClaimTitles: (claims, options) =>
@@ -235,8 +290,11 @@ export function createRuntimeWindowOwnershipCatalog(
       if (producer) {
         if (producer.resolvedWorktrees() === null) {
           await producer.ready()
+          if (producer.resolvedWorktrees() === null) {
+            throw new Error('Initial workspace rows unavailable')
+          }
         }
-      } else if (deps.getCachedResolvedWorktrees() === undefined) {
+      } else if (!deps.hasCurrentResolvedWorktrees()) {
         await deps.refreshResolvedWorktrees?.()
       }
     }

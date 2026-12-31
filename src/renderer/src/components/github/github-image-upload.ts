@@ -1,11 +1,18 @@
-import type { GitHubAttachmentTarget } from '../../../../shared/rpc-contract/github/github-attachment-params'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type {
+  ParamsThen,
+  TypedReplyMethod,
+  UntypedReplyMethod
+} from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { GitHubAttachmentTarget } from '#shared/rpc-contract/github/github-attachment-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   assertGitHubImage,
   GITHUB_IMAGE_ATTACHMENT_CAPABILITY
-} from '../../../../shared/github/attachments/image-attachment'
-import { CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from '../../../../shared/rpc-contract/clipboard/clipboard-params'
+} from '#shared/github/attachments/image-attachment'
+import { CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from '#shared/rpc-contract/clipboard/clipboard-params'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -13,6 +20,18 @@ import { readStoredWebRuntimeEnvironment } from '@/web/pairing/web-runtime-envir
 import { callAbortableGitHubImageUpload } from './github-image-upload-local-call'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
 import { translate } from '@/i18n/i18n'
+
+type UploadCall = {
+  <Method extends TypedReplyMethod>(
+    method: Method,
+    ...rest: ParamsThen<RpcSendParams<Method>, [signal?: AbortSignal]>
+  ): Promise<RpcResultByMethod[Method]>
+  <T, Method extends RpcMethodName = RpcMethodName>(
+    method: UntypedReplyMethod<Method, RpcMethodName>,
+    params?: unknown,
+    signal?: AbortSignal
+  ): Promise<NoInfer<T>>
+}
 
 export type GitHubImageUploadAddress = {
   runtime: RuntimeClientTarget
@@ -41,7 +60,7 @@ export function captureGitHubImageUpload(
         ? getRuntimeEnvironmentRevision(runtime.environmentId)
         : undefined
   }
-  const call = <T>(method: string, params?: unknown, signal?: AbortSignal) =>
+  const call: UploadCall = <T>(method: RpcMethodName, params?: unknown, signal?: AbortSignal) =>
     runtime.kind === 'local' && signal
       ? callAbortableGitHubImageUpload<T>(method, params, signal)
       : callRuntimeRpc<T>(runtime, method, params, { ...options, timeoutMs: 120_000, signal })
@@ -49,18 +68,29 @@ export function captureGitHubImageUpload(
   return async (file, signal) => {
     signal?.throwIfAborted()
     assertGitHubImage(file.type, file.size)
-    supported ??= call<RuntimeStatus>('status.get', undefined, signal).then((status) => {
-      if (!status.capabilities?.includes(GITHUB_IMAGE_ATTACHMENT_CAPABILITY)) {
-        throw new Error(
-          'This Orca server cannot upload images yet. Update it, or use an image URL.'
-        )
-      }
-    })
+    if (!supported) {
+      const probe = call('status.get', undefined, signal)
+        // Retry only a failed check; a host without the capability refuses the whole batch.
+        .catch((error) => {
+          if (supported === probe) {
+            supported = undefined
+          }
+          throw error
+        })
+        .then((status) => {
+          if (!status.capabilities?.includes(GITHUB_IMAGE_ATTACHMENT_CAPABILITY)) {
+            throw new Error(
+              'This Orca server cannot upload images yet. Update it, or use an image URL.'
+            )
+          }
+        })
+      supported = probe
+    }
     await supported
     const contentBase64 = await blobToBase64(file, signal)
     signal?.throwIfAborted()
     // Keep the allocation response so retirement can release even a late staging ID.
-    const { uploadId } = await call<{ uploadId: string }>('clipboard.startImageUpload', {
+    const { uploadId } = await call('clipboard.startImageUpload', {
       expectedBase64Length: contentBase64.length,
       fileName: file.name
     })
@@ -84,7 +114,7 @@ export function captureGitHubImageUpload(
           signal
         )
       }
-      const result = await call<{ url: string }>(
+      const result = await call(
         'github.uploadAttachment',
         {
           uploadId,

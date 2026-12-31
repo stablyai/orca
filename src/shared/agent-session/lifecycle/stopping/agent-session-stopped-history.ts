@@ -16,9 +16,9 @@ import {
 import { MAX_PROMPT_BYTES } from '../../../rpc-contract/structured-agent-session/structured-agent-session-message-params'
 
 /** The record Claude writes for its own Stop, carried after each stopped message. */
-export const STOPPED_MESSAGE_INTERRUPTED_MARKER = '[Request interrupted by user]'
+const STOPPED_MESSAGE_INTERRUPTED_MARKER = '[Request interrupted by user]'
 
-export type StoppedHistoryJournal = {
+type StoppedHistoryJournal = {
   submissions: readonly AgentJournalSubmission[]
   /** Each handed-over send's carried history, by its client message id. */
   carried: ReadonlyMap<string, readonly string[]>
@@ -27,7 +27,7 @@ export type StoppedHistoryJournal = {
   body: (clientMessageId: string) => AgentJournalItemBody | null
 }
 
-export type OwedStoppedMessage = {
+type OwedStoppedMessage = {
   clientMessageId: string
   words: string
 }
@@ -90,9 +90,7 @@ function wordsBytes(words: string): number {
 }
 
 /** Per message, the framing `withStoppedHistory` writes beyond its words. */
-export const STOPPED_MESSAGE_FRAMING_BYTES = wordsBytes(
-  `\n\n${STOPPED_MESSAGE_INTERRUPTED_MARKER}\n\n`
-)
+const STOPPED_MESSAGE_FRAMING_BYTES = wordsBytes(`\n\n${STOPPED_MESSAGE_INTERRUPTED_MARKER}\n\n`)
 
 /** What a stopped message takes of the send it rides with. */
 function deliveryBytes(words: string): number {
@@ -179,12 +177,10 @@ export function selectStoppedHistory(
 /** Whether this send's handover delivers the stopped messages owed: a person's ordinary message, a
  *  queued card's hand-off included. */
 export function agentSessionSendDeliversStoppedHistory(
-  submission: Pick<AgentJournalSubmission, 'source' | 'queuedMessageId'>,
+  personal: boolean,
   body: AgentJournalItemBody | null | undefined
 ): body is AgentJournalMessageItem {
-  // A card's hand-off records no sender; its body's missing `from` says it is the person's.
-  const persons = submission.source?.kind === 'user' || submission.queuedMessageId !== undefined
-  return persons && isOrdinaryPersonMessage(body)
+  return personal && isOrdinaryPersonMessage(body)
 }
 
 /** Carry history only on words-only sends; unread attachment size could exceed agent limits. */

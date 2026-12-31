@@ -1,4 +1,4 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 // What a hello says about this machine, always within the cloud's request cap.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -13,15 +13,25 @@ import {
   type ConnectorBot,
   type ConnectorCloudFeature,
   type ConnectorTrigger
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_WAKE_FEATURE,
   ConnectorHelloWakeOfferSchema
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import {
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
-  CONNECTOR_SHARE_NAMES_FEATURE
-} from '../../shared/connector-cloud-features'
+  CONNECTOR_CLOUD_TEAMS_FEATURE,
+  CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE,
+  CONNECTOR_DISCORD_READ_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
+  CONNECTOR_SHARE_NAMES_FEATURE,
+  CONNECTOR_SHARE_PHONES_FEATURE,
+  CONNECTOR_SHARES_HELD_FEATURE,
+  CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE,
+  CONNECTOR_TEAMS_READ_FEATURE,
+  listsTeams
+} from '#shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
@@ -38,7 +48,8 @@ import { jsonBytes } from './connector-snapshot'
 // handles every share delivery (share_resolved, share_accept, share_send); said whether or not
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 // answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
-// (connector-item-links.ts).
+// (connector-item-links.ts). item.ask.card: Slack item-question cards and standalone item_answer
+// deliveries, listed only where this machine handles itemAnswer.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -57,20 +68,26 @@ const FEATURES = [
   CONNECTOR_RESUME_FEATURE,
   CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
   CONNECTOR_SHARE_NAMES_FEATURE,
-  ITEM_LINKS_FEATURE
+  CONNECTOR_SHARES_HELD_FEATURE,
+  ITEM_LINKS_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
+  CONNECTOR_DISCORD_READ_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
-// Listed by hand: a source joins only once this build's seam handles its conversations.
+// Listed by hand: a source joins only once this build's seam handles its conversations. Teams joins
+// only for an account it is switched on for (`teams` below).
 const SOURCES = ['slack', 'linear', 'github', 'discord']
 
 // The answer as this machine reads it: the shared contract's wake offer beside the rest.
-export const ConnectorHelloAnswer = lazyZodSchema(() =>
+const ConnectorHelloAnswer = lazyZodSchema(() =>
   ConnectorHelloResponse.extend({
-    wake: ConnectorHelloWakeOfferSchema
+    wake: ConnectorHelloWakeOfferSchema,
+    // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
+    sharesHeld: z.array(z.string()).optional().catch([])
   })
 )
 
-export type ConnectorHelloSaid = {
+type ConnectorHelloSaid = {
   /** Null: left out, so the cloud keeps the bots it has until its answer says whether it takes pages. */
   bots: ConnectorBot[] | null
   /** Sent in pages before the hello, which names them. */
@@ -80,6 +97,14 @@ export type ConnectorHelloSaid = {
   triggers: ConnectorTrigger[]
   /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
   hostKey: string | null
+  /** Whether this machine advertises `item.ask.card` (itemAnswer wired). */
+  itemAskCard: boolean
+  /** Whether this machine advertises `shares.phones`. */
+  sharePhones: boolean
+  /** The cloud lists Teams; before its first answer, a bot here is in a Teams company. */
+  teams?: true
+  /** The cloud lists Teams, by its own answer alone. */
+  teamsRead?: true
 }
 
 /**
@@ -90,23 +115,37 @@ export type ConnectorHelloSaid = {
  */
 export function connectorHelloSaid(
   machine: ConnectorMachine,
-  cloudFeatures: ReadonlySet<string> | null,
-  read?: 'cached'
+  cloudFeatures: ReadonlySet<string> | null
 ): ConnectorHelloSaid {
-  const bots = machine.bots(read)
-  const triggers = machine.triggers()
+  const bots = machine.bots()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
+  const itemAskCard = machine.itemAnswer !== undefined
+  const sharePhones = machine.takesSharePhones?.() === true
+  const teams =
+    cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) ??
+    bots.some((bot) => bot.sharedAppWorkspaces?.some(({ source }) => source === 'teams'))
+  // Before the first answer they go with the bots, so a restart never tells the cloud that they are gone.
+  const takesTeamsRules = cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? teams
+  const triggers = machine.triggers().filter(({ source }) => source !== 'teams' || takesTeamsRules)
+  const same = {
+    triggers,
+    hostKey,
+    itemAskCard,
+    sharePhones,
+    ...(teams ? { teams: true as const } : {}),
+    ...(listsTeams(cloudFeatures) ? { teamsRead: true as const } : {})
+  }
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
-    return { bots, paged: false, cut: false, triggers, hostKey }
+    return { bots, paged: false, cut: false, ...same }
   }
   if (cloudFeatures === null) {
-    return { bots: null, paged: false, cut: false, triggers, hostKey }
+    return { bots: null, paged: false, cut: false, ...same }
   }
   return cloudFeatures.has('bots.pages' satisfies ConnectorCloudFeature)
-    ? { bots, paged: true, cut: false, triggers, hostKey }
-    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey }
+    ? { bots, paged: true, cut: false, ...same }
+    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, ...same }
 }
 
 function helloBotPages(said: ConnectorHelloSaid) {
@@ -124,8 +163,7 @@ export function omittedTriggers(
   machine: ConnectorMachine,
   features: ReadonlySet<string> | null
 ): ConnectorTrigger[] {
-  // A CLI read must not schedule a refresh of the account’s GitHub installations.
-  const said = connectorHelloSaid(machine, features, 'cached')
+  const said = connectorHelloSaid(machine, features)
   const { body } = connectorHello(machine, said, helloBotPages(said))
   return body.triggersTruncated ? said.triggers.slice(body.triggers.length) : []
 }
@@ -194,8 +232,15 @@ export function connectorHello(
     agents: [],
     projects: [],
     promptKinds: PROMPT_KINDS,
-    features: machine.prEvent ? [...FEATURES, 'prEvents'] : FEATURES,
-    sources: SOURCES,
+    features: [
+      ...FEATURES,
+      ...(machine.prEvent ? ['prEvents'] : []),
+      ...(said.itemAskCard ? [CONNECTOR_ITEM_ASK_CARD_FEATURE] : []),
+      ...(said.sharePhones ? [CONNECTOR_SHARE_PHONES_FEATURE] : []),
+      ...(said.teamsRead ? [CONNECTOR_TEAMS_READ_FEATURE] : []),
+      ...(said.teams ? [CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE] : [])
+    ],
+    sources: said.teams ? [...SOURCES, 'teams'] : SOURCES,
     ...(botPages ? { botPages } : said.bots ? { bots: said.bots } : {})
   }
   let bytes = jsonBytes({ ...envelope, triggers: [], triggersTruncated: false })

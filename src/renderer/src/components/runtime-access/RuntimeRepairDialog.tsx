@@ -1,7 +1,8 @@
 import { Loader2, Link2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { parseHostAccessLink } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
+import { parseHostAccessLink } from '#shared/remote-runtime/pairing/remote-pairing-address'
 import {
   Dialog,
   DialogContent,
@@ -80,7 +81,8 @@ function RuntimeRepairForm({
   const [failure, setFailure] = useState<RuntimeHostAccessFailure | null>(null)
   const mountedRef = useMountedRef()
   const parsed = useMemo(() => parseHostAccessLink(accessLink), [accessLink])
-  const inputError = accessLink.trim() !== '' && !parsed.ok
+  const [attempted, setAttempted] = useState(false)
+  const inputError = (attempted || accessLink.trim() !== '') && !parsed.ok
 
   const submit = async (): Promise<void> => {
     if (!parsed.ok || busy) {
@@ -126,6 +128,7 @@ function RuntimeRepairForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         void submit()
       }}
     >
@@ -162,7 +165,7 @@ function RuntimeRepairForm({
           }
           onChange={(event) => {
             setFailure(null)
-            setAccessLink(event.target.value)
+            setAccessLink(cleanPastedPairingCode(event.target.value))
           }}
           placeholder={t(
             'auto.components.settings.RuntimeHostAccessForm.accessLinkPlaceholder',
@@ -193,7 +196,7 @@ function RuntimeRepairForm({
         <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
           {t('auto.components.settings.RuntimeHostAccessForm.cancel', 'Cancel')}
         </Button>
-        <Button type="submit" disabled={!parsed.ok || busy}>
+        <Button type="submit" disabled={busy}>
           {busy ? <Loader2 className="animate-spin" /> : <Link2 />}
           {t('auto.components.settings.RuntimeRepairDialog.submit', 'Re-pair')}
         </Button>

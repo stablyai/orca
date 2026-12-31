@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { legacyAgentSessionQuestionAnswers } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { legacyAgentSessionQuestionAnswers } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { AcpRpcError } from '../transport/acp-errors'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import {

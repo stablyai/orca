@@ -1,103 +1,189 @@
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { buildDiffResult } from '../diffs/diff-result'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import {
-  type BlobConversion,
+  type GitRuntimeOptions,
+  gitOptionsForWorktree
+} from '../../command-runner/git-runtime-options'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { buildBlobDiffResult, buildReadableBlobDiffResult } from '../diffs/diff-result'
+import {
   blobConversion,
   type GitBlobReadResult,
+  hasUnbornHead,
+  readComparedBlobAtOidPath,
+  readDiffEntry,
+  readGitBlobAtIndexPath,
   readGitBlobAtOidPath,
+  UnreadableGitBlobError,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { readWorktreeFile } from '../diffs/worktree-file-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
-  readGitlinkOidFromIndex,
-  readGitlinkOidFromTree,
-  readWorkingSubmoduleHead,
+  readGitlinkOidFromIndexStrict,
+  readWorkingSubmoduleHeadAtRoot,
   subprojectCommitText
 } from './submodule-gitlink-oid'
 
-/** Feed gitlink OIDs to the text differ as Subproject commit lines. */
+/** A .gitmodules entry names the path, but a file or symlink can replace the gitlink on either side. */
 export async function buildSubmodulePointerDiff(
   worktreePath: string,
   submodulePath: string,
   staged: boolean,
   compareAgainstHead: boolean,
-  options: GitRuntimeOptions,
-  // Default to the validated resolver to prevent submodule path escape.
-  submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
+  options: GitDiffReadOptions & { oldPath?: string }
 ): Promise<GitDiffResult> {
-  let leftOid = ''
-  let rightOid = ''
-  if (staged) {
-    leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
-    rightOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
-  } else if (compareAgainstHead) {
-    leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
-    rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
-  } else {
-    leftOid =
-      (await readGitlinkOidFromIndex(worktreePath, submodulePath, options)) ||
-      (await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options))
-    rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
+  const index = await readDiffEntry(worktreePath, undefined, submodulePath, options, 'preview')
+  const unmerged = index?.type === 'unmerged'
+  const headPath = staged ? (options.oldPath ?? submodulePath) : submodulePath
+  const fromHead = staged || compareAgainstHead || unmerged
+  const head = fromHead
+    ? await readDiffEntry(worktreePath, 'HEAD', headPath, options, 'preview')
+    : undefined
+  const readSide = async (ref: 'HEAD' | 'index'): Promise<GitBlobReadResult> => {
+    const entry = ref === 'HEAD' ? head : index
+    if (entry?.type === 'commit') {
+      return { content: subprojectCommitText(entry.oid), isBinary: false, exists: true }
+    }
+    if (entry?.type !== 'blob') {
+      return { content: '', isBinary: false, exists: false }
+    }
+    const path = ref === 'HEAD' ? headPath : submodulePath
+    const conversion = blobConversion(worktreePath, path, options, staged ? 'textconv' : 'checkout')
+    const blob = await (ref === 'HEAD'
+      ? readGitBlobAtOidPath(worktreePath, ref, path, options, conversion)
+      : readGitBlobAtIndexPath(worktreePath, path, options, conversion))
+    if (blob.failed) {
+      throw new UnreadableGitBlobError(path, entry.oid)
+    }
+    return blob
   }
-  return buildDiffResult(
-    leftOid ? subprojectCommitText(leftOid) : '',
-    rightOid ? subprojectCommitText(rightOid) : '',
-    false,
-    false,
-    submodulePath
+
+  const left = await readSide(fromHead ? 'HEAD' : 'index')
+  // Only a conflict can use HEAD in place of a missing stage-zero gitlink.
+  const pointer = unmerged ? head : index
+  const right = staged
+    ? await readSide('index')
+    : await readSubmoduleWorkingSide(
+        worktreePath,
+        submodulePath,
+        options,
+        pointer?.type === 'commit' ? pointer.oid : ''
+      )
+  return buildReadableBlobDiffResult(
+    left,
+    right,
+    submodulePath,
+    options.maxContentBytes,
+    compareAgainstHead
   )
 }
 
-/** Show committed inner-file changes when a clean submodule's gitlink moved. */
-export async function buildSubmoduleInnerCommitRangeDiff(
+/** A moved gitlink compares with the selected commit, or the current checkout for unstaged rows. */
+export async function buildSubmoduleInnerDiff(
   submoduleWorktreePath: string,
   innerPath: string,
   fromOid: string,
   toOid: string,
-  options: GitDiffReadOptions,
-  mode: BlobConversion['mode']
+  staged: boolean,
+  options: GitDiffReadOptions & { oldPath?: string },
+  compareAgainstHead: boolean
 ): Promise<GitDiffResult> {
+  // The unstaged side is editable, so show the Git side as checkout would write it.
+  const mode = staged ? 'textconv' : 'checkout'
   const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
-  let originalContent = ''
-  let modifiedContent = ''
-  let originalIsBinary = false
-  let modifiedIsBinary = false
-  let tooLarge = false
-  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
-  try {
-    const left = await readGitBlobAtOidPath(
+  const readCommit = (oid: string, filePath: string): Promise<GitBlobReadResult> =>
+    readComparedBlobAtOidPath(
       submoduleWorktreePath,
-      fromOid,
-      innerPath,
+      oid,
+      filePath,
       options,
-      conversion
+      filePath === innerPath
+        ? conversion
+        : blobConversion(submoduleWorktreePath, filePath, options, mode)
     )
-    originalContent = left.content
-    originalIsBinary = left.isBinary
-    const right = await readGitBlobAtOidPath(
-      submoduleWorktreePath,
-      toOid,
+  if (!staged) {
+    const left = await readCommit(fromOid, options.oldPath ?? innerPath)
+    const working = await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
+    const isSparse =
+      !working.exists &&
+      !working.failed &&
+      !working.isDirectory &&
+      (await isSkipWorktreePath(submoduleWorktreePath, innerPath, options))
+    const result = await buildReadableBlobDiffResult(
+      left,
+      isSparse ? await readCommit(toOid, innerPath) : working,
       innerPath,
-      options,
-      conversion
+      options.maxContentBytes,
+      compareAgainstHead
     )
-    modifiedContent = right.content
-    modifiedIsBinary = right.isBinary
-    tooLarge = left.tooLarge === true || right.tooLarge === true
-    modifiedUtf8DiskSignature = right.utf8DiskSignature
-  } catch {}
-  const result = buildDiffResult(
-    originalContent,
-    modifiedContent,
-    originalIsBinary,
-    modifiedIsBinary,
-    innerPath,
-    tooLarge
-  )
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
-    result.modifiedFromCommit = true
+    if (isSparse && result.kind === 'text') {
+      result.modifiedFromCommit = true
+    }
+    return result
   }
-  return result
+  const right = await readCommit(toOid, innerPath)
+  // A rename staged only in the child is on neither side here; its source alone would look deleted.
+  const left = await readCommit(fromOid, (right.exists && options.oldPath) || innerPath)
+  return buildBlobDiffResult(
+    left,
+    right,
+    innerPath,
+    options.maxContentBytes,
+    !right.exists && !right.failed
+  )
+}
+
+/** Sparse checkout leaves these tracked files off disk, so their absence is not a deletion. */
+async function isSkipWorktreePath(
+  submoduleWorktreePath: string,
+  innerPath: string,
+  options: GitRuntimeOptions
+): Promise<boolean> {
+  const { stdout } = await gitExecFileAsync(
+    ['ls-files', '-v', '-z', '--', literalPathspec(innerPath, submoduleWorktreePath, options)],
+    gitOptionsForWorktree(submoduleWorktreePath, options)
+  )
+  const expectedPath = gitReportedPath(innerPath, submoduleWorktreePath, options)
+  return /^s /i.test(stdout) && stdout.slice(2) === `${expectedPath}\0`
+}
+
+async function readSubmoduleWorkingSide(
+  submoduleWorktreePath: string,
+  innerPath: string,
+  options: GitDiffReadOptions,
+  rootOid?: string
+): Promise<GitBlobReadResult> {
+  const isRoot = rootOid !== undefined
+  const working = await readWorktreeFile(submoduleWorktreePath, innerPath, {
+    ...options,
+    validateWorktreePath: isRoot
+  })
+  if (!working.isDirectory) {
+    return working
+  }
+  const indexOid =
+    rootOid ?? (await readGitlinkOidFromIndexStrict(submoduleWorktreePath, innerPath, options))
+  if (!indexOid && !isRoot) {
+    return working
+  }
+  const nestedPath = resolveSubmoduleWorktreePath(submoduleWorktreePath, innerPath)
+  let workingOid: string
+  try {
+    workingOid = await readWorkingSubmoduleHeadAtRoot(nestedPath, options)
+  } catch (error) {
+    // A checkout without a commit yet has no pointer to show.
+    if (isRoot && (await hasUnbornHead(nestedPath, options))) {
+      return working
+    }
+    throw error
+  }
+  if (!workingOid && !indexOid) {
+    return working
+  }
+  return {
+    content: subprojectCommitText(workingOid || indexOid),
+    isBinary: false,
+    exists: true
+  }
 }

@@ -1,23 +1,33 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { translate } from '../../i18n/mobile-i18n'
+import { lostWriteText } from '../../query/offline-refusal'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection, triggerSuccess } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
+import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
+import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import { useMobileConflictRunners } from '../conflicts/use-mobile-conflict-runners'
-import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeGitLocalBranches } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import { CHECKOUT_ACTION, isBranchWork } from '../changes/branch-work'
+import type { StageableFile, StagingSide } from '../changes/staging-moves'
+import type { StagingQueueHandle } from '../changes/use-staging-queue'
+import { isMobileGitUnstageableEntry } from '../changes/mobile-git-status'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from '../commits/mobile-commit-failure-recovery'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 
 type Params = {
   client: RpcClient | null
@@ -27,21 +37,23 @@ type Params = {
   commitMessage: string
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
   generatingMessage: boolean
-  stageablePaths: string[]
-  unstageablePaths: string[]
+  staging: StagingQueueHandle
   router: RouteHandoff
-  sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
-  runGitSyncSteps: () => Promise<void>
+  sendGitRequest: SendMobileGitRequest
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
+  runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
   setBusyAction: (next: string | null) => void
   setActionError: (next: string | null) => void
+  /** The last action's error, without the refused files' own. */
+  setWorkflowError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
   setGeneratingMessage: (next: boolean) => void
   setShowActionSheet: (next: boolean) => void
   setLocalBranches: (next: RuntimeGitLocalBranches | null) => void
+  setLocalBranchesError: (next: string | null) => void
   setShowBranchPicker: (next: boolean) => void
   recordCommitFailure: RecordMobileCommitFailure
   onOpenHistory?: () => void
@@ -58,8 +70,7 @@ export function useMobileSourceControlRunners(params: Params) {
     commitMessage,
     stagedEntries,
     generatingMessage,
-    stageablePaths,
-    unstageablePaths,
+    staging,
     router,
     sendGitRequest,
     sendCommitRequest,
@@ -69,16 +80,19 @@ export function useMobileSourceControlRunners(params: Params) {
     busyActionRef,
     setBusyAction,
     setActionError,
+    setWorkflowError,
     setCommitMessage,
     setGeneratingMessage,
     setShowActionSheet,
     setLocalBranches,
+    setLocalBranchesError,
     setShowBranchPicker,
     recordCommitFailure,
     onOpenHistory,
     onCreatePr
   } = params
 
+  const { move: moveInQueue, settled: stagingSettled } = staging
   const runGitWorkflow = useCallback(
     async (
       actionId: string,
@@ -94,6 +108,10 @@ export function useMobileSourceControlRunners(params: Params) {
       recordCommitFailure(null)
       triggerSelection()
       try {
+        // A commit takes the files just tapped; one Git refused stops it, with its own error showing.
+        if (!(await stagingSettled())) {
+          return false
+        }
         await runner()
         // The commit landed, so its message must not come back, even when the screen has left.
         const committed = options?.clearCommitMessage
@@ -104,6 +122,9 @@ export function useMobileSourceControlRunners(params: Params) {
           return false
         }
         await loadStatus({ force: true })
+        if (mountedRef.current && isBranchWork(actionId)) {
+          triggerSuccess()
+        }
         return true
       } catch (err) {
         if (!mountedRef.current) {
@@ -111,8 +132,8 @@ export function useMobileSourceControlRunners(params: Params) {
         }
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
-        setActionError(err instanceof Error ? err.message : text)
-        if (options?.refreshOnError) {
+        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : text))
+        if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
             force: true,
@@ -136,14 +157,15 @@ export function useMobileSourceControlRunners(params: Params) {
       recordCommitFailure,
       setActionError,
       setBusyAction,
-      setCommitMessage
+      setCommitMessage,
+      stagingSettled
     ]
   )
 
   const runGitAction = useCallback(
     async (actionId: string, method: string, p: Record<string, unknown>) => {
       return await runGitWorkflow(actionId, async () => {
-        await sendGitRequest<unknown>(method, p)
+        await sendGitRequest(method, p)
       })
     },
     [runGitWorkflow, sendGitRequest]
@@ -151,37 +173,40 @@ export function useMobileSourceControlRunners(params: Params) {
 
   const runGitSequence = useCallback(
     async (actionId: string, steps: GitStep[], options?: { clearCommitMessage?: string }) => {
-      return await runGitWorkflow(
-        actionId,
-        async () => {
-          for (const step of steps) {
-            await sendGitRequest<unknown>(step.method, step.params)
-          }
-        },
-        options
-      )
+      return await runGitWorkflow(actionId, () => runMobileGitSteps(sendGitRequest, steps), {
+        ...options,
+        refreshOnError: true
+      })
     },
     [runGitWorkflow, sendGitRequest]
   )
 
   const runGitSync = useCallback(
-    async (actionId: string) => await runGitWorkflow(actionId, runGitSyncSteps),
+    async (actionId: string, pushTarget?: GitPushTarget) =>
+      // A stopped Sync has fetched and compared; the button then shows the step it named.
+      await runGitWorkflow(actionId, () => runGitSyncSteps(pushTarget), { refreshOnError: true }),
     [runGitSyncSteps, runGitWorkflow]
   )
 
-  const stageAll = useMobileStageAllRunner({
-    status,
-    stageablePaths,
-    runGitWorkflow,
-    sendGitRequest
-  })
+  const branch = status?.branch
+  const moveFiles = useCallback(
+    (files: readonly StageableFile[], to: StagingSide) => {
+      if (busyActionRef.current) {
+        return
+      }
+      setWorkflowError(null)
+      recordCommitFailure(null)
+      moveInQueue(files, to, branch)
+    },
+    [branch, busyActionRef, moveInQueue, recordCommitFailure, setWorkflowError]
+  )
 
-  const unstageAll = useCallback(async () => {
-    if (unstageablePaths.length === 0) {
-      return
-    }
-    await runGitAction('unstage-all', 'git.bulkUnstage', { filePaths: unstageablePaths })
-  }, [runGitAction, unstageablePaths])
+  const stageAll = useMobileStageAllRunner({ status, moveFiles, runGitWorkflow, sendGitRequest })
+
+  const unstageAll = useCallback(
+    () => moveFiles(status?.entries.filter(isMobileGitUnstageableEntry) ?? [], 'unstaged'),
+    [moveFiles, status?.entries]
+  )
 
   const { generateCommitMessage, cancelGenerateCommitMessage } = useMobileCommitMessageGeneration({
     client,
@@ -189,6 +214,7 @@ export function useMobileSourceControlRunners(params: Params) {
     generatingMessage,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setGeneratingMessage,
     setCommitMessage,
     setActionError
@@ -205,6 +231,7 @@ export function useMobileSourceControlRunners(params: Params) {
     loadStatus,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setBusyAction,
     setActionError,
     setCommitMessage,
@@ -230,31 +257,19 @@ export function useMobileSourceControlRunners(params: Params) {
     [onCreatePr, setActionError, setShowActionSheet, status?.branch]
   )
 
-  const openBranchPicker = useCallback(() => {
-    setShowActionSheet(false)
-    setLocalBranches(null)
-    setShowBranchPicker(true)
-    if (client) {
-      void sendGitRequest<RuntimeGitLocalBranches>('git.localBranches')
-        .then((result) => {
-          if (mountedRef.current) {
-            setLocalBranches(result)
-          }
-        })
-        .catch(() => {
-          if (mountedRef.current) {
-            setLocalBranches({ current: null, branches: [] })
-          }
-        })
-    }
-  }, [
+  const loadLocalBranches = useMobileLocalBranchesLoader({
     client,
     mountedRef,
     sendGitRequest,
     setLocalBranches,
-    setShowActionSheet,
-    setShowBranchPicker
-  ])
+    setLocalBranchesError
+  })
+
+  const openBranchPicker = useCallback(() => {
+    setShowActionSheet(false)
+    setShowBranchPicker(true)
+    loadLocalBranches()
+  }, [loadLocalBranches, setShowActionSheet, setShowBranchPicker])
 
   const openHistory = useCallback(() => {
     setShowActionSheet(false)
@@ -269,9 +284,10 @@ export function useMobileSourceControlRunners(params: Params) {
         params: {
           hostId,
           worktreeId,
-          tab: 'history'
+          tab: 'history',
+          [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
         }
-      } as Parameters<typeof router.push>[0])
+      })
     }
   }, [hostId, onOpenHistory, router, setShowActionSheet, worktreeId])
 
@@ -280,9 +296,9 @@ export function useMobileSourceControlRunners(params: Params) {
       setShowBranchPicker(false)
       // A host can report a switch that landed with files left behind; show the branch it is on.
       await runGitWorkflow(
-        'checkout',
+        `${CHECKOUT_ACTION}${branch}`,
         async () => {
-          await sendGitRequest<unknown>('git.checkout', { branch })
+          await sendGitRequest('git.checkout', { branch })
         },
         { refreshOnError: true }
       )
@@ -306,6 +322,7 @@ export function useMobileSourceControlRunners(params: Params) {
 
   return {
     runGitAction,
+    moveFiles,
     stageAll,
     unstageAll,
     commit,
@@ -313,6 +330,7 @@ export function useMobileSourceControlRunners(params: Params) {
     cancelGenerateCommitMessage,
     createPr,
     openBranchPicker,
+    loadLocalBranches,
     openHistory,
     checkoutBranch,
     ...conflictRunners,

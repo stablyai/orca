@@ -11,8 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import type { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
-import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
-import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -47,22 +47,21 @@ export function PRActionsMergeMenu({
               size="sm"
               className={cn(
                 'w-full justify-center gap-2 bg-green-600 text-white hover:bg-green-700',
+                'h-auto min-h-8 whitespace-normal',
                 'disabled:cursor-not-allowed disabled:opacity-50'
               )}
-              // While checking, the menu still opens but the control reads as disabled (dimmed by its container).
-              data-checking={mergePresentation.checking || undefined}
             >
               {mergePending ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
               ) : (
                 <GitMerge className="size-3.5" />
               )}
-              {mergePresentation.checking
-                ? mergePresentation.label
-                : (mergePresentation.autoMergeAction?.label ??
+              <span className="py-1">
+                {mergePresentation.autoMergeAction?.label ??
                   (mergePresentation.directMergeAvailable
                     ? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
-                    : mergePresentation.label))}
+                    : mergePresentation.label)}
+              </span>
               <ChevronDown className="size-3 opacity-60" />
             </Button>
           </DropdownMenuTrigger>

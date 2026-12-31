@@ -33,18 +33,28 @@ describe('createLazyActionGroup', () => {
     expect(log.at(-1)).toBe('warm')
   })
 
-  it('retries the load after a rejected import', async () => {
-    let attempts = 0
-    const { log, run } = createLoggedAction(async () => {
-      attempts += 1
-      if (attempts === 1) {
-        throw new Error('chunk load failed')
+  it('settles every waiting call once retries run out, then loads afresh', async () => {
+    let failuresLeft = 3
+    const deferred = createLazyActionGroup(async () => {
+      if (failuresLeft > 0) {
+        failuresLeft -= 1
+        throw new TypeError('Failed to fetch dynamically imported module: chunk.js')
       }
+      return { run: async (name: string) => name }
     })
+    const settled = deferred(
+      (actions) => actions.run,
+      (error, [name]) => `${name}: ${String(error)}`
+    )
+    const rejecting = deferred((actions) => actions.run)
+    const reason = 'TypeError: Failed to fetch dynamically imported module: chunk.js'
 
-    await expect(run('first')).rejects.toThrow('chunk load failed')
-    await expect(run('retry')).resolves.toBe('retry')
-    expect(attempts).toBe(2)
-    expect(log).toEqual(['retry'])
+    await expect(
+      Promise.allSettled([settled('settled'), rejecting('rejected')])
+    ).resolves.toMatchObject([
+      { status: 'fulfilled', value: `settled: ${reason}` },
+      { status: 'rejected', reason: new TypeError(reason.replace('TypeError: ', '')) }
+    ])
+    await expect(settled('later')).resolves.toBe('later')
   })
 })

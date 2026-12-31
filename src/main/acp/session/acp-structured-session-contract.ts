@@ -2,7 +2,7 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpChildStops } from '../acp-dialects/acp-dialect'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
@@ -45,6 +45,8 @@ export type AcpStructuredSession = {
   closeRequested: boolean
   /** Why Orca stopped this agent after its own failure (stream loss, a refused journal write). */
   failureClose: string | null
+  /** Pending reads of resets omitted by usage limits, keyed by turnItemId. */
+  resetReads?: ReadonlyMap<string, { ready: Promise<void> }>
   /** Null while provider events can still reach the journal. */
   journalClosed: string | null
   historyCatchUp?: AbortController

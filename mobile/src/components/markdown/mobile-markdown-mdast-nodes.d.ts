@@ -1,5 +1,5 @@
 import type { BlockContent, DefinitionContent, Literal, Parent, PhrasingContent } from 'mdast'
-import type { GitHubCalloutKind } from '../../../../src/shared/github/markdown/github-callouts'
+import type { GitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 
 // The node types MobileMarkdown adds to mdast, registered by declaration merging. Merging needs
 // interfaces, which React Doctor's root rules flag; mobile's lint config ignores this file because
@@ -64,11 +64,20 @@ declare module 'mdast' {
   interface BlockquoteData {
     /** A GitHub alert (`> [!NOTE]`): drawn with its kind's colour, icon and title. */
     callout?: GitHubCalloutKind
+    /** Replaces the kind's own title (Note, Tip, ...). */
+    calloutTitle?: string
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ImageData {
     /** An HTML `<img width>`: the width GitHub draws it at. */
     width?: number
+    /** A document's HTML image inside `align="center"` or `<center>`. */
+    centered?: boolean
+  }
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
+  interface EmphasisData {
+    /** Written `*so*`, not `_so_`: Slack's bold. */
+    starred?: boolean
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ListItemData {

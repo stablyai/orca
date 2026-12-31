@@ -3,15 +3,20 @@
 
 import {
   AGENT_SESSION_WIRE_REFUSAL_CODES,
+  agentSessionRefusalError,
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError,
+  refuse,
   refuseUnclassified,
   type AgentSessionWireRefusal,
   type AgentSessionWireRefusalCode
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionCreateAdmissionRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
 import { AgentConversationCopyError } from '../../../../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { wslOfflineOf } from '../../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { wslBridgeOfflineSentence } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type StructuredCreateRefused = { refusal: AgentSessionWireRefusal }
 
@@ -22,7 +27,7 @@ const UNCODED_PRECOMMIT_REFUSAL_CODE: AgentSessionWireRefusalCode =
 function wireRefusalCode(error: unknown): AgentSessionWireRefusalCode | null {
   const candidates = [
     error instanceof Error && 'code' in error ? (error as { code: unknown }).code : undefined,
-    error instanceof Error ? error.message : String(error)
+    errorMessage(error)
   ]
   for (const candidate of candidates) {
     if (
@@ -33,6 +38,22 @@ function wireRefusalCode(error: unknown): AgentSessionWireRefusalCode | null {
     }
   }
   return null
+}
+
+function wslOfflineDetails(error: unknown) {
+  const wslOffline = wslOfflineOf(error)
+  return wslOffline ? { reason: 'launchPreparationFailed' as const, wslOffline } : null
+}
+
+// Released phones show a refusal's message as it is, so it goes out without the code.
+const offlineSentence = (error: unknown): string => wslBridgeOfflineSentence(errorMessage(error))
+
+/** A code-less offline refusal reads to clients as an unreachable host; the coded one names the reason. */
+export function rethrowWslOfflineCoded(error: unknown): never {
+  const offline = wslOfflineDetails(error)
+  throw offline
+    ? agentSessionRefusalError('agent_session_operation_invalid', offline, offlineSentence(error))
+    : error
 }
 
 const PRECOMMIT_REFUSAL_MESSAGE = 'Orca cannot open a structured agent chat for this workspace.'
@@ -50,6 +71,10 @@ function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefus
       error.refusal.createAttemptRefusedBeforeCommit
       ? { ...refusal, createAttemptRefusedBeforeCommit: true }
       : refusal
+  }
+  const offline = wslOfflineDetails(error)
+  if (offline) {
+    return refuse('agent_session_operation_invalid', offline, offlineSentence(error))
   }
   const code = wireRefusalCode(error)
   if (code) {

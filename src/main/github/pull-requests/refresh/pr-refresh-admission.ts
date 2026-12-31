@@ -1,11 +1,8 @@
-import {
-  automaticDueAt,
-  candidateReadRequest,
-  isBudgetedBackground
-} from './pr-refresh-candidate-policy'
+import { automaticDueAt } from './pr-refresh-automatic-due'
+import { candidateReadRequest, isBudgetedBackground } from './pr-refresh-candidate-policy'
 import { exactRequestMatcher } from '../../client/lookup/pr-read-identity'
 import { usesActiveRefreshPacing, type PRRefreshPacing } from './pr-refresh-pacing'
-import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PreparedPRBranchRead } from '../../client/lookup/pr-for-branch-outcome'
 import type { PRRefreshEventPublisher } from './pr-refresh-event-publisher'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'

@@ -1,16 +1,17 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
   AgentSessionAccountHome,
   AgentSessionLaunchedAccount,
   AgentSessionLaunchedAccountRoute
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   acquiredAgentSessionAccount,
   withAcquiredAgentSessionAccount,
   type ClaudeAccountRecipe
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import { proveAgentSessionOwner } from './agent-session-lease-transitions'
 
 /** Discriminated execution-account proof constructed below acquire from the winning connection. */
@@ -18,6 +19,8 @@ export type AgentSessionLaunchAccountProof =
   | {
       kind: 'kept'
       accountAcquisitionGeneration?: string
+      /** Proven saved-account key from a kept process's launch note (e.g. agy). */
+      keptAccountKey?: string
     }
   | {
       kind: 'fresh'
@@ -72,7 +75,11 @@ export function launchedAgentSessionAccount(
     ) {
       return undefined
     }
-    return { ...previous, fence: args.fence }
+    return {
+      ...previous,
+      fence: args.fence,
+      ...(isUnnamedAgyLogin(record.provider, previous.accountId) ? { route: 'unknown' } : {})
+    }
   }
   const recipe = launchAccount.accountAcquisition?.recipe
   const rawRoute = recipe ? recipe.route : launchAccount.route
@@ -85,7 +92,9 @@ export function launchedAgentSessionAccount(
           ? undefined
           : launchAccount.accountId
   const route: AgentSessionLaunchedAccountRoute =
-    rawRoute === 'managed' && !accountId ? 'unknown' : rawRoute
+    rawRoute === 'managed' && (!accountId || isUnnamedAgyLogin(record.provider, accountId))
+      ? 'unknown'
+      : rawRoute
   const accountHome =
     launchAccount.accountHome ??
     (accountId
@@ -102,7 +111,7 @@ export function launchedAgentSessionAccount(
   }
 }
 
-export type AgentSessionOwnerProofArgs = {
+type AgentSessionOwnerProofArgs = {
   sessionId: string
   fence: number
   link?: AgentSessionProviderHandleLink

@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { areSelectionsEqual } from '@/lib/list-interaction/list-multi-selection'
 import { useAppStore } from '@/store'
-import { focusedTabSelectionKey } from '@/store/slices/tabs/focused-tab-selection-key'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { watchPendingSidebarRename } from './watch-pending-sidebar-rename'
+import { selectProjectsListed } from '../../sidebar-section-visibility'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { toastSidebarRowRevealMissing } from './sidebar-row-reveal-missing'
 import {
@@ -18,56 +17,14 @@ import {
 } from './mounted-row-reveal'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import {
-  expandGroupsForWorktreeReveal,
   isPendingBotsReveal,
-  isPendingRevealOwnedOutsideProjects,
   MAX_REVEAL_RETRIES,
+  planWorktreeReveal,
   preparePendingSidebarRowReveal,
   resolvePendingWorktreeRevealTarget as resolveWorktree,
   type PendingSidebarRevealArgs
 } from './pending-reveal-inputs'
 import { appStoreActions } from '@/store/actions'
-
-// Only a rename can transfer focus when the lazy row eventually mounts.
-export function watchPendingSidebarRename(root: () => Node | null, cancel: () => void): () => void {
-  const menu = document.activeElement?.closest('[role="menu"]')
-  const cancelOutside = ({ target, type }: Event): void => {
-    if (
-      target instanceof Node &&
-      !menu?.contains(target) &&
-      !(menu && type === 'focusin' && target === document.body) &&
-      !root()?.contains(target)
-    ) {
-      cancel()
-    }
-  }
-  const ui = ['activeView', 'activeModal', 'sidebarOpen', 'sidebarBody'] as const
-  const ids = ['activeWorkspaceKey', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'] as const
-  const unsubscribe = subscribeAppStoreKeys(
-    [...ui, ...ids, 'activeTabId', 'activeTabType', 'activeFileId', 'activeBrowserTabId'],
-    cancel
-  )
-  const readSelection = () => {
-    const state = useAppStore.getState()
-    const key = state.activeWorkspaceKey ?? state.activeWorktreeId
-    return key && focusedTabSelectionKey(state, normalizeWorkspaceSessionKeyToWorkspaceId(key))
-  }
-  const selection = readSelection()
-  const checkTabs = () => {
-    if (readSelection() !== selection) {
-      cancel()
-    }
-  }
-  const stopTabs = subscribeAppStoreKeys(['groupsByWorktree', 'activeGroupIdByWorktree'], checkTabs)
-  document.addEventListener('focusin', cancelOutside, true)
-  document.addEventListener('pointerdown', cancelOutside, true)
-  return () => {
-    unsubscribe()
-    stopTabs()
-    document.removeEventListener('focusin', cancelOutside, true)
-    document.removeEventListener('pointerdown', cancelOutside, true)
-  }
-}
 
 type RevealRequest = NonNullable<
   PendingSidebarRevealArgs['pendingRevealWorktree' | 'pendingRevealSidebarRow']
@@ -146,15 +103,19 @@ export function usePendingSidebarReveal(
     }
     const current = argsRef.current
     if ('worktreeId' in request) {
-      const { worktreeId, executionHostId } = request
-      supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
-      if (
-        !request.rowKey &&
-        current.agentSendTargetWorktreeId !== worktreeId &&
-        !isPendingRevealOwnedOutsideProjects(request)
-      ) {
-        expandGroupsForWorktreeReveal(current, worktreeId, executionHostId)
+      const plan = planWorktreeReveal(current, request)
+      if (plan === 'leave-to-bots') {
+        return
       }
+      if (plan === 'drop') {
+        clearPendingRevealWorktreeId(request)
+        return
+      }
+      supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
+      plan.unfold.forEach(current.toggleGroup)
+    } else if (!selectProjectsListed(useAppStore.getState())) {
+      clearPendingRevealSidebarRow(request)
+      return
     } else if (!preparePendingSidebarRowReveal(current, request)) {
       return
     }
@@ -203,7 +164,10 @@ export function usePendingSidebarReveal(
         finish(isPendingBotsReveal(pendingRevealWorktree))
         return
       }
-      if (outcome !== 'scroll-and-clear' || unfoldProjectsSectionForReveal(live) || !virtualizer) {
+      if (pendingRevealWorktree.keepFolds && outcome === 'keep-pending' && !retry()) {
+        finish(isPendingBotsReveal(pendingRevealWorktree))
+      }
+      if (outcome !== 'scroll-and-clear' || !virtualizer) {
         return
       }
       const targetRow = live.renderRows[targetIndex]

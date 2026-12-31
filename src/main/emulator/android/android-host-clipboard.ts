@@ -1,5 +1,5 @@
 /** Where device copies go on a host that has a clipboard. */
-export type AndroidHostClipboard = {
+type AndroidHostClipboard = {
   /** The person's setting, read when a stream starts and again for each copy. */
   enabled: () => boolean
   /** Resolves false when the text did not reach the clipboard. */

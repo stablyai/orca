@@ -1,3 +1,4 @@
+import { soleLinkField } from '../text/link-in-text'
 import type { JiraIssue, JiraSite } from './jira-types'
 
 export type ParsedJiraIssueUrl = {
@@ -15,7 +16,7 @@ export function isJiraCloudHostname(hostname: string): boolean {
 export function parseJiraIssueUrl(value: string): ParsedJiraIssueUrl | null {
   let url: URL
   try {
-    url = new URL(value.trim())
+    url = new URL(soleLinkField(value))
   } catch {
     return null
   }
@@ -64,7 +65,9 @@ function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | nul
   const issueKey =
     rest.match(
       /(?:^|\/)projects\/[^/]+\/(?:issues|queues\/(?:custom\/\d+|issue))\/([^/]+)\/*$/i
-    )?.[1] ?? url.searchParams.get('selectedIssue')
+    )?.[1] ??
+    url.searchParams.get('selectedIssue') ??
+    (/^ViewIssue\.jspa$/i.test(rest) ? url.searchParams.get('key') : null)
   return issueKey ? { issueKey, sitePath: start[1] } : null
 }
 
@@ -83,16 +86,15 @@ export function getMatchingJiraSites(
 }
 
 export function isResolvedJiraIssueMatch(
-  parsed: ParsedJiraIssueUrl,
   site: JiraSite,
-  issue: JiraIssue
+  issue: Pick<JiraIssue, 'key' | 'siteId' | 'url'>
 ): boolean {
+  // Jira resolves old keys after a move and returns the current key on the same site.
   const canonical = parseJiraIssueUrl(issue.url)
   return (
-    issue.key.toUpperCase() === parsed.issueKey &&
     issue.siteId === site.id &&
     canonical !== null &&
-    canonical.issueKey === parsed.issueKey &&
+    canonical.issueKey === issue.key.toUpperCase() &&
     getMatchingJiraSites(canonical, [site]).length === 1
   )
 }

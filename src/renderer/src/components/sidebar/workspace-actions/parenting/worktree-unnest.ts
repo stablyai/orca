@@ -1,7 +1,8 @@
+import { settleAllOrThrowFirst } from '#shared/concurrency/map-with-concurrency'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 /** Both callers fire-and-forget; catch owner-routing failures and toast once so unnest cannot silently fail or reject unhandled. */
 export async function unnestWorktrees(
@@ -13,7 +14,7 @@ export async function unnestWorktrees(
     return
   }
   try {
-    await Promise.all(
+    await settleAllOrThrowFirst(
       worktrees.map((row) =>
         typeof row === 'string'
           ? updateWorktreeLineage(row, { noParent: true })

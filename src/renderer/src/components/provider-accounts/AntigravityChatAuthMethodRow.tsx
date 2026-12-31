@@ -11,22 +11,20 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AccountCard } from '../settings/accounts/account-card'
 import { joinAccountDetails } from '../settings/accounts/scope/accounts-pane-runtime'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { AntigravityChatAuthMethodForm } from './AntigravityChatAuthMethodForm'
 import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems'
 import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
 import type { AntigravityChatAuth } from './use-antigravity-chat-auth'
 
-/** The non-Google chat method as one row (no Switch, Active or order) or its open form. `indent`
- *  leaves the order handle's column empty so its name lines up with the accounts'. */
+/** The non-Google chat method as one row (no Switch, Active or order) or its open form. */
 export function AntigravityChatAuthMethodRow({
   owner,
-  auth,
-  indent
+  auth
 }: {
   owner: RuntimeClientTarget
   auth: AntigravityChatAuth
-  indent: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -79,9 +77,7 @@ export function AntigravityChatAuthMethodRow({
     setError(null)
     auth
       .save({ method: 'oauth-personal' })
-      .catch((cause: unknown) =>
-        setError({ on: config, message: cause instanceof Error ? cause.message : String(cause) })
-      )
+      .catch((cause: unknown) => setError({ on: config, message: errorMessage(cause) }))
   }
   const moreLabel = t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
     label: name
@@ -89,7 +85,6 @@ export function AntigravityChatAuthMethodRow({
   return (
     <AccountCard
       title={name}
-      orderHandle={indent ? <span hidden /> : undefined}
       detail={
         (error ?? auth.error) ? (
           <span role="alert" className="text-destructive">
@@ -99,8 +94,12 @@ export function AntigravityChatAuthMethodRow({
           detail
         )
       }
-      actions={
-        <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      menu={
+        <DropdownMenu
+          modal={false}
+          open={open}
+          onOpenChange={(next) => setOpen(next && !auth.pending)}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
@@ -108,7 +107,9 @@ export function AntigravityChatAuthMethodRow({
                   type="button"
                   variant="ghost-muted-inset"
                   size="icon-toolbar"
-                  disabled={auth.pending}
+                  // Not `disabled`: focus returns here when the menu closes while the switch saves.
+                  aria-disabled={auth.pending || undefined}
+                  className="aria-disabled:cursor-default"
                   aria-label={moreLabel}
                 >
                   <MoreHorizontal className="size-4" />

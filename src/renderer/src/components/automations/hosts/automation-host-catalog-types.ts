@@ -2,8 +2,8 @@ import type {
   AutomationOwnerRef,
   StableAutomationAuthorityRef,
   StableAutomationCatalogRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/automations/ownership/automation-owner-ref'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 
 /** Authority storage-query health, independent of execution targets; SSH downtime must not prevent listing/editing stored records. */
 export type AutomationAuthorityHealth =
@@ -75,7 +75,7 @@ export type AutomationCatalogSshMirrorInput = {
   missingConnectionStatus?: SshConnectionStatus
 }
 
-export type AutomationDesktopAuthorityInput = {
+type AutomationDesktopAuthorityInput = {
   label: string
   /** Desktop storage is local IPC, so this reflects query/cache state only. */
   authorityHealth?: AutomationAuthorityHealth
@@ -84,7 +84,7 @@ export type AutomationDesktopAuthorityInput = {
   orphanCount?: number
 }
 
-export type AutomationRuntimeAuthorityInput = {
+type AutomationRuntimeAuthorityInput = {
   environmentId: string
   label: string
   pairingRevision: number
@@ -109,7 +109,7 @@ export type AutomationHostCatalogInput = {
   referencedStableKeys?: Iterable<string>
 }
 
-/** Positive-evidence gates for absence. Missing data is never removal (invariant 4). */
+/** Positive-evidence gates for absence. Missing data is never removal. */
 export type AutomationCatalogHydrationEvidence = {
   runtimeCatalogSettled: boolean
   desktopSshHydrated: boolean

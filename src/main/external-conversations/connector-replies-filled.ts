@@ -1,14 +1,25 @@
 type ReplyDrainer = { repliesFilled(): void } | null | undefined
 
 export type ReplyDrainers = {
-  getConnectorCloud?: () => ReplyDrainer
-  telegramHost?: ReplyDrainer
-  larkHost?: ReplyDrainer
+  parts: {
+    bots: {
+      getConnectorCloud?: () => ReplyDrainer
+      telegramHost?: ReplyDrainer
+      larkHost?: ReplyDrainer
+      imessageHost?: ReplyDrainer
+      chatAppHostLifecycle?: ReplyDrainer
+    }
+  }
 }
 
-/** Wakes every drainer of the shared reply outbox; iMessage drains on its own poll. */
+/** Wakes every drainer of the shared reply outbox. */
 export function wakeReplyDrainers(runtime: ReplyDrainers): void {
-  ;[runtime.getConnectorCloud?.(), runtime.telegramHost, runtime.larkHost].forEach((drainer) =>
-    drainer?.repliesFilled()
-  )
+  const { bots } = runtime.parts
+  ;[
+    bots.getConnectorCloud?.(),
+    bots.telegramHost,
+    bots.larkHost,
+    bots.imessageHost,
+    bots.chatAppHostLifecycle
+  ].forEach((drainer) => drainer?.repliesFilled())
 }

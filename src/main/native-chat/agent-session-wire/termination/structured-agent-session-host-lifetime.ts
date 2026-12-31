@@ -6,7 +6,7 @@ import {
   finalizingStructuredAgentSessionInput,
   structuredAgentSessionHandingOver
 } from '../delivery/structured-agent-session-handing-over'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import {
   snapshotBeforeStructuredAgentSessionStop,
   StructuredAgentSessionEvictionError
@@ -20,7 +20,7 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import type { StructuredAgentSessionStopCause } from './structured-agent-session-stop-cause'
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import {
   recordStructuredAgentSessionShutdownCut,
   runningRootTurnItemId
@@ -42,7 +42,7 @@ export {
   holdClosedStructuredAgentSessionSends,
   holdRestartedStructuredAgentSessionSends
 } from '../delivery/structured-agent-session-queued-pause'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 
 export type StructuredAgentSessionLifetimeContext = {
   deps: StructuredAgentSessionHostDeps
@@ -102,6 +102,8 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
+      ...('onEvicted' in ending && ending.onEvicted ? { onEvicted: ending.onEvicted } : {}),
+      ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       ...(resting ? { resting: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
@@ -171,7 +173,7 @@ export type StructuredAgentSessionCloseCause = Extract<
 >
 
 /** Idle cache eviction also retains waiting cards so unseen closes cannot introduce reopen pauses. */
-export async function structuredAgentSessionConversationClosable(
+async function structuredAgentSessionConversationClosable(
   session: StructuredAgentSessionHostSession,
   atRest = false
 ): Promise<boolean> {
@@ -272,6 +274,7 @@ export async function evictOwnedStructuredAgentSessions(
           if (!(await detachKeptAgentUnderSerialize(context, sessionId))) {
             await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, {
               cause: 'evict',
+              evictedBy: `host-${trigger}`,
               quit: trigger
             })
           }

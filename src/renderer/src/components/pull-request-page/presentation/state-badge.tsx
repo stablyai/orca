@@ -1,9 +1,5 @@
-import React from 'react'
-import {
-  getWorkItemStateTone,
-  WorkItemStateBadge as SharedWorkItemStateBadge
-} from '@/components/github/work-item-state-badge'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { getWorkItemStateTone } from '@/components/github/work-item-state-badge'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 export function getStateTone(item: GitHubWorkItem): string {
   return getWorkItemStateTone(item, 'destructive')
@@ -21,14 +17,4 @@ export function getSolidStateTone({ state }: Pick<GitHubWorkItem, 'state'>): str
     case 'open':
       return 'bg-emerald-600 text-white'
   }
-}
-
-export function WorkItemStateBadge({
-  item,
-  className
-}: {
-  item: GitHubWorkItem
-  className?: string
-}): React.JSX.Element {
-  return <SharedWorkItemStateBadge item={item} className={className} closedIssue="destructive" />
 }

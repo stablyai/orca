@@ -2,10 +2,10 @@ import {
   orcaChatGroupDeleteReason,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
-import { useCallback } from 'react'
+import { useCallback, useId } from 'react'
 import type React from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
@@ -14,25 +14,22 @@ import {
   AI_VAULT_SESSION_DRAG_START_EVENT,
   writeAiVaultSessionDragData
 } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
-import type {
-  AiVaultScope,
-  AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isAiVaultSessionRecoverableEmpty,
+  type AiVaultScope,
+  type AiVaultSession
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { useTranslate } from '@/i18n/use-translate'
 import { SessionInlineDetails } from './AiVaultSessionDetails'
-import { latestSessionConversationTurn } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
+import { sessionListPreview } from '#shared/ai-vault/session-display/ai-vault-session-list-preview'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { SessionRowTrailingActions } from './SessionRowTrailingActions'
 import { aiVaultSessionDeleteBlockedReason } from '../session-actions/ai-vault-session-deletability'
 import { useAiVaultSessionDeleteHost } from '../session-actions/ai-vault-session-delete-action'
-import type { AiVaultSessionResumeActions } from '../session-actions/ai-vault-session-resume'
+import type { AiVaultSessionResumeActions } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
-import {
-  conversationRoleLabel,
-  getSessionDetailsId,
-  SessionMetadata
-} from './ai-vault-session-row-display'
+import { conversationRoleLabel, SessionMetadata } from './ai-vault-session-row-display'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import { AiVaultSearchEvidence } from '../search/AiVaultSearchEvidence'
@@ -42,6 +39,7 @@ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-orig
 
 export function VaultSessionRow({
   session,
+  selected,
   liveState,
   resumeStartup,
   realHomeResumeStartup,
@@ -77,6 +75,7 @@ export function VaultSessionRow({
   onPick
 }: {
   session: AiVaultSession
+  selected?: boolean
   liveState: AgentDotState | null
   resumeStartup: AiVaultResumeStartup
   realHomeResumeStartup: AiVaultResumeStartup
@@ -117,10 +116,9 @@ export function VaultSessionRow({
   const resumeLabel = isAntigravityReferenceSession(session)
     ? t('aiVault.continueInCli', 'Continue in CLI')
     : defaultResumeLabel
-  const updatedAt = session.updatedAt ?? session.modifiedAt
   const { title, forked } = useAiVaultSessionDisplayTitle(session, originalPaneTarget)
-  const detailsId = getSessionDetailsId(session.id)
-  const latestTurn = latestSessionConversationTurn(session)
+  const detailsId = useId()
+  const latestTurn = !detailsExpanded && !searchHit ? sessionListPreview(session, title) : null
   const deleteHost = useAiVaultSessionDeleteHost(session)
   const chatDeleteHostReason = useOrcaChatDeleteHostReason(session.executionHostId)
   // An Orca chat is deleted by the host that owns it; the agent's own transcript stays.
@@ -151,9 +149,19 @@ export function VaultSessionRow({
         event.preventDefault()
         return
       }
+      const providerTitle = session.title.trim()
+      // The drop rebuilds the prompt from the file path; a second copy could exceed the payload cap.
+      const { prompt: _prompt, ...realHomeStartup } = realHomeResumeStartup
       writeAiVaultSessionDragData(event.dataTransfer, {
         agent: session.agent,
         sessionId: session.sessionId,
+        // Keep the provider title separate from `title`, which can reflect a manual tab rename.
+        ...(providerTitle
+          ? {
+              sessionTitle: providerTitle,
+              ...(session.titleKind ? { sessionTitleKind: session.titleKind } : {})
+            }
+          : {}),
         ...(session.structuredSession ? { structuredSession: session.structuredSession } : {}),
         title,
         command: resumeStartup.command,
@@ -165,7 +173,7 @@ export function VaultSessionRow({
         ...(resumeStartup.env ? { env: resumeStartup.env } : {}),
         ...(resumeStartup.envToDelete ? { envToDelete: resumeStartup.envToDelete } : {}),
         ...(resumeStartup.launchConfig ? { launchConfig: resumeStartup.launchConfig } : {}),
-        ...(session.structuredSession ? {} : { realHomeStartup: realHomeResumeStartup })
+        ...(session.structuredSession ? {} : { realHomeStartup })
       })
       window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_START_EVENT))
     },
@@ -174,10 +182,8 @@ export function VaultSessionRow({
 
   const body = (
     <div
-      className={cn(
-        'group/session-row flex w-full min-w-0 cursor-pointer flex-col border-b border-sidebar-border px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/55',
-        !detailsExpanded && 'min-h-[98px]'
-      )}
+      data-selected={selected ? 'true' : undefined}
+      className="ai-vault-session-row group/session-row flex w-full min-w-0 cursor-pointer flex-col rounded-lg bg-foreground/5 px-2.5 py-2 text-left transition-colors hover:bg-foreground/10"
       onClick={(event) => {
         // Ignore portaled React clicks outside the row DOM so menu actions cannot expand the row.
         const target = event.target
@@ -193,8 +199,10 @@ export function VaultSessionRow({
     >
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
         <div
+          id={`${detailsId}-title`}
+          dir="auto"
           className={cn(
-            'min-w-0 text-[13px] font-medium leading-5 text-foreground',
+            'min-w-0 text-start text-[13px] font-medium leading-5 text-foreground',
             // Only the title drags; previews/details retain normal text selection.
             draggable && 'cursor-grab active:cursor-grabbing',
             detailsExpanded ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'line-clamp-1'
@@ -244,16 +252,24 @@ export function VaultSessionRow({
           actionsHidden={Boolean(onPick)}
         />
       </div>
-      {searchHit ? <AiVaultSearchEvidence hit={searchHit} /> : null}
+      {searchHit ? <AiVaultSearchEvidence hit={searchHit} session={session} /> : null}
       {!detailsExpanded && !searchHit ? (
-        <div className="mt-0.5 min-w-0 line-clamp-2 text-[12px] leading-4 text-muted-foreground">
+        <div
+          dir="auto"
+          className="mt-0.5 min-w-0 truncate text-start text-xs leading-4 text-muted-foreground"
+        >
           {latestTurn ? (
             <>
-              <span className="font-medium text-foreground/80">
-                {conversationRoleLabel(latestTurn.role, t)}
-              </span>
-              <span>: {latestTurn.text}</span>
+              {latestTurn.role === 'user' && !session.subagentSource && !session.subagent ? (
+                <bdi>{conversationRoleLabel(latestTurn.role, t)}: </bdi>
+              ) : null}
+              {latestTurn.text ?? t('aiVault.taskAssigned', 'Task assigned')}
             </>
+          ) : isAiVaultSessionRecoverableEmpty(session) ? (
+            t(
+              'auto.components.right.sidebar.AiVaultSessionDetails.conversationNotSaved',
+              'Conversation not saved'
+            )
           ) : (
             t(
               'auto.components.right.sidebar.AiVaultSessionRow.noPreviewAvailable',
@@ -265,7 +281,8 @@ export function VaultSessionRow({
       <SessionMetadata
         session={session}
         liveState={liveState}
-        updatedAt={updatedAt}
+        detailsExpanded={detailsExpanded}
+        id={`${detailsId}-metadata`}
         worktreeInfo={worktreeInfo}
         vaultScope={vaultScope}
         sourceHostLabel={sourceHostLabel}

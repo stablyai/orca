@@ -1,5 +1,9 @@
-export function getDefaultCloneParent(workspaceDir: string): string {
-  if (!workspaceDir) {
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { readCloneParentFolder } from './clone-parent-memory'
+
+function getDefaultCloneParent(workspaceDir: string): string {
+  // Why: a per-project setting like `.orca/worktrees` is relative, and a clone needs an absolute parent.
+  if (!workspaceDir || !isRuntimePathAbsolute(workspaceDir)) {
     return ''
   }
 
@@ -42,8 +46,9 @@ export function getCloneDestinationAutoFill({
   if (step !== 'clone' || cloneStepAutoFilled || cloneDestination) {
     return null
   }
-  if (activeRuntimeEnvironmentId?.trim() || !workspaceDir) {
+  if (activeRuntimeEnvironmentId?.trim()) {
     return null
   }
-  return { destination: getDefaultCloneParent(workspaceDir) }
+  const destination = readCloneParentFolder() || getDefaultCloneParent(workspaceDir ?? '')
+  return destination ? { destination } : null
 }

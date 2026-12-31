@@ -1,15 +1,9 @@
 import { statfs } from 'node:fs/promises'
-import { webContents } from 'electron'
 import {
   isDiskAlmostFull,
   type PerfNoticeDisk,
   type PerfNoticeSignals
 } from '../../shared/diagnostics/perf-notice-signals'
-import { getBrowserPageIdleDiscard } from '../browser/guest-lifecycle/browser-page-idle-discard'
-import { canReserveBrowserPageDiscard } from '../browser/guest-lifecycle/browser-page-memory'
-import { canFreeBrowserClientPageGuest } from '../browser/client-pages/lifecycle/browser-client-page-memory-registry'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { readBrowserGuestDiscardAdmission } from '../browser/guest-lifecycle/manager/registration/browser-guest-discard-protection'
 import { localWorktreeRoots, type PerfNoticeSignalStore } from './perf-notice-worktree-roots'
 
 const DISK_READ_INTERVAL_MS = 10 * 60_000
@@ -111,25 +105,4 @@ export function readPerfNoticeSignals(store: PerfNoticeSignalStore): Promise<Per
     }
     return { disk: value?.disk ?? null }
   })
-}
-
-/** Mirrors the discard IPC's admission, so the notice never counts a tab Memory Saver would keep. */
-function canMemorySaverFree(pageId: string): boolean {
-  if (browserManager.isGuestMemoryProtected(pageId)) {
-    return false
-  }
-  const guestId = browserManager.getGuestWebContentsId(pageId)
-  const guest = guestId === null ? undefined : webContents.fromId(guestId)
-  return (
-    !!guest &&
-    readBrowserGuestDiscardAdmission(guest, true).protection === 'discardable' &&
-    (canReserveBrowserPageDiscard(pageId, guest) || canFreeBrowserClientPageGuest(pageId, guest))
-  )
-}
-
-/** Asked only when the hidden-tabs notice could show, so idle reads never touch browser state. */
-export function countHiddenBrowserPages(hiddenForMs: number): number {
-  return Number.isFinite(hiddenForMs) && hiddenForMs > 0
-    ? getBrowserPageIdleDiscard().countHiddenLoadedPages(hiddenForMs, canMemorySaverFree)
-    : 0
 }

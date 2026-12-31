@@ -8,12 +8,18 @@ import {
 import type { TerminalCursorContext } from '../../../../shared/terminal/input/terminal-composer-draft'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
-  detectTerminalWaitBlockedReason,
   isKnownReadyPromptBody,
-  isQuietReadyScreenBody
+  isQuietReadyScreenBody,
+  readBlockedReasonOfTail
 } from './terminal-wait-detection'
+import {
+  askingText,
+  wholeWaitText,
+  type AskWaitText,
+  type WaitTailText
+} from './wait-text-questions'
 import { readScreenInputVeto, type RuledScreen } from './screen-input-veto'
-import { screenClearsBlockedTail } from './blocked-tail-screen-clear'
+import { liveTextClearingBlockedTail } from './blocked-tail-screen-clear'
 import {
   detectPaneAntigravityAnnouncement,
   isAntigravityProgramSigningIn
@@ -58,6 +64,7 @@ export type TuiIdleEvidenceSource = {
   readRuledScreen?(ptyId: string | null | undefined): RuledScreen | null
   /** Same ruled grid only once it has applied every PTY chunk; clears in-place dismissed banners immediately. */
   readCaughtUpRuledScreen?(ptyId: string): RuledScreen | null
+  readPlaceholderPrefix?(ptyId: string, fromBottom: 0 | 1, line: string): string | null
   /** The PTY's quiet clock: its last output, else when main began receiving its silent stream. */
   getOutputClockAt?(ptyId: string | null | undefined): number | null
   /** Whether mail delivery would type into this pane now (drafts, prompts and overlays hold it). */
@@ -74,7 +81,7 @@ export type TuiIdleEvidenceSource = {
    *  such read, and once output has moved on. Only the idle polls supply it. */
   getQuietForegroundProcess?(ptyId: string | null | undefined): string | null
   /** The settled screen when it proves the tail's blocked text a dialog erased in place; null keeps the tail. */
-  readScreenClearingBlockedTail?(ptyId: string): string | null
+  readScreenClearingBlockedTail?(ptyId: string, tailText: string): string | null
 }
 
 /** One clock per terminal, read by ptyId. */
@@ -87,10 +94,12 @@ export function outputClockOf(
 
 function evidenceRecord(
   source: TuiIdleEvidenceSource,
-  record: TuiIdleEvidenceRecord & { ptyId: string | null }
+  record: TuiIdleEvidenceRecord &
+    Pick<RuntimePtyWorktreeRecord, 'screenIdleAgent'> & { ptyId: string | null }
 ): TuiIdleEvidenceRecord {
   return {
-    lastAgentStatus: record.lastAgentStatus,
+    // An idle read off the screen must not vouch for a later screen.
+    lastAgentStatus: record.screenIdleAgent ? null : record.lastAgentStatus,
     lastOscTitle: record.lastOscTitle,
     lastOutputAt: outputClockOf(source, record)
   }
@@ -115,11 +124,11 @@ function readAgentRuleVerdict(
   agent: TuiAgent | null,
   record: TuiIdleEvidenceRecord,
   readScreenLines: () => readonly string[] | null,
-  waitText: () => string
+  askText: AskWaitText
 ): AgentStateVerdict | null {
   return evaluateAgentStateRules(agent, {
     readScreenLines,
-    readText: () => waitText().toLowerCase(),
+    askText,
     readTitleStatus: () => record.lastAgentStatus,
     hasOutputClock: record.lastOutputAt !== null
   })
@@ -150,11 +159,6 @@ function screenInputVetoReader(
     }
     return veto
   }
-}
-
-function lazyWaitText(readWaitText: () => string): () => string {
-  let waitText: string | null = null
-  return () => (waitText ??= readWaitText())
 }
 
 /** The agent whose paint corroborates a name-only idle: launch authority first, else the title's
@@ -188,16 +192,35 @@ function paintAgent(
     : null
 }
 
+/** People can type the Tab hint too. Only Hermes's colored placeholder caret identifies an empty input. */
+function hermesReadyLines(
+  source: TuiIdleEvidenceSource,
+  ptyId: string,
+  lines: readonly string[]
+): readonly string[] {
+  for (const fromBottom of [0, 1] as const) {
+    const index = lines.length - 1 - fromBottom
+    const line = lines[index]
+    if (line?.endsWith('  ⇥ Tab')) {
+      const prefix = source.readPlaceholderPrefix?.(ptyId, fromBottom, line)
+      if (prefix && /^\s*(?:[a-z0-9][a-z0-9_-]{0,63} )?\S+ +$/.test(prefix)) {
+        // Let the regular Hermes rules check the prompt and its adjacent ready status.
+        return lines.with(index, prefix)
+      }
+    }
+  }
+  return lines
+}
+
 export function ptyTuiIdleEvidence(
   source: TuiIdleEvidenceSource,
   pty: RuntimePtyWorktreeRecord,
-  readWaitText: () => string,
+  waitText: (() => string) | WaitTailText,
   acceptsMidTurnInput = false
 ): TuiIdleEvaluationInput {
-  const tailText = lazyWaitText(readWaitText)
+  const tail = typeof waitText === 'function' ? wholeWaitText(waitText) : waitText
   // Why only after a tail block: the screen may clear one (#24187), and a clear tail never pays the read.
-  let clearingScreenText: string | null = null
-  const waitText = () => clearingScreenText ?? tailText()
+  let askText = tail.ask
   const agent = source.getPaneAgent(pty.ptyId)
   // Memoize screen reads once per evaluation: caughtUp is identical to ruled when caught up.
   let caughtUpScreen: RuledScreen | null | undefined
@@ -213,6 +236,10 @@ export function ptyTuiIdleEvidence(
     return ruledScreen
   }
   const readScreen = screenReader(source, agent, pty.ptyId, readRuled)
+  const readReadyScreen = () => {
+    const live = agent === 'hermes' ? readCaughtUp() : null
+    return live ? hermesReadyLines(source, pty.ptyId, live.lines) : readScreen()
+  }
   // Why: an agent's own ready report (explicit idle title, adopted idle, first-party done) from a
   // finished command or from before a reattach speaks for a program that may no longer be there.
   const titleIsCurrent = isCurrentCommandStatus(pty, pty.lastOscTitleEpochMs)
@@ -255,25 +282,28 @@ export function ptyTuiIdleEvidence(
   return {
     record,
     readTailBlockedReason: () => {
-      const tail = tailText()
-      const reason = detectTerminalWaitBlockedReason(tail)
+      const reason = readBlockedReasonOfTail(tail)
       if (reason !== null) {
-        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
-        if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
-          const caughtUp = readCaughtUp()
-          if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
-            clearingScreenText = caughtUp.lines.join('\n')
-          }
-        }
+        const text = tail.readRecent()
+        const caughtUp = source.readScreenClearingBlockedTail ? null : readCaughtUp()
+        const clearingScreenText = source.readScreenClearingBlockedTail
+          ? source.readScreenClearingBlockedTail(pty.ptyId, text)
+          : caughtUp && liveTextClearingBlockedTail(agent, caughtUp, text)
         if (clearingScreenText === null) {
           return reason
         }
+        askText = askingText(() => clearingScreenText)
       }
       // Dismissible agy announcement cards block tui-idle readiness only, never permission/submit guards (#51191).
       if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {
         return null
       }
-      return detectPaneAntigravityAnnouncement(agent, record.lastOscTitle, readScreen, tail)
+      return detectPaneAntigravityAnnouncement(
+        agent,
+        record.lastOscTitle,
+        readScreen,
+        tail.askRecent
+      )
     },
     // Why the paint fence on screens: a reused pane still shows the previous agent's ready screen
     // until the command now running paints its own.
@@ -284,16 +314,16 @@ export function ptyTuiIdleEvidence(
         titleIsCurrent &&
         source.getAdoptedPtyIdleStatus(pty) === 'idle') ||
       (isKnownReadyPromptBody(
-        waitText(),
+        askText,
         agent,
-        readScreen,
+        readReadyScreen,
         record.lastOutputAt !== null,
         (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
       ) &&
         readScreenPainted()),
     readQuietReadyBodyEvidence: () =>
-      isQuietReadyScreenBody(waitText(), agent, readScreen) && readScreenPainted(),
-    readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, waitText),
+      isQuietReadyScreenBody(askText, agent, readScreen) && readScreenPainted(),
+    readAgentRuleVerdict: () => readAgentRuleVerdict(agent, record, readScreen, askText),
     readScreenInputVeto: screenInputVetoReader(agent, readRuled, readCaughtUp),
     readComposerHoldsDraft: agent === 'antigravity' ? readAntigravityComposerDraft : undefined,
     readReusableComposer:
@@ -317,7 +347,7 @@ export function ptyTuiIdleEvidence(
             readsTrustedScreen(agent) ? readScreen : undefined
           ) === true
       : undefined,
-    readProgramSignInWaitScreen: () => isProgramSignInWaitScreen(waitText()),
+    readProgramSignInWaitScreen: () => askText(isProgramSignInWaitScreen),
     readProgramSigningIn: (() => {
       let cached: boolean | undefined
       return () =>
@@ -332,7 +362,7 @@ export function ptyTuiIdleEvidence(
               isCurrentCommandReport(pty, pty.lastAgentStatusWorkingStartedAtEpochMs),
             readCaughtUp,
             readRuled,
-            waitText
+            askText
           }))
     })(),
     titleObservedAtEpochMs: pty.lastOscTitleEpochMs,

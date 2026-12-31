@@ -7,17 +7,61 @@
  * error, which retires its binding and starts a fresh shell on the managed server. When the relay
  * can't be reached, the pane stays bound and reattaches once it can: loss of contact is never exit.
  */
-import type { LegacyRelayBridgeAttachResult } from '../../../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import type { LegacyRelayBridgeAttachResult } from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
 import type { PtyConnectResult, PtyTransport } from '../pty-transport-types'
 import type { RemoteRuntimeSnapshotRequestOptions } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
 import { SSH_SESSION_EXPIRED_ERROR } from '../host-ownership/ssh-session-gone-verdict'
 import {
+  closeLegacyRelayBridgedPane,
+  isLegacyRelayPaneClosing,
   legacyRelayBridgedPane,
-  onLegacyRelayBridgedPanesChanged
-} from './legacy-relay-bridge-panes'
+  legacyRelayBackendEpoch,
+  legacyRelayBackendLost,
+  onLegacyRelayBridgedPanesChanged,
+  legacyRelayPortEpoch
+} from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import { legacyRelayBridgeUnreachableMessage } from './legacy-relay-bridge-copy'
 
 type Callbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
+
+async function attachViewer(
+  api: NonNullable<typeof window.api.legacyRelayBridge>,
+  ptyId: string,
+  replayInStream = false
+): Promise<LegacyRelayBridgeAttachResult> {
+  if (legacyRelayBackendLost()) {
+    return { status: 'unverifiable' }
+  }
+  try {
+    return await api.attach(replayInStream ? { ptyId, replayInStream } : { ptyId })
+  } catch (error) {
+    if (!window.api.ssh?.onBackendConnectionChanged) {
+      throw error
+    }
+    return { status: 'unverifiable' }
+  }
+}
+
+// A replaced port needs a new replay, but only a replaced backend can reuse acquisition ids.
+function trackAttach(ptyId: string) {
+  const backend = legacyRelayBackendEpoch()
+  const port = legacyRelayPortEpoch()
+  return (
+    mounted: boolean,
+    result: LegacyRelayBridgeAttachResult
+  ): 'current' | 'replaced' | 'gone' => {
+    if (backend !== legacyRelayBackendEpoch()) {
+      return 'gone'
+    }
+    if (mounted && port === legacyRelayPortEpoch()) {
+      return 'current'
+    }
+    if (result.status === 'attached') {
+      window.api.legacyRelayBridge?.detach({ ptyId, acquisitionId: result.acquisitionId })
+    }
+    return mounted ? 'replaced' : 'gone'
+  }
+}
 
 export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransport): PtyTransport {
   const api = window.api.legacyRelayBridge
@@ -63,17 +107,6 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     dropViewer()
   }
 
-  /** False when the pane left while the attach was in flight; a late success is released. */
-  const stillWanted = (at: number, result: LegacyRelayBridgeAttachResult): boolean => {
-    if (at === epoch && mode === 'bridge') {
-      return true
-    }
-    if (result.status === 'attached') {
-      api?.detach({ ptyId, acquisitionId: result.acquisitionId })
-    }
-    return false
-  }
-
   const showUnreachable = (): void => {
     if (unreachableMessage === null) {
       unreachableMessage = legacyRelayBridgeUnreachableMessage()
@@ -90,7 +123,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
   }
 
   const reattach = async (): Promise<void> => {
-    if (!api || mode !== 'bridge' || unsubscribe.length === 0) {
+    if (!api || mode !== 'bridge' || unsubscribe.length === 0 || isLegacyRelayPaneClosing(ptyId)) {
       return
     }
     if (reattaching) {
@@ -99,12 +132,13 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return
     }
     reattaching = true
+    const attachState = trackAttach(ptyId)
     const at = epoch
     const seq = ++seqs.issued
     try {
       // Replay in stream order: applying the reply’s screen would erase relay output printed after it.
-      const result = await api.attach({ ptyId, replayInStream: true })
-      if (!stillWanted(at, result)) {
+      const result = await attachViewer(api, ptyId, true)
+      if (attachState(at === epoch && mode === 'bridge', result) !== 'current') {
         return
       }
       if (result.status === 'attached') {
@@ -114,12 +148,14 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       } else if (result.status === 'exited' || result.status === 'not-bridged') {
         clearUnreachable()
         callbacks?.onExit?.(-1)
+      } else if (window.api.ssh?.onBackendConnectionChanged) {
+        showUnreachable()
       }
     } finally {
       reattaching = false
       if (reattachQueued) {
         reattachQueued = false
-        if (viewer === null && at === epoch) {
+        if (viewer === null && at === epoch && !legacyRelayBackendLost()) {
           void reattach()
         }
       }
@@ -130,6 +166,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     if (!api || unsubscribe.length > 0) {
       return
     }
+    let port = legacyRelayPortEpoch()
     unsubscribe = [
       api.onData((event) => {
         if (mode === 'bridge' && event.ptyId === ptyId) {
@@ -137,9 +174,11 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
         }
       }),
       api.onReplay((event) => {
-        // Main fetched this after dropping the pane's hidden output; it replaces the stale screen.
-        if (mode === 'bridge' && (viewer !== null || reattaching) && event.ptyId === ptyId) {
-          callbacks?.onReplayData?.(event.replay, { clearBeforeReplay: true })
+        // The first snapshot can arrive on the port before the attach reply over main.
+        const opening = lastState === null && window.api.ssh?.onBackendConnectionChanged
+        const receiving = viewer !== null || reattaching || opening
+        if (mode === 'bridge' && receiving && event.ptyId === ptyId) {
+          callbacks?.onReplayData?.(event.replay)
         }
       }),
       api.onExit((event) => {
@@ -154,9 +193,17 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
         if (mode !== 'bridge') {
           return
         }
-        if (!pane) {
-          lastState = null
-          // Reconnect must reattach; a disconnected bridge proves no exit, and its replacement forwards only attached panes.
+        if (legacyRelayBackendLost()) {
+          viewer = null
+          lastState = 'unverifiable'
+          reattachQueued = false
+          showUnreachable()
+          return
+        }
+        // Both a new bridge and a new port need a replay even when the lease is still live.
+        if (!pane || port !== legacyRelayPortEpoch()) {
+          port = legacyRelayPortEpoch()
+          lastState = pane?.state ?? null
           dropViewer()
           void reattach()
           return
@@ -181,12 +228,18 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return undefined
     }
     mode = 'bridge'
+    lastState = null
     subscribe()
+    const attachState = trackAttach(ptyId)
     const at = epoch
     const seq = ++seqs.issued
-    const result = await api.attach({ ptyId })
-    if (!stillWanted(at, result)) {
+    const result = await attachViewer(api, ptyId)
+    const state = attachState(at === epoch && mode === 'bridge', result)
+    if (state === 'gone') {
       return undefined
+    }
+    if (state === 'replaced') {
+      return { id: ptyId, isReattach: true, replay: '' }
     }
     if (result.status === 'exited' || result.status === 'not-bridged') {
       release()
@@ -206,6 +259,9 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
 
   const bridged = (): boolean => mode === 'bridge'
   const writeBridged = (data: string): boolean => {
+    if (legacyRelayBackendLost()) {
+      return false
+    }
     api?.write({ ptyId, data })
     return viewer !== null
   }
@@ -234,8 +290,10 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       : {}),
     getConnectionId: () => (bridged() ? null : inner.getConnectionId?.()),
     ownsRecovery: () => (bridged() ? false : (inner.ownsRecovery?.() ?? false)),
-    retryRecovery: () => (bridged() ? false : (inner.retryRecovery?.() ?? false)),
-    reopenAfterHostReturned: () => !bridged() && (inner.reopenAfterHostReturned?.() ?? false),
+    retryRecovery: (askedByUser) =>
+      bridged() ? false : (inner.retryRecovery?.(askedByUser) ?? false),
+    reopenAfterHostReturned: (refusal) =>
+      !bridged() && (inner.reopenAfterHostReturned?.(refusal) ?? false),
     setOutputPaused: (paused, replayNeeded) => {
       if (!bridged()) {
         return inner.setOutputPaused?.(paused) ?? false
@@ -272,7 +330,8 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     },
     sendInput: (data, inputKind) =>
       bridged() ? writeBridged(data) : inner.sendInput(data, inputKind),
-    sendInputImmediate: (data) => (bridged() ? writeBridged(data) : inner.sendInputImmediate(data)),
+    sendInputImmediate: (data, options) =>
+      bridged() ? writeBridged(data) : inner.sendInputImmediate(data, options),
     sendInputAccepted: async (data, inputKind, options) => {
       if (bridged()) {
         return writeBridged(data)
@@ -289,10 +348,13 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return inner.resize(cols, rows, meta)
     },
     isConnected: () => (bridged() ? viewer !== null : inner.isConnected()),
+    isGridHoldKnown: () => bridged() || (inner.isGridHoldKnown?.() ?? true),
     getPtyId: () => (bridged() ? ptyId : inner.getPtyId()),
+    getPtyIncarnationId: () => (bridged() ? null : (inner.getPtyIncarnationId?.() ?? null)),
     isConnectPending: () => (bridged() ? false : (inner.isConnectPending?.() ?? false)),
     // Why not pending: selecting the bridge never drains the inner hold.
     isHoldingInput: () => mode === 'inner' && (inner.isHoldingInput?.() ?? false),
+    takesInput: () => mode === 'inner' && (inner.takesInput?.() ?? false),
     getRuntimeEnvironmentId: () => (bridged() ? null : (inner.getRuntimeEnvironmentId?.() ?? null)),
     getExecutionHostId: () => (bridged() ? null : (inner.getExecutionHostId?.() ?? null)),
     onExecutionHostChange: (listener) => inner.onExecutionHostChange?.(listener) ?? (() => {}),
@@ -315,7 +377,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     destroy: (options) => {
       if (bridged()) {
         // An explicit pane close: stop the shell, as the other transports' destroy does.
-        void api?.close({ ptyId }).catch(() => {})
+        void closeLegacyRelayBridgedPane(ptyId)
       }
       if (bridged() || mode === 'pending') {
         release()
@@ -325,6 +387,6 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return inner.destroy?.(options)
     },
     abandonPreconnectInput: () => inner.abandonPreconnectInput?.(),
-    notifyErrorSurfaceDismissed: () => inner.notifyErrorSurfaceDismissed?.()
+    notifyErrorSurfaceDismissed: (message) => inner.notifyErrorSurfaceDismissed?.(message)
   }
 }

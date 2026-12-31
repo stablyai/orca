@@ -28,7 +28,7 @@ import {
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -69,9 +69,11 @@ export function AppRail({
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
   const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
-  const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
-    isWorkspaceBoardAvailable(settings)
+  const skillsPageAvailable = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skillsPageAvailable === true
   )
+  const workspaceBoardAvailable = useAppStoreKey('settings', isWorkspaceBoardAvailable)
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -85,9 +87,9 @@ export function AppRail({
         : null,
     [setupProgress]
   )
-  // Milestones sits at the top of the account menu, so Help's own list leaves it out; the menu has its own groups, so
-  // Help's rows come grouped. The rail owns the controller so its feedback dialog outlives the account menu closing.
-  const help = useHelpMenuController(null, 'grouped')
+  // The account menu lists Milestones, feedback and links itself, so its Help submenu takes only the app rows.
+  // The rail owns the controller so its feedback dialog outlives the account menu closing.
+  const help = useHelpMenuController(null, 'app')
 
   const toolbarRef = useRef<HTMLDivElement | null>(null)
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)
@@ -274,9 +276,8 @@ export function AppRail({
     }
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
-  // Every page but Workspaces, in rail order, shown or not.
   const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
-    (id) => id !== 'plugins' || !isWebClientLocation()
+    (id) => (id !== 'plugins' || !isWebClientLocation()) && (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,
     label: destinationLabel(id),

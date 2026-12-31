@@ -1,10 +1,11 @@
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
-import { PanelBottomClose, PanelRightClose, X } from 'lucide-react'
+import { Rows2, Columns2, X } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
+import { CopyIdSubmenu } from '@/components/terminal-pane/clipboard/CopyIdSubmenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { NativeChatProviderSessionIdMenuItem } from './NativeChatProviderSessionIdMenuItem'
@@ -33,24 +34,26 @@ export function NativeChatStructuredPaneMenuItems({
     <>
       {leadingSeparator ? <DropdownMenuSeparator /> : null}
       <DropdownMenuItem onSelect={actions.onSplitRight}>
-        <PanelRightClose />
+        <Columns2 />
         {t('components.native-chat.splitRight', 'Split Right')}
         <DropdownMenuShortcut>{splitShortcutLabels?.right}</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={actions.onSplitDown}>
-        <PanelBottomClose />
+        <Rows2 />
         {t('components.native-chat.splitDown', 'Split Down')}
         <DropdownMenuShortcut>{splitShortcutLabels?.down}</DropdownMenuShortcut>
       </DropdownMenuItem>
       {providerSessionId || resolveOrcaSessionId ? (
         <>
           <DropdownMenuSeparator />
-          {providerSessionId ? (
-            <NativeChatProviderSessionIdMenuItem sessionId={providerSessionId} />
-          ) : null}
-          {resolveOrcaSessionId ? (
-            <NativeChatCopyOrcaSessionIdMenuItem resolveOrcaSessionId={resolveOrcaSessionId} />
-          ) : null}
+          <CopyIdSubmenu>
+            {providerSessionId ? (
+              <NativeChatProviderSessionIdMenuItem sessionId={providerSessionId} />
+            ) : null}
+            {resolveOrcaSessionId ? (
+              <NativeChatCopyOrcaSessionIdMenuItem resolveOrcaSessionId={resolveOrcaSessionId} />
+            ) : null}
+          </CopyIdSubmenu>
         </>
       ) : null}
       {actions.canClosePane ? (

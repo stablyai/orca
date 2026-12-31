@@ -1,4 +1,5 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { codexJournalItem } from './codex-structured-item-translation'
@@ -15,6 +16,7 @@ export type CodexItemStreamDeps = {
     item: CodexThreadItem
   ) => AgentJournalItemIdentity
   attributionFor: CodexRowAttribution
+  onPersisted?: (threadId: string, itemId: string) => void
   coalesceMs?: number
   maxRetainedBytes?: number
   maxTotalRetainedBytes?: number
@@ -55,15 +57,21 @@ export type CodexStructuredItemStreams = {
   handle: (
     threadId: string,
     method: string,
-    params: unknown
+    params: unknown,
+    observedAt?: number
   ) => CodexStructuredItemStreamHandleResult
   forget: (threadId: string, itemId: string) => void
-  /** A tracked item's already-saved text, where its stream resumes after a reattach. */
-  /** Null: the saved row is a truncated preview, kept as is until the item ends. */
-  seedText: (threadId: string, itemId: string, text: string | null) => void
+  /** The item ended without a report: its later output never reopens it. */
+  end: (threadId: string, itemId: string) => void
+  /** A tracked item's already-saved output, where its stream resumes after a reattach. A truncated
+   *  preview is kept as is until the item ends. */
+  seedText: (threadId: string, itemId: string, output: AgentJournalBoundedPayload) => void
+  heldOutput: (threadId: string, itemId: string) => AgentJournalBoundedPayload | undefined
   /** Force-saves streamed text before a row; a thread limits that to its own streams, the only text its row follows. */
   flush: (threadId?: string) => boolean
   dispose: () => void
+  /** The row a stream writes to; a message id reused in a later turn has another. */
+  identity: (threadId: string, itemId: string) => AgentJournalItemIdentity | undefined
   snapshot: (
     threadId: string,
     itemId: string

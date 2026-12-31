@@ -2,16 +2,17 @@ import { useMemo, useState } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatSettledTurns } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { AgentSessionLatestTurn } from '../../../../../../src/shared/agent-session/agent-session-wire'
-import type { NativeChatTurnJournal } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
-import type { StructuredAgentHostClock } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { selectStructuredAgentTurnBars } from '../../../../../../src/shared/agent-session/view/structured-agent-session-turn-timing'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { StructuredAgentHostClock } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { selectStructuredAgentTurnBars } from '#shared/agent-session/view/structured-agent-session-turn-timing'
 import {
   stepStructuredAgentTurnClock,
   type StructuredAgentTurnClockLatch
-} from '../../../../../../src/shared/native-chat/transcript/turns/structured-agent-turn-clock-anchor'
+} from '#shared/native-chat/transcript/turns/structured-agent-turn-clock-anchor'
 
 // Use journal durations and latch the host-to-phone start conversion once per turn so counters remain skew-free.
 export function useMobileStructuredAgentTurnTiming(
@@ -34,9 +35,10 @@ export function useMobileStructuredAgentTurnTiming(
   turnJournal: NativeChatTurnJournal
   workingStartedAt: number | null
 } {
+  const timingRows = rowsBesideStreamedText(items)
   const { settledTurns, runningTiming } = useMemo(
-    () => selectStructuredAgentTurnBars(items, submissions, turnId, latestTurn),
-    [items, submissions, turnId, latestTurn]
+    () => selectStructuredAgentTurnBars(timingRows, submissions, turnId, latestTurn),
+    [timingRows, submissions, turnId, latestTurn]
   )
   const turnJournal = useMemo(
     () => ({ items, submissions, latestTurn, ...(working !== undefined ? { working } : {}) }),

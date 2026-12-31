@@ -6,7 +6,7 @@ import {
 import type { PtyForegroundGroupReader } from './pty-startup-ingress-contract'
 
 /** `unsure`: the asker ran inside a shell command and may be exiting; `group` holds the terminal now (null: unknown). */
-export type PtyQueryAskerSample =
+type PtyQueryAskerSample =
   | { presence: 'present' | 'gone' }
   | { presence: 'unsure'; group: number | null }
 

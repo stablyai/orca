@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import '@/diagnostics/crash-reporting/crash-diagnostics'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { recordRendererCrashBreadcrumb } from '../../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import {
@@ -32,8 +32,7 @@ export function useWorktreeCardActivationActions({
   isDeleting,
   isSshDisconnected,
   updateWorktreeMeta,
-  setWorkspaceUnreadByUser,
-  openModal
+  setWorkspaceUnreadByUser
 }: Pick<
   WorktreeCardProps,
   | 'worktree'
@@ -47,7 +46,7 @@ export function useWorktreeCardActivationActions({
   | 'onImmediateActivate'
 > & { isWindowMarker?: boolean } & Pick<
     Foundation,
-    'isSshDisconnected' | 'updateWorktreeMeta' | 'setWorkspaceUnreadByUser' | 'openModal'
+    'isSshDisconnected' | 'updateWorktreeMeta' | 'setWorkspaceUnreadByUser'
   > &
   Pick<LinkedDetails, 'isDeleting'>) {
   const worktreeRef = useRef(worktree)
@@ -59,18 +58,9 @@ export function useWorktreeCardActivationActions({
       if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
         return
       }
-      const selection = window.getSelection()
       // Why: only suppress the click for a selection inside this card; a foreign selection must not block worktree switching.
-      if (selection && selection.toString().length > 0) {
-        const card = event.currentTarget
-        const anchor = selection.anchorNode
-        const focus = selection.focusNode
-        const selectionInsideCard =
-          (anchor instanceof Node && card.contains(anchor)) ||
-          (focus instanceof Node && card.contains(focus))
-        if (selectionInsideCard) {
-          return
-        }
+      if (hasTextSelectionInside(event.currentTarget)) {
+        return
       }
       const selectionOnly = affiliateListMode
         ? false
@@ -179,38 +169,6 @@ export function useWorktreeCardActivationActions({
     [updateWorktreeMeta, worktree.hostId, worktree.id]
   )
 
-  const handleDoubleClick = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      if (affiliateListMode || isWindowMarker) {
-        return
-      }
-      if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
-        return
-      }
-      openModal('edit-meta', {
-        worktreeId: worktree.id,
-        repoId: worktree.repoId,
-        executionHostId: worktree.hostId,
-        currentDisplayName: worktree.displayName,
-        currentIssue: worktree.linkedIssue,
-        currentPR: worktree.linkedPR,
-        currentComment: worktree.comment
-      })
-    },
-    [
-      openModal,
-      affiliateListMode,
-      isWindowMarker,
-      worktree.comment,
-      worktree.displayName,
-      worktree.hostId,
-      worktree.id,
-      worktree.linkedIssue,
-      worktree.linkedPR,
-      worktree.repoId
-    ]
-  )
-
   const handleToggleUnreadQuick = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
       event.preventDefault()
@@ -226,7 +184,6 @@ export function useWorktreeCardActivationActions({
     handlePointerEnter,
     handlePointerLeave,
     handleRenameTitle,
-    handleDoubleClick,
     handleToggleUnreadQuick
   }
 }

@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type {
   GitHubProjectFieldMutationValue,
@@ -12,10 +11,12 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { projectViewCacheKeyTarget, projectViewSourceScope } from '../cache/cache-identity'
 import { applyRowPatch, optimisticFieldValueFromMutation } from './project-cache'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
+import type { createProjectFieldWriteActivity } from './project-field-write-activity'
 
 export function createProjectFieldActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet,
+  fieldWrites: ReturnType<typeof createProjectFieldWriteActivity>
 ): Pick<GitHubSlice, 'updateProjectFieldValue' | 'clearProjectFieldValue'> {
   // Serialize each field so rapid board moves reach GitHub in user order.
   type FieldWrite = {
@@ -64,7 +65,7 @@ export function createProjectFieldActions(
       await write.tail?.catch(() => undefined)
       result = value
         ? target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
+          ? await callRuntimeRpc(
               target,
               'github.project.updateItemField',
               { ...args, value },
@@ -72,12 +73,9 @@ export function createProjectFieldActions(
             )
           : await window.api.gh.updateProjectItemField({ ...args, value, wakeWslDistro: true })
         : target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubProjectMutationResult>(
-              target,
-              'github.project.clearItemField',
-              args,
-              { timeoutMs: 30_000 }
-            )
+          ? await callRuntimeRpc(target, 'github.project.clearItemField', args, {
+              timeoutMs: 30_000
+            })
           : await window.api.gh.clearProjectItemField({ ...args, wakeWslDistro: true })
     } catch (error) {
       result = {
@@ -122,8 +120,9 @@ export function createProjectFieldActions(
     value: GitHubProjectFieldMutationValue | null
   ): Promise<GitHubProjectMutationResult> => {
     const table = get().projectViewCache[cacheKey]?.data
+    const sourceScope = projectViewSourceScope(projectViewCacheKeyTarget(cacheKey))
     const key = JSON.stringify([
-      projectViewSourceScope(projectViewCacheKeyTarget(cacheKey)),
+      sourceScope,
       githubProjectHost(table?.project.host).toLowerCase(),
       table?.project.id ?? cacheKey,
       rowId,
@@ -144,10 +143,12 @@ export function createProjectFieldActions(
       write.confirmed = current
     }
     write.baselineViewsByCache.set(cacheKey, table?.selectedView)
+    const finishWrite = table ? fieldWrites.beginWrite(sourceScope, table.project) : undefined
     const request = mutate(cacheKey, rowId, fieldId, value, write)
     write.tail = request
     pending.set(key, write)
     const cleanup = (): void => {
+      finishWrite?.()
       if (pending.get(key)?.tail === request) {
         pending.delete(key)
       }

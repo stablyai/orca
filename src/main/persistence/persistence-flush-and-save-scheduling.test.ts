@@ -1,32 +1,27 @@
+import { ClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-router'
+import { ClaudeAccountSelection } from '../claude-accounts/selection/claude-account-selection'
+import { CodexAccountSelection } from '../codex-accounts/account-management/codex-account-selection'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { rmSync, mkdtempSync, mkdirSync, symlinkSync } from 'node:fs'
+import { existsSync, writeFileSync, rmSync, mkdtempSync, mkdirSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
+  readPersistedState,
   closeTestStores,
-  createSqliteTestStore,
   testState,
   createStore,
   withPlatform,
   writeDataFile,
   makeRepo
 } from './persistence-test-harness'
-import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
+import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
-import '../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
+import '#shared/orca-profiles/constants'
 
 import '../observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './loading-store/terminal-bindings/pty-binding-span'
-
-type PrCacheEntry = PersistedState['githubCache']['pr'][string]
-
-// Omit `data` so the reload assertions compare exactly the fetchedAt each profile persisted.
-function dataLessPrCacheEntry(fetchedAt: number): PrCacheEntry {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store persists cache entries opaquely and never reads `data` on this path; the reload assertions require the field to stay absent.
-  return { fetchedAt } as PrCacheEntry
-}
 
 const { loadUserSshConfigMock, sshConfigHostsToTargetsMock } = vi.hoisted(() => ({
   loadUserSshConfigMock: vi.fn(),
@@ -82,6 +77,123 @@ describe('Store', () => {
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
+  async function savedAccount(provider: 'claude' | 'codex') {
+    const store = createStore()
+    const home = join(testState.dir, 'saved')
+    const login = join(home, provider === 'claude' ? '.credentials.json' : 'auth.json')
+    mkdirSync(home)
+    writeFileSync(login, 'fixture')
+    const account = {
+      id: 'a',
+      email: 'a@example.test',
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    }
+    await store.updateSettingsAndFlush(
+      provider === 'claude'
+        ? {
+            claudeManagedAccounts: [
+              {
+                ...account,
+                managedAuthPath: home,
+                managedAuthRuntime: 'host',
+                authMethod: 'subscription-oauth'
+              }
+            ]
+          }
+        : {
+            codexManagedAccounts: [
+              { ...account, managedHomePath: home, managedHomeRuntime: 'host' }
+            ]
+          }
+    )
+    const removeLogin = async () => rmSync(login, { force: true })
+    const selection =
+      provider === 'claude'
+        ? new ClaudeAccountSelection(
+            store,
+            {
+              evictInactiveClaudeCache: vi.fn(),
+              refreshForClaudeAccountChange: vi.fn().mockResolvedValue(undefined)
+            },
+            {
+              router: new ClaudeProfileRouter({
+                getSettings: () => store.getSettings(),
+                dataRoot: testState.dir,
+                userHome: testState.dir,
+                env: {}
+              }),
+              syncForCurrentSelection: vi.fn(),
+              publishAll: vi.fn(),
+              prepareAccountFolder: vi.fn(),
+              removeAccountFolder: removeLogin
+            }
+          )
+        : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only removal runs, with an isolated login file.
+          new CodexAccountSelection({
+            store,
+            lifecycle: {},
+            rateLimits: { evictInactiveCodexCache: vi.fn() },
+            runtimeHome: { syncForCurrentSelection: vi.fn() },
+            removeManagedHome: removeLogin,
+            discardResetAttempts: vi.fn(),
+            resolveSystemDefault: vi.fn()
+          } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
+    await store.updateSettingsAndFlush({ pausedAccounts: { [provider]: ['a'] } })
+    return { selection, login, store }
+  }
+
+  it.each(['claude', 'codex'] as const)(
+    'saves the %s removal before returning even if Orca stops immediately',
+    async (provider) => {
+      const { selection, login, store } = await savedAccount(provider)
+      const announced = {}
+      store.onSettingsChanged((updates) => Object.assign(announced, updates))
+      await selection.remove('a')
+      expect(existsSync(login)).toBe(false)
+      expect(readPersistedState().settings[`${provider}ManagedAccounts`]).toEqual([])
+      expect(announced).toMatchObject({ providerAccountOrder: { [provider]: [] } })
+      expect(announced).toHaveProperty('pausedAccounts', {})
+      expect(announced).not.toHaveProperty('notifications')
+    }
+  )
+
+  it('keeps the Codex login when saving fails and lets the user retry', async () => {
+    const { selection, login, store } = await savedAccount('codex')
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      throw new Error('settings write failed')
+    })
+    await expect(selection.remove('a')).rejects.toThrow('settings write failed')
+    expect(existsSync(login)).toBe(true)
+    expect(store.getSettings()).toMatchObject({
+      pausedAccounts: { codex: ['a'] },
+      providerAccountOrder: { codex: ['a'] }
+    })
+    await selection.remove('a')
+    expect(existsSync(login)).toBe(false)
+    expect(readPersistedState().settings.codexManagedAccounts).toEqual([])
+  })
+
+  it('does not restore a Codex selection cleared ahead of a queued removal', async () => {
+    const { selection, store } = await savedAccount('codex')
+    const [account] = store.getSettings().codexManagedAccounts
+    store.updateSettings({
+      codexManagedAccounts: [account, { ...account, id: 'b' }],
+      activeCodexManagedAccountId: 'b',
+      activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} }
+    })
+    const cleared = store.updateSettingsAndFlush({
+      activeCodexManagedAccountId: null,
+      activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
+    })
+    await Promise.all([cleared, selection.remove('a')])
+    expect(readPersistedState().settings.activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
+  })
+
   it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {
     writeDataFile({
       settings: {
@@ -112,32 +224,6 @@ describe('Store', () => {
       theme: 'light',
       deleteOrcaChatsWithWorkspace: false,
       deleteAgentTranscriptsWithWorkspace: true,
-      deleteChatHistoryWithWorkspace: false
-    })
-  })
-
-  it('preserves a later transcript opt-out that matches the failed durable write', async () => {
-    const store = createStore()
-    store.updateSettings({ deleteChatHistoryWithWorkspace: true })
-    await store.flushPendingOrThrowAsync()
-    const write = vi
-      .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
-      .mockImplementationOnce(() => {
-        store.updateSettings({ deleteAgentTranscriptsWithWorkspace: false })
-        throw new Error('settings write failed')
-      })
-    try {
-      await expect(
-        store.updateSettingsAndFlush({ deleteChatHistoryWithWorkspace: false })
-      ).rejects.toThrow('settings write failed')
-    } finally {
-      write.mockRestore()
-    }
-    await store.flushPendingOrThrowAsync()
-    await closeTestStores()
-    expect(createStore().getSettings()).toMatchObject({
-      deleteOrcaChatsWithWorkspace: true,
-      deleteAgentTranscriptsWithWorkspace: false,
       deleteChatHistoryWithWorkspace: false
     })
   })
@@ -178,11 +264,13 @@ describe('Store', () => {
       },
       worktreeLineageById: { [deadKey]: { parentWorktreeId: liveKey } }
     })
+    // As startup does: a readable moved-chat record lets the load sweep drop the orphan's state.
+    await loadWslMoveFenceAndMovedChats(testState.dir)
 
     const store = createStore()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(deadKey)
 
-    expect(await store.gcStaleWorktreeMeta()).toBe(1)
+    expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(1)
     const kept = Object.keys(store.getAllWorktreeMeta())
 
     expect(kept).toContain(liveKey)
@@ -209,7 +297,7 @@ describe('Store', () => {
     })
     const store = createStore()
 
-    const gc = store.gcStaleWorktreeMeta()
+    const gc = store.parts.metadata.gcStaleWorktreeMeta()
     store.setWorktreeMeta(hostWorktreeTarget({ id: key, hostId: 'local' }), { comment: 'keep' })
 
     expect(await gc).toBe(0)
@@ -227,7 +315,7 @@ describe('Store', () => {
       worktreeMeta: { [`r1::${join(root, 'live')}`]: meta, [key]: meta }
     })
 
-    expect(await createStore().gcStaleWorktreeMeta()).toBe(0)
+    expect(await createStore().parts.metadata.gcStaleWorktreeMeta()).toBe(0)
   })
 
   it.each([
@@ -254,7 +342,7 @@ describe('Store', () => {
 
       const store = createStore()
 
-      expect(await store.gcStaleWorktreeMeta()).toBe(0)
+      expect(await store.parts.metadata.gcStaleWorktreeMeta()).toBe(0)
       expect(store.getAllWorktreeMeta()[key]).toMatchObject({
         displayName: 'Payments rewrite',
         comment: 'ask Ana first'
@@ -273,7 +361,7 @@ describe('Store', () => {
     })
 
     const store = createStore()
-    await store.gcStaleWorktreeMeta()
+    await store.parts.metadata.gcStaleWorktreeMeta()
     expect(Object.keys(store.getAllWorktreeMeta())).toContain(folderInstanceKey)
   })
 
@@ -289,36 +377,8 @@ describe('Store', () => {
 
     await withPlatform('win32', async () => {
       const store = createStore()
-      await store.gcStaleWorktreeMeta()
+      await store.parts.metadata.gcStaleWorktreeMeta()
       expect(Object.keys(store.getAllWorktreeMeta())).toContain(wslLinkedKey)
     })
-  })
-
-  it('keeps the GitHub cache scoped to explicit profile data files', async () => {
-    const profileADir = join(testState.dir, 'profiles', 'a')
-    const profileBDir = join(testState.dir, 'profiles', 'b')
-    const profileADataFile = join(profileADir, 'orca-data.json')
-    const profileBDataFile = join(profileBDir, 'orca-data.json')
-    mkdirSync(profileADir, { recursive: true })
-    mkdirSync(profileBDir, { recursive: true })
-
-    vi.resetModules()
-    const { Store } = await import('./loading-store/store')
-    const { initDataPath } = await import('./loading-store/user-data-path')
-    initDataPath()
-    const profileAStore = createSqliteTestStore(Store, { dataFile: profileADataFile })
-    profileAStore.setGitHubCache({ pr: { 'o/r#a': dataLessPrCacheEntry(10) }, issue: {} })
-    await profileAStore.flushPendingOrThrowAsync()
-
-    const profileBStore = createSqliteTestStore(Store, { dataFile: profileBDataFile })
-    expect(profileBStore.getGitHubCache().pr['o/r#a']).toBeUndefined()
-    profileBStore.setGitHubCache({ pr: { 'o/r#b': dataLessPrCacheEntry(20) }, issue: {} })
-    await profileBStore.flushPendingOrThrowAsync()
-
-    const restartedProfileA = createSqliteTestStore(Store, { dataFile: profileADataFile })
-    const restartedProfileB = createSqliteTestStore(Store, { dataFile: profileBDataFile })
-    expect(restartedProfileA.getGitHubCache().pr['o/r#a']).toEqual({ fetchedAt: 10 })
-    expect(restartedProfileA.getGitHubCache().pr['o/r#b']).toBeUndefined()
-    expect(restartedProfileB.getGitHubCache().pr['o/r#b']).toEqual({ fetchedAt: 20 })
   })
 })

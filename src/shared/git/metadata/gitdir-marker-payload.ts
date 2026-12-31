@@ -1,3 +1,6 @@
+// Git caps a gitfile at 1 MiB.
+export const MAX_GITFILE_BYTES = 1 << 20
+
 const ASCII_PADDING = ' \t\v\f\r'
 
 /** Match Git read_gitfile_gently: gitdir: must start the file and only the first line counts. Strip ASCII padding only, like the WSL shell parser, so both name one marker the same way. */

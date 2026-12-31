@@ -1,29 +1,46 @@
 import { toast } from 'sonner'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import {
+  currentWindowKey,
+  ownerWindowKeyOfWorkspace
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
-import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
+import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-source-local-open-owner'
 import { translate } from '@/i18n/i18n'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { useAppStore } from '@/store/index'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markdown-link-owner-worktree'
+import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { handleMailtoLinkClick } from '@/lib/editor/markdown/markdown-mailto-link'
 import {
   absolutePathToFileUri,
   resolveMarkdownLinkTarget
-} from '../../markdown/link-routing/markdown-internal-links'
-import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
+} from '@/lib/editor/markdown/markdown-internal-links'
+import {
+  isMarkdownPreviewSystemBrowserModifier,
+  resolveMarkdownPreviewHref
+} from '../../markdown/link-routing/markdown-preview-links'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
   markdownPreviewLinkEditorOpener
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import {
+  createMarkdownFileOpenRequest,
+  preferRepositoryRootHref
+} from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import {
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget
@@ -87,7 +104,7 @@ export function handleMarkdownPreviewLinkAuxClick({
 
 export async function handleMarkdownPreviewLinkClick({
   event,
-  href,
+  href: rawHref,
   filePath,
   context
 }: {
@@ -96,7 +113,7 @@ export async function handleMarkdownPreviewLinkClick({
   filePath: string
   context: MarkdownPreviewLinkContext
 }): Promise<void> {
-  if (!href) {
+  if (!rawHref || handleMailtoLinkClick(event, rawHref)) {
     return
   }
 
@@ -113,12 +130,32 @@ export async function handleMarkdownPreviewLinkClick({
     scrollToAnchor
   } = context
 
-  if (href.startsWith('#')) {
-    void scrollToAnchor(href.slice(1))
+  if (rawHref.startsWith('#')) {
+    void scrollToAnchor(rawHref.slice(1))
     return
   }
 
-  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context })) {
+  const beginFileOpen = createMarkdownFileOpenRequest()
+  const activeAtClick = useAppStore.getState().activeWorktreeId
+  const source = { ...context, sourceFilePath: filePath, worktreeId: sourceRoutingWorktreeId }
+  const href = await preferRepositoryRootHref(
+    rawHref,
+    source,
+    useAppStore.getState,
+    (candidate) => {
+      // A same-page heading scrolls without superseding a file open.
+      if (
+        candidate.absolutePath !== filePath ||
+        candidate.line !== undefined ||
+        isMarkdownPreviewSystemBrowserModifier(event, context.isMac) ||
+        !resolveMarkdownPreviewHref(rawHref, filePath)?.hash
+      ) {
+        beginFileOpen()
+      }
+    }
+  )
+
+  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context, beginFileOpen })) {
     return
   }
 
@@ -133,10 +170,6 @@ export async function handleMarkdownPreviewLinkClick({
       worktreeId: sourceRoutingWorktreeId,
       sourceOwner
     })
-    return
-  }
-
-  if (target.protocol !== 'file:') {
     return
   }
 
@@ -159,8 +192,20 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  const isCurrent = beginLinkOpenRequest()
-  if (sourceOwner.kind === 'ssh') {
+  const isCurrent = beginFileOpen()
+  if (!isCurrent()) {
+    return
+  }
+  const targetWorktree =
+    sourceOwner.kind === 'ssh'
+      ? null
+      : findMarkdownPreviewTargetWorktree(
+          worktreesByRepo,
+          absolutePath,
+          sourceWorktree,
+          sourceOwner
+        )
+  if (sourceOwner.kind === 'ssh' || (sourceOwner.kind === 'runtime' && !targetWorktree)) {
     // Why: desktop fs:stat rejects direct ssh connectionId; route SSH links through their served runtime channel.
     await openRemoteMarkdownPreviewLink({
       sourceOwner,
@@ -174,26 +219,7 @@ export async function handleMarkdownPreviewLinkClick({
     })
     return
   }
-  const targetWorktree = findMarkdownPreviewTargetWorktree(
-    worktreesByRepo,
-    absolutePath,
-    sourceWorktree,
-    sourceOwner
-  )
   if (!targetWorktree) {
-    if (sourceOwner.kind === 'runtime') {
-      await openRemoteMarkdownPreviewLink({
-        sourceOwner,
-        sourceRoutingWorktreeId,
-        worktreeRoot,
-        absolutePath,
-        lineTarget,
-        anchor,
-        context,
-        isCurrent
-      })
-      return
-    }
     if (sourceRoutingWorktreeId && worktreeRoot) {
       void activateMarkdownLink(href, {
         sourceFilePath: filePath,
@@ -215,7 +241,7 @@ export async function handleMarkdownPreviewLinkClick({
     }
     void openMarkdownFileLinkWithSystemDefault(
       classified.kind === 'file' ? classified.uri : absolutePathToFileUri(absolutePath),
-      markdownPreviewLinkEditorOpener(href, filePath, context)
+      markdownPreviewLinkEditorOpener(href, filePath, context, isCurrent)
     )
     return
   }
@@ -229,6 +255,14 @@ export async function handleMarkdownPreviewLinkClick({
   if (targetConnectionId !== null) {
     return
   }
+  // Why: not every switch signals, and comparing only afterwards misses a round trip.
+  let wentElsewhere = useAppStore.getState().activeWorktreeId !== activeAtClick
+  const stopWatching = onWorkspaceActivation(() => {
+    wentElsewhere = true
+  })
+  const stopWatchingSelection = subscribeAppStoreKeys(['activeWorktreeId'], () => {
+    wentElsewhere ||= useAppStore.getState().activeWorktreeId !== activeAtClick
+  })
   try {
     const stats = await statRuntimePath(
       {
@@ -268,13 +302,34 @@ export async function handleMarkdownPreviewLinkClick({
       })
     )
     return
+  } finally {
+    stopWatching()
+    stopWatchingSelection()
   }
 
+  // Like a local editor link, keep the absolute file beside its source when another window owns the checkout.
+  const placeInSource =
+    sourceOwner.kind === 'local' &&
+    sourceRoutingWorktreeId &&
+    sourceRoutingWorktreeId !== targetWorktree.id &&
+    getResolvedExecutionHostIdForWorktree(useAppStore.getState(), targetWorktree.id) ===
+      LOCAL_EXECUTION_HOST_ID &&
+    ownerWindowKeyOfWorkspace(targetWorktree.id, LOCAL_EXECUTION_HOST_ID) !== currentWindowKey()
+  // Why: a tab added off screen is invisible, but a slow stat must not undo a later workspace switch.
+  if (
+    !placeInSource &&
+    sourceRoutingWorktreeId &&
+    targetWorktree.id !== sourceRoutingWorktreeId &&
+    !wentElsewhere &&
+    findLocalLinkOwnerWorktree(useAppStore.getState(), absolutePath, sourceRoutingWorktreeId)
+  ) {
+    activateAndRevealWorkspace(targetWorktree.id, { providesInitialSurface: true })
+  }
   openResolvedMarkdownPreviewTarget(
     {
       targetAbsolutePath: absolutePath,
-      targetRelativePath: relativePath,
-      targetWorktreeId: targetWorktree.id,
+      targetRelativePath: placeInSource ? absolutePath : relativePath,
+      targetWorktreeId: placeInSource ? sourceRoutingWorktreeId : targetWorktree.id,
       targetRuntimeEnvironmentId: resolvedSourceRuntimeEnvironmentId
     },
     { lineTarget, anchor, context, isCurrent }

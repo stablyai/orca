@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { isInTable, selectionCell } from '@tiptap/pm/tables'
 
-export type ActiveTableCell = { cell: HTMLTableCellElement; table: HTMLTableElement }
+type ActiveTableCell = { cell: HTMLTableCellElement; table: HTMLTableElement }
 export type TableAxis = 'column' | 'row'
 
 type PointerSample = { cell: HTMLTableCellElement; x: number; y: number }

@@ -1,15 +1,8 @@
-import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
-import {
-  clipboardEventPromptText,
-  textOnlyLabelsCopiedFiles
-} from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { copiesOnlyFiles } from '@/lib/clipboard/copied-file-labels'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
+import { clipboardEventPromptText } from '#shared/native-chat/input/composer/native-chat-clipboard-event'
+import type { ClipboardPasteImageProbe } from '#shared/clipboard/clipboard-paste-content'
 import { withPastedLinks } from './native-chat-pasted-links'
-import type { ClipboardPasteImageProbe } from '../../../../../shared/clipboard/clipboard-paste-content'
-
-/** Copied files whose text, if any, only names them: they attach as files, not prompt text. */
-function copiesOnlyFiles(text: string, filePaths: readonly string[]): boolean {
-  return filePaths.length > 0 && (text === '' || textOnlyLabelsCopiedFiles(text, filePaths))
-}
 
 /** Accept native pane clipboard events and React synthetic events. */
 export type ClipboardEventLike = {

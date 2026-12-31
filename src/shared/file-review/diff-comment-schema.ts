@@ -32,6 +32,7 @@ export const DiffCommentSchema = lazyZodSchema(() =>
     startLine: z.number().int().positive().optional(),
     // 0 is a whole-file note (the phone's File Note; formatDiffComment prints "Scope: file").
     lineNumber: z.number().int().nonnegative(),
+    countsFileLines: z.boolean().optional(),
     body: z.string(),
     createdAt: z.number().finite(),
     updatedAt: z.number().finite().optional(),
@@ -39,6 +40,7 @@ export const DiffCommentSchema = lazyZodSchema(() =>
     scope: z.enum(['unstaged', 'staged', 'branch']).optional(),
     oldPath: z.string().optional(),
     diffIdentity: z.string().optional(),
+    unstagedDiffContentId: z.string().optional(),
     side: z.literal('modified')
   })
 )

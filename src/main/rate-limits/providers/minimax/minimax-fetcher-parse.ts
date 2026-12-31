@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   logMiniMaxFetchFailure,
   redactMiniMaxSecret,
@@ -10,6 +10,7 @@ import {
   parseMiniMaxUsageItem,
   selectMiniMaxSnapshot,
   type MiniMaxModelList,
+  type MiniMaxUsageItem,
   type MiniMaxUsageSnapshot
 } from './minimax-fetcher-data'
 
@@ -18,20 +19,12 @@ export type MiniMaxUsageResponse = {
     status_code?: unknown
     status_msg?: unknown
   }
-  model_remains?: {
-    model_name?: unknown
-    current_interval_remaining_percent?: unknown
-    start_time?: unknown
-    end_time?: unknown
-    remains_time?: unknown
-    current_weekly_remaining_percent?: unknown
-    weekly_remains_time?: unknown
-    weekly_boost_permille?: unknown
-  }[]
+  model_remains?: MiniMaxUsageItem[]
 }
 
-// Expired MiniMax credentials return HTTP 200 with payload status_code 1004.
-const MINIMAX_UNAUTHENTICATED_STATUS_CODE = 1004
+// Expired MiniMax credentials return HTTP 200 with payload status_code 1004 (legacy) or
+// 1016 "invalid api key" (China token_plan/remains_percent, also for bad cookies).
+const MINIMAX_UNAUTHENTICATED_STATUS_CODES: ReadonlySet<unknown> = new Set([1004, 1016])
 
 function makeMiniMaxExpiredCredentialError(fetchResult: MiniMaxFetchResponse): ProviderRateLimits {
   const usesApiKey = fetchResult.transport === 'api-key'
@@ -44,56 +37,50 @@ function makeMiniMaxExpiredCredentialError(fetchResult: MiniMaxFetchResponse): P
 
 function handleMiniMaxHttpError(fetchResult: MiniMaxFetchResponse): ProviderRateLimits | null {
   const { response } = fetchResult
-  if (response.status === 401 || response.status === 403) {
-    logMiniMaxFetchFailure({
-      transport: fetchResult.transport,
-      responseStatus: response.status,
-      cookieNames: fetchResult.cookieNames,
-      requestHeaderNames: fetchResult.requestHeaderNames
-    })
-    return makeMiniMaxExpiredCredentialError(fetchResult)
+  if (response.ok) {
+    return null
   }
-  if (!response.ok) {
-    logMiniMaxFetchFailure({
-      transport: fetchResult.transport,
-      responseStatus: response.status,
-      cookieNames: fetchResult.cookieNames,
-      requestHeaderNames: fetchResult.requestHeaderNames
-    })
-    return makeMiniMaxError(`MiniMax usage fetch failed (${response.status})`, 'server')
-  }
-  return null
+  void response.body?.cancel().catch(() => {})
+  logMiniMaxFetchFailure({
+    transport: fetchResult.transport,
+    responseStatus: response.status,
+    cookieNames: fetchResult.cookieNames,
+    requestHeaderNames: fetchResult.requestHeaderNames
+  })
+  return response.status === 401 || response.status === 403
+    ? makeMiniMaxExpiredCredentialError(fetchResult)
+    : makeMiniMaxError(`MiniMax usage fetch failed (${response.status})`, 'server')
 }
 
 function handleMiniMaxPayloadError(
   fetchResult: MiniMaxFetchResponse,
-  payload: MiniMaxUsageResponse
+  payload: MiniMaxUsageResponse,
+  cookie?: string
 ): ProviderRateLimits | null {
   const statusCode = payload.base_resp?.status_code
   if (statusCode === undefined || statusCode === 0) {
     return null
   }
+  const statusMsg = payload.base_resp?.status_msg
+  const message = typeof statusMsg === 'string' ? redactMiniMaxSecret(statusMsg, cookie) : undefined
   logMiniMaxFetchFailure({
     transport: fetchResult.transport,
     responseStatus: fetchResult.response.status,
-    statusCode,
-    statusMsg: payload.base_resp?.status_msg,
+    statusCode: !cookie || typeof statusCode === 'number' ? statusCode : undefined,
+    redactedStatusMsg: message ?? (cookie ? undefined : statusMsg),
     cookieNames: fetchResult.cookieNames,
     requestHeaderNames: fetchResult.requestHeaderNames
   })
-  if (statusCode === MINIMAX_UNAUTHENTICATED_STATUS_CODE) {
+  if (MINIMAX_UNAUTHENTICATED_STATUS_CODES.has(statusCode)) {
     return makeMiniMaxExpiredCredentialError(fetchResult)
   }
-  const message =
-    typeof payload.base_resp?.status_msg === 'string'
-      ? payload.base_resp.status_msg
-      : 'MiniMax returned an error'
-  return makeMiniMaxError(redactMiniMaxSecret(message), 'usage-unavailable')
+  return makeMiniMaxError(message ?? 'MiniMax returned an error', 'usage-unavailable')
 }
 
 export async function parseMiniMaxUsageResponse(
   fetchResult: MiniMaxFetchResponse,
-  models: MiniMaxModelList
+  models: MiniMaxModelList,
+  cookie?: string
 ): Promise<ProviderRateLimits> {
   const httpError = handleMiniMaxHttpError(fetchResult)
   if (httpError) {
@@ -108,9 +95,9 @@ export async function parseMiniMaxUsageResponse(
     payload = value
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Invalid MiniMax usage response'
-    return makeMiniMaxError(redactMiniMaxSecret(message), 'parse')
+    return makeMiniMaxError(redactMiniMaxSecret(message, cookie), 'parse')
   }
-  const payloadError = handleMiniMaxPayloadError(fetchResult, payload)
+  const payloadError = handleMiniMaxPayloadError(fetchResult, payload, cookie)
   if (payloadError) {
     return payloadError
   }

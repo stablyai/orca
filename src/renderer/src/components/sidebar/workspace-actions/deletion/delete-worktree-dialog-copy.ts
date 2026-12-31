@@ -1,28 +1,33 @@
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 
-type WorktreeRepoRef = Pick<Worktree, 'repoId' | 'taskFolderRoot'>
+type WorktreeRepoRef = Pick<
+  Worktree,
+  'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId' | 'taskFolderRoot'
+>
 
 export function isFolderWorkspaceDelete(
-  repoMap: ReadonlyMap<string, Repo>,
+  repos: readonly Repo[],
   worktree: WorktreeRepoRef | null | undefined
 ): boolean {
   if (!worktree || worktree.taskFolderRoot) {
     return false
   }
-  const repo = repoMap.get(worktree.repoId)
+  // Why by host: a folder verdict skips the uncommitted-change checks.
+  const repo = findRepoOfTwinSafeWorktree(repos, worktree)
   return repo ? isFolderRepo(repo) : false
 }
 
 export function countFolderWorkspaceDeletes(
-  repoMap: ReadonlyMap<string, Repo>,
+  repos: readonly Repo[],
   worktrees: readonly WorktreeRepoRef[]
 ): number {
-  return worktrees.filter((item) => isFolderWorkspaceDelete(repoMap, item)).length
+  return worktrees.filter((item) => isFolderWorkspaceDelete(repos, item)).length
 }
 
 type DeleteRemovalScope = 'folder' | 'mixed' | 'git'
@@ -134,16 +139,31 @@ export function getDeleteWorktreeDialogCopy(
 export function getDeleteWorktreeLineageDialogDescription(
   args: {
     childWorkspaceCount: number
+    keepChildren: boolean
+    isFolderWorkspaceDelete: boolean
     hasTaskFolder?: boolean
     deleteTargetCount: number
     folderWorkspaceDeleteCount: number
   },
   t: Translate = translate
-): string {
+): string | null {
+  const count = args.childWorkspaceCount
+  if (args.keepChildren) {
+    // Folder and task parents keep their own single-delete copy.
+    return args.isFolderWorkspaceDelete || args.hasTaskFolder
+      ? null
+      : t(
+          'auto.components.sidebar.DeleteWorktreeDialog.keepsChildren',
+          'Keeps {{count}} child workspaces.',
+          {
+            count,
+            defaultValue_one: 'Keeps {{count}} child workspace.'
+          }
+        )
+  }
   if (args.hasTaskFolder) {
     return taskDeletionDescription(true, t)
   }
-  const count = args.childWorkspaceCount
   const scope = getDeleteRemovalScope(args.deleteTargetCount, args.folderWorkspaceDeleteCount)
   if (scope === 'folder') {
     return t(
@@ -168,23 +188,17 @@ export function getDeleteWorktreeLineageDialogDescription(
     )
   }
   return t(
-    'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenGit',
-    'Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.',
-    {
-      count,
-      defaultValue_one:
-        'Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.'
-    }
+    'auto.components.sidebar.DeleteWorktreeDialog.alsoDeletesChildren',
+    'Also deletes {{count}} child workspaces.',
+    { count, defaultValue_one: 'Also deletes {{count}} child workspace.' }
   )
 }
 
 export function getDeleteWorktreeDialogTitle(
   args: {
     isBatchDelete: boolean
-    deleteAllLineage: boolean
     name: string
     worktreeCount: number
-    childWorkspaceCount: number
   },
   t: Translate = translate
 ): string {

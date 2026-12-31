@@ -40,6 +40,7 @@ export function SidebarRow({
   const reduceMotion = useReduceMotion()
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const rowRef = useRef<HostInstance>(null)
+  const closeIcon = <X size={13} color={colors.textMuted} strokeWidth={2.2} />
   return (
     <Pressable
       ref={rowRef}
@@ -82,7 +83,7 @@ export function SidebarRow({
                 onClose()
               }}
             >
-              <X size={13} color={colors.textMuted} strokeWidth={2.2} />
+              {closeIcon}
             </Pressable>
           ) : opensPage ? (
             <View style={sidebarRowStyles.close}>
@@ -143,29 +144,45 @@ export function SidebarRowText({
   )
 }
 
-/** A waiting agent's ask: the state word in the needs-you colour, then what it wants. */
+/**
+ * A waiting agent's ask: its lead ("Allow Bash?") and what it wants. The mark already says it needs
+ * you, so a bare state ("Waiting for input") is not drawn; "Needs you" stands in only for an empty line.
+ */
 export function SidebarRowAsk({
   row
 }: {
-  row: Pick<MobileSessionTabRow, 'stateWord' | 'content' | 'dotState'>
+  row: Pick<MobileSessionTabRow, 'stateWord' | 'askWord' | 'content' | 'dotState'>
 }) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
   if (!row.stateWord && !row.content) {
     return null
   }
+  const failed = row.dotState === 'failed'
+  const lead = failed
+    ? row.stateWord
+    : row.askWord || (row.content ? '' : t('session.sidebar.needsYou', 'Needs you'))
   return (
     <Text style={sidebarRowStyles.detail} numberOfLines={1}>
-      <Text style={row.dotState === 'failed' ? sidebarRowStyles.failed : sidebarRowStyles.ask}>
-        {row.stateWord || t('session.sidebar.needsYou', 'Needs you')}
-      </Text>
-      {row.content ? ` ${row.content}` : ''}
+      {lead ? (
+        <Text style={failed ? sidebarRowStyles.failed : sidebarRowStyles.ask}>{lead}</Text>
+      ) : null}
+      {lead && row.content ? ' ' : ''}
+      {row.content}
     </Text>
   )
 }
 
-/** A section's label: small and semibold so it reads as a divider, not a row; its count lighter beside it. */
-export function SidebarLabel({ title, count }: { title: string; count?: number }) {
+/** A section's label: small and semibold so it reads as a divider, not a row; its count lighter beside it, its action at the end. */
+export function SidebarLabel({
+  title,
+  count,
+  action
+}: {
+  title: string
+  count?: number
+  action?: ReactNode
+}) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
   return (
     <View style={sidebarRowStyles.label}>
@@ -173,6 +190,7 @@ export function SidebarLabel({ title, count }: { title: string; count?: number }
         {title}
       </Text>
       {count ? <Text style={sidebarRowStyles.labelCount}>{count}</Text> : null}
+      {action}
     </View>
   )
 }
@@ -184,7 +202,7 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
   const ground = scheme === 'dark' ? colors.bgPanel : colors.bgRaised
   return {
     row: {
-      minHeight: 44,
+      minHeight: 52,
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
@@ -228,20 +246,26 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
     // Fixed at 13 so a label always sits clearly under the rows, whatever rowTitle is.
     label: {
       flexDirection: 'row',
-      alignItems: 'baseline',
+      alignItems: 'center',
       gap: spacing.xsm,
       paddingLeft: spacing.md,
       paddingTop: spacing.lg + spacing.xs,
       paddingBottom: spacing.xs
     },
-    labelText: { fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.textMuted },
+    labelText: {
+      flexShrink: 1,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: '600',
+      color: colors.textMuted
+    },
     labelCount: { fontSize: 13, lineHeight: 18, fontWeight: '400', color: colors.textMuted },
     text: { flex: 1, minWidth: 0 },
     // Every row title, place, tab or workspace, at one regular weight; only unread steps up.
     title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
     titleUnread: { fontWeight: '600' },
-    detail: { fontSize: 13, lineHeight: 18, fontWeight: '400', color: colors.textSecondary },
-    // A secondary action in the list ("Close 2 finished tabs", "3 older"): small text on the title rail.
+    detail: { ...type.rowSubtitle, color: colors.textSecondary },
+    // A secondary action in the list ("3 older"): small text on the title rail.
     quietAction: {
       minHeight: 36,
       flexDirection: 'row',

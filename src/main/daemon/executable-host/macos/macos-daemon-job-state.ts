@@ -5,6 +5,8 @@ import { macDaemonJobLabel } from './macos-daemon-job-label'
 const JOB_REMOVAL_TIMEOUT_MS = 3_000
 const JOB_REMOVAL_POLL_MS = 50
 const JOB_RETIREMENT_POLL_MS = 250
+const NEVER_RUN_RELEASE_WAIT_MS = 2_000
+const JOB_KICKSTART_TIMEOUT_MS = 5_000
 
 export type MacDaemonJobState = 'running' | 'stopped' | 'missing' | 'unverifiable'
 export type MacDaemonStartupJobState = MacDaemonJobState | 'starting'
@@ -88,19 +90,42 @@ export async function stopMacDaemonJob(service: string): Promise<void> {
   }
 }
 
-/** Release only missing or confirmed-stopped jobs so no process can still start under this label. */
+/** Start a registered job that launchd never ran; without -k this cannot restart a running one. */
+export async function kickstartMacDaemonJob(service: string, deadlineMs: number): Promise<void> {
+  try {
+    const { code, timedOut, stderr } = await runProcess({
+      program: '/bin/launchctl',
+      args: ['kickstart', service],
+      timeoutMs: Math.max(1, Math.min(JOB_KICKSTART_TIMEOUT_MS, deadlineMs - Date.now())),
+      maxOutputBytes: 8192
+    })
+    if (code !== 0 || timedOut) {
+      throw new Error(`launchctl kickstart code=${code} timedOut=${timedOut}: ${stderr.trim()}`)
+    }
+  } catch (error) {
+    console.warn('[daemon] Could not kickstart the macOS terminal service', error)
+  }
+}
+
+/** Release only missing, stopped or persistently never-run jobs so no process can still start under this label. */
 export async function releaseMacDaemonJob(
   service: string,
   waitUntilMs = Date.now(),
-  isCanceled?: () => boolean
+  isCanceled?: () => boolean,
+  neverRunWaitMs = NEVER_RUN_RELEASE_WAIT_MS
 ): Promise<boolean> {
+  // Another launch may have just bootstrapped a never-run job, so give it time to spawn.
+  const neverRunUntilMs = Math.max(waitUntilMs, Date.now() + neverRunWaitMs)
+  const waitEndMs = (state: MacDaemonStartupJobState): number =>
+    state === 'starting' ? neverRunUntilMs : state === 'running' ? waitUntilMs : 0
   let state = await readMacDaemonStartupJobState(service)
   // Endpoint retirement can precede process exit; never boot out a running or unreadable job.
-  while ((state === 'running' || state === 'starting') && Date.now() < waitUntilMs) {
-    await delay(Math.max(1, Math.min(JOB_RETIREMENT_POLL_MS, waitUntilMs - Date.now())))
+  while (Date.now() < waitEndMs(state)) {
+    await delay(Math.max(1, Math.min(JOB_RETIREMENT_POLL_MS, waitEndMs(state) - Date.now())))
     state = await readMacDaemonStartupJobState(service)
   }
-  if (isCanceled?.() || state !== 'stopped') {
+  // Keep this read and the bootout adjacent: a never-run job can still spawn at any time.
+  if (isCanceled?.() || (state !== 'stopped' && state !== 'starting')) {
     return state === 'missing'
   }
   return stopMacDaemonJob(service).then(
@@ -130,6 +155,13 @@ export async function pickStagedMacDaemonLabelSuffix(
     return { suffix: primarySuffix }
   }
   if (standbyState === 'missing' || standbyState === 'stopped') {
+    return { suffix: standbySuffix }
+  }
+  // The launch releases a never-run slot only after it stays never-run.
+  if (primaryState === 'starting') {
+    return { suffix: primarySuffix }
+  }
+  if (standbyState === 'starting') {
     return { suffix: standbySuffix }
   }
   return null

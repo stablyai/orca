@@ -3,10 +3,9 @@ import { constants } from 'node:fs'
 import { lstat, open, readdir, realpath, rmdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { GeneratedAvatarImage } from '../../shared/avatar-generation/avatar-generation-contract'
+import type { GeneratedAvatarImage } from '#shared/avatar-generation/avatar-generation-contract'
 import {
   inspectRealSubdir,
-  isNodeEnoent,
   resolveContainedAntigravityConversationDir,
   resolveDirIdentity,
   resolveVerifiedAntigravityRoots,
@@ -21,6 +20,7 @@ import {
   readContainedAvatarImage
 } from './avatar-image-file-read'
 import { isAntigravityConversationId } from './avatar-image-agent-output'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const ANTIGRAVITY_CONVERSATION_SUFFIXES = ['.db', '.db-wal', '.db-shm', '.db-journal'] as const
 const MAX_CLEANUP_DEPTH = 16
@@ -42,7 +42,7 @@ async function retryVerifiedRemoval(attempt: () => Promise<void>): Promise<void>
       await attempt()
       return
     } catch (error) {
-      if (isNodeEnoent(error) || pass >= delays.length || !isTransientWindowsLock(error)) {
+      if (isFileMissing(error) || pass >= delays.length || !isTransientWindowsLock(error)) {
         return
       }
     }

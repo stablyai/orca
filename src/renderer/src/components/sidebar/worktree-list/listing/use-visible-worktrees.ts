@@ -15,7 +15,6 @@ import { createLiveAgentWorktreeIdsSelector } from '@/lib/workspace/activity/wor
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import './visible-worktrees'
 import { createIncrementalVisibleWorktreesTracker } from './incremental-visible-worktrees'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
@@ -26,13 +25,18 @@ import {
   getVisibleWorktreeTerminalActivityTabs,
   getStructuredChatWorktreeIds,
   getWorktreeIdsWithLivePty
-} from './visible-worktree-activity-inputs'
+} from '@/lib/workspace/sidebar-visibility/visible-worktree-activity-inputs'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { useReusedArrayIdentity } from './use-reused-array-identity'
-import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
+import { useSleepingSweepRetention } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
+import {
+  selectUnusedBareStores,
+  UNUSED_BARE_STORE_FIELDS
+} from '@/lib/workspace/sidebar-visibility/unused-bare-stores'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import {
   canHidePoppedOut,
   currentWindowKey
@@ -78,6 +82,7 @@ export function useVisibleSidebarWorktrees(args: {
   agentSendTargetWorktreeId: string | null
   ignoreBotListed?: boolean
   ignoreHiddenProjects?: boolean
+  ignoreRelayedWslCopies?: boolean
 }) {
   const {
     filterState,
@@ -87,7 +92,8 @@ export function useVisibleSidebarWorktrees(args: {
     worktreeLineageById,
     defaultHostId,
     ignoreBotListed = false,
-    ignoreHiddenProjects = false
+    ignoreHiddenProjects = false,
+    ignoreRelayedWslCopies = false
   } = args
   const {
     showSleepingWorkspaces,
@@ -104,7 +110,9 @@ export function useVisibleSidebarWorktrees(args: {
   } = filterState
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
+  const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
+  const everyRelayedWslCopy = useRelayedWslCopies()
+  const relayedWslCopies = ignoreRelayedWslCopies ? undefined : everyRelayedWslCopy
   const repos = useAppStoreKey('repos')
   const agentStatusEpoch = useAppStoreKey('agentStatusEpoch', (agentStatusEpoch) =>
     !showSleepingWorkspaces ? agentStatusEpoch : 0
@@ -121,6 +129,9 @@ export function useVisibleSidebarWorktrees(args: {
   // With sleeping workspaces shown, visibility filtering short-circuits isSleeping and never reads activity maps.
   const needsActivityMaps = !showSleepingWorkspaces
   const ownershipIndex = useWindowOwnershipIndex()
+  const unusedBareStores = useAppStoreFields(UNUSED_BARE_STORE_FIELDS, (s) =>
+    selectUnusedBareStores(s, ownershipIndex)
+  )
   const thisWindowKey = currentWindowKey()
   const needsWindowOwnership = needsActivityMaps || hidePoppedOutWorkspaces
   const windowOwnershipForList = needsWindowOwnership ? ownershipIndex : undefined
@@ -196,6 +207,8 @@ export function useVisibleSidebarWorktrees(args: {
           thisWindowKey: thisWindowKeyForList,
           hidePoppedOutWorkspaces,
           botListedWorktreeIdentities: ignoreBotListed ? undefined : botListedWorktreeIdentities,
+          relayedWslCopies,
+          unusedBareStores,
           hideDefaultBranchWorkspace,
           hideAutomationGeneratedWorkspaces,
           hideCliCreatedWorkspaces,
@@ -230,6 +243,8 @@ export function useVisibleSidebarWorktrees(args: {
       hidePoppedOutWorkspaces,
       ignoreBotListed,
       botListedWorktreeIdentities,
+      relayedWslCopies,
+      unusedBareStores,
       filterRepoIds,
       showSleepingWorkspaces,
       hideDefaultBranchWorkspace,
@@ -262,5 +277,10 @@ export function useVisibleSidebarWorktrees(args: {
   // Reuse equal visibility results across epochs to avoid churning the entire row-model chain.
   const visibleWorktrees = useReusedArrayIdentity(visibleState.visibleWorktrees)
 
-  return { visibleWorktrees, pairedDeviceIdsByEnvironment, botListedWorktreeIdentities }
+  return {
+    visibleWorktrees,
+    pairedDeviceIdsByEnvironment,
+    botListedWorktreeIdentities,
+    relayedWslCopies
+  }
 }

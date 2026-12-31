@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import { mirrorWebRuntimeTabMove } from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
   expectMovedTabSelection,
@@ -12,9 +12,9 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
+import { splitRatioIntentAt } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
 
 export type TabDrop =
   | { kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] }
@@ -50,22 +50,39 @@ export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): bool
 export function dropTabThroughLayoutOwner(
   worktreeId: string,
   drop: TabDrop,
-  completion?: TabDropCompletion
+  completion?: TabDropCompletion,
+  pending?: { moves: Map<string, { forget: () => void }>; key: string; current: () => boolean }
 ): boolean {
   const command = tabDropCommandFor(worktreeId, drop)
   if (!command) {
     return false
   }
   const forget = completion ? () => {} : expectSelectionAfterMove(worktreeId, drop)
+  const previous = pending?.moves.get(pending.key)
+  if (previous) {
+    previous.forget = forget
+    return true
+  }
+  const entry = { forget }
+  pending?.moves.set(pending.key, entry)
+  const settle = (clearSelection = true) => {
+    if (pending?.moves.get(pending.key) === entry) {
+      pending.moves.delete(pending.key)
+    }
+    if (clearSelection) {
+      entry.forget()
+    }
+  }
   const sent = sendLayoutCommandToOwner(worktreeId, command, {
     // Forget after the answering frame; without a stream, retain selection intent for the reconnect snapshot.
     apply: (_result, origin) => {
-      if (layoutFramesFlowing(origin.framesKey)) {
-        forget()
-      }
+      settle(layoutFramesFlowing(origin.framesKey))
     },
     asToday: () => {
-      forget()
+      settle()
+      if (pending && !pending.current()) {
+        return
+      }
       if (completion) {
         completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
       } else {
@@ -73,12 +90,12 @@ export function dropTabThroughLayoutOwner(
       }
     },
     refused: () => {
-      forget()
+      settle()
       completion?.refused()
     }
   })
   if (!sent) {
-    forget()
+    settle()
   }
   return sent
 }
@@ -167,6 +184,7 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   }
   const { index } = drop
   const moved = state.dropUnifiedTab(tabId, {
+    worktreeId,
     groupId: targetGroupId,
     ...(index === undefined ? {} : { index })
   })

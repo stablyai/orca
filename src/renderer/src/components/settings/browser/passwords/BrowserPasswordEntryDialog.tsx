@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { Eye, EyeOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -14,6 +15,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import type {
   BrowserPasswordEntryEditResult,
   BrowserPasswordEntryInput
@@ -64,15 +66,28 @@ export function BrowserPasswordEntryDialog({
   start: BrowserPasswordEntryFormStart | null
   onDone: (saved: boolean) => void
 }): React.JSX.Element {
+  const [isDirty, setIsDirty] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
+  const finish = (saved: boolean): void => {
+    setIsDirty(false)
+    onDone(saved)
+  }
+
   return (
-    <Dialog open={start !== null} onOpenChange={(open) => !open && onDone(false)}>
-      <DialogContent surface="security" className="sm:max-w-md">
+    <Dialog open={start !== null} onOpenChange={(open) => !open && finish(false)}>
+      <DialogContent
+        surface="security"
+        className="sm:max-w-md"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         {start ? (
           <BrowserPasswordEntryForm
             key={start.mode === 'edit' ? start.entryId : 'add'}
             browserProfileId={browserProfileId}
             start={start}
-            onDone={onDone}
+            onDone={finish}
+            onDirtyChange={setIsDirty}
           />
         ) : null}
       </DialogContent>
@@ -83,11 +98,13 @@ export function BrowserPasswordEntryDialog({
 function BrowserPasswordEntryForm({
   browserProfileId,
   start,
-  onDone
+  onDone,
+  onDirtyChange
 }: {
   browserProfileId: string
   start: BrowserPasswordEntryFormStart
   onDone: (saved: boolean) => void
+  onDirtyChange: (dirty: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState<BrowserPasswordEntryInput>(
@@ -98,10 +115,31 @@ function BrowserPasswordEntryForm({
   const [showPassword, setShowPassword] = useState(false)
   const startsWithNote = start.mode === 'edit' && start.note !== ''
   const [showNote, setShowNote] = useState(startsWithNote)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Parameters<typeof failureText>[0] | null>(null)
+  const [attempted, setAttempted] = useState(false)
+  const siteError = useFieldError(
+    ((attempted && start.mode === 'add' && !draft.site.trim()) || error === 'invalid-site') &&
+      failureText('invalid-site')
+  )
+  const passwordError = useFieldError(
+    ((attempted && !draft.password) || error === 'invalid-password') &&
+      failureText('invalid-password')
+  )
+  const usernameError = useFieldError(error === 'duplicate' && failureText('duplicate'))
   const [saving, setSaving] = useState(false)
-  const set = (field: keyof BrowserPasswordEntryInput) => (value: string) =>
-    setDraft((current) => ({ ...current, [field]: value }))
+  const set = (field: keyof BrowserPasswordEntryInput) => (value: string) => {
+    const next = { ...draft, [field]: value }
+    setError(null)
+    setDraft(next)
+    onDirtyChange(
+      start.mode === 'edit'
+        ? next.site !== start.site ||
+            next.username !== start.username ||
+            next.password !== start.password ||
+            next.note !== start.note
+        : Object.values(next).some((entry) => entry !== '')
+    )
+  }
   const canSave = !saving && draft.password !== '' && (start.mode === 'edit' || !!draft.site.trim())
 
   const save = async (): Promise<void> => {
@@ -121,7 +159,7 @@ function BrowserPasswordEntryForm({
     if (result.ok) {
       onDone(true)
     } else {
-      setError(failureText(result.reason))
+      setError(result.reason)
     }
   }
 
@@ -130,7 +168,7 @@ function BrowserPasswordEntryForm({
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        // Gate Enter too because it submits past disabled buttons.
+        setAttempted(true)
         if (canSave) {
           void save()
         }
@@ -156,12 +194,14 @@ function BrowserPasswordEntryForm({
           </Label>
           <Input
             id="browser-password-site"
+            {...siteError.props}
             value={draft.site}
             placeholder={t('settings.browser.passwords.form.sitePlaceholder', 'example.com')}
             disabled={start.mode === 'edit'}
             autoFocus={start.mode === 'add'}
             onChange={(event) => set('site')(event.target.value)}
           />
+          {siteError.hint}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="browser-password-username">
@@ -169,6 +209,7 @@ function BrowserPasswordEntryForm({
           </Label>
           <Input
             id="browser-password-username"
+            {...usernameError.props}
             value={draft.username}
             placeholder={t(
               'settings.browser.passwords.form.usernamePlaceholder',
@@ -177,6 +218,7 @@ function BrowserPasswordEntryForm({
             autoComplete="off"
             onChange={(event) => set('username')(event.target.value)}
           />
+          {usernameError.hint}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="browser-password-password">
@@ -186,6 +228,7 @@ function BrowserPasswordEntryForm({
             <Input
               id="browser-password-password"
               type={showPassword ? 'text' : 'password'}
+              {...passwordError.props}
               value={draft.password}
               autoComplete="new-password"
               onChange={(event) => set('password')(event.target.value)}
@@ -204,6 +247,7 @@ function BrowserPasswordEntryForm({
               {showPassword ? <EyeOff /> : <Eye />}
             </Button>
           </div>
+          {passwordError.hint}
           <p className="text-2xs text-muted-foreground">
             {t(
               'settings.browser.passwords.form.currentHint',
@@ -229,13 +273,15 @@ function BrowserPasswordEntryForm({
             {t('settings.browser.passwords.form.addNote', 'Add a note')}
           </Button>
         )}
-        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+        {error === 'unavailable' ? (
+          <p className="text-xs text-destructive">{failureText(error)}</p>
+        ) : null}
       </div>
       <DialogFooter>
         <Button type="button" variant="ghost" size="sm" onClick={() => onDone(false)}>
           {t('settings.browser.passwords.form.cancel', 'Cancel')}
         </Button>
-        <Button type="submit" size="sm" disabled={!canSave}>
+        <Button type="submit" size="sm" disabled={saving}>
           {t('settings.browser.passwords.form.save', 'Save')}
         </Button>
       </DialogFooter>

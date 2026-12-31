@@ -9,7 +9,7 @@ import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentPickerRailTab, type AgentPickerRailVariant } from './AgentPickerRailTab'
 import { bindAgentRailScroll, revealAgent } from './agent-picker-rail-scroll'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 type Agent = AgentPickerEntry['agent']
 
@@ -86,7 +86,8 @@ const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: 
 export type AgentPickerAgentRailProps = {
   entries: AgentPickerEntry[]
   /** Null while the Blank Terminal tile is the selected agent. */
-  pane: Agent | null
+  pane: string | null
+  chatTabs?: readonly AgentPickerChoice[]
   blankTerminal?: AgentPickerChoice
   defaultAgent?: Agent | 'blank' | null
   onSetDefault?: (agent: Agent) => void
@@ -97,6 +98,8 @@ export type AgentPickerAgentRailProps = {
   variant?: AgentPickerRailVariant
   /** Returns why a rail agent is locked out, or null when selectable. */
   agentDisabledReason?: (entry: AgentPickerEntry) => string | null
+  /** Static placeholder tiles while the agent list loads; pass no entries alongside them. */
+  loadingAgents?: number
 }
 
 /**
@@ -219,6 +222,7 @@ export function AgentPickerAgentRail({
 
 function AgentPickerAgentList({
   entries,
+  chatTabs,
   pane,
   blankTerminal,
   defaultAgent,
@@ -227,7 +231,8 @@ function AgentPickerAgentList({
   matchingAgents,
   onLeaveUp,
   variant = 'launch',
-  agentDisabledReason
+  agentDisabledReason,
+  loadingAgents = 0
 }: AgentPickerAgentRailProps) {
   const t = useTranslate()
   const isSwitcher = variant === 'switcher'
@@ -329,6 +334,28 @@ function AgentPickerAgentList({
           </AgentDefaultContextMenu>
         )
       })}
+      {chatTabs?.map((tab) => (
+        <AgentPickerRailTab
+          key={tab.id}
+          label={tab.label}
+          variant={variant}
+          selected={tab.id === pane}
+          matched={matchingAgents?.includes(tab.id)}
+          dimmed={Boolean(matchingAgents?.length) && !matchingAgents?.includes(tab.id)}
+          onClick={tab.onSelect}
+        >
+          {tab.icon}
+        </AgentPickerRailTab>
+      ))}
+      {Array.from({ length: loadingAgents }, (_, index) => (
+        <div
+          key={index}
+          aria-hidden
+          className="mx-auto grid size-[30px] shrink-0 place-items-center"
+        >
+          <div className="palette-skeleton-static size-[18px] rounded-[5px]" />
+        </div>
+      ))}
     </div>
   )
 }

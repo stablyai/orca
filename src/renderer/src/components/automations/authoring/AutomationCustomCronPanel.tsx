@@ -2,8 +2,8 @@ import React from 'react'
 import { CheckCircle2, CircleAlert } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
-import { describeAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedules'
-import { getAutomationCronExpressionFields } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
+import { describeAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
+import { getAutomationCronExpressionFields } from '#shared/automations/scheduling/automation-schedule-parsing'
 import { formatUiAutomationScheduleDescriptor } from '../details/automation-schedule-label'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { Field } from '../automation-page-parts'
@@ -16,7 +16,7 @@ const FIELD_CONTROL_CLASS = 'border-input bg-input/30 shadow-xs dark:bg-input/30
 const AUTOMATION_CRON_FIELD_IDS = ['minute', 'hour', 'day', 'month', 'weekday'] as const
 
 /** Cron field headers in cron field order, in the configured UI language. */
-export function getAutomationCronFieldLabels(t: Translate = translate): readonly string[] {
+function getAutomationCronFieldLabels(t: Translate = translate): readonly string[] {
   return [
     t('auto.components.automations.AutomationCustomCronPanel.a226dbdd40', 'Minute'),
     t('auto.components.automations.AutomationCustomCronPanel.ec9c1e35df', 'Hour'),
@@ -26,7 +26,7 @@ export function getAutomationCronFieldLabels(t: Translate = translate): readonly
   ]
 }
 
-export function getCronScheduleStatusLabel(
+function getCronScheduleStatusLabel(
   schedule: string,
   validateSchedule: (schedule: string) => boolean,
   t: Translate = translate,
@@ -65,7 +65,7 @@ export function getCronScheduleStatusLabel(
   return { kind: 'valid', label: formatUiAutomationScheduleDescriptor(descriptor, t, intlLocale) }
 }
 
-export function getCronFieldValues(schedule: string): readonly string[] {
+function getCronFieldValues(schedule: string): readonly string[] {
   const parts = getAutomationCronExpressionFields(schedule)
   return AUTOMATION_CRON_FIELD_IDS.map((_, index) => parts[index] ?? '...')
 }
@@ -135,19 +135,20 @@ export function AutomationCustomCronPanel({
         </div>
         <div
           id="automation-cron-status"
+          role={customScheduleInvalid ? 'alert' : undefined}
           className={cn(
             'mt-2 flex min-h-8 items-center gap-2 rounded-md border px-2 py-1.5 text-xs',
-            customScheduleStatus.kind === 'invalid'
+            customScheduleInvalid
               ? 'border-destructive/40 bg-destructive/10 text-destructive'
               : 'border-border/70 bg-muted/30 text-muted-foreground'
           )}
         >
-          {customScheduleStatus.kind === 'invalid' ? (
+          {customScheduleInvalid ? (
             <CircleAlert className="size-3.5 shrink-0" />
           ) : (
             <CheckCircle2 className="size-3.5 shrink-0" />
           )}
-          <span className="min-w-0 truncate">{customScheduleStatus.label}</span>
+          <span className="min-w-0">{customScheduleStatus.label}</span>
         </div>
       </Field>
     </div>

@@ -1,14 +1,20 @@
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useRef, useState } from 'react'
-import { isFollowableRelayedWslHost } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import { isFollowableRelayedWslHost } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getWorkspacePortScanTargets,
+  hasFreshWorkspacePortScan,
   workspacePortScanKeyForTarget
 } from './workspace-port-scan-requests'
 import {
@@ -31,16 +37,30 @@ async function refreshOnOpen(scope: ScanScope, signal: AbortSignal): Promise<voi
     replaceWorkspacePortScans: appStoreActions.replaceWorkspacePortScans,
     getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
   }
+  const state = useAppStore.getState()
+  // Without a workspace there is no periodic poll to discover silent external listeners.
+  const polling =
+    selectFolderWorkspaces(state).length > 0 ||
+    getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
+  const needsScan = (target: RuntimeClientTarget): boolean => {
+    const key = workspacePortScanKeyForTarget(target)
+    return !polling || !hasFreshWorkspacePortScan(key, state.workspacePortScansByKey[key])
+  }
   if (typeof scope !== 'string') {
+    if (!needsScan(scope)) {
+      return
+    }
     return refreshWorkspacePortScanForTarget({ ...publisher, runtimeTarget: scope })
   }
-  const state = useAppStore.getState()
   const activeHost =
     scope === 'all' ? getExecutionHostIdForWorktree(state, state.activeWorktreeId) : null
   // Skipped polls retain external listeners but never workspace rows.
   const targets = getWorkspacePortScanTargets().filter((target) => {
     const scan = state.workspacePortScansByKey[workspacePortScanKeyForTarget(target)]
-    return scope !== 'tooltip' || !scan?.ports.some((port) => port.kind === 'workspace')
+    return (
+      needsScan(target) &&
+      (scope !== 'tooltip' || !scan?.ports.some((port) => port.kind === 'workspace'))
+    )
   })
   await Promise.all(
     targets.map((runtimeTarget) =>

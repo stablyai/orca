@@ -20,7 +20,7 @@ const END_CARRY = Math.max(...SETUP_WAIT_END_LINES.map(({ line }) => line.length
 /** `started`: the agent runs from here; `failed`: Setup failed or timed out, so no agent will. */
 export type SetupWaitPhase = 'waiting' | 'started' | 'failed'
 
-export type SetupWaitGate = {
+type SetupWaitGate = {
   /** The chunk's agent output (none while Setup holds the pane) and the phase it entered, if any. */
   observe: (chunk: string) => { output: string; phase: SetupWaitPhase | null }
 }

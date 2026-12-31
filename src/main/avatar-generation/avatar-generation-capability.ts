@@ -4,19 +4,20 @@ import { join } from 'node:path'
 import {
   AVATAR_IMAGE_AGENTS,
   type AvatarGenerationCapability,
-  type AvatarImageAgent
-} from '../../shared/avatar-generation/avatar-generation-contract'
-import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { withCliCommandLookupPass } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+  type AvatarImageAgent,
+  type AvatarImageAgentStatus
+} from '#shared/avatar-generation/avatar-generation-contract'
+import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { withCliCommandLookupPass } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   findSourceControlAgentBinary,
   spawnSourceControlAgent
 } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
-
 const PROBE_TIMEOUT_MS = 10_000
 
-type AgentProbe = 'ready' | 'signed-out' | 'unavailable'
+type AgentProbe = AvatarImageAgentStatus['status'] | 'unavailable'
 
 /** stdout of a quick, prompt-free CLI call, or null when it can't run or fails. */
 async function quickOutput(
@@ -54,6 +55,8 @@ async function quickOutput(
     child.stdout?.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf-8')
     })
+    // Unread stderr keeps a Windows job child from closing; `codex login status` answers there.
+    child.stderr?.resume()
     child.on('error', () => {
       clearTimeout(timer)
       resolve(null)
@@ -66,7 +69,7 @@ async function quickOutput(
 }
 
 /** `codex features list` prints one `name  stage  enabled` row per feature. */
-export function codexImageGenerationEnabled(featureList: string): boolean {
+function codexImageGenerationEnabled(featureList: string): boolean {
   return /^image_generation\s+.*\btrue\s*$/m.test(featureList)
 }
 
@@ -83,10 +86,11 @@ async function probeGrok(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe
   if ((await quickOutput('grok', ['--version'], env)) === null) {
     return 'unavailable'
   }
-  if ((env ?? process.env).XAI_API_KEY) {
+  const launchEnv = env ?? process.env
+  if (readEnvironmentVariable(launchEnv, 'XAI_API_KEY')) {
     return 'ready'
   }
-  return access(join(resolveGrokHomeDir(env ?? process.env), 'auth.json')).then(
+  return access(join(resolveGrokHomeDir(launchEnv), 'auth.json')).then(
     () => 'ready',
     () => 'signed-out'
   )
@@ -97,9 +101,9 @@ export type AvatarAgentEnv = (
   agent: AvatarImageAgent
 ) => Promise<NodeJS.ProcessEnv | undefined | null>
 
-// agy has no sign-in status command; a signed-out run says so itself, and that shows as signed out.
+/** Only that agy runs: whether it is signed in is asked later, by `antigravityAvatarSignIn`. */
 async function probeAntigravity(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe> {
-  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'ready'
+  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'checking'
 }
 
 const AGENT_PROBES: Record<

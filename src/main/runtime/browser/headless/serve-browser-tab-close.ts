@@ -1,7 +1,7 @@
 // What a headless host writes, then asks main, when it closes a saved page or tab.
 
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   savedBrowserTabEntryId,
   withoutServeBrowserPage,
@@ -24,6 +24,18 @@ export function serveBrowserClose(
   if (pageId && withoutServeBrowserPage(session, tabId, pageId)) {
     return {
       change: (next) => withoutServeBrowserPage(next, tabId, pageId),
+      command: { type: 'closeBrowserPage', workspace: worktreeId, browserTabId: tabId, pageId }
+    }
+  }
+  const savedTab = session.browserTabsByWorktree?.[worktreeId]?.find((entry) => entry.id === tabId)
+  if (
+    pageId &&
+    savedTab?.pageIds &&
+    savedTab.pageIds.length > 1 &&
+    savedTab.pageIds.includes(pageId)
+  ) {
+    return {
+      change: (next) => withoutServeBrowserPages(next, tabId, pageId),
       command: { type: 'closeBrowserPage', workspace: worktreeId, browserTabId: tabId, pageId }
     }
   }

@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { PluginCatalogLayout, type PluginCatalogFilter } from './PluginCatalogLayout'
 import { PluginListGroup } from './PluginListGroup'
-import { matchesPluginSearch, type PluginListEntry } from './plugin-list-entries'
+import { isCatalogInstall, matchesPluginSearch, type PluginListEntry } from './plugin-list-entries'
 import { usePluginManagerEntries } from './use-plugin-manager-entries'
 import type { InstalledRowHandlers } from './PluginManagerRows'
 import { PluginMarketplaceSourceDialog } from '../dialogs/PluginMarketplaceSourceDialog'
@@ -22,6 +22,7 @@ import {
   CatalogNotice,
   PluginCardSkeletons,
   PluginCatalogSourceNotices,
+  PluginCompactSkeletons,
   type CatalogCardHandlers
 } from '../catalog/PluginCatalogGroups'
 import { PluginBrowseAll } from '../catalog/PluginBrowseAll'
@@ -51,6 +52,25 @@ function resultCountLabel(count: number, t: Translate = translate): string {
     : t('auto.components.settings.PluginManager.resultCount', '{{value0}} plugins match', {
         value0: count
       })
+}
+
+function PluginCatalogHighlightsSkeleton(): React.JSX.Element {
+  return (
+    <div aria-hidden="true" className="space-y-8">
+      <div className="space-y-2.5">
+        <div className="h-5 w-24 rounded bg-muted" />
+        <PluginListGroup layout="compact" compactMobileCap={6} title="" showHeading={false}>
+          <PluginCompactSkeletons />
+        </PluginListGroup>
+      </div>
+      <div className="space-y-2.5">
+        <div className="h-5 w-28 rounded bg-muted" />
+        <PluginListGroup layout="grid" oneRow title="" showHeading={false}>
+          <PluginCardSkeletons />
+        </PluginListGroup>
+      </div>
+    </div>
+  )
 }
 
 type PluginManagerProps = {
@@ -101,8 +121,10 @@ export function PluginManager({
   // Why: an install counts as from a link only while the page that link opened is showing.
   const [linkedKey, setLinkedKey] = useState<string | null>(null)
   const installLink = usePluginInstallLink({
+    plugins,
     sources: catalog.sources,
-    loading: catalog.loading,
+    listings: catalog.listings,
+    loading: pluginsLoading || catalog.loading,
     loadMarketplaceData: catalog.loadMarketplaceData,
     open: (pluginKey) => {
       setLinkedKey(pluginKey)
@@ -138,7 +160,7 @@ export function PluginManager({
   const filterSize = pluginFilterSize(listFilter)
   const narrowed = Boolean(query) || filterSize > 0
   const matches = (entry: PluginListEntry): boolean =>
-    matchesPluginSearch(entry, query) && matchesPluginFilter(entry, listFilter)
+    matchesPluginSearch(entry, query, t) && matchesPluginFilter(entry, listFilter)
   const installed = entries.installed.filter(matches)
   const updates = entries.installed.filter((entry) => entry.updateVersion)
   // Why: once the last update lands the Updates filter is gone, so the list falls back to Installed.
@@ -147,8 +169,11 @@ export function PluginManager({
   const visibleInstalled = filter === 'updates' ? updates.filter(matches) : installed
   const listedInCatalog = (entry: PluginListEntry): boolean =>
     catalog.sources.some((source) => source.id === entry.listing?.marketplaceSourceId)
-  // Why: dev folders, local installs and bundled plugins have no catalog card to carry their switch.
-  const uncataloged = catalog.loading ? [] : installed.filter((entry) => !listedInCatalog(entry))
+  // Why: dev folders and local installs have no catalog card to carry their switch; catalog and
+  // bundled installs wait for the catalog to load, so none moves from here into a card later.
+  const uncataloged = installed.filter((entry) =>
+    catalog.loading ? !isCatalogInstall(entry) : !listedInCatalog(entry)
+  )
   const browsing = !openKey && (filter === 'all' || filter === 'available')
   const updateDialog = usePluginUpdateDialog()
   const rowHandlers: InstalledRowHandlers = {
@@ -191,7 +216,7 @@ export function PluginManager({
   const everythingInstalled =
     filter === 'available' &&
     !narrowed &&
-    !browse.onlyNew &&
+    !browse.highlight &&
     resultsReady &&
     !catalog.error &&
     catalog.sources.length > 0 &&
@@ -285,7 +310,10 @@ export function PluginManager({
   if (openKey && !openedEntry) {
     return (
       <>
-        <PluginPageMissing loading={pluginsLoading || catalog.loading} onBack={back} />
+        <PluginPageMissing
+          loading={pluginsLoading || catalog.loading || installLink.refreshingKey === openKey}
+          onBack={back}
+        />
         {dialogs}
       </>
     )
@@ -377,18 +405,21 @@ export function PluginManager({
           <PluginAllInstalled onShowInstalled={() => setTab('installed')} />
         ) : browsing ? (
           <div className="@container/plugin-catalog space-y-8">
-            {!narrowed && !browse.onlyNew && !catalog.loading && installedReady ? (
-              <PluginCatalogHighlights
-                entries={allEntries}
-                orcaVersion={orcaVersion}
-                cardHandlers={cardHandlers}
-                onSeeAll={browse.seeAll}
-                onSeeThemes={browse.seeThemes}
-                onSeeNew={browse.seeNew}
-              />
+            {!narrowed && !browse.highlight ? (
+              catalog.loading ? (
+                <PluginCatalogHighlightsSkeleton />
+              ) : installedReady ? (
+                <PluginCatalogHighlights
+                  entries={allEntries}
+                  orcaVersion={orcaVersion}
+                  cardHandlers={cardHandlers}
+                  onSeeAll={browse.seeAll}
+                  onSeeThemes={browse.seeThemes}
+                />
+              ) : null
             ) : null}
             {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
-            {(filter === 'all' && !browse.onlyNew) || !installedReady ? installedGroup : null}
+            {(filter === 'all' && !browse.highlight) || !installedReady ? installedGroup : null}
             {filter === 'available' && !installedReady ? null : (
               <PluginBrowseAll
                 browse={browse}

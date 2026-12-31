@@ -16,7 +16,13 @@ export async function cloneBrowserClientPage(
 ): Promise<{ browserPageId: string }> {
   let lease: BrowserHostLease
   try {
-    lease = host.getBrowserHostLeaseRegistry().select(source.placement.browserHostClientId)
+    lease = host
+      .getBrowserHostLeaseRegistry()
+      .select(
+        source.placement.browserHostClientId,
+        [],
+        source.pairedDeviceId ? { ofDevice: source.pairedDeviceId } : undefined
+      )
   } catch (error) {
     if (error instanceof Error && error.message === 'browser_host_unavailable') {
       throw new BrowserError('browser_host_unavailable', BROWSER_HOST_UNAVAILABLE_MESSAGE)

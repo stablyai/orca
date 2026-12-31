@@ -17,6 +17,7 @@ import type { RuntimeBrowserUnavailableReason } from '../../../../shared/remote-
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../commands/browser-commands'
 import { closeBrowserPageWithoutEngine } from '../client-pages/browser-client-page-close'
+import { notifyRuntimeBrowserEngineTabsChanged } from './runtime-browser-engine-tab-events'
 
 /** Inject Electron browser construction to keep Chromium imports out of Node hosts; type imports remain safe.
  * Node hosts use external providers or reject browser_unavailable and hide capability; never silently succeed with a stub. */
@@ -55,6 +56,8 @@ export type RuntimeBrowserCommandsFactoryOptions = {
   listEngineSessionTabs?: (worktreeId: string) => readonly RuntimeMobileSessionBrowserTab[]
   /** Single-probe reader for synchronous multi-workspace inventory passes. */
   createEngineSessionTabsReader?: () => RuntimeBrowserEngineSessionTabsReader
+  /** Owning workspace of a live tab in an out-of-process browser engine (orcad sidecar/Chromium). */
+  getWorktreeIdForTab?: (browserPageId: string) => string | undefined
   /** An engine process with its own identity setting; null while it can't serve one. */
   identity?: () => RuntimeBrowserIdentity | null
   /** Client pages live in this runtime's own registries, so they need no healthy engine. */
@@ -75,9 +78,13 @@ export function setRuntimeBrowserCommandsFactory(
   factory: RuntimeBrowserCommandsFactory | null,
   options: RuntimeBrowserCommandsFactoryOptions = {}
 ): void {
+  const changed = currentFactory !== factory
   currentFactory = factory
   currentOptions = factory ? options : {}
   activeEngineSessionTabsReader = null
+  if (changed) {
+    notifyRuntimeBrowserEngineTabsChanged()
+  }
 }
 export function runtimeBrowserCommandsFactoryIsAvailable(): boolean {
   if (!currentFactory) {
@@ -103,7 +110,7 @@ export function runtimeBrowserCommandsFactorySupportsClientHosting(): boolean {
 
 /** Desktop-hosted pages here take the Default profile only, so the host's Profile switcher cannot apply. */
 export function runtimeBrowserCommandsFactoryLimitsClientPagesToDefaultProfile(): boolean {
-  // Matches supportsClientHosting: an engine-less host declares hosting statically, a probe only gates engine-backed hosts.
+  // As in runtimeBrowserCommandsFactorySupportsClientHosting: an engine-less host declares hosting statically, a probe only gates engine-backed hosts.
   if (currentOptions.clientHostingWithoutEngine === true) {
     return currentOptions.limitsClientPagesToDefaultProfile === true
   }
@@ -169,6 +176,13 @@ export function runtimeBrowserEngineSessionTabs(
   worktreeId: string
 ): readonly RuntimeMobileSessionBrowserTab[] {
   return createRuntimeBrowserEngineSessionTabsReader()(worktreeId)
+}
+
+/** Owning workspace of a live tab in an out-of-process browser engine (orcad sidecar/Chromium). */
+export function runtimeBrowserEngineWorktreeIdForTab(browserPageId: string): string | undefined {
+  return runtimeBrowserCommandsFactoryIsAvailable()
+    ? currentOptions.getWorktreeIdForTab?.(browserPageId)
+    : undefined
 }
 
 /** True when an out-of-process engine owns any tab (or `browserPageId`) in `worktreeId`. */

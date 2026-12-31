@@ -11,10 +11,9 @@ export type ProfileStateStoreFactoryOptions = {
   databaseFile: string
   profileId: string
   storageAuthority?: AutomationStorageAuthority
-  initializeHomeWorkspace?: boolean
 }
 
-export class ProfileStateStoreFactoryError extends Error {
+class ProfileStateStoreFactoryError extends Error {
   readonly code = 'profile-state-authority-required' as const
 
   constructor(message: string) {
@@ -40,7 +39,6 @@ export function createProfileStateStore(
       store: new Store({
         dataFile: options.dataFile,
         storageAuthority: options.storageAuthority,
-        initializeHomeWorkspace: options.initializeHomeWorkspace,
         profileStateAuthority: initialState.authority,
         initialAuthorityState: initialState
       })
@@ -56,7 +54,7 @@ type PreparedProfileStateStore = Omit<ProfileStateStoreFactoryResult, 'store'> &
   initialState: ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority>
 }
 
-export type PrepareProfileStateStoreOptions = {
+type PrepareProfileStateStoreOptions = {
   verifyBootstrapReadIntegrity?: boolean
 }
 

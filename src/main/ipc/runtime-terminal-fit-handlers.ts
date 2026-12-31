@@ -1,6 +1,6 @@
-import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '../../shared/terminal/viewport/terminal-fit-restore-deadline'
-import type { RuntimeTerminalDriverState } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { TERMINAL_FIT_RESTORE_DEADLINE_MS } from '#shared/terminal/viewport/terminal-fit-restore-deadline'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TerminalViewsPart } from '../runtime/terminal/view/terminal-views-part'
 
 function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -24,8 +24,8 @@ export type RuntimeTerminalFitHandlers = {
 
 /** Shared handlers for terminal fit overrides, active drivers, and desktop fit reclamation. */
 export function createRuntimeTerminalFitHandlers(
-  runtime: Pick<
-    OrcaRuntimeService,
+  views: Pick<
+    TerminalViewsPart,
     'getAllTerminalFitOverrides' | 'getAllTerminalDrivers' | 'reclaimTerminalForDesktop'
   >
 ): RuntimeTerminalFitHandlers {
@@ -33,7 +33,7 @@ export function createRuntimeTerminalFitHandlers(
 
   return {
     getTerminalFitOverrides() {
-      const overrides = runtime.getAllTerminalFitOverrides()
+      const overrides = views.getAllTerminalFitOverrides()
       return Array.from(overrides.entries()).map(([ptyId, override]) => ({
         ptyId,
         ...override
@@ -41,12 +41,12 @@ export function createRuntimeTerminalFitHandlers(
     },
 
     getTerminalDrivers() {
-      const drivers = runtime.getAllTerminalDrivers()
+      const drivers = views.getAllTerminalDrivers()
       return Array.from(drivers.entries()).map(([ptyId, driver]) => ({ ptyId, driver }))
     },
 
     async restoreTerminalFit(args: { ptyId: string }) {
-      // Take back input and sizing for desktop (docs/mobile-presence-lock.md).
+      // Take back input and sizing for desktop.
       // Keep one reclaim per PTY through caller timeouts; retries cannot bypass layout serialization.
       let pending = pendingTerminalFitRestores.get(args.ptyId)
       if (!pending) {
@@ -57,7 +57,7 @@ export function createRuntimeTerminalFitHandlers(
               pendingTerminalFitRestores.delete(args.ptyId)
             }
           }
-          tracked = runtime.reclaimTerminalForDesktop(args.ptyId).then(
+          tracked = views.reclaimTerminalForDesktop(args.ptyId).then(
             (restored) => {
               clearTrackedRestore()
               return restored

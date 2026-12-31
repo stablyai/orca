@@ -1,6 +1,6 @@
 // The bot settings picture's choices compared by value, and the save loop's state; see
 // use-bot-picture-setting.ts.
-import type { BotPictureValue } from '@/components/bots/BotPicturePicker'
+import type { BotPictureValue } from '@/components/bots/avatars/BotPicturePicker'
 import {
   mascotAvatar,
   parseBotAvatar,
@@ -25,7 +25,7 @@ export type KeptPicture = {
 }
 
 /** A choice compared by value: the mascot's avatar, or which kept picture. */
-export type PictureKey = string
+type PictureKey = string
 
 export function choiceKey(choice: BotPictureValue, kept: KeptPicture | null): PictureKey {
   return choice.kind === 'mascot'
@@ -60,8 +60,6 @@ export type SaveLoop = {
   desiredChoice: BotPictureValue
   savedChoice: BotPictureValue
   saving: boolean
-  /** Send the desired choice even if it is the saved one: a generated picture's upload may land first. */
-  force: boolean
   /** Undos and uploads still reading the picture they put back or replace. */
   waits: number
   /** Kept pictures are never renumbered, so a refused upload's id is not reused. */

@@ -26,9 +26,11 @@ export function NativeChatTranscriptViewport({
   forwardedGesture,
   showJump,
   onJump,
+  besideJump,
   overlays,
   label,
   memoryKey,
+  deferToolRunMount = false,
   children
 }: {
   scrollRef: Ref<HTMLDivElement>
@@ -38,16 +40,19 @@ export function NativeChatTranscriptViewport({
   forwardedGesture: (gesture: ReaderGesture) => void
   showJump: boolean
   onJump: () => void
+  besideJump?: ReactNode
   /** Drawn over the scroller, beside Jump to latest. */
   overlays?: ReactNode
   /** The scroller's accessible name; the conversation by default. */
   label?: string
   /** This transcript within its chat tab, for disclosures that outlive a released view. */
   memoryKey?: string
+  /** A single room turn can keep thousands of collapsed tool runs on screen. */
+  deferToolRunMount?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosures = useNativeChatDisclosures(memoryKey)
+  const disclosures = useNativeChatDisclosures(memoryKey, deferToolRunMount)
   return (
     <NativeChatDisclosureContext.Provider value={disclosures}>
       <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
@@ -55,6 +60,7 @@ export function NativeChatTranscriptViewport({
             container, so the scroller's 100cqi is its own outer width in every host. */}
         <div
           onCopy={copyNativeChatTranscriptSelection}
+          data-transcript-controls=""
           className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
         >
           <div
@@ -71,7 +77,7 @@ export function NativeChatTranscriptViewport({
             </NativeChatTranscriptScrollContext.Provider>
           </div>
           {overlays}
-          <NativeChatJumpToLatest visible={showJump} onJump={onJump} />
+          <NativeChatJumpToLatest visible={showJump} onJump={onJump} beside={besideJump} />
         </div>
       </NativeChatForwardedGestureContext.Provider>
     </NativeChatDisclosureContext.Provider>

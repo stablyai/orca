@@ -1,3 +1,4 @@
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useCallback, useEffect } from 'react'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -5,6 +6,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { toastWorkspaceChangeNotSaved } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
@@ -22,9 +24,9 @@ const commands = createLazyEventBridge(
   () => import('./worktree-status-mutation-commands').then((module) => (loadedCommands = module)),
   'worktree-status-mutation-commands'
 )
-// Writes made before the commands load run in arrival order once they do.
-const runCommand = commands.bind((module: Commands, run: (module: Commands) => void) => run(module))
-const preloadCommands = (): void => runCommand(() => {})
+// Writes made before the commands load run in arrival order once they do; a reload would lose them.
+const runCommand = (run: (module: Commands) => unknown): void =>
+  commands.runConsumed(run, () => toastWorkspaceChangeNotSaved())
 
 export function useWorktreeStatusMutations(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -35,12 +37,12 @@ export function useWorktreeStatusMutations(args: {
     ['worktreesByRepo', 'folderWorkspaces'],
     (state) =>
       selectFolderWorkspaces(state).length > 0 ||
-      Object.values(selectWorktreesByRepo(state)).some((worktrees) => worktrees.length > 0)
+      getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
   )
 
   useEffect(() => {
     if (hasWorkspaces) {
-      preloadCommands()
+      void commands.preload()
     }
   }, [hasWorkspaces])
 

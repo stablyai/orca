@@ -1,12 +1,16 @@
 import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
+import { isDaemonHostEntry } from './built-main-entry-isolation'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { maxUnpackedMainChunks } from './main-chunk-budget.json'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
+  WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
+  TERMINAL_EMULATION_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
@@ -20,7 +24,7 @@ import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
   MAIN_LAZY_DOMAIN_RULES,
-  type ModuleInfoLookup,
+  type MainChunkModule,
   normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
@@ -53,14 +57,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot.
-export const MAX_UNPACKED_MAIN_CHUNKS = 32
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared, +1 worker-zodfree-lazy.
+export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +1 worker-zodfree-lazy).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  56 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  61 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -88,13 +92,22 @@ export function createMainChunkGrouping(): MainChunkGrouping {
     name: 'orca-main-chunk-groups',
     buildEnd() {
       chunkNameByModuleId.clear()
-      const getModuleInfo: ModuleInfoLookup = (id) => this.getModuleInfo(id)
       const allModuleIds = [...this.getModuleIds()]
-
+      const modules = new Map<string, MainChunkModule>()
+      const getModuleInfo = (id: string): MainChunkModule | null =>
+        modules.get(id) ?? this.getModuleInfo(id)
+      const dynamicRoots: string[] = []
       const entryIdByName = new Map<string, string>()
+      // Reuse edges across traversals without retaining Rolldown's source text.
       for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (!info?.isEntry) {
+        const info = this.getModuleInfo(id)
+        if (!info) {
+          continue
+        }
+        const { isEntry, importedIds, dynamicallyImportedIds, importers } = info
+        modules.set(id, { isEntry, importedIds, dynamicallyImportedIds, importers })
+        dynamicRoots.push(...dynamicallyImportedIds)
+        if (!isEntry) {
           continue
         }
         const resolvedId = resolve(id)
@@ -118,16 +131,18 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       // Track entry share count and dynamic reachability so single-entry static-only modules
       // stay inlined inside their own entry instead of inflating shared chunks.
       const entryShareCount = new Map<string, number>()
-      for (const entryId of entryIdByName.values()) {
+      const nonDaemonIds = new Set<string>()
+      for (const [name, entryId] of entryIdByName) {
+        // The Electron wrapper and backend-entry run together, never as separate consumers.
+        if (name === 'electron-backend-entry') {
+          continue
+        }
+        const daemon = isDaemonHostEntry(name)
         for (const id of collectReachableModules([entryId], getModuleInfo, true)) {
           entryShareCount.set(id, (entryShareCount.get(id) ?? 0) + 1)
-        }
-      }
-      const dynamicRoots: string[] = []
-      for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (info) {
-          dynamicRoots.push(...info.dynamicallyImportedIds)
+          if (!daemon) {
+            nonDaemonIds.add(id)
+          }
         }
       }
       const dynamicReachableIds = collectReachableModules(dynamicRoots, getModuleInfo, true)
@@ -142,6 +157,23 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           getModuleInfo,
           false
         )
+
+      // Runner modules other code also imports stay in deferred startup, so no other chunk requires the runner's.
+      const workspaceCleanupRunnerIds = staticClosureForSuffixes(
+        WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES
+      )
+      const cleanupRootIds = new Set(WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES.map(findModuleBySuffix))
+      const sharedCleanupIds = collectReachableModules(
+        [...workspaceCleanupRunnerIds].filter(
+          (id) =>
+            !cleanupRootIds.has(id) &&
+            getModuleInfo(id)?.importers.some(
+              (importer) => !workspaceCleanupRunnerIds.has(importer)
+            )
+        ),
+        getModuleInfo,
+        false
+      )
 
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
       const backendIds = reachableFor(['backend-entry'])
@@ -158,9 +190,10 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.
         mainBootStaticIds: staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),
         // Post-first-paint startup maintenance, diagnostics, and push helpers stay off heavy lazy domains.
-        mainDeferredStartupStaticIds: staticClosureForSuffixes(
-          DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES
-        ),
+        mainDeferredStartupStaticIds: new Set([
+          ...staticClosureForSuffixes(DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES),
+          ...sharedCleanupIds
+        ]),
         // Core plugin runtime startup stays isolated from marketplace/skills/capture/misc lazy domains.
         mainPluginStartupStaticIds: staticClosureForSuffixes(PLUGIN_STARTUP_ROOT_SUFFIXES),
         mainPluginCatalogStaticIds: staticClosureForSuffixes(PLUGIN_CATALOG_ROOT_SUFFIXES),
@@ -168,12 +201,23 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES
         ),
         orchestrationDbIds: staticClosureForSuffixes(ORCHESTRATION_DB_ROOT_SUFFIXES),
+        workspaceCleanupRunnerIds,
+        pluginHostStaticIds: collectReachableModules(
+          idsFor(['plugin-host-entry']),
+          getModuleInfo,
+          false
+        ),
+        terminalEmulationIds: staticClosureForSuffixes(TERMINAL_EMULATION_ROOT_SUFFIXES),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
+        pageMetadataParserIds: staticClosureForSuffixes([
+          '/src/main/network/page-metadata/head-parser.ts'
+        ]),
         watchdogWorkerIds: reachableFor(WATCHDOG_WORKER_ENTRY_NAMES),
         sttWorkerIds: reachableFor(STT_WORKER_ENTRY_NAMES),
         sessionScannerIds: reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES),
         zodFreeWorkerIds: reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES),
+        codexTrustWorkerIds: reachableFor(['codex-project-trust-worker-entry']),
         zodLightWorkerIds: reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES),
         zodIsolatedWorkerIds: reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
         zodIsolatedStaticIds: collectReachableModules(
@@ -182,6 +226,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           false
         ),
         daemonIds: reachableFor(['daemon-entry']),
+        nonDaemonIds,
         cliIds: reachableFor(CLI_ENTRY_SET),
         // Budgeted CLI entry: its startup modules get their own chunk, not all of CLI startup.
         profileIndexIds: reachableFor(['orca-profiles/profile-index-store']),
@@ -196,6 +241,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           : new Set<string>()
       }
 
+      const browserRoots: string[] = []
       for (const id of allModuleIds) {
         const info = getModuleInfo(id)
         // Keep non-CLI entries in their own entry files; shared CLI entries stay behind facades.
@@ -210,7 +256,19 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         if (isMainLocaleCatalog(id)) {
           continue
         }
-        chunkNameByModuleId.set(id, classifyMainBuildModule(id, sharedCount, sets))
+        const chunk = classifyMainBuildModule(id, sharedCount, sets)
+        chunkNameByModuleId.set(id, chunk)
+        if (chunk === 'main-lazy-browser') {
+          browserRoots.push(id)
+        }
+      }
+
+      // Keep shared helpers off unrelated lazy domains without pulling Electron into the backend.
+      for (const id of collectReachableModules(browserRoots, getModuleInfo, false)) {
+        const chunk = chunkNameByModuleId.get(id)
+        if (chunk?.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX)) {
+          chunkNameByModuleId.set(id, 'packed-backend-lazy-browser-shared')
+        }
       }
     }
   }

@@ -1,7 +1,9 @@
-import { Mic, Square } from 'lucide-react'
+import { Mic } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 
 /** The composer's mic: a tap toggles dictation, or in hold mode it records while pressed. */
 export function NativeChatDictationButton({
@@ -25,14 +27,15 @@ export function NativeChatDictationButton({
   const t = useTranslate()
   const label = isDictating
     ? t('components.native-chat.composer.stopDictation', 'Stop dictation')
-    : t('components.native-chat.composer.startDictation', 'Start dictation')
+    : t('components.native-chat.composer.startDictation', 'Start voice input')
+  const shortcut = useOptionalShortcutLabel('voice.dictation')
   const holds = isHoldMode && !disabled
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant={isDictating ? 'secondary' : compact ? 'ghost-muted' : 'ghost'}
+          variant={compact && !isDictating ? 'ghost-muted' : 'chat-ghost'}
           size={compact ? 'icon-xs' : 'icon-sm'}
           aria-label={label}
           disabled={disabled}
@@ -61,15 +64,23 @@ export function NativeChatDictationButton({
           }}
           className={compact ? 'pointer-coarse:size-8' : 'pointer-coarse:size-11'}
         >
-          {isDictating ? (
-            <Square className={compact ? 'size-3 fill-current' : 'size-3.5 fill-current'} />
-          ) : (
-            <Mic className={compact ? 'size-3.5' : 'size-4'} />
-          )}
+          <Mic
+            aria-hidden
+            className={cn(
+              compact ? 'size-3.5' : 'size-4',
+              isDictating && 'text-foreground opacity-65 forced-colors:opacity-100'
+            )}
+          >
+            {/* Sound arcs, so the outline mic reads as on without relying on color. */}
+            {isDictating && (
+              <path key="arcs" d="M4.5 1.8a3 3 0 0 0 0 4.4M19.5 1.8a3 3 0 0 1 0 4.4" />
+            )}
+          </Mic>
         </Button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {label}
+        {shortcut ? <span className="ml-2 opacity-60">{shortcut}</span> : null}
       </TooltipContent>
     </Tooltip>
   )

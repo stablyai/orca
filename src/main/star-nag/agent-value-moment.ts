@@ -1,8 +1,8 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
-import type { StarNagPromptMode } from '../../shared/telemetry/star-nag-telemetry'
-import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '../../shared/feature-education/star-nag/star-nag-threshold'
+import type { StarNagPromptMode } from '#shared/telemetry/star-nag-telemetry'
+import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '#shared/feature-education/star-nag/star-nag-threshold'
 
 export type AgentValueMomentPreparation =
   | { status: 'ready'; mode: StarNagPromptMode }
@@ -33,7 +33,7 @@ export class StarNagAgentValueMoment {
   }
 
   needsMoreRuns(): boolean {
-    const ui = this.deps.store.getOnboardingProgress()
+    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
     return (
       !ui.starNagCompleted &&
       !ui.starNagAgentValueMomentAppVersion &&
@@ -42,14 +42,14 @@ export class StarNagAgentValueMoment {
   }
 
   recordWithoutPrompt(count: number): void {
-    const ui = this.deps.store.getOnboardingProgress()
+    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
     if (!ui.starNagCompleted && !ui.starNagAgentValueMomentAppVersion) {
       this.recordCleanRunAndCheckEligible(ui.starNagCleanAgentRuns ?? 0, count)
     }
   }
 
   async prepare(count: number): Promise<AgentValueMomentPreparation> {
-    const ui = this.deps.store.getOnboardingProgress()
+    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
     if (ui.starNagAgentValueMomentAppVersion) {
       return { status: 'skipped' }
     }
@@ -75,7 +75,7 @@ export class StarNagAgentValueMoment {
     this.deps.setEvaluating(true)
     try {
       const starred = await checkOrcaStarred()
-      if (this.deps.store.getOnboardingProgress().starNagCompleted) {
+      if (this.deps.store.parts.preferences.getOnboardingProgress().starNagCompleted) {
         this.consumeMoment()
         return { status: 'skipped' }
       }
@@ -96,12 +96,15 @@ export class StarNagAgentValueMoment {
     }
   }
 
-  showPrepared(): void {
+  showPrepared(): 'prepare-again' | void {
     const mode = this.pendingMode
-    if (!mode || this.wasConsumed()) {
+    const ui = this.deps.store.parts.preferences.getOnboardingProgress()
+    if (ui.starNagAgentValueMomentAppVersion) {
       return
     }
-    const ui = this.deps.store.getOnboardingProgress()
+    if (!mode) {
+      return ui.starNagCompleted ? undefined : 'prepare-again'
+    }
     if (
       ui.starNagCompleted ||
       this.deps.isCooldownActive(ui.starNagDeferredUntil) ||
@@ -114,7 +117,7 @@ export class StarNagAgentValueMoment {
       return
     }
     const delivered = this.deps.broadcastShow(mode)
-    if (delivered || this.deps.store.getOnboardingProgress().starNagCompleted) {
+    if (delivered || this.deps.store.parts.preferences.getOnboardingProgress().starNagCompleted) {
       this.consumeMoment()
     }
     if (delivered) {
@@ -129,7 +132,7 @@ export class StarNagAgentValueMoment {
   private recordCleanRunAndCheckEligible(runs: number, count: number): boolean {
     const next = Math.min(runs + count, STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS)
     if (runs < STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS) {
-      this.deps.store.saveStarNagCleanAgentRuns(next)
+      this.deps.store.parts.preferences.saveStarNagCleanAgentRuns(next)
       if (next >= STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS) {
         this.deps.onRunLimitReached()
       }
@@ -139,10 +142,8 @@ export class StarNagAgentValueMoment {
   }
 
   private consumeMoment(): void {
-    this.deps.store.updateUI({ starNagAgentValueMomentAppVersion: app.getVersion() })
-  }
-
-  private wasConsumed(): boolean {
-    return Boolean(this.deps.store.getOnboardingProgress().starNagAgentValueMomentAppVersion)
+    this.deps.store.updateUI({
+      starNagAgentValueMomentAppVersion: getAppEnvironment().getVersion()
+    })
   }
 }

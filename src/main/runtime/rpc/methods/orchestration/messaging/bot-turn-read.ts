@@ -1,29 +1,29 @@
-import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
-import { readBotConversationActsFor } from '../../../../../bots/bot-conversation-acts-for'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
+import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import {
   readBotActingTurn,
   type BotActingTurn,
   type BotActingTurnLookups,
   type BotRequestConversation
-} from '../../../../../bots/bot-request-asker'
-import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
-import type {
-  AutomationTriggeredBy,
-  BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
-import { workspaceOfConversation } from '../../../../../bots/bot-stamped-askers'
-import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '../../../../../bots/access/bot-request-asker'
+import { readNewestBotActingTurn } from '../../../../../bots/turns/bot-acting-turn-read'
+import type { AutomationTriggeredBy, BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import {
+  stampedActsFor,
+  workspaceOfConversation
+} from '../../../../../bots/access/bot-stamped-askers'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { automationPlace } from './bot-automation-place'
 import { readFirstMessageActsFor } from './bot-first-message-acts-for'
-import { botRequestActsFor } from './bot-request-record'
+import { botRequestActsFor, requestIdsOfMail, workerMailIsFor } from './bot-request-record'
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
  *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
@@ -39,7 +39,9 @@ export async function readBotTurn(
   actsFor: BotRequestAsker[]
   triggeredBy: AutomationTriggeredBy | null
 }> {
-  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const target = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.replyTarget(chatPaneKey(sessionId))
   const conversation: BotRequestConversation | null = target
     ? {
         source: target.key.source,
@@ -62,11 +64,15 @@ export async function readBotTurn(
       people.personName
     )
     if (first) {
-      db.recordBotConversationActsFor(root, { actsFor: first })
+      db.botConversationActsFor.recordBotConversationActsFor(root, { actsFor: first })
       recorded = { actsFor: first }
     }
   }
-  const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
+  // A chat started as a worker works for whom that was last for, not whose list it is in.
+  const worksFor = people.bot && db.dispatchBriefs.workerChatStamp(root)
+  const actsFor = worksFor
+    ? stampedActsFor(worksFor)
+    : (recorded?.actsFor ?? [{ kind: 'unknown' as const }])
   const lookups = botTurnLookups(runtime, db, sessionId, conversation, actsFor, people)
   const turn = opening
     ? readBotActingTurn(
@@ -84,10 +90,11 @@ export async function readBotTurn(
 function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
-): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
-  const bot = botOfSession(runtime.bots, sessionId)
+): Required<Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>> {
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   return {
     bot,
+    onTeam: Boolean(bot?.shares?.length && runtime.parts.bots.records.shareRoles.teamOf(bot.id)),
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
   }
 }
@@ -99,11 +106,16 @@ function botTurnLookups(
   sessionId: string,
   conversation: BotRequestConversation | null,
   actsFor: BotRequestAsker[],
-  people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
+  people: Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>
 ): BotActingTurnLookups {
   return {
-    isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
+    requestIdsOf: (messageId: string) => requestIdsOfMail(db, messageId),
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
+    taskIsFor: (dispatchId: string) => {
+      const stamp = db.dispatches.getDispatchContextById(dispatchId)?.acts_for
+      return stamp ? stampedActsFor(stamp) : null
+    },
+    workerMailIsFor: (messageId: string) => workerMailIsFor(db, messageId),
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>
       automationPlace(runtime, sessionId, run, conversation),

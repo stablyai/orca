@@ -3,11 +3,11 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import {
   openOrcadStdioBridgeChannel,
   resolveOrcadStdioBridge
-} from '../../managed-server/lifecycle/orcad-stdio-bridge'
+} from '../../managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge'
 import {
   OrcadStdioBridgeDecoder,
   type OrcadStdioBridgeSignal
-} from '../../managed-server/lifecycle/orcad-stdio-bridge-stream'
+} from '../../managed-server/lifecycle/stdio-bridge/orcad-stdio-bridge-stream'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 
 export type WslOrcadWatch = {
@@ -26,6 +26,11 @@ const WATCH_OPEN_TIMEOUT_MS = 10_000
 
 function inertWatch(signal: 'refused' | 'unverifiable'): WslOrcadWatch {
   return { signal, onExit: () => {}, close: () => {}, proving: () => false }
+}
+
+/** No watch, and no verdict: what a liveness probe answers when it may not touch the distro. */
+export function unverifiableWslOrcadWatch(): WslOrcadWatch {
+  return inertWatch('unverifiable')
 }
 
 export async function openWslOrcadWatch(

@@ -1,16 +1,16 @@
 // The owner's Composio key, pasted in place wherever Orca asks for it (a bot's Tools, its chat's key
 // card, Settings), straight to the bots' host; bots never see it. Saving checks it with Composio first.
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import React, { useId, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { botToolErrorMessage } from '../bot-tools-client'
-import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
-import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
+import { COMPOSIO_PAGES } from '#shared/composio/composio-apps'
+import type { ComposioSetupApp } from '#shared/composio/composio-setup-card'
 import { openComposioPage, saveComposioKey } from './composio-client'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 
 export function ComposioKeyForm({
   hostId,
@@ -42,6 +42,9 @@ export function ComposioKeyForm({
       className="flex flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault()
+        if (!trimmed && !busy) {
+          setError(t('forms.required', 'This field is required.'))
+        }
         if (!trimmed || busy) {
           return
         }
@@ -79,10 +82,13 @@ export function ComposioKeyForm({
           value={key}
           aria-invalid={error !== null}
           aria-describedby={error ? errorId : undefined}
-          onChange={(event) => setKey(event.target.value)}
+          onChange={(event) => {
+            setError(null)
+            setKey(event.target.value)
+          }}
           className="h-7 min-w-0 flex-1 basis-48"
         />
-        <Button type="submit" size="xs" disabled={busy || !trimmed}>
+        <Button type="submit" size="xs" disabled={busy}>
           {busy
             ? t('bots.composio.key.checking', 'Checking…')
             : replacing

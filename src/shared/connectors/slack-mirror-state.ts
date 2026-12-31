@@ -17,7 +17,7 @@ export * from './slack-place'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 /** The posts a link keeps, newest first by when they were made; older ones lose their badge. */
-export const SLACK_MIRROR_KEPT_POSTS = 100
+const SLACK_MIRROR_KEPT_POSTS = 100
 
 const MAX_OPENER_NAME = 80
 
@@ -57,7 +57,7 @@ export function slackMirrorMayPost(link: SlackMirrorGate): boolean {
 }
 
 /** Whether a message posts now: a default-on chat waits until the thread is known not to be
- *  Slack Connect (Q3), so an unread status never posts outside the workspace. */
+ *  Slack Connect, so an unread status never posts outside the workspace. */
 export function slackMirrorPosts(link: SlackMirrorGate): boolean {
   return slackMirrorMayPost(link) && (link.mirrorChosen === true || link.mirrorExternal === false)
 }
@@ -137,7 +137,7 @@ export function slackMirrorPostedAsker(
 }
 
 /** What the chat's Slack menu knows of the thread beyond the link, from the cloud's status. */
-export type SlackMirrorThreadFacts = {
+type SlackMirrorThreadFacts = {
   channelName?: string
   external?: true
   customize?: boolean
@@ -160,7 +160,7 @@ function channelOf(
   return name ? (name.startsWith('#') ? name : `#${name}`) : null
 }
 
-export type SlackMirrorView = {
+type SlackMirrorView = {
   on: boolean
   /** The switch can't be turned on: the thread is gone or the bot was removed. */
   blocked: SlackMirrorBlocked | null

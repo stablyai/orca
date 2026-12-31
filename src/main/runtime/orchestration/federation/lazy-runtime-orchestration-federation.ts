@@ -59,12 +59,6 @@ export class LazyRuntimeOrchestrationFederation {
     return (await this.load()).callWorkerServer(...args)
   }
 
-  async sync(
-    ...args: Parameters<RuntimeOrchestrationFederation['sync']>
-  ): ReturnType<RuntimeOrchestrationFederation['sync']> {
-    return (await this.load()).sync(...args)
-  }
-
   async syncDispatch(
     ...args: Parameters<RuntimeOrchestrationFederation['syncDispatch']>
   ): ReturnType<RuntimeOrchestrationFederation['syncDispatch']> {

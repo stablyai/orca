@@ -5,8 +5,8 @@ import * as SelectPrimitive from 'radix-ui/select'
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
-} from './remote-browser-stream-errors'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-errors'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type { RemoteBrowserPageInputParams } from './remote-browser-page-input-params'
 import {
   mapRemoteBrowserPageRect,
@@ -355,6 +355,7 @@ const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
       />
       <SelectContent
         data-testid="remote-browser-select-popup"
+        aria-label={popup.label}
         position="popper"
         side="bottom"
         align="start"

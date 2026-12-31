@@ -1,22 +1,25 @@
 import { useEffect, useMemo } from 'react'
 import { CaseSensitive, LoaderCircle, Search } from 'lucide-react'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
+import { findGitHubIssueOrPRLinkInText } from '#shared/github/repositories/links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import {
   isSmartWorkspaceLinearIssueIntentMatch,
   parseBoundedSmartWorkspaceLinearIssueInput,
   parseBoundedSmartWorkspaceLinearIssueUrlIntent,
   prioritizeSmartWorkspaceLinearIssueResults
-} from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
-import { resolveSmartWorkspaceCommandValue } from '../../../../../shared/new-workspace/smart-workspace-command-value'
+} from '#shared/new-workspace/smart-workspace-linear-intent'
+import { resolveSmartWorkspaceCommandValue } from '#shared/new-workspace/smart-workspace-command-value'
 import {
   buildSmartWorkspaceSourceRows,
   getVisibleBranchResults,
   getVisibleHeldProviderResults,
   isBlockingTaskUrlResolution
-} from '../../../../../shared/new-workspace/smart-workspace-source-results'
-import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
-import { RESULT_LIMIT, type RowEntry } from '../name-field/smart-workspace-name-field-model'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import { isSmartWorkspaceSourceQueryWithinLimit } from '#shared/new-workspace/smart-workspace-source-query'
+import {
+  RESULT_LIMIT,
+  type RowEntry
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
 type Foundation = ReturnType<typeof useWorkItemSourceFoundation>
@@ -28,11 +31,13 @@ function isTypedTextSourceRow(row: RowEntry): boolean {
 export function useWorkItemSourcePresentation(
   foundation: Foundation,
   options?: {
+    excludedBranchNames?: ReadonlySet<string>
     linearUrlIntent?: ReturnType<typeof parseBoundedSmartWorkspaceLinearIssueUrlIntent>
     linearUrlIntentOwnsInput?: boolean
     linearQuery?: string
   }
 ) {
+  const excludedBranchNames = options?.excludedBranchNames
   const {
     jiraSource,
     branches,
@@ -41,6 +46,7 @@ export function useWorkItemSourcePresentation(
     selectedRepo,
     value,
     githubItems,
+    githubItemType,
     debouncedQuery,
     gitlabSourceAvailable,
     gitlabItems,
@@ -70,19 +76,23 @@ export function useWorkItemSourcePresentation(
     settledLinearUrlQuery === linearQuery.trim() &&
     !linearLoading &&
     linearIssues.length === 0
-  const githubUrlIntent = useMemo(
-    () =>
-      isSmartWorkspaceSourceQueryWithinLimit(value) && (mode === 'smart' || mode === 'github')
-        ? parseGitHubIssueOrPRLink(value)
-        : null,
-    [mode, value]
-  )
   const gitlabUrlIntent = useMemo(
     () =>
       isSmartWorkspaceSourceQueryWithinLimit(value) && (mode === 'smart' || mode === 'gitlab')
         ? parseGitLabIssueOrMRLink(value)
         : null,
     [mode, value]
+  )
+  // A Linear or GitLab link that takes the whole input wins over a GitHub link after it.
+  const otherLinkOwnsInput = linearUrlIntentOwnsInput || gitlabUrlIntent !== null
+  const githubUrlIntent = useMemo(
+    () =>
+      isSmartWorkspaceSourceQueryWithinLimit(value) &&
+      !otherLinkOwnsInput &&
+      (mode === 'smart' || mode === 'github')
+        ? findGitHubIssueOrPRLinkInText(value)
+        : null,
+    [mode, otherLinkOwnsInput, value]
   )
   const rows = useMemo<RowEntry[]>(() => {
     if (jiraSource.intent && jiraSource.accountChoices.length > 0) {
@@ -101,8 +111,11 @@ export function useWorkItemSourcePresentation(
         selectedRepoId: selectedRepo?.id ?? null,
         value
       }),
+      excludedBranchNames,
       githubItems: getVisibleHeldProviderResults({
-        items: githubItems,
+        items: githubItemType
+          ? githubItems.filter(({ type }) => type === githubItemType)
+          : githubItems,
         value,
         debouncedQuery
       }),
@@ -129,6 +142,7 @@ export function useWorkItemSourcePresentation(
         })
       ),
       linearUrlIntentOwnsResults: true,
+      listsBranches: foundation.listsBranches,
       githubUrlIntent,
       gitlabUrlIntent,
       mode,
@@ -140,10 +154,13 @@ export function useWorkItemSourcePresentation(
       : results.filter((row) => !isTypedTextSourceRow(row))
   }, [
     foundation.typedTextEnabled,
+    foundation.listsBranches,
     branches,
     branchResultsSource,
     debouncedQuery,
+    excludedBranchNames,
     githubItems,
+    githubItemType,
     githubUrlIntent,
     gitlabSourceAvailable,
     gitlabItems,
@@ -187,7 +204,7 @@ export function useWorkItemSourcePresentation(
     if (jiraSource.intent) {
       return 'jira'
     }
-    if (/^#\d+$/.test(trimmed) || parseGitHubIssueOrPRLink(trimmed) !== null) {
+    if (/^#\d+$/.test(trimmed) || githubUrlIntent !== null) {
       return 'github'
     }
     if (parseGitLabIssueOrMRLink(trimmed) !== null) {
@@ -206,7 +223,7 @@ export function useWorkItemSourcePresentation(
       }
     }
     return null
-  }, [jiraSource.intent, linearAvailable, rows, value])
+  }, [githubUrlIntent, jiraSource.intent, linearAvailable, rows, value])
   // Why: a slow host status read must not let Enter accept a pasted Linear URL as plain text.
   const unresolvedLinearUrlIntent =
     linearUrlIntentOwnsInput &&
@@ -238,7 +255,12 @@ export function useWorkItemSourcePresentation(
     linearLoading && (!linearUrlIntentOwnsInput || showLinearUrlLoadingFeedback)
   const loading = jiraSource.intent
     ? jiraSource.loading
-    : githubLoading || gitlabLoading || branchesLoading || visibleLinearLoading || jiraLoading
+    : githubLoading ||
+      gitlabLoading ||
+      branchesLoading ||
+      visibleLinearLoading ||
+      jiraLoading ||
+      (mode === 'jira' && !foundation.disabled && !foundation.jiraConnection.loaded)
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0
   const ActiveInputIcon =

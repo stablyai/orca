@@ -1,13 +1,10 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { PreflightStatus } from '../../../../../preload/api/preflight/preflight-api'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { TaskSourceHostAvailability } from './task-source-context-summary'
 
-type ProviderToolStatus = {
-  installed: boolean
-  authenticated: boolean
-}
+type ProviderToolStatus = PreflightStatus['gh']
 
 type ProviderAvailabilityStatus = ProviderToolStatus | 'unsupported'
 
@@ -43,8 +40,12 @@ function getProviderReason(
   if (status === 'unsupported') {
     return 'unsupported-provider'
   }
+  // Before the cache bypass: a tentative missing CLI costs one failed search per repo.
   if (!status.installed) {
     return 'unavailable-source-tool'
+  }
+  if (status.fromWslCache || status.authTimedOut) {
+    return null
   }
   if (!status.authenticated) {
     return 'missing-provider-auth'

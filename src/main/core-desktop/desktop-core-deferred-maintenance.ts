@@ -1,25 +1,15 @@
+import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
 import type { DesktopCore } from './desktop-core'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
-import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 import { registerWorkspaceCleanupRunnerLoader } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
+import { createWorkspaceCleanupRunnerGate } from '../workspaces/cleanup/workspace-cleanup-runner-gate'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
-
-const STAR_NAG_IPC_CHANNELS = [
-  'star-nag:dismiss',
-  'star-nag:later',
-  'star-nag:complete',
-  'star-nag:disable',
-  'star-nag:openWeb',
-  'star-nag:starOrca',
-  'star-nag:forceShow',
-  'star-nag:watchRecorder',
-  'star-nag:agentValueMoment',
-  'star-nag:showAgentValueMoment'
-] as const
+import { afterAgentHookDecision } from '../agent-hooks/installation/agent-hook-host-settings'
 
 // Headless serve has no first window; timer fallback must still sweep trash.
 export const WORKTREE_TRASH_SWEEP_FALLBACK_MS = 15_000
@@ -31,20 +21,27 @@ export function registerDeferredDesktopCoreServices(
   isQuitting: () => boolean,
   providerMaintenanceReady: Promise<void>
 ): void {
-  const ensureCleanupRunner = memoizeSuccessfulLoad(() =>
-    import('../workspaces/cleanup/workspace-cleanup-runner-startup').then(
-      ({ startWorkspaceCleanupRunner }) => startWorkspaceCleanupRunner(runtime, store)
-    )
-  )
-  registerWorkspaceCleanupRunnerLoader(runtime, ensureCleanupRunner)
+  const cleanupRunner = createWorkspaceCleanupRunnerGate({
+    runtime,
+    store,
+    isQuitting,
+    load: (afterRuleLessStartup) =>
+      import('../workspaces/cleanup/workspace-cleanup-runner-startup').then(
+        ({ startWorkspaceCleanupRunner }) =>
+          startWorkspaceCleanupRunner(runtime, store, afterRuleLessStartup)
+      )
+  })
+  registerWorkspaceCleanupRunnerLoader(runtime, cleanupRunner.ensure)
 
   const ensureStarNag = memoizeSuccessfulLoad(() =>
-    import('../star-nag/service').then(({ StarNagService }) => {
-      const starNag = new StarNagService(store, core.stats!)
-      core.starNag = starNag
-      starNag.start()
-      return starNag
-    })
+    Promise.all([import('../star-nag/service'), import('../star-nag/secondary-run-recorder')]).then(
+      ([{ StarNagService }, { desktopStarNagWindows }]) => {
+        const starNag = new StarNagService(store, core.stats!, desktopStarNagWindows)
+        core.starNag = starNag
+        starNag.start()
+        return starNag
+      }
+    )
   )
   registerLazyIpcHandleGroup(STAR_NAG_IPC_CHANNELS, async (ipc) => {
     const starNag = await ensureStarNag()
@@ -57,9 +54,11 @@ export function registerDeferredDesktopCoreServices(
     }
     const [{ scheduleStalePluginGitTempSweep }] = await Promise.all([
       import('../plugins/installation/plugin-git-temp-sweep'),
-      ensureCleanupRunner().catch((error: unknown) =>
-        console.warn('[workspace-cleanup] deferred startup failed:', error)
-      ),
+      cleanupRunner
+        .startAtLaunch()
+        .catch((error: unknown) =>
+          console.warn('[workspace-cleanup] deferred startup failed:', error)
+        ),
       ensureStarNag().catch((error: unknown) =>
         console.warn('[star-nag] deferred startup failed:', error)
       )
@@ -97,10 +96,12 @@ export function scheduleDeferredMaintenance(
       .catch((error) => {
         console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
       })
-    worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
+    worktreeRemovalLifetime.resume(() =>
+      runtime.parts.workspaces.finishInterruptedWorktreeRemovals()
+    )
   })
   afterFirstWindow(() => {
-    void store.gcStaleWorktreeMeta().catch((error) => {
+    void store.parts.metadata.gcStaleWorktreeMeta().catch((error) => {
       console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
     })
   })
@@ -108,7 +109,7 @@ export function scheduleDeferredMaintenance(
   afterFirstWindow(() => {
     void import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')
       .then(({ refreshInstalledOpenCodeStatusPlugins }) =>
-        refreshInstalledOpenCodeStatusPlugins(store.getSettings())
+        afterAgentHookDecision(store, refreshInstalledOpenCodeStatusPlugins)
       )
       .catch((error) => console.warn('[opencode] Failed to refresh status plugins:', error))
   })

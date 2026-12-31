@@ -5,8 +5,8 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   isWorktreeCatchUpPayload,
   ORCA_WORKTREE_FILE_CHANGE_EVENT
@@ -36,7 +36,8 @@ beforeEach(() => {
         unwatchWorktree: async () => {
           counts.unwatch++
         },
-        onFsChanged: () => () => {}
+        onFsChanged: () => () => {},
+        onFileChanged: () => () => {}
       },
       runtimeEnvironments: {
         ...window.api?.runtimeEnvironments,

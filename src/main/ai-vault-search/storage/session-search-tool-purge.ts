@@ -35,7 +35,7 @@ function writeScannedMark(db: SyncDatabase, value: number): void {
 }
 
 /** Fold the trigger's floor into the persisted mark atomically, so a cancelled pass loses nothing. */
-export function claimSessionSearchToolPurgeStart(db: SyncDatabase): number {
+function claimSessionSearchToolPurgeStart(db: SyncDatabase): number {
   if (readMetaInteger(db, FLOOR_KEY) === null) {
     return readMetaInteger(db, SCANNED_KEY) ?? 0
   }
@@ -55,7 +55,7 @@ export function claimSessionSearchToolPurgeStart(db: SyncDatabase): number {
 }
 
 /** Seek over gaps, then examine at most 256 rowids, including conversation rows in the bound. */
-export function readSessionSearchToolPurgePage(db: SyncDatabase, after: number) {
+function readSessionSearchToolPurgePage(db: SyncDatabase, after: number) {
   const first = db.prepare('SELECT id FROM messages WHERE id > ? ORDER BY id LIMIT 1').get(after)
   if (!first) {
     return null
@@ -133,14 +133,13 @@ export class SessionSearchToolPurge {
       const before = readIndexGeneration(this.db)
       const full = this.db.prepare('DELETE FROM messages_fts WHERE rowid = ?')
       const message = this.db.prepare("DELETE FROM messages WHERE id = ? AND role = 'tool'")
-      let deleted = 0
-      for (const { id } of ids) {
-        // A foreign writer may have replaced a row after the deferred scan.
-        if (message.run(Number(id)).changes) {
-          full.run(Number(id))
-          deleted++
-        }
+      // A foreign writer may have replaced a row after the deferred scan. FTS rows go last: every
+      // delete from messages makes FTS5 write out what it has pending.
+      const removed = ids.filter(({ id }) => message.run(Number(id)).changes)
+      for (const { id } of removed) {
+        full.run(Number(id))
       }
+      const deleted = removed.length
       recordSessionSearchDeletedRows(this.db, deleted)
       if (deleted) {
         this.db.exec(`INSERT INTO meta(key, value) VALUES ('index_generation', '1')

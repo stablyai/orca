@@ -1,7 +1,7 @@
 import React from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffFileTreeMode } from './combined-diff-section-identity'
 import {
@@ -72,7 +72,8 @@ export function useCombinedDiffEntrySet({
       resolveUncommittedEntries(sectionsRef.current, {
         areaFilter: file.combinedAreaFilter,
         gitStatusEntries,
-        seedUnsavedEntries: viewSeedConsumed ? null : viewSeed.unsavedEntries,
+        seedUnsavedEntries:
+          viewSeedConsumed || viewSeed.unsavedEntries.length === 0 ? null : viewSeed.unsavedEntries,
         snapshotEntries
       }),
     [

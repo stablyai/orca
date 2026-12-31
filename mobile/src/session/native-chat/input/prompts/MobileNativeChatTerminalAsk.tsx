@@ -1,9 +1,9 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
-import { nativeChatQuestionOptionLabel } from '../../../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 
 function occurrenceEntries<T>(
@@ -101,10 +101,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexShrink: 1,
     minHeight: 0,
-    backgroundColor: colors.chatPanel,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
-    padding: spacing.md,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.xsm,
+    backgroundColor: colors.composerSurface,
+    borderRadius: radii.menu,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.floatingCardBorder,
+    padding: spacing.lg,
     gap: spacing.sm
   },
   questions: { flexGrow: 0, flexShrink: 1 },
@@ -119,7 +122,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: 1
   },
   // The phone's Recommended tag, as on the answerable ask's options.
-  recommended: { color: colors.statusGreen, fontSize: 11, fontWeight: '700' },
+  recommended: { ...type.badge, color: colors.statusGreen },
   footer: { flexShrink: 0, gap: spacing.sm },
   footerSeparated: {
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -128,16 +131,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   explanation: { color: colors.textPrimary, fontSize: typography.bodySize },
   terminalButton: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
+    minHeight: 48,
+    alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surfaceBright,
-    borderRadius: radii.control,
+    backgroundColor: colors.accentBlue,
+    borderRadius: radii.button,
     paddingHorizontal: spacing.md
   },
   terminalButtonText: {
-    color: colors.bgBase,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
+    color: colors.onAccent,
+    ...type.button
   }
 }))

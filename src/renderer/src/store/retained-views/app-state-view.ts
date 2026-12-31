@@ -2,13 +2,11 @@ import { createContext, useCallback, useContext, useMemo, useSyncExternalStore }
 import type { StoreApi } from 'zustand'
 import { useAppStore } from '../index'
 import type { AppState } from '../types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type AppStateView = Pick<StoreApi<AppState>, 'getState' | 'getInitialState' | 'subscribe'>
 // Null defers the default store read until render, including shared hooks imported by the store.
 export const AppStateViewContext = createContext<AppStateView | null>(null)
-
-const noop = (): void => {}
-const subscribeNothing = (): (() => void) => noop
 
 // Module-level helper avoids V8 chaining the frozen getter's Context to render-scope closures.
 function constantSnapshot<T>(snapshot: T): () => T {
@@ -20,7 +18,7 @@ export function createPausedAppStateView(): AppStateView {
   return {
     getState: () => useAppStore.getState(),
     getInitialState: () => useAppStore.getInitialState(),
-    subscribe: subscribeNothing
+    subscribe: subscribeToNothing
   }
 }
 
@@ -42,7 +40,7 @@ function useExternalStoreForView<T>(
     [store]
   )
   return useSyncExternalStore(
-    active ? subscribe : subscribeNothing,
+    active ? subscribe : subscribeToNothing,
     frozen ?? getSnapshot,
     frozen ?? getServerSnapshot
   )

@@ -2,8 +2,10 @@ import { focusOpenedBrowserLink } from '../navigation/browser-link-focus'
 import { createBrowserLinkHostMatcher } from '../navigation/browser-link-owner'
 import { resolveBrowserLinkSession } from '../navigation/browser-link-session'
 import { useAppStore } from '@/store/index'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoBrowserProfileId } from '@/store/slices/browser/profiles/browser-new-tab-profile'
+import { hasSyncedDefaultBrowserProfile } from '@/store/slices/browser/hosts/browser-host-state'
 import { openLocalBrowserLink, browserLinkCommitIsValid } from '../navigation/browser-link-open'
 import {
   selectBrowserLinkDestination,
@@ -30,7 +32,7 @@ function ownsBrowserRoute(
   destination: BrowserLinkDestination
 ): boolean {
   const route =
-    getFixedWorkspaceOperationRoute(request.workspaceId) ??
+    getFixedWorkspaceOperationRoute(request.workspaceId, state) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route?.executionHostId) {
     return false
@@ -61,9 +63,31 @@ export function workspaceBrowserLinkDestination(
     executionHostId,
     browserRuntimeEnvironmentId: runtimeId,
     profileHostId: sessionHostId,
-    ...resolveBrowserLinkSession(state, request.workspaceId, sessionHostId),
+    ...resolveBrowserLinkSession(
+      state,
+      request.workspaceId,
+      sessionHostId,
+      request.placementPreference
+    ),
     resource: { kind: 'website', url: request.url }
   }
+}
+
+export function resolveRuntimeBrowserLinkProfileId(
+  state: AppState,
+  worktreeId: string,
+  destination: Pick<BrowserLinkDestination, 'profileHostId' | 'sessionProfileId'> | null
+): string | null | undefined {
+  if (!destination) {
+    return undefined
+  }
+  const repoId = getRepoBrowserProfileId(state, worktreeId, destination.profileHostId)
+  if (repoId !== undefined) {
+    return repoId ?? 'default'
+  }
+  return hasSyncedDefaultBrowserProfile(destination.profileHostId)
+    ? undefined
+    : destination.sessionProfileId
 }
 
 export async function openClientWorkspaceBrowserLink(

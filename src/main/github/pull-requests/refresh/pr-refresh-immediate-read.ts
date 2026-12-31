@@ -3,7 +3,7 @@ import type {
   GitHubPRRefreshReason,
   PRRefreshOutcome,
   PRSnapshotReply
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { preparePRBranchRead } from '../../client/lookup/pr-for-branch-outcome'
 import { deliverablePRBranchOutcome } from '../../client/lookup/pr-branch-read-resources'
 import { deliverLocalPRRead } from './pr-refresh-local-delivery'
@@ -13,8 +13,7 @@ import {
   candidateReadRequest,
   refreshKey,
   validateCandidate,
-  isBackground,
-  MANUAL_MERGEABILITY_PENDING_REFRESH_MS
+  isBackground
 } from './pr-refresh-candidate-policy'
 import {
   blockedWslDistroForPath,
@@ -58,7 +57,7 @@ export async function runImmediatePRRefresh(
     events.broadcast({ aliases: [alias], reason, status: 'skipped', skippedReason })
     return outcome
   }
-  // E9: renderer fallbacks reach here with automatic reasons; only a manual refresh may start a stopped distro.
+  // Renderer fallbacks reach here with automatic reasons; only a manual refresh may start a stopped distro.
   if (
     isBackground(reason) &&
     wslDistroForPath(candidate.repoPath, candidate.localGitOptions?.wslDistro) &&
@@ -169,10 +168,7 @@ export async function runImmediatePRRefresh(
       requestSequence
     )
     drainer.scheduler.scheduleVisibleFollowUp(key, candidate, outcome, 40, aliases, undefined, {
-      plannedRetryAt,
-      ...(reason === 'manual'
-        ? { pendingMergeabilityDelayMs: MANUAL_MERGEABILITY_PENDING_REFRESH_MS }
-        : {})
+      plannedRetryAt
     })
     return broadcastOutcome
   } finally {

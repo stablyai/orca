@@ -1,12 +1,11 @@
 import {
   getGitHubPRMergeChip,
-  isGitHubMergeabilityComputing,
   resolveGitHubPRMergeState,
   type GitHubPRAutoMergeActionIntent,
   type GitHubPRMergeChipKind,
   type GitHubPRMergeStateInput,
   type HostedReviewMergeTone
-} from '../../../../shared/github/pull-requests/merge/pull-request-merge-state'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -22,8 +21,6 @@ export type GitHubPRMergeStatePresentation = {
   tooltip: string
   directMergeAvailable: boolean
   autoMergeAction: GitHubPRAutoMergeAction | null
-  /** GitHub is still computing mergeability; the whole merge control reads as disabled. */
-  checking: boolean
 }
 
 const MUTED_TONE = 'border-border/60 bg-background/70 text-muted-foreground'
@@ -214,7 +211,7 @@ function presentMergeChipKind(
         label: t('auto.components.github.pr.merge.state.f958920f3a', 'Checking'),
         tooltip: t(
           'auto.components.github.pr.merge.state.a80132573b',
-          'GitHub is still computing this pull request merge status'
+          'GitHub is checking whether this pull request can be merged. Refresh to check again.'
         )
       }
   }
@@ -240,7 +237,6 @@ export function presentGitHubPRMergeState(
     tooltip: decision.viewerMergeDenied ? viewerMergeDeniedTooltip(t) : chipCopy.tooltip,
     tone: TONE_CLASSES[chip.tone],
     directMergeAvailable: decision.directMergeAvailable,
-    autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t),
-    checking: isGitHubMergeabilityComputing(item)
+    autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t)
   }
 }

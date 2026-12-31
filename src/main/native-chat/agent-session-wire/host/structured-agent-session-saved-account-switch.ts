@@ -1,5 +1,5 @@
 // A new selected saved account reaches every chat of an agent whose saved accounts share one home
-// (agy's): idle ones stop now and start on it at their next send; one still running a turn
+// (agy's): idle ones with no work stop now. One still running a turn
 // finishes that turn on its account and says so in the chat, in one note it revises as the
 // selection moves and removes once the selection is back on its account.
 
@@ -13,16 +13,16 @@ import {
   boundPayload,
   PROVIDER_FRAME_PAYLOAD_LIMITS
 } from '../../agent-session-journal/item-lifecycle/journal-payload-bounds'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   AGENT_ACCOUNT_SWITCH_FRAME_KIND,
   agentAccountSwitchText,
   type AgentAccountSwitchNotice
-} from '../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
-import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/native-chat/transcript/notices/agent-account-switch-notice'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 type SwitchHost = Parameters<typeof releaseIdleChatsOnOtherAccount>[0] &
-  Pick<StructuredAgentSessionHost, 'deps' | 'conversation'> & {
+  Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'currentWork'> & {
     reads: Pick<StructuredAgentSessionHost['reads'], 'childAccountKey'>
   }
 
@@ -72,14 +72,19 @@ export async function moveChatsToSelectedAccount(
   runningNotes.set(host, notes)
   await Promise.all(
     host.loadedSessionIds().map(async (sessionId) => {
-      const from = host.sessionAgent(sessionId) === agent && host.reads.childAccountKey(sessionId)
+      const from =
+        host.reads.sessionAgent(sessionId) === agent && host.reads.childAccountKey(sessionId)
       // No account selected when it launched: it ran on whatever login agy held, so nothing to name.
       if (!from) {
         return
       }
+      const active = from !== to && (await host.currentWork(sessionId))?.activeTurn()
+      if (!committed() || host.reads.childAccountKey(sessionId) !== from) {
+        return
+      }
       const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
       const id = `account-switch:${fence}`
-      if (from === to) {
+      if (!active) {
         if (notes.get(sessionId) === id) {
           notes.delete(sessionId)
           await removeStructuredAgentSessionOrcaNote(host, sessionId, id).catch(warn)
@@ -87,9 +92,13 @@ export async function moveChatsToSelectedAccount(
         return
       }
       notes.set(sessionId, id)
+      const fromLabel = selection.label?.(from) ?? selection.email(from)
+      const toLabel = selection.label?.(to) ?? selection.email(to)
       const notice = {
-        from: selection.label?.(from) ?? selection.email(from) ?? 'the previous account',
-        to: selection.label?.(to) ?? selection.email(to) ?? 'the selected account'
+        from: fromLabel ?? 'the previous account',
+        to: toLabel ?? 'the selected account',
+        ...(fromLabel === null && { fromUnknown: true as const }),
+        ...(toLabel === null && { toUnknown: true as const })
       }
       await writeStructuredAgentSessionOrcaNote(
         host,
@@ -104,7 +113,7 @@ export async function moveChatsToSelectedAccount(
 /** A chat that started on another account than the selected one it was prepared for says why. */
 export async function noteChatNotMovedToAccount(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'> | null,
-  chat: { sessionId: string; to: string; reason: string }
+  chat: { sessionId: string; to: string | null; reason: string }
 ): Promise<void> {
   if (!host) {
     return
@@ -114,6 +123,10 @@ export async function noteChatNotMovedToAccount(
     host,
     chat.sessionId,
     `account-not-moved:${fence}`,
-    agentAccountSwitchRow({ to: chat.to, reason: chat.reason })
+    agentAccountSwitchRow({
+      to: chat.to ?? 'the selected account',
+      reason: chat.reason.trim(),
+      ...(chat.to === null && { toUnknown: true as const })
+    })
   ).catch(warn)
 }

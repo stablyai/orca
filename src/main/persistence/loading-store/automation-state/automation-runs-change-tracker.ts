@@ -1,4 +1,4 @@
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationRunsPatchInput } from '../../profile-state/automation-runs/profile-state-automation-runs-model'
 
 export type AutomationRunsDelta = {
@@ -176,21 +176,20 @@ export class AutomationRunsChangeTracker {
     delta: AutomationRunsDelta | null,
     previousRuns: readonly AutomationRun[] | undefined,
     nextRuns: readonly AutomationRun[],
-    dirtyDomains?: Set<string> | null
+    markChanged?: () => void
   ): void {
     if (delta === null) {
       this.markReplace()
-      dirtyDomains?.add('automationRuns')
+      markChanged?.()
       return
     }
     this.recordDelta(delta, previousRuns, nextRuns)
     if (
-      dirtyDomains &&
-      ((delta.deletes?.length ?? 0) > 0 ||
-        (delta.updates?.length ?? 0) > 0 ||
-        (delta.appends?.length ?? 0) > 0)
+      (delta.deletes?.length ?? 0) > 0 ||
+      (delta.updates?.length ?? 0) > 0 ||
+      (delta.appends?.length ?? 0) > 0
     ) {
-      dirtyDomains.add('automationRuns')
+      markChanged?.()
     }
   }
 

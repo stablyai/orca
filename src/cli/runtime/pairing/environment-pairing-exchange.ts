@@ -1,10 +1,11 @@
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { exchangeRemotePairingTicket } from '../../../shared/remote-runtime/pairing/remote-pairing-ticket-exchange'
+import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { assertRuntimeCompatible } from '../connection/remote-runtime-compat-gate'
 import { RuntimeClientError } from '../connection/types'
 
 // `environment add` works offline; a short probe keeps an unreachable host from stalling it.
@@ -17,26 +18,35 @@ function pairingCodeRefused(): RuntimeClientError {
   )
 }
 
-/** Best effort: the pairing code to save, exchanged for a token only this machine holds when the host supports it. */
-export async function exchangeCliPairingCode(
+function mobileOnlyLink(): RuntimeClientError {
+  return new RuntimeClientError(
+    'invalid_argument',
+    'This link grants mobile-only access. Generate a link for another Orca client.'
+  )
+}
+
+/** Best effort: the host's capabilities for a later ticket exchange, or null when it can't be reached. */
+export async function probeCliPairingCode(
   pairingCode: string,
   send: typeof sendRemoteRuntimeRequestOnSocket = sendRemoteRuntimeRequestOnSocket
-): Promise<string> {
+): Promise<{
+  offer: PairingOffer
+  capabilities: readonly string[] | undefined
+  runtimeId: string
+  hostPlatform?: NodeJS.Platform
+} | null> {
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
     // The store reports the invalid code.
-    return pairingCode
+    return null
   }
   // A phone's pairing is the phone app's alone; the host takes its calls as the person's.
   if (offer.scope === 'mobile') {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'This link grants mobile-only access. Generate a link for another Orca client.'
-    )
+    throw mobileOnlyLink()
   }
-  let status: RuntimeRpcResponse<RuntimeStatus>
+  let status: RuntimeRpcResponse<RpcResultByMethod['status.get']>
   try {
-    status = await send<RuntimeStatus>(
+    status = await send<RpcResultByMethod['status.get']>(
       pairedRuntimeConnectionFromOffer(offer),
       'status.get',
       undefined,
@@ -53,18 +63,29 @@ export async function exchangeCliPairingCode(
     if (error instanceof RemoteRuntimeClientError && error.code === 'unauthorized') {
       throw pairingCodeRefused()
     }
-    return pairingCode
+    return null
   }
   if (!status.ok) {
     if (status.error.code === 'unauthorized') {
       throw pairingCodeRefused()
     }
-    return pairingCode
+    return null
   }
-  return exchangeRemotePairingTicket({
-    pairingCode,
+  if (typeof status.result !== 'object' || status.result === null) {
+    return null
+  }
+  // Older codes may omit the scope; the host's answer names it.
+  if (status.result.deviceScope === 'mobile') {
+    throw mobileOnlyLink()
+  }
+  if (typeof status.result.runtimeId !== 'string' || status.result.runtimeId.length === 0) {
+    return null
+  }
+  assertRuntimeCompatible(status.result, 'the server')
+  return {
     offer,
-    hostCapabilities: status.result.capabilities,
-    send
-  })
+    capabilities: status.result.capabilities,
+    runtimeId: status.result.runtimeId,
+    hostPlatform: status.result.hostPlatform
+  }
 }

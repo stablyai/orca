@@ -1,10 +1,9 @@
-import type { McpHostList } from '../../shared/mcp-servers/mcp-servers'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 
 export const MCP_LIST_HANDLERS: Record<string, CommandHandler> = {
   'mcp list': async ({ client, json }) => {
-    const response = await client.call<McpHostList>('mcpServers.list', {})
+    const response = await client.call('mcpServers.list', {})
     // The host view also contains command lines, URLs and sign-in details.
     const servers = response.result.servers.map((server) => ({
       id: server.id,

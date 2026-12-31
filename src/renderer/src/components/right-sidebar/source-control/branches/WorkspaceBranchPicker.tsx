@@ -6,34 +6,27 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { AppState } from '@/store/types'
 import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import {
-  getExecutionHostLabel,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
-import type { BranchWorkspace } from './branch-picker-rows'
+import { getExecutionHostLabel, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
-export type WorkspaceBranchPickerProps = {
+type WorkspaceBranchPickerProps = {
   worktreeId: string
   worktreePath: string
   hostId: ExecutionHostId
   repoId: string
   target: RuntimeClientTarget
   branch: string
-  /** Replaces the generic agent notice, e.g. when the working agent is this chat's own. */
+  /** Set while this chat's own agent works, also when its status row names another workspace. */
   agentNotice?: string
   trigger?: ReactNode
   /** Reads status when the picker opens; polling already covers the selected workspace. */
   refreshOnOpen?: boolean
-  onCopyBranch?: () => void
+  showCopyBranch?: boolean
   /** Runs after every landed switch. */
   onLanded: () => void
 }
@@ -54,14 +47,6 @@ function createEnvironmentNameSelector(environmentId: string | null) {
   }
 }
 
-function openBranchWorkspace(workspace: BranchWorkspace): void {
-  activateAndRevealWorktree(workspace.id, {
-    navigationIntent: 'user-open',
-    executionHostId: workspace.hostId,
-    clearSidebarFilters: false
-  })
-}
-
 /** One workspace's branch picker; every surface that switches branches in place renders this. */
 export function WorkspaceBranchPicker({
   worktreeId,
@@ -73,7 +58,7 @@ export function WorkspaceBranchPicker({
   agentNotice,
   trigger,
   refreshOnOpen = false,
-  onCopyBranch,
+  showCopyBranch,
   onLanded
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
@@ -91,13 +76,10 @@ export function WorkspaceBranchPicker({
     [environmentId]
   )
   const environmentName = useAppStoreKey('runtimeEnvironments', selectEnvironmentName)
-  // Workspace rows need every worktree, not a folder section's owner-only map.
-  const worktreeMap = useAppStateValue((state) =>
-    getIndexedWorktreeMap(selectWorktreesByRepo(state))
-  )
-  const agentWorking = useAppStateValue(
+  const workspaceAgentWorking = useAppStateValue(
     (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
   )
+  const agentWorking = workspaceAgentWorking || agentNotice !== undefined
   const showDirtyBlocker =
     statusKnown && !statusReadError && conflictOperation === 'unknown' && entries.length > 0
   const changedCount = useMemo(
@@ -169,14 +151,11 @@ export function WorkspaceBranchPicker({
       dirtyOnlyBlocker={showDirtyBlocker && !agentWorking}
       trigger={trigger}
       onOpenChange={setOpen}
-      onCopyBranch={onCopyBranch}
+      showCopyBranch={showCopyBranch}
       context={{ target, worktreeId, worktreePath }}
       repoId={repoId}
-      hostId={hostId}
       hostLabel={hostLabel}
       workspaceLabel={workspaceLabel}
-      workspaces={worktreeMap}
-      onOpenWorkspace={openBranchWorkspace}
       onSwitched={onSwitched}
     />
   )

@@ -1,4 +1,7 @@
+import { isGitHubCalloutMarker } from './github-callout-marker-line'
+import { GLOB_DOUBLE_STAR_PATTERN, replaceQuotedGlobs } from './markdown-glob-stars'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
+import { findDunderEnd } from './markdown-plain-delimiters'
 
 // Code spans stand aside as numbered placeholders, so marks around them still pair. Built at runtime:
 // a literal control or private-use character in source is rewritten raw by the formatter and bundler.
@@ -13,6 +16,14 @@ const SINGLE_STAR_EMPHASIS = new RegExp(
   String.raw`(^|[^\w*/\\]|${SEPARATOR_BESIDE_NON_GLOB})\*((?:[^\s*][^*]*?)?(?:[^\s*/\\]|${SEPARATOR_BESIDE_NON_GLOB}))\*(?=[^\w*]|$)`,
   'g'
 )
+// `**` that would open bold in math (`2**10`, `x**2`) is text; a closer after or before a digit still closes
+// (`**1**st`). A mark has no space on its inner side (`a ** b`, `**kwargs and **opts`).
+const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
+const DOUBLE_STAR_EMPHASIS = new RegExp(
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=\S)((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+?)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
+  'g'
+)
+const MAX_DOUBLE_STAR_PASSES = 8
 // A word in any script (設定_名_を確認, файл_конфиг) keeps its `_`.
 const SINGLE_UNDERSCORE_EMPHASIS =
   /(?<![\p{L}\p{M}\p{N}_])_([^\s_](?:[^_]*?[^\s_])?)_(?![\p{L}\p{M}\p{N}_])/gu
@@ -140,60 +151,84 @@ function plainLinks(line: string): string {
   return plain + line.slice(copied)
 }
 
-function plainInline(line: string): string {
-  return plainLinks(line)
-    .replace(/\*\*(.+?)\*\*/g, '$1')
-    .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
+// Nested bold (`**a **b** c**`) and long star runs unwrap one level per pass.
+function plainDoubleStars(line: string): string {
+  let plain = line
+  for (let pass = 0; pass < MAX_DOUBLE_STAR_PASSES; pass++) {
+    const next = plain.replace(DOUBLE_STAR_EMPHASIS, '$1')
+    if (next === plain) {
+      break
+    }
+    plain = next
+  }
+  return plain
+}
+
+function plainInline(line: string, hold: (span: string) => string): string {
+  return plainDoubleStars(replaceQuotedGlobs(plainLinks(line), hold))
+    .replace(DOUBLE_UNDERSCORE_EMPHASIS, (mark: string, body: string, at: number, text: string) =>
+      // A dunder (`__init__.py`, `__tests__/`) is a name, as markdownPlainText reads it.
+      findDunderEnd(text, at) === at + mark.length ? mark : body
+    )
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')
 }
 
-/** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
- *  spans keep their contents as written. */
-export function markdownPlainLine(line: string): string {
-  return plainLine(line, plainInline, replaceInlineCodeSpans)
+function stripBlockMarks(line: string): string {
+  return line
+    .replace(/^(?:>(?=[\s>]|$)\s*)+/, '')
+    .replace(
+      /^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[[ xX]\]\s+|(?:>(?=[\s>]|$)\s*)+)?)/,
+      ''
+    )
 }
 
 type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => string
 
 function plainLine(
   line: string,
-  inline: (line: string) => string,
-  codeSpans: CodeSpanPass
+  inline: ((line: string) => string) | undefined,
+  codeSpans: CodeSpanPass,
+  blockMarks: (line: string) => string
 ): string {
   const spans: string[] = []
-  // The delimiters are dropped from the input first, so only real code spans become placeholders.
-  const unmarked = codeSpans(
-    line.replace(DELIMITERS, ''),
-    (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
-  )
-    .trim()
-    .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
-  return inline(unmarked)
+  // The delimiters are dropped from the input first, so it cannot supply its own placeholders.
+  const hold = (code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
+  const content = blockMarks(codeSpans(line.replace(DELIMITERS, ''), hold).trim())
+  return (inline ? inline(content) : plainInline(content, hold))
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
 }
 
 /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
  *  huge line; `skipLine` passes over lines that hold only structure; `inline` replaces the link, `**`, `__`,
- *  single `*` and `_` pass; `codeSpans` replaces the code-span pass. */
+ *  single `*` and `_` pass; `codeSpans` replaces the code-span pass; `blockMarks` replaces the
+ *  leading quote, heading and list mark strip; `keepAlertMarker` keeps an alert's marker line. */
 export function firstMarkdownPlainLine(
   text: string,
   {
     lineLimit,
     skipLine,
-    inline = plainInline,
-    codeSpans = replaceInlineCodeSpans
+    inline,
+    codeSpans = replaceInlineCodeSpans,
+    blockMarks = stripBlockMarks,
+    keepAlertMarker = false
   }: {
     lineLimit?: number
     skipLine?: RegExp
     inline?: (line: string) => string
     codeSpans?: CodeSpanPass
+    blockMarks?: (line: string) => string
+    keepAlertMarker?: boolean
   } = {}
 ): string {
-  // plainLine trims a CRLF's '\r'.
-  for (const line of text.split('\n')) {
-    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline, codeSpans)
+  const lines = text.split(/\r?\n/)
+  for (const [index, line] of lines.entries()) {
+    // An alert draws its marker as a title, so its words start on the next line.
+    const plain =
+      skipLine?.test(line) || (!keepAlertMarker && isGitHubCalloutMarker(lines, index))
+        ? ''
+        : plainLine(line.slice(0, lineLimit), inline, codeSpans, blockMarks)
     if (plain) {
       return plain
     }

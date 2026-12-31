@@ -1,20 +1,17 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../shared/worktree/meta-types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
-} from '../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import {
   planWorktreeSortOrderUpdates,
   type WorktreeSortOrderUpdate
-} from '../../shared/worktree/metadata/sort-order-update'
+} from '#shared/worktree/metadata/sort-order-update'
 import { resolveWorktreeMetaOwner } from './host-qualified-worktree-meta'
-import { createRepoRowExecutionHostLookup } from '../../shared/execution-host/worktree-execution-host-resolution'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 
 export type WorktreeSortOrderRequest = {
   orderedIds: readonly string[]

@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import {
   createDeliveredDiffCommentMatcher,
@@ -14,14 +13,14 @@ import {
 } from './diff-comment-persistence'
 
 /** The host answered without removing a delivered note it still holds unchanged. */
-export class DeliveredCleanupNotAppliedError extends Error {
+class DeliveredCleanupNotAppliedError extends Error {
   constructor() {
     super('The workspace host kept the delivered review notes; it may not support removing them.')
   }
 }
 
 export function enqueueDeliveredDiffCommentCleanup(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   get: () => AppState,
   owner: DiffCommentOwner,
   snapshots: readonly DiffCommentDeliverySnapshot[]

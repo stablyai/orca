@@ -1,11 +1,10 @@
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import { providerExitStatusText } from '../../provider-process/provider-process-exit-status'
 import { STDERR_TAIL_MAX_CHARS } from '../../provider-process/managed-provider-process'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { ClaudeControlRequestError } from './claude-agent-sdk-control-requests'
 

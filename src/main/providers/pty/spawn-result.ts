@@ -1,15 +1,17 @@
-import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { TerminalColdRestore } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { DaemonLaunchNote } from '../../daemon/protocol/daemon-launch-note-protocol'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { TerminalLaunchResult } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentSessionClaimedSpawnResult } from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
-import type { OpenCodeCliCapabilities } from '../../../shared/agent-launch/startup/opencode-cli-version'
-import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalLaunchResult } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentSessionClaimedSpawnResult } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
+import type { OpenCodeCliCapabilities } from '#shared/agent-launch/startup/opencode-cli-version'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 
 export type PtySpawnResult = TerminalLaunchResult & {
+  appliedCell?: PtyCellSize
   /** Execution-host probe; absent on older hosts and reattachments. */
   openCodeCapabilities?: OpenCodeCliCapabilities
   agentSessionEnsure?: AgentSessionClaimedSpawnResult

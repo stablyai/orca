@@ -1,20 +1,22 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
+import React, { useId, useRef, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import type { BotRef } from '@/lib/bot-hosts'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { openSystemHttpLinkReportingOutcome } from '@/lib/browser/navigation/http-link-routing'
 import {
   SLACK_CONFIG_REFRESH_TOKEN_PREFIX,
   slackConfigTokenKind
-} from '../../../../../shared/connector-bot-slack-contract'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
+} from '#shared/connector-bot-slack-contract'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import { useClipboardReadOnReturn } from './use-clipboard-read-on-return'
 
 export type SlackBrowserHandoff = (
   opening: Promise<boolean>,
@@ -73,43 +75,38 @@ export function SlackConfigTokenForm({
   }
   const [accessPasted, setAccessPasted] = useState(false)
   const trimmed = token.trim()
-  // Set once Slack's page is opened from here: the token copied there fills the field on the way back.
-  const awaitingCopy = useRef<Promise<boolean> | null>(null)
-  // Counts clipboard reads, so one still pending when a later one starts, a token is sent, or the
-  // form closes, is dropped.
-  const reads = useRef(0)
-  const cancelClipboardRead = (): void => {
-    awaitingCopy.current = null
-    reads.current++
-  }
-  const send = (value: string): void => {
-    cancelClipboardRead()
-    setAccessPasted(false)
-    setToken('')
-    onSubmit(value)
-  }
-  // A token pasted by the user goes straight in; one read off the clipboard only fills the field,
-  // so sending it stays the user's own click. The access token gets a pointer to the other.
-  const take = (text: string, pasted: boolean): boolean => {
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const tokenError = useFieldError(attempted && !trimmed)
+  // The access token only gets a pointer to the other one.
+  const take = (text: string, onRefreshToken: (token: string) => void): boolean => {
     const kind = busy ? null : slackConfigTokenKind(text)
     if (kind === 'refresh') {
-      if (pasted) {
-        send(text.trim())
-      } else {
-        setAccessPasted(false)
-        setToken(text.trim())
-      }
+      onRefreshToken(text.trim())
     } else if (kind === 'access') {
+      setAttempted(false)
       setToken('')
       setAccessPasted(true)
     }
     return kind !== null
   }
+  // A token read off the clipboard only fills the field, so sending it stays the user's own click.
+  const { expectCopy, dropPendingRead, stopExpecting } = useClipboardReadOnReturn((text) => {
+    take(text, (refreshToken) => {
+      setAccessPasted(false)
+      setToken(refreshToken)
+    })
+  })
+  const send = (value: string): void => {
+    stopExpecting()
+    setAccessPasted(false)
+    setAttempted(false)
+    setToken('')
+    onSubmit(value)
+  }
 
   // This computer's regular browser, as the picker's default: the token is pasted here either way.
   const openSlack = (): void => {
-    reads.current++
-    awaitingCopy.current = openSystemHttpLinkReportingOutcome(SLACK_APPS_URL)
+    expectCopy(openSystemHttpLinkReportingOutcome(SLACK_APPS_URL))
   }
   const browserButton = browser && !compact && (
     <ConnectorPageBrowserPicker
@@ -119,8 +116,11 @@ export function SlackConfigTokenForm({
       label={t('bots.slack.token.open', 'Get config token')}
       choices={connectorBrowserChoices('paste', { hostId: browser.bot.hostId })}
       onBeforeOpen={(destination, opening, cancel) => {
-        reads.current++
-        awaitingCopy.current = destination === 'regular' ? opening : null
+        if (destination === 'regular') {
+          expectCopy(opening)
+        } else {
+          stopExpecting()
+        }
         if (destination === 'local') {
           return browser.onLocalBrowserOpen?.(opening, cancel)
         }
@@ -131,47 +131,17 @@ export function SlackConfigTokenForm({
         }
       }}
       onCopyLink={() => {
-        cancelClipboardRead()
-        void window.api.ui.writeClipboardText(SLACK_APPS_URL).then(
-          () => toast.success(t('bots.slack.token.linkCopied', 'Slack app settings link copied')),
-          () =>
-            toast.error(
-              t('bots.slack.token.copyFailed', 'Couldn’t copy {{url}}', { url: SLACK_APPS_URL })
-            )
-        )
+        stopExpecting()
+        void copyClipboardText({
+          text: SLACK_APPS_URL,
+          failureMessage: t('bots.slack.token.copyFailed', 'Couldn’t copy {{url}}', {
+            url: SLACK_APPS_URL
+          }),
+          successMessage: t('bots.slack.token.linkCopied', 'Slack app settings link copied')
+        })
       }}
     />
   )
-
-  useEffect(
-    () => () => {
-      reads.current++
-    },
-    []
-  )
-  useEffect(() => {
-    const onFocus = (): void => {
-      const opening = awaitingCopy.current
-      if (!opening) {
-        return
-      }
-      // One read per opening of Slack's page, whatever it finds.
-      awaitingCopy.current = null
-      const read = ++reads.current
-      void opening
-        .then((opened) =>
-          opened && read === reads.current ? window.api.ui.readClipboardText() : null
-        )
-        .then((text) => {
-          if (text !== null && read === reads.current) {
-            take(text, false)
-          }
-        })
-        .catch(() => {})
-    }
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  })
 
   const field = (
     <Input
@@ -181,27 +151,26 @@ export function SlackConfigTokenForm({
       placeholder={compact ? `${SLACK_CONFIG_REFRESH_TOKEN_PREFIX}…` : undefined}
       autoComplete="off"
       spellCheck={false}
+      aria-invalid={error !== null || accessPasted}
+      {...tokenError.props}
       value={token}
-      aria-invalid={error !== null}
+
       onChange={(event) => {
         // What is typed wins over a clipboard read still pending.
-        reads.current++
+        dropPendingRead()
         setAccessPasted(false)
         setToken(event.target.value)
       }}
       onPaste={(event) => {
-        if (take(event.clipboardData.getData('text'), true)) {
+        // A token the user pastes goes straight in.
+        if (take(event.clipboardData.getData('text'), send)) {
           event.preventDefault()
         }
       }}
     />
   )
   const submit = (
-    <Button
-      type="submit"
-      variant={inlineSubmit ? 'outline' : 'default'}
-      disabled={busy || !trimmed}
-    >
+    <Button type="submit" variant={inlineSubmit ? 'outline' : 'default'} disabled={busy}>
       {submitLabel}
     </Button>
   )
@@ -211,6 +180,7 @@ export function SlackConfigTokenForm({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
+        setAttempted(true)
         if (!trimmed || busy) {
           return
         }
@@ -264,6 +234,7 @@ export function SlackConfigTokenForm({
           <div className={inlineSubmit ? 'min-w-0 flex-1' : undefined}>{field}</div>
           {inlineSubmit ? submit : null}
         </div>
+        {tokenError.hint}
         {accessPasted ? (
           <p className="text-xs text-destructive">
             {t(
@@ -282,7 +253,7 @@ export function SlackConfigTokenForm({
               type="button"
               variant="outline"
               onClick={() => {
-                cancelClipboardRead()
+                stopExpecting()
                 onCancel()
               }}
             >

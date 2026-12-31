@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import type { DeviceScope } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimePairingReach } from '#shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { PendingOfferOptions, TokenDeviceEntry } from './device-entry'
 import { validGrants } from './device-registry-row-validation'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
@@ -16,7 +16,7 @@ export function mintTokenDevice(
   scope: DeviceScope,
   pairingReach: RuntimePairingReach,
   grants: readonly RuntimeDeviceGrant[],
-  { offerTtlMs, createdByDeviceId, deviceId }: PendingOfferOptions = {}
+  { offerTtlMs, createdByDeviceId, deviceId, accountPhone }: PendingOfferOptions = {}
 ): TokenDeviceEntry {
   const validatedGrants = validGrants(grants, scope)
   const pairedAt = Date.now()
@@ -34,6 +34,7 @@ export function mintTokenDevice(
     pairingReach,
     ...(validatedGrants ? { grants: validatedGrants } : {}),
     ...(offerTtlMs !== undefined ? { offerExpiresAt: pairedAt + offerTtlMs } : {}),
-    ...(createdByDeviceId ? { createdByDeviceId } : {})
+    ...(createdByDeviceId ? { createdByDeviceId } : {}),
+    ...(accountPhone ? { accountPhone } : {})
   }
 }

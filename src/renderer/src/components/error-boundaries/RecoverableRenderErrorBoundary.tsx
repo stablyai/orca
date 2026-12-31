@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { isLazyChunkLoadError } from '@/app-shell/startup/lazy-with-retry'
 import { reportReactErrorBoundaryCrash } from '@/diagnostics/crash-reporting/react-error-boundary-reporting'
-import type { ReactErrorBoundaryReportArgs } from '../../../../shared/crash-reporting/crash-reporting'
+import type { ReactErrorBoundaryReportArgs } from '#shared/crash-reporting/crash-reporting'
 import { translate } from '@/i18n/i18n'
 
 type BoundaryFallbackArgs = {
@@ -21,6 +21,7 @@ type Props = {
   reportAsCrash?: boolean
   resetKey?: string | number | boolean | null
   onReset?: () => void
+  retryButtonRef?: React.Ref<HTMLButtonElement>
   title?: string
   description?: string
   fallback?: (args: BoundaryFallbackArgs) => React.ReactNode
@@ -104,7 +105,14 @@ export class RecoverableRenderErrorBoundary extends React.Component<Props, State
               )}
           </div>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={this.handleReset}>
+        <Button
+          ref={this.props.retryButtonRef}
+          data-chunk-recovery={this.props.boundaryId}
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={this.handleReset}
+        >
           <RotateCw className="size-3.5" />
           {translate(
             'auto.components.error.boundaries.RecoverableRenderErrorBoundary.55001880db',

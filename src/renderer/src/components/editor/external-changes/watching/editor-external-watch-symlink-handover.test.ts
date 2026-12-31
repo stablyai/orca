@@ -1,15 +1,15 @@
 // A folder watch released to a successor still routes main's late payloads for it, and asks main for what it had queued.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
-import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
+import type { EditorExternalWatchTarget } from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import {
   localWatchRoot,
   watchRootStatus,
   type HeldWatchRoots
-} from './editor-external-watch-local-roots'
-import { SymlinkedTabFolderWatches } from './editor-external-watch-symlink-folders'
-import { selectLocalTabFoldersKey } from './editor-external-watch-tab-folders-key'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-local-roots'
+import { SymlinkedTabFolderWatches } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-folders'
+import { selectLocalTabFoldersKey } from '@/lib/editor/external-changes/watching/editor-external-watch-tab-folders-key'
 
 const OUTER = '/ws/linked/a'
 const INNER = '/ws/linked/a/b'

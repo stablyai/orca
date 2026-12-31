@@ -6,20 +6,23 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useRouteShown } from '../../navigation/route-shown'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
-import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '../../../../src/shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_WORKER_KEEP_OPEN_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   pollWorkerAutoClose,
   publishWorkerAutoClose,
+  readPublishedIsWorker,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
   subscribeWorkerAutoClose,
   workerAutoClosePollIntervalMs,
   type WorkerAutoCloseState
-} from '../../../../src/shared/orchestration/workers/worker-auto-close'
+} from '#shared/orchestration/workers/worker-auto-close'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export type MobileWorkerSubject = { terminal: string } | { sessionId: string }
 
@@ -34,13 +37,17 @@ export function workerSubjectOf(tab: MobileSessionTab | undefined): MobileWorker
 
 const autoCloseReplySchema = z.unknown().transform(readWorkerAutoCloseReply)
 
+const workerReplySchema = z
+  .looseObject({ worker: z.boolean().optional() })
+  .transform((reply) => ({ state: readWorkerAutoCloseReply(reply), worker: reply.worker }))
+
 const workerAutoCloseRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'orchestration.worker-auto-close',
     method: 'orchestration.workerAutoClose',
     acceptance: 'object-result-or-null',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('worker-auto-close', autoCloseReplySchema)
+    read: rpcResultVariant('worker-auto-close', workerReplySchema)
   })
 )
 
@@ -59,11 +66,11 @@ const REQUEST_OPTIONS = { timeoutMs: 5_000, budgetSpansConnect: true }
 export function readMobileWorkerAutoClose(
   client: RpcClient,
   subject: MobileWorkerSubject
-): Promise<WorkerAutoCloseState | null> {
+): Promise<{ state: WorkerAutoCloseState | null; worker?: boolean }> {
   return workerAutoCloseRead
     .request(client, subject, REQUEST_OPTIONS)
-    .then((reply) => workerAutoCloseRead.interpret(reply) ?? null)
-    .catch(() => null)
+    .then((reply) => workerAutoCloseRead.interpret(reply) ?? { state: null })
+    .catch(() => ({ state: null }))
 }
 
 export function setMobileWorkerKeptOpen(
@@ -80,6 +87,21 @@ export function setMobileWorkerKeptOpen(
     })
 }
 
+/** After a lost reply the host may have changed it, so only an unsent request is a failure. */
+function showIfUnsent(
+  error: unknown,
+  showToast: (message: string, durationMs?: number) => void,
+  t: ReturnType<typeof useMobileTranslation>
+): void {
+  if (!isRpcDeliveryUnknown(error)) {
+    failToast(
+      showToast,
+      t('session.workerAutoClose.changeFailed', "Couldn't change auto-close. Try again."),
+      2400
+    )
+  }
+}
+
 // An older host lacks the methods, so it is never asked.
 function useHostKeepsWorkersOpen(): boolean {
   return (
@@ -93,8 +115,10 @@ function useHostKeepsWorkersOpen(): boolean {
 export function useMobileWorkerAutoClose(
   client: RpcClient | null,
   connState: ConnectionState,
-  subject: MobileWorkerSubject | null
+  subject: MobileWorkerSubject | null,
+  showToast: (message: string, durationMs?: number) => void
 ): { state: WorkerAutoCloseState | null; nowMs: number; keepOpen: () => void } {
+  const t = useMobileTranslation()
   const supported = useHostKeepsWorkersOpen()
   const key = subject ? JSON.stringify(subject) : null
   const subscribe = useCallback(
@@ -128,8 +152,13 @@ export function useMobileWorkerAutoClose(
     const initialDelayMs = current
       ? Math.min(current.intervalMs, Math.max(0, current.at - Date.now()))
       : 0
+    let worker: boolean | undefined
     return pollWorkerAutoClose(
-      () => readMobileWorkerAutoClose(client, subject),
+      () =>
+        readMobileWorkerAutoClose(client, subject).then((reply) => {
+          worker = reply.worker
+          return reply.state
+        }),
       (next) => {
         const intervalMs = workerAutoClosePollIntervalMs(next)
         nextPollRef.current = {
@@ -138,7 +167,7 @@ export function useMobileWorkerAutoClose(
           at: Date.now() + intervalMs,
           intervalMs
         }
-        publishWorkerAutoClose(key, next)
+        publishWorkerAutoClose(key, next, worker)
       },
       initialDelayMs
     )
@@ -156,49 +185,89 @@ export function useMobileWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     if (key && client && subject) {
-      publishWorkerAutoClose(key, { kept: true })
-      void setMobileWorkerKeptOpen(client, subject, true).catch(() =>
-        readMobileWorkerAutoClose(client, subject).then((next) => publishWorkerAutoClose(key, next))
-      )
+      publishWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
+      void setMobileWorkerKeptOpen(client, subject, true).catch((error: unknown) => {
+        showIfUnsent(error, showToast, t)
+        return readMobileWorkerAutoClose(client, subject).then(({ state: next }) =>
+          publishWorkerAutoClose(key, next)
+        )
+      })
     }
-  }, [client, key])
+  }, [client, key, showToast, t])
 
   return { state, nowMs, keepOpen }
 }
 
-/** For a long-pressed worker tab the user kept open: the sheet's Allow Auto-Close, else nothing. */
-export function useMobileAllowAutoCloseActions(
+/** The countdown banner carries the Worker badge; a terminal bound to a worker is not one. */
+export function showsWorkerBadge(state: WorkerAutoCloseState | null): boolean {
+  return state !== null && !state.kept && state.closesAt !== null && !state.boundTo
+}
+
+/** Where a worker tab's one visible Worker label is; null when the tab is no worker. */
+export function useMobileWorkerLabelPlace(
+  tab: MobileSessionTab | undefined
+): 'banner' | 'header' | null {
+  const subject = workerSubjectOf(tab)
+  const key = subject ? JSON.stringify(subject) : null
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeWorkerAutoClose(key, listener),
+    [key]
+  )
+  // A primitive snapshot, so the strip's polls and countdown don't re-render the header.
+  return useSyncExternalStore(subscribe, () => {
+    if (!readPublishedIsWorker(key)) {
+      return null
+    }
+    return showsWorkerBadge(readPublishedWorkerAutoClose(key)) ? 'banner' : 'header'
+  })
+}
+
+/** For a long-pressed worker tab: Keep open while it may still close, Allow auto-close once kept. */
+export function useMobileWorkerKeepOpenActions(
   client: RpcClient | null,
-  subject: MobileWorkerSubject | null
+  subject: MobileWorkerSubject | null,
+  showToast: (message: string, durationMs?: number) => void
 ): ActionSheetAction[] {
   const t = useMobileTranslation()
   const supported = useHostKeepsWorkersOpen()
-  const [kept, setKept] = useState<MobileWorkerSubject | null>(null)
+  const [read, setRead] = useState<{ subject: MobileWorkerSubject; kept: boolean } | null>(null)
   const key = subject ? JSON.stringify(subject) : null
   useEffect(() => {
-    setKept(null)
+    setRead(null)
     if (!client || !subject || !supported) {
       return
     }
     let cancelled = false
-    void readMobileWorkerAutoClose(client, subject).then((state) => {
-      if (!cancelled && state?.kept) {
-        setKept(subject)
+    void readMobileWorkerAutoClose(client, subject).then(({ state }) => {
+      if (!cancelled && state) {
+        setRead({ subject, kept: state.kept })
       }
     })
     return () => {
       cancelled = true
     }
   }, [client, key, supported])
-  if (!client || !kept) {
+  if (!client || !read) {
     return []
   }
+  const change = (keep: boolean) =>
+    void setMobileWorkerKeptOpen(client, read.subject, keep).catch((error: unknown) =>
+      showIfUnsent(error, showToast, t)
+    )
+  // The strip offers Keep open only once the countdown runs; this reaches a worker that still works.
   return [
-    {
-      id: 'allowAutoClose',
-      label: t('session.sheets.allowAutoClose', 'Allow auto-close'),
-      icon: Timer,
-      onPress: () => void setMobileWorkerKeptOpen(client, kept, false).catch(() => {})
-    }
+    read.kept
+      ? {
+          id: 'allowAutoClose',
+          label: t('session.sheets.allowAutoClose', 'Allow auto-close'),
+          icon: Timer,
+          onPress: () => change(false)
+        }
+      : {
+          id: 'keepOpen',
+          label: t('session.workerAutoClose.keepOpen', 'Keep open'),
+          icon: Timer,
+          onPress: () => change(true)
+        }
   ]
 }

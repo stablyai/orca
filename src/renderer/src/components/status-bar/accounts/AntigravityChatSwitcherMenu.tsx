@@ -15,6 +15,7 @@ import {
   observedOwnerPauseChanged
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectAntigravityAccount } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
@@ -112,8 +113,8 @@ export function AntigravityChatSwitcherMenu({
     owner.kind === 'local',
     'settings',
     (settings) =>
-      settings?.automaticAccountSwitching === true
-        ? settings.pausedAccounts?.antigravity
+      isAutomaticSwitchingOn(settings, 'antigravity')
+        ? settings?.pausedAccounts?.antigravity
         : undefined,
     undefined
   )
@@ -195,12 +196,10 @@ export function AntigravityChatSwitcherMenu({
                 detail={detail}
                 active={active}
                 paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
-                disabled={switching || active}
+                disabled={switching}
                 onSelect={(event) => {
                   event.preventDefault()
-                  if (!active) {
-                    void select(account.id)
-                  }
+                  void select(account.id)
                 }}
               />
             )

@@ -32,9 +32,8 @@ export const TERMINAL_PATH_IN_PLACE_FILES_RUNTIME_CAPABILITY =
   'files.resolve-terminal-path.in-place-files.v1' as const
 
 /**
- * The largest file opened in place through a grant on a host that can't page granted files: it reads and
- * saves them at 512 KB, and half that leaves room to edit. Hosts that page them stop at
- * `TERMINAL_ARTIFACT_CLASSIFIED_MAX_BYTES`.
+ * The largest file a grant opens with room to edit. Hosts cap grant reads and saves at 512 KB and a save
+ * must fit one request frame; half that leaves room to edit before a save outgrows the grant.
  */
 export const TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES = 256 * 1024
 
