@@ -68,7 +68,7 @@ contextBridge.executeInMainWorld({
 contextBridge.executeInMainWorld({
   func: installBrowserWindowPrompt,
   args: [
-    (message: string, defaultText: string): string | null =>
+    (message: string, defaultText: string): string | null | false =>
       ipcRenderer.sendSync(BROWSER_WINDOW_PROMPT_CHANNEL, message, defaultText)
   ]
 })

@@ -232,9 +232,12 @@ export function runBrowserWindowPrompt(
   defaultText: unknown
 ): void {
   const frame = ownSenderFrame(event)
+  let asked = false
   // The page is blocked until it gets a reply, so every way out of the dialog has to call this.
   const answer: RunDialogCallback = (accepted, text) => {
-    event.returnValue = accepted ? text : null
+    // A null nobody chose would let a page that retries until it has an answer spin forever.
+    const unanswered = asked ? null : false
+    event.returnValue = accepted ? text : unanswered
   }
   const info: RunDialogInfo = {
     frame,
@@ -245,4 +248,5 @@ export function runBrowserWindowPrompt(
   if (!frame || !event.sender.emit('-run-dialog', info, answer)) {
     answer(false, '')
   }
+  asked = true
 }

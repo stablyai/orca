@@ -1,6 +1,6 @@
 /** Runs serialized in the page's main world, where Electron's own `prompt()` throws. */
 export function installBrowserWindowPrompt(
-  ask: (message: string, defaultText: string) => string | null
+  ask: (message: string, defaultText: string) => string | null | false
 ): void {
   // Chromium ignores dialogs of a page that is leaving; a question here would hold up the navigation.
   const isLeaving = (): boolean =>
@@ -9,8 +9,13 @@ export function installBrowserWindowPrompt(
       (window.event.type === 'visibilitychange' && document.visibilityState === 'hidden'))
   const install = (): void => {
     try {
-      window.prompt = (message = '', defaultText = '') =>
-        isLeaving() ? null : ask(`${message}`, `${defaultText}`)
+      window.prompt = (message = '', defaultText = '') => {
+        const answer = isLeaving() ? null : ask(`${message}`, `${defaultText}`)
+        if (answer === false) {
+          throw new Error('prompt() is not supported.')
+        }
+        return answer
+      }
     } catch {}
   }
   install()
