@@ -72,7 +72,8 @@ function host(member: boolean) {
   automations.webhooks.set({
     advertised: () => true,
     signedOut: () => false,
-    settle: mint
+    settle: mint,
+    saved: () => {}
   } as unknown as Parameters<typeof automations.webhooks.set>[0])
   let access = member ? 'member' : 'full'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a teammate's automation calls read only these parts.
@@ -198,8 +199,10 @@ it('takes from their app what it takes from them in chat: no check command, new 
   expect(app.saved('leas').precheck ?? null).toBeNull()
   app.becomes('full')
   expect(await edits({ precheck })).toMatchObject({ ok: true })
-  app.mint.mockResolvedValue({ on: [] })
-  await edits({ on })
+  const made = { ...on[0], id: 'wh-wh_aaaaaaaaaaaaaaaa', rev: 1 }
+  app.mint.mockResolvedValue({ on: [made] })
+  expect(await edits({ on })).toMatchObject({ ok: true })
+  expect(app.saved('leas').on).toMatchObject([made])
   expect(app.mint).toHaveBeenCalledOnce()
   expect(await edits({ bot: { ...target, botId: 'ranger' } })).toMatchObject({
     ok: false,
