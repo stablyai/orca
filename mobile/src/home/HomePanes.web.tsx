@@ -8,11 +8,10 @@ import { PaneWidthContext } from '../layout/pane-size'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import {
   BesideHomeContext,
-  decodedPath,
-  hrefBeside,
   setOpensBeside,
   showBeside,
-  shownBeside
+  shownBeside,
+  useHrefBeside
 } from '../navigation/open-beside.web'
 import { RouteShownContext } from '../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -32,6 +31,7 @@ export function HomePanes({ children }: { children: ReactNode }) {
   const router = useRouter()
   const client = usePageBridgeClient()
   const pathname = usePathname()
+  const href = useHrefBeside()
   const wide = getResponsiveLayoutMetrics(width, height).isWideLayout
   const atHome = !pathname.startsWith('/h/')
   const open = useCallback(
@@ -58,7 +58,7 @@ export function HomePanes({ children }: { children: ReactNode }) {
   useEffect(() => {
     const beside = shownBeside()
     // Its row is lit only while the screen itself, or one opened from it, is up.
-    if (beside && (atHome || !decodedPath(pathname).includes(beside.targetId))) {
+    if (beside && (atHome || !pathname.includes(beside.targetId))) {
       showBeside(null)
     }
   }, [atHome, pathname])
@@ -66,13 +66,10 @@ export function HomePanes({ children }: { children: ReactNode }) {
   const onFault = useCallback(
     (error: unknown) => {
       console.warn('[home-panes] a screen beside Home failed', { error })
-      const failed = hrefBeside(pathname)
       router.replace('/')
-      if (failed) {
-        client.notifyNavigate(failed)
-      }
+      client.notifyNavigate(href)
     },
-    [client, pathname, router]
+    [client, href, router]
   )
   return (
     <View style={styles.row}>
@@ -105,6 +102,11 @@ type FaultProps = { at: string; onFault: (error: unknown) => void; children: Rea
 /** Keeps a screen that breaks to its own side; the next one opened starts clean. */
 class BesideFault extends Component<FaultProps, { faultedAt: string | null }> {
   override state = { faultedAt: null }
+
+  // The next time it is opened it may work, so only this visit stays empty.
+  static getDerivedStateFromProps(props: FaultProps, state: { faultedAt: string | null }) {
+    return state.faultedAt !== null && state.faultedAt !== props.at ? { faultedAt: null } : null
+  }
 
   override componentDidCatch(error: unknown): void {
     this.setState({ faultedAt: this.props.at })
