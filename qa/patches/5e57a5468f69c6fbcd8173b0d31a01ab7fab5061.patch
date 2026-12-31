@@ -1,0 +1,2215 @@
+diff --git a/mobile/src/agent-history/ai-vault-resume-preparation.ts b/mobile/src/agent-history/ai-vault-resume-preparation.ts
+index 0977d65f58f..c52142b9c4b 100644
+--- a/mobile/src/agent-history/ai-vault-resume-preparation.ts
++++ b/mobile/src/agent-history/ai-vault-resume-preparation.ts
+@@ -1,5 +1,6 @@
+ import { aiVaultAgentLabel, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+ import {
++  aiVaultChatFolderRequest,
+   aiVaultSessionAfterResumePreparation,
+   aiVaultSessionNeedsResumePreparation,
+   aiVaultTerminalResumeRequest
+@@ -51,6 +52,25 @@ export async function prepareMobileAiVaultSessionResume(
+   })
+ }
+ 
++/** The row may be from before its workspace moved, so its host says where the folder is now. */
++export async function mobileSessionInCurrentFolder(
++  client: UnvalidatedRpcRequestPort,
++  session: AiVaultSession
++): Promise<AiVaultSession> {
++  const request = aiVaultChatFolderRequest(session)
++  if (!request) {
++    return session
++  }
++  const response = await aiVaultResumePreparationRun.request(client, request, {
++    timeoutMs: RESUME_RPC_TIMEOUT_MS
++  })
++  if (!response.ok && response.error?.code === 'invalid_argument') {
++    return session // An older host doesn't know the question.
++  }
++  const answer = aiVaultResumePreparationRun.interpret(response)?.chatFolder
++  return answer ? { ...session, movedTo: answer.movedTo } : session
++}
++
+ /** Desktop's wording for the host's resume refusals, which arrive as bare codes from prepare, create or send. */
+ export function aiVaultResumeRefusalText(
+   message: string,
+diff --git a/mobile/src/agent-history/mobile-ai-vault-resume-reply-schema.ts b/mobile/src/agent-history/mobile-ai-vault-resume-reply-schema.ts
+index 10296cda94a..91117f67dca 100644
+--- a/mobile/src/agent-history/mobile-ai-vault-resume-reply-schema.ts
++++ b/mobile/src/agent-history/mobile-ai-vault-resume-reply-schema.ts
+@@ -1,10 +1,12 @@
+ import * as z from 'zod'
++import { AiVaultSessionMovedToSchema } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
+ import { salvagedOptional } from '#shared/validation/zod-salvage'
+ 
+ // Older hosts may return no repin data; retain exact boolean/string guards.
+ export const aiVaultResumePreparationSchema = z
+   .looseObject({
+     useRealCodexHome: salvagedOptional('useRealCodexHome', z.boolean()),
++    chatFolder: z.object({ movedTo: AiVaultSessionMovedToSchema }).optional(),
+     substituteCodexHome: salvagedOptional('substituteCodexHome', z.string()),
+     installedAgentCommand: salvagedOptional('installedAgentCommand', z.string())
+   })
+diff --git a/mobile/src/agent-history/mobile-history-session-handoff.ts b/mobile/src/agent-history/mobile-history-session-handoff.ts
+index f51e190b311..26fc18cacd0 100644
+--- a/mobile/src/agent-history/mobile-history-session-handoff.ts
++++ b/mobile/src/agent-history/mobile-history-session-handoff.ts
+@@ -1,6 +1,8 @@
+ import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+ import type { AiVaultSessionHandoffPrompts } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
+ import { AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
++import { mobileSessionInCurrentFolder } from './ai-vault-resume-preparation'
++import { aiVaultHandOffFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
+ import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
+ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
+@@ -29,7 +31,7 @@ export function supportsMobileHistoryHandoff(capabilities: readonly string[] | u
+ export type MobileHistoryHandoff = {
+   prompts: AiVaultSessionHandoffPrompts
+   worktreeId: string
+-  /** Desktop's rule: the session's own directory, even when its workspace is gone. */
++  /** Desktop's rule: the session's own directory, even when its workspace is gone; never one it moved out of. */
+   cwd: string | null
+ }
+ 
+@@ -39,7 +41,8 @@ export async function prepareMobileHistoryHandoff(args: {
+   session: AiVaultSession
+   worktreeId: string
+ }): Promise<MobileHistoryHandoff | null> {
+-  const { session } = args
++  const session = await mobileSessionInCurrentFolder(args.client, args.session)
++  const folder = aiVaultHandOffFolder(session)
+   const reply = await aiVaultSessionHandoffPromptRead.request(
+     args.client,
+     {
+@@ -47,7 +50,7 @@ export async function prepareMobileHistoryHandoff(args: {
+       filePath: session.filePath,
+       ...(session.sessionId ? { sessionId: session.sessionId } : {}),
+       title: session.title,
+-      cwd: session.cwd,
++      cwd: folder.named,
+       lastUserPrompt: session.lastUserPrompt ?? null,
+       previewMessages: session.previewMessages.map(({ role, text }) => ({ role, text }))
+     },
+@@ -58,7 +61,7 @@ export async function prepareMobileHistoryHandoff(args: {
+     () => aiVaultSessionHandoffPromptRead.interpret(reply),
+     translate('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
+   )
+-  return prompts.focused ? { prompts, worktreeId: args.worktreeId, cwd: session.cwd } : null
++  return prompts.focused ? { prompts, worktreeId: args.worktreeId, cwd: folder.start } : null
+ }
+ 
+ /** Starts the picked agent in the target workspace through the host's durable launch. */
+diff --git a/mobile/src/agent-history/resume-history-session.ts b/mobile/src/agent-history/resume-history-session.ts
+index 9b3334e93ba..951f67b6e91 100644
+--- a/mobile/src/agent-history/resume-history-session.ts
++++ b/mobile/src/agent-history/resume-history-session.ts
+@@ -1,4 +1,5 @@
+ import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
++import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
+ import { translate } from '../i18n/mobile-i18n'
+ import type { MobileReviewTerminalTab } from '../source-control/review/terminal-delivery/review-terminal-reply-schema'
+ import { hostViewModeForNewAgentTab } from '../storage/session-view-preferences'
+@@ -13,7 +14,10 @@ import {
+   resumeAiVaultSessionInTerminal,
+   type MobileAiVaultResumeMutationRegistry
+ } from './ai-vault-resume-launch'
+-import { prepareMobileAiVaultSessionResume } from './ai-vault-resume-preparation'
++import {
++  mobileSessionInCurrentFolder,
++  prepareMobileAiVaultSessionResume
++} from './ai-vault-resume-preparation'
+ import { agentHistoryHostStatusRead } from './mobile-agent-history-operations'
+ import { prepareMobileHistoryResumeTarget } from './mobile-history-resume-target-preparation'
+ 
+@@ -31,7 +35,19 @@ export async function resumeHistorySessionInTerminal(args: {
+   mutations: MobileAiVaultResumeMutationRegistry
+   assertCurrentOwner: () => void
+ }): Promise<ResumedHistorySession> {
+-  const { client, session, worktreeId, mutations, assertCurrentOwner } = args
++  const { client, worktreeId, mutations, assertCurrentOwner } = args
++  const session = await mobileSessionInCurrentFolder(client, args.session)
++  assertCurrentOwner()
++  if (aiVaultResumeUsesOldFolder(session)) {
++    return {
++      status: 'blocked',
++      message: translate(
++        'agentHistory.resume.oldFolder',
++        'This thread ran in {{folder}}, and its workspace may have moved since. To resume it, use Orca on your computer.',
++        { folder: session.cwd }
++      )
++    }
++  }
+   // Read at resume, not on open: the Windows shell setting can change while connected.
+   const statusReply = await agentHistoryHostStatusRead.request(client)
+   assertCurrentOwner()
+diff --git a/mobile/src/i18n/locales/de.json b/mobile/src/i18n/locales/de.json
+index ffd6ca9f9d3..5f2cfc54cd0 100644
+--- a/mobile/src/i18n/locales/de.json
++++ b/mobile/src/i18n/locales/de.json
+@@ -194,7 +194,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "Die Host-Verbindung hat sich geändert. Fortsetzen erneut versuchen.",
+-      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden."
++      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden.",
++      "oldFolder": "Dieser Thread lief in {{folder}}, und sein Arbeitsbereich ist seitdem möglicherweise umgezogen. Um ihn fortzusetzen, nutze Orca auf deinem Computer."
+     },
+     "interrupted": {
+       "failed": "Die unterbrochenen Chats konnten nicht fortgesetzt werden.",
+diff --git a/mobile/src/i18n/locales/en.json b/mobile/src/i18n/locales/en.json
+index 37066fc4a8d..cf3e8b966b2 100644
+--- a/mobile/src/i18n/locales/en.json
++++ b/mobile/src/i18n/locales/en.json
+@@ -691,7 +691,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "Host connection changed. Retry resume.",
+-      "metadataFailed": "Unable to load workspace metadata."
++      "metadataFailed": "Unable to load workspace metadata.",
++      "oldFolder": "This thread ran in {{folder}}, and its workspace may have moved since. To resume it, use Orca on your computer."
+     },
+     "interrupted": {
+       "failed": "Couldn't resume the interrupted chats.",
+diff --git a/mobile/src/i18n/locales/es.json b/mobile/src/i18n/locales/es.json
+index fda87fbc044..c4572764055 100644
+--- a/mobile/src/i18n/locales/es.json
++++ b/mobile/src/i18n/locales/es.json
+@@ -196,7 +196,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "La conexión con el host cambió. Vuelve a intentar reanudar.",
+-      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo."
++      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo.",
++      "oldFolder": "Este hilo se ejecutó en {{folder}} y es posible que su espacio de trabajo se haya movido desde entonces. Para reanudarlo, usa Orca en tu ordenador."
+     },
+     "interrupted": {
+       "failed": "No se pudieron reanudar los chats interrumpidos.",
+diff --git a/mobile/src/i18n/locales/fr.json b/mobile/src/i18n/locales/fr.json
+index aec796ec416..e799ed68ee1 100644
+--- a/mobile/src/i18n/locales/fr.json
++++ b/mobile/src/i18n/locales/fr.json
+@@ -196,7 +196,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "La connexion à l'hôte a changé. Réessayez de reprendre la discussion.",
+-      "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail."
++      "metadataFailed": "Impossible de charger les métadonnées de l'espace de travail.",
++      "oldFolder": "Ce fil s’est déroulé dans {{folder}}, et son espace de travail a peut-être été déplacé depuis. Pour le reprendre, utilisez Orca sur votre ordinateur."
+     },
+     "interrupted": {
+       "failed": "Impossible de reprendre les chats interrompus.",
+diff --git a/mobile/src/i18n/locales/ja.json b/mobile/src/i18n/locales/ja.json
+index 73eddd4b392..5f0d847a8ba 100644
+--- a/mobile/src/i18n/locales/ja.json
++++ b/mobile/src/i18n/locales/ja.json
+@@ -194,7 +194,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "ホストとの接続が変わりました。もう一度再開してください。",
+-      "metadataFailed": "ワークスペースのメタデータを読み込めませんでした。"
++      "metadataFailed": "ワークスペースのメタデータを読み込めませんでした。",
++      "oldFolder": "このスレッドは {{folder}} で実行されていましたが、その後ワークスペースが移動した可能性があります。再開するには、コンピューターの Orca を使用してください。"
+     },
+     "interrupted": {
+       "failed": "中断されたチャットを再開できませんでした。",
+diff --git a/mobile/src/i18n/locales/ko.json b/mobile/src/i18n/locales/ko.json
+index 0d5f945129a..2200199291a 100644
+--- a/mobile/src/i18n/locales/ko.json
++++ b/mobile/src/i18n/locales/ko.json
+@@ -194,7 +194,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "호스트 연결이 변경되었습니다. 재개를 다시 시도하세요.",
+-      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다."
++      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다.",
++      "oldFolder": "이 스레드는 {{folder}}에서 실행되었으며, 그 후 워크스페이스가 이동했을 수 있습니다. 재개하려면 컴퓨터의 Orca를 사용하세요."
+     },
+     "interrupted": {
+       "failed": "중단된 채팅을 재개하지 못했습니다.",
+diff --git a/mobile/src/i18n/locales/pt.json b/mobile/src/i18n/locales/pt.json
+index e975db28e4d..6e18321d84b 100644
+--- a/mobile/src/i18n/locales/pt.json
++++ b/mobile/src/i18n/locales/pt.json
+@@ -196,7 +196,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "A conexão com o host mudou. Tente retomar a thread.",
+-      "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho."
++      "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho.",
++      "oldFolder": "Esta conversa foi executada em {{folder}}, e o espaço de trabalho dela pode ter sido movido desde então. Para retomá-la, use o Orca no seu computador."
+     },
+     "interrupted": {
+       "failed": "Não foi possível retomar os chats interrompidos.",
+diff --git a/mobile/src/i18n/locales/ru.json b/mobile/src/i18n/locales/ru.json
+index de10d966895..c01e08621b3 100644
+--- a/mobile/src/i18n/locales/ru.json
++++ b/mobile/src/i18n/locales/ru.json
+@@ -126,7 +126,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "Подключение к серверу изменилось. Попробуйте продолжить ещё раз.",
+-      "metadataFailed": "Невозможно загрузить метаданные рабочего пространства."
++      "metadataFailed": "Невозможно загрузить метаданные рабочего пространства.",
++      "oldFolder": "Этот тред работал в {{folder}}, и с тех пор его рабочее пространство могли перенести. Чтобы возобновить его, используйте Orca на компьютере."
+     },
+     "interrupted": {
+       "failed": "Не удалось продолжить прерванные чаты.",
+diff --git a/mobile/src/i18n/locales/tr.json b/mobile/src/i18n/locales/tr.json
+index cc97240ecfb..e7a6a4036b8 100644
+--- a/mobile/src/i18n/locales/tr.json
++++ b/mobile/src/i18n/locales/tr.json
+@@ -122,7 +122,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "Cihaz bağlantısı değişti. İleti dizisini sürdürmeyi yeniden deneyin.",
+-      "metadataFailed": "Çalışma alanı meta verileri yüklenemedi."
++      "metadataFailed": "Çalışma alanı meta verileri yüklenemedi.",
++      "oldFolder": "Bu ileti dizisi {{folder}} içinde çalıştı ve çalışma alanı o zamandan beri taşınmış olabilir. Sürdürmek için bilgisayarınızdaki Orca’yı kullanın."
+     },
+     "interrupted": {
+       "failed": "Kesintiye uğrayan sohbetler sürdürülemedi.",
+diff --git a/mobile/src/i18n/locales/zh-Hant.json b/mobile/src/i18n/locales/zh-Hant.json
+index b52a157da90..4145e0cb09f 100644
+--- a/mobile/src/i18n/locales/zh-Hant.json
++++ b/mobile/src/i18n/locales/zh-Hant.json
+@@ -122,7 +122,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "主機連線已變更。請再次嘗試繼續討論串。",
+-      "metadataFailed": "無法載入工作區中繼資料。"
++      "metadataFailed": "無法載入工作區中繼資料。",
++      "oldFolder": "此對話串曾在 {{folder}} 中執行，其工作區之後可能已移動。若要繼續，請使用電腦上的 Orca。"
+     },
+     "interrupted": {
+       "failed": "無法恢復已中斷的聊天。",
+diff --git a/mobile/src/i18n/locales/zh.json b/mobile/src/i18n/locales/zh.json
+index 7f283d053b8..6d0bce6e674 100644
+--- a/mobile/src/i18n/locales/zh.json
++++ b/mobile/src/i18n/locales/zh.json
+@@ -122,7 +122,8 @@
+     },
+     "resume": {
+       "hostConnectionChanged": "主机连接已变化，请重试恢复",
+-      "metadataFailed": "无法加载工作区元数据。"
++      "metadataFailed": "无法加载工作区元数据。",
++      "oldFolder": "此会话曾在 {{folder}} 中运行，其工作区之后可能已移动。要恢复，请使用电脑上的 Orca。"
+     },
+     "interrupted": {
+       "failed": "无法恢复已中断的聊天",
+diff --git a/src/cli/session-search/agent-session-search-format.ts b/src/cli/session-search/agent-session-search-format.ts
+index 38129af06d0..b19c6e7d183 100644
+--- a/src/cli/session-search/agent-session-search-format.ts
++++ b/src/cli/session-search/agent-session-search-format.ts
+@@ -5,6 +5,7 @@ import type {
+   AiVaultSearchResponse,
+   AiVaultSearchStatus
+ } from '#shared/ai-vault/search/ai-vault-search-types'
++import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
+ import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
+ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+ import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+@@ -29,7 +30,13 @@ function formatHit(hit: AiVaultSearchHit): string {
+     ? `    ${hit.evidence.role}: ${oneLine(hit.evidence.snippet)}`
+     : '    no text evidence for this match'
+   // Withheld for paired callers by the contract, so its absence is not a failure.
+-  const resume = hit.resumeCommand ? [`    resume: ${oneLine(hit.resumeCommand)}`] : []
++  const resume = hit.resumeCommand
++    ? [`    resume: ${oneLine(hit.resumeCommand)}`]
++    : hit.movedTo !== undefined
++      ? [
++          `    no resume command: this chat's folder ${oneLine(hit.cwd ?? '')} may have moved to a Windows drive`
++        ]
++      : []
+   return [header, evidence, ...resume].join('\n')
+ }
+ 
+@@ -139,6 +146,22 @@ function formatResults(
+   return [...body, '', ...footer, ...formatDebug(response.debug)].join('\n')
+ }
+ 
++/** Leaves only a resume command that runs in the workspace, never in the folder it moved out of. */
++export function withoutOldFolderCommands<T extends AiVaultSearchResponse>(response: T): T {
++  return response.kind === 'results'
++    ? { ...response, hits: response.hits.map(withoutOldFolderCommand) }
++    : response
++}
++
++function withoutOldFolderCommand(hit: AiVaultSearchHit): AiVaultSearchHit {
++  if (hit.movedTo === undefined) {
++    return hit
++  }
++  const { resumeCommand: _oldFolderCommand, ...rest } = hit
++  const resumeCommand = aiVaultResumeUsesOldFolder(hit) ? undefined : hit.movedTo?.resumeCommand
++  return resumeCommand ? { ...rest, resumeCommand } : rest
++}
++
+ export function formatSessionSearchResponse(
+   response: PrintableSessionSearchResponse,
+   invocation: SessionSearchInvocation
+diff --git a/src/cli/session-search/search.ts b/src/cli/session-search/search.ts
+index 0c5cda212bc..004fabbd976 100644
+--- a/src/cli/session-search/search.ts
++++ b/src/cli/session-search/search.ts
+@@ -2,7 +2,8 @@ import { createSessionSearchClient } from '#shared/ai-vault/search/ai-vault-sear
+ import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+ import {
+   formatSessionSearchResponse,
+-  formatSessionSearchStatus
++  formatSessionSearchStatus,
++  withoutOldFolderCommands
+ } from './agent-session-search-format'
+ import type { CommandHandler } from '../dispatch/dispatch'
+ import { followUpServerFlag } from '../hosts/remote-server-selection'
+@@ -49,6 +50,8 @@ export const SEARCH_HANDLERS: Record<string, CommandHandler> = {
+       request: command.request,
+       serverFlag: followUpServerFlag(flags)
+     }
+-    printResult(envelope(response), json, (value) => formatSessionSearchResponse(value, invocation))
++    printResult(envelope(withoutOldFolderCommands(response)), json, (value) =>
++      formatSessionSearchResponse(value, invocation)
++    )
+   }
+ }
+diff --git a/src/cli/skills/bundled-skill-guides.ts b/src/cli/skills/bundled-skill-guides.ts
+index 3be031a7d57..19cd18720fd 100644
+--- a/src/cli/skills/bundled-skill-guides.ts
++++ b/src/cli/skills/bundled-skill-guides.ts
+@@ -1419,6 +1419,7 @@ const ORCA_CLI_SEARCH_REFERENCE_MARKDOWN = [
+   "- Search for a distinctive phrase or identifier, not a description of the topic. An exact sentence matches as a phrase first, then as all of its words, then as any of them.",
+   "- `--scope all` (the default) and `--scope conversation` search user and assistant turns; tool output is excluded.",
+   "- Each hit carries the session, a snippet with the matched text marked, and, on this machine, a `resumeCommand`; a paired server withholds it. `--debug` adds the route the host used.",
++  "- A hit with `movedTo` ran in a folder that may have moved to a Windows drive since. Its `resumeCommand` runs in the new folder; when there is none, do not resume the session in the old `cwd` unless the user asks for that folder.",
+   "- Check `--index-status --json` first. Search runs only where a human turned it on under Settings → Agent Session Search; when `enabled` is false, say so and stop. There is no CLI way to turn it on.",
+   "- While `phase` is `indexing`, results can be incomplete. `--fresh` waits up to five seconds for the host to catch up, then searches anyway.",
+   "- `truncated.candidates: true` means the query matched more sessions than the host ranked; narrow it.",
+diff --git a/src/cli/skills/guides/orca-cli/references/search.md b/src/cli/skills/guides/orca-cli/references/search.md
+index abc5713975e..e405ea4a147 100644
+--- a/src/cli/skills/guides/orca-cli/references/search.md
++++ b/src/cli/skills/guides/orca-cli/references/search.md
+@@ -21,6 +21,7 @@ Search rules:
+ - Search for a distinctive phrase or identifier, not a description of the topic. An exact sentence matches as a phrase first, then as all of its words, then as any of them.
+ - `--scope all` (the default) and `--scope conversation` search user and assistant turns; tool output is excluded.
+ - Each hit carries the session, a snippet with the matched text marked, and, on this machine, a `resumeCommand`; a paired server withholds it. `--debug` adds the route the host used.
++- A hit with `movedTo` ran in a folder that may have moved to a Windows drive since. Its `resumeCommand` runs in the new folder; when there is none, do not resume the session in the old `cwd` unless the user asks for that folder.
+ - Check `--index-status --json` first. Search runs only where a human turned it on under Settings → Agent Session Search; when `enabled` is false, say so and stop. There is no CLI way to turn it on.
+ - While `phase` is `indexing`, results can be incomplete. `--fresh` waits up to five seconds for the host to catch up, then searches anyway.
+ - `truncated.candidates: true` means the query matched more sessions than the host ranked; narrow it.
+diff --git a/src/main/ai-vault-search/query/session-search-engine-types.ts b/src/main/ai-vault-search/query/session-search-engine-types.ts
+index 6558f54cf7c..2f87395f956 100644
+--- a/src/main/ai-vault-search/query/session-search-engine-types.ts
++++ b/src/main/ai-vault-search/query/session-search-engine-types.ts
+@@ -65,6 +65,7 @@ export type SessionSearchHit = {
+   title: string
+   cwd: string | null
+   branch: string | null
++  createdAt: string | null
+   updatedAt: string | null
+   subagentSource?: 'codex' | 'orca'
+   messageCount: number
+diff --git a/src/main/ai-vault-search/query/session-search-engine.ts b/src/main/ai-vault-search/query/session-search-engine.ts
+index 157cc362c2b..89d390e2a6f 100644
+--- a/src/main/ai-vault-search/query/session-search-engine.ts
++++ b/src/main/ai-vault-search/query/session-search-engine.ts
+@@ -319,6 +319,7 @@ function sessionFields(
+     title: session.title,
+     cwd: session.cwd,
+     branch: session.branch,
++    createdAt: session.created_at,
+     updatedAt: session.updated_at,
+     ...(session.subagent_source ? { subagentSource: session.subagent_source } : {}),
+     messageCount: session.message_count,
+diff --git a/src/main/ai-vault-search/query/session-search-hit-ranking.ts b/src/main/ai-vault-search/query/session-search-hit-ranking.ts
+index 68b64782c88..f4d64b4d3d7 100644
+--- a/src/main/ai-vault-search/query/session-search-hit-ranking.ts
++++ b/src/main/ai-vault-search/query/session-search-hit-ranking.ts
+@@ -18,6 +18,7 @@ export type SessionRow = {
+   title: string
+   cwd: string | null
+   branch: string | null
++  created_at: string | null
+   updated_at: string | null
+   subagent_source?: 'codex' | 'orca' | null
+   message_count: number
+diff --git a/src/main/ai-vault-search/query/session-search-retrieval.ts b/src/main/ai-vault-search/query/session-search-retrieval.ts
+index 9ff088f3ecd..c14608e4699 100644
+--- a/src/main/ai-vault-search/query/session-search-retrieval.ts
++++ b/src/main/ai-vault-search/query/session-search-retrieval.ts
+@@ -56,7 +56,7 @@ export const SESSION_COLUMN_LIST = (
+     'resume_command',
+     'content_hash',
+     'content_hash_count'
+-  ] as const satisfies readonly (keyof SessionRow | 'cwd_key' | 'created_at')[]
++  ] as const satisfies readonly (keyof SessionRow | 'cwd_key')[]
+ ).join(', ')
+ 
+ export type RetrievalScope = {
+diff --git a/src/main/ai-vault-search/session-search-service-registry.ts b/src/main/ai-vault-search/session-search-service-registry.ts
+index f4df80d14f4..b5655888615 100644
+--- a/src/main/ai-vault-search/session-search-service-registry.ts
++++ b/src/main/ai-vault-search/session-search-service-registry.ts
+@@ -21,6 +21,7 @@ import {
+   AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+   type AiVaultSearchNamedSession
+ } from '../../shared/ai-vault/search/ai-vault-search-title-match'
++import { readChatFolderMoves, withMovedChatFolders } from '../ai-vault/scope/moved-chat-folders'
+ import { isValidCustomAcpAgentId } from '#shared/acp/custom-acp-agents'
+ import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
+ import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
+@@ -116,6 +117,11 @@ export async function searchSessionService(
+   if (result.kind !== 'results') {
+     return result
+   }
++  const found = await withMovedChatFolders(
++    result.hits.filter((hit) => acceptsAgent(hit.agent)),
++    await readChatFolderMoves(),
++    (hit) => hit.source.filePath
++  )
+   const shouldRedact = options?.redact !== false
+   const { debug, ...fields } = result
+   return {
+@@ -123,9 +129,7 @@ export async function searchSessionService(
+     ...(!includesUnfilteredCustomAcp && compatibleAgents.length === 0
+       ? { page: { cursor: null, hasMore: false } }
+       : {}),
+-    hits: result.hits
+-      .filter((hit) => acceptsAgent(hit.agent))
+-      .map((hit) => (shouldRedact ? redactForTransport(hit, transport) : hit)),
++    hits: shouldRedact ? found.map((hit) => redactForTransport(hit, transport)) : found,
+     truncated: {
+       ...result.truncated,
+       candidates: result.truncated.candidates || namesCut,
+diff --git a/src/main/ai-vault/listing/session-list-result-validation.ts b/src/main/ai-vault/listing/session-list-result-validation.ts
+index 177dc832b19..30d14dd4768 100644
+--- a/src/main/ai-vault/listing/session-list-result-validation.ts
++++ b/src/main/ai-vault/listing/session-list-result-validation.ts
+@@ -73,6 +73,7 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
+       .max(AI_VAULT_SCOPE_PATHS_MAX_COUNT)
+       .optional()
+       .catch(undefined),
++    latestCwd: z.string().optional().catch(undefined),
+     branch: z.string().nullable(),
+     model: z.string().nullable(),
+     filePath: z.string(),
+diff --git a/src/main/ai-vault/parsing/session-accumulator-snapshot.ts b/src/main/ai-vault/parsing/session-accumulator-snapshot.ts
+index b2fb6045bdd..055d009ddb0 100644
+--- a/src/main/ai-vault/parsing/session-accumulator-snapshot.ts
++++ b/src/main/ai-vault/parsing/session-accumulator-snapshot.ts
+@@ -82,6 +82,7 @@ export function readSessionAccumulatorSnapshot(
+     title: null,
+     fallbackTitle: null,
+     cwd: null,
++    latestCwd: typeof value.latestCwd === 'string' ? value.latestCwd : undefined,
+     branch: null,
+     model: null,
+     createdAt: null,
+diff --git a/src/main/ai-vault/parsing/session-scanner-accumulator.ts b/src/main/ai-vault/parsing/session-scanner-accumulator.ts
+index 5122fb7544a..3e6b85e83d6 100644
+--- a/src/main/ai-vault/parsing/session-scanner-accumulator.ts
++++ b/src/main/ai-vault/parsing/session-scanner-accumulator.ts
+@@ -84,6 +84,7 @@ export function cloneSessionAccumulator(accumulator: SessionAccumulator): Sessio
+     title: accumulator.title,
+     fallbackTitle: accumulator.fallbackTitle,
+     cwd: accumulator.cwd,
++    latestCwd: accumulator.latestCwd,
+     branch: accumulator.branch,
+     model: accumulator.model,
+     filePath: accumulator.filePath,
+@@ -167,6 +168,9 @@ export function finalizeSession(
+     title,
+     ...(options.titleKind ? { titleKind: options.titleKind } : {}),
+     cwd: accumulator.cwd,
++    ...(accumulator.latestCwd && accumulator.latestCwd !== accumulator.cwd
++      ? { latestCwd: accumulator.latestCwd }
++      : {}),
+     branch: accumulator.branch,
+     model: accumulator.model,
+     filePath: accumulator.filePath,
+@@ -239,6 +243,9 @@ export function updateLatestLocation(
+   if (!Number.isFinite(parsed) || parsed < accumulator.latestTimestampMs) {
+     return
+   }
++  if (accumulator.agent === 'claude') {
++    accumulator.latestCwd = extractString(record.cwd) ?? accumulator.latestCwd
++  }
+   const branch = extractString(record.gitBranch)
+   if (branch) {
+     accumulator.branch = branch
+diff --git a/src/main/ai-vault/runtime-hosts/runtime-session-scanner.ts b/src/main/ai-vault/runtime-hosts/runtime-session-scanner.ts
+index 0ee5acf552d..60f453db9c8 100644
+--- a/src/main/ai-vault/runtime-hosts/runtime-session-scanner.ts
++++ b/src/main/ai-vault/runtime-hosts/runtime-session-scanner.ts
+@@ -39,6 +39,7 @@ import {
+   readRuntimeAiVaultDeleteSessionResponse,
+   runtimeAiVaultDeleteSessionParams
+ } from '#shared/ai-vault/contracts/ai-vault-runtime-session-delete'
++import { AiVaultSessionMovedToSchema } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
+ import type { RuntimeAiVaultHostInfo, RuntimeAiVaultScanOptions } from './ai-vault-runtime-scan'
+ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+ 
+@@ -46,6 +47,7 @@ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+ const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
+   z.object({
+     useRealCodexHome: z.boolean(),
++    chatFolder: z.object({ movedTo: AiVaultSessionMovedToSchema }).optional(),
+     cliForkSource: AiVaultChatForkSourceSchema.optional(),
+     substituteCodexHome: z.string().optional(),
+     installedAgentCommand: z.string().optional(),
+@@ -205,6 +207,10 @@ export async function prepareRuntimeAiVaultSessionResume(
+     copying ? { observeOnly: true } : { wake: true, personAsked: true }
+   )
+   if (response.ok !== true) {
++    // An older host doesn't know the question; the row stands as it is.
++    if ('chatFolder' in args && response.error.code === 'invalid_argument') {
++      return { useRealCodexHome: false }
++    }
+     throw new Error(response.error.message)
+   }
+   const parsed = aiVaultPrepareSessionResumeResultSchema.safeParse(response.result)
+diff --git a/src/main/ai-vault/scope/moved-chat-folders.test.ts b/src/main/ai-vault/scope/moved-chat-folders.test.ts
+new file mode 100644
+index 00000000000..489b7f1a4ee
+--- /dev/null
++++ b/src/main/ai-vault/scope/moved-chat-folders.test.ts
+@@ -0,0 +1,134 @@
++import { afterEach, expect, it, vi } from 'vitest'
++import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
++import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
++import type { MovingDistroWorktree } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
++import { chatFoldersOf, withMovedChatFolders } from './moved-chat-folders'
++
++afterEach(() => vi.useRealTimers())
++
++const BEFORE = '2026-12-01T00:00:00.000Z'
++const MOVED = '2026-12-02T00:00:00.000Z'
++const AFTER = '2026-12-03T00:00:00.000Z'
++
++const worktree = (name: string, keepsSavedState?: true): MovingDistroWorktree => ({
++  repoIds: ['repo'],
++  repoPath: 'D:\\repo',
++  entry: `D:\\repo\\.git\\worktrees\\${name}`,
++  oldPath: `/home/ada/${name}`,
++  targetPath: `D:\\work\\${name}`,
++  targetInDistro: `/mnt/d/work/${name}`,
++  onlyInOldFolder: { names: [], total: 0 },
++  branch: null,
++  commit: '',
++  ...(keepsSavedState ? { keepsSavedState } : {})
++})
++const MOVE = {
++  movedAt: Date.parse(MOVED),
++  folders: chatFoldersOf({
++    version: 1,
++    migrationId: 'move',
++    profileId: 'default',
++    projectId: 'project',
++    distro: 'Ubuntu',
++    worktrees: [worktree('app'), worktree('app/kept', true)],
++    stayed: ['/home/ada/app/stayed'],
++    phase: 'finished',
++    worktreeIds: [],
++    rewrittenStores: [],
++    createdAt: MOVED
++  })
++}
++
++const chat = (cwd: string, more: Partial<AiVaultSession> = {}): AiVaultSession => ({
++  ...aiVaultSessionAt(cwd),
++  filePath: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.claude\\chat.jsonl',
++  createdAt: BEFORE,
++  updatedAt: BEFORE,
++  resumeCommand: `cd '${cwd}' && claude --resume chat`,
++  ...more
++})
++const movedTo = async (session: AiVaultSession, newFolderExists = true) =>
++  (
++    await withMovedChatFolders(
++      [session],
++      [MOVE],
++      ({ filePath }) => filePath,
++      async () => newFolderExists
++    )
++  )[0].movedTo
++
++it('names the new folder of a chat that ended before its folder moved', async () => {
++  await expect(movedTo(chat('/home/ada/app/src'))).resolves.toEqual({
++    cwd: 'D:\\work\\app\\src',
++    cwdInDistro: '/mnt/d/work/app/src',
++    resumeCommand: "cd '/mnt/d/work/app/src' && claude --resume chat"
++  })
++})
++
++it('tells Codex to stay in the new folder, not to ask for the saved one', async () => {
++  const resumeCommand = "cd '/home/ada/app' && CODEX_HOME='/home/ada/.codex-a' codex resume 'chat'"
++  await expect(movedTo(chat('/home/ada/app', { agent: 'codex', resumeCommand }))).resolves.toEqual({
++    cwd: 'D:\\work\\app',
++    cwdInDistro: '/mnt/d/work/app',
++    resumeCommand:
++      "cd '/mnt/d/work/app' && CODEX_HOME='/home/ada/.codex-a' codex resume -c tui.resume_cwd=current 'chat'"
++  })
++})
++
++it('never sends a chat to the new folder when it went on in the old one or the new one is gone', async () => {
++  await expect(movedTo(chat('/home/ada/app', { updatedAt: AFTER }))).resolves.toBeNull()
++  await expect(movedTo(chat('/home/ada/app'), false)).resolves.toBeNull()
++  await expect(
++    movedTo(chat('/home/ada/app', { updatedAt: AFTER, latestCwd: '/mnt/d/work/app2' }))
++  ).resolves.toBeNull()
++  await expect(
++    movedTo(chat('/home/ada/app', { updatedAt: AFTER, latestCwd: '/mnt/d/work/app/src' }))
++  ).resolves.toMatchObject({ cwd: 'D:\\work\\app' })
++})
++
++it('leaves chats of folders that did not move alone', async () => {
++  for (const session of [
++    chat('/home/ada/app2'),
++    chat('/home/ada/app/stayed/src'),
++    chat('/home/ada/app/kept'),
++    chat('/home/ada/app', { filePath: '\\\\wsl.localhost\\Debian\\home\\ada\\chat.jsonl' }),
++    chat('/home/ada/app', { createdAt: AFTER, updatedAt: AFTER })
++  ]) {
++    await expect(movedTo(session)).resolves.toBeUndefined()
++  }
++})
++
++it('asks about a later page of a Codex thread, which may be older than its page', async () => {
++  const laterPage =
++    'rollout-2026-12-03T00-00-00-019a0000-0000-7000-8000-000000000001_019a0000-0000-7000-8000-000000000002.jsonl'
++  const page = (cwd: string): AiVaultSession =>
++    chat(cwd, {
++      agent: 'codex',
++      createdAt: AFTER,
++      updatedAt: AFTER,
++      filePath: `\\\\wsl.localhost\\Ubuntu\\home\\ada\\.codex\\sessions\\${laterPage}`
++    })
++  await expect(movedTo(page('/home/ada/app/src'))).resolves.toBeNull()
++  await expect(movedTo(page('/mnt/d/work/app'))).resolves.toBeUndefined()
++})
++
++it('never has more than one file call hanging on a drive that does not answer', async () => {
++  vi.useFakeTimers()
++  const answer = Promise.withResolvers<boolean>()
++  const isFolder = vi.fn(() => answer.promise)
++  const rows = ['a', 'b', 'c'].map((name) => chat(`/home/ada/app/${name}`))
++  const list = async () =>
++    (await withMovedChatFolders(rows, [MOVE], ({ filePath }) => filePath, isFolder)).map(
++      (row) => row.movedTo?.cwd
++    )
++  const listed = Promise.all([list(), list()])
++  await vi.advanceTimersByTimeAsync(10_000)
++  const asks = [undefined, undefined, undefined]
++  await expect(listed).resolves.toEqual([asks, asks])
++  await list()
++  expect(isFolder).toHaveBeenCalledTimes(1)
++
++  answer.resolve(true)
++  await vi.advanceTimersByTimeAsync(0)
++  await expect(list()).resolves.toEqual(['a', 'b', 'c'].map((name) => `D:\\work\\app\\${name}`))
++})
+diff --git a/src/main/ai-vault/scope/moved-chat-folders.ts b/src/main/ai-vault/scope/moved-chat-folders.ts
+new file mode 100644
+index 00000000000..7ba8a630ee8
+--- /dev/null
++++ b/src/main/ai-vault/scope/moved-chat-folders.ts
+@@ -0,0 +1,169 @@
++/** Marks chats whose folder "Move to your Windows drive…" moved out of its distro. */
++import type { AiVaultSessionMovedTo } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
++import type {
++  AiVaultChatFolderRequest,
++  AiVaultPrepareSessionResumeResult
++} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
++import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
++import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
++import { errorMessage } from '#shared/errors/error-message'
++import { parseWslUncPath } from '#shared/file-access/wsl-paths'
++import {
++  movedDistroFolder,
++  movedFolderInDistro,
++  type MovedFolders
++} from '#shared/wsl-move/moved-folder-path'
++import { readActiveProfile } from '../../orca-profiles/profile-index-store'
++import { parseCanonicalCodexRollout } from '../scanners/codex/codex-session-root-dedup'
++import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
++import {
++  listDistroWorktreeMoves,
++  type DistroWorktreeMove
++} from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
++import { isFolderInReach } from './moved-folder-reach'
++import { movedFoldersOf } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-rekey'
++
++type ChatFolderMove = { movedAt: number; folders: MovedFolders }
++
++type ChatRow = Pick<AiVaultSession, 'cwd'> &
++  Partial<
++    Pick<
++      AiVaultSession,
++      'agent' | 'createdAt' | 'updatedAt' | 'latestCwd' | 'movedTo' | 'resumeCommand'
++    >
++  >
++
++/** The active profile's finished moves, oldest first; null when unreadable. Reads only Orca's own journal, never a distro. */
++export async function readChatFolderMoves(): Promise<ChatFolderMove[] | null> {
++  if (process.platform !== 'win32') {
++    return []
++  }
++  try {
++    const userDataPath = getProfileUserDataPath()
++    const moves = listDistroWorktreeMoves(userDataPath).filter(
++      ({ phase }) => phase === 'profile-rewritten' || phase === 'finished'
++    )
++    if (moves.length === 0) {
++      return []
++    }
++    const profile = await readActiveProfile(userDataPath)
++    if (!profile) {
++      throw new Error('active_profile_unreadable')
++    }
++    return moves
++      .filter(({ profileId }) => profileId === profile.id)
++      .map((move) => ({ movedAt: Date.parse(move.createdAt), folders: chatFoldersOf(move) }))
++      .toSorted((a, b) => a.movedAt - b.movedAt)
++  } catch (error) {
++    console.warn('[ai-vault] Could not read the moved workspaces:', errorMessage(error))
++    return null
++  }
++}
++
++/** Where both folders were kept, the old one is still a workspace of its own. */
++export function chatFoldersOf(move: DistroWorktreeMove): MovedFolders {
++  const folders = movedFoldersOf(move)
++  const kept = move.worktrees.filter(({ keepsSavedState }) => keepsSavedState)
++  return { ...folders, stayed: [...folders.stayed, ...kept.map(({ oldPath }) => oldPath)] }
++}
++
++/** `movedTo` for each chat of a moved folder; null where the user has to choose. */
++export async function withMovedChatFolders<T extends ChatRow>(
++  rows: readonly T[],
++  moves: readonly ChatFolderMove[] | null,
++  filePathOf: (row: T) => string | undefined,
++  isFolder?: (path: string) => Promise<boolean>
++): Promise<T[]> {
++  const checks = new Map<string, Promise<boolean>>()
++  const inReach = (path: string): Promise<boolean> => {
++    const check = checks.get(path) ?? isFolderInReach(path, isFolder)
++    checks.set(path, check)
++    return check
++  }
++  return Promise.all(
++    rows.map(async (row) => {
++      const movedTo = newFolderOf(row, filePathOf(row), moves)
++      return movedTo === undefined
++        ? row
++        : { ...row, movedTo: movedTo && (await inReach(movedTo.cwd)) ? movedTo : null }
++    })
++  )
++}
++
++/** Answers a start from a history row, whose list may be from before the move. */
++export async function chatFolderNow(
++  request: AiVaultChatFolderRequest
++): Promise<AiVaultPrepareSessionResumeResult> {
++  const { agent, filePath, chatFolder } = request
++  const [{ movedTo }] = await withMovedChatFolders<ChatRow>(
++    [{ agent, ...chatFolder }],
++    await readChatFolderMoves(),
++    () => filePath
++  )
++  return { useRealCodexHome: false, chatFolder: movedTo === undefined ? {} : { movedTo } }
++}
++
++function newFolderOf(
++  row: ChatRow,
++  filePath: string | undefined,
++  moves: readonly ChatFolderMove[] | null
++): AiVaultSessionMovedTo | null | undefined {
++  if (moves?.length === 0 || !row.cwd) {
++    return undefined
++  }
++  const share = parseWslUncPath(row.cwd)
++  // A Linux path names no distro, but the chat's file does.
++  const distro = share?.distro ?? (filePath ? parseWslUncPath(filePath)?.distro : undefined)
++  if (!moves) {
++    // It may have moved: ask rather than start in the old folder silently.
++    return distro ? null : undefined
++  }
++  const cwd = share?.linuxPath ?? row.cwd
++  // Codex pages one thread into several files, and a later one says only when its page began.
++  const isLaterPage =
++    row.agent === 'codex' && filePath && parseCanonicalCodexRollout(filePath)?.isRoot === false
++  const began = isLaterPage ? Number.NaN : Date.parse(row.createdAt ?? '')
++  const lastActive = Date.parse(row.updatedAt ?? '')
++  for (const { movedAt, folders } of moves) {
++    // One begun after the move is no chat of the moved workspace; the path may be another's by now.
++    if (!distro || distro.toLowerCase() !== folders.distro.toLowerCase() || began >= movedAt) {
++      continue
++    }
++    const to = movedDistroFolder(cwd, folders)
++    const toInDistro = movedFolderInDistro(cwd, folders)
++    if (!to || !toInDistro) {
++      continue
++    }
++    // It went on in the old folder after the move, or that can't be told.
++    if (!(lastActive < movedAt) && !isInNewFolder(row.latestCwd, folders)) {
++      return null
++    }
++    const resumeCommand = commandInFolder(row, row.cwd, toInDistro)
++    return { cwd: to, cwdInDistro: toInDistro, ...(resumeCommand ? { resumeCommand } : {}) }
++  }
++  return undefined
++}
++
++const isInNewFolder = (cwd: string | undefined, folders: MovedFolders): boolean =>
++  folders.moved.some(
++    ({ toInDistro }) => cwd === toInDistro || cwd?.startsWith(`${toInDistro}/`) === true
++  )
++
++function commandInFolder(row: ChatRow, from: string, to: string): string | null {
++  const start = `cd ${quoteStartupArg(from, 'posix')} && `
++  if (!row.resumeCommand?.startsWith(start)) {
++    return null
++  }
++  const command = row.resumeCommand.slice(start.length)
++  const resume = row.agent === 'codex' ? codexResumeInCurrentFolder(command) : command
++  return resume && `cd ${quoteStartupArg(to, 'posix')} && ${resume}`
++}
++
++/** Codex would else ask whether to go back to the folder it saved. */
++function codexResumeInCurrentFolder(command: string): string | null {
++  const resumed = command.replace(
++    /(^| )codex resume (?=\S+$)/,
++    '$1codex resume -c tui.resume_cwd=current '
++  )
++  return resumed === command ? null : resumed
++}
+diff --git a/src/main/ai-vault/scope/moved-folder-reach.ts b/src/main/ai-vault/scope/moved-folder-reach.ts
+new file mode 100644
+index 00000000000..f8188aef9cf
+--- /dev/null
++++ b/src/main/ai-vault/scope/moved-folder-reach.ts
+@@ -0,0 +1,54 @@
++/** Whether moved workspaces' folders are there, without letting a drive that hangs hold up other file work. */
++import { stat } from 'node:fs/promises'
++import { win32 } from 'node:path'
++import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
++import { distroKeptStopped } from '../../git/worktrees/catalog/worktree-stopped-distro'
++
++type DriveChecks = {
++  /** The last check in line: a call that hangs keeps one of Node's few file workers, so one runs at a time. */
++  last: Promise<unknown>
++  waiting: Map<string, Promise<boolean>>
++  hangs: boolean
++}
++
++const FOLDER_CHECK_TIMEOUT_MS = 2_000
++const drives = new Map<string, DriveChecks>()
++
++/** False as well when no answer comes in time, and at once while the drive's last check still hangs. */
++export function isFolderInReach(
++  path: string,
++  isFolder: (path: string) => Promise<boolean> = isDirectory
++): Promise<boolean> {
++  const drive = win32.parse(path).root.toLowerCase()
++  const checks = drives.get(drive) ?? { last: Promise.resolve(), waiting: new Map(), hangs: false }
++  drives.set(drive, checks)
++  let check = checks.waiting.get(path)
++  if (!check) {
++    check = checks.last
++      .then(() => (checks.hangs ? false : answerInTime(checks, path, isFolder)))
++      .finally(() => checks.waiting.delete(path))
++    checks.waiting.set(path, check)
++    checks.last = check
++  }
++  return withTimeout(check, FOLDER_CHECK_TIMEOUT_MS, false)
++}
++
++async function answerInTime(
++  checks: DriveChecks,
++  path: string,
++  isFolder: (path: string) => Promise<boolean>
++): Promise<boolean> {
++  const call = isFolder(path).catch(() => false)
++  const answer = await withTimeout<boolean | null>(call, FOLDER_CHECK_TIMEOUT_MS, null)
++  if (answer === null) {
++    checks.hangs = true
++    void call.then(() => {
++      checks.hangs = false
++    })
++  }
++  return answer ?? false
++}
++
++// The letter may lead into a distro by now, which a look would start.
++const isDirectory = async (path: string): Promise<boolean> =>
++  (await distroKeptStopped(path)) === null && (await stat(path)).isDirectory()
+diff --git a/src/main/ai-vault/session-scanner-types.ts b/src/main/ai-vault/session-scanner-types.ts
+index ad7c00a1f2c..656c84127b0 100644
+--- a/src/main/ai-vault/session-scanner-types.ts
++++ b/src/main/ai-vault/session-scanner-types.ts
+@@ -210,6 +210,8 @@ export type SessionAccumulator = {
+   title: string | null
+   fallbackTitle: string | null
+   cwd: string | null
++  // Claude only: a resume in another folder leaves cwd at the first one.
++  latestCwd?: string
+   branch: string | null
+   model: string | null
+   filePath: string
+diff --git a/src/main/ai-vault/structured-sessions/structured-session-ownership.ts b/src/main/ai-vault/structured-sessions/structured-session-ownership.ts
+index 76af9e5805d..d95120e5895 100644
+--- a/src/main/ai-vault/structured-sessions/structured-session-ownership.ts
++++ b/src/main/ai-vault/structured-sessions/structured-session-ownership.ts
+@@ -156,7 +156,8 @@ export function projectStructuredAiVaultSearchResponse(
+       if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
+         return []
+       }
+-      const { resumeCommand: _resumeCommand, ...owned } = hit
++      // `movedTo` carries a terminal command too.
++      const { resumeCommand: _resumeCommand, movedTo: _movedTo, ...owned } = hit
+       const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
+       return [{ row, ownership, filePath }]
+     }
+diff --git a/src/main/ipc/ai-vault/ai-vault-resume.ts b/src/main/ipc/ai-vault/ai-vault-resume.ts
+index d4ed5983c7c..ff7513fa798 100644
+--- a/src/main/ipc/ai-vault/ai-vault-resume.ts
++++ b/src/main/ipc/ai-vault/ai-vault-resume.ts
+@@ -1,5 +1,6 @@
+ import { AiVaultPrepareSessionResumeParams } from '#shared/rpc-contract/ai-vault/ai-vault-params'
+ import { prepareStructuredChatCliFork } from '../../ai-vault/structured-sessions/structured-chat-cli-fork'
++import { chatFolderNow } from '../../ai-vault/scope/moved-chat-folders'
+ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+ import type {
+   AiVaultPrepareSessionResumeRequest,
+@@ -62,6 +63,7 @@ export async function prepareAiVaultSessionResume(
+     if (
+       !('sourceChat' in args) &&
+       !('copyCommandOnly' in args) &&
++      !('chatFolder' in args) &&
+       args.agent === 'antigravity' &&
+       !args.fork
+     ) {
+@@ -87,6 +89,9 @@ export async function prepareAiVaultSessionResume(
+   if (executionHost?.kind === 'ssh') {
+     return { useRealCodexHome: false }
+   }
++  if ('chatFolder' in args) {
++    return chatFolderNow(args)
++  }
+   if ('copyCommandOnly' in args) {
+     return withInstalledOpenCode2Command(args, { useRealCodexHome: false })
+   }
+diff --git a/src/main/orca-profiles/profile-index-store.ts b/src/main/orca-profiles/profile-index-store.ts
+index 9c5767c21ea..a49f1262d5f 100644
+--- a/src/main/orca-profiles/profile-index-store.ts
++++ b/src/main/orca-profiles/profile-index-store.ts
+@@ -78,17 +78,24 @@ function getOwnedState(indexPath: string): OwnedProfileIndexState | null {
+ 
+ /** Read-only connector previews must not initialize or repair a server profile. */
+ export async function readActiveProfileCloud(userDataPath: string) {
++  return (await readActiveProfile(userDataPath))?.cloud
++}
++
++/** Never initializes or repairs the index; undefined when it can't be read. */
++export async function readActiveProfile(
++  userDataPath: string
++): Promise<OrcaProfileSummary | undefined> {
+   const path = getOrcaProfileIndexPath(userDataPath)
+   const ownedIndex = getOwnedState(path)?.index
+   if (ownedIndex) {
+-    return getActiveProfile(ownedIndex).cloud
++    return getActiveProfile(ownedIndex)
+   }
+   const read = (file: string) =>
+     readFile(file, 'utf8')
+       .then((json) => normalizeProfileIndex(JSON.parse(json)))
+       .catch(() => null)
+   const index = (await read(path)) ?? (await read(`${path}.bak`))
+-  return index ? getActiveProfile(index).cloud : undefined
++  return index ? getActiveProfile(index) : undefined
+ }
+ 
+ export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
+diff --git a/src/main/runtime/rpc/methods/history/ai-vault.ts b/src/main/runtime/rpc/methods/history/ai-vault.ts
+index 9b76eacd5b9..b414d7746a0 100644
+--- a/src/main/runtime/rpc/methods/history/ai-vault.ts
++++ b/src/main/runtime/rpc/methods/history/ai-vault.ts
+@@ -52,6 +52,7 @@ import {
+   AiVaultPrepareSessionResumeParams,
+   AiVaultSessionTitlesParams
+ } from '#shared/rpc-contract/ai-vault/ai-vault-params'
++import { chatFolderNow } from '../../../../ai-vault/scope/moved-chat-folders'
+ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+ 
+ export const AI_VAULT_METHODS = [
+@@ -192,6 +193,9 @@ export const AI_VAULT_METHODS = [
+           runtime.prepareAiVaultSessionResume(args)
+         )
+       }
++      if ('chatFolder' in params) {
++        return chatFolderNow({ ...params, executionHostId: LOCAL_EXECUTION_HOST_ID })
++      }
+       if ('copyCommandOnly' in params) {
+         return withInstalledOpenCode2Command(params, { useRealCodexHome: false })
+       }
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/search/ai-vault-search-session.ts b/src/renderer/src/components/right-sidebar/ai-vault/search/ai-vault-search-session.ts
+index baeb406c139..2e6c1aadf43 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/search/ai-vault-search-session.ts
++++ b/src/renderer/src/components/right-sidebar/ai-vault/search/ai-vault-search-session.ts
+@@ -19,11 +19,12 @@ export function aiVaultSearchHitToSession(
+     sessionId: hit.sessionId,
+     title: hit.title,
+     cwd: hit.cwd,
++    ...(hit.movedTo === undefined ? {} : { movedTo: hit.movedTo }),
+     branch: hit.branch,
+     model: null,
+     filePath,
+     codexHome: hit.source.codexHome ?? null,
+-    createdAt: null,
++    createdAt: hit.createdAt ?? null,
+     updatedAt: hit.updatedAt,
+     modifiedAt: timestamp,
+     messageCount: hit.messageCount,
+@@ -63,6 +64,10 @@ function withAiVaultHistoryPreviews(
+       ? {
+           ...withAiVaultSessionCwdAliases(hitSession, row),
+           subagentSource: row.subagentSource ?? hitSession.subagentSource,
++          // The index doesn't know where the chat last ran.
++          ...(row.latestCwd && hitSession.updatedAt === row.updatedAt
++            ? { latestCwd: row.latestCwd }
++            : {}),
+           ...(row.antigravityArtifactPath
+             ? { antigravityArtifactPath: row.antigravityArtifactPath }
+             : {})
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
+index f87deae559d..14039b04710 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork.ts
+@@ -14,6 +14,7 @@ import {
+   dropDeletedRemoteResumeCwd,
+   prepareAiVaultSessionForFork
+ } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
++import { historySessionToStart } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+ import { isAiVaultOwnershipRefusal } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
+ import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
+ import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
+@@ -60,7 +61,7 @@ export function describeAiVaultCliForkFailure(message: string): string {
+     : hostCopyMessageText(code ?? message)
+ }
+ 
+-/** Confirm queued prompts, fork a chat-owned history row, and hold the shared claim through launch. */
++/** Confirm the folder and queued prompts, fork a chat-owned history row, and hold the shared claim through launch. */
+ export async function launchAiVaultCliFork(args: {
+   session: AiVaultSession
+   worktreeId: string
+@@ -98,6 +99,13 @@ export async function launchAiVaultCliFork(args: {
+     if (controller.signal.aborted || (owner && !matchesWebSessionIntentOwner(owner))) {
+       throw conversationHostUnavailableError()
+     }
++    const allowed = await historySessionToStart(session, confirm, { signal: controller.signal })
++    if (controller.signal.aborted) {
++      throw conversationHostUnavailableError()
++    }
++    if (!allowed) {
++      return
++    }
+     if (chatSessionId) {
+       const confirmed = await confirmNativeChatCliForkQueuedPrompts({
+         sessionId: chatSessionId,
+@@ -117,7 +125,7 @@ export async function launchAiVaultCliFork(args: {
+         throw conversationHostUnavailableError()
+       }
+     }
+-    const prepared = await prepareAiVaultSessionForFork(session)
++    const prepared = await prepareAiVaultSessionForFork(allowed)
+     const target = await dropDeletedRemoteResumeCwd(prepared.session)
+     const startup = buildAiVaultCliForkStartupForWorktree({
+       state: useAppStore.getState(),
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
+index 2f6112a4541..ef37366fca0 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-actions/ai-vault-session-launch-actions.ts
+@@ -6,11 +6,18 @@ import {
+ import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+ import { useCallback, useContext, useRef, useState } from 'react'
+ import { toast } from 'sonner'
+-import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
++import {
++  ConfirmationDialogContext,
++  type ConfirmationDialogContextValue
++} from '@/lib/confirmation/confirmation-dialog-context'
+ import {
+   buildAiVaultResumeCopyCommandForWorktree,
+   buildAiVaultResumeStartupForWorktree
+ } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
++import {
++  historySessionInCurrentFolder,
++  historySessionToStart
++} from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+ import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
+ import { useAppStore } from '@/store/index'
+ import {
+@@ -21,7 +28,10 @@ import {
+ import { translate } from '@/i18n/i18n'
+ import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
+ import { loadHostPreparedAiVaultContinuation } from './ai-vault-session-continuation'
+-import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
++import {
++  canContinueAiVaultSessionInNewSession,
++  prepareAiVaultSessionContinuation
++} from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
+ import { isHostPreparedAiVaultHandoff } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+ import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+ import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+@@ -45,6 +55,35 @@ import type { AgentSessionContinuationRequest } from '../../../../../../shared/a
+ type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
+   Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
+ 
++const sessionToStart = (
++  session: AiVaultSession,
++  worktreeId: string | undefined,
++  confirm: ConfirmationDialogContextValue | null
++): Promise<AiVaultSession | null> =>
++  historySessionToStart(session, confirm, {
++    canHandOff: canContinueAiVaultSessionInNewSession(session, worktreeId)
++  })
++
++const confirmThen = (
++  confirm: ConfirmationDialogContextValue | null,
++  onAgreed: () => void
++): ConfirmationDialogContextValue | null =>
++  confirm &&
++  (async (options) => {
++    const agreed = await confirm(options)
++    if (agreed) {
++      onAgreed()
++    }
++    return agreed
++  })
++
++const prepareContinuation = async (
++  target: Parameters<typeof loadHostPreparedAiVaultContinuation>[0]
++): Promise<AgentSessionContinuationRequest | null> =>
++  isHostPreparedAiVaultHandoff(target.session)
++    ? loadHostPreparedAiVaultContinuation(target)
++    : prepareAiVaultSessionContinuation(target)
++
+ export function useAiVaultSessionLaunchActions({
+   activeWorktree,
+   activeWorktreeId,
+@@ -91,11 +130,21 @@ export function useAiVaultSessionLaunchActions({
+       if (session.structuredSession) {
+         return
+       }
+-      const isCurrent = beginAsyncClipboardCopy()
++      const targetId = worktreeId ?? activeWorktreeId ?? activeWorktree?.id
++      let isCurrent = beginAsyncClipboardCopy()
+       let command: string
+       try {
+-        const preparedSession = await prepareAiVaultSessionForCopy(
++        const allowed = await sessionToStart(
+           session,
++          targetId,
++          // Agreeing is a newer request than anything copied while the question was open.
++          confirmThen(confirm, () => (isCurrent = beginAsyncClipboardCopy()))
++        )
++        if (!allowed) {
++          return
++        }
++        const preparedSession = await prepareAiVaultSessionForCopy(
++          allowed,
+           agentCmdOverrides?.[session.agent]
+         )
+         if (!isCurrent()) {
+@@ -120,7 +169,7 @@ export function useAiVaultSessionLaunchActions({
+         )
+       })
+     },
+-    [agentCmdOverrides, buildResumeCommand]
++    [activeWorktree?.id, activeWorktreeId, agentCmdOverrides, buildResumeCommand, confirm]
+   )
+ 
+   const pendingResumes = useRef(new Set<string>())
+@@ -128,7 +177,7 @@ export function useAiVaultSessionLaunchActions({
+     (
+       session: AiVaultSession,
+       targetWorktreeId: string | undefined,
+-      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
++      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup | null>,
+       describeFailure: (message: string) => string = (message) => message
+     ): void => {
+       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+@@ -155,10 +204,12 @@ export function useAiVaultSessionLaunchActions({
+       pending?.add(key)
+       void prepareStartup(targetId.worktreeId)
+         .then((startup) =>
+-          launchAiVaultSessionAndReveal(
+-            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
+-            describeFailure
+-          )
++          startup
++            ? launchAiVaultSessionAndReveal(
++                { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
++                describeFailure
++              )
++            : undefined
+         )
+         .catch((error: unknown) =>
+           notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
+@@ -177,20 +228,24 @@ export function useAiVaultSessionLaunchActions({
+       launchInTerminal(
+         session,
+         targetWorktreeId,
+-        (worktreeId) =>
+-          prepareAiVaultSessionForTerminalResume(session)
+-            .then(dropDeletedRemoteResumeCwd)
+-            .then((preparedSession): AiVaultTerminalLaunchStartup => ({
+-              ...buildResumeStartup(preparedSession, worktreeId),
+-              aiVaultTitle: {
+-                title: session.title,
+-                ...(session.titleKind ? { kind: session.titleKind } : {})
+-              }
+-            })),
++        async (worktreeId) => {
++          const allowed = await sessionToStart(session, worktreeId, confirm)
++          if (!allowed) {
++            return null
++          }
++          const prepared = await prepareAiVaultSessionForTerminalResume(allowed)
++          return {
++            ...buildResumeStartup(await dropDeletedRemoteResumeCwd(prepared), worktreeId),
++            aiVaultTitle: {
++              title: session.title,
++              ...(session.titleKind ? { kind: session.titleKind } : {})
++            }
++          }
++        },
+         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
+       )
+     },
+-    [buildResumeStartup, launchInTerminal]
++    [buildResumeStartup, confirm, launchInTerminal]
+   )
+ 
+   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
+@@ -272,22 +327,26 @@ export function useAiVaultSessionLaunchActions({
+       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
+       const attempt = {}
+       continuationAttempt.current = attempt
+-      if (!isHostPreparedAiVaultHandoff(session)) {
+-        setContinuation({ request: prepareAiVaultSessionContinuation(target) })
+-        return
+-      }
+       setContinuation({ request: null })
+-      void loadHostPreparedAiVaultContinuation(target).then((request) => {
+-        if (continuationAttempt.current !== attempt) {
+-          return
+-        }
+-        if (request) {
+-          setContinuation({ request })
+-          return
+-        }
+-        setContinuation(null)
+-        notifyAiVaultSessionNoContinuationContext()
+-      })
++      void historySessionInCurrentFolder(session)
++        .then((current) => prepareContinuation({ ...target, session: current }))
++        .then((request) => {
++          if (continuationAttempt.current !== attempt) {
++            return
++          }
++          if (request) {
++            setContinuation({ request })
++            return
++          }
++          setContinuation(null)
++          notifyAiVaultSessionNoContinuationContext()
++        })
++        .catch((error: unknown) => {
++          if (continuationAttempt.current === attempt) {
++            setContinuation(null)
++            notifyAiVaultSessionPreparationFailure(error, session.agent)
++          }
++        })
+     },
+     [activeWorktree?.id, activeWorktreeId, targetState]
+   )
+diff --git a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
+index 3373fbaa0c1..ea0677e46f3 100644
+--- a/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
++++ b/src/renderer/src/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow.tsx
+@@ -22,6 +22,7 @@ import {
+ import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+ import { useTranslate } from '@/i18n/use-translate'
+ import { SessionInlineDetails } from './AiVaultSessionDetails'
++import { aiVaultChatFolderRequest } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+ import { sessionListPreview } from '#shared/ai-vault/session-display/ai-vault-session-list-preview'
+ import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
+ import { SessionRowTrailingActions } from './SessionRowTrailingActions'
+@@ -170,6 +171,7 @@ export function VaultSessionRow({
+         codexHome: session.codexHome,
+         // Send null for missing cwd so consumers can distinguish absence from older payloads without repinning support.
+         sessionCwd: session.cwd ?? null,
++        chatFolder: aiVaultChatFolderRequest(session)?.chatFolder,
+         ...(resumeStartup.env ? { env: resumeStartup.env } : {}),
+         ...(resumeStartup.envToDelete ? { envToDelete: resumeStartup.envToDelete } : {}),
+         ...(resumeStartup.launchConfig ? { launchConfig: resumeStartup.launchConfig } : {}),
+diff --git a/src/renderer/src/components/sidebar/threads/reopen-thread.ts b/src/renderer/src/components/sidebar/threads/reopen-thread.ts
+index ed8026d0486..077ee90df2e 100644
+--- a/src/renderer/src/components/sidebar/threads/reopen-thread.ts
++++ b/src/renderer/src/components/sidebar/threads/reopen-thread.ts
+@@ -15,6 +15,7 @@ import {
+   isAiVaultSessionResumableContent
+ } from '#shared/ai-vault/contracts/ai-vault-types'
+ import { buildAiVaultResumeStartupForWorktree } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
++import { historySessionToStart } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+ import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
+ import {
+   prepareAiVaultSessionForTerminalResume,
+@@ -145,7 +146,11 @@ export async function reopenThread(
+     if (!resolveTarget()) {
+       return
+     }
+-    const resume = await prepareAiVaultSessionForTerminalResume(session)
++    const allowed = await historySessionToStart(session, confirm, { signal })
++    if (!allowed || superseded()) {
++      return
++    }
++    const resume = await prepareAiVaultSessionForTerminalResume(allowed)
+     if (superseded()) {
+       return
+     }
+diff --git a/src/renderer/src/components/tab-group/drag/AiVaultSessionDropLayer.tsx b/src/renderer/src/components/tab-group/drag/AiVaultSessionDropLayer.tsx
+index d9777011d2e..3e1cd3864fd 100644
+--- a/src/renderer/src/components/tab-group/drag/AiVaultSessionDropLayer.tsx
++++ b/src/renderer/src/components/tab-group/drag/AiVaultSessionDropLayer.tsx
+@@ -3,7 +3,7 @@ import {
+   isAntigravityReferenceSession
+ } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+ import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
+-import { useCallback, useEffect, useRef, useState } from 'react'
++import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+ import type { CSSProperties } from 'react'
+ import { toast } from 'sonner'
+ import { canResumeAiVaultSessionOnTarget } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
+@@ -20,6 +20,12 @@ import {
+ } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
+ import { buildAiVaultPreparedDropStartup } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
+ import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
++import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
++import {
++  historySessionToStart,
++  type HistorySession
++} from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
++import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
+ import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
+ import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
+ import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
+@@ -93,6 +99,7 @@ export default function AiVaultSessionDropLayer({
+   worktreeId: string
+   enabled: boolean
+ }): React.JSX.Element {
++  const confirm = useContext(ConfirmationDialogContext)
+   const [isDragActive, setIsDragActive] = useState(false)
+   const [target, setTarget] = useState<PaneDropTarget | null>(null)
+   const layerRef = useRef<HTMLDivElement>(null)
+@@ -236,25 +243,42 @@ export default function AiVaultSessionDropLayer({
+         )
+         return true
+       }
+-      const preparation = prepareAiVaultTerminalResumeRequest({
++      const request = {
+         agent: payload.agent,
+         sessionId: payload.sessionId,
+         filePath: payload.sessionFilePath,
+         executionHostId: payload.sessionExecutionHostId,
+         codexHome: payload.codexHome ?? null
+-      })
+-      void preparation
+-        .then((result) => {
+-          const startup = result.useRealCodexHome
+-            ? payload.realHomeStartup
+-            : result.substituteCodexHome || result.installedAgentCommand
+-              ? buildAiVaultPreparedDropStartup({
+-                  state: useAppStore.getState(),
+-                  payload,
+-                  prepared: result,
+-                  worktreeId
+-                })
+-              : payload
++      }
++      const row: HistorySession = {
++        ...request,
++        cwd: payload.sessionCwd ?? null,
++        ...payload.chatFolder
++      }
++      void historySessionToStart(row, confirm)
++        .then(
++          async (session) =>
++            session && { session, result: await prepareAiVaultTerminalResumeRequest(request) }
++        )
++        .then((allowed) => {
++          if (!allowed) {
++            return
++          }
++          const { session, result } = allowed
++          const movedTo = aiVaultResumeUsesOldFolder(session) ? undefined : session.movedTo
++          const cwd = movedTo?.cwd ?? payload.sessionCwd
++          const startup =
++            result.useRealCodexHome && !movedTo
++              ? payload.realHomeStartup
++              : movedTo || result.substituteCodexHome || result.installedAgentCommand
++                ? buildAiVaultPreparedDropStartup({
++                    state: useAppStore.getState(),
++                    payload,
++                    prepared: result,
++                    movedTo,
++                    worktreeId
++                  })
++                : payload
+           if (!startup) {
+             // Refuse old payloads that cannot repin the startup command; silently using another account’s home is unsafe.
+             throw new Error(
+@@ -278,7 +302,7 @@ export default function AiVaultSessionDropLayer({
+             agent: payload.agent,
+             worktreeId,
+             command: startup.command,
+-            ...(payload.sessionCwd ? { cwd: payload.sessionCwd } : {}),
++            ...(cwd ? { cwd } : {}),
+             ...(startup.env ? { env: startup.env } : {}),
+             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
+             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
+@@ -321,7 +345,7 @@ export default function AiVaultSessionDropLayer({
+         })
+       return true
+     },
+-    [clearDragState, target, updateTarget, worktreeId]
++    [clearDragState, confirm, target, updateTarget, worktreeId]
+   )
+ 
+   useEffect(() => {
+diff --git a/src/renderer/src/i18n/locales/de.json b/src/renderer/src/i18n/locales/de.json
+index 1af3f7cc90f..f5561c0b39a 100644
+--- a/src/renderer/src/i18n/locales/de.json
++++ b/src/renderer/src/i18n/locales/de.json
+@@ -28631,6 +28631,12 @@
+     "antigravityChatToCli": "Chat → CLI",
+     "errors": {
+       "runtimeHostsUnavailable": "Laufzeit-Hosts sind nicht verfügbar."
++    },
++    "oldFolder": {
++      "title": "Im ursprünglichen Ordner fortsetzen?",
++      "description": "Dieser Chat lief in {{folder}}. Sein Arbeitsbereich ist seitdem möglicherweise auf ein Windows-Laufwerk umgezogen. In dem Fall ändert ein dort gestarteter Agent Dateien, die du in deinem Arbeitsbereich nicht siehst.",
++      "handOff": "Um in deinem Arbeitsbereich weiterzumachen, nutze „{{action}}“.",
++      "confirm": "Im ursprünglichen Ordner fortsetzen"
+     }
+   },
+   "common": {
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index 11872850511..9164af57859 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -28661,6 +28661,12 @@
+     },
+     "errors": {
+       "runtimeHostsUnavailable": "Runtime hosts are unavailable."
++    },
++    "oldFolder": {
++      "title": "Resume in the original folder?",
++      "description": "This chat ran in {{folder}}. Its workspace may have moved to a Windows drive since. If it has, an agent started there changes files you don’t see in your workspace.",
++      "handOff": "To go on in your workspace, use “{{action}}”.",
++      "confirm": "Resume in the original folder"
+     }
+   },
+   "common": {
+diff --git a/src/renderer/src/i18n/locales/es.json b/src/renderer/src/i18n/locales/es.json
+index e0ad4ddc7e3..011536f7ea9 100644
+--- a/src/renderer/src/i18n/locales/es.json
++++ b/src/renderer/src/i18n/locales/es.json
+@@ -29854,6 +29854,12 @@
+     "antigravityChatToCli": "Chat → CLI",
+     "errors": {
+       "runtimeHostsUnavailable": "Los hosts de ejecución no están disponibles."
++    },
++    "oldFolder": {
++      "title": "¿Reanudar en la carpeta original?",
++      "description": "Este chat se ejecutó en {{folder}}. Es posible que su espacio de trabajo se haya movido desde entonces a una unidad de Windows. En ese caso, un agente iniciado ahí cambiará archivos que no ves en tu espacio de trabajo.",
++      "handOff": "Para continuar en tu espacio de trabajo, usa «{{action}}».",
++      "confirm": "Reanudar en la carpeta original"
+     }
+   },
+   "fileSearch": {
+diff --git a/src/renderer/src/i18n/locales/fr.json b/src/renderer/src/i18n/locales/fr.json
+index c8136ee8610..70bed30d954 100644
+--- a/src/renderer/src/i18n/locales/fr.json
++++ b/src/renderer/src/i18n/locales/fr.json
+@@ -29089,6 +29089,12 @@
+     "sessionAccountUnknown": "Inconnu",
+     "errors": {
+       "runtimeHostsUnavailable": "Les hôtes d'exécution sont indisponibles."
++    },
++    "oldFolder": {
++      "title": "Reprendre dans le dossier d’origine ?",
++      "description": "Ce chat s’est déroulé dans {{folder}}. Son espace de travail a peut-être été déplacé depuis vers un lecteur Windows. Dans ce cas, un agent lancé là modifiera des fichiers que vous ne voyez pas dans votre espace de travail.",
++      "handOff": "Pour continuer dans votre espace de travail, utilisez « {{action}} ».",
++      "confirm": "Reprendre dans le dossier d’origine"
+     }
+   },
+   "common": {
+diff --git a/src/renderer/src/i18n/locales/ja.json b/src/renderer/src/i18n/locales/ja.json
+index 8a933467c7a..b343e9ca23d 100644
+--- a/src/renderer/src/i18n/locales/ja.json
++++ b/src/renderer/src/i18n/locales/ja.json
+@@ -28549,6 +28549,12 @@
+     "sessionAccountUnknown": "不明",
+     "errors": {
+       "runtimeHostsUnavailable": "ランタイムホストが利用できません。"
++    },
++    "oldFolder": {
++      "title": "元のフォルダーで再開しますか？",
++      "description": "このチャットは {{folder}} で実行されていました。その後、ワークスペースが Windows ドライブに移動した可能性があります。移動している場合、そこで開始した Agent は、ワークスペースに表示されないファイルを変更します。",
++      "handOff": "ワークスペースで続けるには、「{{action}}」を使用してください。",
++      "confirm": "元のフォルダーで再開"
+     }
+   },
+   "common": {
+diff --git a/src/renderer/src/i18n/locales/ko.json b/src/renderer/src/i18n/locales/ko.json
+index d608aafc111..eddbd67384b 100644
+--- a/src/renderer/src/i18n/locales/ko.json
++++ b/src/renderer/src/i18n/locales/ko.json
+@@ -28561,6 +28561,12 @@
+     "sessionAccountUnknown": "알 수 없음",
+     "errors": {
+       "runtimeHostsUnavailable": "런타임 호스트를 사용할 수 없습니다."
++    },
++    "oldFolder": {
++      "title": "원래 폴더에서 재개할까요?",
++      "description": "이 채팅은 {{folder}}에서 실행되었습니다. 그 후 워크스페이스가 Windows 드라이브로 이동했을 수 있습니다. 이동했다면 그곳에서 시작한 에이전트는 워크스페이스에 보이지 않는 파일을 변경합니다.",
++      "handOff": "워크스페이스에서 계속하려면 “{{action}}”을(를) 사용하세요.",
++      "confirm": "원래 폴더에서 재개"
+     }
+   },
+   "common": {
+diff --git a/src/renderer/src/i18n/locales/pt.json b/src/renderer/src/i18n/locales/pt.json
+index 22fa8d79ca4..e3432ef59fa 100644
+--- a/src/renderer/src/i18n/locales/pt.json
++++ b/src/renderer/src/i18n/locales/pt.json
+@@ -465,6 +465,12 @@
+     "antigravityChatToCli": "Bate-papo → CLI",
+     "errors": {
+       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
++    },
++    "oldFolder": {
++      "title": "Retomar na pasta original?",
++      "description": "Este chat foi executado em {{folder}}. O espaço de trabalho dele pode ter sido movido para uma unidade do Windows desde então. Nesse caso, um agente iniciado lá alterará arquivos que você não vê no seu espaço de trabalho.",
++      "handOff": "Para continuar no seu espaço de trabalho, use “{{action}}”.",
++      "confirm": "Retomar na pasta original"
+     }
+   },
+   "checksPanel": {
+diff --git a/src/renderer/src/i18n/locales/ru.json b/src/renderer/src/i18n/locales/ru.json
+index 43a5075f658..c3e1cdf9ffc 100644
+--- a/src/renderer/src/i18n/locales/ru.json
++++ b/src/renderer/src/i18n/locales/ru.json
+@@ -29673,7 +29673,13 @@
+     "showAllSessions": "Показать все сессии",
+     "includesOrcaWorkers": "Включая исполнителей Orca",
+     "orcaWorker": "Исполнитель Orca",
+-    "codexSubagent": "Субагент"
++    "codexSubagent": "Субагент",
++    "oldFolder": {
++      "title": "Возобновить в исходной папке?",
++      "description": "Этот чат работал в {{folder}}. Возможно, с тех пор его рабочее пространство перенесли на диск Windows. В этом случае запущенный там агент будет менять файлы, которых вы не видите в рабочем пространстве.",
++      "handOff": "Чтобы продолжить в рабочем пространстве, используйте «{{action}}».",
++      "confirm": "Возобновить в исходной папке"
++    }
+   },
+   "common": {
+     "new": "Создать",
+diff --git a/src/renderer/src/i18n/locales/tr.json b/src/renderer/src/i18n/locales/tr.json
+index 85595971ebb..0ef1783e3dd 100644
+--- a/src/renderer/src/i18n/locales/tr.json
++++ b/src/renderer/src/i18n/locales/tr.json
+@@ -28631,6 +28631,12 @@
+     "antigravityChatToCli": "Sohbet → CLI",
+     "errors": {
+       "runtimeHostsUnavailable": "Çalışma zamanı ana makineleri kullanılamıyor."
++    },
++    "oldFolder": {
++      "title": "Özgün klasörde sürdürülsün mü?",
++      "description": "Bu sohbet {{folder}} içinde çalıştı. Çalışma alanı o zamandan beri bir Windows sürücüsüne taşınmış olabilir. Taşındıysa orada başlatılan bir ajan, çalışma alanınızda görmediğiniz dosyaları değiştirir.",
++      "handOff": "Çalışma alanınızda devam etmek için “{{action}}” seçeneğini kullanın.",
++      "confirm": "Özgün klasörde sürdür"
+     }
+   },
+   "common": {
+diff --git a/src/renderer/src/i18n/locales/zh-Hant.json b/src/renderer/src/i18n/locales/zh-Hant.json
+index 4f26f357276..9ce96b52147 100644
+--- a/src/renderer/src/i18n/locales/zh-Hant.json
++++ b/src/renderer/src/i18n/locales/zh-Hant.json
+@@ -28630,6 +28630,12 @@
+     "sessionAccountUnknown": "未知",
+     "errors": {
+       "runtimeHostsUnavailable": "無法使用執行環境主機。"
++    },
++    "oldFolder": {
++      "title": "要在原始資料夾中繼續嗎？",
++      "description": "此聊天曾在 {{folder}} 中執行。其工作區之後可能已移至 Windows 磁碟機。如果已移動，在那裡啟動的代理程式會變更你在工作區中看不到的檔案。",
++      "handOff": "若要在你的工作區中繼續，請使用「{{action}}」。",
++      "confirm": "在原始資料夾中繼續"
+     }
+   },
+   "common": {
+diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
+index d3d52bc0744..4dd3122a922 100644
+--- a/src/renderer/src/i18n/locales/zh.json
++++ b/src/renderer/src/i18n/locales/zh.json
+@@ -28567,7 +28567,13 @@
+     "sessionType": "会话类型",
+     "showAllSessions": "显示所有会话",
+     "subagentSessions": "子智能体会话",
+-    "taskAssigned": "已指派任务"
++    "taskAssigned": "已指派任务",
++    "oldFolder": {
++      "title": "在原始文件夹中恢复？",
++      "description": "此聊天曾在 {{folder}} 中运行。其工作区之后可能已移到 Windows 驱动器。如果已移动，在那里启动的智能体会更改你在工作区中看不到的文件。",
++      "handOff": "要在你的工作区中继续，请使用“{{action}}”。",
++      "confirm": "在原始文件夹中恢复"
++    }
+   },
+   "common": {
+     "new": "新建",
+diff --git a/src/renderer/src/lib/agent-session/resume/history/ai-vault-resume-command.ts b/src/renderer/src/lib/agent-session/resume/history/ai-vault-resume-command.ts
+index 96e2f0d5a73..2a8f79da619 100644
+--- a/src/renderer/src/lib/agent-session/resume/history/ai-vault-resume-command.ts
++++ b/src/renderer/src/lib/agent-session/resume/history/ai-vault-resume-command.ts
+@@ -58,6 +58,7 @@ export function buildAiVaultPreparedDropStartup(args: {
+     | 'codexHome'
+   >
+   prepared: AiVaultPrepareSessionResumeResult
++  movedTo?: AiVaultResumeCommandSession['movedTo']
+   worktreeId: string
+ }): AiVaultResumeStartup | null {
+   if (args.payload.sessionCwd === undefined || !args.payload.sessionFilePath) {
+@@ -71,6 +72,7 @@ export function buildAiVaultPreparedDropStartup(args: {
+         agent: args.payload.agent,
+         sessionId: args.payload.sessionId,
+         cwd: args.payload.sessionCwd,
++        movedTo: args.movedTo,
+         codexHome: args.payload.codexHome ?? null,
+         executionHostId: args.payload.sessionExecutionHostId,
+         filePath: args.payload.sessionFilePath
+diff --git a/src/renderer/src/lib/agent-session/resume/history/ai-vault-session-drag.ts b/src/renderer/src/lib/agent-session/resume/history/ai-vault-session-drag.ts
+index bfd790d35eb..89ee71d61b7 100644
+--- a/src/renderer/src/lib/agent-session/resume/history/ai-vault-session-drag.ts
++++ b/src/renderer/src/lib/agent-session/resume/history/ai-vault-session-drag.ts
+@@ -3,6 +3,7 @@ import {
+   type AiVaultAgent,
+   type AiVaultSessionTitleKind
+ } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
++import type { AiVaultChatFolder } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+ import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+ import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+ import {
+@@ -29,6 +30,8 @@ export type AiVaultSessionDragPayload = {
+   codexHome?: string | null
+   // Repinning rebuilds from cwd: null means no cd, absent means an older payload lacks recoverable cwd.
+   sessionCwd?: string | null
++  /** For a chat in WSL: what the drop asks its host about the folder. */
++  chatFolder?: AiVaultChatFolder
+   // Why: drag/drop resume must preserve planned env mutations/default args, not just the command.
+   env?: Record<string, string>
+   envToDelete?: string[]
+@@ -118,6 +121,8 @@ function isSerializedPayload(value: unknown): value is SerializedAiVaultSessionD
+     (payload.sessionCwd === undefined ||
+       payload.sessionCwd === null ||
+       isNonEmptyString(payload.sessionCwd)) &&
++    (payload.chatFolder === undefined ||
++      (isStringRecord(payload.chatFolder) && isNonEmptyString(payload.chatFolder.cwd))) &&
+     (payload.env === undefined || isStringRecord(payload.env)) &&
+     (payload.envToDelete === undefined || isEnvDeletionList(payload.envToDelete)) &&
+     (payload.launchConfig === undefined || isLaunchConfig(payload.launchConfig)) &&
+@@ -203,6 +208,7 @@ export function readAiVaultSessionDragData(
+       sessionExecutionHostId,
+       codexHome,
+       sessionCwd,
++      chatFolder,
+       env,
+       envToDelete,
+       launchConfig,
+@@ -219,6 +225,7 @@ export function readAiVaultSessionDragData(
+       ...(sessionExecutionHostId ? { sessionExecutionHostId } : {}),
+       ...(codexHome !== undefined ? { codexHome } : {}),
+       ...(sessionCwd !== undefined ? { sessionCwd } : {}),
++      ...(chatFolder ? { chatFolder } : {}),
+       ...(env ? { env } : {}),
+       ...(envToDelete ? { envToDelete } : {}),
+       ...(launchConfig ? { launchConfig } : {}),
+diff --git a/src/renderer/src/lib/agent-session/resume/history/confirm-old-folder-resume.ts b/src/renderer/src/lib/agent-session/resume/history/confirm-old-folder-resume.ts
+new file mode 100644
+index 00000000000..dcb9e722a15
+--- /dev/null
++++ b/src/renderer/src/lib/agent-session/resume/history/confirm-old-folder-resume.ts
+@@ -0,0 +1,67 @@
++import { translate } from '@/i18n/i18n'
++import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
++import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
++import {
++  aiVaultChatFolderRequest,
++  type AiVaultChatFolderSession
++} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
++import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
++
++export type HistorySession = AiVaultChatFolderSession & Pick<AiVaultSession, 'movedTo'>
++
++/** Every start from a history row goes through here: its host says where the folder is now, and the user where to go on. Null when it must not start. */
++export async function historySessionToStart<S extends HistorySession>(
++  session: S,
++  confirm: ConfirmationDialogContextValue | null,
++  options: { canHandOff?: boolean; signal?: AbortSignal } = {}
++): Promise<S | null> {
++  const current = await historySessionInCurrentFolder(session)
++  return (await confirmOldFolderResume(current, confirm, options)) ? current : null
++}
++
++/** The row itself may be from before the move. A host that can't answer throws, so nothing starts. */
++export async function historySessionInCurrentFolder<S extends HistorySession>(
++  session: S
++): Promise<S> {
++  const request = aiVaultChatFolderRequest(session)
++  const answer = request && (await window.api.aiVault.prepareSessionResume(request)).chatFolder
++  return answer ? { ...session, movedTo: answer.movedTo } : session
++}
++
++async function confirmOldFolderResume(
++  session: Pick<AiVaultSession, 'agent' | 'cwd' | 'movedTo'>,
++  confirm: ConfirmationDialogContextValue | null,
++  options: { canHandOff?: boolean; signal?: AbortSignal }
++): Promise<boolean> {
++  if (!session.cwd || !aiVaultResumeUsesOldFolder(session)) {
++    return true
++  }
++  if (!confirm) {
++    return false
++  }
++  const explanation = translate(
++    'aiVault.oldFolder.description',
++    'This chat ran in {{folder}}. Its workspace may have moved to a Windows drive since. If it has, an agent started there changes files you don’t see in your workspace.',
++    { folder: session.cwd }
++  )
++  return confirm({
++    title: translate('aiVault.oldFolder.title', 'Resume in the original folder?'),
++    description: options.canHandOff
++      ? `${explanation} ${translate(
++          'aiVault.oldFolder.handOff',
++          'To go on in your workspace, use “{{action}}”.',
++          {
++            action: translate(
++              'components.agentSessionContinuation.handOffToAnotherAgent',
++              'Hand Off to Agent'
++            )
++          }
++        )}`
++      : explanation,
++    descriptionClassName: '[overflow-wrap:anywhere]',
++    confirmLabel: translate('aiVault.oldFolder.confirm', 'Resume in the original folder'),
++    initialFocus: 'cancel',
++    ignoresOpeningGesture: true,
++    signal: options.signal
++  })
++}
+diff --git a/src/renderer/src/web/preload-api/agents/web-ai-vault-api.ts b/src/renderer/src/web/preload-api/agents/web-ai-vault-api.ts
+index aecb1252469..90cc3b64897 100644
+--- a/src/renderer/src/web/preload-api/agents/web-ai-vault-api.ts
++++ b/src/renderer/src/web/preload-api/agents/web-ai-vault-api.ts
+@@ -36,6 +36,7 @@ import {
+   readRuntimeAiVaultDeleteSessionResponse,
+   runtimeAiVaultDeleteSessionParams
+ } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
++import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+ import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
+ import { noopUnsubscribe } from '../web-storage'
+ import { translate } from '@/i18n/i18n'
+@@ -123,7 +124,17 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
+         copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
+         undefined,
+         beforeSend
+-      )
++      ).catch((error: unknown) => {
++        // An older server doesn't know the question; the row stands as it is.
++        if (
++          'chatFolder' in args &&
++          error instanceof RuntimeRpcCallError &&
++          error.code === 'invalid_argument'
++        ) {
++          return { useRealCodexHome: false }
++        }
++        throw error
++      })
+     },
+     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.
+     prepareSessionHandoff: async (args: AiVaultSessionHandoffArgs) => {
+diff --git a/src/shared/ai-vault/contracts/ai-vault-session-moved-to.ts b/src/shared/ai-vault/contracts/ai-vault-session-moved-to.ts
+new file mode 100644
+index 00000000000..a4436600558
+--- /dev/null
++++ b/src/shared/ai-vault/contracts/ai-vault-session-moved-to.ts
+@@ -0,0 +1,25 @@
++import { z } from 'zod'
++import { lazyZodSchema } from '../../schema/lazy-zod-schema'
++
++/** The folder "Move to your Windows drive…" gave a chat that ran in the workspace's old one. */
++export type AiVaultSessionMovedTo = {
++  /** As a terminal starts there: `D:\…`. */
++  cwd: string
++  /** As the distro names it, for a command line. */
++  cwdInDistro: string
++  /** The row's own `resumeCommand` for that folder. */
++  resumeCommand?: string
++}
++
++// A malformed value still says the folder moved, so it asks rather than starting in the old one.
++export const AiVaultSessionMovedToSchema = lazyZodSchema(() =>
++  z
++    .object({
++      cwd: z.string().min(1),
++      cwdInDistro: z.string().min(1),
++      resumeCommand: z.string().optional()
++    })
++    .nullable()
++    .optional()
++    .catch(null)
++)
+diff --git a/src/shared/ai-vault/contracts/ai-vault-types.ts b/src/shared/ai-vault/contracts/ai-vault-types.ts
+index 1d9f32d9425..4a25b455757 100644
+--- a/src/shared/ai-vault/contracts/ai-vault-types.ts
++++ b/src/shared/ai-vault/contracts/ai-vault-types.ts
+@@ -1,4 +1,5 @@
+ import type { AiVaultScanIssueText } from '../scanning/ai-vault-scan-issue-copy'
++import type { AiVaultSessionMovedTo } from './ai-vault-session-moved-to'
+ import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+ import type { AgentSessionAccountHome } from '../../agent-session/lifecycle/accounts/agent-session-account-home'
+ import type { ExecutionHostId, ExecutionHostScope } from '../../execution-host/execution-host'
+@@ -140,6 +141,10 @@ export type AiVaultSession = {
+   cwd: string | null
+   /** Host-proven spellings of `cwd` for matching scopes and resume targets; launch paths remain separate. */
+   cwdAliases?: string[]
++  /** Claude only: the folder it last ran in, when that isn't `cwd`. */
++  latestCwd?: string
++  /** Where the workspace that held `cwd` moved, as the host answered at a start or for a search hit; null when the chat can't simply go on there. Never in a listing. */
++  movedTo?: AiVaultSessionMovedTo | null
+   branch: string | null
+   model: string | null
+   filePath: string
+diff --git a/src/shared/ai-vault/resume/ai-vault-moved-folder.ts b/src/shared/ai-vault/resume/ai-vault-moved-folder.ts
+new file mode 100644
+index 00000000000..cd121697c75
+--- /dev/null
++++ b/src/shared/ai-vault/resume/ai-vault-moved-folder.ts
+@@ -0,0 +1,44 @@
++/** Where a chat goes on after its workspace moved from a distro to a Windows drive. */
++import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
++
++// Claude Code finds a chat by id in every project since 2.1.223, and Codex takes the folder it starts in.
++// Any other agent may miss, refuse or fork a chat it saved in another folder.
++const RESUMES_IN_NEW_FOLDER: ReadonlySet<AiVaultAgent> = new Set(['claude', 'codex'])
++
++/** Whether a resume runs in the folder the workspace moved out of, which only the user may choose. */
++export function aiVaultResumeUsesOldFolder(
++  session: Pick<AiVaultSession, 'agent' | 'movedTo'>
++): boolean {
++  return (
++    session.movedTo !== undefined &&
++    (session.movedTo === null || !RESUMES_IN_NEW_FOLDER.has(session.agent))
++  )
++}
++
++/** The session as it resumes: in the new folder where its agent can. */
++export function aiVaultSessionInNewFolder<
++  S extends Pick<AiVaultSession, 'agent' | 'cwd'> &
++    Partial<Pick<AiVaultSession, 'movedTo' | 'resumeCommand'>>
++>(session: S, form: 'terminal' | 'command-line' = 'terminal'): S {
++  const { movedTo } = session
++  if (!movedTo || aiVaultResumeUsesOldFolder(session)) {
++    return session
++  }
++  return {
++    ...session,
++    cwd: form === 'terminal' ? movedTo.cwd : movedTo.cwdInDistro,
++    resumeCommand: movedTo.resumeCommand,
++    movedTo: undefined
++  }
++}
++
++/** Where another agent takes the chat over, and the folder its prompt names: never the old one. */
++export function aiVaultHandOffFolder(session: Pick<AiVaultSession, 'cwd' | 'movedTo'>): {
++  start: string | null
++  named: string | null
++} {
++  const { cwd, movedTo } = session
++  return movedTo === undefined
++    ? { start: cwd, named: cwd }
++    : { start: movedTo?.cwd ?? null, named: movedTo?.cwdInDistro ?? null }
++}
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-host-startup.ts b/src/shared/ai-vault/resume/ai-vault-resume-host-startup.ts
+index b308d5faa6d..d610a11021b 100644
+--- a/src/shared/ai-vault/resume/ai-vault-resume-host-startup.ts
++++ b/src/shared/ai-vault/resume/ai-vault-resume-host-startup.ts
+@@ -2,6 +2,7 @@
+ 
+ import { isAntigravityReferenceSession } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
+ import { realHomeCodexResumeEnvDeletion } from './ai-vault-resume-command'
++import { aiVaultSessionInNewFolder } from './ai-vault-moved-folder'
+ import { getAiVaultResumeCodexHome } from './ai-vault-resume-path'
+ import {
+   getAiVaultAgentProviderSession,
+@@ -49,9 +50,10 @@ export function resolveAiVaultResumeHostShell(args: {
+ 
+ /** The remote scanner's own resume line, when it still fits: it already targets that host's shell and Codex home. */
+ export function buildAiVaultRemoteResumeStartup(
+-  session: AiVaultResumeCommandSession,
++  given: AiVaultResumeCommandSession,
+   commandOverride: string | null | undefined
+ ): AiVaultResumeStartup | null {
++  const session = aiVaultSessionInNewFolder(given)
+   if (
+     !session.executionHostId ||
+     session.executionHostId === LOCAL_EXECUTION_HOST_ID ||
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-preparation.ts b/src/shared/ai-vault/resume/ai-vault-resume-preparation.ts
+index 681a05109b6..808d47e650a 100644
+--- a/src/shared/ai-vault/resume/ai-vault-resume-preparation.ts
++++ b/src/shared/ai-vault/resume/ai-vault-resume-preparation.ts
+@@ -1,4 +1,6 @@
+ import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
++import type { AiVaultSessionMovedTo } from '../contracts/ai-vault-session-moved-to'
++import { parseWslUncPath } from '../../file-access/wsl-paths'
+ import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+ 
+ // Keep the clipboard write within the browser's user activation window.
+@@ -43,7 +45,54 @@ export type AiVaultCopyCommandRequest = Pick<
+   copyCommandOnly: true
+ }
+ 
++/** Asks where the chat's folder is now, preparing nothing. Older hosts reject it as they do a copy command. */
++export type AiVaultChatFolderRequest = Pick<
++  AiVaultSession,
++  'agent' | 'filePath' | 'executionHostId'
++> & { chatFolder: AiVaultChatFolder }
++
++/** What the row says of its folder; the times decide whether the chat ended before a move. */
++export type AiVaultChatFolder = {
++  cwd: string
++  createdAt?: string
++  updatedAt?: string
++  latestCwd?: string
++  resumeCommand?: string
++}
++
++export type AiVaultChatFolderSession = Pick<
++  AiVaultSession,
++  'agent' | 'cwd' | 'filePath' | 'executionHostId'
++> &
++  Partial<
++    Pick<AiVaultSession, 'createdAt' | 'updatedAt' | 'modifiedAt' | 'latestCwd' | 'resumeCommand'>
++  >
++
++/** Null for a chat outside WSL, whose folder "Move to your Windows drive…" can't have moved. */
++export function aiVaultChatFolderRequest(
++  session: AiVaultChatFolderSession
++): AiVaultChatFolderRequest | null {
++  const { agent, filePath, executionHostId, cwd, createdAt, latestCwd, resumeCommand } = session
++  if (!cwd || !filePath || !(parseWslUncPath(cwd) ?? parseWslUncPath(filePath))) {
++    return null
++  }
++  const updatedAt = session.updatedAt ?? session.modifiedAt
++  return {
++    agent,
++    filePath,
++    executionHostId,
++    chatFolder: {
++      cwd,
++      ...(createdAt ? { createdAt } : {}),
++      ...(updatedAt ? { updatedAt } : {}),
++      ...(latestCwd ? { latestCwd } : {}),
++      ...(resumeCommand ? { resumeCommand } : {})
++    }
++  }
++}
++
+ export type AiVaultPrepareSessionResumeRequest =
++  | AiVaultChatFolderRequest
+   | AiVaultPrepareSessionResumeArgs
+   | AiVaultPrepareChatForkArgs
+   | AiVaultCopyCommandRequest
+@@ -61,6 +110,8 @@ export function runtimeAiVaultResumeParams(
+ 
+ export type AiVaultPrepareSessionResumeResult = {
+   useRealCodexHome: boolean
++  /** Answers a chat folder request; without `movedTo` the folder didn't move. Older hosts have none. */
++  chatFolder?: { movedTo?: AiVaultSessionMovedTo | null }
+   cliForkSource?: AiVaultChatForkSource
+   // Cross-account hardlinks share rollouts: the host repins to the selected home. Absent/older-host replies retain the session's home.
+   substituteCodexHome?: string
+diff --git a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts b/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
+index 6dd41e07f08..c7743e0347a 100644
+--- a/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
++++ b/src/shared/ai-vault/resume/ai-vault-resume-startup.ts
+@@ -2,6 +2,7 @@
+ 
+ import { isAntigravityReferenceSession } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
+ import type { AiVaultSession } from '../contracts/ai-vault-types'
++import { aiVaultSessionInNewFolder } from './ai-vault-moved-folder'
+ import {
+   buildAiVaultResumeCommand,
+   buildAiVaultResumeShellCommand,
+@@ -48,6 +49,7 @@ export type AiVaultResumeCommandSession = Pick<
+       | 'resumeCommand'
+       | 'filePath'
+       | 'installedAgentCommand'
++      | 'movedTo'
+     >
+   >
+ 
+@@ -129,8 +131,14 @@ export function buildAiVaultLocalResumeStartup(
+     clearEnvNames?: readonly string[]
+   }
+ ): AiVaultResumeStartup {
+-  const { session, settings, embedCwd, clearEnvNames } = args
++  const { settings, embedCwd, clearEnvNames } = args
+   const { platform, codexHome, liveShell } = args.host
++  // A Windows shell has no `/mnt/d/…`: a chat that named its folder as Windows does keeps doing so.
++  const namesWindowsPath = platform === 'win32' && args.session.cwd?.startsWith('\\\\')
++  const session = aiVaultSessionInNewFolder(
++    args.session,
++    embedCwd && !namesWindowsPath ? 'command-line' : 'terminal'
++  )
+   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
+   const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
+   const dshHome = session.agent === 'dsh' ? dshHomeFromSessionFilePath(resumeFilePath) : null
+@@ -237,7 +245,8 @@ export function buildAiVaultLocalResumeStartup(
+ export function buildAiVaultForkStartup(
+   args: AiVaultResumeStartupArgs
+ ): AiVaultResumeStartup | null {
+-  const { session, settings } = args
++  const { settings } = args
++  const session = aiVaultSessionInNewFolder(args.session)
+   const { platform, codexHome, liveShell } = args.host
+   const providerSession = getAiVaultAgentProviderSession({
+     ...session,
+diff --git a/src/shared/ai-vault/resume/ai-vault-session-continuation.ts b/src/shared/ai-vault/resume/ai-vault-session-continuation.ts
+index e771ac9929c..e91aeac164c 100644
+--- a/src/shared/ai-vault/resume/ai-vault-session-continuation.ts
++++ b/src/shared/ai-vault/resume/ai-vault-session-continuation.ts
+@@ -6,6 +6,7 @@ import {
+   isHostPreparedAiVaultHandoff
+ } from '../contracts/ai-vault-session-handoff'
+ import { aiVaultSessionLogFilePath } from '../session-display/ai-vault-session-log-resource'
++import { aiVaultHandOffFolder } from './ai-vault-moved-folder'
+ import { isCursorAcpSessionRow } from '../session-display/cursor-acp-session-path'
+ 
+ export function canContinueAiVaultSessionInNewSession(
+@@ -28,7 +29,7 @@ export type AiVaultContinuationSession = Pick<
+   AiVaultSession,
+   'agent' | 'title' | 'cwd' | 'filePath' | 'lastUserPrompt'
+ > &
+-  Partial<Pick<AiVaultSession, 'messageCount' | 'previewMessagesUnread'>> & {
++  Partial<Pick<AiVaultSession, 'messageCount' | 'movedTo' | 'previewMessagesUnread'>> & {
+     previewMessages: readonly Pick<AiVaultSessionPreviewMessage, 'role' | 'text'>[]
+   }
+ 
+@@ -45,12 +46,13 @@ export function prepareAiVaultSessionContinuation(
+   }
+ ): AgentSessionContinuationRequest {
+   const { session, targetWorktreeId, targetWorkspacePath } = args
++  const folder = aiVaultHandOffFolder(session)
+   return {
+     source: {
+       capturedText: previewTranscript(session),
+       sourceAgent: isTuiAgent(session.agent) ? session.agent : null,
+       sourceTitle: session.title,
+-      sourceWorkingDirectory: session.cwd,
++      sourceWorkingDirectory: folder.named,
+       transcriptPath: args.savedTranscriptPath ?? vaultTranscriptPath(session),
+       // Use provider-authenticated prompts; preview user entries may contain tool results or injected skills.
+       lastPrompt: session.lastUserPrompt ?? null,
+@@ -59,7 +61,7 @@ export function prepareAiVaultSessionContinuation(
+     worktreeId: targetWorktreeId,
+     workspacePath: targetWorkspacePath,
+     // Preserve recorded cwd even when the original worktree selection is gone.
+-    initialCwd: session.cwd || targetWorkspacePath,
++    initialCwd: folder.start || targetWorkspacePath,
+     launchSource: 'sidebar'
+   }
+ }
+diff --git a/src/shared/ai-vault/search/ai-vault-search-contract.ts b/src/shared/ai-vault/search/ai-vault-search-contract.ts
+index a8e20e59ded..88466c246dd 100644
+--- a/src/shared/ai-vault/search/ai-vault-search-contract.ts
++++ b/src/shared/ai-vault/search/ai-vault-search-contract.ts
+@@ -2,6 +2,7 @@ import { resolveSessionSearchLimit, SESSION_SEARCH_LIMIT_MAX } from './ai-vault-
+ import { z } from 'zod'
+ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+ import { AiVaultSessionAccountHomeSchema } from '../contracts/ai-vault-session-account-home'
++import { AiVaultSessionMovedToSchema } from '../contracts/ai-vault-session-moved-to'
+ import { AiVaultAgentSchema } from '../contracts/ai-vault-agent-schema'
+ import { AI_VAULT_SCOPE_PATHS_MAX_COUNT, AI_VAULT_SEARCH_SORTS } from '../contracts/ai-vault-types'
+ import { AiVaultSearchScopeIdentitySchema } from './ai-vault-search-scope'
+@@ -93,7 +94,9 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
+       sessionId: z.string(),
+       title: z.string(),
+       cwd: z.string().nullable(),
++      movedTo: AiVaultSessionMovedToSchema,
+       branch: z.string().nullable(),
++      createdAt: z.string().nullable().optional(),
+       updatedAt: z.string().nullable(),
+       subagentSource: z.enum(['orca', 'codex']).optional(),
+       messageCount: z.number().int().nonnegative(),
+diff --git a/src/shared/ai-vault/search/ai-vault-search-transport.ts b/src/shared/ai-vault/search/ai-vault-search-transport.ts
+index 1df4b84b542..59e70f1e670 100644
+--- a/src/shared/ai-vault/search/ai-vault-search-transport.ts
++++ b/src/shared/ai-vault/search/ai-vault-search-transport.ts
+@@ -16,9 +16,17 @@ export function redactForTransport(
+   hit: AiVaultSearchHit,
+   transport: SessionSearchTransport
+ ): AiVaultSearchHit {
+-  const { resumeCommand, source, accountHome, accountWslDistro, ...fields } = hit
++  const { resumeCommand, source, accountHome, accountWslDistro, movedTo, ...fields } = hit
+   return {
+     ...fields,
++    ...(movedTo === undefined
++      ? {}
++      : {
++          movedTo:
++            movedTo && transport === 'relay'
++              ? { cwd: movedTo.cwd, cwdInDistro: movedTo.cwdInDistro }
++              : movedTo
++        }),
+     ...(transport !== 'relay' && accountHome !== undefined
+       ? { accountHome, accountWslDistro }
+       : {}),
+diff --git a/src/shared/rpc-contract/ai-vault/ai-vault-params.ts b/src/shared/rpc-contract/ai-vault/ai-vault-params.ts
+index f9a175ea4db..a610b5d137c 100644
+--- a/src/shared/rpc-contract/ai-vault/ai-vault-params.ts
++++ b/src/shared/rpc-contract/ai-vault/ai-vault-params.ts
+@@ -82,6 +82,22 @@ const AiVaultRowResumeParams = lazyZodSchema(() =>
+ export const AiVaultPrepareSessionResumeParams = lazyZodSchema(() =>
+   z.union([
+     AiVaultRowResumeParams,
++    z
++      .object({
++        agent: AiVaultAgentSchema,
++        filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
++        executionHostId: z.string().optional(),
++        chatFolder: z
++          .object({
++            cwd: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
++            createdAt: z.string().max(64).optional(),
++            updatedAt: z.string().max(64).optional(),
++            latestCwd: z.string().max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional(),
++            resumeCommand: z.string().max(32_768).optional()
++          })
++          .strict()
++      })
++      .strict(),
+     z
+       .object({
+         agent: z.literal('opencode2'),
