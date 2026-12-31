@@ -122,7 +122,8 @@
     },
     "resume": {
       "hostConnectionChanged": "主機連線已變更。請再次嘗試繼續討論串。",
-      "metadataFailed": "無法載入工作區中繼資料。"
+      "metadataFailed": "無法載入工作區中繼資料。",
+      "oldFolder": "此對話串曾在 {{folder}} 中執行，其工作區之後可能已移動。若要繼續，請使用電腦上的 Orca。"
     },
     "interrupted": {
       "failed": "無法恢復已中斷的聊天。",
@@ -4283,6 +4284,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 帳戶已移除",
+      "removedDetail": "此終端機的對話已隨之刪除。",
+      "unreadable": "無法讀取 {{agent}} 帳戶",
+      "tryAgain": "再試一次"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "收起鍵盤",
       "sendKey": "傳送 {{label}}",
@@ -10900,6 +10907,15 @@
   },
   "whatsNew": {
     "title": "新功能",
-    "page": "第 {{number}} 頁，共 {{count}} 頁"
+    "page": "第 {{number}} 頁，共 {{count}} 頁",
+    "threads": {
+      "listTitle": "討論串現已登上手機",
+      "listBody": "所有電腦上的聊天都在同一份清單，需要你的排在最前面。",
+      "doneTitle": "處理完就滑走",
+      "doneBody": "向左滑動討論串，即可標記為完成並關閉其分頁。用這一則試試。",
+      "snoozeTitle": "延後，稍後再看",
+      "snoozeBody": "它會在你選的時間回來，需要你時會提前回來。",
+      "open": "開啟討論串"
+    }
   }
 }
