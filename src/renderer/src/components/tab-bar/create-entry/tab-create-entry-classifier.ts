@@ -1,7 +1,8 @@
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
-  isQuickOpenQueryTooLarge
+  isQuickOpenQueryTooLarge,
+  lowerQuickOpenText
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import {
   parseQuickOpenQueryTarget,
@@ -10,6 +11,7 @@ import {
 } from '#shared/quick-open/quick-open-query-target'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { translate } from '@/i18n/i18n'
+import { basename } from '@/lib/path'
 import type { Translate } from '@/i18n/use-translate'
 import { getTabEntryOmniboxPlaceholder } from './tab-create-entry-copy'
 import {
@@ -232,13 +234,22 @@ export function getTabEntryOptions(
   if (SCOPED_CODE_NAME.test(trimmed)) {
     // Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
     const status = fileListStatusOption(fileList, t)
-    const files = getPreparedQuickOpenFiles(status ? [] : fileList.files)
-    const existingFiles = findExistingFileMatches(trimmed, files, limit)
-    const namedFiles = existingFiles.filter((file) => file.matchKind !== 'fuzzy')
-    const fuzzyFiles = existingFiles.filter((file) => file.matchKind === 'fuzzy')
+    const { target, existingFiles } = findFilesAtTarget(
+      trimmed,
+      status ? [] : fileList.files,
+      limit
+    )
+    const scopedName = lowerQuickOpenText(trimmed)
+    // `std::max(1,2)` may be a call, so only a file that the text really names comes before the search.
+    const namedFiles = existingFiles.filter(
+      (file) =>
+        isFileNamedBy(target.pathQuery, file) ||
+        lowerQuickOpenText(basename(file.relativePath)).includes(scopedName)
+    )
+    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
     // Reserve a search slot even when file names fill the list.
     return toOptions(
-      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...fuzzyFiles],
+      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...otherFiles],
       limit,
       status
     )
