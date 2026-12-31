@@ -1,5 +1,14 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import {
+  FunnelX,
+  GitBranch,
+  List,
+  MessageSquareOff,
+  Moon,
+  Pause,
+  SquareArrowOutUpRight,
+  Users
+} from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   DropdownMenuItem,
@@ -136,6 +145,21 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      <FilterToggleRow
+        icon={<List className="size-3.5" />}
+        label={t('bots.options.compactRows', 'Compact view')}
+        checked={view.compactRows === true}
+        onChange={(compactRows) => setView({ compactRows })}
+      />
+      {view.compactRows === true ? (
+        <FilterToggleRow
+          icon={<MessageSquareOff className="size-3.5" />}
+          label={t('bots.options.hideBotChats', 'Hide bot chats')}
+          checked={view.hideBotChats !== false}
+          onChange={(hideBotChats) => setView({ hideBotChats })}
+          indented
+        />
+      ) : null}
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           {t('bots.options.workerDisplay', 'Worker display')}
