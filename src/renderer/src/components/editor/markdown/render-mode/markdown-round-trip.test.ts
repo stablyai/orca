@@ -483,7 +483,8 @@ describe('rich markdown heading closing sequence', () => {
 describe('rich markdown heading line breaks', () => {
   it.each([
     ['Foo\nbar\n===', '# Foo bar'],
-    ['Foo  \nbar\n---', '## Foo<br>bar']
+    ['Foo  \nbar\n---', '## Foo<br>bar'],
+    ['$HOME  \n$PATH\n---', '## $HOME<br>$PATH']
   ])('saves %j as one heading', (source, expected) => {
     // Why: text after a line break left the heading and reopened as a paragraph.
     expect(roundTripMarkdown(source)).toBe(expected)
