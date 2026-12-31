@@ -1,4 +1,5 @@
 import { checkAgentLaunchModelPreferences } from '#shared/agent-launch/choices/agent-launch-model-preferences'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { botLaunchSeedOptions } from '#shared/bots/chats/bot-launch'
 import { botOfHome } from '../../../../../../bots/workspaces/bot-home-membership'
@@ -9,29 +10,49 @@ import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
-import { agentCommandOverrideRefusal } from './launch/worker-launch-preferences'
+import {
+  agentCommandOverrideRefusal,
+  createWorkerLaunchReceipt,
+  resolveWorkerLaunchPreferences,
+  type ResolvedWorkerLaunch
+} from './launch/worker-launch-preferences'
 import { resolveLauncher } from './worker-retry-launch-defaults'
 import type { WorkerStartInput } from './worker-start-input'
 
 /** Another host's agent may not take the chat's model or effort, and would fail only at its first turn. */
-export async function withoutBotLaunchChoicesOffHost(
-  workers: Pick<AgentWorkersPart, 'startsOrchestrationAgentOnNativeHost'>,
-  params: WorkerStartInput,
-  resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
-): Promise<WorkerStartInput> {
-  const { agent, model, effort, modelFromBotChat, effortFromBotChat } = params
+export async function withoutBotLaunchChoicesOffHost(args: {
+  workers: Pick<AgentWorkersPart, 'startsOrchestrationAgentOnNativeHost'>
+  params: Pick<WorkerStartInput, 'modelFromBotChat' | 'effortFromBotChat'>
+  agent: TuiAgent | undefined
+  launch: ResolvedWorkerLaunch
+  target: { repo?: string; worktree?: string }
+}): Promise<ResolvedWorkerLaunch> {
+  const { workers, params, agent, launch, target } = args
+  const { modelFromBotChat, effortFromBotChat } = params
   if (
     (!modelFromBotChat && !effortFromBotChat) ||
-    !isTuiAgent(agent) ||
-    (await workers.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
+    !agent ||
+    !launch.preferences ||
+    launch.terminalRefusal
   ) {
-    return params
+    return launch
   }
-  return {
-    ...params,
-    model: modelFromBotChat ? undefined : model,
-    effort: effortFromBotChat ? undefined : effort
+  try {
+    if (await workers.startsOrchestrationAgentOnNativeHost(agent, target)) {
+      return launch
+    }
+  } catch {
+    // The terminal's own launch reports a host that cannot be resolved.
   }
+  const { model, effort } = launch.preferences
+  if (modelFromBotChat) {
+    // Refuses an effort the caller named, which cannot apply without a model.
+    return resolveWorkerLaunchPreferences({
+      agent,
+      effort: effortFromBotChat ? undefined : effort
+    })
+  }
+  return { preferences: { model }, receipt: createWorkerLaunchReceipt({ agent, model }) }
 }
 
 /** A fresh worker a bot's chat starts runs on that chat's agent, model and effort, unless the start names its own. */

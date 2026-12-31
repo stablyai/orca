@@ -42,8 +42,8 @@ type Start = {
   chatSupported?: boolean
   /** Whether the workspace the start creates takes chats, once it exists. */
   newWorkspaceTakesChats?: boolean
-  /** Whether the worker's workspace runs its agents on this computer. */
-  onNativeHost?: boolean
+  /** Whether the worker's workspace runs its agents on this computer, or why that is unknown. */
+  onNativeHost?: boolean | Error
   /** The user's own command for Claude in Settings. */
   claudeCommand?: string
 }
@@ -91,9 +91,15 @@ async function startFromChat(start: Start) {
         ? { supported: false, reason: 'agent' }
         : { supported: true }
   )
-  vi.spyOn(runtime.parts.workers, 'startsOrchestrationAgentOnNativeHost').mockResolvedValue(
-    start.onNativeHost ?? true
-  )
+  const { onNativeHost = true } = start
+  const hostLookup = vi
+    .spyOn(runtime.parts.workers, 'startsOrchestrationAgentOnNativeHost')
+    .mockImplementation(async () => {
+      if (onNativeHost instanceof Error) {
+        throw onNativeHost
+      }
+      return onNativeHost
+    })
   vi.spyOn(runtime.parts.workers, 'probeOrchestrationOpenCodeModelLaunchSupport').mockRejectedValue(
     new OrchestrationError('capability_unsupported', 'OpenCode version not verified.')
   )
@@ -185,6 +191,7 @@ async function startFromChat(start: Start) {
     const seeded = create.mock.lastCall?.[1]
     return {
       receipt,
+      hostLookup,
       chat: seeded && {
         agent: seeded.provider,
         model: seeded.options?.model,
@@ -199,6 +206,8 @@ async function startFromChat(start: Start) {
     db.close()
   }
 }
+
+const IN_NEW_WORKSPACE = { worktree: 'new-child', repo: 'id:repo', name: 'new' }
 
 const OPUS_HIGH: Launch = { agent: 'claude', model: 'opus', effort: 'high' }
 
@@ -298,6 +307,34 @@ it("leaves the chat's model and effort off a workspace on another host", async (
   expect(named.terminal?.launchPreferences?.effort).toBeUndefined()
 })
 
+it("keeps the chat's model and effort on a chat, wherever a terminal there would run", async () => {
+  const { chat, hostLookup } = await startFromChat({ chat: OPUS_HIGH, onNativeHost: false })
+  expect(chat).toEqual(OPUS_HIGH)
+  expect(hostLookup).not.toHaveBeenCalled()
+})
+
+it("starts a terminal without the chat's choices when its host cannot be resolved", async () => {
+  const { terminal } = await startFromChat({
+    chat: OPUS_HIGH,
+    chatSupported: false,
+    onNativeHost: new Error('project_runtime_repair_required')
+  })
+  expect(terminal).toMatchObject({ startupAgent: 'claude' })
+  expect(terminal).not.toHaveProperty('launchPreferences')
+})
+
+it("leaves the chat's choices off the terminal a refused chat falls back to on another host", async () => {
+  const { chat, terminal } = await startFromChat({
+    chat: OPUS_HIGH,
+    flags: IN_NEW_WORKSPACE,
+    newWorkspaceTakesChats: false,
+    onNativeHost: false
+  })
+  expect(chat).toBeUndefined()
+  expect(terminal).toMatchObject({ startupAgent: 'claude' })
+  expect(terminal).not.toHaveProperty('launchPreferences')
+})
+
 it('leaves a worker started outside a bot home on its own defaults', async () => {
   const { terminal } = await startFromChat({
     chat: OPUS_HIGH,
@@ -307,8 +344,6 @@ it('leaves a worker started outside a bot home on its own defaults', async () =>
   expect(terminal).toMatchObject({ startupAgent: 'claude' })
   expect(terminal).not.toHaveProperty('launchPreferences')
 })
-
-const IN_NEW_WORKSPACE = { worktree: 'new-child', repo: 'id:repo', name: 'new' }
 
 it.each([
   { place: 'a new workspace', flags: IN_NEW_WORKSPACE },

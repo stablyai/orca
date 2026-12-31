@@ -4,7 +4,10 @@ import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-p
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import type { WorkerStartInput } from '../worker-start-input'
 import {
   joinWorkerStartWarnings,
   settleWorkerLaunchPreferencesForMode,
@@ -26,6 +29,9 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
+  params: Pick<WorkerStartInput, 'modelFromBotChat' | 'effortFromBotChat'>
+  /** The mode preflight chose; a terminal's launch is already settled for its host. */
+  mode: AgentLaunchModeReceipt
   launch: ResolvedWorkerLaunch
   effects: WorkerEffect[]
 }
@@ -71,6 +77,15 @@ export function workerSurfaceFactory(
     createTerminalAgent: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+      if (args.mode.mode === 'structured') {
+        args.launch = await withoutBotLaunchChoicesOffHost({
+          workers: args.runtime.parts.workers,
+          params: args.params,
+          agent,
+          launch: args.launch,
+          target: { worktree: `id:${worktreeId}` }
+        })
+      }
       let dropped: string | undefined
       if (args.launch.terminalRefusal) {
         // The chat this start chose was refused after preflight; the receipt reads the settled launch.

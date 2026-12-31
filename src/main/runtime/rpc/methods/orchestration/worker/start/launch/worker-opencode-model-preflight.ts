@@ -14,7 +14,6 @@ import {
   refuseUnmatchedWorkerSelector,
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
-import { withoutBotLaunchChoicesOffHost } from '../worker-bot-launch-defaults'
 import type { WorkerStartInput } from '../worker-start-input'
 import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -48,12 +47,8 @@ export async function resolveLocalWorkerStartLaunch(args: {
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 }) {
   const { createsWorktree, existingWorktree, targetLabel, runtime, resolveTarget } = args
-  const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, async () =>
-    withoutBotLaunchChoicesOffHost(
-      runtime.parts.workers,
-      await resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget),
-      resolveTarget
-    )
+  const launchParams = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveWorkerConfiguredAgentParams(runtime.parts.workers, args.params, resolveTarget)
   )
   let openCodeModelLaunchSupported = false
   let resumeDropWarning: string | undefined
