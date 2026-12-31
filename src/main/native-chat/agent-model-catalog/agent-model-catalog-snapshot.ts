@@ -7,7 +7,10 @@ import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/r
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
-import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
+import {
+  agentModelCatalogDefaultFollowsAccount,
+  catalogKeyFolder
+} from './agent-model-catalog-workspace'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
   AgentModelCatalogReadParams,
@@ -138,7 +141,11 @@ export function agentModelCatalogMemoryBinding(
         !!bound.legacy === !!params.legacy &&
         (bound.workspacePath ?? bound.folder ?? bound.cwd) === cwd &&
         bound.local &&
-        bound.base === agentModelCatalogFingerprintForRecord(record, bound.folder) &&
+        bound.base ===
+          agentModelCatalogFingerprintForRecord(
+            record,
+            catalogKeyFolder(deps, bound.agent, bound.folder)
+          ) &&
         bound.current()
       ) {
         return bound

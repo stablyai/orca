@@ -61,6 +61,8 @@ export type AgentModelCatalogDiscovery =
       listingNamesConfiguredModel: boolean
       /** Project-dependent catalogs require a chat folder and cannot be prewarmed. */
       listsInChatFolder?: true
+      /** Workspace config is content-stamped, so chats in different folders share one catalog. */
+      contentStampedInChatFolder?: true
       /** Too heavy to start speculatively; lists only when asked. */
       listsOnDemand?: true
     }

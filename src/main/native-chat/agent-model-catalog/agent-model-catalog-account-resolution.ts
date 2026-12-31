@@ -3,7 +3,11 @@ import type { AgentModelCatalogServiceDeps } from './agent-model-catalog-service
 import type { AgentModelCatalogLaunch } from './agent-model-catalog-refresh'
 import { recordCatalogKey } from './agent-model-catalog-fingerprint'
 import { newChatCatalogKey } from './agent-model-catalog-prewarm'
-import { catalogFolder, sessionWorkspacePath } from './agent-model-catalog-workspace'
+import {
+  catalogFolder,
+  catalogKeyFolder,
+  sessionWorkspacePath
+} from './agent-model-catalog-workspace'
 
 export async function resolveAgentModelCatalogAccount(
   deps: AgentModelCatalogServiceDeps,
@@ -29,9 +33,10 @@ export async function resolveAgentModelCatalogAccount(
   if (!current()) {
     return null
   }
+  const keyFolder = catalogKeyFolder(deps, agent, folder)
   const account = scoped
-    ? recordCatalogKey(scoped, folder)
-    : await newChatCatalogKey(deps, agent, folder)
+    ? recordCatalogKey(scoped, keyFolder)
+    : await newChatCatalogKey(deps, agent, keyFolder)
   if (!current() || !account) {
     return null
   }

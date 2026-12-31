@@ -135,7 +135,8 @@ const OPENCODE_LAUNCH_SPEC = openCodeLaunchSpec({
     listingNamesConfiguredModel: false,
     // 2.x and later reject `--verbose`, and their listings omit providers that report after startup.
     supportsVersion: (version) => compareAppVersions(version, '2.0.0') < 0,
-    otherReleasesListInSession: true
+    otherReleasesListInSession: true,
+    contentStampedInChatFolder: true
   }
 })
 
@@ -144,7 +145,11 @@ const OPENCODE2_LAUNCH_SPEC = openCodeLaunchSpec({
   agent: 'opencode2',
   command: 'opencode2',
   minimumVersions: OPENCODE2_MINIMUM_VERSIONS,
-  modelDiscovery: { kind: 'session', listingNamesConfiguredModel: false }
+  modelDiscovery: {
+    kind: 'session',
+    listingNamesConfiguredModel: false,
+    contentStampedInChatFolder: true
+  }
 })
 
 const OMP_LAUNCH_SPEC: AcpLaunchSpec = {

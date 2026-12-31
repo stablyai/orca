@@ -48,11 +48,13 @@ export function registeredModelCatalogDiscovery(
   probes: Record<string, AgentModelCatalogProbe>
   listingNamesConfiguredModel: Set<string>
   listsInChatFolder: Set<string>
+  contentStampedInChatFolder: Set<string>
   listsOnDemand: Set<string>
 } {
   const probes: Record<string, AgentModelCatalogProbe> = {}
   const listingNamesConfiguredModel = new Set<string>()
   const listsInChatFolder = new Set<string>()
+  const contentStampedInChatFolder = new Set<string>()
   const listsOnDemand = new Set<string>()
   for (const registration of registrations) {
     const { agent } = registration.definition
@@ -65,12 +67,21 @@ export function registeredModelCatalogDiscovery(
       if (discovery.listsInChatFolder) {
         listsInChatFolder.add(agent)
       }
+      if (discovery.contentStampedInChatFolder) {
+        contentStampedInChatFolder.add(agent)
+      }
       if (discovery.listsOnDemand) {
         listsOnDemand.add(agent)
       }
     }
   }
-  return { probes, listingNamesConfiguredModel, listsInChatFolder, listsOnDemand }
+  return {
+    probes,
+    listingNamesConfiguredModel,
+    listsInChatFolder,
+    contentStampedInChatFolder,
+    listsOnDemand
+  }
 }
 
 /** Build the existing catalog from late-bound session access; no journal is needed for discovery. */

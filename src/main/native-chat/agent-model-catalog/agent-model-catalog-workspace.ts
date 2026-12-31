@@ -20,6 +20,8 @@ export type AgentModelCatalogWorkspaceDeps = {
   store: AgentModelCatalogStore
   /** Project-scoped catalogs list per folder and are never prewarmed. */
   listsInChatFolder?: ReadonlySet<string>
+  /** Workspace config is content-stamped, so chats in different folders share one catalog. */
+  contentStampedInChatFolder?: ReadonlySet<string>
   recordWorkspacePath?: (record: AgentModelCatalogRecord) => Promise<string | null>
   /** Account-home config is already covered by discovery; only workspace layers can override it. */
   workspaceMayOverrideDefaultModel?: (input: {
@@ -63,6 +65,15 @@ export async function sessionWorkspacePath(
     return null
   }
   return deps.recordWorkspacePath(record).catch(() => null)
+}
+
+/** Catalog key folder: content-stamped agents share one entry across folders. */
+export function catalogKeyFolder(
+  deps: Pick<AgentModelCatalogWorkspaceDeps, 'contentStampedInChatFolder'>,
+  agent: string,
+  folder: string | undefined
+): string | undefined {
+  return deps.contentStampedInChatFolder?.has(agent) ? undefined : folder
 }
 
 /** Prefer the named workspace, then the session folder; undefined uses account scope. */

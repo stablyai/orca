@@ -1,7 +1,10 @@
 // Use session launch resolvers, including missing-program env refresh, for probes so catalogs match the binary/account sessions actually use.
 
 import { createAcpModelCatalogProbe } from '../../../acp/discovery/acp-model-catalog-probe'
-import { acpListingNeedsChatFolder } from '../../../acp/discovery/acp-model-discovery-policy'
+import {
+  acpCatalogContentStampedInChatFolder,
+  acpListingNeedsChatFolder
+} from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import {
   createClaudeModelCatalogProbe,
@@ -91,6 +94,9 @@ export function acpModelCatalogDiscovery(
     kind: 'probe',
     listingNamesConfiguredModel: listings.some((listing) => listing.listingNamesConfiguredModel),
     ...(listings.some(acpListingNeedsChatFolder) ? { listsInChatFolder: true as const } : {}),
+    ...(listings.some(acpCatalogContentStampedInChatFolder)
+      ? { contentStampedInChatFolder: true as const }
+      : {}),
     ...(listings.some((listing) => listing.kind === 'session' && listing.listsOnDemand)
       ? { listsOnDemand: true as const }
       : {}),

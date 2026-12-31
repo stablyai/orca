@@ -6,7 +6,11 @@ import type {
   AgentModelCatalogSource
 } from './agent-model-catalog-service-contract'
 import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
-import { catalogFolder, recordConfiguredDefault } from './agent-model-catalog-workspace'
+import {
+  catalogFolder,
+  catalogKeyFolder,
+  recordConfiguredDefault
+} from './agent-model-catalog-workspace'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 
 export function createAgentModelCatalogLiveListings(
@@ -85,7 +89,11 @@ export function createAgentModelCatalogLiveListings(
   const sessionCatalogKey = async (record: AgentSessionRecord): Promise<string> =>
     agentModelCatalogFingerprintForRecord(
       record,
-      await catalogFolder(deps, record.provider, undefined, record)
+      catalogKeyFolder(
+        deps,
+        record.provider,
+        await catalogFolder(deps, record.provider, undefined, record)
+      )
     )
   const saveLiveListing = (
     record: AgentSessionRecord,

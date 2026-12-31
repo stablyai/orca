@@ -120,6 +120,8 @@ export type AcpModelDiscovery =
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean
       otherReleasesListInSession?: true
+      /** Workspace config is content-stamped, so chats in different folders share one catalog. */
+      contentStampedInChatFolder?: true
     }
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
@@ -139,6 +141,8 @@ export type AcpSessionModelDiscovery = {
   ): string[] | Promise<string[]>
   /** Models follow the account, not the project, so the session runs in a private folder. */
   inPrivateFolder?: true
+  /** Workspace config is content-stamped, so chats in different folders share one catalog. */
+  contentStampedInChatFolder?: true
   /** Starting the agent is heavy, so it lists only when a picker asks, never in warm-up. */
   listsOnDemand?: true
   /** Removes a listing session, after its process exits, from an agent that can't delete sessions
@@ -161,6 +165,13 @@ export function acpListingNeedsChatFolder(discovery: AcpModelDiscovery): boolean
   return (
     (discovery.kind === 'session' && !discovery.inPrivateFolder) ||
     (discovery.kind === 'command' && discovery.otherReleasesListInSession === true)
+  )
+}
+
+export function acpCatalogContentStampedInChatFolder(discovery: AcpModelDiscovery): boolean {
+  return (
+    (discovery.kind === 'command' || discovery.kind === 'session') &&
+    discovery.contentStampedInChatFolder === true
   )
 }
 
