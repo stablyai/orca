@@ -26,7 +26,7 @@ export function useNativeChatRestoreFindAnchor({
 }: {
   slots: readonly NativeChatTranscriptSlot[]
   scrollRef: React.RefObject<HTMLDivElement | null>
-  virtualizer: Pick<Virtualizer<HTMLDivElement, HTMLDivElement>, 'measurementsCache'>
+  virtualizer: Pick<Virtualizer<HTMLDivElement, HTMLDivElement>, 'measurementsCache' | 'resizeItem'>
   alignToViewportTop: (row: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   alignIndex: (index: number, edge: NativeChatAlignEdge, drawnAbove: number) => void
   /** Changes once the reader scrolls on from the restored place, or another jump takes the view. */
@@ -43,40 +43,57 @@ export function useNativeChatRestoreFindAnchor({
         return
       }
       const root = scrollRef.current
-      const row = nativeChatTranscriptSlotRow(root, index)
       const memberIn = (slotRow: HTMLElement | null): HTMLElement | null =>
         slotRow?.querySelector<HTMLElement>(
           `[data-native-chat-bot-fold-member="${CSS.escape(messageId)}"]`
         ) ?? null
-      const slot = slots[index]
       let ownAlign: object | null = null
-      if (settles && root && slot?.kind === 'message' && slot.updates) {
-        // The fold may not be drawn yet; land on it, then on the result once its place inside is known.
+      const insetIn = (target: HTMLElement): number => {
+        const height = target.offsetHeight + (settles ? nativeChatRowDrawnAbove(target) : 0)
+        // A result closed to less than the reader had scrolled past shows whole instead of a sliver.
+        return settles && offset >= height ? 0 : withinHeight(offset, height)
+      }
+      const alignTo = (target: HTMLElement): void => {
+        alignToViewportTop(target, 'start', insetIn(target))
+        ownAlign = heldAlign()
+      }
+      const land = (): boolean => {
+        const row = nativeChatTranscriptSlotRow(root, index)
+        if (!row) {
+          return false
+        }
+        if (settles) {
+          // An offset past the height counted so far would leave the row out of the window, undrawn.
+          virtualizer.resizeItem(index, row.offsetHeight)
+        }
+        // A message refolded behind a collapsed summary keeps the reader on that summary, not past it.
+        alignTo(memberIn(row) ?? row)
+        return true
+      }
+      let landed = land()
+      const slot = slots[index]
+      if (settles && root && (!landed || (slot?.kind === 'message' && slot.updates))) {
+        // Land once the row is drawn, then on the result once its place inside a fold is known.
         cancelSettling.current = settleFoldLanding(
           root,
-          () =>
-            ownAlign && heldAlign() === ownAlign
-              ? memberIn(nativeChatTranscriptSlotRow(root, index))
-              : null,
-          (target) => {
-            alignToViewportTop(target, 'start', withinHeight(offset, target.offsetHeight))
-            ownAlign = heldAlign()
+          () => {
+            if (!ownAlign || heldAlign() !== ownAlign) {
+              return null
+            }
+            landed ||= land()
+            return landed ? memberIn(nativeChatTranscriptSlotRow(root, index)) : null
           },
+          alignTo,
           () => {},
           -offset
         )
       }
-      if (row) {
-        const target = memberIn(row) ?? row
-        // A message refolded behind a collapsed summary keeps the reader on that summary, not past it.
-        alignToViewportTop(target, 'start', withinHeight(offset, target.offsetHeight))
-        ownAlign = heldAlign()
+      if (landed) {
         return
       }
-      // A fold that just lost results counts at its old height until measured, so only a target the
-      // virtualizer keeps correcting lands right.
+      // How far into the row to land depends on its height, so first bring its start into view.
       if (settles) {
-        alignIndex(index, 'start', -offset)
+        alignIndex(index, 'start', Math.max(0, -offset))
         ownAlign = heldAlign()
         return
       }
@@ -153,8 +170,10 @@ export class NativeChatFindLayoutAnchor extends Component<
       ].find((element) => element.getBoundingClientRect().bottom > top)
       const anchor = member && member.getBoundingClientRect().top <= top ? member : row
       const messageId = anchorId(anchor) ?? anchorId(row)
+      // A restore lands a row by what it draws above its top.
+      const drawnAbove = settles ? nativeChatRowDrawnAbove(anchor) : 0
       return messageId
-        ? { messageId, offset: top - anchor.getBoundingClientRect().top, settles }
+        ? { messageId, offset: top - anchor.getBoundingClientRect().top + drawnAbove, settles }
         : null
     }
     return null
