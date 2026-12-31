@@ -511,4 +511,28 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       claude: [{ id: 'claude-4', label: 'Claude 4' }]
     })
   })
+
+  it('preserves text-action launchPreferences that inherit agentId from the recipe without requesting a save', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const settled = JSON.parse(readPersistedStateJson())
+    settled.settings.sourceControlAi.actions.pullRequest = {
+      agentId: 'codex',
+      launchPreferences: { model: 'gpt-5' }
+    }
+    const runtime = new StoreRuntimeState({ dataFile: dataFile() })
+    const loaded = new LoadedStateParsingOperations(
+      runtime,
+      new LoadedCohortMigrationOperations(runtime)
+    ).loadFromAuthority(JSON.stringify(settled))
+
+    expect(runtime.load.needsSave).toBe(false)
+    expect(loaded.settings.sourceControlAi?.actions?.pullRequest?.launchPreferences).toEqual({
+      agentId: 'codex',
+      model: 'gpt-5'
+    })
+  })
 })

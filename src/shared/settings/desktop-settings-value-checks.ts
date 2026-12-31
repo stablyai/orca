@@ -350,7 +350,7 @@ function salvageActionRecipe(value: unknown, actionId: string): SalvageResult<un
     argumentChoices: (v) =>
       isLaunch ? salvageArgumentChoices(v, value.agentId, value.agentArgs) : null,
     launchPreferences: (v) =>
-      isActualPlainObject(v) && isTuiAgent(v.agentId)
+      isActualPlainObject(v) && isTuiAgent(v.agentId ?? value.agentId)
         ? (isLaunch ? salvageLaunchPrefsForLaunch : salvageLaunchPrefsForText)(v)
         : null
   })(value)
