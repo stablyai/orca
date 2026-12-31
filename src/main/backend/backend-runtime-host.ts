@@ -387,6 +387,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     ),
     ...createBackendRuntimeControl({
       incarnation: args.incarnation,
+      userDataPath: config.paths.userData,
       plugins: activatedServices.plugins,
       control,
       store,
