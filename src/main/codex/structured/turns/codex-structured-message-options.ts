@@ -7,7 +7,7 @@ import type {
   AgentJournalMessageItem,
   OutgoingAgentMessage
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
