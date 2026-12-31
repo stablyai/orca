@@ -3,7 +3,8 @@ import { readAgentEffortLevel } from '../../../agent-launch/choices/agent-effort
 // Why a shape, not Claude's mode list: a mode a newer Claude adds must still round-trip.
 const CLAUDE_PERMISSION_MODE = /^[A-Za-z]{1,32}$/
 export const MAX_PROVIDER_SESSION_MODEL_LENGTH = 256
-export const PROVIDER_SESSION_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/
+// Claude names a long-context window by suffix, e.g. `claude-opus-4-6[1m]`.
+export const PROVIDER_SESSION_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*(?:\[1m\])?$/
 const ANTIGRAVITY_PLACEHOLDER_MODEL = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
 
 function readClaudePermissionMode(value: unknown): string | undefined {
@@ -55,6 +56,19 @@ export function readAntigravityLiveModel(p: Record<string, unknown>, prev?: stri
 const isSubagent = (p: Record<string, unknown>) =>
   typeof p.agent_id === 'string' && p.agent_id.trim().length > 0
 
+const isFreshStart = (p: Record<string, unknown>) =>
+  p.hook_event_name === 'SessionStart' && (p.source === 'startup' || p.source === 'resume')
+
+/** The model a person picked, as they named it: `to_model` resolves `opusplan` to one of its models. */
+export function readClaudeChosenModel(p: Record<string, unknown>): string | undefined {
+  return p.hook_event_name === 'PostModelSwitch' &&
+    !isSubagent(p) &&
+    (p.source === 'command' || p.source === 'picker')
+    ? (normalizeProviderSessionModel(p.requested_model) ??
+        normalizeProviderSessionModel(p.to_model))
+    : undefined
+}
+
 /** Claude 2.1.133+ reports `effort.level` on tool/Stop hooks only; skip subagents. */
 function readClaudeLiveEffort(p: Record<string, unknown>, prev?: string) {
   const e = !isSubagent(p) && typeof p.effort === 'object' && p.effort ? p.effort : null
@@ -66,9 +80,7 @@ function readClaudeLivePermissionMode(p: Record<string, unknown>, prev?: string)
   if (isSubagent(p)) {
     return prev
   }
-  const freshStart =
-    p.hook_event_name === 'SessionStart' && (p.source === 'startup' || p.source === 'resume')
-  return readClaudePermissionMode(p.permission_mode) ?? (freshStart ? undefined : prev)
+  return readClaudePermissionMode(p.permission_mode) ?? (isFreshStart(p) ? undefined : prev)
 }
 
 export function readHookLiveProviderSettings(
@@ -83,7 +95,15 @@ export function readHookLiveProviderSettings(
   if (source === 'claude') {
     const effort = readClaudeLiveEffort(hookPayload, continued?.effort)
     const permissionMode = readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
-    return { ...(effort ? { effort } : {}), ...(permissionMode ? { permissionMode } : {}) }
+    // A new process starts on its own command's model.
+    const model =
+      readClaudeChosenModel(hookPayload) ??
+      (isFreshStart(hookPayload) ? undefined : continued?.model)
+    return {
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+      ...(permissionMode ? { permissionMode } : {})
+    }
   }
   if (source === 'muse') {
     // Muse's hooks never name the effort; its session log does.
