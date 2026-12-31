@@ -74,6 +74,8 @@ type Props = {
   drafts?: MobileNativeChatAskDrafts
   /** How many lines the answer box opens at and grows to; 3 and 7 by default. */
   answerLines?: { min: number; max: number }
+  /** The last step returns to a question neither answered nor passed with Skip, as it does to a required one. */
+  returnsToMissed?: boolean
   /** False while the card is hidden/collapsed so a free-text box never steals focus mid-typing. */
   autoFocus?: boolean
   /** Where files on a typed answer upload; absent where the host takes none on an answer. */
@@ -99,6 +101,7 @@ export function MobileNativeChatAsk({
   questionKeys,
   drafts,
   answerLines,
+  returnsToMissed = false,
   autoFocus = true,
   files: askFiles = null,
   dictation: askDictation = null,
@@ -114,8 +117,10 @@ export function MobileNativeChatAsk({
   const questionKey = questionKeys?.[index] ?? String(index)
   const { scrollRef, inputRef, revealReply, scrollProps, questionPin } =
     useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
-  const wasRead = useReadBeforePress(questionKey)
+  // One answered elsewhere can turn Next into Send under a finger, so the count is part of what shows.
+  const wasRead = useReadBeforePress(`${questionKey}/${prompt.questions.length}`)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
+  const [skippedKeys, setSkippedKeys] = useState<readonly string[]>([])
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
   const [[selections, setSelections], [otherText, setOtherText], answers] =
@@ -240,8 +245,17 @@ export function MobileNativeChatAsk({
     return allowOther?.[qi] !== false && !freeTextInputs?.[qi]?.typedValue
   }
 
+  // Sending from the last step is the choice to leave that one blank: it has no Skip of its own.
+  const missed = (qi: number): boolean =>
+    returnsToMissed && qi !== total - 1 && !skippedKeys.includes(questionKeys?.[qi] ?? String(qi))
+  const returnStep = (sel = selections): number =>
+    askUnansweredRequired(
+      prompt.questions.map((question, qi) => (missed(qi) ? { required: true } : question)),
+      (qi) => isAnswered(qi, sel)
+    )
+
   const advance = async (sel = selections): Promise<void> => {
-    const unanswered = askUnansweredRequired(prompt.questions, (i) => isAnswered(i, sel))
+    const unanswered = returnStep(sel)
     await (isLast && unanswered === -1
       ? submit(sel)
       : Promise.resolve(showStep((i) => (isLast ? unanswered : Math.min(i + 1, total - 1)))))
@@ -274,7 +288,7 @@ export function MobileNativeChatAsk({
   const currentAnswered = isAnswered(index)
   // A required question offers Next or Submit, never Skip, and waits until it is answered.
   const waitsForAnswer = q.required === true && !currentAnswered
-  const unansweredRequired = askUnansweredRequired(prompt.questions, (i) => isAnswered(i))
+  const unansweredRequired = returnStep()
   const confirmLabel = askConfirmLabel(
     currentAnswered || waitsForAnswer,
     isLast,
@@ -296,6 +310,13 @@ export function MobileNativeChatAsk({
   // Send and Return only move on: leaving is Cancel's, so an empty Return never cancels.
   const confirm = (): void => {
     if (!micLive && !confirmBlocked) {
+      if (skips && missed(index)) {
+        // A slow double tap on Next lands on the Skip of the question it just opened.
+        if (!wasRead()) {
+          return
+        }
+        setSkippedKeys([...skippedKeys, questionKey])
+      }
       void advance()
     }
   }
