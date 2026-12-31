@@ -21,6 +21,7 @@ import { registerMakeLanguage } from '../../monaco-languages/register-make'
 import { registerMarkdownLanguage } from '../../monaco-languages/register-markdown'
 import { registerNimLanguage } from '../../monaco-languages/register-nim'
 import { registerJuliaLanguage } from '@/lib/monaco-languages/register-julia'
+import { registerKotlinLanguage } from '@/lib/monaco-languages/register-kotlin'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
 import { registerPhpLanguage } from '@/lib/monaco-languages/register-php'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
@@ -126,6 +127,7 @@ runMonacoSetupSteps([
   ['CMake language registration', () => registerCMakeLanguage(monaco)],
   ['Make language registration', () => registerMakeLanguage(monaco)],
   ['Julia language registration', () => registerJuliaLanguage(monaco)],
+  ['Kotlin language registration', () => registerKotlinLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
   ['Ruby language registration', () => registerRubyLanguage(monaco)],
   ['PHP language registration', () => registerPhpLanguage(monaco)],
