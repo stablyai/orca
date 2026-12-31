@@ -5,10 +5,7 @@ import {
   type AgentJournalPlainStatusItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
-import {
-  automaticSwitchMovedToSentence,
-  automaticSwitchNoteClientMessageId
-} from '#shared/agent-session/journal/automatic-switch-note'
+import { automaticSwitchNoteClientMessageId } from '#shared/agent-session/journal/automatic-switch-note'
 import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
 import type {
@@ -17,7 +14,6 @@ import type {
   AutomaticAccountSwitchSkip
 } from '../../providers/accounts/automatic-switch-adapter'
 import {
-  automaticAccountSwitchOnwardMovedText,
   automaticAccountSwitchOnwardStoppedText,
   automaticAccountSwitchReasonText,
   translateAutomaticSwitchText,
@@ -81,7 +77,7 @@ export function createAutomaticSwitchNoteWriter(
   onError: (error: unknown) => void
 ) {
   const noted = new Map<string, { id: string; text: string }>()
-  const pendingMoved = new Map<
+  const pendingReasons = new Map<
     string,
     { id: string; cut: HostUsageLimitCut; text: string; hop?: number }
   >()
@@ -122,11 +118,11 @@ export function createAutomaticSwitchNoteWriter(
           noted.delete(key)
         }
       }
-      for (const [key, entry] of pendingMoved) {
+      for (const [key, entry] of pendingReasons) {
         if (!isOpen(entry.id)) {
-          pendingMoved.delete(key)
+          pendingReasons.delete(key)
         } else if (canWrite() && (await write(entry.id, entry.cut, entry.text, entry.hop))) {
-          pendingMoved.delete(key)
+          pendingReasons.delete(key)
         }
       }
     },
@@ -136,32 +132,6 @@ export function createAutomaticSwitchNoteWriter(
       canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
-        const text =
-          result.movedFrom &&
-          result.movedTo &&
-          (result.onwardCause ?? 'signed-out') === 'signed-out'
-            ? automaticAccountSwitchOnwardMovedText(result.movedFrom, result.movedTo)
-            : result.movedTo
-              ? automaticSwitchMovedToSentence(result.movedTo)
-              : `Switched this host to the next ${label} account automatically.`
-        for (const cut of result.handled?.length ? result.handled : [result]) {
-          if (isOpen(cut.id)) {
-            const hop = result.handledHops
-              ? result.handledHops.get(automaticSwitchCutIdentity(cut.id, cut.cut))
-              : result.hop
-            const key = noteKey(cut.id, cut.cut, hop)
-            if (await write(cut.id, cut.cut, text, hop)) {
-              pendingMoved.delete(key)
-            } else {
-              pendingMoved.set(key, {
-                id: cut.id,
-                cut: cut.cut,
-                text,
-                ...(hop !== undefined ? { hop } : {})
-              })
-            }
-          }
-        }
         for (const skip of result.skippedReasons ?? []) {
           const { cut, reason, onwardFrom, hop, profiles } = skip
           if (canWriteReason(cut) && shouldExplainSkip(skip)) {
@@ -172,9 +142,9 @@ export function createAutomaticSwitchNoteWriter(
             if (onwardFrom || reason === 'stays-on-profile') {
               const key = noteKey(cut.id, cut.cut, hop)
               if (wrote) {
-                pendingMoved.delete(key)
+                pendingReasons.delete(key)
               } else {
-                pendingMoved.set(key, {
+                pendingReasons.set(key, {
                   id: cut.id,
                   cut: cut.cut,
                   text,
@@ -198,9 +168,9 @@ export function createAutomaticSwitchNoteWriter(
           if (onwardFrom || reason === 'stays-on-profile') {
             const key = noteKey(cut.id, cut.cut, hop)
             if (wrote) {
-              pendingMoved.delete(key)
+              pendingReasons.delete(key)
             } else {
-              pendingMoved.set(key, {
+              pendingReasons.set(key, {
                 id: cut.id,
                 cut: cut.cut,
                 text,

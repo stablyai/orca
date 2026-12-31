@@ -45,7 +45,7 @@ function automaticRetries(submissions: readonly AgentJournalSubmission[]) {
     if (input.origin === 'client' || input.source || input.queuedMessageId) {
       continue
     }
-    const root = input.usageLimitContinuation?.turnItemId
+    const root = input.continuesTurnItemId ?? input.usageLimitContinuation?.turnItemId
     if (root || input.origin === 'host') {
       retries.set(agentJournalSubmissionKey(input.clientMessageId), root ?? null)
       if (root && input.providerItemId && !retries.has(input.providerItemId)) {
@@ -65,6 +65,7 @@ export function automaticSwitchMovedTurnItemIds(
 ): ReadonlySet<string> {
   const moved = new Set<string>()
   let retries: ReturnType<typeof automaticRetries> | undefined
+  let destinations: Map<string, string> | undefined
   let previousRoot: string | undefined
   let opener: AgentJournalRenderItem | undefined
   let turn: AgentJournalRenderItem | AgentSessionLatestTurn | undefined
@@ -95,7 +96,10 @@ export function automaticSwitchMovedTurnItemIds(
     }
     if (note.move) {
       moved.add(note.turnItemId)
-      if (note.onward && turn) {
+      if (scope) {
+        destinations ??= new Map()
+        destinations.set(note.turnItemId, scope)
+      } else if (note.onward && turn) {
         retries ??= automaticRetries(submissions)
         const anchor = anchors.get(turn.itemId)
         const id =
@@ -116,6 +120,19 @@ export function automaticSwitchMovedTurnItemIds(
     }
     previousRoot = note.turnItemId
     turn = undefined
+  }
+  // Scoped notes follow the first work. Fold refused retries up to, but never including, that turn.
+  if (destinations) {
+    retries ??= automaticRetries(submissions)
+    let destination: string | undefined
+    for (const [id, openerId] of anchors) {
+      if (destination && id !== destination && retries.has(openerId)) {
+        moved.add(id)
+      } else {
+        destination = undefined
+      }
+      destination = destinations.get(id) ?? destination
+    }
   }
   return moved
 }

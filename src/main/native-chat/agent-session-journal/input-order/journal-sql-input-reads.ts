@@ -1,3 +1,4 @@
+import { readJournalAccountMove } from './journal-account-move'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   JournalInputRead,
@@ -118,6 +119,8 @@ function readInput(
         kind: operation.kind,
         keys: [...new Set([...operation.present, ...inputKeys(scope)])].sort()
       }
+    case 'account-move':
+      return { kind: operation.kind, move: readJournalAccountMove(scope, operation) }
     case 'newest-turn':
       return { kind: operation.kind, turn: journalDomainNewestTurn(scope) }
     case 'earlier-operations':

@@ -44,10 +44,10 @@ export const usageLimitContinueTag = (
 
 export const hostUsageLimitContinueTag = (
   input?: Pick<AgentJournalSubmission, 'origin' | 'clientMessageId'>
-) =>
-  input?.origin === 'host'
-    ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-    : undefined
+) => (input?.origin === 'host' ? usageLimitMessageTag(input.clientMessageId) : undefined)
+
+export const usageLimitMessageTag = (id: string) =>
+  /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(id)?.[1]
 
 export function unsentContinueTag(send: AgentJournalSubmission) {
   if (

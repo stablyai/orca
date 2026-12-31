@@ -159,7 +159,7 @@ function latestCutTurn(
       : latest
 }
 
-function inputForUserItem(state: JournalSqlStatusContext, userItemId: string | undefined) {
+export function inputForUserItem(state: JournalSqlStatusContext, userItemId: string | undefined) {
   if (!userItemId) {
     return undefined
   }
@@ -247,7 +247,7 @@ export function readJournalSqlUsageLimitCutBounded(
     : { bounded: latest.kind === 'bounded', cut: null }
 }
 
-function matchesLimit(
+export function matchesLimit(
   input: AgentJournalSubmission,
   turnItemId: string,
   limit: AgentSessionUsageLimit,

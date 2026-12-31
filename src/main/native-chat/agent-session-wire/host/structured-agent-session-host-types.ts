@@ -257,6 +257,7 @@ export type StructuredAgentSessionHostDeps = {
     normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
     legacyHitAccountId?: (record: AgentSessionRecord, home: AccountHome) => string | undefined
+    moveAccountLabel?: (provider: string, id: string) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
     accountLabel?: (
       provider: AgentSessionRecord['provider'],

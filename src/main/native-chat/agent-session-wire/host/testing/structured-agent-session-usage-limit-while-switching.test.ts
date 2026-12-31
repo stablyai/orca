@@ -1,3 +1,8 @@
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
+import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { automaticSwitchMovedTurnItemIds } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { automaticSwitchNoteClientMessageId } from '#shared/agent-session/journal/automatic-switch-note'
+import { manualPickChat } from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { expect, it } from 'vitest'
 import {
   agentSessionWriteNoticeEnglish,
@@ -18,6 +23,7 @@ import {
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
+  completeTurn,
   LIMITED,
   queueActions,
   reading,
@@ -25,7 +31,10 @@ import {
   RESET,
   type Relaunched
 } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendRunningTurn,
+  appendUsageLimitedTurn
+} from './structured-agent-session-usage-limited-turn.test-fixture'
 
 const limitedOnly = { send: LIMITED, resume: LIMITED }
 const letThrough = { send: 'done', resume: 'done' }
@@ -272,4 +281,108 @@ it('tells both apps that a refused Send, Send all or Resume met the usage limit'
   expect(said(refused.refusal, 'command')).toBe('The agent hit its usage limit.')
   const olderHost = { ...refused.refusal, details: undefined }
   expect(said(olderHost, 'command', 'Codex')).toBe("The command didn't run.")
+})
+
+it.each([false, true])(
+  'records only accounts that worked across a second refusal (reply %s)',
+  async (worked) => {
+    const chat = await manualPickChat({ switchingOn: true })
+    const journal = await chat.journal()
+    const note = (name: string) =>
+      journal.reads.item(
+        agentJournalSubmissionKey(
+          automaticSwitchNoteClientMessageId(agentJournalSubmissionKey(name))
+        )
+      )
+    const send = async (account: string, at: number) => {
+      await chat.pickB(at, false, false, account)
+      await chat.pass(at, reading(0, NOW + at))
+      const [sent] = await chat.pass(at + 20_000, reading(0, NOW + at + 20_000))
+      expect(sent).toBeDefined()
+      await chat.ready()
+      await eventually(async () =>
+        expect((await chat.current.submission(sent!.clientMessageId))?.handedOverAt).toBeDefined()
+      )
+      return sent!.clientMessageId
+    }
+    const b = await send('b', 1_000)
+    const second = {
+      name: 'second',
+      fence: chat.fence(),
+      userItemId: agentJournalSubmissionKey(b),
+      at: NOW + 25_000
+    }
+    await appendRunningTurn(journal, second)
+    await chat.current.settleAccepted(b, 'second')
+    expect(await note('usage-limited')).toBeFalsy()
+    if (worked) {
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'reply-b' },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Working' }] },
+        {
+          fence: chat.fence(),
+          turnScope: { kind: 'turn', turnItemId: agentJournalSubmissionKey('second') }
+        }
+      )
+      await eventually(async () =>
+        expect((await note('usage-limited'))?.body).toMatchObject({ text: 'Moved to B.' })
+      )
+    }
+    await appendUsageLimitedTurn(journal, { ...second, resetsAt: RESET })
+    const c = await send('c', 40_000)
+    await completeTurn(chat.current, journal, chat.fence, c, NOW + 65_000, 'third')
+    await eventually(async () =>
+      expect((await note(worked ? 'second' : 'usage-limited'))?.body).toMatchObject({
+        text: 'Moved to C.'
+      })
+    )
+    const { items, submissions } = await readTestJournalSnapshot(journal)
+    const anchors = structuredAgentTurnAnchors(items, submissions)
+    expect([...automaticSwitchMovedTurnItemIds(items, submissions, anchors, null)]).toEqual([
+      'orca:usage-limited',
+      'orca:second'
+    ])
+    if (!worked) {
+      expect(await note('second')).toBeFalsy()
+    }
+  }
+)
+
+it('recovers a missing move after a restart and leaves a committed move alone', async () => {
+  const chat = await manualPickChat({ switchingOn: true })
+  const journal = await chat.journal()
+  const auto = chat.host.deps.usageLimitAutoContinue!
+  const label = auto.moveAccountLabel
+  auto.moveAccountLabel = undefined
+  await chat.pickB(1_000, false)
+  await chat.pass(1_000, reading(0, NOW + 1_000))
+  const [sent] = await chat.pass(21_000, reading(0, NOW + 21_000))
+  await chat.ready()
+  await eventually(async () =>
+    expect((await chat.current.submission(sent!.clientMessageId))?.handedOverAt).toBeDefined()
+  )
+  await completeTurn(
+    chat.current,
+    journal,
+    chat.fence,
+    sent!.clientMessageId,
+    NOW + 25_000,
+    'continued'
+  )
+  const note = () =>
+    journal.reads.item(
+      agentJournalSubmissionKey(
+        automaticSwitchNoteClientMessageId(agentJournalSubmissionKey('usage-limited'))
+      )
+    )
+  expect(await note()).toBeFalsy()
+  const { sessions } = chat.host.collaboratorsForTests()
+  auto.moveAccountLabel = label
+  sessions.set(SESSION, sessions.get(SESSION)!)
+  await eventually(async () => expect((await note())?.body).toMatchObject({ text: 'Moved to B.' }))
+  const revision = (await note())!.revision
+  sessions.set(SESSION, sessions.get(SESSION)!)
+  await chat.pass(30_000, null)
+  expect((await note())!.revision).toBe(revision)
+  expect(chat.current.dispatch).toHaveBeenCalledTimes(1)
 })

@@ -1,3 +1,4 @@
+import type { JournalAccountMove } from './journal-account-move'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -27,6 +28,7 @@ export type JournalInputSingleRead =
   | { kind: 'signed-out-at'; fence: number }
   | { kind: 'submission-at'; sequence: number }
   | { kind: 'stopped-history-inputs'; excluding: string; afterSequence?: number }
+  | { kind: 'account-move'; recovering: boolean; messageId?: string }
   | { kind: 'newest-turn' }
   | {
       kind: 'earlier-operations'
@@ -69,6 +71,7 @@ export type JournalInputSingleReadResult =
   | { kind: 'input-ordinal'; ordinal: number }
   | { kind: 'input-count'; count: number }
   | { kind: 'sent-after' | 'accepted-after' | 'signed-out-at' | 'waiting-person'; answer: boolean }
+  | { kind: 'account-move'; move: JournalAccountMove | null }
   | { kind: 'newest-turn'; turn: AgentJournalTurnLifecycle | null }
   | { kind: 'earlier-operations'; earliestSequence: number | null }
 
