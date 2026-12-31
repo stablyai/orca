@@ -1,14 +1,13 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
 import type React from 'react'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { hasWorkspaceKanbanSidebarDropBoard } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import {
   createSidebarDragPreview,
   isSidebarPointerDragBlocked,
   setSidebarPointerDragDocumentStyles
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { getWorktreeSidebarDragGrab } from './worktree-sidebar-drag-geometry'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from './drop-commit-context'
 import type {
@@ -20,8 +19,10 @@ import type { WorktreeDragRuntime } from './use-runtime'
 import type { WorktreeDragSession } from './use-session'
 import { useWorktreePointerDragAutoscroll } from './use-pointer-autoscroll'
 import { useWorktreePointerDragWindowEvents } from './use-pointer-window-events'
+import type { WorktreeLift } from './lifted-workspace-rows'
 import { flushWorktreePointerDragFrame } from './pointer-flush'
 import { hasOtherTagDropTarget } from './tag-target'
+import { isMultiCardDrag } from './status-target'
 import { EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS, type WorktreePointerDrag } from './row-state'
 import {
   draggedWorktreeCopiesOf,
@@ -33,6 +34,7 @@ export function useWorktreePointerDrag(args: {
   ctx: WorktreeDropCommitContext
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
+  worktreeLift: WorktreeLift | null
   scrollRef: React.RefObject<HTMLDivElement | null>
   markScrollMovement: () => void
   selectedWorktreeIds: ReadonlySet<string>
@@ -47,6 +49,7 @@ export function useWorktreePointerDrag(args: {
     ctx,
     session,
     runtime,
+    worktreeLift,
     scrollRef,
     markScrollMovement,
     selectedWorktreeIds,
@@ -58,9 +61,11 @@ export function useWorktreePointerDrag(args: {
     shouldShowWorkspaceBoardDropIndicator
   } = args
   const {
+    dropHighlight,
     worktreePointerDragRef,
     suppressWorktreeClickUntilRef,
     setWorktreeDragState,
+    setWorktreeLift,
     setDragOverStatus,
     setPinDragOver,
     setDragOverTagSection
@@ -78,17 +83,21 @@ export function useWorktreePointerDrag(args: {
       onWorkspaceBoardDragPreviewStart,
       shouldShowWorkspaceBoardDropIndicator,
       setWorktreeDragState,
+      setWorktreeLift,
       setDragOverStatus,
       setPinDragOver,
-      setDragOverTagSection
+      setDragOverTagSection,
+      onPlaced: dropHighlight.nestingChanged
     })
   }, [
     ctx,
+    dropHighlight,
     onWorkspaceBoardDragPreviewStart,
     setDragOverStatus,
     setDragOverTagSection,
     setPinDragOver,
     setWorktreeDragState,
+    setWorktreeLift,
     shouldShowWorkspaceBoardDropIndicator,
     workspaceBoardOpen,
     worktreePointerDragRef
@@ -104,6 +113,24 @@ export function useWorktreePointerDrag(args: {
     [flushWorktreePointerDrag]
   )
 
+  // Rows leaving or returning scroll the list, but nothing moved under the pointer.
+  useLayoutEffect(() => {
+    const { start, heldTarget } = worktreePointerDragRef.current ?? {}
+    for (const place of [start, heldTarget]) {
+      if (place && scrollRef.current) {
+        place.scrollTop = scrollRef.current.scrollTop
+      }
+    }
+  }, [scrollRef, worktreeLift, worktreePointerDragRef])
+
+  // The gap and the drop follow the slots as they stand once the picked-up rows have left.
+  useLayoutEffect(() => {
+    const drag = worktreePointerDragRef.current
+    if (worktreeLift && drag?.active) {
+      scheduleWorktreePointerDragFrame(drag)
+    }
+  }, [scheduleWorktreePointerDragFrame, worktreeLift, worktreePointerDragRef])
+
   const startWorktreePointerAutoscroll = useWorktreePointerDragAutoscroll({
     session,
     runtime,
@@ -114,13 +141,16 @@ export function useWorktreePointerDrag(args: {
 
   const beginWorktreePointerDrag = useCallback(
     (drag: WorktreePointerDrag) => {
-      const { preview, offsetX, offsetY, height } = createSidebarDragPreview({
+      const lifted = createSidebarDragPreview({
         sourceRow: drag.sourceRow,
+        card: drag.sourceRow.querySelector<HTMLElement>('[data-worktree-card-surface]'),
         pointerX: drag.currentX,
         pointerY: drag.currentY,
         draggedCount: drag.draggedIds.length
       })
+      const { preview, offsetX, offsetY, height } = lifted
       drag.active = true
+      drag.lifted = lifted
       drag.preview = preview
       drag.previewOffsetX = offsetX
       drag.previewOffsetY = offsetY
@@ -138,7 +168,8 @@ export function useWorktreePointerDrag(args: {
         rects: drag.rects,
         // Hit-test the floating card’s visual offset rather than the raw pointer.
         grab: getWorktreeSidebarDragGrab({ offsetY, height }),
-        anchor: null
+        anchor: null,
+        lifts: isMultiCardDrag(drag)
       }
       setWorktreeDragState({
         draggingWorktreeId: drag.worktreeKey,
@@ -174,11 +205,8 @@ export function useWorktreePointerDrag(args: {
         return
       }
       const groupKey = session.groupKeyByRowKey.get(rowKey)
-      // Folder rows have no reorder group, but can still move between desktop windows.
-      const windowOnly =
-        !groupKey &&
-        Boolean(window.api?.ownership?.dropTarget) &&
-        parseWorkspaceKey(worktreeId)?.type === 'folder'
+      // Folder rows and pinned copies have no reorder group, but can still move between desktop windows.
+      const windowOnly = !groupKey && Boolean(window.api?.ownership?.dropTarget)
       const sourceGroupKey = windowOnly ? rowKey : groupKey
       const container = scrollRef.current
       if (!sourceGroupKey || !container) {
@@ -221,6 +249,7 @@ export function useWorktreePointerDrag(args: {
         windowOnly,
         startX: event.clientX,
         startY: event.clientY,
+        start: { y: event.clientY, scrollTop: container.scrollTop, scrolled: 0 },
         currentX: event.clientX,
         currentY: event.clientY,
         worktreeId,

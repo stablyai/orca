@@ -5,7 +5,7 @@ import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/manag
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
 import { githubLatestReleaseAsset } from '../../node-runtime/github-latest-release'
 import { requireRuntimeAnswersVersion } from '../../node-runtime/managed-runtime-version-check'
-import { parseCodexCliVersion } from '../../../shared/agent-launch/startup/codex-cli-installation'
+import { parseCodexCliVersion } from '#shared/agent-launch/startup/codex-cli-installation'
 
 /** The package target this host downloads; null where Codex ships no build. Linux builds are static. */
 export function codexManagedTarget(

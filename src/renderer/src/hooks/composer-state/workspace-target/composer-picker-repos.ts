@@ -1,10 +1,7 @@
-import {
-  pickerRepos,
-  projectsHiddenHostsRevision
-} from '../../../../../shared/project/catalog/hidden-projects'
-import type { ComposerModel } from '../composer-model'
+import { pickerRepos, projectsHiddenHostsRevision } from '#shared/project/catalog/hidden-projects'
+import type { Repo } from '#shared/repository/repo-types'
 
-type Repos = ComposerModel['eligibleRepos']
+type Repos = Repo[]
 
 let last: { repos: Repos; chosen: string; revision: number; list: Repos } | null = null
 

@@ -1,5 +1,5 @@
-import { basename, join } from 'node:path'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { join } from 'node:path'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   claudeProjectBucketScopePrefixes,
   isClaudeProjectBucketInScope
@@ -28,8 +28,7 @@ function encodePiSessionDirPrefix(pathValue: string): string {
 export const PI_CWD_BUCKET_LAYOUT: CwdBucketLayout = {
   agent: 'pi',
   // PI_CODING_AGENT_DIR=<dir> makes Pi's root the agent folder, whose buckets sit under sessions/.
-  bucketDirs: (rootDir) =>
-    basename(rootDir) === 'sessions' ? [rootDir] : [rootDir, join(rootDir, 'sessions')],
+  bucketDirs: (rootDir) => [rootDir, join(rootDir, 'sessions')],
   encodeScopePrefixes: (pathValue) => {
     const raw = encodePiSessionDirPrefix(pathValue)
     const composed = encodePiSessionDirPrefix(pathValue.normalize('NFC'))

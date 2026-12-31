@@ -1,7 +1,8 @@
-import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
+import type { ClaimedAgentPtyOwnerRegistry } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { Session } from '../sessions/session'
 import type { SessionInfo } from '../protocol/daemon-session-info'
-import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
+import type { WslGuestRoot } from '#shared/shell/wsl/wsl-guest-root-marker'
 
 // Why a side table: only the listing reads it, and Session is at its max-lines cap.
 const spawnPaneKeys = new WeakMap<Session, string>()
@@ -11,10 +12,6 @@ export function recordSessionSpawnPaneKey(session: Session, paneKey: string | un
   if (paneKey) {
     spawnPaneKeys.set(session, paneKey)
   }
-}
-
-export function getSessionSpawnPaneKey(session: Session): string | null {
-  return spawnPaneKeys.get(session) ?? null
 }
 
 const wslGuestRoots = new WeakMap<Session, WslGuestRoot>()
@@ -51,6 +48,7 @@ export function listLiveTerminalHostSessions(
       state: session.isTerminating ? 'exiting' : session.state,
       shellState: session.shellState,
       isAlive: true,
+      ...openCodeTerminalProfile(session),
       ...(session.terminalHandle ? { terminalHandle: session.terminalHandle } : {}),
       ...(paneKey ? { paneKey } : {}),
       wslDistro: session.wslDistro,

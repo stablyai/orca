@@ -3,7 +3,7 @@ import {
   type AgentSessionAttentionEdge,
   type StructuredAttentionOrigin,
   type StructuredAttentionRead
-} from '../../../../../../shared/agent-session/view/agent-session-attention'
+} from '#shared/agent-session/view/agent-session-attention'
 
 /** The newest read of the chat, and the newest that was an explicit mark-read. */
 export type StructuredPromptReads = {

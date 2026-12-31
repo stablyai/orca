@@ -79,6 +79,7 @@ export const WorktreeListParams = lazyZodSchema(() =>
 
 export const WorktreeDetectedListParams = lazyZodSchema(() =>
   z.object({
+    removalReceiptId: z.uuid().optional(),
     acceptRepoCatalogKind: z.literal(true).optional(),
     repo: z
       .unknown()
@@ -128,7 +129,8 @@ export const MatchFolderWorkspaces = lazyZodSchema(() => z.literal(true).optiona
 
 export const WorktreeShow = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    matchFolderWorkspaces: MatchFolderWorkspaces
+    matchFolderWorkspaces: MatchFolderWorkspaces,
+    hostId: OptionalExecutionHostId
   })
 )
 

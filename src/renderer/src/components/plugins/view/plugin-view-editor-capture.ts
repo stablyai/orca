@@ -2,13 +2,13 @@ import {
   PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS,
   type PluginViewEditorCapture,
   type PluginViewReply
-} from '../../../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import {
   pluginEditorCaptureStatus,
   subscribePluginEditorCapture,
   type PluginEditorCaptureStatus
 } from '@/components/editor/plugin-editors/plugin-editor-capture-status'
-import { flushEditorFrames } from '@/components/editor/save/flush/editor-pending-flush'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'

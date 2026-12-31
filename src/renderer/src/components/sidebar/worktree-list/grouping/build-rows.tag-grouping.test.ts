@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { buildRows } from './build-rows.test-fixture'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
-import { getGroupKeysForWorktree } from '../../../../../../shared/sidebar-list/sections/worktree-group-keys'
 import {
   getTagGroupKey,
+  getTagGroupKeys,
   narrowTagRevealKeys,
   UNTAGGED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/tag-groups'
@@ -76,7 +76,7 @@ function buildTagRows(options: {
     false,
     undefined,
     [GROUP],
-    new Set(),
+    new Map(),
     new Map(),
     new Map(),
     [],
@@ -160,11 +160,8 @@ describe('group by tag', () => {
   })
 
   it('reveals a worktree by opening every section it renders in', () => {
-    expect(getGroupKeysForWorktree('tag', web, repoMap, null)).toEqual([
-      getTagGroupKey('billing'),
-      getTagGroupKey('UI')
-    ])
-    expect(getGroupKeysForWorktree('tag', loose, repoMap, null)).toEqual([UNTAGGED_GROUP_KEY])
+    expect(getTagGroupKeys(web)).toEqual([getTagGroupKey('billing'), getTagGroupKey('UI')])
+    expect(getTagGroupKeys(loose)).toEqual([UNTAGGED_GROUP_KEY])
   })
 
   it('renders nothing extra when no workspace is tagged', () => {

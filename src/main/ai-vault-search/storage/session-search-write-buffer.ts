@@ -26,7 +26,7 @@ export class SessionSearchStagingBudget {
 
   finishAnalysis(refreshed: boolean): void {
     this.committedBytes = undefined
-    if (refreshed) {
+    if (refreshed && 'bun' in process.versions) {
       this.burst = { bytes: 0, startedAt: 0 }
     }
   }

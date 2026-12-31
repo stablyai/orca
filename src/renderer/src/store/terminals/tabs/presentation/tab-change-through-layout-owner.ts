@@ -1,4 +1,4 @@
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   sendLayoutApply,
   type WindowLayoutCommand
@@ -18,15 +18,15 @@ type TabOwnerState = WorktreeRuntimeOwnerState & { unifiedTabsByWorktree: Record
 /** What the caller does once main answers: `shown` once main changed its copy, which its frame
  *  draws (the change's own effects, never the change), `refused` when main refuses it.
  *  When `drawAhead` is given, it draws the change locally under a held-tab lock until main replies. */
-export type TabChangeAnswers = {
+type TabChangeAnswers = {
   shown?: () => void
   refused?: () => void
   drawAhead?: () => void
 }
 
 /**
- * A tab's own change (title, color, view, launch agent) in a layout-owner build: main changes its
- * copy and its frame draws the change. `local` runs when a paired server holds the tab instead.
+ * A tab's own change (title, color, view, launch agent): main changes its copy and its frame draws
+ * the change. `local` runs when a paired server holds the tab instead.
  * False when main is not asked (no such tab-bar tab, or a paired server owns the workspace): the
  * caller runs `local`.
  */

@@ -34,6 +34,27 @@ let counts: SessionSearchStateCounts = {
   messages: 0,
   sessionsByAgent: {}
 }
+const sessionsByAgent = new Map<string, number>()
+
+function syncSessionsByAgentFromCounts(): void {
+  sessionsByAgent.clear()
+  for (const [agent, count] of Object.entries(counts.sessionsByAgent)) {
+    if (count > 0) {
+      sessionsByAgent.set(agent, count)
+    }
+  }
+}
+
+function adjustStateCount(state: 'current' | 'due' | 'failed', deltaBy: number): void {
+  if (state === 'current') {
+    counts.current += deltaBy
+  } else if (state === 'due') {
+    counts.due += deltaBy
+  } else {
+    counts.failed += deltaBy
+  }
+}
+
 const files = new Map<string, Protocol.SessionSearchSnapshotRow>()
 const writes = new Map<
   number,
@@ -60,6 +81,7 @@ function snapshot(): Protocol.SessionSearchSnapshotRow[] {
   try {
     const snapshot = rows()
     counts = store.stateCounts()
+    syncSessionsByAgentFromCounts()
     db.exec('COMMIT')
     files.clear()
     for (const row of snapshot) {
@@ -75,25 +97,35 @@ function snapshot(): Protocol.SessionSearchSnapshotRow[] {
 function delta(path: string) {
   const previous = files.get(path)
   const row = rows(path)[0] ?? null
+  let agentsChanged = false
   if (previous) {
-    counts[previous.state]--
+    adjustStateCount(previous.state, -1)
     if (previous.agent) {
-      counts.sessionsByAgent[previous.agent]--
+      const nextCount = (sessionsByAgent.get(previous.agent) ?? 0) - 1
+      if (nextCount > 0) {
+        sessionsByAgent.set(previous.agent, nextCount)
+      } else {
+        sessionsByAgent.delete(previous.agent)
+      }
+      agentsChanged = true
     }
   }
   if (row) {
-    counts[row.state]++
+    adjustStateCount(row.state, 1)
     if (row.agent) {
-      counts.sessionsByAgent[row.agent] = (counts.sessionsByAgent[row.agent] ?? 0) + 1
+      sessionsByAgent.set(row.agent, (sessionsByAgent.get(row.agent) ?? 0) + 1)
+      agentsChanged = true
     }
     files.set(path, row)
   } else {
     files.delete(path)
   }
-  for (const agent of Object.keys(counts.sessionsByAgent)) {
-    if (!counts.sessionsByAgent[agent]) {
-      delete counts.sessionsByAgent[agent]
+  if (agentsChanged) {
+    const nextByAgent: Record<string, number> = {}
+    for (const [agent, count] of sessionsByAgent) {
+      nextByAgent[agent] = count
     }
+    counts.sessionsByAgent = nextByAgent
   }
   return { path, row }
 }
@@ -210,8 +242,8 @@ async function execute({
       store.removeFile(c.path)
       path = c.path
       break
-    case 'updateCwds': {
-      const updated = store.applySessionCwds(c.updates)
+    case 'updateAntigravity': {
+      const updated = store.applyAntigravityUpdate(c.update)
       return {
         id,
         accepted: true,
@@ -279,7 +311,7 @@ parentPort?.on('message', (request: Protocol.SearchWorkerRequest) => {
           command.op === 'begin' ||
           command.op === 'batch' ||
           command.op === 'finish' ||
-          command.op === 'updateCwds'
+          command.op === 'updateAntigravity'
             ? 'write'
             : undefined,
         error: error instanceof Error ? error.message : 'Session search failed'

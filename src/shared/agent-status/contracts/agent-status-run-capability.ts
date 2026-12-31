@@ -1,16 +1,9 @@
-export const AGENT_STATUS_RUNS_RUNTIME_CAPABILITY = 'agent-status.runs.v1' as const
+const AGENT_STATUS_RUNS_RUNTIME_CAPABILITY = 'agent-status.runs.v1' as const
 
-export const AGENT_STATUS_CAPABILITIES = [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY] as const
-export type AgentStatusCapability = (typeof AGENT_STATUS_CAPABILITIES)[number]
+const AGENT_STATUS_CAPABILITIES = [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY] as const
+type AgentStatusCapability = (typeof AGENT_STATUS_CAPABILITIES)[number]
 const MAX_CAPABILITIES = 256
 const MAX_CAPABILITY_LENGTH = 128
-
-/** Encode the status capabilities independently from advertising them on any transport. */
-export function serializeAgentStatusCapabilities(
-  capabilities: ReadonlySet<AgentStatusCapability>
-): string[] {
-  return AGENT_STATUS_CAPABILITIES.filter((capability) => capabilities.has(capability))
-}
 
 /** Unknown capability strings are ignored so mixed-version peers remain compatible. */
 export function deserializeAgentStatusCapabilities(

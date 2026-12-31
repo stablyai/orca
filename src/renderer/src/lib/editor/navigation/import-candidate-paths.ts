@@ -1,4 +1,5 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
+import type { PackageSubpathMode } from './package-subpath-targets'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 
 const ECMASCRIPT_SUFFIXES = [
@@ -18,10 +19,14 @@ const ECMASCRIPT_SUFFIXES = [
   '/index.d.ts',
   ''
 ] as const
+const ECMASCRIPT_INDEX_SUFFIXES = ECMASCRIPT_SUFFIXES.filter((suffix) => suffix.startsWith('/'))
+// `.`, `..`, `./foo/` and `./foo/..` name a folder, never a sibling file such as `foo.ts`.
+const DIRECTORY_SPECIFIER = /(?:^|[\\/])\.{0,2}$/
 
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
-  python: ['.py', '.pyi', '/__init__.py', ''],
+  // CPython imports a package (`foo/__init__.py`) ahead of a same-named module (`foo.py`).
+  python: ['/__init__.py', '.py', '/__init__.pyi', '.pyi', ''],
   // C++ includes frequently name extensionless headers (e.g. `#include "MyHeader"`).
   cpp: ['', '.h', '.hpp', '.hh', '.hxx', '.c', '.cpp'],
   go: [''],
@@ -29,7 +34,8 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   java: ['.java', ''],
   csharp: ['.cs', ''],
   ruby: ['.rb', ''],
-  php: ['.php', ''],
+  // PHP loads the exact name and never adds an extension.
+  php: [''],
   bash: ['.sh', '.bash', '']
 }
 
@@ -40,8 +46,10 @@ const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
   '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
 }
 
+export const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.pyi?$/
+
 const MODULE_FILE_SUFFIXES: Partial<Record<LanguageFamilyId, readonly string[]>> = {
-  python: ['.py', '/__init__.py'],
+  python: ['.py', '/__init__.py', '.pyi', '/__init__.pyi'],
   rust: ['.rs', '/mod.rs']
 }
 
@@ -79,6 +87,22 @@ export async function isModuleFileExactlyOnDisk(
   return entries?.some((entry) => entry.name === entryName) ?? false
 }
 
+/** Falls back to an ES import's path without its query or fragment (`?url`, `#x`) only when no file has the literal name. */
+export async function resolveLiteralThenStrippedPath<T>(
+  specifier: string,
+  family: LanguageFamilyId,
+  packageMode: PackageSubpathMode,
+  resolvePath: (path: string) => Promise<T | null>,
+  signal?: AbortSignal
+): Promise<T | null> {
+  const literalTarget = await resolvePath(specifier)
+  if (literalTarget || signal?.aborted || family !== 'ecmascript' || packageMode !== 'import') {
+    return literalTarget
+  }
+  const strippedPath = specifier.replace(/(?<=.)[?#].*/, '')
+  return strippedPath === specifier ? null : resolvePath(strippedPath)
+}
+
 export function isRelativeSpecifier(specifier: string): boolean {
   return (
     specifier.startsWith('./') ||
@@ -86,6 +110,18 @@ export function isRelativeSpecifier(specifier: string): boolean {
     specifier === '.' ||
     specifier === '..'
   )
+}
+
+const MAX_ANCESTOR_DEPTH = 64
+
+/** The directories above a worktree-relative file, nearest first, ending with the root (`''`). */
+export function listAncestorDirectories(relativePath: string): string[] {
+  const parts = normalizePosixUnderRoot(relativePath)?.split('/').slice(0, -1) ?? []
+  const dirs: string[] = []
+  for (let depth = parts.length; depth > 0 && dirs.length < MAX_ANCESTOR_DEPTH; depth -= 1) {
+    dirs.push(parts.slice(0, depth).join('/'))
+  }
+  return [...dirs, '']
 }
 
 /** Normalizes a POSIX relative path under the worktree root, rejecting null bytes, absolute/UNC/drive paths, and escapes above root. */
@@ -120,14 +156,25 @@ export function normalizePosixUnderRoot(
   return options?.allowRoot ? '' : null
 }
 
+export function buildEcmascriptIndexCandidates(directory: string): string[] {
+  return ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${directory}${suffix}`.replace(/^\//, ''))
+}
+
 /** Expands a normalized worktree-relative base path into ordered TS/JS candidate file paths. */
-export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[] {
+export function buildEcmascriptCandidatesForBase(
+  resolvedBase: string,
+  preferTypeScriptSource = false
+): string[] {
   const suffixMatch = /\.(mjs|cjs|jsx|js)$/i.exec(resolvedBase)
   if (suffixMatch) {
     const ext = suffixMatch[0].toLowerCase()
     const stem = resolvedBase.slice(0, -ext.length)
     const substitutions = ES_SUFFIX_SUBSTITUTIONS[ext] ?? [ext]
-    const result = [resolvedBase]
+    // Prefer editable TypeScript to its emitted JS when the importing file is TypeScript.
+    const result =
+      preferTypeScriptSource && ext === '.js'
+        ? [`${stem}.ts`, `${stem}.tsx`, resolvedBase]
+        : [resolvedBase]
     for (const sub of substitutions) {
       const candidate = `${stem}${sub}`
       if (!result.includes(candidate)) {
@@ -156,10 +203,16 @@ export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[]
 export function buildRelativeImportCandidates(
   currentRelativePath: string,
   specifier: string,
-  family: LanguageFamilyId
+  family: LanguageFamilyId,
+  passive = false
 ): string[] {
   const normalizedCurrent = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const currentDirParts = normalizedCurrent.split('/').slice(0, -1)
+
+  if (family === 'ecmascript' && DIRECTORY_SPECIFIER.test(specifier)) {
+    const directory = resolvePosixRelativeSpecifier(currentDirParts, specifier, { allowRoot: true })
+    return directory === null ? [] : buildEcmascriptIndexCandidates(directory)
+  }
 
   const resolvedBase =
     family === 'python'
@@ -171,7 +224,10 @@ export function buildRelativeImportCandidates(
   }
 
   if (family === 'ecmascript') {
-    return buildEcmascriptCandidatesForBase(resolvedBase)
+    return buildEcmascriptCandidatesForBase(
+      resolvedBase,
+      /\.(?:tsx?|[mc]ts)$/i.test(normalizedCurrent)
+    )
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
@@ -182,6 +238,9 @@ export function buildRelativeImportCandidates(
   const result: string[] = []
   const seen = new Set<string>()
   for (const suffix of orderedSuffixes) {
+    if (passive && suffix === '/__init__.pyi') {
+      continue
+    }
     const candidate = `${resolvedBase}${suffix}`
     if (!seen.has(candidate)) {
       seen.add(candidate)
@@ -191,9 +250,13 @@ export function buildRelativeImportCandidates(
   return result
 }
 
-function resolvePosixRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
+function resolvePosixRelativeSpecifier(
+  baseDirParts: string[],
+  specifier: string,
+  options?: { allowRoot?: boolean }
+): string | null {
   const combined = [...baseDirParts, ...specifier.replace(/\\/g, '/').split('/')].join('/')
-  return normalizePosixUnderRoot(combined)
+  return normalizePosixUnderRoot(combined, options)
 }
 
 function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
@@ -279,16 +342,4 @@ export async function resolveFirstExistingCandidatePaths(
     return { filePath: abs, relativePath: rel }
   }
   return null
-}
-
-export async function resolveFirstExistingRelativeImport(
-  worktreePath: string,
-  currentRelativePath: string,
-  specifier: string,
-  family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
-  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
-): Promise<{ filePath: string; relativePath: string } | null> {
-  const relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
-  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
 }

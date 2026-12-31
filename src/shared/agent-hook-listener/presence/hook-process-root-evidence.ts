@@ -21,8 +21,13 @@ import type { TmuxHookPane } from './tmux-client-attachment'
  *  in a tmux session the pane cannot be shown to display, so its status applies without a process. */
 export type HookProcessVerdict = 'root' | 'nested' | 'competing' | 'unknown' | 'unattached'
 
-/** A verdict and, for a root, the pane binding it was read against. */
-export type HookRootEvidence = { verdict: HookProcessVerdict; binding?: string }
+/** A verdict and, for a root, the pane binding it was read against. `unavailable`: this host could
+ *  not read what a verdict needs, so an unproved sender may still be the pane's own agent. */
+export type HookRootEvidence = {
+  verdict: HookProcessVerdict
+  binding?: string
+  unavailable?: true
+}
 
 /** One bounded evidence read per pane and process; every hook of that process shares the first
  *  attempt's answer deadline, retries included. */
@@ -43,7 +48,7 @@ export type HookRootAttempt = {
 }
 
 /** The root process of the PTY a pane runs in, named by that PTY's owning provider. */
-export type HookPaneRoot = { pid: number; incarnation: string }
+type HookPaneRoot = { pid: number; incarnation: string }
 
 export type HookRootEvidenceRequest = {
   paneKey: string
@@ -187,7 +192,7 @@ function walkToRoot(
 
 /** Classify the sender against the named pane root, walking across Claude's detached tool
  *  sessions. `rows` holds the sender's ancestry and every process on the root's terminal. */
-export function classifyPaneHookProcess(input: {
+function classifyPaneHookProcess(input: {
   rows: readonly ProcessTableRow[]
   rootPid: number
   senderPid: number

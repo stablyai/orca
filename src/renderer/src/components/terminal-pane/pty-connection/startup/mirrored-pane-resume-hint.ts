@@ -5,12 +5,12 @@
 import {
   paneResumeHintFromRecord,
   type PaneResumeHint
-} from '../../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/resume/pane-resume-hint'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
-import { isWslHookRelayConnectionId } from '../../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 export type MirroredPane = {
   paneKey: string

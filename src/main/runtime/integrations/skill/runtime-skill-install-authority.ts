@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
-import { getWslHome } from '../../../wsl/discovery/distro-catalog'
-import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
+import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import {
   getConnectionExecutionHostId,
   getRepoExecutionHostId,
@@ -8,16 +8,16 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { SkillInstallDestinationAuthority } from '../../../skills/install/skill-install-destinations'
 import {
   resolveEnvironmentSkillProviderRoots,
   resolveWslSkillProviderRoots,
   withClaudeSkillProviderRoot
 } from '../../../skills/providers/skill-provider-runtime-roots'
-import type { SkillInstallRequest } from '../../../../shared/skills/installation/skill-install-contract'
+import type { SkillInstallRequest } from '#shared/skills/installation/skill-install-contract'
 import type { SkillProviderRootOverrides } from '../../../skills/providers/skill-provider-destinations'
 import type { RuntimeSkillCommandHost } from './runtime-skill-command-contract'
 
@@ -175,9 +175,9 @@ export function createSkillInstallAuthority(
       const wsl = parseWslUncPath(workspace.folderPath)
       return { id, path: workspace.folderPath, ...(wsl ? { wslDistro: wsl.distro } : {}) }
     },
-    resolveWsl: async (distro) =>
-      process.platform === 'win32'
-        ? ((homeDirectory) => (homeDirectory ? { homeDirectory } : null))(getWslHome(distro))
-        : null
+    resolveWsl: async (distro) => {
+      const homeDirectory = process.platform === 'win32' ? await getWslHomeAsync(distro) : null
+      return homeDirectory ? { homeDirectory } : null
+    }
   }
 }

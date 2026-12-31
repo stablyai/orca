@@ -169,8 +169,8 @@ export function normalizeFolderWorkspaces(
         : {}),
       ...(tags.length > 0 ? { tags } : {}),
       ...(isTuiAgent(raw.createdWithAgent) ? { createdWithAgent: raw.createdWithAgent } : {}),
-      ...(raw.pendingFirstAgentMessageRename === true
-        ? { pendingFirstAgentMessageRename: true }
+      ...(typeof raw.pendingFirstAgentMessageRename === 'boolean'
+        ? { pendingFirstAgentMessageRename: raw.pendingFirstAgentMessageRename }
         : {}),
       ...(typeof raw.firstAgentMessageRenameError === 'string'
         ? { firstAgentMessageRenameError: raw.firstAgentMessageRenameError }

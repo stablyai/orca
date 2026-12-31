@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import {
   BrowserPageContextMenuItems,
   type BrowserPageContextMenuActions
 } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import { openRemoteBrowserLinkInNewTab } from './remote-browser-page-open-link-tab'
 import {
@@ -121,7 +121,7 @@ export function useRemoteBrowserPageContextMenu({
     event.preventDefault()
     imageRef.current?.focus()
     setPaneNotice(null)
-    setContextMenu({
+    const opened: RemoteBrowserPageContextMenuState = {
       x: event.clientX,
       y: event.clientY,
       pagePoint: point,
@@ -132,7 +132,8 @@ export function useRemoteBrowserPageContextMenu({
       editable: null,
       image: null,
       fromHost: false
-    })
+    }
+    setContextMenu(opened)
     enqueueRemoteInput(async () => {
       const operationToken = createRemoteOperationToken(pageId)
       if (!operationToken || !isCurrentRemoteOperationToken(operationToken)) {
@@ -151,8 +152,9 @@ export function useRemoteBrowserPageContextMenu({
         )
         const parsed = readRemoteContextMenuResult(result)
         if (parsed && mountedRef.current && isCurrentRemoteOperationToken(operationToken)) {
+          // Why: a newer menu, or the host's own report, must not take this probe's elements.
           setContextMenu((current) =>
-            current
+            current === opened
               ? { ...current, ...parsed, pageUrl: redactKagiSessionToken(parsed.pageUrl) }
               : current
           )

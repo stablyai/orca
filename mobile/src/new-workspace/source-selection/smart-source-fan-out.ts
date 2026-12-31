@@ -1,17 +1,18 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
-import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
-import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
+import { mobileLinearIssueReadFailure } from '../../tasks/providers/linear/linear-issue-read-failure'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import {
   isSmartWorkspaceSourceQueryWithinLimit,
   type SmartNameMode
-} from '../../../../src/shared/new-workspace/smart-workspace-source-results'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import { wslStoppedRefusalWithoutRetry } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../src/shared/github/work-items/work-item-ssh-error'
+import { isGitHubWorkItemsSshRemoteRequiredError } from '#shared/github/work-items/work-item-ssh-error'
 import type { MrStateFilter } from './mobile-composer-source-types'
-import type { JiraIssue, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
+import type { JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
 import {
   searchBranches,
   searchGitHubItems,
@@ -120,10 +121,12 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
   let error = ''
   const fail = (reason: unknown) => {
     if (!isSmart) {
+      // The picker has no Retry and its searches never wake WSL, so don't offer one.
       error =
-        reason instanceof Error
+        wslStoppedRefusalWithoutRetry(reason) ??
+        (reason instanceof Error
           ? reason.message
-          : translate('newWorkspace.errors.searchFailed', 'Search failed')
+          : translate('newWorkspace.errors.searchFailed', 'Search failed'))
     }
   }
   if (github.status === 'rejected') {
@@ -137,7 +140,7 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
     fail(gitlab.reason)
   }
   if (linear.status === 'rejected') {
-    fail(new Error(linearIssueReadFailureMessage(linear.reason)))
+    fail(new Error(mobileLinearIssueReadFailure(linear.reason)))
   }
   if (jira.status === 'rejected') {
     fail(jira.reason)

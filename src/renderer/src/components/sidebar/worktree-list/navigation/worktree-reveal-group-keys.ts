@@ -1,30 +1,22 @@
 import type { AppState } from '@/store/types'
-import {
-  getWorktreeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import type {
-  WorktreeOccurrence,
-  WorktreeOccurrencePlan
-} from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
-import type {
-  PinnedWorktreeDisplayPolicy,
-  WorktreeGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
-import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
-import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import { getHostSectionCollapseKey } from '#shared/sidebar-list/hosts/host-section-collapse'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { getWorktreeLineageGroupKey } from '#shared/sidebar-list/sections/group-keys'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
+import type { SidebarOccurrencePlan } from '#shared/sidebar-list/hosts/sidebar-row-host'
+import type { WorktreeOccurrence } from '#shared/sidebar-list/lineage/worktree-occurrence-plan'
+import { planSidebarRows } from '#shared/sidebar-list/sidebar-row-plan'
+import type { SidebarLineageParentIdentities } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 
 export function getWorktreeRevealCollapsedGroupKeys(args: {
-  occurrencePlan?: WorktreeOccurrencePlan<Worktree>
+  occurrencePlan?: SidebarOccurrencePlan
   worktree: Worktree
   worktrees: readonly Worktree[]
   visibleWorktrees?: readonly Worktree[]
@@ -43,11 +35,6 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   projectGroups: readonly ProjectGroup[]
   projectGrouping?: ProjectGroupingModel
 }): string[] {
-  const hostId = getWorktreeExecutionHostId(
-    args.worktree,
-    args.repoMap.get(args.worktree.repoId),
-    args.defaultHostId
-  )
   const plan =
     args.occurrencePlan ??
     planSidebarRows({
@@ -65,7 +52,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       worktreeMap: new Map(args.worktrees.map((row) => [row.id, row])),
       nestLineage: true,
       projectGroups: args.projectGroups,
-      placeholderRepoIds: new Set(),
+      placeholderRepos: new Map(),
       importedWorktreesByRepo: new Map(),
       newExternalWorktreesInboxByRepo: new Map(),
       pendingCreations: [],
@@ -78,21 +65,23 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   const identity = getWorktreeHostIdentity(args.worktree)
   const occurrence =
     args.groupBy === 'tag'
-      ? getTagRevealOccurrence(plan, identity, (key) =>
+      ? getTagRevealOccurrence(plan, identity, (key, row) =>
           args.collapsedGroups.has(
-            args.hostScopedGroups ? getHostSectionCollapseKey(key, hostId) : key
+            args.hostScopedGroups ? getHostSectionCollapseKey(key, plan.hostIdOf(row)) : key
           )
         )
       : plan.preferredByIdentity.get(identity)
   if (!occurrence) {
     return []
   }
-  const keys = [`host:${hostId}`]
-  let ancestor = occurrence.parent
-  while (ancestor) {
-    keys.push(getWorktreeLineageGroupKey(ancestor.row))
-    ancestor = ancestor.parent
+  const keys: string[] = []
+  let root = occurrence
+  while (root.parent) {
+    root = root.parent
+    keys.push(getWorktreeLineageGroupKey(root.row))
   }
+  const hostId = plan.hostIdOf(root.row)
+  keys.push(`host:${hostId}`)
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
     keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)
@@ -103,9 +92,9 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
 
 /** Tag mode repeats a row once per tag: reveal through an open section if any, else the first. */
 function getTagRevealOccurrence(
-  plan: WorktreeOccurrencePlan<Worktree>,
+  plan: SidebarOccurrencePlan,
   identity: string,
-  isCollapsed: (sectionKey: string) => boolean
+  isCollapsed: (sectionKey: string, row: Worktree) => boolean
 ): WorktreeOccurrence<Worktree> | undefined {
   const preferred = plan.preferredByIdentity.get(identity)
   if (preferred?.placement !== 'natural') {
@@ -117,5 +106,8 @@ function getTagRevealOccurrence(
         occurrence.placement === 'natural' && getWorktreeHostIdentity(occurrence.row) === identity
     )
   )
-  return natural.find((occurrence) => !isCollapsed(occurrence.sectionPath.key)) ?? natural[0]
+  return (
+    natural.find((occurrence) => !isCollapsed(occurrence.sectionPath.key, occurrence.row)) ??
+    natural[0]
+  )
 }

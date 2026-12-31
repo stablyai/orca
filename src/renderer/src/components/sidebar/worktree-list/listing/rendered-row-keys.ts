@@ -20,6 +20,8 @@ export function hasRenderedSidebarRowKey(
     } else if (row.type === 'folder-workspace') {
       if (
         workspaceRowKey(row) === rowKey ||
+        // Reveal requests name a folder row by host identity or bare key, not its section-scoped key.
+        getFolderWorkspaceHostIdentity(row.folderWorkspace) === rowKey ||
         folderWorkspaceKey(row.folderWorkspace.id) === rowKey
       ) {
         return true
@@ -38,29 +40,4 @@ export function hasRenderedSidebarRowKey(
     }
   }
   return false
-}
-
-export function collectRenderedSidebarRowKeys(sectionRows: readonly HostSectionRow[]): Set<string> {
-  const keys = new Set<string>()
-  for (const row of sectionRows) {
-    if (row.type === 'header') {
-      keys.add(row.key)
-    } else if (row.type === 'item') {
-      keys.add(row.rowKey)
-    } else if (row.type === 'folder-workspace') {
-      keys.add(workspaceRowKey(row))
-      // Reveal requests name a folder row by host identity or bare key, not its section-scoped key.
-      keys.add(getFolderWorkspaceHostIdentity(row.folderWorkspace))
-      keys.add(folderWorkspaceKey(row.folderWorkspace.id))
-    } else if (row.type === 'pending-creation') {
-      keys.add(`pending:${row.creationId}`)
-    } else if (row.type === 'imported-worktrees-card') {
-      keys.add(row.key)
-    } else if (row.type === 'new-external-worktrees-inbox') {
-      keys.add(row.key)
-    } else if (row.type === 'project-window-marker') {
-      keys.add(row.key)
-    }
-  }
-  return keys
 }

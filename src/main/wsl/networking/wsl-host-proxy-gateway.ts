@@ -2,12 +2,13 @@ import { readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   normalizeProxyUrl,
   PROXY_ENV_KEYS,
-  withDefaultHttpProxyScheme
-} from '../../../shared/network/network-proxy'
+  withDefaultHttpProxyScheme,
+  withExplicitProxyPort
+} from '#shared/network/network-proxy'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import type { WslResult, WslSpec } from '../execution/wsl-runner'
 import { readWslMirroredNetworking } from './wsl-mirrored-networking'
@@ -18,7 +19,7 @@ const GATEWAY_CACHE_TTL_MS = 30 * 60_000
 const GATEWAY_FAILURE_COOLDOWN_MS = 60_000
 const MAX_CACHED_DISTROS = 16
 
-export type WslHostProxyGateway = { host: string; verifiedByRoute: boolean }
+type WslHostProxyGateway = { host: string; verifiedByRoute: boolean }
 
 type CachedEntry = { gateway: WslHostProxyGateway | null; verified: boolean; expiresAt: number }
 const DEFAULT_CACHE_KEY = {}
@@ -26,7 +27,7 @@ const gatewayCacheByRunner = new WeakMap<object, Map<string, CachedEntry>>()
 const inFlightByRunner = new WeakMap<object, Map<string, Promise<WslHostProxyGatewayResolution>>>()
 
 /** Pure POSIX sh probe: skips WSL1, reads default route+device via ip or /proc/net/route, then resolv.conf. */
-export const WSL_HOST_GATEWAY_PROBE_SCRIPT = [
+const WSL_HOST_GATEWAY_PROBE_SCRIPT = [
   'set -f',
   'case "$(uname -r 2>/dev/null)" in *-Microsoft) exit 0 ;; esac',
   'for b in ip /sbin/ip /usr/sbin/ip /bin/ip /usr/bin/ip; do if out=$("$b" route show default 2>/dev/null) && [ -n "$out" ]; then printf "%s\\n" "$out" | while IFS= read -r l; do gw=""; dev=""; set -- $l; while [ "$#" -gt 1 ]; do [ "$1" = via ] && [ -z "$gw" ] && gw="${2%%[%]*}"; [ "$1" = dev ] && [ -z "$dev" ] && dev="$2"; shift; done; [ -n "$gw" ] && printf "route=%s@%s\\n" "$gw" "$dev"; done; break; fi; done',
@@ -59,7 +60,7 @@ function isLoopbackProxyHostname(hostname: string): boolean {
 }
 
 // Reject public IPs, WSL 2.2+ dnsTunneling stub (10.255.255.254), and zone-dependent fe80::.
-export function isUsableWslHostGatewayIp(rawIp: string): boolean {
+function isUsableWslHostGatewayIp(rawIp: string): boolean {
   const ip = rawIp.trim()
   const family = ip && ip !== '10.255.255.254' ? isIP(ip) : 0
   if (family === 4) {
@@ -76,7 +77,7 @@ export function isUsableWslHostGatewayIp(rawIp: string): boolean {
   return first >= 0xfc00 && first <= 0xfdff
 }
 
-export function parseWslHostGatewayOutput(stdout: string): WslHostProxyGateway | null {
+function parseWslHostGatewayOutput(stdout: string): WslHostProxyGateway | null {
   const routes: { ip: string; dev: string }[] = []
   const resolv: string[] = []
   for (const raw of stdout.split(/\r?\n/)) {
@@ -139,15 +140,16 @@ export function rewriteEnvLoopbackProxyUrls(
   for (const { key, parsed } of loopbackEntries) {
     parsed.hostname = host
     const normalized = normalizeProxyUrl(parsed.toString())
-    if (normalized.ok && normalized.value && normalized.value !== next[key]) {
-      next[key] = normalized.value
+    const proxyUrl = withExplicitProxyPort(normalized.value)
+    if (proxyUrl && proxyUrl !== next[key]) {
+      next[key] = proxyUrl
       changed = true
     }
   }
   return changed ? next : null
 }
 
-export type WslHostProxyGatewayResolution =
+type WslHostProxyGatewayResolution =
   | { mode: 'mirrored' }
   | { mode: 'nat'; gateway: WslHostProxyGateway | null }
   | { mode: 'unverified' }
@@ -170,7 +172,7 @@ const waitCaller = (p: Promise<GatewayRes>, timeoutMs?: number, signal?: AbortSi
   }))
 }
 
-export function wslConfigSelectsNonNatNetworking(text: string): boolean {
+function wslConfigSelectsNonNatNetworking(text: string): boolean {
   const modes: Record<string, string> = {}
   let section = ''
   for (const line of text.split(/\r?\n/).map((l) => l.trim())) {

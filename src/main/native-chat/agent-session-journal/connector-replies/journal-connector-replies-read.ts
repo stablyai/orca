@@ -8,12 +8,12 @@ import {
   type JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 
-// The reply outbox's reads (design item 125 §3), on the journal's reader workers.
+// The reply outbox's reads, on the journal's reader workers.
 
 // Every column a row reads but prose, which a page reads bounded.
 const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
   outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
-  cut_kind,claim_message_id,tools_ran,empty_retried`
+  cut_kind,claim_message_id,tools_ran,empty_retried,binding_id`
 const ALL_REPLY_COLUMNS = `${OWED_COLUMNS},prose,quiet_rule,directed_slack_ref,acknowledgements`
 
 /** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
@@ -77,6 +77,11 @@ export function readJournalConnectorReplies(
   return rows.map(replyRowOf)
 }
 
+export type JournalConnectorDeliveryCheck = JournalConnectorReplyKey & {
+  /** The chat of the conversation; null while it has none. */
+  sessionId: string | null
+}
+
 export type UnsentJournalConnectorReplyOptions = {
   account?: string
   excludeDeliveryIds?: readonly string[]
@@ -124,6 +129,26 @@ export function hasUnsentJournalConnectorReply(
   )
 }
 
+/** Whether a chat took a delivery, also once its answer is sent and its outbox row gone. */
+export function hasJournalConnectorDelivery(
+  db: Database.Database,
+  { account, deliveryId, sessionId }: JournalConnectorDeliveryCheck
+): boolean {
+  const stamp = (field: string) => `CASE WHEN json_valid(payload_json)
+    THEN json_extract(payload_json,'$.body.connectorDelivery.${field}') END`
+  const stamped = `session_id=?3 AND ${stamp('account')}=?1 AND ${stamp('deliveryId')}=?2`
+  return (
+    db
+      .prepare(
+        `SELECT 1 WHERE EXISTS (SELECT 1 FROM journal_connector_replies WHERE account=?1 AND delivery_id=?2)
+          OR EXISTS (SELECT 1 FROM journal_items INDEXED BY journal_items_user_message
+            WHERE hidden=0 AND kind='message' AND message_role='user' AND ${stamped})
+          OR EXISTS (SELECT 1 FROM journal_queue_cards WHERE ${stamped})`
+      )
+      .get(account, deliveryId, sessionId) !== undefined
+  )
+}
+
 /** One page of an account's filled, unsent rows after a delivery id, in key order: what the outbox
  *  sends. Paged so a backlog never outgrows one reader reply. A prose over the cap (kept whole by
  *  an older build) comes cut to one character past it, so the sender still sees it as too long and
@@ -161,6 +186,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
     epoch: String(row.epoch),
     messageId: String(row.message_id),
     queued: Number(row.queued) === 1,
+    ...(typeof row.binding_id === 'string' && row.binding_id ? { bindingId: row.binding_id } : {}),
     ...(row.cut_turn_id === null || row.cut_turn_id === undefined
       ? {}
       : {
@@ -263,4 +289,11 @@ export function updateJournalConnectorAcknowledgement(
       turnItemId
     )
     .map((row) => ({ account: String(row.account), deliveryId: String(row.delivery_id) }))
+}
+
+/** Drops every open and filled row for a disconnected account so reconnecting never replays old answers. */
+export function discardJournalConnectorReplies(db: Database.Database, account: string): number {
+  return Number(
+    db.prepare('DELETE FROM journal_connector_replies WHERE account=?').run(account).changes
+  )
 }

@@ -1,11 +1,17 @@
 import type { MrStateFilter } from './mobile-composer-source-types'
-import type { SmartNameMode } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
+import type { SmartNameMode } from '#shared/new-workspace/smart-workspace-source-results'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 // Lucide has no brand icons; provider modes use TaskProviderLogo SVGs.
 export type SmartModeIcon =
   | { type: 'lucide'; name: 'sparkles' | 'git-branch' | 'case-sensitive' }
   | { type: 'provider'; provider: 'github' | 'gitlab' | 'linear' | 'jira' }
+
+export type SourcePage = {
+  mode: Exclude<SmartNameMode, 'smart' | 'text'>
+  githubType?: 'issue' | 'pr'
+  title: string
+}
 
 export type SmartModeOption = {
   id: SmartNameMode
@@ -78,14 +84,6 @@ export function resolveDefaultSmartMode(input: SmartModeAvailabilityInput): Smar
   return available[0] ?? 'text'
 }
 
-export function normalizeSmartMode(
-  mode: SmartNameMode,
-  input: SmartModeAvailabilityInput
-): SmartNameMode {
-  const available = resolveAvailableSmartModes(input)
-  return available.includes(mode) ? mode : resolveDefaultSmartMode(input)
-}
-
 export type MrStateFilterOption = { id: MrStateFilter; label: (t: Translate) => string }
 
 export const MR_STATE_FILTER_OPTIONS: readonly MrStateFilterOption[] = [
@@ -106,5 +104,3 @@ export const MR_STATE_FILTER_OPTIONS: readonly MrStateFilterOption[] = [
     label: (t) => t('tasks.smartSourceModes.allStates', 'All')
   }
 ]
-
-export const DEFAULT_MR_STATE_FILTER: MrStateFilter = 'opened'

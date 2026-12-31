@@ -7,14 +7,10 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import {
   captureTerminalSurfaceIdentity,
   isRetainedTerminalSurfaceIdentity
-} from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type {
-  RuntimeTerminalListResultWithoutPreview,
-  RuntimeTerminalResolvePane
-} from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PendingClose, SavedThread, SidebarThread } from './thread-record'
 
 type TerminalStop = Extract<PendingClose, { kind: 'terminal' }>
@@ -55,7 +51,13 @@ export function captureThreadPane(thread: SidebarThread, record: SavedThread) {
   const leafId = launch
     ? (agentLaunchPane?.leafId ?? (!split ? [...leaves][0] : undefined))
     : parsed?.leafId
-  if ((!launch && parsed?.tabId !== tabId) || (!leafId && (!launch || split))) {
+  const target = leafId ? makePaneKey(tabId, leafId) : null
+  if (
+    (!launch && parsed?.tabId !== tabId) ||
+    (!target && (!launch || split)) ||
+    (record.boundPane && record.boundPane !== target) ||
+    (thread.paneKey !== pane && thread.paneKey !== target)
+  ) {
     throw new Error('No unique thread pane')
   }
   const read = () => {
@@ -112,7 +114,7 @@ export function captureThreadPane(thread: SidebarThread, record: SavedThread) {
     cancelLaunch,
     launch,
     original,
-    pane: leafId ? makePaneKey(tabId, leafId) : null
+    pane: target
   }
 }
 
@@ -127,7 +129,7 @@ export async function resolveThreadTerminal(
     throw new Error('Missing terminal pane')
   }
   const paneKey = toHostSessionPaneKey(pane)
-  const { terminal } = await callRuntimeRpc<{ terminal: RuntimeTerminalResolvePane }>(
+  const { terminal } = await callRuntimeRpc(
     target,
     'terminal.resolvePane',
     { paneKey, worktreeId: record.workspace },
@@ -164,7 +166,7 @@ export async function verifyThreadTerminal(
   revision: number | undefined
 ) {
   const list = (limit: number, handles?: string[]) =>
-    callRuntimeRpc<RuntimeTerminalListResultWithoutPreview>(
+    callRuntimeRpc(
       target,
       'terminal.list',
       {

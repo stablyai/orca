@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type AppRailCustomizeRow = {
@@ -41,12 +42,7 @@ export function useMenuHeldInPlace(
  * to the menu's trigger then. Checked a frame later, after the dismissing click's own focus change.
  */
 export function refocusTriggerIfFocusLost(trigger: HTMLElement | null): void {
-  requestAnimationFrame(() => {
-    const active = document.activeElement
-    if ((!active || active === document.body || !active.isConnected) && trigger?.isConnected) {
-      trigger.focus({ preventScroll: true })
-    }
-  })
+  requestAnimationFrame(() => returnFocusFromBody(trigger))
 }
 
 export function useAppRailCustomizeLabel(): string {

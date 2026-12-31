@@ -7,7 +7,6 @@ import { normalizeFeatureInteractions } from '../../../../../shared/feature-educ
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import type { UISlice } from './ui-slice-contract'
 import { isTaskViewPresetId } from '../../../../../shared/work-items/task-preset-query'
-import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import { normalizeManualTagOrder } from '../../../../../shared/worktree/metadata/manual-tag-order'
 
 const VALID_LINEAR_PRESETS = new Set<NonNullable<TaskResumeState['linearPreset']>>([
@@ -134,7 +133,6 @@ export function hydrateOneShotNoticesSeen(
   UISlice,
   | 'usageEmptyStateDismissed'
   | 'codexTerminalServerIsolationNoticeSeen'
-  | 'botFollowUpsChangeNoticeSeen'
   | 'codexSharedSettingsNoticeSeen'
   | 'worktreeCardsIntroNoticeSeen'
   | 'worktreeCardsV2IntroNoticeSeen'
@@ -146,7 +144,6 @@ export function hydrateOneShotNoticesSeen(
     // Default false so existing users still see the usage CTA.
     usageEmptyStateDismissed: ui.usageEmptyStateDismissed === true,
     codexTerminalServerIsolationNoticeSeen: ui.codexTerminalServerIsolationNoticeSeen === true,
-    botFollowUpsChangeNoticeSeen: ui.botFollowUpsChangeNoticeSeen === true,
     codexSharedSettingsNoticeSeen: ui.codexSharedSettingsNoticeSeen === true,
     worktreeCardsIntroNoticeSeen: ui.worktreeCardsIntroNoticeSeen === true,
     worktreeCardsV2IntroNoticeSeen: ui.worktreeCardsV2IntroNoticeSeen === true,
@@ -178,18 +175,4 @@ export function hydrateTagOrder(
     tagOrderBy: ui.tagOrderBy ?? 'name',
     manualTagOrder: normalizeManualTagOrder(ui.manualTagOrder)
   }
-}
-
-/** The persisted pet when this build or a saved custom pet still has it, else the default. */
-export function resolveHydratedPetId(
-  petId: unknown,
-  customPets: readonly { id: string }[]
-): string {
-  if (typeof petId !== 'string') {
-    return DEFAULT_PET_ID
-  }
-  if (isBundledPetId(petId) || customPets.some((pet) => pet.id === petId)) {
-    return petId
-  }
-  return DEFAULT_PET_ID
 }

@@ -1,12 +1,12 @@
-import type { MobileProjectSectionCatalog } from '../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import type { MobileProjectSectionCatalog } from '#shared/sidebar-list/catalog/mobile-project-sections-contract'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { MobileSessionPublicationSources } from './mobile-session-dirty-workspaces'
 import type { CatalogOwnerState } from './catalog-owner-equality'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   BrowserPagesProjectionCache,
   BrowserWorkspacesProjectionCache,
@@ -124,12 +124,24 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each main-owned workspace's view as main last accepted it, as JSON (layout-owner builds). */
+  /** Each main-owned workspace's view as main last accepted it, as JSON. */
   publishedWindowViews: new Map<string, string>(),
   /** The store slices the last view report read; null forces the next one. */
   windowViewSources: noWindowViewSources(),
   /** Incremental non-main-owned workspace set for main-owned layout builds. */
-  mainListedWorkspacesMemo: noMainListedWorkspacesMemo()
+  mainListedWorkspacesMemo: noMainListedWorkspacesMemo(),
+  /** Monotonic epoch incremented on backend restart so in-flight pre-restart commits are dropped. */
+  backendResetEpoch: 0
+}
+
+/** Clears incremental publication caches so a replacement backend receives a complete graph snapshot. */
+export function resetRuntimeGraphSyncForBackendRestart(): void {
+  graphState.backendResetEpoch += 1
+  graphState.publishedMobileSessionSnapshotByWorktree.clear()
+  graphState.publishedTerminalGroupGridSizesKey = ''
+  graphState.publishedProjectSectionCatalog = null
+  graphState.publishedWindowViews.clear()
+  graphState.windowViewSources = null
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {

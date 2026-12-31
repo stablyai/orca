@@ -1,9 +1,9 @@
+import { readWorkspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import {
   isViewEntry,
   type WorktreeNavHistoryEntry
 } from '@/store/slices/ui/workspace-navigation-history'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
@@ -18,7 +18,7 @@ import {
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 
-export type CycledSidebarTarget =
+type CycledSidebarTarget =
   | { readonly kind: 'workspace'; readonly row: RenderedWorkspaceRow }
   | { readonly kind: 'project-window'; readonly windowKey: string; readonly key: string }
 
@@ -30,7 +30,7 @@ export function getCyclableRowIdentity(row: RenderedWorkspaceRow): string {
   )
 }
 
-export function resolveActiveCycleIdentity(args: {
+function resolveActiveCycleIdentity(args: {
   rows: readonly RenderedWorkspaceRow[]
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -45,31 +45,6 @@ export function resolveActiveCycleIdentity(args: {
   // Host-unqualified activation names no host; the row it landed on does.
   const row = rows.find((candidate) => candidate.worktree.id === activeWorktreeId)
   return row ? getCyclableRowIdentity(row) : null
-}
-
-/** Use rendered sidebar rows so collapsed groups and hosts also leave the keyboard cycle. */
-export function getCyclableWorktreeIds(
-  rows: readonly HostSectionRow[],
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-): string[] {
-  const ids: string[] = []
-  const seen = new Set<string>()
-  for (const row of getCyclableWorktreeRows(rows, pinnedDisplayPolicy)) {
-    const identity = getCyclableRowIdentity(row)
-    if (seen.has(identity)) {
-      continue
-    }
-    seen.add(identity)
-    ids.push(row.worktree.id)
-  }
-  return ids
-}
-
-export function getCyclableWorktrees(
-  rows: readonly HostSectionRow[],
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-): Worktree[] {
-  return getCyclableWorktreeRows(rows, pinnedDisplayPolicy).map((row) => row.worktree)
 }
 
 export function resolveCycleAnchorWorktreeId(args: {
@@ -89,14 +64,15 @@ export function resolveCycleAnchorWorktreeId(args: {
     index--
   ) {
     const entry = args.navHistory[index]
-    if (entry !== undefined && !isViewEntry(entry) && cyclable.has(entry)) {
-      return entry
+    if (entry !== undefined && !isViewEntry(entry)) {
+      const { worktreeId } = readWorkspaceHistoryEntry(entry)
+      if (cyclable.has(worktreeId)) {
+        return worktreeId
+      }
     }
   }
   return null
 }
-
-export type SidebarWorkspacePreview = { row: RenderedWorkspaceRow; fromWorktreeId: string | null }
 
 export type LastActiveCycleWorkspace = {
   worktreeId: string
@@ -179,7 +155,7 @@ export function resolveCycledWorkspaceRow(args: {
   return worktreeRows.find((row) => getCyclableRowIdentity(row) === nextIdentity) ?? null
 }
 
-/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers (W26). */
+/** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers. */
 export function getCyclableSidebarTargets(
   rows: readonly HostSectionRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy

@@ -8,8 +8,8 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { STILL_LIVE_DETAIL_PREFIX } from '../../../../shared/worktree/removal/removal'
+} from '#shared/execution-host/execution-host'
+import { STILL_LIVE_DETAIL_PREFIX } from '#shared/worktree/removal/removal'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   observeStructuredSession,
@@ -25,8 +25,8 @@ import {
   type StructuredSessionSurfaceRuntime
 } from '../../agent-session/lifecycle/structured-agent-session-close'
 import type { WorktreePtyHostFence } from './worktree-pty-host-fence'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type StructuredSessionInWorkspace = {
   sessionId: string
@@ -179,6 +179,7 @@ export async function closeStructuredSessionsForWorktree(
     const host = getStructuredAgentSessionHost()
     const surface = host ? captureStructuredSessionSurface(host, session.sessionId, runtime) : null
     const outcome = await closeStructuredAgentSessionChild(session.sessionId, {
+      evictedBy: 'workspace-removal',
       ...(runtime ? { runtime } : {}),
       surface
     })
@@ -199,6 +200,15 @@ export async function closeStructuredSessionsForWorktree(
     // Record progress only after observation so an in-flight close remains unclosed at timeout.
     progress.settled += 1
   }
+}
+
+/** Checkpoint hashing runs Git in the checkout for minutes, also for chats at rest, and Windows cannot delete its folder. */
+export async function stopCheckpointIndexPasses(
+  sessions: readonly StructuredSessionInWorkspace[]
+): Promise<void> {
+  await getStructuredAgentSessionHost()?.deps.rewindCheckpoints?.stopIndexPasses(
+    sessions.map((session) => session.sessionId)
+  )
 }
 
 const RETIRE_BATCH_SIZE = 64
@@ -268,7 +278,7 @@ async function retireCapturedWorkspaceTabs(
   if (!admitted.length || getStructuredAgentSessionHost() !== host) {
     return
   }
-  host.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
+  host.tabs.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
   for (let i = 0; i < admitted.length; i++) {
     // Each hidden notice can synchronously scan active dispatches.
     if (i > 0) {

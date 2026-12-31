@@ -2,15 +2,20 @@
 import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { projectWslHostChatNamingPush } from '../../../shared/settings/host-chat-naming-settings'
+import { track } from '../../telemetry/client'
 import type { Store } from '../../persistence/loading-store/store'
-import { pushWslOrcadHostAccountEnv } from '../../wsl/orcad/wsl-orcad-host-account-push'
+import {
+  cancelWslOrcadHostAccountPush,
+  pushWslOrcadHostAccountEnv
+} from '../../wsl/orcad/wsl-orcad-host-account-push'
 import { pushWslOrcadHostChatAutoName } from '../../wsl/orcad/wsl-orcad-host-chat-naming-push'
 import { seedWslHostAgentPermission } from '../../wsl/host-lifecycle/wsl-host-permission-seed'
 import { wslOrcadHostSupports } from '../../wsl/orcad/wsl-orcad-host-environments'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 // Add waits for the seed, so a slow host must not hold the dialog for the default RPC timeout.
-export const SEED_DEADLINE_MS = 5_000
+const SEED_DEADLINE_MS = 5_000
 
 /** Best-effort: a failed seed leaves the host at its own default, which Settings can still change. */
 export async function seedHostPermission(
@@ -61,21 +66,48 @@ export async function addWslHostThenSeedPermission(
   return result
 }
 
+/** When each host became ready with no account delivery landed or given up since. */
+const readySince = new Map<string, number>()
+
 export function pushHostAccounts(
   getUserDataPath: () => string,
   environmentId: string,
-  distro: string
+  distro: string,
+  becameReady = false
 ): void {
+  if (becameReady && !readySince.has(environmentId)) {
+    readySince.set(environmentId, performance.now())
+  }
   const call = (method: string, params: unknown) =>
     callRuntimeEnvironment(getUserDataPath(), environmentId, method, params)
   void pushWslOrcadHostAccountEnv({
     environmentId,
     distro,
     call,
+    onSettled: (outcome) => {
+      const readyAt = readySince.get(environmentId)
+      if (readyAt === undefined) {
+        return
+      }
+      readySince.delete(environmentId)
+      const ms = performance.now() - readyAt
+      const since_ready_bucket = ms < 1_000 ? 'lt_1s' : ms <= 5_000 ? '1s_5s' : 'gt_5s'
+      try {
+        track('wsl_account_delivery', { outcome, since_ready_bucket })
+      } catch {
+        // Usage data must never fail or repeat a delivery.
+      }
+    },
     hostSupports: (capability) =>
       wslOrcadHostSupports(environmentId, capability, () => call('status.get', undefined))
   })
 }
+
+export const forgetPushesOfRemovedHosts = (): (() => void) =>
+  onRuntimeEnvironmentRemoved((environmentId) => {
+    readySince.delete(environmentId)
+    cancelWslOrcadHostAccountPush(environmentId)
+  })
 
 // A hung call must not hold that host's push queue.
 const CHAT_AUTO_NAME_PUSH_TIMEOUT_MS = 15_000

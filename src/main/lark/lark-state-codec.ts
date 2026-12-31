@@ -1,10 +1,6 @@
 // Snapshot schema, parser and small helpers for the Feishu/Lark local state file.
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { LarkCardStep } from './lark-progress-cards'
 
 export type LarkThreadRecord = {
   appId: string
@@ -15,6 +11,14 @@ export type LarkThreadRecord = {
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
+  /** A topic in a direct message, not in a group. */
+  direct?: boolean
+  /** The newest message asked there, still answerable when the topic's first one was recalled. */
+  latestMessageId?: string
+  /** Answers of a chain that Lark sent without their quote: a quote of one goes on in it. */
+  unquotedIds?: string[]
+  /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
+  openedByRun?: true
 }
 
 export type LarkSeenPerson = {
@@ -22,6 +26,7 @@ export type LarkSeenPerson = {
   openId: string
   name: string
   lastSeenAt: number
+  dmChatId?: string
 }
 
 export type LarkPendingStatusCard = {
@@ -33,9 +38,8 @@ export type LarkPendingStatusCard = {
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
   patchFolded?: boolean
-  steps?: LarkCardStep[]
-  stepCount?: number
-  stepCountCapped?: boolean
+  /** Sent, but Lark's answer isn't known: `messageId` is the request id it went under. */
+  unsent?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -47,7 +51,11 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     botId: z.string(),
     createdAt: z.number(),
     updatedAt: z.number(),
-    lastHandledCreateTime: z.string().optional()
+    lastHandledCreateTime: z.string().optional(),
+    direct: z.boolean().optional(),
+    latestMessageId: z.string().optional(),
+    unquotedIds: z.array(z.string()).optional(),
+    openedByRun: z.literal(true).optional()
   })
 )
 
@@ -56,7 +64,8 @@ const LarkSeenPersonSchema = lazyZodSchema(() =>
     appId: z.string(),
     openId: z.string(),
     name: z.string(),
-    lastSeenAt: z.number()
+    lastSeenAt: z.number(),
+    dmChatId: z.string().optional()
   })
 )
 
@@ -65,13 +74,6 @@ const LarkSeenMessageSchema = lazyZodSchema(() =>
     appId: z.string(),
     messageId: z.string(),
     seenAt: z.number()
-  })
-)
-
-const LarkCardStepSchema = lazyZodSchema(() =>
-  z.object({
-    title: z.string(),
-    status: z.enum(['completed', 'in_progress', 'pending'])
   })
 )
 
@@ -85,9 +87,7 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     patchedAnswerDeliveryId: z.string().optional(),
     patchConfirmed: z.boolean().optional(),
     patchFolded: z.boolean().optional(),
-    steps: z.array(LarkCardStepSchema).optional(),
-    stepCount: z.number().int().nonnegative().optional(),
-    stepCountCapped: z.boolean().optional()
+    unsent: z.boolean().optional()
   })
 )
 
@@ -111,13 +111,8 @@ export function clonePendingStatusCard(
 ): LarkPendingStatusCard {
   return {
     ...card,
-    deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds],
-    ...(card.steps ? { steps: card.steps.map((step) => ({ ...step })) } : {})
+    deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds]
   }
-}
-
-export function isEnoent(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
 /** Keeps an app's newest `max` entries; the size check skips the scan while no app can be over. */
@@ -197,30 +192,6 @@ export function deleteForApp(map: Map<string, { appId: string }>, appId: string)
   return changed
 }
 
-export async function readSnapshotFile(
-  filePath: string
-): Promise<
-  { status: 'ok'; snapshot: LarkStateSnapshot } | { status: 'missing' | 'backup' | 'error' }
-> {
-  let raw: string
-  try {
-    raw = await readFile(filePath, 'utf8')
-  } catch (error) {
-    if (isEnoent(error)) {
-      return { status: 'missing' }
-    }
-    console.warn('[lark] Failed to read state file; keeping it untouched:', error)
-    return { status: 'error' }
-  }
-  const snapshot = parseSnapshot(raw)
-  if (typeof snapshot === 'string') {
-    // Preserve unreadable or newer-version state files instead of overwriting them.
-    await rename(filePath, `${filePath}.${snapshot}.bak`)
-    return { status: 'backup' }
-  }
-  return { status: 'ok', snapshot }
-}
-
 export function serializeSnapshot(snapshot: {
   threads: Iterable<LarkThreadRecord>
   seenPeople: Iterable<LarkSeenPerson>
@@ -236,16 +207,4 @@ export function serializeSnapshot(snapshot: {
       ? { pendingStatusCards: snapshot.pendingStatusCards }
       : {})
   })
-}
-
-export async function writeSnapshotFile(filePath: string, payload: string): Promise<void> {
-  await mkdir(dirname(filePath), { recursive: true, mode: 0o700 })
-  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
-  try {
-    await writeFile(tmpPath, payload, { encoding: 'utf8', mode: 0o600 })
-    await rename(tmpPath, filePath)
-  } catch (error) {
-    await rm(tmpPath, { force: true }).catch(() => undefined)
-    throw error
-  }
 }

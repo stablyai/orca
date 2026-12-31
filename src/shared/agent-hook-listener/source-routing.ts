@@ -1,3 +1,4 @@
+import { isValidCustomAcpAgentId } from '../acp/custom-acp-agents'
 import type { AgentHookSource } from './transport/agent-hook-relay'
 
 export const HOOK_SOURCE_BY_PATHNAME: Readonly<Record<string, AgentHookSource>> = Object.freeze({
@@ -34,7 +35,6 @@ export const HOOK_SOURCE_BY_PATHNAME: Readonly<Record<string, AgentHookSource>> 
 export function resolveHookSource(pathname: string): AgentHookSource | null {
   return HOOK_SOURCE_BY_PATHNAME[pathname] ?? null
 }
-
 /** Extract the pathname for ordinary origin-form hook URLs without allocating a URL instance. */
 export function hookPathname(url: string | undefined): string {
   if (!url || url === '/') {
@@ -53,4 +53,31 @@ export function hookPathname(url: string | undefined): string {
     return queryIndex === -1 ? url : url.slice(0, queryIndex)
   }
   return new URL(url, 'http://127.0.0.1').pathname
+}
+
+export type CustomHookRoute = {
+  source: Extract<AgentHookSource, 'claude' | 'pi'>
+  agentId: string
+  /** True for `/hook/custom/status/<agentId>` generic status webhooks. */
+  translateStatusPayload?: true
+}
+
+const CUSTOM_HOOK_PATH_RE = /^\/hook\/custom\/(claude|pi|status)\/([^/]+)$/
+
+/** Routes `/hook/custom/<preset>/<agentId>` for user-configured CLI agents using built-in hook dialects. */
+export function resolveCustomHookRoute(pathname: string): CustomHookRoute | null {
+  const match = CUSTOM_HOOK_PATH_RE.exec(pathname)
+  if (!match) {
+    return null
+  }
+  const preset = match[1]
+  const agentId = match[2]
+  if (!agentId || !isValidCustomAcpAgentId(agentId)) {
+    return null
+  }
+  if (preset === 'status') {
+    return { source: 'claude', agentId, translateStatusPayload: true }
+  }
+  const source: CustomHookRoute['source'] = preset === 'claude' ? 'claude' : 'pi'
+  return { source, agentId }
 }

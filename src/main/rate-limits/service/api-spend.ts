@@ -1,18 +1,19 @@
 import { open, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ProviderApiSpend,
   ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsageProviderKey } from '../../../shared/backend/backend-service-contract'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageProviderKey } from '#shared/backend/backend-service-contract'
 import { hostUsageCacheFile, invokeHostUsageAnalytics } from '../../usage/host-usage-analytics'
 
 // One row per agent whose API-key reading can show today's spend from its local usage store.
 const API_SPEND_SOURCES = {
   claude: { key: 'claudeUsage', cacheFile: 'orca-claude-usage.json' },
   codex: { key: 'codexUsage', cacheFile: 'orca-codex-usage.json' },
-  'opencode-go': { key: 'openCodeUsage', cacheFile: 'orca-opencode-usage.json' }
+  'opencode-go': { key: 'openCodeUsage', cacheFile: 'orca-opencode-usage.json' },
+  muse: { key: 'museUsage', cacheFile: 'orca-muse-usage.json' }
 } as const satisfies Partial<
   Record<ProviderRateLimits['provider'], { key: UsageProviderKey; cacheFile: string }>
 >
@@ -22,9 +23,15 @@ export type ApiSpendProvider = keyof typeof API_SPEND_SOURCES
 export const API_SPEND_SLOTS = {
   claude: 'claude',
   codex: 'codex',
-  'opencode-go': 'opencodeGo'
+  'opencode-go': 'opencodeGo',
+  muse: 'muse'
 } as const satisfies Record<ApiSpendProvider, string>
-export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = ['claude', 'codex', 'opencode-go']
+export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = [
+  'claude',
+  'codex',
+  'opencode-go',
+  'muse'
+]
 
 // A first scan after tracking is turned on can be slow; a later poll asks again.
 const API_SPEND_READ_TIMEOUT_MS = 60_000

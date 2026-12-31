@@ -12,16 +12,16 @@ import {
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
-import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { isPureClientPartitionFrozenHost } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { HostPersistenceState } from './workspace-session-host-entries-write'
 import type { HostSessionSlices } from './workspace-session-host-split'
 import { savedWorkspaceKey } from './workspace-session-view-routing'
@@ -31,7 +31,7 @@ import {
   ACTIVE_WORKTREE_KEYED_FIELD,
   GLOBAL_KEYED_SESSION_FIELDS
 } from './workspace-session-keyed-scopes'
-import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '../../../../../shared/window-ownership/secondary-window-global-fields'
+import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '#shared/window-ownership/secondary-window-global-fields'
 
 /** Layout fields main ignores on main-owned partitions and WindowViewRecord never reads. */
 const NON_VIEW_LAYOUT_FIELDS: ReadonlySet<string> = new Set([
@@ -101,7 +101,7 @@ function ownedHostsForSecondaryWindow(
 }
 
 /** True when this window may write `hostId`. Secondary windows skip non-local partitions they own nothing on. */
-export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
+function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
   if (!isSecondaryAppWindow() || hostId === LOCAL_EXECUTION_HOST_ID) {
     return true
   }
@@ -113,7 +113,7 @@ export function secondaryWindowOwnsPartition(hostId: ExecutionHostId): boolean {
   return owned === null || owned.has(hostId)
 }
 
-/** True when a main-owned build skips saving `hostId` (unowned secondary partition or frozen pure-client paired host). */
+/** True when this window skips saving `hostId` (unowned secondary partition or frozen pure-client paired host). */
 export function isSkippedMainOwnedPartition(hostId: ExecutionHostId): boolean {
   return !secondaryWindowOwnsPartition(hostId) || isPureClientPartitionFrozenHost(hostId)
 }
@@ -179,7 +179,7 @@ const SECONDARY_DISCARDED_PATCH_FIELDS: ReadonlySet<string> = new Set(
   SEAM_SECONDARY_DISCARDED_PATCH_FIELDS
 )
 
-export type SecondarySelectionState = {
+type SecondarySelectionState = {
   activeWorkspaceKey?: WorkspaceKey | PersonWorkspaceKey | null
   activeWorktreeId?: string | null
   activeWorkspaceExecutionHostId?: ExecutionHostId | null

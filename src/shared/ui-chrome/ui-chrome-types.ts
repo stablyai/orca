@@ -49,7 +49,7 @@ export type WorktreeCardProperty =
   // User-authored workspace tags, shown as chips under the title.
   | 'tags'
   | 'ports'
-  // Inline agent-activity list rendered in each workspace card; on by default (see DEFAULT_WORKTREE_CARD_PROPERTIES in shared/constants.ts).
+  // Inline agent-activity list rendered in each workspace card; on by default (see DEFAULT_WORKTREE_CARD_PROPERTIES in src/shared/worktree/row-display/card-properties.ts).
   | 'inline-agents'
   // Execution-host pill, shown only when the visible workspaces span more than one host; on by default.
   | 'host'
@@ -72,6 +72,7 @@ export type StatusBarItem =
   | 'zcode'
   | 'muse'
   | 'deepseek'
+  | 'mistral-vibe'
   | 'ssh'
   | 'resource-usage'
   | 'ports'

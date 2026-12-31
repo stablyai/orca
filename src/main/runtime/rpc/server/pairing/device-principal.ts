@@ -5,6 +5,7 @@ import type { BotShareDevice, BotShareGrant } from './bot-share-device-store'
 import type { E2EEAuthenticatedDevice } from '../mobile-e2ee-authenticated-device'
 import { deviceTokenHashOf, hashPairingToken } from './device-token-hash'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import type { BotShareAccess } from '#shared/bots/sharing/bot-share-role'
 import { unshippedTestSwitchOn } from '../../../../../shared/app-lifecycle/unshipped-test-switch'
 
 /** Socket revoke/close uses deviceId; per-client drivers, dictation and file grants use clientId. */
@@ -69,19 +70,26 @@ export function botSharePrincipalOf(
   }
 }
 
-/** The one place a share device's scope is stamped: who it acts for, and whether its Orca (by the
- *  capabilities its handshake sent) works in the agent's workspaces. */
+/** The one place a share device's scope is stamped: who it acts for, what their share allows now
+ *  (`BotShareRoles.accessOf`), and whether its Orca (by the
+ *  capabilities its handshake sent) works in the agent's workspaces. A chat-only phone's saved mark
+ *  decides alone: nothing it claims is read. */
 export function botShareCallerScopeOf(
   device: BotShareDevice,
-  clientCapabilities: readonly string[] | undefined
+  clientCapabilities: readonly string[] | undefined,
+  access: BotShareAccess
 ): BotShareCallerScope {
   return {
     kind: 'bot-share',
     botId: device.botId,
     accountId: device.accountId,
-    ...(clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)
-      ? { workspaceTier: true as const }
-      : {})
+    ...(access === 'full' ? {} : { member: true as const }),
+    ...(access === 'full' || access === 'member' ? {} : { paused: true as const }),
+    ...(device.accountPhone
+      ? { chatOnly: true as const }
+      : clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)
+        ? { workspaceTier: true as const }
+        : {})
   }
 }
 

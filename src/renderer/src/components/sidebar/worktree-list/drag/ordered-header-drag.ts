@@ -10,10 +10,9 @@ import {
   createSidebarDragPreview,
   setSidebarPointerDragDocumentStyles,
   updateSidebarDragPreviewPosition
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import type { OrderedHeaderRect } from './ordered-header-drag-dom'
 import { getHeaderDropPosition, reorderHeaderIdsForDrop } from './ordered-header-drop'
-import { hasPointerBeenReleased } from './header-drag-pointer-release'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 
 export type OrderedHeaderDragState = {
@@ -202,7 +201,8 @@ export function useOrderedHeaderDrag({
       if (!session || e.pointerId !== session.pointerId) {
         return
       }
-      if (hasPointerBeenReleased(e)) {
+      // A lost pointerup, released before the window listener or swallowed in capture phase.
+      if (e.buttons === 0) {
         endDrag(false)
         return
       }

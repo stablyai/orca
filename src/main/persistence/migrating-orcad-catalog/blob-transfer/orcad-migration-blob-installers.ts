@@ -2,13 +2,14 @@
 import { servesWslMovedPaneHistory } from '../../../orcad/migration/orcad-migration-wsl-destination'
 import { readFileSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { OrcadMigrationBlobKind } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationBlobKind } from '#shared/orcad-migration/orcad-migration-blob-transfer'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_KEY,
   parseOrcadMigrationTerminalRestoreHintsText,
   type OrcadMigrationTerminalRestoreHint
-} from '../../../../shared/orcad-migration/orcad-migration-terminal-restore-hints'
+} from '#shared/orcad-migration/orcad-migration-terminal-restore-hints'
+import { errorMessage } from '#shared/errors/error-message'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 import {
   getOrcadMigrationReceivedBlobPath,
@@ -67,7 +68,7 @@ export function assertOrcadMigrationBlobContentsValid(
     try {
       check({ key: descriptor.key, path, manifest })
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       throw new Error(`orcad_migration_blob_content_invalid:${descriptor.blobKind}:${reason}`)
     }
   }

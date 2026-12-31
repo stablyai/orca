@@ -1,10 +1,10 @@
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { Worktree } from '#shared/worktree/types'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import {
   getWorktreeCardPrDisplay,
   isCachedMergedBranchPRCurrentForWorktree
-} from '@/components/sidebar/workspace-card/review/worktree-card-pr-display'
+} from '@/lib/workspace/references/worktree-card-pr-display'
 import type { ParentPrChecksCacheEntry } from './parent-pr-checks-row-types'
 import type { Translate } from '@/i18n/use-translate'
 

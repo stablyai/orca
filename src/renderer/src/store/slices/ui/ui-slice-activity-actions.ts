@@ -7,13 +7,15 @@ import {
   deleteChatReadMarkAliases,
   readWebChatMark
 } from '../agent-status/structured-sessions/chat-read-mark-aliases'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import {
   collectAcknowledgedAgentNotificationId,
   latestAgentTurnTimestamp,
   resolvePaneKeyWorktreeIdFromTabs,
   usableTimestamp
 } from './ui-slice-agent-notification-acknowledgement'
+import { settleAttentionRemovedBy } from '../workspace-attention/attention-removal-follow-up'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 type ActivityActions = Pick<
   UISlice,
@@ -28,13 +30,13 @@ type ActivityActions = Pick<
 
 const ACKNOWLEDGEMENT_REFRESH_MS = 24 * 60 * 60 * 1000
 
-export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): ActivityActions {
+export function createUiActivityActions(set: AppStoreSet, get: AppStoreGet): ActivityActions {
   return {
     acknowledgedAgentsByPaneKey: {},
     acknowledgeAgents: (paneKeys, reads, intent) => {
       emitAgentSubjectReads(paneKeys, reads, intent)
       const notificationIdsToDismiss = new Set<string>()
-      set((s) => {
+      const readPanes = (s: AppState): Partial<AppState> => {
         if (paneKeys.length === 0) {
           return s
         }
@@ -97,7 +99,8 @@ export function createUiActivityActions(set: UISliceSet, _get: UISliceGet): Acti
           manuallyUnreadTurnsByPaneKey: nextManual,
           ...(nextUnreadCompletions ? { unreadAgentCompletionPanes: nextUnreadCompletions } : {})
         }
-      })
+      }
+      settleAttentionRemovedBy(set, get, () => set(readPanes))
       // Dismiss main’s announced subjects; rebuilt IDs cover restart-empty notification records.
       if (paneKeys.length > 0 && typeof window !== 'undefined') {
         void window.api?.notifications?.dismiss?.([...notificationIdsToDismiss], paneKeys)

@@ -1,24 +1,32 @@
-/** E9: each window reports its own open WSL host work; the service sees their union. */
+import type { WebContents } from 'electron'
+import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+
+/** A backend sender belongs to one document, even when its successor has the same window id. */
 export class WslHostVisibleWorkByWindow {
-  private readonly byWindow = new Map<number, readonly string[]>()
+  private readonly work = new Map<WebContents, readonly string[]>()
 
-  has(windowId: number): boolean {
-    return this.byWindow.has(windowId)
+  constructor(private readonly publish: (ids: string[]) => void) {}
+
+  report(sender: WebContents, ids: readonly string[]): void {
+    if (sender.isDestroyed()) {
+      return
+    }
+    if (!this.work.has(sender)) {
+      const lifetime = abortWhenRendererGone(sender)
+      lifetime.signal.addEventListener(
+        'abort',
+        () => {
+          this.work.delete(sender)
+          this.publishUnion()
+        },
+        { once: true }
+      )
+    }
+    this.work.set(sender, ids)
+    this.publishUnion()
   }
 
-  /** Returns the union to hand the service. */
-  report(windowId: number, environmentIds: readonly string[]): string[] {
-    this.byWindow.set(windowId, environmentIds)
-    return this.union()
-  }
-
-  /** A closed window's work no longer counts. */
-  forget(windowId: number): string[] {
-    this.byWindow.delete(windowId)
-    return this.union()
-  }
-
-  private union(): string[] {
-    return [...new Set([...this.byWindow.values()].flat())].sort()
+  private publishUnion(): void {
+    this.publish([...new Set([...this.work.values()].flat())].sort())
   }
 }

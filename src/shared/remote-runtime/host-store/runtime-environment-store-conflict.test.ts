@@ -33,8 +33,8 @@ afterEach(async () => {
 const readRecords = () =>
   JSON.parse(readFileSync(getEnvironmentStorePath(userDataPath), 'utf8')).environments
 
-function markUsedWhileOtherProcessAdds(times: number) {
-  const alpha = addEnvironmentFromPairingCode(userDataPath, {
+function addAlpha() {
+  return addEnvironmentFromPairingCode(userDataPath, {
     name: 'Alpha',
     pairingCode: encodePairingOffer({
       v: 2,
@@ -44,6 +44,10 @@ function markUsedWhileOtherProcessAdds(times: number) {
     }),
     now: 100
   })
+}
+
+function markUsedWhileOtherProcessAdds(times: number) {
+  const alpha = addAlpha()
   let added = 0
   otherProcessSaves = () => {
     if (added < times) {
@@ -85,4 +89,24 @@ it('fails without overwriting when every attempt loses the race', () => {
     { name: 'Other 3' },
     { name: 'Other 4' }
   ])
+})
+
+it('preserves a replacement pairing when VM cleanup retries a conflicting removal', () => {
+  const alpha = addAlpha()
+  otherProcessSaves = () => {
+    otherProcessSaves = undefined
+    writeFileSync(
+      getEnvironmentStorePath(userDataPath),
+      JSON.stringify({ version: 1, environments: [{ ...alpha, pairingRevision: 105 }] })
+    )
+  }
+
+  const response = runEnvironmentStoreBatch({
+    id: 1,
+    servingWsl: false,
+    commands: [{ operation: 'removeEnvironment', args: [userDataPath, alpha.id, 100] }]
+  })
+
+  expect(response.results[0]).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+  expect(readRecords()).toMatchObject([{ name: 'Alpha', pairingRevision: 105 }])
 })

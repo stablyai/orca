@@ -1,14 +1,14 @@
-import { normalizeTerminalLayoutSnapshot } from '@/components/terminal-pane/layout/terminal-layout-normalization'
-import { sanitizeTerminalLayoutPaneTitles } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+import { normalizeTerminalLayoutSnapshot } from '@/lib/terminal/layout/terminal-layout-normalization'
+import { sanitizeTerminalLayoutPaneTitles } from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import type { AppState } from '@/store/types'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import {
   isNativeChatTabWideFallbackSafe,
   nativeChatLaunchAgentForLeaf
-} from '../../components/native-chat/pane/routing/native-chat-leaf-routing'
+} from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import type { MobileSessionWorktreeInputs } from './types'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   mobileTerminalSurfaceId,
   rendererTerminalBinding,
@@ -19,7 +19,7 @@ import {
 import {
   applyPlainShellDisambiguation,
   type PlainShellDisambiguatedLabel
-} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+} from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveTerminalLayoutRoot } from '../hosted-terminals/actions/remote-terminal-layout-resolution'
 
 export function buildMobileTerminalSurfaceTabs(

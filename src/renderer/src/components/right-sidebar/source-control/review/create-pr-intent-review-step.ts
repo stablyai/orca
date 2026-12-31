@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { resolveBlockedCreateReviewNoticeMessage } from './source-control-create-review-blocked-action'
-import { resolveCreatePrIntentRemoteStep } from '../../../../../../shared/source-control/decisions/source-control-create-review-intent'
+import { resolveCreatePrIntentRemoteStep } from '#shared/source-control/decisions/source-control-create-review-intent'
 import {
   shouldAttemptCreateHostedReviewForIntent,
   type CreatePrIntentRunToken
@@ -136,6 +136,7 @@ export async function runCreatePrIntentReviewStep({
               )
   })
   const remoteResult = await runRemoteAction(remoteStep, {
+    memberProof: snapshot.memberProof,
     target: operationTarget,
     baseRef: token.baseRef
   })

@@ -1,16 +1,16 @@
 import type { z } from 'zod'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import { normalizeHookEventName } from '../../../shared/agent-hook-listener/provider-event-names'
-import { parseAgentHookJson } from '../../../shared/agent-hook-listener/request-body'
-import { readAntigravityToolCall } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-tool-fields'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { normalizeHookEventName } from '#shared/agent-hook-listener/provider-event-names'
+import { parseAgentHookJson } from '#shared/agent-hook-listener/request-body'
+import { readAntigravityToolCall } from '#shared/agent-hook-listener/providers/antigravity/antigravity-tool-fields'
 import {
   normalizeCopilotEventName,
   parseJsonArgs,
   readCopilotToolCall,
   resolveCopilotEventName
-} from '../../../shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
-import type { agentToolAfterHookPayloadSchema } from '../../../shared/plugins/events/plugin-hook-payloads'
+} from '#shared/agent-hook-listener/providers/copilot/copilot-tool-fields'
+import type { agentToolAfterHookPayloadSchema } from '#shared/plugins/events/plugin-hook-payloads'
 import {
   clearAgentToolCallInputs,
   rememberPendingToolInput,
@@ -115,7 +115,8 @@ function readToolFields(
       input:
         firstValue(hook, ['tool_input', 'toolInput']) ??
         parseJsonArgs(hook.toolArgs) ??
-        firstValue(hook, ['input', 'arguments']) ??
+        firstValue(hook, ['input']) ??
+        parseJsonArgs(hook.arguments) ??
         call.toolInputSource,
       output: withFailureOutput(
         eventName,
@@ -161,6 +162,18 @@ function readToolFields(
       output: firstValue(hook, ['result', 'tool_response', 'output'])
     }
   }
+  if (source === 'jcode') {
+    const output = firstValue(hook, ['tool_response', 'toolResponse', 'tool_output', 'output'])
+    return {
+      tool: firstString(hook, ['tool_name', 'toolName', 'tool']),
+      input: parseJsonArgs(firstValue(hook, ['tool_input', 'toolInput', 'input', 'args'])),
+      output:
+        output ??
+        (eventName === 'post_tool' && hook.status === 'error'
+          ? firstValue(hook, FAILURE_OUTPUT_KEYS)
+          : undefined)
+    }
+  }
   if (PI_FAMILY_SOURCES.has(source)) {
     return {
       tool: firstString(hook, ['tool_name', 'toolName', 'tool']),
@@ -169,12 +182,12 @@ function readToolFields(
     }
   }
   return {
-    tool: firstString(hook, ['tool_name', 'toolName', 'tool']),
-    input: firstValue(hook, ['tool_input', 'toolInput', 'input', 'args']),
+    tool: firstString(hook, ['tool_name', 'toolName', 'tool', 'name', 'tool_display_name']),
+    input: firstValue(hook, ['tool_input', 'toolInput', 'input', 'args', 'arguments']),
     output: withFailureOutput(
       eventName,
       hook,
-      firstValue(hook, ['tool_response', 'toolResponse', 'tool_output', 'output'])
+      firstValue(hook, ['tool_response', 'toolResponse', 'tool_output', 'toolOutput', 'output'])
     )
   }
 }

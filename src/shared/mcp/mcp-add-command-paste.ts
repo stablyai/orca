@@ -213,23 +213,26 @@ function parseClaudeAddJson(tokens: readonly string[]): AgentMcpConfigEntry {
   return entry(name, Object.fromEntries(Object.entries(raw)))
 }
 
-// Codex: `codex mcp add <name> [--env K=V]... (--url <url> | -- <command> [args]...)`.
+// Codex: `codex mcp add <name> [--env K=V]... (--url <url> | [--] <command> [args]...)`.
 function parseCodexAdd(tokens: readonly string[]): AgentMcpConfigEntry {
   let name: string | undefined
   let url: string | undefined
   const env: Record<string, string> = {}
+  const stdio = (start: number): AgentMcpConfigEntry => {
+    const [command, ...args] = tokens.slice(start)
+    if (url !== undefined || command === undefined) {
+      throw new McpAddCommandError('invalid')
+    }
+    return entry(name, {
+      command,
+      args,
+      ...(Object.keys(env).length > 0 ? { env } : {})
+    })
+  }
   for (let index = 0; index < tokens.length; index++) {
     const token = tokens[index]!
     if (token === '--') {
-      const [command, ...args] = tokens.slice(index + 1)
-      if (url !== undefined || command === undefined) {
-        throw new McpAddCommandError('invalid')
-      }
-      return entry(name, {
-        command,
-        args,
-        ...(Object.keys(env).length > 0 ? { env } : {})
-      })
+      return stdio(index + 1)
     }
     const [flag, inline] = splitLongFlag(token)
     const value = (): string => {
@@ -247,10 +250,15 @@ function parseCodexAdd(tokens: readonly string[]): AgentMcpConfigEntry {
     } else if (flag === '--bearer-token-env-var') {
       // The token comes from Codex's own environment, which Orca can't carry.
       throw new McpAddCommandError('unsupported')
-    } else if (!token.startsWith('-') && name === undefined) {
-      name = token
-    } else {
+    } else if (token.startsWith('-')) {
       throw new McpAddCommandError('invalid')
+    } else if (name === undefined) {
+      name = token
+    } else if (URL_LIKE.test(token)) {
+      // A forgotten --url, not a command.
+      throw new McpAddCommandError('invalid')
+    } else {
+      return stdio(index)
     }
   }
   if (url === undefined || Object.keys(env).length > 0) {

@@ -1,24 +1,24 @@
 import type { NativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useMemo, useState } from 'react'
-import type { AgentSessionUnavailable } from '../../../../../../shared/agent-session/failures/agent-session-availability'
-import { readAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { inSendOrder } from '../../../../../../shared/native-chat/transcript/pending-sends/native-chat-send-order'
-import { agentSessionRefusalReasonWords } from '../../../../../../shared/agent-session/failures/agent-session-refusal-reason-words'
-import type { AgentSessionWriteRefusal } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { isStructuredAgentSessionStartFailureRow } from '../../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
-import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { inSendOrder } from '#shared/native-chat/transcript/pending-sends/native-chat-send-order'
+import { agentSessionRefusalReasonWords } from '#shared/agent-session/failures/agent-session-refusal-reason-words'
+import type { AgentSessionWriteRefusal } from '#shared/agent-session/failures/agent-session-write-failure'
+import { isStructuredAgentSessionStartFailureRow } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
+import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   cliMissingSentence,
   notSignedInSentence
-} from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
+} from '#shared/agent-session/failures/agent-session-availability-sentences'
 import {
   nativeChatNotSignedInSentence,
   nativeChatSetupAction,

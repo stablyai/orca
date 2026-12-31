@@ -9,7 +9,7 @@ import {
   WORKSPACE_TAG_ORDER_CHOICES,
   type WORKSPACE_CARD_DISPLAY_CHOICES,
   type WorkspaceViewChoice
-} from '../../../../../../shared/workspace-view/workspace-view-options'
+} from '#shared/workspace-view/workspace-view-options'
 import { translate } from '@/i18n/i18n'
 
 // Key localized copy by shared choice IDs so new options require desktop labels at compile time.

@@ -1,19 +1,20 @@
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredLaunchTerminal } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 import { buildWorktreeCreationStartupOpt } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { WorktreeDefaultTabsLaunch } from '../../../../../shared/worktree/creation/launch-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeDefaultTabsLaunch } from '#shared/worktree/creation/launch-types'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { windowStartupAfterCreate } from '@/lib/workspace/creation/worktree-creation-host-agent-launch'
 import { useAppStore } from '@/store/index'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 
 /** Mount startup-owing tabs without activating: hidden workspaces otherwise never run renderer agent/setup/issue startup despite announcing readiness. */
 export function mountCreatedWorktreeStartupTabsInBackground(worktreeId: string): void {
@@ -43,7 +44,7 @@ export function openBackgroundDeclinedTerminal(
     built && heldChatMessage && !built.draftPrompt
       ? { ...built, draftPrompt: heldChatMessage }
       : built
-  if (host.kind === 'environment' && args.request.agent) {
+  if (host.kind === 'environment' && args.request.agent && isTuiAgent(args.request.agent)) {
     const completion = launchAgentInWebHostTab({
       ...(built?.freshAgentLaunch ?? args.request.launchInputs),
       submitFollowup: true,
@@ -85,15 +86,18 @@ export function openBackgroundDeclinedTerminal(
 /** Seed explicit setup/issue/agent terminals for a backgrounded create without activating it. */
 export function seedBackgroundWorktreeCreationTerminals(args: {
   readonly worktreeId: string
-  readonly request: WorktreeCreationRequest
-  readonly result: CreatedWorktreeResult
+  readonly request: Pick<WorktreeCreationRequest, 'agent' | 'issueCommand'>
+  readonly result: Pick<CreatedWorktreeResult, 'setup'>
   readonly windowStartup: ReturnType<typeof windowStartupAfterCreate>
   readonly defaultTabs: WorktreeDefaultTabsLaunch | undefined
   readonly setupIsOnlySurface: boolean
   readonly structuredLaunch: boolean
   readonly backendSpawned: boolean
   readonly onCreationHost: { executionHostId?: ExecutionHostId }
+  /** The paired server that owns the workspace, where the caller knows it; absent looks it up. */
+  readonly runtimeEnvironmentId?: string | null
   readonly activateCreatedTabs?: boolean
+  readonly onSetupTabCreated?: (tabId: string) => void
 }): string | null {
   const {
     worktreeId,
@@ -105,7 +109,8 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     structuredLaunch,
     backendSpawned,
     onCreationHost,
-    activateCreatedTabs = false
+    activateCreatedTabs = false,
+    onSetupTabCreated
   } = args
   const startupOpt = windowStartup.startup
   const hasExplicitTerminalWork = Boolean(
@@ -124,6 +129,7 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
         defaultTabs,
         {
           activateCreatedTabs,
+          ...(onSetupTabCreated ? { onSetupTabCreated } : {}),
           ...onCreationHost,
           ...(callerProvidesSurface ? { callerProvidesSurface: true } : {}),
           ...windowStartup.terminalOptions
@@ -142,8 +148,11 @@ export function seedBackgroundWorktreeCreationTerminals(args: {
     try {
       ensureWebRuntimeWorktreeTerminalAfterWake(worktreeId, {
         startup: startupOpt,
-        agent: windowStartup.agent,
+        agent: isTuiAgent(windowStartup.agent) ? windowStartup.agent : null,
         activate: false,
+        ...(args.runtimeEnvironmentId !== undefined
+          ? { runtimeEnvironmentId: args.runtimeEnvironmentId }
+          : {}),
         // Why: this client just created the workspace, so it starts empty.
         unknownHostCountIsEmpty: true
       })

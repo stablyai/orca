@@ -1,122 +1,91 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
-import { getUserPluginsDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import { installPluginFromLocalPath, rollbackInstalledPlugin } from '../installation/plugin-install'
-import { PluginAutoUpdater } from './plugin-auto-updater'
+import { afterEach, expect, it, vi } from 'vitest'
+import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
-const KEY = 'samples.demo'
-const roots: string[] = []
+const KEY = 'samples.chat'
 
-afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
-})
+afterEach(() => vi.unstubAllGlobals())
 
-async function tempRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'orca-plugin-auto-update-'))
-  roots.push(root)
-  return root
-}
-
-function manifestOf(version: string): ValidDiscoveredPlugin['manifest'] {
-  return pluginManifestSchema.parse({
-    manifestVersion: 1,
-    id: 'demo',
-    publisher: 'samples',
-    name: 'Demo',
-    version,
-    engines: { orca: '>=1.0.0' },
-    pluginApi: 1,
-    capabilities: []
-  })
-}
-
-async function install(pluginsDir: string, version: string) {
-  const sourcePath = await tempRoot()
-  await writeFile(join(sourcePath, 'orca-plugin.json'), JSON.stringify(manifestOf(version)))
-  return installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
-}
-
-/** One pass over an approved 1.0.0 install whose catalog lists `listed`; resolves to the install mock. */
-async function runPass(userDataPath: string, listed: string): Promise<ReturnType<typeof vi.fn>> {
-  const manifest = manifestOf('1.0.0')
-  const contentHash = 'a'.repeat(64)
-  const plugin: ValidDiscoveredPlugin = {
+/** One automatic pass over an approved plugin whose official catalog lists 1.1.0. */
+async function pass(contributes: object, wentBack = false) {
+  vi.resetModules()
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
+  const { PluginAutoUpdater } = await import('./plugin-auto-updater')
+  const { testPluginManifest } = await import('../plugin-service.test-fixture')
+  const plugin = (version: string) => ({
     pluginKey: KEY,
-    rootDir: join(getUserPluginsDir(userDataPath), KEY, contentHash),
-    manifest,
-    consentFingerprint: fingerprintPluginConsent(manifest, contentHash),
-    contentHash,
+    rootDir: `/plugins/${KEY}/${version}`,
+    manifest: testPluginManifest({
+      id: 'chat',
+      main: 'worker.js',
+      engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` },
+      version,
+      contributes
+    }),
+    contentHash: `hash-${version}`,
+    consentFingerprint: `consent-${version}`,
     isDev: false
-  }
-  const release = { version: listed, commit: 'c'.repeat(40), contentHash: 'b'.repeat(64) }
-  const installRelease = vi.fn(async () => ({
-    ok: true as const,
-    pluginKey: KEY,
-    version: release.version,
-    contentHash: release.contentHash,
-    consentFingerprint: plugin.consentFingerprint,
-    resolvedCommit: release.commit
-  }))
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the updater reads only these fields of a listing and a preview
+  })
+  const next = plugin('1.1.0')
+  let current = plugin('1.0.0')
+  const release = { version: '1.1.0', commit: 'commit', contentHash: next.contentHash }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pass reads only these members.
   const installer = {
     readInstallLockfile: async () => ({ version: 1, plugins: {} }),
     findInstalledUpdateListing: async () => ({
-      listing: { marketplaceSourceId: 'source', release },
+      listing: { marketplaceSourceId: 'official', release },
       officialCatalog: true
     }),
     previewInstalledUpdate: async () => ({
-      marketplaceSourceId: 'source',
-      resolvedCommit: release.commit,
-      contentHash: release.contentHash,
-      manifest: manifestOf(release.version)
+      ...next,
+      marketplaceSourceId: 'official',
+      resolvedCommit: release.commit
     }),
-    install: installRelease
+    install: async (_preview: unknown, options: { expectedInstalledContentHash?: string }) => {
+      if (options.expectedInstalledContentHash !== current.contentHash) {
+        return { ok: false, error: 'plugin changed' }
+      }
+      current = next
+      return { ...next, ok: true, version: '1.1.0', resolvedCommit: release.commit }
+    }
   } as unknown as ConstructorParameters<typeof PluginAutoUpdater>[0]['installer']
   const updater = new PluginAutoUpdater({
     pluginService: {
       options: {
-        userDataPath,
+        userDataPath: '/nowhere',
         isPluginSystemEnabled: () => true,
-        getPluginConsents: () => ({ [KEY]: plugin.consentFingerprint }),
         getDisabledPlugins: () => [],
-        getPluginKillListEntry: () => null
+        getPluginConsents: () => ({ [KEY]: 'consent-1.0.0' })
       },
-      getDiscovered: () => [plugin],
-      findValidPlugin: () => plugin,
-      refresh: async () => undefined
+      getDiscovered: () => [current],
+      findValidPlugin: () => current,
+      isBeingRemoved: () => false,
+      refresh: async () => undefined,
+      replaceVersion: (_key, replace) => replace()
     },
     installer,
     firstSeen: { firstSeen: async () => 0 },
     isEnabled: () => true,
     refreshCatalogs: async () => undefined,
-    refreshKillList: async () => undefined,
+    refreshKillList: async () => {
+      if (wentBack) {
+        current = plugin('0.9.0')
+      }
+    },
     approve: async () => undefined,
     onChanged: () => undefined
   })
   await updater.run()
-  return installRelease
+  return { version: current.manifest.version, held: updater.getHeldForReview() }
 }
 
-describe('PluginAutoUpdater', () => {
-  it('skips only the release the user rolled back from', async () => {
-    const userDataPath = await tempRoot()
-    const pluginsDir = getUserPluginsDir(userDataPath)
-    expect((await install(pluginsDir, '1.0.0')).ok).toBe(true)
-    expect((await install(pluginsDir, '1.1.0')).ok).toBe(true)
-    const rollback = await rollbackInstalledPlugin({
-      pluginsDir,
-      pluginKey: KEY,
-      hostVersion: '1.4.0'
-    })
-    expect(rollback.ok).toBe(true)
-    expect(await runPass(userDataPath, '1.1.0')).not.toHaveBeenCalled()
-    expect(await runPass(userDataPath, '1.2.0')).toHaveBeenCalledTimes(1)
-    // Why: a manual Update to the same release ends the hold.
-    expect((await install(pluginsDir, '1.1.0')).ok).toBe(true)
-    expect(await runPass(userDataPath, '1.1.0')).toHaveBeenCalledTimes(1)
+// New code that runs unasked could write and approve in the owner's name.
+it('never installs an update of a chat app plugin on its own, also when it wants nothing new', async () => {
+  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
+  expect(await pass({ chatApps })).toEqual({
+    version: '1.0.0',
+    held: { [KEY]: { version: '1.1.0', reason: 'chat-app' } }
   })
+  expect(await pass({})).toEqual({ version: '1.1.0', held: {} })
+  // What was compared is not what it would replace any more.
+  expect(await pass({}, true)).toEqual({ version: '0.9.0', held: {} })
 })

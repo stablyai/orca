@@ -1,10 +1,14 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import pg from 'pg'
 import { parseIntoClientConfig } from 'pg-connection-string'
-import { applyPostgresSchema, schemaLockTarget } from '@orca-cloud/postgres-schema'
-import { applyOwnedPostgresSchema } from './schema-migration-owner.js'
+import { schemaLockTarget } from '@orca-cloud/postgres-schema'
+import { AfterCommitQueue } from './after-commit-queue.js'
+import { applyPostgresStartupSchema } from './postgres-startup-schema.js'
+import { PreparedStatements } from './prepared-statements.js'
+import { returnsRows } from './row-returning-sql.js'
+import { SqliteDatabase } from './sqlite-cloud-database.js'
 
 const POSTGRES_LOCK_TIMEOUT_MS = 1_000
 const POSTGRES_CONNECTION_TIMEOUT_MS = 2_000
@@ -16,54 +20,11 @@ const POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS = 5_000
 const POSTGRES_IDLE_SESSION_TIMEOUT_MS = 60_000
 const POSTGRES_KEEPALIVE_INITIAL_DELAY_MS = 10_000
 const POSTGRES_TRANSACTION_ATTEMPTS = 3
+const PREPARED_REPORT_INTERVAL_MS = 60_000
 const POSTGRES_RETRY_MAX_DELAY_MS = 25
 const SQLITE_BUSY_TIMEOUT_MS = 5_000
-const SQLITE_STATEMENT_CACHE_MAX = 256
 const SQLITE_PRAGMAS =
   'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY;'
-
-type CloseableStatementSync = StatementSync & { close?: () => void }
-
-// Skip DDL/PRAGMA statements from cache so schema changes never hold stale prepared handles.
-function isCacheableSqliteSql(sql: string): boolean {
-  return !/^\s*(create|alter|drop|pragma|begin|commit|rollback|vacuum)\b/i.test(sql)
-}
-
-class SqliteStatementCache {
-  private readonly cache = new Map<string, CloseableStatementSync>()
-
-  constructor(private readonly database: DatabaseSync) {}
-
-  prepare(sql: string): { statement: CloseableStatementSync; cached: boolean } {
-    if (!isCacheableSqliteSql(sql)) {
-      return { statement: this.database.prepare(sql) as CloseableStatementSync, cached: false }
-    }
-    const existing = this.cache.get(sql)
-    if (existing) {
-      this.cache.delete(sql)
-      this.cache.set(sql, existing)
-      return { statement: existing, cached: true }
-    }
-    const statement = this.database.prepare(sql) as CloseableStatementSync
-    this.cache.set(sql, statement)
-    if (this.cache.size > SQLITE_STATEMENT_CACHE_MAX) {
-      const oldestKey = this.cache.keys().next().value
-      if (oldestKey !== undefined) {
-        const evicted = this.cache.get(oldestKey)
-        this.cache.delete(oldestKey)
-        evicted?.close?.()
-      }
-    }
-    return { statement, cached: true }
-  }
-
-  clear(): void {
-    for (const statement of this.cache.values()) {
-      statement.close?.()
-    }
-    this.cache.clear()
-  }
-}
 
 export type SqlRow = Record<string, unknown>
 
@@ -85,156 +46,27 @@ export type CloudDatabase = {
   close(): Promise<void>
 }
 
-// One transaction attempt's afterCommit callbacks.
-class AfterCommitQueue {
-  private callbacks: (() => void)[] | null = []
-
-  add(fn: () => void): void {
-    if (!this.callbacks) {
-      throw new Error('after_commit_requires_open_transaction')
-    }
-    this.callbacks.push(fn)
-  }
-
-  discard(): void {
-    this.callbacks = null
-  }
-
-  run(): void {
-    const callbacks = this.callbacks ?? []
-    this.callbacks = null
-    for (const fn of callbacks) {
-      try {
-        const result: unknown = fn()
-        if (result instanceof Promise) {
-          result.catch(logAfterCommitFailure)
-        }
-      } catch (error) {
-        logAfterCommitFailure(error)
-      }
-    }
-  }
-}
-
-function logAfterCommitFailure(error: unknown): void {
-  console.warn(
-    JSON.stringify({
-      event: 'orca_cloud_database_after_commit_failed',
-      error: error instanceof Error ? error.name : typeof error
-    })
-  )
-}
-
 function postgresSql(sql: string): string {
   let index = 0
   return sql.replace(/\?/g, () => `$${++index}`)
 }
 
-function returnsRows(sql: string): boolean {
-  return /^\s*(select|with)/i.test(sql) || /returning/i.test(sql)
-}
-
-class SqliteTransaction implements CloudDatabase {
-  readonly dialect = 'sqlite' as const
-
-  constructor(
-    protected readonly database: DatabaseSync,
-    protected readonly statements: SqliteStatementCache,
-    private readonly afterCommitQueue?: AfterCommitQueue
-  ) {}
-
-  async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
-    const { statement, cached } = this.statements.prepare(sql)
-    const bound = params.map((value) => (value === undefined ? null : value)) as never[]
-    try {
-      if (returnsRows(sql)) {
-        return statement.all(...bound) as SqlRow[]
-      }
-      const result = statement.run(...bound)
-      return [{ changes: Number(result.changes) }]
-    } finally {
-      if (!cached) {
-        statement.close?.()
-      }
-    }
-  }
-
-  async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
-    return await operation(this)
-  }
-
-  // BEGIN IMMEDIATE already holds SQLite’s single writer lock.
-  async lockQuotaScope(): Promise<void> {}
-
-  async tryLockScope(): Promise<boolean> {
-    return true
-  }
-
-  async tryLockSharedScope(): Promise<boolean> {
-    return true
-  }
-
-  afterCommit(fn: () => void): void {
-    if (!this.afterCommitQueue) {
-      throw new Error('after_commit_requires_transaction')
-    }
-    this.afterCommitQueue.add(fn)
-  }
-
-  async close(): Promise<void> {}
-}
-
-class SqliteDatabase extends SqliteTransaction {
-  // Serialize callers: synchronous node:sqlite has no nested transactions, so overlapping queries/BEGIN would interleave.
-  private tail: Promise<void> = Promise.resolve()
-
-  constructor(database: DatabaseSync) {
-    super(database, new SqliteStatementCache(database))
-  }
-
-  override async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
-    const previous = this.tail
-    let release!: () => void
-    this.tail = new Promise((resolve) => (release = resolve))
-    await previous
-    try {
-      return await super.query(sql, params)
-    } finally {
-      release()
-    }
-  }
-
-  override async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
-    const previous = this.tail
-    let release!: () => void
-    this.tail = new Promise((resolve) => (release = resolve))
-    await previous
-    const afterCommit = new AfterCommitQueue()
-    let result: T
-    try {
-      this.database.exec('BEGIN IMMEDIATE')
-      const transaction = new SqliteTransaction(this.database, this.statements, afterCommit)
-      try {
-        result = await operation(transaction)
-        this.database.exec('COMMIT')
-      } catch (error) {
-        afterCommit.discard()
-        if (this.database.isTransaction) {
-          this.database.exec('ROLLBACK')
-        }
-        throw error
-      }
-    } finally {
-      release()
-    }
-    afterCommit.run()
-    return result
-  }
-
-  override async close(): Promise<void> {
-    await this.tail
-    this.statements.clear()
-    this.database.close()
+async function runPostgres(
+  client: pg.ClientBase,
+  prepared: PreparedStatements | undefined,
+  sql: string,
+  params: unknown[]
+): Promise<SqlRow[]> {
+  const text = postgresSql(sql)
+  const name = prepared?.nameFor(text, params)
+  try {
+    const result = await (name === undefined
+      ? client.query(text, params)
+      : client.query({ name, text, values: params }))
+    return returnsRows(sql) ? (result.rows as SqlRow[]) : [{ changes: result.rowCount ?? 0 }]
+  } catch (error) {
+    prepared?.noteFailure(text, name, error)
+    throw error
   }
 }
 
@@ -242,14 +74,22 @@ class PostgresTransaction implements CloudDatabase {
   readonly dialect = 'postgres' as const
   // Lost replies leave pg's active query running; queued COMMIT could commit timed-out work.
   private lostReply: Error | undefined
+  private suspectPlan: Error | undefined
 
   constructor(
     private readonly client: pg.ClientBase,
-    private readonly afterCommitQueue?: AfterCommitQueue
+    private readonly afterCommitQueue?: AfterCommitQueue,
+    private readonly prepared?: PreparedStatements
   ) {}
 
   get poisonedBy(): Error | undefined {
     return this.lostReply
+  }
+
+  // The prepared statement whose failure aborted this transaction, and which a table change may have
+  // broken: worth one unprepared run. None once a savepoint took the failure back.
+  get suspectedPlan(): Error | undefined {
+    return this.suspectPlan
   }
 
   async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
@@ -257,11 +97,18 @@ class PostgresTransaction implements CloudDatabase {
       throw this.lostReply
     }
     try {
-      const result = await this.client.query(postgresSql(sql), params)
-      return returnsRows(sql) ? (result.rows as SqlRow[]) : [{ changes: result.rowCount ?? 0 }]
+      const rows = await runPostgres(this.client, this.prepared, sql, params)
+      if (this.suspectPlan && /^\s*rollback\s+to\b/i.test(sql)) {
+        this.prepared?.recovered(this.suspectPlan)
+        this.suspectPlan = undefined
+      }
+      return rows
     } catch (error) {
       if (isPostgresReadTimeout(error)) {
         this.lostReply ??= error
+      }
+      if (this.prepared?.isSuspect(error)) {
+        this.suspectPlan ??= error
       }
       throw error
     }
@@ -304,13 +151,16 @@ class PostgresTransaction implements CloudDatabase {
 }
 
 // One transaction on a caller's own connection, such as the one holding a session lock.
+// onDestroyRequired must close the connection: its transaction may still be open, and the next
+// COMMIT there would commit it.
 export async function runClientTransaction<T>(
   client: pg.ClientBase,
   operation: (transaction: CloudDatabase) => Promise<T>,
-  options?: { onDestroyRequired?: (error: Error) => void }
+  onDestroyRequired: (error: Error) => void,
+  prepared?: PreparedStatements
 ): Promise<T> {
   const afterCommit = new AfterCommitQueue()
-  const transaction = new PostgresTransaction(client, afterCommit)
+  const transaction = new PostgresTransaction(client, afterCommit, prepared)
   let result: T
   try {
     await client.query('BEGIN')
@@ -318,6 +168,10 @@ export async function runClientTransaction<T>(
     // Even if the callback caught a read timeout, COMMIT must not run behind an uncertain query.
     if (transaction.poisonedBy) {
       throw transaction.poisonedBy
+    }
+    // Caught without a savepoint: the transaction is aborted, and its COMMIT would only roll it back.
+    if (transaction.suspectedPlan) {
+      throw transaction.suspectedPlan
     }
     // COMMIT of an aborted transaction (a caught SQL error) rolls back and reports ROLLBACK.
     const commit = await client.query('COMMIT')
@@ -330,13 +184,14 @@ export async function runClientTransaction<T>(
       transaction.poisonedBy ??
       (shouldDestroyPostgresClient(error) ? toReleaseDestroyError(error) : undefined)
     if (poison) {
-      options?.onDestroyRequired?.(poison)
+      onDestroyRequired(poison)
     } else {
       await client.query('ROLLBACK').catch((rollbackError: unknown) => {
-        options?.onDestroyRequired?.(toReleaseDestroyError(rollbackError))
+        onDestroyRequired(toReleaseDestroyError(rollbackError))
       })
     }
-    throw error
+    // Over an error the callback made of it, which wouldn't show what failed.
+    throw (poison ? undefined : transaction.suspectedPlan) ?? error
   }
   afterCommit.run()
   return result
@@ -347,7 +202,14 @@ function isPostgresReadTimeout(error: unknown): error is Error {
 }
 
 // pg may keep broken or timed-out sessions marked queryable until socket end; destroy on release so the pool never reuses them.
-const POSTGRES_SESSION_ENDING_CODES = new Set(['57P01', '57P02', '57P03', '57P04', '57P05', '25P03'])
+const POSTGRES_SESSION_ENDING_CODES = new Set([
+  '57P01',
+  '57P02',
+  '57P03',
+  '57P04',
+  '57P05',
+  '25P03'
+])
 function shouldDestroyPostgresClient(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
     return false
@@ -379,18 +241,35 @@ async function waitForPostgresRetry(): Promise<void> {
 
 class PostgresDatabase implements CloudDatabase {
   readonly dialect = 'postgres' as const
+  private readonly reporting: NodeJS.Timeout | undefined
 
   constructor(
     private readonly pool: pg.Pool,
-    private readonly service: string
-  ) {}
+    private readonly service: string,
+    private readonly prepared?: PreparedStatements
+  ) {
+    if (prepared) {
+      this.reporting = setInterval(() => {
+        console.info(
+          JSON.stringify({ event: `orca_${service}_prepared_statements`, ...prepared.report() })
+        )
+      }, PREPARED_REPORT_INTERVAL_MS).unref()
+    }
+  }
 
   async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
     const client = await this.pool.connect()
     let destroyError: Error | undefined
     try {
-      const result = await client.query(postgresSql(sql), params)
-      return returnsRows(sql) ? (result.rows as SqlRow[]) : [{ changes: result.rowCount ?? 0 }]
+      return await runPostgres(client, this.prepared, sql, params).catch(async (error: unknown) => {
+        if (!this.prepared?.isSuspect(error)) {
+          throw error
+        }
+        this.prepared.countRerun()
+        const rows = await runPostgres(client, undefined, sql, params)
+        this.prepared.retire(error)
+        return rows
+      })
     } catch (error) {
       if (shouldDestroyPostgresClient(error)) {
         destroyError = toReleaseDestroyError(error)
@@ -402,18 +281,34 @@ class PostgresDatabase implements CloudDatabase {
   }
 
   async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
+    // Set by the one attempt a table change may have broken. All the later ones run unprepared, since
+    // the change may have broken several statements.
+    let suspectedPlan: Error | undefined
     for (let attempt = 1; attempt <= POSTGRES_TRANSACTION_ATTEMPTS; attempt++) {
       const client = await this.pool.connect()
       let destroyError: Error | undefined
       try {
-        return await runClientTransaction(client, operation, {
-          onDestroyRequired: (destroyReason) => {
+        const result = await runClientTransaction(
+          client,
+          operation,
+          (destroyReason) => {
             destroyError ??= destroyReason
-          }
-        })
+          },
+          suspectedPlan ? undefined : this.prepared
+        )
+        if (suspectedPlan) {
+          this.prepared?.retire(suspectedPlan)
+        }
+        return result
       } catch (error) {
         if (shouldDestroyPostgresClient(error)) {
           destroyError ??= toReleaseDestroyError(error)
+        }
+        if (!suspectedPlan && this.prepared?.isSuspect(error)) {
+          suspectedPlan = error
+          this.prepared.countRerun()
+          attempt--
+          continue
         }
         if (
           !retryablePostgresTransactionError(error) ||
@@ -456,6 +351,7 @@ class PostgresDatabase implements CloudDatabase {
   }
 
   async close(): Promise<void> {
+    clearInterval(this.reporting)
     await this.pool.end()
   }
 }
@@ -489,7 +385,7 @@ async function applySchemaOnUntimedPool(
   databaseUrl: string,
   input: OpenCloudDatabaseInput
 ): Promise<void> {
-  const { applicationName, service, schemaStatements, migrationOwner } = input
+  const { applicationName, service } = input
   const pool = new pg.Pool({
     connectionString: databaseUrl,
     max: 1,
@@ -502,33 +398,23 @@ async function applySchemaOnUntimedPool(
   absorbPostgresClientErrors(pool, service)
   const database = new PostgresDatabase(pool, service)
   try {
-    if (!migrationOwner) {
-      await applyPostgresSchema(schemaStatements, (statement) => database.query(statement), {
-        eventPrefix: `orca_${service}_postgres_schema`,
-        // No catalog pre-check: lock timeout cannot prove DDL already exists, so retain bounded retry.
-        retryLockTimeout: true
-      })
-      return
-    }
-    const client = await pool.connect()
-    let destroyError: Error | undefined
-    try {
-      await applyOwnedPostgresSchema({
-        session: new PostgresTransaction(client),
-        transaction: (operation) =>
-          runClientTransaction(client, operation, {
-            onDestroyRequired: (destroyReason) => {
+    await applyPostgresStartupSchema(
+      { ...input, lockTimeoutMs: POSTGRES_LOCK_TIMEOUT_MS },
+      database,
+      async (run) => {
+        const client = await pool.connect()
+        let destroyError: Error | undefined
+        try {
+          await run(new PostgresTransaction(client), (operation) =>
+            runClientTransaction(client, operation, (destroyReason) => {
               destroyError ??= destroyReason
-            }
-          }),
-        service,
-        schemaStatements,
-        lockTimeoutMs: POSTGRES_LOCK_TIMEOUT_MS,
-        ...migrationOwner
-      })
-    } finally {
-      client.release(destroyError)
-    }
+            })
+          )
+        } finally {
+          client.release(destroyError)
+        }
+      }
+    )
   } finally {
     await database.close().catch(() => undefined)
   }
@@ -557,12 +443,20 @@ export type OpenCloudDatabaseInput = {
   // Names the SQLite file and every log event, e.g. 'push' -> orca-push.sqlite, orca_push_postgres_*.
   service: string
   schemaStatements: string[]
+  // PostgreSQL only, after schemaStatements: nullable columns, and indexes built CONCURRENTLY.
+  onlineSchemaStatements?: string[]
   databaseUrl?: string
   dataDir: string
   poolMax?: number
   connectionTimeoutMs?: number
   applicationName?: string
   readOnly?: boolean
+  // Postgres only, off by default: a statement that keeps coming back is planned once per connection
+  // instead of on every run. Each connection then keeps those plans in the server's memory.
+  prepareStatements?: boolean
+  // With prepareStatements: true for a Postgres text that must be planned with its values every time,
+  // since the plan that suits any value suits some of them badly.
+  plannedWithValues?: (text: string) => boolean
   // Postgres only: boots take turns under one migration lock; each runs beforeSchema, skips DDL the
   // catalog already has, and runs each data statement once per database.
   migrationOwner?: { beforeSchema?: (transaction: CloudDatabase) => Promise<void> }
@@ -615,7 +509,11 @@ export async function openCloudDatabase(input: OpenCloudDatabaseInput): Promise<
     }
     const pool = new pg.Pool(postgresPoolConfig({ ...input, databaseUrl: input.databaseUrl }))
     absorbPostgresClientErrors(pool, input.service)
-    database = new PostgresDatabase(pool, input.service)
+    database = new PostgresDatabase(
+      pool,
+      input.service,
+      input.prepareStatements ? new PreparedStatements(input.plannedWithValues) : undefined
+    )
   } else {
     mkdirSync(input.dataDir, { recursive: true })
     const sqlite = new DatabaseSync(join(input.dataDir, `orca-${input.service}.sqlite`), {

@@ -2,9 +2,13 @@ import { useEffect } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store/index'
+import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   subscribeStoreWithStatuses,
   runtimeStatusSubscriptionsFor,
@@ -64,7 +68,7 @@ function syncPairedHosts(statuses: RuntimeStatuses): void {
 }
 
 /** Read registered agents when structured chat is in use and host capabilities arrive; paired runtime changes re-read. Local Chat | CLI choice and capability changes retry early unknown reads. Returns unsubscribe. */
-export function installHostStructuredAgentsSync(): () => void {
+function installHostStructuredAgentsSync(): () => void {
   const initial = useAppStore.getState()
   const hostStatuses = runtimeStatusSubscriptionsFor(useAppStore)
   void syncLocalHost(initial.settings)
@@ -108,4 +112,24 @@ export function installHostStructuredAgentsSync(): () => void {
 
 export function useHostStructuredAgentsSync(): void {
   useEffect(() => installHostStructuredAgentsSync(), [])
+}
+
+/** A visible chat needs its paired host's agents even when new agents open in terminals here. */
+export function useVisibleChatHostAgents(
+  target: RuntimeClientTarget,
+  isVisible: boolean,
+  sessionId: string
+): void {
+  const viewActive = useAppStateViewActive()
+  const environmentId = target.kind === 'environment' ? target.environmentId : null
+  // Not every status write: a refused read waits for new contact or the next chat shown.
+  const contact = useRuntimeHostStatusViewSelector(
+    environmentId,
+    (entry) => `${lastVerifiedRuntimeStatus(entry)?.runtimeId}:${entry?.hostContactEpoch ?? 0}`
+  )
+  useEffect(() => {
+    if (viewActive && isVisible && environmentId !== null) {
+      loadPairedHost(environmentId, readRuntimeStatuses())
+    }
+  }, [contact, environmentId, isVisible, sessionId, viewActive])
 }

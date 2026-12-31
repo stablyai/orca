@@ -36,129 +36,131 @@ export function graphqlQueryIsMutation(query: string): boolean {
   return GRAPHQL_MUTATION_KEYWORD.test(stripGraphQlCommentsAndStrings(query).toLowerCase())
 }
 
-function extractLongApiFieldValue(arg: string): { value: string; typed: boolean } | null {
-  if (arg.startsWith('--raw-field=')) {
-    return { value: arg.slice('--raw-field='.length), typed: false }
+/** A part of a call that matters for retrying it. `value` is undefined when the call ends after the flag. */
+type GhCallPart =
+  | { kind: 'method'; value: string | undefined }
+  | { kind: 'input' }
+  | { kind: 'field'; value: string | undefined; typed: boolean }
+  | { kind: 'bareQuery'; value: string }
+
+type ReadGhArg = { part: GhCallPart | null; usesNext: boolean }
+
+function readLongFlag(arg: string, next: string | undefined): ReadGhArg | null {
+  const equals = arg.indexOf('=')
+  const usesNext = equals === -1
+  const value = usesNext ? next : arg.slice(equals + 1)
+  switch (usesNext ? arg : arg.slice(0, equals)) {
+    case '--method':
+      return { part: { kind: 'method', value }, usesNext }
+    case '--input':
+      return { part: { kind: 'input' }, usesNext }
+    case '--field':
+      return { part: { kind: 'field', value, typed: true }, usesNext }
+    case '--raw-field':
+      return { part: { kind: 'field', value, typed: false }, usesNext }
+    default:
+      return null
   }
-  if (arg.startsWith('--field=')) {
-    return { value: arg.slice('--field='.length), typed: true }
-  }
-  return null
 }
 
-export function argsLookIdempotent(args: string[]): boolean {
-  let explicitMethodSeen = false
-  let hasApiBodyField = false
-  let hasInputBody = false
-  let hasGraphQlQuery = false
-  const apiEndpoint = args[0] === 'api' ? findGhApiEndpoint(args) : null
-  const isGraphQlApi = apiEndpoint?.replace(/^\//, '') === 'graphql'
-
-  const inspectFieldValue = (value: string, typed: boolean): boolean => {
-    if (!value.startsWith('query=')) {
-      return true
-    }
-    const rawQuery = value.slice('query='.length)
-    // Stdin/file GraphQL queries cannot be inspected statically; require explicit `idempotent: true`.
-    if (typed && rawQuery.startsWith('@')) {
-      return false
-    }
-    hasGraphQlQuery = true
-    return !graphqlQueryIsMutation(rawQuery)
+function readShortApiFlag(arg: string, next: string | undefined): ReadGhArg | null {
+  const shortFlag = parseGhApiShortValueFlag(arg)
+  if (!shortFlag) {
+    return null
   }
+  const usesNext = shortFlag.inlineValue === undefined
+  const value = usesNext ? next : shortFlag.inlineValue
+  switch (shortFlag.flag) {
+    case 'X':
+      return { part: { kind: 'method', value }, usesNext }
+    case 'F':
+      return { part: { kind: 'field', value, typed: true }, usesNext }
+    case 'f':
+      return { part: { kind: 'field', value, typed: false }, usesNext }
+    default:
+      return { part: null, usesNext }
+  }
+}
 
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i]
-    if (a === '--') {
-      break
+function readGhArg(arg: string, next: string | undefined, isApi: boolean): ReadGhArg {
+  const longFlag = readLongFlag(arg, next)
+  if (longFlag) {
+    return longFlag
+  }
+  if (isApi) {
+    const shortFlag = readShortApiFlag(arg, next)
+    if (shortFlag) {
+      return shortFlag
     }
-    if (a === '--method' || (args[0] !== 'api' && a === '-X')) {
-      explicitMethodSeen = true
-      const next = args[i + 1]
-      if (typeof next === 'string' && NON_IDEMPOTENT_METHODS.has(next.toUpperCase())) {
-        return false
-      }
+    // Skip values of other long value-taking `gh api` flags (e.g. `--jq -Xfoo`).
+    if (GH_API_VALUE_FLAGS.has(arg)) {
+      return { part: null, usesNext: true }
+    }
+  } else if (arg === '-X') {
+    return { part: { kind: 'method', value: next }, usesNext: true }
+  }
+  return {
+    part: arg.startsWith('query=') ? { kind: 'bareQuery', value: arg } : null,
+    usesNext: false
+  }
+}
+
+function readGhCall(args: string[], isApi: boolean): GhCallPart[] {
+  const parts: GhCallPart[] = []
+  for (let i = 0; i < args.length && args[i] !== '--'; i++) {
+    const { part, usesNext } = readGhArg(args[i], args[i + 1], isApi)
+    if (part) {
+      parts.push(part)
+    }
+    if (usesNext) {
       i++
-      continue
-    }
-    if (a.startsWith('--method=')) {
-      explicitMethodSeen = true
-      const value = a.slice('--method='.length)
-      if (NON_IDEMPOTENT_METHODS.has(value.toUpperCase())) {
-        return false
-      }
-      continue
-    }
-    if (a === '--input' || a.startsWith('--input=')) {
-      hasInputBody = true
-      if (a === '--input') {
-        i++
-      }
-      continue
-    }
-    // `gh api` auto-POSTs when -f/-F/--field body fields are given without -X; track them.
-    if (a === '--field' || a === '--raw-field') {
-      hasApiBodyField = true
-      const next = args[i + 1]
-      if (typeof next === 'string') {
-        if (!inspectFieldValue(next, a === '--field')) {
-          return false
-        }
-        i++
-      }
-      continue
-    }
-    const longField = extractLongApiFieldValue(a)
-    if (longField) {
-      hasApiBodyField = true
-      if (!inspectFieldValue(longField.value, longField.typed)) {
-        return false
-      }
-      continue
-    }
-    if (args[0] === 'api') {
-      const shortFlag = parseGhApiShortValueFlag(a)
-      if (shortFlag) {
-        const value = shortFlag.inlineValue !== undefined ? shortFlag.inlineValue : args[i + 1]
-        if (shortFlag.inlineValue === undefined) {
-          i++
-        }
-        if (shortFlag.flag === 'X') {
-          explicitMethodSeen = true
-          if (typeof value === 'string' && NON_IDEMPOTENT_METHODS.has(value.toUpperCase())) {
-            return false
-          }
-        } else if (shortFlag.flag === 'f' || shortFlag.flag === 'F') {
-          hasApiBodyField = true
-          if (typeof value === 'string' && !inspectFieldValue(value, shortFlag.flag === 'F')) {
-            return false
-          }
-        }
-        continue
-      }
-      // Skip values of other long value-taking `gh api` flags (e.g. `--jq -Xfoo`).
-      if (GH_API_VALUE_FLAGS.has(a)) {
-        i++
-        continue
-      }
-    }
-    // GraphQL mutations must not be retried after an uncertain response.
-    if (a.startsWith('query=') && !inspectFieldValue(a, false)) {
-      return false
     }
   }
-  // Body fields imply POST unless a method is explicit; GraphQL queries remain safe to retry unless --input is used.
-  if (
-    args[0] === 'api' &&
-    !explicitMethodSeen &&
-    (hasInputBody || (hasApiBodyField && !(isGraphQlApi && hasGraphQlQuery)))
-  ) {
+  return parts
+}
+
+function graphQlQueryOf(part: GhCallPart): string | null {
+  if (part.kind === 'method' || part.kind === 'input' || !part.value?.startsWith('query=')) {
+    return null
+  }
+  return part.value.slice('query='.length)
+}
+
+/** Whether this part alone shows a write, or a GraphQL query that cannot be read here. */
+function partBlocksRetry(part: GhCallPart): boolean {
+  if (part.kind === 'method') {
+    return part.value !== undefined && NON_IDEMPOTENT_METHODS.has(part.value.toUpperCase())
+  }
+  const query = graphQlQueryOf(part)
+  if (query === null) {
     return false
   }
-  if (args.length >= 2 && args[0] !== 'api') {
-    if (NON_IDEMPOTENT_GH_VERBS.has(args[1])) {
-      return false
-    }
+  // Stdin/file GraphQL queries cannot be inspected statically; require explicit `idempotent: true`.
+  const isUnreadable = part.kind === 'field' && part.typed && query.startsWith('@')
+  return isUnreadable || graphqlQueryIsMutation(query)
+}
+
+/** `gh api` sends a POST when it gets a body without an explicit method. Fields of a readable GraphQL query are still safe. */
+function apiCallIsImplicitWrite(args: string[], parts: readonly GhCallPart[]): boolean {
+  if (parts.some((part) => part.kind === 'method')) {
+    return false
   }
-  return true
+  if (parts.some((part) => part.kind === 'input')) {
+    return true
+  }
+  if (!parts.some((part) => part.kind === 'field')) {
+    return false
+  }
+  const isGraphQl = findGhApiEndpoint(args)?.replace(/^\//, '') === 'graphql'
+  return !(isGraphQl && parts.some((part) => graphQlQueryOf(part) !== null))
+}
+
+/** Whether a `gh` or `glab` call looks safe to repeat after an uncertain response. */
+export function argsLookIdempotent(args: string[]): boolean {
+  const isApi = args[0] === 'api'
+  const parts = readGhCall(args, isApi)
+  if (parts.some(partBlocksRetry)) {
+    return false
+  }
+  return isApi ? !apiCallIsImplicitWrite(args, parts) : !NON_IDEMPOTENT_GH_VERBS.has(args[1])
 }

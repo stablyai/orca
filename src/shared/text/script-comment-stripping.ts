@@ -4,6 +4,8 @@ import { htmlStartTagEnd } from './html-start-tag-end'
 const REGEX_PRECEDERS = new Set('(,=:[!&|?{};+-*%<>~^')
 const HTML_SCRIPT_CLOSE = /<\/script(?=[\t\n\f\r />])[^>]*>?/gi
 const HTML_SCRIPT_NAME = /script[\t\n\f\r />]/iy
+const HTML_STYLE_CLOSE = /<\/style(?=[\t\n\f\r />])[^>]*>?/gi
+const HTML_STYLE_NAME = /style[\t\n\f\r />]/iy
 
 function skipRegexLiteral(text: string, start: number): number {
   let inClass = false
@@ -77,7 +79,7 @@ function stripJsComments(source: string): string {
 /**
  * Blanks `//` and `/* *\/` comments so commented-out calls do not count, while keeping strings and
  * regex literals, so a URL's `//` does not end the line. In HTML only `<script>` bodies get this;
- * `<!-- -->` is blanked outside them.
+ * `<!-- -->` and `<style>` bodies are blanked outside them.
  */
 export function stripScriptComments(text: string, html: boolean): string {
   if (!html) {
@@ -108,13 +110,21 @@ export function stripScriptComments(text: string, html: boolean): string {
         break
       }
       HTML_SCRIPT_NAME.lastIndex = lt + 1
-      if (HTML_SCRIPT_NAME.test(text)) {
+      const isScript = HTML_SCRIPT_NAME.test(text)
+      let isStyle = false
+      // Why skip `/>`: in inline SVG `<style/>` is self-closing and must not blank later scripts.
+      if (!isScript && text[end - 1] !== '/') {
+        HTML_STYLE_NAME.lastIndex = lt + 1
+        isStyle = HTML_STYLE_NAME.test(text)
+      }
+      if (isScript || isStyle) {
         const bodyStart = end + 1
         kept.push(text.slice(from, bodyStart))
-        HTML_SCRIPT_CLOSE.lastIndex = bodyStart
-        const close = HTML_SCRIPT_CLOSE.exec(text)
+        const closePattern = isScript ? HTML_SCRIPT_CLOSE : HTML_STYLE_CLOSE
+        closePattern.lastIndex = bodyStart
+        const close = closePattern.exec(text)
         const bodyEnd = close ? close.index : text.length
-        kept.push(stripJsComments(text.slice(bodyStart, bodyEnd)))
+        kept.push(isScript ? stripJsComments(text.slice(bodyStart, bodyEnd)) : ' ')
         if (!close) {
           return kept.join('')
         }

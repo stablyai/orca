@@ -28,7 +28,7 @@ function tagHeaders(worktrees: Worktree[], tagOrder: TagSectionOrder): string[] 
     false,
     undefined,
     [],
-    new Set(),
+    new Map(),
     new Map(),
     new Map(),
     [],
@@ -116,6 +116,7 @@ describe('tag headers under host sections', () => {
       workspaceHostScope: 'all',
       visibleWorkspaceHostIds: ['local', 'ssh:ssh-1'],
       defaultHostId: 'local',
+      hostIdOf: (row) => (row.repoId === remote.id ? 'ssh:ssh-1' : 'local'),
       localHostLabel: 'Local'
     })
     const billingLabels = sectioned.flatMap((row) =>

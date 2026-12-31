@@ -1,5 +1,6 @@
 import type { BrowserScreencastFrame } from '../../../browser/screencast/browser-screencast-protocol'
 import type { RpcEnvelopeFields } from '../../../transport/rpc/rpc-envelope-fields'
+import { BRIDGE_MAX_SUBSCRIPTIONS } from '../protocol/bridge-caps'
 import { BRIDGE_PROTOCOL_VERSION } from '../protocol/bridge-frame-fields'
 import type { BridgeClientMessage, BridgeHostMessage } from '../protocol/bridge-envelope'
 import {
@@ -12,13 +13,13 @@ type BridgeEventMessage = Extract<BridgeHostMessage, { type: 'event' }>
 export type BridgeStreamEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
 
 // Acknowledge at one quarter of the shell’s 256-frame/4 MiB windows, leaving room for in-flight frames while the ack crosses.
-export const BRIDGE_ACK_INTERVAL_FRAMES = 64
-export const BRIDGE_ACK_INTERVAL_BYTES = 1024 * 1024
+const BRIDGE_ACK_INTERVAL_FRAMES = 64
+const BRIDGE_ACK_INTERVAL_BYTES = 1024 * 1024
 
 // Emit the native client’s error shape on termination so consumers stop waiting for a replay; silent streams look merely quiet.
-export type BridgeStreamErrorResult = { type: 'error'; message: string; error?: unknown }
+type BridgeStreamErrorResult = { type: 'error'; message: string; error?: unknown }
 
-export function bridgeStreamError(message: string, error?: unknown): BridgeStreamErrorResult {
+function bridgeStreamError(message: string, error?: unknown): BridgeStreamErrorResult {
   return error === undefined ? { type: 'error', message } : { type: 'error', message, error }
 }
 
@@ -40,8 +41,13 @@ export class BridgeClientSubscriptions {
 
   constructor(private readonly options: SubscriptionsOptions) {}
 
-  get size(): number {
-    return this.streams.size
+  refuseIfFull(onData: OpenStream['onData']): boolean {
+    if (this.streams.size < BRIDGE_MAX_SUBSCRIPTIONS) {
+      return false
+    }
+    // Match a failed post so the listener can retry without tearing down the page.
+    onData(bridgeStreamError(`over ${BRIDGE_MAX_SUBSCRIPTIONS} subscriptions`))
+    return true
   }
 
   has(id: string): boolean {

@@ -1,7 +1,11 @@
-import type { UISlice, UISliceSet } from './ui-slice-contract'
+import type { StateCreator } from 'zustand'
+import type { AppState } from '../../types'
+import type { UISlice } from './ui-slice-contract'
 import { normalizeManualTagOrder } from '../../../../../shared/worktree/metadata/manual-tag-order'
 
 /** How the sidebar orders tag sections, and the drag-committed order behind `manual`. */
+type UISliceSet = Parameters<StateCreator<AppState, [], [], UISlice>>[0]
+
 export function createUiTagOrderActions(set: UISliceSet): Partial<UISlice> {
   return {
     tagOrderBy: 'name',

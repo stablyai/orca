@@ -10,8 +10,9 @@ import {
   type ProtectedCookieSlot
 } from './browser-cookie-coordinate'
 import type { CdpCookieSlot, CookieImportWriteStore } from './storage/cookie-store-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type ShadowRemovalStore = Required<
+type ShadowRemovalStore = Required<
   Pick<CookieImportWriteStore, 'readAllCdpCookies' | 'deleteCdpCookie'>
 >
 
@@ -61,7 +62,7 @@ function addLandedToIndex(index: GroupLandedIndex, imported: CookieCoordinate): 
 const anyPathMatches = (livePath: string, list: readonly CookieCoordinate[] | undefined): boolean =>
   list !== undefined && list.some((imported) => pathMatches(livePath, imported.path))
 
-// Equivalent to domainsOverlap(live, imported) && pathMatches(live.path, imported.path):
+// True when an imported cookie shares a host with `live` and its path matches too.
 // Chromium sends longer paths first, so only an equal or deeper live path can shadow the import.
 function shadowsAnyLanded(live: CookieCoordinate, index: GroupLandedIndex): boolean {
   if (anyPathMatches(live.path, index.byExactDomain.get(live.domain))) {
@@ -77,9 +78,7 @@ function shadowsAnyLanded(live: CookieCoordinate, index: GroupLandedIndex): bool
 
 const isFatalDeleteError = (err: unknown): boolean =>
   err instanceof CookieSessionFatalError ||
-  /debugger is not attached|target closed|webcontents.*destroyed/i.test(
-    err instanceof Error ? err.message : String(err)
-  )
+  /debugger is not attached|target closed|webcontents.*destroyed/i.test(errorMessage(err))
 
 export type ConfirmedImportWrite = { coordinate: CookieCoordinate; key: string; value: string }
 
@@ -92,7 +91,7 @@ const MAX_LOGGED_FAILURES = 5
  * imported cookies the jar holds at their own slot justify a deletion, so a rejected or relocated
  * write never costs the user their old login or the cookie it just wrote.
  */
-export async function removeCookiesShadowingImport(
+async function removeCookiesShadowingImport(
   store: ShadowRemovalStore,
   written: readonly ConfirmedImportWrite[],
   importedKeys: ReadonlySet<string>,

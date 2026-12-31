@@ -21,6 +21,7 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation,
   resolveStructuredAgentCommand,
+  resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -38,7 +39,7 @@ import {
   type PiBackgroundWorkLaunch
 } from '../background-work/rpc-background-work-bridge'
 import { piBackgroundCompactionLaunchFields } from '../compaction/rpc-background-compaction-extension'
-import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
+import { preparePiChatRoster, type PiExtensionPolicy } from './pi-chat-roster'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
@@ -48,8 +49,13 @@ import {
   PI_BOT_TOOLS_EXTENSION_FILE,
   PI_BOT_TOOLS_EXTENSION_SOURCE,
   piBotToolsConfig
-} from '../../../bots/bot-tools-pi'
+} from '../../../bots/tools/bot-tools-pi'
 import { writePiExtensionFile } from './pi-extension-file'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
+import { resolveDiscoveryWindowsPiShimAsync } from './rpc-windows-shim-resolution'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -66,7 +72,7 @@ export type PiRpcLaunchPartDeps = {
   probeVersion?: AgentCliVersionReader
   resolveFullAccess?: () => boolean
   ensureBackgroundWorkBridge?: () => Promise<PiBackgroundWorkLaunch | null>
-  managedExtensionsEnabled?: () => boolean
+  extensionPolicy?: () => PiExtensionPolicy
   logger?: StructuredAgentSessionLogger
   /** Where a chat's standing instructions are written for Pi to read. */
   dataDirectory: string
@@ -77,18 +83,18 @@ export const PI_RPC_MINIMUM_VERSIONS = ['0.84.0'] as const
 // Before 1.5.1 Pi shrinks prompt images but sends steered and follow-up ones as given.
 const PI_SHRINKS_EVERY_IMAGE_VERSION = '1.5.1'
 
-export function resolvePiRpcCommand(
+export async function resolvePiRpcCommandAsync(
   env: Readonly<Record<string, string>>,
   commandSettings: StructuredAgentCommandSettings = {},
   resolve?: typeof resolveCliCommand
-): StructuredAgentCommand {
+): Promise<StructuredAgentCommand> {
   const homePath = env.HOME ?? env.USERPROFILE
-  return resolveStructuredAgentCommand(
-    'pi',
-    commandSettings,
-    { pathEnv: env.PATH ?? env.Path ?? null, ...(homePath ? { homePath } : {}) },
-    resolve ? { resolve } : {}
-  )
+  const pathEnv = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? null
+  const opts = { pathEnv, ...(homePath ? { homePath } : {}) }
+  const resolved = resolve
+    ? resolveStructuredAgentCommand('pi', commandSettings, opts, { resolve })
+    : await resolveStructuredAgentCommandAsync('pi', commandSettings, opts)
+  return resolveDiscoveryWindowsPiShimAsync(resolved, env, commandSettings)
 }
 
 export function checkPiRpcVersion(
@@ -101,14 +107,9 @@ export function checkPiRpcVersion(
   },
   read?: AgentCliVersionReader
 ): Promise<AgentCliVersionCheck> {
+  const { command: program, prefixArgs, cwd, env, operation } = launch
   return checkAgentCliVersion(
-    {
-      program: launch.command,
-      prefixArgs: launch.prefixArgs,
-      cwd: launch.cwd,
-      env: launch.env,
-      operation: launch.operation
-    },
+    { program, prefixArgs, cwd, env, operation },
     PI_RPC_MINIMUM_VERSIONS,
     read
   )
@@ -127,15 +128,17 @@ export function resolvePiRpcInvocation(deps: {
 }): Promise<StructuredAgentCommand & { env: Record<string, string> }> {
   return resolveAgainAfterRefreshOnMissingProgram(
     async () => {
-      const env: Record<string, string> = {}
-      for (const [key, value] of Object.entries(await deps.resolveEnvironment())) {
-        if (value !== undefined) {
-          env[key] = value
-        }
-      }
+      const sourceEnv = await deps.resolveEnvironment()
+      const env = Object.fromEntries(
+        Object.entries(sourceEnv).filter(
+          (entry): entry is [string, string] => entry[1] !== undefined
+        )
+      )
+      inheritWindowsDiscoveryPath(sourceEnv, env)
       assertStructuredAgentResolutionCurrent(deps.operation)
       env.PI_CODING_AGENT_DIR = deps.accountDir
-      return { env, ...resolvePiRpcCommand(env, deps.commandSettings, deps.resolveCommand) }
+      const command = await resolvePiRpcCommandAsync(env, deps.commandSettings, deps.resolveCommand)
+      return { env, ...command }
     },
     deps.refreshEnvironmentAfterMiss,
     { env: ({ env }) => env, cwd: deps.resolveWorkingDirectory },
@@ -213,7 +216,7 @@ export function piRpcLaunchPart(
       ...(linkedRoot ? [linkedRoot.skillsRoot] : [])
     ]
     const instructions = await basis.instructions(
-      linkedSkillsSection(linked.projects, linkedRoot ? [] : linked.projects)
+      linkedSkillsSection(linked, linkedRoot ? [] : linked.projects)
     )
     const instructionsFile = instructions
       ? await writeAcpInstructionsFile(deps.dataDirectory, identity.sessionId, instructions)
@@ -222,10 +225,8 @@ export function piRpcLaunchPart(
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
-    // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
-    if (deps.managedExtensionsEnabled?.()) {
-      piTitlebarExtensionService.installManagedExtensions(accountHome.path, 'pi')
-    }
+    const roster = preparePiChatRoster(deps, accountHome.path)
+    const rosterExtension = roster && (await roster)
     const backgroundWork = await (
       deps.ensureBackgroundWorkBridge ??
       (() =>
@@ -257,6 +258,7 @@ export function piRpcLaunchPart(
         ...(replacement ? { replacement } : {}),
         ...(backgroundWork ? { backgroundWork } : {}),
         ...bgCompaction,
+        ...(rosterExtension ? { rosterExtension } : {}),
         ...(instructionsFile ? { instructionsFile } : {}),
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),

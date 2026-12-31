@@ -1,11 +1,12 @@
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { RECIPE_REMOVAL_REQUEST_TIMEOUT_MS } from '../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { RECIPE_REMOVAL_REQUEST_TIMEOUT_MS } from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import { callRuntimeEnvironment } from '../runtime/environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../runtime/environments/catalog/runtime-environment-registry-root'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
+import { listEphemeralVmRuntimesCachedAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import {
-  describeRecipeWorkspaceEnvironments,
+  describeRecipeWorkspaceEnvironmentsFromRuntimes,
   ownsRecipeWorkspaceRemoval,
   removeRecipeWorkspace
 } from './workspace-removal'
@@ -16,17 +17,22 @@ export function wireRecipeWorkspaceRemoval(
   store: Store,
   userDataPath: () => string
 ): void {
-  runtime.setRecipeWorkspaceRemoval({
+  runtime.parts.workspaces.setRecipeWorkspaceRemoval({
     owns: (params) => ownsRecipeWorkspaceRemoval(userDataPath(), params),
-    describe: (hostId) => describeRecipeWorkspaceEnvironments(userDataPath(), hostId),
+    describe: async (hostId) =>
+      describeRecipeWorkspaceEnvironmentsFromRuntimes(
+        await listEphemeralVmRuntimesCachedAsync(userDataPath()),
+        hostId
+      ),
     remove: (params) =>
-      runtime.removeRecipeWorkspaceVm(
+      runtime.parts.workspaces.removeRecipeWorkspaceVm(
         params.worktree.slice('id:'.length),
         params.hostId ?? '',
         {
           force: params.force === true,
           runHooks: params.runHooks === true,
-          allowFailedArchiveHook: params.allowFailedArchiveHook === true
+          allowFailedArchiveHook: params.allowFailedArchiveHook === true,
+          keepCompanionChanges: params.keepCompanionChanges === true
         },
         (orderDestroy) =>
           removeRecipeWorkspace(
@@ -36,7 +42,7 @@ export function wireRecipeWorkspaceRemoval(
               call: (environmentId, method, payload) =>
                 callRuntimeEnvironment(
                   getRuntimeEnvironmentRegistryRoot(),
-                  `id:${environmentId}`,
+                  environmentId,
                   method,
                   payload,
                   RECIPE_REMOVAL_REQUEST_TIMEOUT_MS

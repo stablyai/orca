@@ -2,21 +2,21 @@ import {
   transportActionArgumentChoices,
   demoteActionArgumentChoices,
   type ActionArgumentChoices
-} from '../../../../../shared/source-control/ai/recipes/source-control-action-argument-document'
-import { liftActionPermissionArgs } from '../../../../../shared/source-control/ai/recipes/source-control-action-permission-lift'
+} from '#shared/source-control/ai/recipes/source-control-action-argument-document'
+import { liftActionPermissionArgs } from '#shared/source-control/ai/recipes/source-control-action-permission-lift'
 import { useEffect, useMemo, useState, type SetStateAction } from 'react'
 import type {
   SourceControlAiSettings,
   SourceControlAiModelChoice,
   SourceControlAiSettingsPatch
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import {
   setSourceControlActionDefault,
   SOURCE_CONTROL_TEXT_ACTION_IDS,
   type SourceControlActionLaunchPreferences,
   type SourceControlActionId
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiModelEdits } from '../../../../../shared/source-control/ai/settings/source-control-ai-action-model-edits'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlAiModelEdits } from '#shared/source-control/ai/settings/source-control-ai-action-model-edits'
 import { replayGlobalTextModelEdits } from './text-actions/source-control-text-action-model-replay'
 import {
   type ActionRecipeDraftState,
@@ -247,7 +247,7 @@ export function useSourceControlActionRecipeDraftState({
         // Menu edits replay against this write's settings and hosts; without them the saved model stays.
         const modelChoice =
           textAction && replayEdits
-            ? replayGlobalTextModelEdits(current, textAction, replayEdits)
+            ? replayGlobalTextModelEdits(current, textAction, replayEdits, nextValue.modelChoice)
             : choices[actionId]
         savedValue = { ...recipeValue, modelChoice }
         return {

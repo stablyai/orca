@@ -1,13 +1,13 @@
-import type { AppState } from '../../types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AppState, AppStoreGet } from '../../types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 import {
   canonicalizeLinearIssueAttributeFilter,
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import {
   getProviderRuntimeContextKey,
   getEnvironmentRuntimeContextKey
@@ -30,6 +30,7 @@ export function normalizeListAttributeFilter(
 
 export type LinearReadScope = {
   settings: RowLessSource
+  target: RuntimeClientTarget
   contextKey: string
   runtimeContextKey: string
   cachePrefix: string | null
@@ -44,18 +45,17 @@ export function isCurrentLinearRuntimeContext(
   return getProviderRuntimeContextKey(settings) === contextKey
 }
 
-export function canWriteLinearReadResult(
-  contextKey: string,
-  generation: number,
-  mutationGeneration: number,
-  settings: AppState['settings'],
-  explicitSource = false
-): boolean {
-  return (
+/** Captures the current generations; the guard turns false once anything invalidates the read. */
+export function linearReadWriteGuard(
+  { contextKey, explicitSource }: LinearReadScope,
+  get: AppStoreGet
+): () => boolean {
+  const generation = getLinearCacheGeneration()
+  const mutationGeneration = getLinearMutationGeneration()
+  return () =>
     generation === getLinearCacheGeneration() &&
     mutationGeneration === getLinearMutationGeneration() &&
-    (explicitSource || isCurrentLinearRuntimeContext(contextKey, settings))
-  )
+    (explicitSource || isCurrentLinearRuntimeContext(contextKey, get().settings))
 }
 
 export function getLinearReadScope(
@@ -79,6 +79,7 @@ function buildLinearReadScope(source: RowLessSource, target: RuntimeClientTarget
   const cachePrefix = source.kind === 'task-source' ? getTaskSourceCacheScope(source) : null
   return {
     settings: source,
+    target,
     runtimeContextKey: runtimeKey,
     contextKey: cachePrefix ? `${runtimeKey}::${cachePrefix}` : runtimeKey,
     cachePrefix,
@@ -87,7 +88,10 @@ function buildLinearReadScope(source: RowLessSource, target: RuntimeClientTarget
   }
 }
 
-export function scopedLinearCacheKey(scope: LinearReadScope, key: string): string {
+export function scopedLinearCacheKey(
+  scope: Pick<LinearReadScope, 'cachePrefix'>,
+  key: string
+): string {
   return scope.cachePrefix ? `${scope.cachePrefix}::${key}` : key
 }
 

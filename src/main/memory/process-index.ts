@@ -1,8 +1,8 @@
-import type { ProcessMemoryMetric } from '../../shared/diagnostics/process-stats-types'
+import type { ProcessMemoryMetric } from '#shared/diagnostics/process-stats-types'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
-} from '../../shared/process-observation/process-output-field-scanner'
+} from '#shared/process-observation/process-output-field-scanner'
 
 export type ProcRow = {
   pid: number
@@ -15,7 +15,7 @@ export type ProcRow = {
   privateMemory?: number
   /** Executable basename; never a path or command line. */
   name?: string
-  /** Creation time in 100 ns ticks (Windows CIM only); orders a parent before its children. */
+  /** Creation time in 100 ns ticks (Windows only, origin varies by source); orders a parent before its children. */
   startTicks?: bigint
 }
 

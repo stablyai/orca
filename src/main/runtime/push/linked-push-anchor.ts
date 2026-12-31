@@ -1,5 +1,5 @@
-import type { MobilePushRegisterInput } from '../../../shared/notifications/mobile-push-contract'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import type { MobilePushRegisterInput } from '#shared/notifications/mobile-push-contract'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { DeviceEntry } from '../rpc/server/pairing/device-entry'
 import type { DeviceRegistry } from '../rpc/server/pairing/device-registry'
 import { mobilePushTokenDigest } from './push-token-digest'

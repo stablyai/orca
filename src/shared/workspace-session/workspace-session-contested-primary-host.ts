@@ -5,7 +5,7 @@ import {
 } from '../execution-host/execution-host'
 import { workspaceSessionPartitionHostId } from './workspace-session-partition-owner'
 
-export function sessionPartitionHostFor(hostId: ExecutionHostId): ExecutionHostId {
+function sessionPartitionHostFor(hostId: ExecutionHostId): ExecutionHostId {
   return workspaceSessionPartitionHostId(hostId)
 }
 

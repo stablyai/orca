@@ -22,6 +22,12 @@ import {
   TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY
 } from '../../terminal/quick-commands/terminal-quick-command-capabilities'
+import { TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY } from '../../terminal/pty/lifecycle/host-pane-respawn-capability'
+import {
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY
+} from '../../automations/automation-runtime-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../google/google-connect-types'
 import { SKILL_INSTALL_RESULT_V2_CAPABILITY } from '../../skills/capabilities/skill-install-capability'
 import {
@@ -31,6 +37,7 @@ import {
   BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY
 } from '../../bot-runtime-capabilities'
+import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../../linear/linear-client-capabilities'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../orchestration/orchestration-runtime-capabilities'
 
 /** What the browser client advertises in its handshake with the host it is paired to. */
@@ -52,9 +59,14 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LONG_PROMPTS_RUNTIME_CAPABILITY,
   TERMINAL_QUICK_COMMAND_LARGE_LISTS_RUNTIME_CAPABILITY,
+  // Same renderer as paired desktop: rebinds its view when the host respawns a terminal pane.
+  TERMINAL_HOST_PANE_RESPAWN_CLIENT_CAPABILITY,
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TEAMS_MESSAGES_RUNTIME_CAPABILITY,
   // History's Show more counts the rows a host hid, so a chat may list once.
   AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY,
   // Browser window driven by the user: worker approvals and dock owner actions count as a person.
@@ -69,5 +81,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Shared Bots UI shows Needs you items past the legacy age cutoff.
   BOTS_PERSISTENT_NEEDS_YOU_CAPABILITY,
   // Shared Skills UI renders status 'cancelled'; without it the host rewrites it to 'failed'.
-  SKILL_INSTALL_RESULT_V2_CAPABILITY
+  SKILL_INSTALL_RESULT_V2_CAPABILITY,
+  // Shared Linear UI offers to reconnect a refused workspace; without it the host leaves it out.
+  LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY
 ] as const

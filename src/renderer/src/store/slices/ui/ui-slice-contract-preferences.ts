@@ -32,9 +32,10 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
-import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
-import type { BotChatFold } from '../../../../../shared/bots/bot-chat-tree'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
+import type { BotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
+import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
@@ -85,6 +86,9 @@ export type UISlicePreferences = {
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined
   /** Null clears the manual choice, so the chat folds by its default again. */
   setBotChatFold: (hostId: string, botId: string, chatId: string, fold: BotChatFold | null) => void
+  /** Groups whose Items tab was left on Everywhere, by `botRefKey`; the rest show their own work. */
+  botGroupItemsEverywhere: readonly string[]
+  setBotGroupItemsScope: (groupKey: string, scope: BotGroupItemsScope) => void
   /** Activity's marks on bots' Needs you items, keyed by `botItemActivityMarkKey`. */
   botItemActivityMarks: Record<string, BotItemActivityMark>
   /** Null deletes a mark; the rest replace theirs whole. */
@@ -128,9 +132,12 @@ export type UISlicePreferences = {
   agentsShowSearch: boolean
   setAgentsShowSearch: (v: boolean) => void
   agentsReadFilter: ThreadReadFilter
+  agentsReadFilterStartupState: 'pending' | 'overridden' | 'settled'
   setAgentsReadFilter: (v: ThreadReadFilter) => void
   agentsGroupBy: ActivityGroupBy
   setAgentsGroupBy: (v: ActivityGroupBy) => void
+  agentsCollapsedGroups: ReadonlySet<string>
+  toggleAgentsCollapsedGroup: (key: string) => void
   /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
@@ -155,11 +162,20 @@ export type UISlicePreferences = {
   setWorkspaceBoardOpacity: (opacity: number) => void
   workspaceBoardColumnWidth: number
   setWorkspaceBoardColumnWidth: (width: number) => void
-  /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
+  /** Dragged size of the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
+  /** The Bots height is the section's real height; false means it is only a maximum. */
+  sidebarBotsHeightIsExact: boolean
   sidebarThreadsHeight: number | null
-  setSidebarBotsHeight: (height: number | null) => void
-  setSidebarThreadsHeight: (height: number | null) => void
+  /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
+  sidebarThreadsSizedWithoutProjects: boolean
+  /** One write for both: each write echoes every saved height back, so two would undo each other. */
+  setSidebarSectionHeights: (heights: {
+    bots?: number | null
+    threads?: number | null
+    botsHeightIsExact?: boolean
+    threadsSizedWithoutProjects?: boolean
+  }) => void
   sidebarProjectsFirst: boolean
   sidebarThreadsPosition: number
   swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
@@ -168,6 +184,9 @@ export type UISlicePreferences = {
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */
   agentDashboardDrawerOpen: boolean
   setAgentDashboardDrawerOpen: (open: boolean) => void
+  /** Transient: workspace of the agent open in the drawer's dialog, or null. */
+  agentDashboardDialogWorktreeId: string | null
+  setAgentDashboardDialogWorktreeId: (worktreeId: string | null) => void
   statusBarItems: StatusBarItem[]
   toggleStatusBarItem: (item: StatusBarItem) => void
   statusBarVisible: boolean
@@ -195,6 +214,7 @@ export type UISliceSurfaces = {
     projection: { key: string; result: WorkspacePortScanResult } | null
   ) => void
   setWorkspacePortScanForKey: (key: string, result: WorkspacePortScanResult | null) => void
+  /** Pair every true with a false; the flag stays set until all overlapping refreshes end. */
   setWorkspacePortScanRefreshing: (refreshing: boolean) => void
   /** Persisted pet visibility, independent of the experimentalPet render gate. */
   petVisible: boolean
@@ -209,6 +229,9 @@ export type UISliceSurfaces = {
   /** Square CSS-pixel size so imported sprites can be resized. */
   petSize: number
   setPetSize: (size: number) => void
+  /** Persisted choice; a machine that cannot show the pet's own window still draws it inside Orca. */
+  petOutsideWindow: boolean
+  setPetOutsideWindow: (outside: boolean) => void
   pendingRevealWorktree: UISliceCore['pendingRevealWorktree']
   pendingRevealSidebarRow: UISliceCore['pendingRevealSidebarRow']
   revealWorktreeInSidebar: UISliceCore['revealWorktreeInSidebar']
@@ -262,6 +285,9 @@ export type UISlicePersistence = {
   updateChangelog: ChangelogData | null
   // Why: UpdateCard is lazy-loaded and may miss the transient checking status; hold manual-check intent until a terminal state consumes it.
   updateUserInitiatedCycle: boolean
+  // Why: Settings shows its own update failures inline, so the sidebar skips runs started there.
+  updateSettingsRun: 'requested' | 'running' | null
+  setUpdateStartedInSettings: (startedInSettings: boolean) => void
   dismissedUpdateVersion: string | null
   dismissUpdate: (versionOverride?: string) => void
   clearDismissedUpdateVersion: () => void

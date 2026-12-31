@@ -48,7 +48,7 @@ function commit(container: HTMLElement, sourceGroupKey: string) {
     onTagWorktrees: vi.fn(),
     clearWorktreeDrag: vi.fn()
   } as unknown as WorktreeDropCommitContext
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the commit reads only these drag fields on the tag path.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the commit reads only these drag fields on the tag and same-section paths.
   const drag = {
     draggedIds: ['wt-1', 'wt-2'],
     draggedCopies: [
@@ -56,7 +56,13 @@ function commit(container: HTMLElement, sourceGroupKey: string) {
       { id: 'wt-2', hostId: 'local' }
     ],
     reorderDraggedIds: ['wt-1', 'wt-2'],
+    pickedCopies: [
+      { id: 'wt-1', hostId: 'local' },
+      { id: 'wt-2', hostId: 'local' }
+    ],
     sourceGroupKey,
+    // Far from the drop point, so the release is not read as a return to where the drag began.
+    start: { y: 400, scrollTop: 0, scrolled: 0 },
     latestBoardDropTarget: null,
     latestStatusDropTarget: null
   } as unknown as WorktreePointerDrag

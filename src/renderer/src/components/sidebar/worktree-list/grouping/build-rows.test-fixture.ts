@@ -41,7 +41,7 @@ export function buildSidebarRowPlan(
   nestLineage = false,
   settings?: AppState['settings'],
   projectGroups: readonly ProjectGroup[] = [],
-  placeholderRepoIds: ReadonlySet<string> = new Set(),
+  placeholderRepos: ReadonlyMap<string, Repo> = new Map(),
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate> = new Map(),
   newExternalWorktreesInboxByRepo: ReadonlyMap<
     string,
@@ -70,7 +70,7 @@ export function buildSidebarRowPlan(
     worktreeMap,
     nestLineage,
     projectGroups,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingCreations,

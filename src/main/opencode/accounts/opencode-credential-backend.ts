@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
 import {
   installedManagedAgentVersion,
   launchReleasesPending,
@@ -13,42 +14,46 @@ import { stat } from 'node:fs/promises'
 
 export type OpenCodeCredentialBackend = 'v1' | 'v2'
 
+const OPEN_CODE_AGENTS = ['opencode', 'opencode2'] as const
+type OpenCodeAgent = (typeof OPEN_CODE_AGENTS)[number]
+export type OpenCodeAgentEnabled = (agent: OpenCodeAgent) => boolean
+
 // Native runtime processes own separate execution-host caches.
 const probes = new Map<
   string,
   { result: Promise<OpenCodeCredentialBackend | null>; expiresAt: number }
 >()
 const MAX_PROBES = 32
-// mise and aqua shims may install a pinned-but-missing tool on first run; a background probe must not.
-const NO_SHIM_AUTO_INSTALL_ENV = {
-  MISE_AUTO_INSTALL: '0',
-  MISE_EXEC_AUTO_INSTALL: '0',
-  MISE_NOT_FOUND_AUTO_INSTALL: '0',
-  AQUA_DISABLE_LAZY_INSTALL: 'true'
-}
 
-export function resetOpenCodeCredentialBackendProbes(): void {
-  probes.clear()
-}
-
-/** managedCopy: no CLI on this host's PATH, so Orca's own copy answered. */
+/** disabled-cli: a disabled CLI is never run, so its version is unknown and 'v2' is only a guess. */
 type OpenCodeCredentialBackendDetection = {
   backend: OpenCodeCredentialBackend
-  managedCopy: boolean
+  source: 'enabled-cli' | 'managed-copy' | 'disabled-cli'
 }
 
 export async function detectOpenCodeCredentialBackend(
   environment: NodeJS.ProcessEnv = process.env,
-  cwd = process.cwd()
+  cwd = process.cwd(),
+  isAgentEnabled: OpenCodeAgentEnabled = () => true
 ): Promise<OpenCodeCredentialBackendDetection | null> {
-  // The execution host's default CLI owns this lookup; table presence proves neither backend.
-  const program =
-    (await resolveCommandOnLocalPath('opencode', { env: environment, cwd })) ??
-    (await resolveCommandOnLocalPath('opencode2', { env: environment, cwd }))
-  const backend = program
-    ? await cachedProbe(program, environment, cwd)
-    : await managedOpenCodeBackend()
-  return backend && { backend, managedCopy: !program }
+  let foundDisabled = false
+  for (const agent of OPEN_CODE_AGENTS) {
+    const program = await resolveCommandOnLocalPath(agent, { env: environment, cwd })
+    if (!program) {
+      continue
+    }
+    const isEnabled = (): boolean => isAgentEnabled(agent)
+    const backend = isEnabled() ? await cachedProbe(program, environment, cwd, isEnabled) : null
+    if (isEnabled()) {
+      return backend && { backend, source: 'enabled-cli' }
+    }
+    foundDisabled = true
+  }
+  if (foundDisabled) {
+    return { backend: 'v2', source: 'disabled-cli' }
+  }
+  const backend = await managedOpenCodeBackend()
+  return backend && { backend, source: 'managed-copy' }
 }
 
 // Orca's copies serve hosts without one; only child launches get them on PATH. Install proved each
@@ -83,11 +88,15 @@ function backendForMajorVersion(major: string | undefined): OpenCodeCredentialBa
 async function cachedProbe(
   program: string,
   environment: NodeJS.ProcessEnv,
-  cwd: string
+  cwd: string,
+  stillEnabled: () => boolean
 ): Promise<OpenCodeCredentialBackend | null> {
   try {
     // Run the PATH entry itself: mise/Volta/aqua shims link to a manager that dispatches on argv[0].
     const identity = await stat(program)
+    if (!stillEnabled()) {
+      return null
+    }
     const environmentDigest = createHash('sha256')
       .update(JSON.stringify(Object.entries(environment).sort(([a], [b]) => a.localeCompare(b))))
       .digest('hex')
@@ -131,7 +140,7 @@ async function probeBackend(
     const result = await runProcess({
       program,
       args: ['--version'],
-      env: { ...environment, ...NO_SHIM_AUTO_INSTALL_ENV },
+      env: { ...environment, ...BACKGROUND_PROBE_NO_INSTALL_ENV },
       cwd,
       timeoutMs: 5_000,
       maxOutputBytes: 1_024
