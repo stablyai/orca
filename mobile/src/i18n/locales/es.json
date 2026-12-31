@@ -2007,6 +2007,7 @@
       "title": "No se pudo cargar",
       "generic": "Algo salió mal. Vuelve a intentarlo.",
       "unreachable": "No se pudo conectar con tu equipo. Vuelve a intentarlo.",
+      "stillLoading": "Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
       "denied": "Tu equipo no le dio permiso a Orca para esto.",
       "exists": "Ya existe algo con este nombre.",
       "missing": "Esto ya no está en tu equipo.",
@@ -2268,7 +2269,7 @@
       "serverTooLarge": "{{name}}: demasiados espacios de trabajo para listar"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Comprobando la compatibilidad del host"
+      "checkingCompatibility": "Comprobando el ordenador"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Descartar aviso"
@@ -3870,7 +3871,7 @@
       "agentSessionHistory": "Historial de agentes",
       "changes": "Cambios",
       "host": "Host",
-      "pullRequest": "Solicitud de extracción",
+      "pullRequest": "Pull request",
       "sourceControl": "Control de código fuente",
       "tasks": "Tareas",
       "terminal": "Terminal",
@@ -4119,7 +4120,7 @@
       "mergeQueueAutoMergeOnLabel": "Merge automático activado",
       "mergeQueueHint": "Esta rama base usa la merge queue de GitHub",
       "mergeQueueLabel": "Mergear cuando esté listo",
-      "mergeStackMessage": "GitHub fusionará esta solicitud de extracción y todas las solicitudes de extracción que se encuentren debajo de ella en la pila.",
+      "mergeStackMessage": "GitHub fusionará este pull request y todos los pull requests que se encuentren debajo de él en la pila.",
       "mergeStatusUnavailableHint": "El estado de merge no está disponible para este PR",
       "mergeStatusUnavailableLabel": "Merge",
       "mergeThrough_many": "Hacer merge hasta #{{number}} · {{count}} PR",
@@ -4138,7 +4139,7 @@
       "methodMerge": "Crear commit de merge",
       "methodRebase": "Rebase y merge",
       "methodSquash": "Squash y merge",
-      "queueStackMessage": "GitHub agregará esta solicitud de extracción y todas las solicitudes de extracción debajo de ella a la cola de combinación.",
+      "queueStackMessage": "GitHub agregará este pull request y todos los pull requests debajo de él a la cola de combinación.",
       "queueThrough_many": "Encolar hasta #{{number}} · {{count}} PR",
       "queueThrough_one": "Encolar hasta #{{number}} · {{count}} PR",
       "queueThrough_other": "Encolar hasta #{{number}} · {{count}} PR",
@@ -4855,8 +4856,8 @@
       "promptUnconfirmed": "El agente se inició, pero no se pudo confirmar el envío del prompt."
     },
     "prActionsEngine": {
-      "mergeFailed": "No se pudo hacer merge de la pull request.",
-      "refreshFailed": "No se pudo actualizar la solicitud de extracción.",
+      "mergeFailed": "No se pudo hacer merge del pull request.",
+      "refreshFailed": "No se pudo actualizar el pull request.",
       "refreshFailedMr": "No se pudo actualizar el merge request."
     },
     "prAiTriageLaunch": {
@@ -5384,7 +5385,7 @@
     },
     "presentation": {
       "loadingTabs": "Cargando pestañas",
-      "tapToRetry": "{{status}} — toca para reintentar"
+      "tapToRetry": "{{status}} · Reintentar"
     },
     "documentReaders": {
       "markdownFailed": "No se pudo cargar el Markdown",
@@ -5977,7 +5978,7 @@
       "prCopy": {
         "reviewLabel": "pull request",
         "shortLabel": "PR",
-        "titleLabel": "Solicitud de extracción"
+        "titleLabel": "Pull request"
       }
     },
     "hostedReviewCopy": {
@@ -6029,9 +6030,9 @@
       "discardConfirmMessage": "¿Descartar los cambios de \"{{path}}\"? Esta acción no se puede deshacer.",
       "discardTitle": "Descartar cambio",
       "loadBranchesFailed": "No se pudieron cargar las ramas",
-      "openPrMessage": "¿Abrirla en tu navegador?",
-      "openPrWithWarning": "¿Abrirla en tu navegador?\n\n{{warning}}",
-      "prCreatedTitle": "Solicitud de extracción creada",
+      "openPrMessage": "¿Abrirlo en tu navegador?",
+      "openPrWithWarning": "¿Abrirlo en tu navegador?\n\n{{warning}}",
+      "prCreatedTitle": "Pull request creado",
       "switchBranchTitle": "Cambiar de rama"
     },
     "panel": {
@@ -6974,7 +6975,7 @@
       "megabytes": "{{received}} de {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "Comprobando el host",
+      "checkingHost": "Comprobando el ordenador",
       "connectToDownload": "Conéctate a este host para descargar la última versión de la aplicación",
       "documentLoadFailed": "No se pudo abrir la aplicación descargada.",
       "downloadFailed": "No se pudo descargar la última versión de la aplicación desde este host.",
@@ -7021,7 +7022,7 @@
       "existingHint": "Los nuevos commits se añaden a esta rama.",
       "newHint": "Crear una nueva rama local",
       "newName": "Nombre de la nueva rama",
-      "title": "Rama para este árbol de trabajo"
+      "title": "Rama para este worktree"
     },
     "activity": {
       "permission": "Necesita permiso"
