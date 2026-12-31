@@ -1,3 +1,4 @@
+import { resumeAccountErrors } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { randomUUID } from 'node:crypto'
 import { KeptChatParams, UseAccountParams } from '#shared/rpc-contract/accounts/accounts-params'
 import type { KeptChatAccount } from '#shared/rpc-contract/accounts/account-rpc-results'
@@ -176,7 +177,12 @@ export const KEPT_CHAT_METHODS = [
     handler: async (params, ctx): Promise<KeptChatAccount | null> => {
       requirePerson(ctx)
       if ('paneKey' in params) {
-        return keptPaneAccount(ctx.runtime, params.paneKey)
+        const account = await keptPaneAccount(ctx.runtime, params.paneKey)
+        const start = ctx.runtime.parts.records.paneStarts.startStatuses.peek(params.paneKey)
+        return account?.state !== 'signed_in' ||
+          (start?.status === 'failed' && start.reason === resumeAccountErrors.signed_out)
+          ? account
+          : null
       }
       const { sessionId, messageId } = params
       const host = await requireInstalledStructuredHost(ctx, sessionId, true)
