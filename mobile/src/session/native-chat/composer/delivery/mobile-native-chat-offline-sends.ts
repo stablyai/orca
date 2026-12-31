@@ -341,7 +341,7 @@ export function adoptMobileNativeChatOfflineSends(
       return [own ? live : { ...live, paused: send.paused }]
     })
     // One going out or being edited here stays until that ends.
-    const kept = here.filter((send) => send.sending || send.editKey || !take(gone, send))
+    const kept = here.filter((send) => !take(gone, send) || send.sending || send.editKey)
     return [...followed, ...kept].map((send, at, all) => ({ ...send, seq: at - all.length }))
   })
 }
