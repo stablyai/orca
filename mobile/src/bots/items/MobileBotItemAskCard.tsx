@@ -36,7 +36,8 @@ import {
   captureBotItemAnswer,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
-  saveBotItemAskCardDraft
+  saveBotItemAskCardDraft,
+  useSavedBotItemAskCard
 } from './bot-item-ask-card-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 
@@ -224,6 +225,7 @@ export function useMobileBotItemAskSlot({
       setMobileComposerFocused(commentScope, false)
     }
   }, [askShown, commentScope])
+  const restored = useSavedBotItemAskCard(ask && itemKey)
   const hostItem = host?.item ?? null
   const hostEvents = host?.events ?? null
   useEffect(() => {
@@ -232,7 +234,7 @@ export function useMobileBotItemAskSlot({
     if (hostItem && hostEvents) {
       retireBotItemAskCardDraft(itemKey, hostItem, hostEvents, ask)
     }
-  }, [itemKey, hostItem, hostEvents, ask])
+  }, [itemKey, hostItem, hostEvents, ask, restored])
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -256,12 +258,15 @@ export function useMobileBotItemAskSlot({
     // Offline it folds, so the comment box says why; its picks stay for when the host is back.
     card: (
       <MobileNativeChatAsk
-        key={ask.askId}
+        key={`${ask.askId}:${restored}`}
         prompt={askPrompt(ask)}
         questionKeys={ask.open.map(String)}
         drafts={{
           editors: botItemAnswerEditors(itemKey, ask.askId),
-          saved: readBotItemAskCardDraft(itemKey, ask.askId),
+          // Read as the card mounts: a card brought back after a restart comes in later than its key.
+          get saved() {
+            return readBotItemAskCardDraft(itemKey, ask.askId)
+          },
           onChange: (questions) => saveBotItemAskCardDraft(itemKey, ask.askId, questions, editor)
         }}
         answerPending={!online}
