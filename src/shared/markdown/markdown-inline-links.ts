@@ -127,6 +127,32 @@ type InlineLinkOptions = {
 }
 type LinkDestination = { urlEnd: number; close: number; isAngle: boolean; isSpaced: boolean }
 
+/** A title on its own or an angle-bracket address has its own closing rules. */
+function readDelimitedDestination(
+  text: string,
+  open: number,
+  destStart: number,
+  options?: InlineLinkOptions
+): LinkDestination | undefined {
+  if (options?.previewLabels && options.allowTitles && destStart > open + 1) {
+    const close = titleClose(text, open + 1)
+    if (close !== undefined) {
+      return { urlEnd: destStart, close, isAngle: false, isSpaced: false }
+    }
+  }
+  if (text.charCodeAt(destStart) !== 60) {
+    return undefined
+  }
+  // A malformed angle destination falls through to bare parsing so local paths still unwrap.
+  const urlEnd = findAngleDestinationEnd(text, destStart, options?.previewLabels)
+  if (urlEnd === undefined) {
+    return undefined
+  }
+  const close =
+    text[urlEnd] === ')' ? urlEnd : options?.allowTitles ? titleClose(text, urlEnd) : undefined
+  return close === undefined ? undefined : { urlEnd, close, isAngle: true, isSpaced: false }
+}
+
 /** Reads where a link's URL and the link itself end. Ask in rising order, so searches resume. */
 function linkDestinationReader(
   text: string,
@@ -138,26 +164,9 @@ function linkDestinationReader(
   let stop = -1
   let titledClose: number | undefined
   return (linkStart, destStart, open) => {
-    // Leading space can introduce a title without an address: [Draft]( "a title").
-    if (options?.previewLabels && options.allowTitles && destStart > open + 1) {
-      const close = titleClose(text, open + 1)
-      if (close !== undefined) {
-        return { urlEnd: destStart, close, isAngle: false, isSpaced: false }
-      }
-    }
-    // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
-    const angleEnd =
-      text.charCodeAt(destStart) === 60
-        ? findAngleDestinationEnd(text, destStart, options?.previewLabels)
-        : undefined
-    if (angleEnd !== undefined) {
-      let angleClose: number | undefined = angleEnd
-      if (text[angleEnd] !== ')') {
-        angleClose = options?.allowTitles ? titleClose(text, angleEnd) : undefined
-      }
-      if (angleClose !== undefined) {
-        return { urlEnd: angleEnd, close: angleClose, isAngle: true, isSpaced: false }
-      }
+    const delimited = readDelimitedDestination(text, open, destStart, options)
+    if (delimited) {
+      return delimited
     }
     // Why: destStart only grows, so the whitespace search resumes rather than rescans.
     if (stop < destStart) {
