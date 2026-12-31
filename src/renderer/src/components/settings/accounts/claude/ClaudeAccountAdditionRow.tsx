@@ -26,10 +26,10 @@ export function ClaudeAccountAdditionRow({
     <AccountSignInRow
       title={title}
       url={openUrl}
-      copyUrl={codeUrl ?? openUrl}
+      copyUrl={codeUrl}
       verifying={verifyingCode}
       onCancel={onCancel}
-      onLinkCopied={codeUrl ? revealCodeForm : undefined}
+      onLinkCopied={revealCodeForm}
       onLinkUsed={() => {
         if (codeUrl && openUrl === codeUrl) {
           revealCodeForm()
