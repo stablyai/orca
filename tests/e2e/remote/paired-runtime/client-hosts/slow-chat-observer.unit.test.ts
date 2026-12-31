@@ -1,6 +1,7 @@
 // Self-test proving slow-chat-observer's 4 mandatory small-fake cases and 50ms retry semantics.
 import { describe, expect, it } from 'vitest'
 import {
+  computeMaxSampleGapMs,
   evaluateSlowChatOpen,
   runWithSamplingRetry,
   type TranscriptFrame
@@ -74,41 +75,39 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
   })
 
   it('Fake 4: good open (pulsing skeleton -> full page at once with zero jump + post-open live update) PASSES', () => {
-    const frames: TranscriptFrame[] = Array.from({ length: 25 }, (_, i) =>
-      mk(i * 20, {
-        topGap: 16,
-        bottomGap: 16,
-        maxGapAnywhere: 16,
-        skeletonVisible: true,
-        loadingLabels: ['loading-skeleton']
-      })
-    )
     const six = ['s1', 's2', 's3', 's4', 's5', 's6']
     const tops = { s1: 20, s2: 80, s3: 140, s4: 200, s5: 260, s6: 320, quiet: 400, fold: 480 }
-    for (const ms of [500, 520]) {
-      frames.push(
-        mk(ms, {
-          rowKeys: [...six, 'quiet', 'fold'],
-          rowTops: tops,
-          scheduledFailureKeys: six,
-          foldCounts: [61],
-          folds: [{ key: 'fold', count: 61 }]
-        })
-      )
+    const page = {
+      rowKeys: [...six, 'quiet', 'fold'],
+      rowTops: tops,
+      scheduledFailureKeys: six,
+      foldCounts: [61],
+      folds: [{ key: 'fold', count: 61 }]
     }
-    frames.push(
+    const frames: TranscriptFrame[] = [
+      ...Array.from({ length: 25 }, (_, i) =>
+        mk(i * 20, {
+          topGap: 16,
+          bottomGap: 16,
+          maxGapAnywhere: 16,
+          skeletonVisible: true,
+          loadingLabels: ['loading-skeleton']
+        })
+      ),
+      mk(500, page),
+      mk(520, page),
       mk(540, {
-        rowKeys: [...six, 'quiet', 'fold', 'live-q'],
+        ...page,
+        rowKeys: [...page.rowKeys, 'live-q'],
         rowTops: {
           ...Object.fromEntries(Object.entries(tops).map(([k, v]) => [k, v - 80])),
           'live-q': 520
         },
-        scheduledFailureKeys: six,
         foldCounts: [62],
         folds: [{ key: 'fold', count: 62 }],
         needsYouRowVisible: true
       })
-    )
+    ]
     expect(
       evaluateSlowChatOpen(frames, {
         scenarioName: 'fake-4',
@@ -144,5 +143,8 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
     expect(out).toMatchObject({ attempts: 2, couldNotMeasure: true })
     expect(out.violations[0]).toContain('could not measure')
     expect(out.violations).toContain('[retry-fail] Check 1: blank gap 712px > 80px')
+    // Unblocked throttling (longTaskMs=0) fails >50ms; an app longtask does not falsely blame the sampler.
+    expect(computeMaxSampleGapMs([mk(0), mk(90)])).toBe(90)
+    expect(computeMaxSampleGapMs([mk(0), mk(90, { longTaskMs: 82 })])).toBe(8)
   })
 })

@@ -26,27 +26,25 @@ export async function enableUnthrottledRendererSampling(app: ElectronApplication
 
 export async function clickSidebarBot(page: Page, name: string): Promise<void> {
   const ok = await page.evaluate((botName) => {
-    const inRail = (el: Element) => {
-      const r = el.getBoundingClientRect()
-      return r.left < 320 && r.width > 0
-    }
+    const inRail = (el: Element) =>
+      el.getBoundingClientRect().left < 320 && el.getBoundingClientRect().width > 0
     const direct = Array.from(
       document.querySelectorAll<HTMLElement>('button, [role="button"]')
     ).find((el) => el.innerText.trim() === botName && inRail(el))
-    if (direct) {
-      direct.click()
-      return true
-    }
-    const label = Array.from(document.querySelectorAll<HTMLElement>('*')).find(
-      (el) => el.children.length === 0 && el.textContent?.trim() === botName && inRail(el)
-    )
+    const label = direct
+      ? null
+      : Array.from(document.querySelectorAll<HTMLElement>('*')).find(
+          (el) => el.children.length === 0 && el.textContent?.trim() === botName && inRail(el)
+        )
     const group = label?.parentElement?.parentElement?.parentElement
-    const homeBtn =
-      group &&
-      Array.from(group.querySelectorAll<HTMLElement>('button')).find((b) =>
-        /Home Chat/i.test(b.textContent ?? '')
-      )
-    const target = homeBtn ?? label?.parentElement?.parentElement ?? null
+    const target =
+      direct ??
+      (group &&
+        Array.from(group.querySelectorAll<HTMLElement>('button')).find((b) =>
+          /Home Chat/i.test(b.textContent ?? '')
+        )) ??
+      label?.parentElement?.parentElement ??
+      null
     target?.click()
     return Boolean(target)
   }, name)
@@ -69,17 +67,17 @@ export async function startTranscriptObserver(
       el instanceof HTMLElement && (el.style.visibility === 'hidden' || el.style.opacity === '0')
     const isRowConcealed = (el: Element): boolean => {
       const c = el.closest('[data-native-chat-row-key], [data-native-chat-transcript-column]') ?? el
-      return (
-        Boolean(c.closest('[inert], [aria-hidden="true"], [data-native-chat-concealed="true"]')) ||
+      return Boolean(
+        c.closest('[inert], [aria-hidden="true"], [data-native-chat-concealed="true"]') ||
         hiddenStyle(c)
       )
     }
     const isVisible = (el: Element): boolean => {
-      if (el.closest('[inert], [data-native-chat-concealed="true"]') || hiddenStyle(el)) {
-        return false
-      }
-      const r = el.getBoundingClientRect()
-      return r.width > 0 && r.height > 0
+      const r =
+        el.closest('[inert], [data-native-chat-concealed="true"]') || hiddenStyle(el)
+          ? null
+          : el.getBoundingClientRect()
+      return Boolean(r && r.width > 0 && r.height > 0)
     }
     const hasInk = (el: Element): boolean => {
       if (readText(el).length > 0) {
@@ -89,15 +87,16 @@ export async function startTranscriptObserver(
       return (
         s.visibility !== 'hidden' &&
         Number.parseFloat(s.opacity) >= 0.05 &&
-        (Boolean(
-          s.backgroundColor && !/^(transparent|rgba\(0,\s*0,\s*0,\s*0\))$/.test(s.backgroundColor)
-        ) ||
+        (!/^(|transparent|rgba\(0,\s*0,\s*0,\s*0\))$/.test(s.backgroundColor) ||
           Number.parseFloat(s.borderTopWidth) > 0 ||
           Number.parseFloat(s.borderBottomWidth) > 0)
       )
     }
 
     const frames: TranscriptFrame[] = []
+    const selfMs: number[] = []
+    const longTasks: { s: number; e: number }[] = []
+    let po: PerformanceObserver | null = null
     let start = performance.now()
     let stopped = false
     let lastSampleAt = -100
@@ -106,25 +105,23 @@ export async function startTranscriptObserver(
       if (stopped) {
         return
       }
-      const ms = Math.round(performance.now() - start)
+      const t0 = performance.now()
+      const ms = Math.round(t0 - start)
       let workerErrorVisible = false
       const workerDockText: string[] = []
       for (const el of document.querySelectorAll<HTMLElement>(
         '[data-native-chat-background-tasks]'
       )) {
         const text = readText(el)
-        if (!text) {
-          continue
-        }
-        const hasBtn = Array.from(el.querySelectorAll<HTMLElement>('button')).some(isVisible)
-        if (!hasBtn && !isVisible(el)) {
-          continue
-        }
-        if (/workers couldn['’]t load/i.test(text)) {
-          workerErrorVisible = true
-        }
-        if (hasBtn) {
-          workerDockText.push(text)
+        const hasBtn =
+          text.length > 0 && Array.from(el.querySelectorAll<HTMLElement>('button')).some(isVisible)
+        if (text && (hasBtn || isVisible(el))) {
+          if (/workers couldn['’]t load/i.test(text)) {
+            workerErrorVisible = true
+          }
+          if (hasBtn) {
+            workerDockText.push(text)
+          }
         }
       }
 
@@ -163,6 +160,7 @@ export async function startTranscriptObserver(
           Math.max(1, Math.round(window.innerHeight))
         frame.topGap = frame.bottomGap = frame.maxGapAnywhere = h
         frames.push(frame)
+        selfMs.push(Math.round(performance.now() - t0))
         return
       }
 
@@ -202,7 +200,6 @@ export async function startTranscriptObserver(
         '[data-native-chat-latest-loading], [data-native-chat-older-history], [data-native-chat-activity-line]',
         (el) => readText(el).length > 0
       )
-
       const intervals = rowsWithRect.filter((r) => hasInk(r.el)).map((r) => r.clipped)
       for (const el of [...placeholderEls, ...statusEls]) {
         const c = clip(el.getBoundingClientRect())
@@ -220,37 +217,32 @@ export async function startTranscriptObserver(
           prev[1] = b
         }
       }
+      const bh = Math.round(bounds.height)
       frame.hasTranscript = true
-      frame.topGap =
-        merged.length > 0
-          ? Math.max(0, Math.round(merged[0]![0] - bounds.top))
-          : Math.round(bounds.height)
+      frame.topGap = merged.length > 0 ? Math.max(0, Math.round(merged[0]![0] - bounds.top)) : bh
       frame.bottomGap =
-        merged.length > 0
-          ? Math.max(0, Math.round(bounds.bottom - merged.at(-1)![1]))
-          : Math.round(bounds.height)
+        merged.length > 0 ? Math.max(0, Math.round(bounds.bottom - merged.at(-1)![1])) : bh
       for (let i = 1; i < merged.length; i += 1) {
         frame.middleGap = Math.max(frame.middleGap, Math.round(merged[i]![0] - merged[i - 1]![1]))
       }
       frame.maxGapAnywhere = Math.max(frame.topGap, frame.middleGap, frame.bottomGap)
       frame.scrollTop = Math.round(scroller.scrollTop)
-
       column
         .querySelectorAll<HTMLElement>('[data-native-chat-bot-fold-count]')
         .forEach((el, idx) => {
-          if (isRowConcealed(el)) {
-            return
-          }
-          const r = el.getBoundingClientRect()
+          const r = !isRowConcealed(el) ? el.getBoundingClientRect() : null
           const count =
-            r.width > 0 && r.height > 0 && clip(r) ? Number.parseInt(readText(el), 10) : Number.NaN
+            r && r.width > 0 && r.height > 0 && clip(r)
+              ? Number.parseInt(readText(el), 10)
+              : Number.NaN
           if (Number.isFinite(count)) {
-            const rowEl = el.closest<HTMLElement>('[data-native-chat-row-key]')
-            frame.folds.push({ key: rowEl?.dataset.nativeChatRowKey || `fold-slot-${idx}`, count })
+            const key =
+              el.closest<HTMLElement>('[data-native-chat-row-key]')?.dataset.nativeChatRowKey ||
+              `fold-slot-${idx}`
+            frame.folds.push({ key, count })
             frame.foldCounts.push(count)
           }
         })
-
       for (const { el, rect } of rowsWithRect) {
         const key = el.dataset.nativeChatRowKey ?? ''
         frame.rowKeys.push(key)
@@ -261,9 +253,7 @@ export async function startTranscriptObserver(
         if (/Scheduled/i.test(text) && /couldn['’]t finish/i.test(text)) {
           frame.scheduledFailureKeys.push(key)
         }
-        if (!frame.needsYouRowVisible && /Needs you|Which collection/i.test(text)) {
-          frame.needsYouRowVisible = true
-        }
+        frame.needsYouRowVisible ||= /Needs you|Which collection/i.test(text)
       }
 
       const pillEl = document.querySelector<HTMLElement>(
@@ -279,29 +269,42 @@ export async function startTranscriptObserver(
         : null
       frame.needsYouPillShown = Boolean(pillEl && isVisible(pillEl))
       frames.push(frame)
+      selfMs.push(Math.round(performance.now() - t0))
     }
 
     const onSelection = (): void => sample('selection')
     const observer = new MutationObserver(() => {
       const now = performance.now()
-      if (now - lastSampleAt >= 8) {
+      if (now - lastSampleAt >= 10) {
         lastSampleAt = now
         sample('mutation')
       }
     })
     let timerId: number | null = null
+    const pushLongTasks = (entries: PerformanceEntryList): void => {
+      for (const x of entries) {
+        const s = Math.round(x.startTime - start)
+        longTasks.push({ s, e: s + Math.round(x.duration) })
+      }
+    }
     const begin = (): void => {
       if (stopped) {
         return
       }
       start = lastSampleAt = performance.now()
+      try {
+        po = new PerformanceObserver((list) => pushLongTasks(list.getEntries()))
+        po.observe({ entryTypes: ['longtask'] })
+      } catch {
+        po = null
+      }
       document.addEventListener('selectionchange', onSelection)
       observer.observe(document.querySelector('main') ?? document.body, {
         childList: true,
         characterData: true,
         subtree: true
       })
-      timerId = window.setInterval(() => ((lastSampleAt = performance.now()), sample('timer')), 10)
+      timerId = window.setInterval(() => ((lastSampleAt = performance.now()), sample('timer')), 12)
       sample('timer')
     }
     if (afterClick) {
@@ -319,6 +322,21 @@ export async function startTranscriptObserver(
       }
       observer.disconnect()
       document.removeEventListener('selectionchange', onSelection)
+      if (po) {
+        pushLongTasks(po.takeRecords())
+        po.disconnect()
+      }
+      for (let i = 1; i < frames.length; i += 1) {
+        const [a, b] = [frames[i - 1]!.ms, frames[i]!.ms]
+        const lt = longTasks.reduce(
+          (acc, t) => (t.e > a && t.s < b ? acc + Math.min(b, t.e) - Math.max(a, t.s) : acc),
+          0
+        )
+        const net = Math.max(0, lt - (selfMs[i] ?? 0))
+        if (net > 0) {
+          frames[i]!.longTaskMs = net
+        }
+      }
       return frames
     }
   }, Boolean(options?.clickSidebarBot))
@@ -327,16 +345,36 @@ export async function startTranscriptObserver(
 export const stopTranscriptObserver = (page: Page): Promise<TranscriptFrame[]> =>
   page.evaluate(() => window.__slowChatObserverStop?.() ?? [])
 
-export const observeRendererWindow = async (page: Page, durationMs: number): Promise<void> => {
-  await page.evaluate(
-    (ms) =>
-      new Promise<void>((resolve) => {
-        const deadline = performance.now() + ms
-        const t = window.setInterval(
-          () => performance.now() >= deadline && (window.clearInterval(t), resolve()),
-          16
+export const observeRendererWindow = (_page: Page, durationMs: number): Promise<void> =>
+  // ast-grep-ignore: test-no-real-time-wait -- deliberate observation window to sample real UI frames over time
+  new Promise((resolve) => setTimeout(resolve, durationMs))
+
+export const waitObserverFrame = (
+  page: Page,
+  predicate: 'loading' | 'needsYouRow' | 'needsYouPill' | 'needsYouPillCleared' | 'worker3',
+  timeout = 10_000
+): Promise<boolean> =>
+  page
+    .waitForFunction(
+      (k) => {
+        const f = window.__slowChatObserverLatest?.()
+        return Boolean(
+          f &&
+          (k === 'loading'
+            ? f.loadingLabels.length > 0
+            : k === 'needsYouRow'
+              ? f.needsYouRowVisible
+              : k === 'needsYouPill'
+                ? f.needsYouPillShown
+                : k === 'needsYouPillCleared'
+                  ? !f.needsYouPillShown && f.loadingLabels.length > 0
+                  : f.workerDockText.some((t) => /3/.test(t)))
         )
-      }),
-    durationMs
-  )
-}
+      },
+      predicate,
+      { timeout, polling: 40 }
+    )
+    .then(
+      () => true,
+      () => false
+    )

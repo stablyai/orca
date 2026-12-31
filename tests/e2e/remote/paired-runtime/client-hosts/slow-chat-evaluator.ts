@@ -37,6 +37,7 @@ export type TranscriptFrame = {
   workerDockText: string[]
   needsYouPillShown: boolean
   needsYouRowVisible: boolean
+  longTaskMs?: number
 }
 
 export type OpenEvaluationOptions = {
@@ -81,13 +82,17 @@ export function mulberry32(seed: number): () => number {
   }
 }
 
-export function computeMaxSampleGapMs(frames: readonly TranscriptFrame[]): number | null {
+export function computeMaxSampleGapMs(
+  frames: readonly TranscriptFrame[],
+  raw = false
+): number | null {
   if (frames.length === 0) {
     return null
   }
   let maxGap = Math.max(0, frames[0]!.ms)
   for (let i = 1; i < frames.length; i += 1) {
-    maxGap = Math.max(maxGap, frames[i]!.ms - frames[i - 1]!.ms)
+    const dt = frames[i]!.ms - frames[i - 1]!.ms
+    maxGap = Math.max(maxGap, raw ? dt : Math.max(0, dt - (frames[i]!.longTaskMs ?? 0)))
   }
   return maxGap
 }
@@ -136,19 +141,20 @@ export function evaluateLoadingTrigger(
   const maxSampleGapMs = computeMaxSampleGapMs(frames)
   const s = analyzeLoadingSign(frames)
   const productViolations = [
-    s.maxSimultaneousLabels > 1 ? `${s.maxSimultaneousLabels} simultaneous loading signs` : '',
-    s.minSpacingPx !== null && s.minSpacingPx < 0
-      ? `negative latest-loading spacing ${String(s.minSpacingPx)}px`
-      : '',
-    forbidDrop && (s.flashCount > 0 || s.completedDwellMs.length > 0)
-      ? `dropped while waiting (${JSON.stringify(s.episodes)})`
-      : '',
-    !forbidDrop && s.flashCount > 0 ? `loading sign flashed ${s.flashCount} time(s)` : '',
-    !forbidDrop && s.minCompletedDwellMs !== null && s.minCompletedDwellMs < minDwellMs
-      ? `dwell ${String(s.minCompletedDwellMs)}ms < ${minDwellMs}ms`
-      : ''
+    s.maxSimultaneousLabels > 1 && `${s.maxSimultaneousLabels} simultaneous loading signs`,
+    s.minSpacingPx !== null &&
+      s.minSpacingPx < 0 &&
+      `negative latest-loading spacing ${String(s.minSpacingPx)}px`,
+    forbidDrop &&
+      (s.flashCount > 0 || s.completedDwellMs.length > 0) &&
+      `dropped while waiting (${JSON.stringify(s.episodes)})`,
+    !forbidDrop && s.flashCount > 0 && `loading sign flashed ${s.flashCount} time(s)`,
+    !forbidDrop &&
+      s.minCompletedDwellMs !== null &&
+      s.minCompletedDwellMs < minDwellMs &&
+      `dwell ${String(s.minCompletedDwellMs)}ms < ${minDwellMs}ms`
   ]
-    .filter(Boolean)
+    .filter((m): m is string => typeof m === 'string')
     .map((m) => `Check 2 (${label}): ${m}`)
   return { maxSampleGapMs, productViolations, ...s }
 }
@@ -200,11 +206,11 @@ export function evaluateSlowChatOpen(
   const foldHistory = new Map<string, number[]>()
   const bottomFoldSeries: number[] = []
   for (const frame of openFrames) {
-    for (const fold of frame.folds) {
-      const hist = foldHistory.get(fold.key) ?? []
-      if (hist.at(-1) !== fold.count) {
-        hist.push(fold.count)
-        foldHistory.set(fold.key, hist)
+    for (const { key, count } of frame.folds) {
+      const hist = foldHistory.get(key) ?? []
+      if (hist.at(-1) !== count) {
+        hist.push(count)
+        foldHistory.set(key, hist)
       }
     }
     const bottom = frame.folds.at(-1)
@@ -218,10 +224,10 @@ export function evaluateSlowChatOpen(
   if (foldMutations.length === 0 && bottomFoldSeries.length >= 2) {
     foldMutations.push({ key: 'visible-fold', counts: bottomFoldSeries })
   }
-  for (const mut of foldMutations) {
+  for (const m of foldMutations) {
     flag(
       true,
-      `Check 3: visible fold "${mut.key}" count mutated during open (${mut.counts.join(' -> ')})`
+      `Check 3: visible fold "${m.key}" count mutated during open (${m.counts.join(' -> ')})`
     )
   }
 
@@ -229,22 +235,12 @@ export function evaluateSlowChatOpen(
   const rowJumps: RowJump[] = []
   let allowedNewestMoves = 1
   for (let i = 1; i < transcriptFrames.length; i += 1) {
-    const prev = transcriptFrames[i - 1]!
-    const curr = transcriptFrames[i]!
-    const jumps: RowJump[] = []
-    for (const [key, currTop] of Object.entries(curr.rowTops)) {
-      const prevTop = prev.rowTops[key]
-      if (prevTop !== undefined && Math.abs(currTop - prevTop) > MAX_ROW_JUMP_PX) {
-        jumps.push({
-          key,
-          fromTop: prevTop,
-          toTop: currTop,
-          deltaPx: currTop - prevTop,
-          ms: curr.ms
-        })
-      }
-    }
-    if (jumps.length === 0) {
+    const [prev, curr] = [transcriptFrames[i - 1]!, transcriptFrames[i]!]
+    const hit = Object.entries(curr.rowTops).find(
+      ([k, top]) =>
+        prev.rowTops[k] !== undefined && Math.abs(top - prev.rowTops[k]!) > MAX_ROW_JUMP_PX
+    )
+    if (!hit) {
       continue
     }
     const currLast = curr.rowKeys.at(-1)
@@ -256,13 +252,15 @@ export function evaluateSlowChatOpen(
       allowedNewestMoves -= 1
       continue
     }
-    rowJumps.push(jumps[0]!)
+    const [key, toTop] = hit
+    const fromTop = prev.rowTops[key]!
+    rowJumps.push({ key, fromTop, toTop, deltaPx: toTop - fromTop, ms: curr.ms })
   }
   if (rowJumps.length > 0) {
-    const first = rowJumps[0]!
+    const j = rowJumps[0]!
     flag(
       true,
-      `Check 3 (row jump): visible row "${first.key}" jumped ${first.deltaPx}px (${first.fromTop} -> ${first.toTop}) at ${first.ms}ms (${rowJumps.length} jump frame(s))`
+      `Check 3 (row jump): visible row "${j.key}" jumped ${j.deltaPx}px (${j.fromTop} -> ${j.toTop}) at ${j.ms}ms (${rowJumps.length} jump frame(s))`
     )
   }
 
@@ -281,20 +279,21 @@ export function evaluateSlowChatOpen(
     `Check 6: sudden mid-open dump of 6 historical scheduled failures at ${sixFailureFrame?.ms ?? 0}ms after real rows were already shown`
   )
 
-  const violations = [...productViolations]
-  if (
+  const gapFailed =
     options.checkSamplingRate !== false &&
     maxSampleGapMs !== null &&
     maxSampleGapMs > maxSampleGapLimit
-  ) {
-    violations.unshift(
-      `${prefix}could not measure: max sample gap ${maxSampleGapMs}ms > ${maxSampleGapLimit}ms`
-    )
-  }
+  const violations = gapFailed
+    ? [
+        `${prefix}could not measure: max sample gap ${maxSampleGapMs}ms > ${maxSampleGapLimit}ms`,
+        ...productViolations
+      ]
+    : [...productViolations]
 
   return {
     frames: frames.length,
     maxSampleGapMs,
+    rawMaxSampleGapMs: computeMaxSampleGapMs(frames, true),
     peakGapAnywhere,
     emptyPaneFrames,
     loading,
