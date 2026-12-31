@@ -184,6 +184,10 @@ export type AutomationWebhookTrigger = WebhookFilters & {
   rev: number
 }
 
+/** Whether these rules ask the host for a webhook it has yet to make. */
+export const asksForNewWebhook = (on: readonly AutomationEventTrigger[] | undefined): boolean =>
+  on?.some((trigger) => isWebhookTrigger(trigger) && trigger.id === '') ?? false
+
 export function isWebhookTrigger(
   trigger: AutomationEventTrigger
 ): trigger is AutomationWebhookTrigger {
