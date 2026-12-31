@@ -10,6 +10,8 @@ const TOO_SOON_TO_ANSWER_MS = 200
 // On the spot just tapped there is nothing to find: the next row's button lies where the last one was.
 const TOO_SOON_TO_REPEAT_MS = 120
 const NEAR_PX = 40
+/** For a Back or Next that stays in place while it leads further: its double tap is one press too. */
+export const MOVES_ON = { dataSet: { movesOn: '' } }
 
 type Down = { control: Element; x: number; y: number; at: number }
 type Tap = Down & {
@@ -25,6 +27,10 @@ type Tap = Down & {
 }
 
 let last: Tap | null = null
+let landedAt: number | null = null
+
+/** When the finger behind the press being handled came down; now for a key's or a screen reader's. */
+export const pressLandedAt = (): number => landedAt ?? performance.now()
 
 /** What the last tap set moving comes to rest under the finger in `ms`: a double tap lasts at least until then. */
 export function stretchDoubleTap(ms: number): void {
@@ -114,7 +120,7 @@ function isPassingBy({ control, x, y }: Down, tap: Tap): boolean {
 
 /**
  * Right after a tap the page moves under the finger, and the next one can land on something nobody aimed at.
- * That one is ignored. The same control pressed again always counts.
+ * That one is ignored. The same control pressed again always counts, but for one that MOVES_ON.
  */
 export function startIgnoringRepeatTaps(): void {
   let down: Down | null = null
@@ -125,18 +131,25 @@ export function startIgnoringRepeatTaps(): void {
   document.addEventListener(
     'pointerdown',
     ({ target, clientX: x, clientY: y, timeStamp: at, isPrimary }) => {
-      if (!(target instanceof Element)) {
+      // Another finger is not a second tap, and the press stays the first one's.
+      if (!(target instanceof Element) || !isPrimary) {
         return
       }
       down = { control: target.closest(CONTROL) ?? target, x, y, at }
       ignored = null
-      // Another finger is not a second tap.
-      if (last === null || !isPrimary || last.control.contains(target)) {
+      if (last === null) {
+        return
+      }
+      const again = last.control.contains(target)
+      if (again && !last.control.closest('[data-moves-on]')) {
         return
       }
       if (Math.hypot(x - last.x, y - last.y) <= NEAR_PX) {
         // A double tap. Not when the last control is still there: then nothing moved, and keys can be 28 px apart.
-        if (at < last.until && !last.control.contains(document.elementFromPoint(last.x, last.y))) {
+        if (
+          at < last.until &&
+          (again || !last.control.contains(document.elementFromPoint(last.x, last.y)))
+        ) {
           ignored = 'double'
         }
       } else if (
@@ -179,6 +192,8 @@ export function startIgnoringRepeatTaps(): void {
         }
         return
       }
+      landedAt = down.at
+      setTimeout(() => (landedAt = null))
       const tap: Tap = {
         ...down,
         places: placesOnScreen(),
