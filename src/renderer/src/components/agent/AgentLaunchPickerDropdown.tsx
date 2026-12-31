@@ -192,6 +192,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
     (choice) => !choice.leading && !choice.searchOnly && !choice.customChat
   )
   const searchChoices = props.choices?.filter((choice) => choice.leading || choice.searchOnly)
+  // A rail tab adds no row, so it must not add height.
+  const rowChoiceCount = (props.choices?.length ?? 0) - (tabs?.length ?? 0)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
   const [paneAgent, setPaneAgent] = useState<string | null>(() =>
@@ -319,7 +321,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
               height: agentPickerBodyHeight(
                 // Effort sits in its own column; the footer holds permission and Open in.
                 AGENT_PICKER_FOOTER_ROW_HEIGHT *
-                  ((hasPermissions ? 1 : 0) + (hasOpenAs ? 1 : 0) + (props.choices?.length ?? 0)) +
+                  ((hasPermissions ? 1 : 0) + (hasOpenAs ? 1 : 0) + rowChoiceCount) +
                   EFFORT_COLUMN_EXTRA_PX
               )
             }
