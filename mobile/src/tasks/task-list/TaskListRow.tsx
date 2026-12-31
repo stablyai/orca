@@ -1,4 +1,4 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
@@ -20,41 +20,78 @@ import { TaskPriorityIcon } from './TaskPriorityIcon'
 import { taskRowLine } from './task-row-lines'
 import type { TaskSection } from './task-streams'
 
-/** One task, shaped like the Sessions rows: its state, its title, one grey line, the agent on it and its age. */
+/** One task: its state, its title, one grey line, the agent on it and its age. */
 export const TaskListRow = memo(function TaskListRow(props: {
   item: TaskItem
   section?: TaskSection
   workspace: TaskWorkspace | null
+  /** More the list knows of it, after where it lives. */
+  details?: string
   /** The finger has stayed on the row, a moment before its tap ends. */
-  readAhead: (item: TaskItem) => void
+  readAhead?: (item: TaskItem) => void
   onPress: (item: TaskItem) => void
 }) {
   const { item, workspace } = props
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const glyph = taskItemStateGlyph(item, colors)
-  const line = taskRowLine(item, { workspace, section: props.section }, t, colors)
+  const { section, details } = props
+  const line = taskRowLine(item, { workspace, section, details }, t, colors)
   const priority = taskPriority(item)
-  const pressReadAhead = usePressReadAhead(() => props.readAhead(item))
-  const age = useTaskAge(new Date(taskOpenedAt(item)).toISOString())
   return (
-    <Pressable
-      accessibilityRole={item.provider === 'gitlabTodo' ? 'link' : 'button'}
-      accessibilityLabel={[
-        item.title,
+    <TaskRow
+      glyph={taskItemStateGlyph(item, colors)}
+      title={item.title}
+      spoken={[
         taskKindLabel(item, t),
         taskStatusLabel(item, t),
         priority &&
-          `${t('tasks.options.priority', 'Priority')}: ${getLinearPriorityLabel(t, priority)}`,
-        line.lead?.text,
-        line.text,
-        age
-      ]
+          `${t('tasks.options.priority', 'Priority')}: ${getLinearPriorityLabel(t, priority)}`
+      ]}
+      agentType={workspace?.agentType}
+      mark={
+        priority ? (
+          <View style={[styles.priority, priority === 1 && styles.priorityUrgent]}>
+            <TaskPriorityIcon priority={priority} />
+          </View>
+        ) : null
+      }
+      line={line}
+      at={new Date(taskOpenedAt(item)).toISOString()}
+      accessibilityRole={item.provider === 'gitlabTodo' ? 'link' : 'button'}
+      readAhead={() => props.readAhead?.(item)}
+      onPress={() => props.onPress(item)}
+    />
+  )
+})
+
+/** A row shaped like the Sessions rows, for a task or a board's own card. */
+export function TaskRow(props: {
+  glyph: ReturnType<typeof taskItemStateGlyph>
+  title: string
+  /** What the glyph and the mark show, in words. */
+  spoken: readonly (string | false | null | undefined)[]
+  agentType?: TaskWorkspace['agentType']
+  mark?: ReactNode
+  line: ReturnType<typeof taskRowLine>
+  at: string
+  accessibilityRole?: 'button' | 'link'
+  readAhead?: () => void
+  onPress?: () => void
+}) {
+  const { glyph, line } = props
+  const styles = useThemedStyles(stylesSheet)
+  const pressReadAhead = usePressReadAhead(props.readAhead)
+  const age = useTaskAge(props.at)
+  return (
+    <Pressable
+      accessibilityRole={props.accessibilityRole}
+      accessibilityLabel={[props.title, ...props.spoken, line.lead?.text, line.text, age]
         .filter(Boolean)
         .join(', ')}
       {...pressReadAhead}
-      onPress={() => props.onPress(item)}
+      disabled={!props.onPress}
+      onPress={props.onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <View style={styles.lane}>
@@ -63,20 +100,16 @@ export const TaskListRow = memo(function TaskListRow(props: {
       <View style={styles.text}>
         <View style={styles.titleLine}>
           <Text style={styles.title} numberOfLines={2}>
-            {item.title}
+            {props.title}
           </Text>
-          {workspace?.agentType ? (
+          {props.agentType ? (
             <View style={styles.agent}>
-              <MobileAgentIcon agentId={workspace.agentType} size={14} />
+              <MobileAgentIcon agentId={props.agentType} size={14} />
             </View>
           ) : null}
         </View>
         <View style={styles.line}>
-          {priority ? (
-            <View style={[styles.priority, priority === 1 && styles.priorityUrgent]}>
-              <TaskPriorityIcon priority={priority} />
-            </View>
-          ) : null}
+          {props.mark}
           <Text style={styles.where} numberOfLines={1}>
             {line.lead ? (
               <Text style={{ color: line.lead.color }}>{`${line.lead.text} · `}</Text>
@@ -88,7 +121,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
       </View>
     </Pressable>
   )
-})
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   row: {
