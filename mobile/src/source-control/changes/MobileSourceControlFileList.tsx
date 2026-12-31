@@ -21,6 +21,7 @@ import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from './file-row-moves'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+import { SourceControlErrorText } from './SourceControlErrorText'
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
@@ -265,7 +266,7 @@ function BranchCompareState({ state }: { state: FileListState }) {
   if (branchCompareState.kind === 'loading') {
     return (
       <WaitSpinner style={styles.branchStateRow}>
-        <Text style={styles.branchStateText}>
+        <Text style={[styles.branchStateWords, styles.branchStateText]}>
           {message ?? t('sourceControl.fileRows.loadingCommitted', 'Loading committed changes...')}
         </Text>
       </WaitSpinner>
@@ -273,7 +274,16 @@ function BranchCompareState({ state }: { state: FileListState }) {
   }
   return message === null ? null : (
     <View style={styles.branchStateRow}>
-      <Text style={styles.branchStateText}>{message}</Text>
+      <View style={styles.branchStateWords}>
+        <SourceControlErrorText
+          error={message}
+          failed={t(
+            'sourceControl.fileRows.committedUnavailable',
+            'Committed changes unavailable.'
+          )}
+          style={styles.branchStateText}
+        />
+      </View>
     </View>
   )
 }
