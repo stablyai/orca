@@ -19,6 +19,7 @@ import {
   clearMobileNativeChatDraftForSend,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatPickedSkills,
+  readMobileNativeChatSkillOrigin,
   readMobileNativeChatDraftText,
   useMobileNativeChatDraftHasText
 } from '../../composer/drafts/mobile-native-chat-draft-store'
@@ -194,7 +195,8 @@ export function useMobileBotQuestionAnswering(
     ),
     send: async (text, intent) => {
       const picked = draftKey === null ? [] : readMobileNativeChatPickedSkills(draftKey)
-      if (goesToMobileChat(text, intent, agent, picked)) {
+      const skillOrigin = draftKey === null ? null : readMobileNativeChatSkillOrigin(draftKey)
+      if (goesToMobileChat(text, intent, agent, skillOrigin)) {
         return send(text, intent)
       }
       if (!answering) {

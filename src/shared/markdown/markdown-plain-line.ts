@@ -174,16 +174,13 @@ function plainInline(line: string, hold: (span: string) => string): string {
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')
 }
 
-/** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
- *  spans keep their contents as written. */
-export function markdownPlainLine(line: string): string {
-  return plainLine(line, undefined, replaceInlineCodeSpans, stripBlockMarks)
-}
-
 function stripBlockMarks(line: string): string {
   return line
     .replace(/^(?:>(?=[\s>]|$)\s*)+/, '')
-    .replace(/^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:>(?=[\s>]|$)\s*)*)/, '')
+    .replace(
+      /^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[[ xX]\]\s+|(?:>(?=[\s>]|$)\s*)+)?)/,
+      ''
+    )
 }
 
 type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => string
