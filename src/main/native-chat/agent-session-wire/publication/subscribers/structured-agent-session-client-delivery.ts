@@ -88,7 +88,7 @@ export class StructuredAgentSessionClientDelivery {
       compacting: (id) => this.subscribers?.compacting(id) === true,
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
-      deps,
+      deps: () => ({ ...deps(), readTargetRecord: (id: string) => deps().store.getRecord(id) }),
       onAgentStarted: (id) => (this.turnCompletionFeed.reopened.askAgain(id), onAgentStarted(id)),
       onChildWorkChanged,
       readUsageLimitContinue: usageLimit?.read,

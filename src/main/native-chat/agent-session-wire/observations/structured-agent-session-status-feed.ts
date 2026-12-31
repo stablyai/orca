@@ -211,6 +211,7 @@ export class StructuredAgentSessionStatusFeed {
     const rawSummary = structuredAgentSessionStatusSummary({
       sessionId,
       session,
+      nextTargetPreview: this.deps.nextTargetPreview?.(sessionId),
       starting: this.deps.starting?.(sessionId),
       lastActivityAt: projection.lastActivityAt,
       record,

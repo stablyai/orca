@@ -352,6 +352,7 @@ export class StructuredAgentSessionHost {
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
 
   subscribeStatus = this.clientDelivery.subscribeStatus
+  publishRecordNotes = this.clientDelivery.publishRecordNotes
   publishConversationName = this.clientDelivery.publishConversationName
 
   subscribeTurnCompletions = this.clientDelivery.subscribeTurnCompletions

@@ -23,6 +23,7 @@ import {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionConversationNaming } from '../host/structured-agent-session-host-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 
 export type PublishChildWorkEvidence = (
@@ -56,6 +57,8 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
       AgentSessionRecordStore,
       'getConversation' | 'replacedRuntime' | 'listConversations' | 'isSessionTabRetired'
     >
+    resolveDefaultTargetSelection?: StructuredAgentSessionHostDeps['resolveDefaultTargetSelection']
+    readTargetRecord?: AgentSessionRecordStore['getRecord']
     logger: StructuredAgentSessionLogger
     adapter?: Pick<StructuredAgentSessionAdapter, 'runningPermissionMode'>
     onSessionStatusChanged?: StructuredAgentSessionStatusFeedDeps['onStatusChanged']
@@ -182,6 +185,18 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     args.onChildWorkChanged?.(id)
   }
   const feed = new StructuredAgentSessionStatusFeed({
+    nextTargetPreview: (sessionId) => {
+      const deps = args.deps()
+      const record = deps.readTargetRecord?.(sessionId)
+      if (!record) {
+        return undefined
+      }
+      if (record.stagedTargetSelection) {
+        return { selection: record.stagedTargetSelection, source: 'staged' }
+      }
+      const selection = deps.resolveDefaultTargetSelection?.(record)
+      return selection ? { selection, source: 'bot-default' } : null
+    },
     sessions: args.sessions,
     starting: args.starting,
     compacting: args.compacting,

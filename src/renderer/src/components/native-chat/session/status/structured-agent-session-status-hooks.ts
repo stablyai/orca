@@ -137,6 +137,8 @@ function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): strin
     structuredAgentSessionOptionStamp(summary),
     summary.agent ?? null,
     summary.stagedTargetSelection ?? null,
+    summary.nextTargetPreview ?? null,
+    summary.nextTargetPreview === undefined,
     summary.startingMcpServers ?? null
   ])
 }
@@ -150,6 +152,7 @@ export function useStructuredAgentSessionHostExecution(
   stopping: boolean
   optionStamp: string
   agent: string | null
+  nextTargetPreview: AgentSessionStatusSummary['nextTargetPreview']
   stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
   /** The servers an agent that is still starting was handed; null once it answered, or on an older host. */
   startingMcpServers: readonly string[] | null
@@ -167,6 +170,7 @@ export function useStructuredAgentSessionHostExecution(
         stopping: false,
         optionStamp: '',
         agent: null,
+        nextTargetPreview: undefined,
         stagedTargetSelection: undefined,
         startingMcpServers: null
       }
@@ -177,6 +181,8 @@ export function useStructuredAgentSessionHostExecution(
       optionStamp,
       agentRaw,
       stagedTargetSelection,
+      nextTargetPreview,
+      previewUnknown,
       startingMcpServers
     ]: [
       string | null,
@@ -184,6 +190,8 @@ export function useStructuredAgentSessionHostExecution(
       string,
       string | null,
       StructuredAgentSessionTargetSelection | null,
+      AgentSessionStatusSummary['nextTargetPreview'],
+      boolean,
       string[] | null
     ] = JSON.parse(key)
     return {
@@ -191,6 +199,7 @@ export function useStructuredAgentSessionHostExecution(
       stopping: stoppingRaw === 1,
       optionStamp: optionStamp ?? '',
       agent: agentRaw || null,
+      nextTargetPreview: previewUnknown ? undefined : nextTargetPreview,
       stagedTargetSelection: stagedTargetSelection ?? null,
       startingMcpServers
     }

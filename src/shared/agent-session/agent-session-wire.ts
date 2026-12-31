@@ -256,6 +256,11 @@ export type AgentSessionStatusSummary = {
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
+  /** Read-only next-send intent; null means no pending target, absent means unknown or an older host. */
+  nextTargetPreview?: {
+    selection: StructuredAgentSessionStagedTargetSelection
+    source: 'staged' | 'bot-default'
+  } | null
   /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
   stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection
   /** The tool the running turn is inside, else the last one it used. Absent unless `status`

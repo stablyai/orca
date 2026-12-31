@@ -1,3 +1,4 @@
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { BotGroupStart } from './BotGroupChatStart'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botGroupReplyDraft } from '../../../../../shared/bots/groups/bot-group-mentions'
@@ -411,6 +412,25 @@ export function BotGroupChat({
               isPosting={pendingPost !== null}
               onError={setError}
             />
+          ) : null}
+          {chosen?.nextTargetPreview &&
+          chosen.nextTargetPreview.selection.agent !== chosen.agent ? (
+            <p className="px-3 py-1 text-xs text-muted-foreground" role="status">
+              {t(
+                'bots.groups.nextAgentPreview',
+                'Current {{current}} · Next message {{next}} · {{model}}',
+                {
+                  current: formatAgentTypeLabel(chosen.agent, chosen.agent),
+                  next: formatAgentTypeLabel(
+                    chosen.nextTargetPreview.selection.agent,
+                    chosen.nextTargetPreview.selection.agent
+                  ),
+                  model:
+                    chosen.nextTargetPreview.selection.options?.model ??
+                    t('bots.groups.defaultModel', 'Default model')
+                }
+              )}
+            </p>
           ) : null}
           <GroupComposer
             ref={composerRef}

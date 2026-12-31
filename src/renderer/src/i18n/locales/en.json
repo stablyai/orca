@@ -33358,6 +33358,8 @@
     },
     "groups": {
       "needsYou": "· Needs you",
+      "nextAgentPreview": "Current {{current}} · Next message {{next}} · {{model}}",
+      "defaultModel": "Default model",
       "stopCouldNotBeConfirmed": "Stop could not be confirmed.",
       "useEachBotSNativeSessionForCommands": "Use each bot’s native session for commands.",
       "attachmentsHostTooOld": "{{host}} needs an update to attach files in group chats.",

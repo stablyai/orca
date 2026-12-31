@@ -61,6 +61,7 @@ export type StructuredAgentSessionStatusFeedDeps = {
   switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => AccountSwitchHold
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
+  nextTargetPreview?: (sessionId: string) => AgentSessionStatusSummary['nextTargetPreview']
   now: () => number
   /** Observer/sink failure must not block subscriber events. */
   logger: StructuredAgentSessionLogger

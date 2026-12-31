@@ -80,6 +80,9 @@ export function structuredStatusSummariesEqual(
       a.pendingPromptIds?.every((id, i) => id === b.pendingPromptIds?.[i]) === true) &&
     fieldsEqual(a.awaitsApproval, b.awaitsApproval, ['tool', 'input']) &&
     fieldsEqual(a.awaitsBlockingQuestion, b.awaitsBlockingQuestion, ['text']) &&
+    a.nextTargetPreview?.source === b.nextTargetPreview?.source &&
+    (a.nextTargetPreview === undefined) === (b.nextTargetPreview === undefined) &&
+    stagedTargetSelectionsEqual(a.nextTargetPreview?.selection, b.nextTargetPreview?.selection) &&
     stagedTargetSelectionsEqual(a.stagedTargetSelection, b.stagedTargetSelection) &&
     botLatestRequestsEqual(a.botLatestRequest, b.botLatestRequest) &&
     agentSessionForkNamingEqual(a.forkedFrom, b.forkedFrom) &&
