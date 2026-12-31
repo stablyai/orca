@@ -1,11 +1,18 @@
+import { useState } from 'react'
 import { StyleSheet } from 'react-native'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useEased } from './use-eased'
 
-/** Where the demonstration touches the screen; `null` while nothing is pressed. */
-export function SceneFinger({ at }: { at: { x: number; y: number; down?: boolean } | null }) {
-  const x = useEased(at?.x ?? 0, { moving: at !== null, ms: 560 })
-  const y = useEased(at?.y ?? 0, { moving: at !== null, ms: 560 })
+type Spot = { x: number; y: number; down?: boolean }
+
+/** Where the demonstration touches the screen; `null` lifts it, and it fades where it was. */
+export function SceneFinger({ at }: { at: Spot | null }) {
+  const [last, setLast] = useState(at)
+  if (at !== null && at !== last) {
+    setLast(at)
+  }
+  const x = useEased(last?.x ?? 0, { moving: at !== null, ms: 560 })
+  const y = useEased(last?.y ?? 0, { moving: at !== null, ms: 560 })
   const shown = useEased(at ? 1 : 0, { moving: true, ms: 220 })
   const press = useEased(at?.down ? 0.82 : 1, { moving: true, ms: 200 })
   const style = useAnimatedStyle(

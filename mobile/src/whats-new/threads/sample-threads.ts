@@ -2,8 +2,8 @@ import type { AgentListRow } from '../../agents/agent-list-rows'
 
 type Sample = {
   chat: string
-  project: string
-  computer: string
+  /** Its project and computer. */
+  origin: string
   agent: 'claude' | 'codex'
   state: 'waiting' | 'working' | 'done' | 'idle'
   minutesAgo: number
@@ -11,14 +11,12 @@ type Sample = {
 }
 
 const MINUTE = 60_000
-/** The announcement loads as it is about to show, so its times read as now. */
-export const drawnAt = Date.now()
 
 export type SampleThread = Readonly<{ row: AgentListRow; origin: string }>
 
 /** A made-up thread in the shape the Threads list draws. */
-function sampleThread(sample: Sample): SampleThread {
-  const at = drawnAt - sample.minutesAgo * MINUTE
+function sampleThread(sample: Sample, now: number): SampleThread {
+  const at = now - sample.minutesAgo * MINUTE
   const { state } = sample
   const row: AgentListRow = {
     key: sample.chat,
@@ -38,7 +36,7 @@ function sampleThread(sample: Sample): SampleThread {
     entry: {
       worktreeId: sample.chat,
       workspaceName: sample.chat,
-      repo: sample.project,
+      repo: '',
       branch: 'main',
       pullRequest: sample.pullRequest,
       agent: {
@@ -58,70 +56,71 @@ function sampleThread(sample: Sample): SampleThread {
       }
     }
   }
-  return { row, origin: `${sample.project} · ${sample.computer}` }
+  return { row, origin: sample.origin }
 }
 
 /** The one that gets swiped, finished, and offered again. */
-export const FINISHED = sampleThread({
-  chat: 'Boost exact title matches',
-  project: 'acme-web',
-  computer: 'MacBook',
-  agent: 'claude',
-  state: 'done',
-  minutesAgo: 18,
-  pullRequest: { number: 482, state: 'open' }
-})
+const FINISHED = 3
 
 /** What needs you, then the rest by time, as the list has them. */
-export const THREADS: readonly SampleThread[] = [
-  sampleThread({
+const SAMPLES: readonly Sample[] = [
+  {
     chat: 'Keep focus on the card field',
-    project: 'acme-web',
-    computer: 'MacBook',
+    origin: 'acme-web · MacBook',
     agent: 'claude',
     state: 'waiting',
     minutesAgo: 4
-  }),
-  sampleThread({
+  },
+  {
     chat: 'Pick a page size for exports',
-    project: 'acme-api',
-    computer: 'Linux box',
+    origin: 'acme-api · Linux box',
     agent: 'codex',
     state: 'waiting',
     minutesAgo: 11
-  }),
-  sampleThread({
+  },
+  {
     chat: 'Retry failed Stripe events',
-    project: 'acme-api',
-    computer: 'Linux box',
+    origin: 'acme-api · Linux box',
     agent: 'codex',
     state: 'working',
     minutesAgo: 9
-  }),
-  FINISHED,
-  sampleThread({
+  },
+  {
+    chat: 'Boost exact title matches',
+    origin: 'acme-web · MacBook',
+    agent: 'claude',
+    state: 'done',
+    minutesAgo: 18,
+    pullRequest: { number: 482, state: 'open' }
+  },
+  {
     chat: 'Rewrite the first three steps',
-    project: 'acme-app',
-    computer: 'Mac mini',
+    origin: 'acme-app · Mac mini',
     agent: 'claude',
     state: 'working',
     minutesAgo: 26
-  }),
-  sampleThread({
+  },
+  {
     chat: 'Wait for the session cookie',
-    project: 'acme-web',
-    computer: 'MacBook',
+    origin: 'acme-web · MacBook',
     agent: 'codex',
     state: 'done',
     minutesAgo: 42,
     pullRequest: { number: 479, state: 'merged' }
-  }),
-  sampleThread({
+  },
+  {
     chat: 'Check contrast on muted text',
-    project: 'acme-app',
-    computer: 'Mac mini',
+    origin: 'acme-app · Mac mini',
     agent: 'claude',
     state: 'idle',
     minutesAgo: 190
-  })
+  }
 ]
+
+/** Timed from when the announcement opens. */
+export function sampleThreads(now: number) {
+  const threads = SAMPLES.map((sample) => sampleThread(sample, now))
+  return { threads, finished: threads[FINISHED], now }
+}
+
+export type SampleThreads = ReturnType<typeof sampleThreads>

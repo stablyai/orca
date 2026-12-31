@@ -27,7 +27,7 @@ import { SceneFinger } from '../scene/SceneFinger'
 import { ScenePhone } from '../scene/ScenePhone'
 import { useEased } from '../scene/use-eased'
 import { useSceneSteps } from '../scene/use-scene-steps'
-import { FINISHED, THREADS } from './sample-threads'
+import { sampleThreads, type SampleThread, type SampleThreads } from './sample-threads'
 import { SampleThreadRow } from './SampleThreadRow'
 import { useSnoozeSample } from './use-snooze-sample'
 
@@ -39,7 +39,8 @@ const COMMIT = 210
 /** The Threads tab on a phone, then one row swiped away, then its snooze times. */
 export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps) {
   const colors = useMobileColors()
-  const snooze = useSnoozeSample()
+  const [sample] = useState(() => sampleThreads(Date.now()))
+  const snooze = useSnoozeSample(sample.now)
   const [toast, setToast] = useState<string | null>(null)
   const [snoozing, setSnoozing] = useState(true)
   const [picked, setPicked] = useState(false)
@@ -58,7 +59,7 @@ export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps
   return (
     <>
       <ScenePhone top={62} scale={0.76} dimmed={page > 0} moving={moving}>
-        <ThreadsScreen moving={moving} liftedOut={page === 1} />
+        <ThreadsScreen sample={sample} moving={moving} liftedOut={page === 1} />
       </ScenePhone>
       <LiftedPiece
         shown={page === 1 && toast === null}
@@ -69,7 +70,12 @@ export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps
         moving={moving}
       >
         {page === 1 ? (
-          <SwipeToFinish moving={moving} onTouched={onTouched} onToast={setToast} />
+          <SwipeToFinish
+            thread={sample.finished}
+            moving={moving}
+            onTouched={onTouched}
+            onToast={setToast}
+          />
         ) : null}
       </LiftedPiece>
       <LiftedPiece
@@ -80,14 +86,15 @@ export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps
         background={colors.sheetSurface}
         moving={moving}
       >
-        <SnoozeTimes choices={snooze.choices} picked={picked} />
+        <SnoozeTimes title={sample.finished.row.title} choices={snooze.choices} picked={picked} />
       </LiftedPiece>
       <SceneToast message={toast} />
     </>
   )
 }
 
-function ThreadsScreen({ moving, liftedOut }: { moving: boolean; liftedOut: boolean }) {
+function ThreadsScreen(props: { sample: SampleThreads; moving: boolean; liftedOut: boolean }) {
+  const { sample, moving, liftedOut } = props
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -99,9 +106,9 @@ function ThreadsScreen({ moving, liftedOut }: { moving: boolean; liftedOut: bool
           <Ellipsis size={NAV_BAR_ICON_SIZE} color={colors.textPrimary} />
         </View>
       </View>
-      {THREADS.map((thread, index) => (
+      {sample.threads.map((thread, index) => (
         <Arriving key={thread.row.key} order={index} moving={moving}>
-          <View style={liftedOut && thread === FINISHED && styles.gone}>
+          <View style={liftedOut && thread === sample.finished && styles.gone}>
             <SampleThreadRow thread={thread} />
           </View>
         </Arriving>
@@ -121,6 +128,7 @@ function Arriving(props: { order: number; moving: boolean; children: ReactNode }
 }
 
 function SwipeToFinish(props: {
+  thread: SampleThread
   moving: boolean
   onTouched: () => void
   onToast: (message: string | null) => void
@@ -156,9 +164,16 @@ function SwipeToFinish(props: {
     return () => clearTimeout(timer)
   }, [round, onToast, x, height])
 
+  // Reduce Motion turned on midway: rest where it would have stood.
+  useEffect(() => {
+    if (!moving) {
+      x.set(-ACTIONS)
+    }
+  }, [moving, x])
+
   const slide = (to: number, duration: number) =>
     x.set(withTiming(to, { duration, easing: Easing.bezier(0.22, 1, 0.36, 1) }))
-  useSceneSteps('swipe', demo, [
+  useSceneSteps('swipe', demo && moving, [
     [1000, () => setFinger({ x: 290, y: 30 })],
     [1400, () => setFinger({ x: 290, y: 30, down: true })],
     [1600, () => (slide(-ACTIONS, 560), setFinger({ x: 140, y: 30, down: true }))],
@@ -230,16 +245,17 @@ function SwipeToFinish(props: {
             </Animated.View>
           </View>
           <Animated.View style={[styles.swipeRow, rowStyle]}>
-            <SampleThreadRow thread={FINISHED} />
+            <SampleThreadRow thread={props.thread} />
           </Animated.View>
         </Animated.View>
       </GestureDetector>
-      <SceneFinger at={demo ? finger : null} />
+      <SceneFinger at={demo && moving ? finger : null} />
     </>
   )
 }
 
 function SnoozeTimes(props: {
+  title: string
   choices: ReturnType<typeof useSnoozeSample>['choices']
   picked: boolean
 }) {
@@ -250,7 +266,7 @@ function SnoozeTimes(props: {
       <View style={styles.snoozeHeader}>
         <Text style={styles.snoozeTitle}>{t('agents.threads.snooze', 'Snooze')}</Text>
         <Text style={styles.snoozeSubtitle} numberOfLines={1}>
-          {FINISHED.row.title}
+          {props.title}
         </Text>
       </View>
       <ListGroup>
