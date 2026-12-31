@@ -48,6 +48,9 @@ describe('background command redaction', () => {
       const stored = 'PORT=[redacted:env-value] deploy --token=[redacted:labeled-kv]'
       expect(read('PORT=3001 deploy --token=sekret123')).toBe(stored)
       expect(read(stored)).toBe(stored)
+      const marked = 'PORT=[redacted:env-value] curl -u [redacted:github-token] example.com'
+      expect(read(`PORT=3001 curl -u ${GITHUB_TOKEN} example.com`)).toBe(marked)
+      expect(read(marked)).toBe(marked)
       // A value a shell reads past the first space, a token that crosses it, or a command that is
       // not plain words and could carry another value, stays whole.
       for (const whole of [
@@ -66,10 +69,32 @@ describe('background command redaction', () => {
         'KEY=1 read pw <<< horse',
         'KEY=1 echo ${KEY2:=horse}',
         'KEY=1 deploy -p=horse',
-        'AUTH=Bearer sekret123 deploy'
+        'KEY=1 deploy --token horse',
+        'KEY=1 curl -sSu me:horse example.com',
+        'AUTH=Bearer sekret123 deploy',
+        'AUTH=Basic dXNlcjpwYXNz'
       ]) {
         expect(read(whole)).toBe(`${whole.slice(0, whole.indexOf('='))}=[redacted:env-value]`)
       }
     }
+    // A Claude task's description shown in place of its command is prose and stays hidden whole.
+    expect(
+      readClaudeBackgroundAgentTasks({
+        background_tasks: [
+          { id: 'b1', type: 'local_bash', status: 'running', description: 'KEY=1 see the notes' }
+        ]
+      }).runningNonAgentTasks[0]?.command
+    ).toBe('KEY=[redacted:env-value]')
+    // Codex and ACP shells carry the command as the child's description.
+    expect(
+      childWorkBackgroundCommands([
+        {
+          kind: 'command',
+          state: 'working',
+          membership: 'live',
+          description: 'PORT=3001 npm start'
+        }
+      ])
+    ).toEqual(['PORT=[redacted:env-value] npm start'])
   })
 })
