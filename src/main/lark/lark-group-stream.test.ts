@@ -278,7 +278,14 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
       parentId: 'om_answer',
       senderOpenId: 'ou_stranger'
     })
-    await vi.waitFor(() => expect(g.posted().map(({ to }) => to)).toContain('om_stranger'))
+    await vi.waitFor(() =>
+      expect(g.server.ops).toContainEqual(
+        expect.objectContaining({
+          kind: 'private',
+          targetId: expect.stringMatching(/:ou_stranger$/)
+        })
+      )
+    )
     expect(g.fake.turns).toHaveLength(1)
   })
 
