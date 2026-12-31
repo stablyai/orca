@@ -18,6 +18,8 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { remembersInteractiveChatPicks } from '#shared/native-chat/input/native-chat-session-options'
 import { keepSessionPicksOnBot } from '../../../../bots/chats/bot-session-option-picks'
+import { syncBotGroupSeats } from '../../../../bots/chats/bot-launch-sync'
+import { changeOriginOf } from '../../callers/rpc-change-origin'
 import { botsBlockedByTeam } from '../../../../bots/access/bot-team-policy'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
@@ -220,10 +222,22 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: NativeChatSessionOptionsMutation,
-    handler: async (params, { runtime }) => {
+    handler: async (params, context) => {
+      const { runtime } = context
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
-        const bot = await keepSessionPicksOnBot(runtime.parts.bots.records, mutation)
+        const bot = await keepSessionPicksOnBot(
+          runtime.parts.bots.records,
+          mutation,
+          (saved, previous) =>
+            syncBotGroupSeats(
+              runtime,
+              saved.id,
+              saved,
+              previous,
+              changeOriginOf(context, 'composer')
+            )
+        )
         if (!bot && remembersInteractiveChatPicks(mutation.agent)) {
           runtime.parts.commands.clientSettings.updateNativeChatSessionOptions(mutation)
         }

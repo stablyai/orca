@@ -8,7 +8,7 @@ import {
 import { launchProcessSpecOnWindowsWorker } from './process-spec-worker-launch'
 
 /** Windows launches queue on one worker, and an antivirus scan can hold a single one for over 20 s. */
-const WORKER_START_ALLOWANCE_MS = 55_000
+export const WORKER_START_ALLOWANCE_MS = 55_000
 
 /** `sinceStartMs`: from the start of the process until main has its answer. */
 type ReadOnlyProbeResult = ProcessResult & { sinceStartMs?: number }
