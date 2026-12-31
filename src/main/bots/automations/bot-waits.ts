@@ -1,7 +1,7 @@
 // An agent's waits: one that ends unrun says so as a card in the chat it would have run in (its
 // person's Home Chat when that is gone), and is deleted. One whose run started needs no card: its run row says so.
 // Either way, each item linking the wait records how it ended.
-import type { Automation } from '#shared/automations/automation-definition'
+import type { Automation, OnceWaitArchiveReason } from '#shared/automations/automation-definition'
 import { botAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
 import {
   itemWaitEndedByRun,
@@ -45,7 +45,18 @@ export function runtimeBotWaits(runtime: OrcaRuntimeService): AutomationOnceEffe
       console.warn('[bots] could not show how a wait ended', error)
     }
   }
-  return waitEndEffects(runtime, expiredCard)
+  return waitEndEffects(runtime, expiredCard, async (automationId, reason) => {
+    const current = runtime.parts.commands.automations.show(automationId)
+    if (!current.once || current.archivedAt !== undefined) {
+      return { removed: false, id: automationId }
+    }
+    await runtime.parts.commands.automations.update(automationId, {
+      enabled: false,
+      archivedAt: Date.now(),
+      archivedReason: reason
+    })
+    return { removed: true, id: automationId }
+  })
 }
 
 /** The runtime calls ending a wait makes. */
@@ -58,15 +69,23 @@ export type WaitEndRuntime = {
   }
 }
 
-/** Deletes an ended wait, then records on its items how it ended. */
+type SettleEndedWait = (
+  automationId: string,
+  reason: OnceWaitArchiveReason
+) => Promise<{ removed: boolean; id: string }>
+
+/** Archives or removes an ended wait, then records on its items how it ended. */
 export function waitEndEffects(
   runtime: WaitEndRuntime,
-  expiredCard: (automation: Automation) => Promise<void>
+  expiredCard: (automation: Automation) => Promise<void>,
+  settleEndedWait?: SettleEndedWait
 ): AutomationOnceEffects {
+  const settle: SettleEndedWait =
+    settleEndedWait ?? ((id) => runtime.parts.commands.automations.removeEndedWait(id))
   return {
     expire: async (automation) => {
       await expiredCard(automation)
-      const result = await runtime.parts.commands.automations.removeEndedWait(automation.id)
+      const result = await settle(automation.id, 'expired')
       if (result.removed) {
         await runtime.parts.bots.botItems.waitEnded({
           ...itemWaitFacts(automation),
@@ -75,9 +94,9 @@ export function waitEndEffects(
       }
     },
     remove: async (automationId) => {
-      // Read first: the delete drops the wait's runs with it.
+      // Read first: legacy deletion drops the wait's runs with it.
       const ended = waitEndedByRun(runtime, automationId)
-      const result = await runtime.parts.commands.automations.removeEndedWait(automationId)
+      const result = await settle(automationId, 'finished')
       if (ended && result.removed) {
         await runtime.parts.bots.botItems.waitEnded(ended)
       }

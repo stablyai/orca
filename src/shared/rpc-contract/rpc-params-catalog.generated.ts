@@ -183,6 +183,7 @@ import {
   WriteRequest
 } from './artifacts/artifacts-params'
 import {
+  AutomationArchiveEndedWaits,
   AutomationCreate,
   AutomationId,
   AutomationList,
@@ -1557,6 +1558,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
   'artifacts.update': WriteRequest,
+  'automation.archiveEndedWaits': AutomationArchiveEndedWaits,
   'automation.cancelRun': AutomationRunRef,
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,

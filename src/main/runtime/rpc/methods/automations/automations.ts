@@ -12,6 +12,7 @@ import {
   attachAutomationRunWaiting
 } from '../../../../automations/observation/automation-run-waiting'
 import {
+  AutomationArchiveEndedWaits,
   AutomationCreate,
   AutomationId,
   AutomationList,
@@ -21,6 +22,7 @@ import {
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
+import { handleArchiveEndedWaits } from './automation-archive-ended-waits'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
@@ -108,12 +110,20 @@ export const AUTOMATION_METHODS = [
         userDataPath
       )
       const listed = botShareScopedView(context)?.['automation.list'](all) ?? all
-      const fired = firedWaits(context.runtime, listed.automations)
+      const activeAutomations = listed.automations.filter((entry) => entry.archivedAt === undefined)
+      const activeIds =
+        activeAutomations.length === listed.automations.length
+          ? null
+          : new Set(activeAutomations.map((entry) => entry.id))
+      const fired = firedWaits(context.runtime, activeAutomations)
       return {
         ...listed,
-        ...(await triggerOmissions(context, listed.automations, fired)),
-        ...pausedBotAutomationIds(context, listed.automations),
-        automations: listed.automations.map((entry) =>
+        ...(activeIds && listed.items
+          ? { items: listed.items.filter((item) => activeIds.has(item.automationId)) }
+          : {}),
+        ...(await triggerOmissions(context, activeAutomations, fired)),
+        ...pausedBotAutomationIds(context, activeAutomations),
+        automations: activeAutomations.map((entry) =>
           automationForClient(withLiveBotChatTitle(entry, context.runtime), context)
         ),
         ...(fired.length > 0
@@ -246,6 +256,27 @@ export const AUTOMATION_METHODS = [
         params.id,
         mutationOwner(params.id, params.expectedOwner, context)
       )
+    }
+  }),
+  defineMethod({
+    name: 'automation.archiveEndedWaits',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: AutomationArchiveEndedWaits,
+    handler: async (
+      params,
+      context
+    ): Promise<RpcResultByMethod['automation.archiveEndedWaits']> => {
+      const callerHint =
+        params.callerSessionId ?? context.orchestrationCompatibilityEvidence?.agentSessionId
+      refuseFromLookAround(callerHint, context)
+      return handleArchiveEndedWaits({
+        params,
+        context,
+        caller: chatOfCaller(callerHint, context),
+        userDataPath
+      })
     }
   }),
   defineMethod({

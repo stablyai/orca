@@ -3136,7 +3136,13 @@
       "queueFollowUps": "Bot çalışırken takip mesajlarını sıraya al",
       "queueFollowUpsDescription": "Takip mesajları, botun işini bitirmesini bekler. Kapalıyken bot bunları bir sonraki adımda okur. Slack etkilenmez.",
       "askAgentSwitch": "Bir botun ajanını değiştirmeden önce sor",
-      "askAgentSwitchDescription": "Ana sohbette ajanı değiştirmek, botun varsayılan ajanını da değiştirir."
+      "askAgentSwitchDescription": "Ana sohbette ajanı değiştirmek, botun varsayılan ajanını da değiştirir.",
+      "activityHistoryLimit": "Etkinlik kenar çubuğu geçmiş sınırı",
+      "activityHistoryLimitDescription": "Etkinlik kenar çubuğunda aynı anda gösterilen arşivlenmiş tek seferlik bot beklemelerinin üst sınırı. Bekleyen kontroller, çalışan görevler ve yinelenen zamanlamalar her zaman gösterilir.",
+      "activityHistoryLimitKeywordActivity": "etkinlik",
+      "activityHistoryLimitKeywordHistory": "geçmiş",
+      "activityHistoryLimitKeywordArchive": "arşiv",
+      "activityHistoryLimitKeywordWaits": "beklemeler"
     },
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
@@ -35196,7 +35202,23 @@
       "cancel": "İptal",
       "cancelNamed": "Beklemeyi iptal et: {{name}}",
       "noDeadline": "Son tarih yok",
-      "until": "{{time}} saatine kadar"
+      "until": "{{time}} saatine kadar",
+      "reasonExpired": "Süresi doldu",
+      "reasonCancelled": "İptal edildi",
+      "reasonFinished": "Tamamlandı",
+      "endedCount_one": "{{count}} sonlanan bekleme",
+      "endedCount_other": "{{count}} sonlanan bekleme",
+      "archivingEnded": "Arşivleniyor…",
+      "archiveEndedAction": "Sonlanan beklemeleri arşivle",
+      "showMoreEnded": "{{count}} sonlanan daha göster",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "Arşivlenen beklemeler ({{count}})",
+      "showMoreArchived": "{{count}} arşivlenen daha göster",
+      "showFewerArchived": "Daha az göster",
+      "archiveEndedSuccess_one": "{{count}} sonlanan bekleme arşivlendi",
+      "archiveEndedSuccess_other": "{{count}} sonlanan bekleme arşivlendi",
+      "archiveEndedUnsupportedHost": "Sonlanan beklemeleri arşivlemek için bu ana bilgisayarın Orca sunucusunu güncelleyin.",
+      "archiveEndedFailed": "Sonlanan beklemeler arşivlenemedi"
     },
     "composio": {
       "connectedAs": "{{label}} olarak bağlanıldı",

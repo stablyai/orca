@@ -1852,7 +1852,13 @@
       "queueFollowUps": "bot 工作时将后续消息排队",
       "queueFollowUpsDescription": "等待 bot 完成任务。关闭后，它会在下一步读取后续消息。Slack 不受影响。",
       "askAgentSwitch": "切换 bot 的智能体前询问",
-      "askAgentSwitchDescription": "在主聊天中切换智能体也会更改 bot 的默认智能体。"
+      "askAgentSwitchDescription": "在主聊天中切换智能体也会更改 bot 的默认智能体。",
+      "activityHistoryLimit": "活动侧边栏历史显示上限",
+      "activityHistoryLimitDescription": "在活动侧边栏中单次渲染的已归档一次性机器人等待的最大条数。待处理的等待、运行中的任务和定时计划始终会显示。",
+      "activityHistoryLimitKeywordActivity": "活动",
+      "activityHistoryLimitKeywordHistory": "历史",
+      "activityHistoryLimitKeywordArchive": "归档",
+      "activityHistoryLimitKeywordWaits": "等待"
     },
     "automaticUpdates": {
       "title": "更新方式",
@@ -34266,7 +34272,23 @@
       "cancel": "取消",
       "cancelNamed": "取消等待 {{name}}",
       "noDeadline": "无截止时间",
-      "until": "截至 {{time}}"
+      "until": "截至 {{time}}",
+      "reasonExpired": "已过期",
+      "reasonCancelled": "已取消",
+      "reasonFinished": "已完成",
+      "endedCount_one": "{{count}} 条已结束的等待",
+      "endedCount_other": "{{count}} 条已结束的等待",
+      "archivingEnded": "正在归档…",
+      "archiveEndedAction": "归档已结束的等待",
+      "showMoreEnded": "再显示 {{count}} 条已结束的等待",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "已归档的等待 ({{count}})",
+      "showMoreArchived": "再显示 {{count}} 条已归档的等待",
+      "showFewerArchived": "收起部分",
+      "archiveEndedSuccess_one": "已归档 {{count}} 条已结束的等待",
+      "archiveEndedSuccess_other": "已归档 {{count}} 条已结束的等待",
+      "archiveEndedUnsupportedHost": "请更新此主机的 Orca 服务器以归档已结束的等待。",
+      "archiveEndedFailed": "无法归档已结束的等待"
     },
     "connectorSetup": {
       "pill": {

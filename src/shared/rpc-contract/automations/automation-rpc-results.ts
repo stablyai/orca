@@ -29,6 +29,11 @@ type AutomationListed = TriggerOmissions &
 type AutomationRunList = { runs: readonly ReadonlyAutomationRun[]; run?: undefined }
 
 export type AutomationRpcResults = {
+  'automation.archiveEndedWaits': {
+    archivedIds: string[]
+    archivedCount: number
+    preservedCount: number
+  }
   'automation.cancelRun': { run: ReadonlyAutomationRun }
   'automation.create': AutomationSaved
   'automation.delete': { removed: boolean; id: string }

@@ -1,5 +1,5 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
-import type { Automation } from '#shared/automations/automation-definition'
+import type { Automation, OnceWaitArchiveReason } from '#shared/automations/automation-definition'
 import {
   isFinalAutomationRunStatus,
   type ReadonlyAutomationRun
@@ -11,6 +11,7 @@ import {
   onceRunFinished,
   onceStartRetryState
 } from '#shared/automation-once'
+import { isEligibleForOnceWaitAutoArchive } from '#shared/automations/once-wait-archive'
 import { scheduledStartRetryDue } from '#shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
@@ -31,8 +32,10 @@ export async function runDueAutomations(input: {
 }): Promise<void> {
   const { ctx, now } = input
   const automations = ctx.store.listAutomations()
-  // A wait is removed even while off; a schedule's runs only matter while it is on.
-  const tracked = automations.filter((automation) => automation.once || automation.enabled)
+  // Already-archived waits never re-run; unarchived waits still get swept even while disabled.
+  const tracked = automations.filter(
+    (automation) => automation.archivedAt === undefined && (automation.once || automation.enabled)
+  )
   const runsByAutomation =
     tracked.length > 0
       ? ctx.store.listAutomationRunsByAutomation?.(tracked.map((automation) => automation.id))
@@ -49,6 +52,9 @@ export async function runDueAutomations(input: {
       ? (runsByAutomation.get(automation.id) ?? [])
       : ctx.store.listAutomationRuns(automation.id)
     if (automation.once && (await removeFinishedWait(ctx, automation, runs))) {
+      continue
+    }
+    if (automation.once && (await archiveEndedWaitIfEligible(ctx, automation, runs, now))) {
       continue
     }
     if (!automation.enabled) {
@@ -140,6 +146,69 @@ async function removeFinishedWait(
     console.warn('[automations] could not remove a finished wait:', error)
     return false
   }
+}
+
+/** Auto-archives ended one-time waits (finished without removal hook, expired, or cancelled). */
+async function archiveEndedWaitIfEligible(
+  ctx: AutomationTriggerRunContext,
+  automation: Automation,
+  runs: readonly ReadonlyAutomationRun[],
+  now: number
+): Promise<boolean> {
+  if (!ctx.archiveOnceWait) {
+    return false
+  }
+  const reason = eligibleOnceArchiveReason(ctx, automation, runs, now)
+  if (!reason) {
+    return false
+  }
+  const automationId = automation.id
+  try {
+    return await ctx.inLane(automationId, async () => {
+      const current = ctx.store.listAutomations().find((entry) => entry.id === automationId)
+      if (!current?.once || current.archivedAt !== undefined) {
+        return true
+      }
+      const freshReason = eligibleOnceArchiveReason(
+        ctx,
+        current,
+        ctx.store.listAutomationRuns(automationId),
+        now
+      )
+      if (!freshReason) {
+        return false
+      }
+      return (await ctx.archiveOnceWait?.(automationId, freshReason, now)) ?? false
+    })
+  } catch (error) {
+    console.warn('[automations] could not archive an ended wait:', error)
+    return false
+  }
+}
+
+function eligibleOnceArchiveReason(
+  ctx: AutomationTriggerRunContext,
+  automation: Automation,
+  runs: readonly ReadonlyAutomationRun[],
+  now: number
+): OnceWaitArchiveReason | null {
+  const reason = isEligibleForOnceWaitAutoArchive(automation, runs, now, {
+    preservePausedBotExpiry: true
+  })
+  if (!reason) {
+    return null
+  }
+  // When ctx.once is wired, non-bot waits without a deadline still emit their expiry effect via runOnceDue.
+  if (
+    ctx.once &&
+    reason === 'expired' &&
+    automation.enabled &&
+    !automation.bot &&
+    automation.once?.by === undefined
+  ) {
+    return null
+  }
+  return reason
 }
 
 function sameOnceRefusalSkip(

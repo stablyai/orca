@@ -201,3 +201,11 @@ export const AutomationUpdate = lazyZodSchema(() =>
     expectedWorkspaceMode: z.literal('new_per_run').optional()
   })
 )
+
+export const AutomationArchiveEndedWaits = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    automationIds: z.array(z.string().min(1)).max(1_000).optional(),
+    callerSessionId: OptionalString
+  })
+)

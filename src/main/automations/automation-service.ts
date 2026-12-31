@@ -323,7 +323,21 @@ export class AutomationService {
         this.requestDispatch(automation, run, target, generation),
       launch: (automation, run, target, afterCreate) =>
         this.launchInLane(automation, run, target, generation, afterCreate),
-      once: this.once
+      once: this.once,
+      archiveOnceWait: async (automationId, reason, archivedAt) => {
+        const current = this.store.listAutomations().find((entry) => entry.id === automationId)
+        if (!current?.once || current.archivedAt !== undefined) {
+          return false
+        }
+        this.store.updateAutomation(automationId, {
+          enabled: false,
+          archivedAt,
+          archivedReason: reason
+        })
+        await this.store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
+        this.publishAutomationsChanged({ reason: 'definition' })
+        return true
+      }
     }
   }
 

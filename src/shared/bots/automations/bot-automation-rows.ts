@@ -4,7 +4,7 @@ import type {
   AutomationConnectorEventTrigger,
   AutomationEventTrigger
 } from '../../automation-event-triggers'
-import type { Automation } from '../../automations/automation-definition'
+import type { Automation, OnceWaitArchiveReason } from '../../automations/automation-definition'
 import {
   getAutomationRunLastRunAt,
   type AutomationRun,
@@ -152,6 +152,10 @@ export type BotAutomationRow<A extends BotAutomationRowFacts = BotAutomationFact
   createdAt?: number
   /** Its newest run, paused or not; absent with no runs and from hosts before this field. */
   lastRun?: BotAutomationLastRun
+  /** When a one-time wait was archived; absent from hosts before this field. */
+  archivedAt?: number
+  /** Why a one-time wait was archived; absent from hosts before this field. */
+  archivedReason?: OnceWaitArchiveReason
 }
 
 type BotAutomationLastRun = { status: AutomationRunStatus; at: number }
@@ -207,9 +211,14 @@ export function botAutomationRows(
   automations: readonly Automation[],
   runs: readonly BotAutomationRunFacts[]
 ): BotAutomationRow[] {
-  const createdAt = new Map(automations.map((automation) => [automation.id, automation.createdAt]))
-  return buildBotAutomationRows(automations.map(botAutomationFacts), runs).map((row) => ({
-    ...row,
-    createdAt: createdAt.get(row.automation.id)
-  }))
+  const byId = new Map(automations.map((automation) => [automation.id, automation]))
+  return buildBotAutomationRows(automations.map(botAutomationFacts), runs).map((row) => {
+    const full = byId.get(row.automation.id)
+    return {
+      ...row,
+      createdAt: full?.createdAt,
+      ...(full?.archivedAt !== undefined ? { archivedAt: full.archivedAt } : {}),
+      ...(full?.archivedReason !== undefined ? { archivedReason: full.archivedReason } : {})
+    }
+  })
 }

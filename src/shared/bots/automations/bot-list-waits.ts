@@ -24,10 +24,17 @@ function waitRuns(automationIds: string[], runsOf: WaitRunsOf): ReturnType<WaitR
 }
 
 export function listBotWaits(
-  automations: readonly Pick<Automation, 'id' | 'name' | 'once' | 'bot'>[],
+  automations: readonly (Pick<Automation, 'id' | 'name' | 'once' | 'bot'> &
+    Partial<Pick<Automation, 'enabled' | 'archivedAt'>>)[],
   runsOf: WaitRunsOf
 ): BotListWaits {
-  const waiting = automations.filter((automation) => automation.once && automation.bot?.botId)
+  const waiting = automations.filter(
+    (automation) =>
+      automation.once &&
+      automation.bot?.botId &&
+      automation.enabled !== false &&
+      automation.archivedAt === undefined
+  )
   const runs = waitRuns(
     waiting.map((automation) => automation.id),
     runsOf

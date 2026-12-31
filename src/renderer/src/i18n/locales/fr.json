@@ -2451,7 +2451,13 @@
       "queueFollowUps": "Mettre les messages en attente pendant le travail du bot",
       "queueFollowUpsDescription": "Les messages suivants restent en file d’attente jusqu’à ce que le bot ait terminé. Si cette option est désactivée, le bot les lit à sa prochaine étape. Slack n’est pas concerné.",
       "askAgentSwitch": "Demander avant de changer l’agent d’un bot",
-      "askAgentSwitchDescription": "Changer d’agent dans Home Chat modifie aussi l’agent par défaut du bot."
+      "askAgentSwitchDescription": "Changer d’agent dans Home Chat modifie aussi l’agent par défaut du bot.",
+      "activityHistoryLimit": "Limite d’historique de la barre latérale Activité",
+      "activityHistoryLimitDescription": "Nombre maximal d’attentes uniques archivées de bots affichées simultanément dans la barre latérale Activité. Les attentes en cours, les tâches actives et les planifications récurrentes restent toujours affichées.",
+      "activityHistoryLimitKeywordActivity": "activité",
+      "activityHistoryLimitKeywordHistory": "historique",
+      "activityHistoryLimitKeywordArchive": "archive",
+      "activityHistoryLimitKeywordWaits": "attentes"
     },
     "windowMaterial": {
       "description": "Ce qui apparaît derrière les terminaux translucides. Nécessite un redémarrage.",
@@ -34936,7 +34942,25 @@
       "cancel": "Annuler",
       "cancelNamed": "Ne plus attendre {{name}}",
       "noDeadline": "Pas d’échéance",
-      "until": "Jusqu’à {{time}}"
+      "until": "Jusqu’à {{time}}",
+      "reasonExpired": "Expirée",
+      "reasonCancelled": "Annulée",
+      "reasonFinished": "Terminée",
+      "endedCount_one": "{{count}} attente terminée",
+      "endedCount_many": "{{count}} attentes terminées",
+      "endedCount_other": "{{count}} attentes terminées",
+      "archivingEnded": "Archivage…",
+      "archiveEndedAction": "Archiver les attentes terminées",
+      "showMoreEnded": "Afficher {{count}} terminées de plus",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "Attentes archivées ({{count}})",
+      "showMoreArchived": "Afficher {{count}} archivées de plus",
+      "showFewerArchived": "Afficher moins",
+      "archiveEndedSuccess_one": "{{count}} attente terminée archivée",
+      "archiveEndedSuccess_many": "{{count}} attentes terminées archivées",
+      "archiveEndedSuccess_other": "{{count}} attentes terminées archivées",
+      "archiveEndedUnsupportedHost": "Mettez à jour le serveur Orca de cet hôte pour archiver les attentes terminées.",
+      "archiveEndedFailed": "Impossible d’archiver les attentes terminées"
     },
     "groups": {
       "needsYou": "· A besoin de vous",

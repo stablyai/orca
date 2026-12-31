@@ -1667,7 +1667,13 @@
       "queueFollowUps": "Poner los mensajes en cola mientras el bot trabaja",
       "queueFollowUpsDescription": "Espera a que el bot termine. Si se desactiva, lee los mensajes de seguimiento en su próximo paso. No afecta a Slack.",
       "askAgentSwitch": "Preguntar antes de cambiar el agente de un bot",
-      "askAgentSwitchDescription": "Cambiar de agente en Home Chat también cambia el agente predeterminado del bot."
+      "askAgentSwitchDescription": "Cambiar de agente en Home Chat también cambia el agente predeterminado del bot.",
+      "activityHistoryLimit": "Límite del historial de la barra lateral de Actividad",
+      "activityHistoryLimitDescription": "Número máximo de esperas únicas archivadas de bots que se muestran a la vez en la barra lateral de Actividad. Las esperas pendientes, las tareas en ejecución y las programaciones recurrentes siempre se muestran.",
+      "activityHistoryLimitKeywordActivity": "actividad",
+      "activityHistoryLimitKeywordHistory": "historial",
+      "activityHistoryLimitKeywordArchive": "archivo",
+      "activityHistoryLimitKeywordWaits": "esperas"
     },
     "windowMaterial": {
       "description": "Lo que se ve detrás de los terminales translúcidos. Requiere reiniciar.",
@@ -35416,7 +35422,25 @@
       "cancel": "Cancelar",
       "cancelNamed": "Dejar de esperar a {{name}}",
       "noDeadline": "Sin fecha límite",
-      "until": "Límite: {{time}}"
+      "until": "Límite: {{time}}",
+      "reasonExpired": "Vencida",
+      "reasonCancelled": "Cancelada",
+      "reasonFinished": "Finalizada",
+      "endedCount_one": "{{count}} espera finalizada",
+      "endedCount_many": "{{count}} esperas finalizadas",
+      "endedCount_other": "{{count}} esperas finalizadas",
+      "archivingEnded": "Archivando…",
+      "archiveEndedAction": "Archivar esperas finalizadas",
+      "showMoreEnded": "Mostrar {{count}} finalizadas más",
+      "historyShownOfTotal": "{{shown}} / {{total}}",
+      "archivedToggle": "Esperas archivadas ({{count}})",
+      "showMoreArchived": "Mostrar {{count}} archivadas más",
+      "showFewerArchived": "Mostrar menos",
+      "archiveEndedSuccess_one": "Se archivó {{count}} espera finalizada",
+      "archiveEndedSuccess_many": "Se archivaron {{count}} esperas finalizadas",
+      "archiveEndedSuccess_other": "Se archivaron {{count}} esperas finalizadas",
+      "archiveEndedUnsupportedHost": "Actualiza el servidor de Orca de este host para archivar las esperas finalizadas.",
+      "archiveEndedFailed": "No se pudieron archivar las esperas finalizadas"
     },
     "groups": {
       "needsYou": "· Te necesita",

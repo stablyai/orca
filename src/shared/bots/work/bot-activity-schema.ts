@@ -2,6 +2,7 @@
 // draws, salvaging so a newer host's row kind, dot, origin or status drops a line, not the feed.
 import * as z from 'zod'
 import type { AgentDotState } from '../../agent-dot-state'
+import { ONCE_WAIT_ARCHIVE_REASONS } from '../../automations/automation-definition'
 import type { AutomationRunStatus } from '../../automations/history/automation-run'
 import { CONNECTOR_SOURCES } from '../../connectors/external-conversation-link'
 import {
@@ -154,7 +155,9 @@ const automationRowSchema = lazyZodSchema(() =>
     lastRun: salvagedOptional(
       'lastRun',
       z.looseObject({ status: z.enum(AUTOMATION_RUN_STATUSES), at: z.number() })
-    )
+    ),
+    archivedAt: salvagedOptional('archivedAt', z.number()),
+    archivedReason: salvagedOptional('archivedReason', z.enum(ONCE_WAIT_ARCHIVE_REASONS))
   })
 )
 
@@ -165,6 +168,8 @@ export const BotActivityViewSchema = lazyZodSchema(() =>
     completed: salvagingArray(activityRowSchema),
     automations: salvagingArray(automationRowSchema),
     waits: salvagingArray(automationRowSchema),
+    endedWaits: salvagedOptional('endedWaits', salvagingArray(automationRowSchema)),
+    archivedWaits: salvagedOptional('archivedWaits', salvagingArray(automationRowSchema)),
     readAt: salvagedOptional('readAt', z.number()),
     upNext: salvagedOptional('upNext', upNextSchema)
   })

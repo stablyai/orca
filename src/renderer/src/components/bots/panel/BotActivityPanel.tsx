@@ -452,11 +452,21 @@ function BotActivityTab({
             <BotUpcomingSection
               bot={bot}
               rows={automationRows}
+              endedWaits={activity.endedWaits}
+              archivedWaits={activity.archivedWaits}
+              readOnly={readOnly}
+              onRefreshActivity={activityRead.refresh}
               hiddenKeys={hiddenCardKeys}
               deletion={deletion}
               panelFallback={scroll}
               upNext={activity.upNext?.state}
-              hasAutomations={activity.automations.length + activity.waits.length > 0}
+              hasAutomations={
+                activity.automations.length +
+                  activity.waits.length +
+                  (activity.endedWaits?.length ?? 0) +
+                  (activity.archivedWaits?.length ?? 0) >
+                0
+              }
               hasConnectorNeed={hasConnectorNeed}
               now={clock}
             />

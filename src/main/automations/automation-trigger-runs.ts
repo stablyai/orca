@@ -1,5 +1,8 @@
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
-import type { Automation } from '../../shared/automations/automation-definition'
+import type {
+  Automation,
+  OnceWaitArchiveReason
+} from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-event-triggers'
 import type { Store } from '../persistence/loading-store/store'
@@ -54,6 +57,12 @@ export type AutomationTriggerRunContext = {
     afterCreate?: () => Promise<unknown>
   ): void
   once: AutomationOnceEffects | null
+  /** Persists archive state for an ended one-time wait without deleting its history. */
+  archiveOnceWait?: (
+    automationId: string,
+    reason: OnceWaitArchiveReason,
+    now: number
+  ) => Promise<boolean>
 }
 
 export async function runScheduledOccurrence(
