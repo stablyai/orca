@@ -222,10 +222,12 @@ export function addressesOther(msg: TelegramMessage, botId: string, username: st
   if (msg.forward_origin) {
     return false
   }
-  const text = msg.text ?? msg.caption ?? ''
+  // A folded album opens with its first caption, but keeps only its first item's entities.
+  const opening = msg.album?.find((item) => item.caption?.trim()) ?? msg
+  const text = opening.text ?? opening.caption ?? ''
   const trimmed = text.trimStart()
   const offset = text.length - trimmed.length
-  const entities = msg.entities ?? msg.caption_entities
+  const entities = opening.entities ?? opening.caption_entities
   // A person without a @username is mentioned by name.
   const byName = entities?.find((e) => e.type === 'text_mention' && e.offset === offset)
   if (byName) {
