@@ -15,6 +15,7 @@ import {
   readWorktreeRemovalConfig
 } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
+  assertNoUnshownChanges,
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
 } from '../../../workspaces/removal/registered-local-worktree-preflight'
@@ -86,6 +87,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowFailedArchiveHook: boolean
   allowUnverifiedPtyStop: boolean
   keepCompanionChanges?: boolean
+  keepUncommittedChanges?: boolean
   deleteBranch: boolean
   backgroundBranchProof?: boolean
   verifiedMergedBranch?: VerifiedMergedBranchHead
@@ -134,7 +136,13 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       args.allowUnverifiedPtyStop,
       args.keepCompanionChanges
     )
-  // A phone's refusal must not come only after the archive script has run.
+  const isCheckoutMissing = async (): Promise<boolean> =>
+    (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
+    (await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
+  // A phone's refusal must not come only after the archive script has run; what the script writes may go.
+  if (args.keepUncommittedChanges && !(await isCheckoutMissing())) {
+    await assertNoUnshownChanges(repo, canonicalPath, initialLinks, localOptions)
+  }
   if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
     await assertCompanionsClean()
   }
@@ -143,10 +151,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       warning = `orca.yaml archive hook skipped for ${canonicalPath}; pass --run-hooks to run it.`
       console.warn(`[hooks] ${warning}`)
       archiveHookSkipped = { reason: 'skipped' }
-    } else if (
-      (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
-      (await isCheckoutMarkerAbsentForArchiveHook(canonicalPath, localOptions))
-    ) {
+    } else if (await isCheckoutMissing()) {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
@@ -175,6 +180,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       : initialLinks
   const reuse =
     !args.isArchive &&
+    !args.keepUncommittedChanges &&
     !(hooks?.scripts.archive && args.runHooks) &&
     !registeredWorktree.locked &&
     args.target.checkoutGuard?.gitdir

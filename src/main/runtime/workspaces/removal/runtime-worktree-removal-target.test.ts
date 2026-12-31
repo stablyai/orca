@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, open, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  realpath,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -195,13 +204,18 @@ it.each([
   }
 )
 
-it("keeps a file that a phone's delete sheet did not show", async () => {
+it("keeps a file that a phone's delete sheet did not show, before the archive script runs", async () => {
   const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
   try {
+    const withScript = {
+      ...repo,
+      hookSettings: { scripts: { setup: '', archive: 'echo ran > archive-ran.txt' } }
+    }
     const store = partialRuntimeStore({
       getProjects: () => [],
-      getRepos: () => [repo],
-      getRepo: (id) => (id === repo.id ? repo : undefined)
+      getProjectHostSetups: () => [],
+      getRepos: () => [withScript],
+      getRepo: (id) => (id === repo.id ? withScript : undefined)
     })
     const rpc = new RpcDispatcher({
       runtime: new OrcaRuntimeService(store),
@@ -216,6 +230,7 @@ it("keeps a file that a phone's delete sheet did not show", async () => {
         worktree: `id:${repo.id}::${canonicalPath}`,
         force: true,
         keepUncommittedChanges: true,
+        runHooks: true,
         waitForBackgroundRemoval: true
       }
     })
@@ -223,7 +238,7 @@ it("keeps a file that a phone's delete sheet did not show", async () => {
       ok: false,
       error: { message: expect.stringContaining('unseen.txt') }
     })
-    expect(await readFile(join(path, 'unseen.txt'), 'utf8')).toBe('work')
+    expect((await readdir(path)).sort()).toEqual(['.git', 'unseen.txt'])
   } finally {
     await removeTree(scratch)
   }

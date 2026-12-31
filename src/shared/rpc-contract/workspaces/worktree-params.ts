@@ -135,7 +135,8 @@ export const WorktreeRemove = lazyZodSchema(() =>
     allowFailedArchiveHook: OptionalBoolean,
     // A phone's delete, forwarded to its recipe environment: force keeps the other repositories' changes. Older hosts strip it.
     keepCompanionChanges: OptionalBoolean,
-    // A phone's forced delete that named no changes: refuse if there are any. Older hosts strip it.
+    // A phone's forced delete whose sheet showed no changes: refuse, before any hook, if there are some. Older hosts
+    // strip it and delete.
     keepUncommittedChanges: OptionalBoolean,
     // Reply with Git's outcome instead of on acceptance; older hosts strip it and answer `removing: true` (#35135).
     waitForBackgroundRemoval: OptionalBoolean,

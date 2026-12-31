@@ -41,7 +41,10 @@ import {
 } from './registered-worktree-removal-reads'
 import { findExistingWorktreeSymlinkPaths } from '../../git/worktrees/content-paths/worktree-symlink-detection'
 import { nativeWindowsMarkerMissing } from '../../git/worktrees/removal/windows-worktree-removal'
-import { WorktreeStatusRefusal } from '../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  WorktreeStatusRefusal,
+  assertWorktreeCleanForRemoval
+} from '../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
@@ -155,6 +158,34 @@ export async function runRegisteredArchiveHook(args: {
   })
 }
 
+function removalPreflightError(error: unknown, path: string, force: boolean): Error {
+  if (error instanceof CheckoutIdentityRefusal) {
+    return error
+  }
+  if (error instanceof WorktreeStatusRefusal) {
+    return new Error([error.message, path, error.stdout?.trim()].filter(Boolean).join('\n'))
+  }
+  return new Error(formatWorktreeRemovalError(error, path, force))
+}
+
+/** For a delete whose confirm showed no changes; the forced removal still checks submodule work. */
+export async function assertNoUnshownChanges(
+  repo: Repo,
+  path: string,
+  linkedPaths: readonly string[],
+  options: LocalProjectWorktreeGitOptions
+): Promise<void> {
+  try {
+    await assertWorktreeCleanForRemoval(path, false, {
+      ...options,
+      ignoredUntrackedPaths: await readIgnoredWorktreeLinks(repo, path, linkedPaths, options),
+      onlyShownChanges: true
+    })
+  } catch (error) {
+    throw removalPreflightError(error, path, false)
+  }
+}
+
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
@@ -244,15 +275,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
   } catch (error) {
-    if (error instanceof CheckoutIdentityRefusal) {
-      throw error
-    }
-    if (error instanceof WorktreeStatusRefusal) {
-      throw new Error(
-        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
-      )
-    }
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+    throw removalPreflightError(error, canonicalWorktreePath, force)
   }
   return {
     refreshed,

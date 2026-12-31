@@ -133,7 +133,7 @@ export async function cleanupStoredWorktreeCompanions(
   })
 }
 
-export async function cleanupCompanionMembersForWorktree(args: {
+export async function cleanupCompanionMembersForWorktree(request: {
   taskFolderRoot: string
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
@@ -147,6 +147,8 @@ export async function cleanupCompanionMembersForWorktree(args: {
   isRetry?: boolean
   onRemainingMembers?: (remaining: TaskFolderMemberCheckout[]) => void
 }): Promise<void> {
+  // As in the check before it, only kept changes may stop the delete of these repositories.
+  const args = { ...request, force: request.force || request.keepCompanionChanges }
   const rootIdentity = await assertRealTaskFolderRoot(args.taskFolderRoot)
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
   const manifestPath = path.join(args.taskFolderRoot, '.orca-task-folder.json')
@@ -228,7 +230,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
               })
             : assertCompanionSubmodulesSafe(member, args))
           await removeCompanionCheckout(member, checkedOutBranch, args)
-        } else if (!args.force && !args.keepCompanionChanges) {
+        } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
           if (!(await isTaskFolderMemberDeleted(member, args))) {
             throw new Error('Missing companion checkout')

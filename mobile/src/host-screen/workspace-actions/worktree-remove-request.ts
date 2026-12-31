@@ -12,7 +12,7 @@ type WorktreeRemoveHooks = {
   allowFailedArchiveHook?: true
 }
 
-/** Without `force` a current host refuses a worktree that holds uncommitted changes. */
+/** Without `force` a current host refuses, before the archive script runs, a checkout with changes the sheet did not show. */
 type WorktreeRemoveOptions = WorktreeRemoveHooks & { force: boolean }
 
 type WorktreeRemoveRequest =
@@ -52,7 +52,7 @@ function buildWorktreeRemoveRequest(
     kind: 'worktree',
     params: {
       worktree: `id:${item.worktreeId}`,
-      // Older hosts strip the field and delete as before: unforced, some refuse clean checkouts with submodules.
+      // The host checks for unshown changes itself; an older one strips that field and deletes as before.
       force: true,
       ...(force ? {} : { keepUncommittedChanges: true }),
       ...hooks,
