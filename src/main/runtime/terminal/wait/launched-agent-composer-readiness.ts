@@ -1,18 +1,18 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   classifyTerminalCreationFailure,
   readTerminalStartFailure,
   terminalExitError
-} from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 /** Fresh-launch signals require shell handoff plus dialog/provisional-header vetoes; shells also enable bracketed paste.
  * Captured-marker agents wait for their marker; others may fall back to tui-idle within the remaining budget.
  * Readiness alone never authorizes writing: the foreground guard must still admit the agent. */
 
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { draftPasteReadySignalHasMarker } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { nameOnlyIdleNeedsCorroboration } from './tui-idle-evidence'
 import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
 import type { PtyHostPart } from '../lifecycle/pty-host-part'

@@ -5,17 +5,17 @@ import { codexHomeRolloutRelativePath } from '../../codex/history/resume/codex-r
 import {
   agentForksConversations,
   agentForksThroughChat
-} from '../../../shared/agent-launch/startup/agent-resume-argv'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-launch/startup/agent-resume-argv'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { pendingAgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type {
   AiVaultPrepareChatForkArgs,
   AiVaultPrepareSessionResumeResult,
   AiVaultSessionResumePreparation
-} from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'

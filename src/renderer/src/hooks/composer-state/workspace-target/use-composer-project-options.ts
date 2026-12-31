@@ -16,11 +16,11 @@ import {
   buildProjectHostSetupOptions,
   type ProjectHostSetupOption
 } from '@/lib/workspace/creation/project-host-setup-options'
-import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
+import { pickerRepos } from '#shared/project/catalog/hidden-projects'
 import {
   getProjectGroupingSettings,
   type ProjectGroupingClientSettings
-} from '../../../../../shared/project/grouping/project-grouping-settings'
+} from '#shared/project/grouping/project-grouping-settings'
 
 /** The composer's project picker, grouped with the viewer's own project grouping settings. */
 export function useComposerProjectOptions(

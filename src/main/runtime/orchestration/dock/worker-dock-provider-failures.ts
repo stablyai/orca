@@ -67,7 +67,7 @@ export function workerDockFailureSink(
   }
 }
 
-export const providerFailureEligibleSql = `f.source = ? AND NOT EXISTS (
+const providerFailureEligibleSql = `f.source = ? AND NOT EXISTS (
   SELECT 1 FROM worker_dock_acknowledgments a WHERE a.source = f.source
     AND a.dispatch_id = f.id AND a.settlement = f.settlement)`
 

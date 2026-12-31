@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusBatchTransaction } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { createMissedAgentPanes } from './agent-status-missed-panes'
 import type { AgentStatusPaneRoutingIndex } from './agent-status-pane-routing-index'

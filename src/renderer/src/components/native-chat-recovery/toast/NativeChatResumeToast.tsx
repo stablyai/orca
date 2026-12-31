@@ -7,7 +7,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ResumeToastRow, ResumeToastView } from './native-chat-resume-toast-view'
 import { NativeChatResumeToastList } from './NativeChatResumeToastList'
 
-export type NativeChatResumeToastProps = {
+type NativeChatResumeToastProps = {
   view: ResumeToastView
   /** Set for a paired server; its chats are named with the machine. */
   machineName?: string

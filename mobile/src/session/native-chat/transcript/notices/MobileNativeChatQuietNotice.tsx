@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Pressable, Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { pressedStyle } from '../../../../theme/mobile-theme'
@@ -8,6 +8,7 @@ import {
   noticeLineHit,
   TRANSCRIPT_TEXT_INDENT
 } from '../messages/mobile-native-chat-message-styles'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 
 /** A notice as one muted line on the text column; a tap shows what it cuts. */
@@ -28,11 +29,15 @@ export function MobileNativeChatQuietNotice({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const [whole, setWhole] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: whole }}
-      onPress={() => setWhole(!whole)}
+      onPress={() => {
+        leaveTail?.(!whole)
+        setWhole(!whole)
+      }}
       onLongPress={onLongPress}
       style={({ pressed }) => [noticeLineHit, indented && styles.indented, pressed && pressedStyle]}
     >

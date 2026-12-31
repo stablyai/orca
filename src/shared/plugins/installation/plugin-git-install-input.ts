@@ -11,7 +11,7 @@ export type PluginGitInstallInputError =
   | 'invalid-git-url'
   | 'invalid-git-ref'
 
-export type PluginGitInstallInputParseResult =
+type PluginGitInstallInputParseResult =
   | ({ ok: true } & PluginGitInstallInput)
   | { ok: false; reason: PluginGitInstallInputError }
 

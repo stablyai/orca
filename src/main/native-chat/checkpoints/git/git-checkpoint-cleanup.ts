@@ -25,6 +25,9 @@ import { readCheckpointCommitMetadata } from './git-checkpoint-commit-metadata'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
+// SIGKILL would leave packed-refs.lock behind, which blocks every later ref deletion in the repository.
+const REF_DELETE_TERMINATION_GRACE_MS = 60_000
+
 /** Copy `fromRef` to `toRef` when the working tree matches the previous snapshot unchanged. */
 export async function copyGitCheckpointRefIfUnchanged(
   target: CheckpointGitTarget,
@@ -264,13 +267,17 @@ export async function deleteGitCheckpointRefs(
   }
   if (refs.size > 0) {
     const stdin = [...refs].map((ref) => `delete ${ref}\0\0`).join('')
-    await runCheckpointGit(gitTarget, [...gitDirArgs, 'update-ref', '--stdin', '-z'], { stdin })
+    await runCheckpointGit(gitTarget, [...gitDirArgs, 'update-ref', '--stdin', '-z'], {
+      stdin,
+      terminationGraceMs: REF_DELETE_TERMINATION_GRACE_MS
+    })
   }
   if (!wslDistro && resolvedCommonDir) {
     if (options.removeScopeIndexes && options.removeScopeIndexes.length > 0) {
       await removeCaptureIndexesForScopes(resolvedCommonDir, options.removeScopeIndexes)
     }
-    await sweepStaleCheckpointScratch(resolvedCommonDir)
+    // Not awaited: gigabytes of old folders would hold the workspace lock past the cleanup budget.
+    void sweepStaleCheckpointScratch(resolvedCommonDir)
   }
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return

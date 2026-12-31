@@ -1,9 +1,9 @@
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { canPreviewLanguage, isServerTemplateFilePath } from '@/lib/browser/documents/file-preview'
 import type { Translate } from '@/i18n/use-translate'
 
 /** How an editor surface previews a changed file, by editor language: a page, rendered Markdown, or neither. */
-export type ChangedFileView = 'page' | 'markdown' | 'source'
+type ChangedFileView = 'page' | 'markdown' | 'source'
 
 /** Where an explicit open action puts a changed file; each destination has one name and icon on every surface. */
 export type ChangedFileOpenTarget = 'orca-browser' | 'markdown-preview' | 'editor'

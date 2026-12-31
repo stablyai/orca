@@ -17,13 +17,10 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  MAIN_WINDOW_KEY,
-  type ProjectWindowClaim
-} from '../../../../../../shared/window-ownership/window-claims'
-import type { WindowMoveDestinationsResult } from '../../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { MAIN_WINDOW_KEY, type ProjectWindowClaim } from '#shared/window-ownership/window-claims'
+import type { WindowMoveDestinationsResult } from '#shared/window-ownership/window-ownership-contracts'
 import {
   claimWindowItem,
   currentWindowKey,

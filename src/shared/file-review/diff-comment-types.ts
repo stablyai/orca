@@ -31,11 +31,13 @@ export type DiffComment = {
   filePath: string
   /** Undefined means a legacy diff note. */
   source?: DiffCommentSource
-  /** Exact text selected when creating a markdown note, when available. */
+  /** Text the note was left on: the exact markdown selection, or an excerpt of the noted code. */
   selectedText?: string
   /** Inclusive range start. Must be <= lineNumber when present. */
   startLine?: number
   lineNumber: number
+  /** Set on markdown notes; lines of older ones may count the rich editor's serialized text. */
+  countsFileLines?: boolean
   body: string
   createdAt: number
   updatedAt?: number

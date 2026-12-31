@@ -1,5 +1,5 @@
 import { useAppStore } from '../../../index'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getIndexedAllWorktrees as getCachedAllWorktrees,
   getIndexedWorktreeMap as getCachedWorktreeMap

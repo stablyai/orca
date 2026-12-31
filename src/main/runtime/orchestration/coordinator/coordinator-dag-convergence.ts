@@ -1,7 +1,7 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { totalTaskCount } from '../db/tasks/task-status-queries'
 
-export type DagConvergence = 'empty' | 'all-done' | 'active'
+type DagConvergence = 'empty' | 'all-done' | 'active'
 
 export function evaluateDagConvergence(
   db: OrchestrationDb,

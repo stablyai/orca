@@ -1,5 +1,5 @@
-import { FISH_CWD_REPORT_BLOCK } from '../../../shared/shell/fish-cwd-report'
-import { ORCA_CLI_FISH_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
+import { FISH_CWD_REPORT_BLOCK } from '#shared/shell/fish-cwd-report'
+import { ORCA_CLI_FISH_PATH_RESTORE } from '#shared/shell/launch/orca-cli-shell-path'
 import { SHELL_STARTUP_FEATURE_ENV } from './shell-startup-features'
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from './posix-shell-startup-command'
 

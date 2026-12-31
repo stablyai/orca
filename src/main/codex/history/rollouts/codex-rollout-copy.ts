@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { link, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   clearDarwinFileFlags,
   removeStagedCopy,
