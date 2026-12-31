@@ -14,5 +14,3 @@ export const linearCommentWrittenSchema = z.looseObject({
   error: prText('error'),
   id: prText('id')
 })
-
-// Only true confirms a thread toggle; false and non-boolean replies must not imply a write.

@@ -14,7 +14,7 @@ import type { RelayRpcClient } from './relay-rpc-client'
 export type RelayRequestPort = Pick<RelayRpcClient, 'sendRequest'>
 
 /** A minted resume credential the caller may persist before installing, so a lost reply retries the same reqId. */
-export type PendingRelayResumeCredential = { token: string; hash: string; reqId: string }
+type PendingRelayResumeCredential = { token: string; hash: string; reqId: string }
 
 /**
  * Installs a resume credential's hash with the relay through the host, idempotent per reqId. Only the

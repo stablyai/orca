@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import { SkillRow } from './SkillRow'
 import { SkillDetailDialog } from './SkillDetailDialog'
 import {
@@ -68,6 +68,12 @@ export function SkillsList({
   const anchorIdRef = useRef<string | null>(null)
   const [detailSkill, setDetailSkill] = useState<DiscoveredSkill | null>(null)
   const [focusedId, setFocusedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (selectedIds.size === 0) {
+      anchorIdRef.current = null
+    }
+  }, [selectedIds.size])
 
   const shareSkill = (skill: DiscoveredSkill): void => onShare([skill])
   const deleteSkill = (skill: DiscoveredSkill): void => {

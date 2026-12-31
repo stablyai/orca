@@ -2,7 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 
-export const MAIN_WINDOW_APP_VIEWS = [
+const MAIN_WINDOW_APP_VIEWS = [
   'settings',
   'tasks',
   'automations',
@@ -14,15 +14,15 @@ export const MAIN_WINDOW_APP_VIEWS = [
   'app-update'
 ] as const
 
-export type MainWindowAppView = (typeof MAIN_WINDOW_APP_VIEWS)[number]
+type MainWindowAppView = (typeof MAIN_WINDOW_APP_VIEWS)[number]
 
-export type MainWindowAutomationRunNavigation = {
+type MainWindowAutomationRunNavigation = {
   readonly automationId: string
   readonly runId: string | null
   readonly hostId: ExecutionHostId
 }
 
-export type MainWindowAutomationBotFilter = {
+type MainWindowAutomationBotFilter = {
   readonly workspaceId: string
   readonly name: string
   readonly hostId: ExecutionHostId
@@ -39,7 +39,7 @@ export type OpenInMainWindowRequest = {
 
 const MAIN_WINDOW_APP_VIEW_SET: ReadonlySet<string> = new Set(MAIN_WINDOW_APP_VIEWS)
 
-export function isMainWindowAppView(value: unknown): value is MainWindowAppView {
+function isMainWindowAppView(value: unknown): value is MainWindowAppView {
   return typeof value === 'string' && MAIN_WINDOW_APP_VIEW_SET.has(value)
 }
 

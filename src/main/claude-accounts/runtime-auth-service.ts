@@ -1,14 +1,12 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
-import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
-import { errorMessage } from '../../shared/errors/error-message'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import { resolveLocalAccountRuntimeTarget } from '#shared/agent-accounts/local-account-runtime'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
-import {
-  deferUntilWslDistroRunning,
-  isWslDistroRunning
-} from '../wsl/discovery/wsl-background-distro-gate'
+import { stoppedWslUsageReason } from '../wsl/discovery/wsl-stopped-usage-read'
+import { deferUntilWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { writeOnceWslDistroRuns } from '../wsl/discovery/wsl-write-once-running'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
@@ -37,7 +35,7 @@ export class ClaudeRuntimeAuthService {
 
   constructor(
     private readonly store: Pick<Store, 'getSettings' | 'updateSettings'>,
-    private readonly isDistroRunning: (distro: string) => Promise<boolean> = isWslDistroRunning
+    private readonly stoppedReason = stoppedWslUsageReason
   ) {
     const args = { getSettings: () => store.getSettings(), dataRoot: this.dataRoot }
     this.router = new ClaudeProfileRouter({
@@ -70,12 +68,13 @@ export class ClaudeRuntimeAuthService {
   ): Promise<ClaudeRuntimeAuthPreparation> {
     const wsl = this.wslRouteFor(target)
     // Background quota polls must not boot stopped distros.
-    if (wsl && !(await this.isDistroRunning(wsl.distro))) {
+    const stoppedReason = wsl && (await this.stoppedReason(wsl.distro))
+    if (stoppedReason) {
       return {
         configDir: '',
         envPatch: {},
         provenance: 'profile:unavailable',
-        usageError: `WSL distro ${wsl.distro} is not running.`
+        usageError: stoppedReason
       }
     }
     try {

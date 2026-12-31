@@ -15,6 +15,8 @@ import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
 import { shownThreadTitle } from './thread-list-title'
+import { ThreadStartWslHostMenuItem } from './ThreadStartWslHostMenuItem'
+import { readTerminalBell } from './read-terminal-bell'
 import { captureThreadMenuTarget } from './thread-menu-target'
 import type { UnifiedThreadActions } from './unified-threads-store'
 
@@ -27,7 +29,6 @@ export function UnifiedThreadMenu({
   actions,
   archived = false,
   doneDisabled,
-  removable = true,
   snooze,
   onOpenChange,
   openThreadItems,
@@ -37,12 +38,11 @@ export function UnifiedThreadMenu({
   actions: UnifiedThreadActions
   archived?: boolean
   doneDisabled?: 'closing' | 'running'
-  removable?: boolean
   /** Absent where the view has no Snoozed section. */
   snooze?: 'snoozed' | 'available' | 'unavailable'
   onOpenChange?: (open: boolean) => void
   /** Items for a thread that is open in a tab; passed in to keep them out of the cards' startup code. */
-  openThreadItems?: (close: () => void) => ReactNode
+  openThreadItems?: ReactNode
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -53,8 +53,12 @@ export function UnifiedThreadMenu({
     onOpenChange?.(next)
   }
   const select = (action: () => void) => () => target?.run(action)
-  // Only activity events carry read state, including a running turn.
-  const markable = !archived && !thread.saved && (thread.unread || thread.latestEvent !== null)
+  // Only activity events and a terminal's bell carry read state. A snoozed thread shows none.
+  const markable =
+    !archived &&
+    snooze !== 'snoozed' &&
+    !thread.saved &&
+    (thread.unread || thread.latestEvent !== null)
   return (
     <ContextMenu open={open} onOpenChange={changeOpen}>
       <ContextMenuTrigger
@@ -95,6 +99,7 @@ export function UnifiedThreadMenu({
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent onTouchStart={keepTouchFromHoverCard}>
+        <ThreadStartWslHostMenuItem thread={thread} />
         <ContextMenuItem onSelect={select(() => actions.open(thread))}>
           <SquareArrowOutUpRight />
           {thread.saved
@@ -112,9 +117,11 @@ export function UnifiedThreadMenu({
         {markable ? (
           <ContextMenuItem
             onSelect={select(() =>
-              thread.unread
-                ? appStoreActions.acknowledgeAgents([thread.paneKey], undefined, 'explicit')
-                : appStoreActions.unacknowledgeAgents([thread.paneKey])
+              thread.plainTerminal
+                ? readTerminalBell(thread)
+                : thread.unread
+                  ? appStoreActions.acknowledgeAgents([thread.paneKey], undefined, 'explicit')
+                  : appStoreActions.unacknowledgeAgents([thread.paneKey])
             )}
           >
             {thread.unread ? <BellOff /> : <Bell />}
@@ -166,15 +173,11 @@ export function UnifiedThreadMenu({
             </ContextMenuSubContent>
           </ContextMenuSub>
         ) : null}
-        {openThreadItems?.(() => changeOpen(false))}
+        {openThreadItems}
         {!thread.plainTerminal ? (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem
-              variant="destructive"
-              disabled={!removable}
-              onSelect={select(() => actions.remove(thread))}
-            >
+            <ContextMenuItem variant="destructive" onSelect={select(() => actions.remove(thread))}>
               <Trash2 />
               {t('threads.delete', 'Delete thread')}
             </ContextMenuItem>

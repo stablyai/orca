@@ -1,4 +1,4 @@
-import { pathSpellingMatcher } from '../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import {
@@ -26,6 +26,7 @@ import {
   ZONE_CHROME_PX,
   ZONE_LINE_PX,
   ZONE_MIN_PX,
+  type DraftZoneEntry,
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
@@ -46,11 +47,7 @@ type DecoratorArgs = {
   pendingCommentTarget?: DiffCommentLineTarget | null
   // Markdown editors already bind this chord through their input bindings.
   addNoteShortcutEnabled?: boolean
-  onCreateComment?: (args: {
-    lineNumber: number
-    startLine?: number
-    body: string
-  }) => Promise<boolean>
+  onCreateComment?: DraftZoneEntry['createComment']
   imageUploadAddress?: GitHubImageIntake['address']
   draftPlaceholder?: string
   draftSubmitLabel?: string

@@ -24,7 +24,7 @@ type BrowserRowOwner = Pick<
   hasPendingMetadata(list: string): boolean
 }
 
-export type BrowserRowControls = {
+type BrowserRowControls = {
   mobileBrowserTabs: MobileBrowserTabOwnership
   headlessBrowserTabRows: HeadlessBrowserTabRows
   headlessBrowserTabs: HeadlessBrowserTabReconciliation
@@ -103,6 +103,8 @@ export function createBrowserRowControls(
       getOffscreenBrowser: () => browserHostBindings.offscreenBackend,
       isHeadlessOwned: (...tab) => mobileBrowserTabs.isHeadlessOwned(...tab),
       getNotifier: () => window.notifier,
+      getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
+      applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
       retireRow: (...row) => browserRowRetirement.retire(...row)
     },
     savedBrowserTabClose
@@ -152,8 +154,7 @@ function createClientHostedRows(
     isOwnerDevice: (pairedDeviceId) => host.botShareDevices?.isOwnerDevice(pairedDeviceId) ?? false,
     getEmitter: () => {
       const { notifier } = window
-      const send = notifier?.clientHostedBrowserRowsChanged
-      return send ? (event) => send.call(notifier, event) : null
+      return notifier ? (event) => notifier.clientHostedBrowserRowsChanged(event) : null
     }
   })
 }

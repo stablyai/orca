@@ -27,7 +27,7 @@ export type MobileNativeChatRowKeys = {
 export type MobileNativeChatRowSources = { identity: string[]; content: string[] }
 type Sources = MobileNativeChatRowSources
 
-export type MobileNativeChatAssignedRows = {
+type MobileNativeChatAssignedRows = {
   rows: readonly NativeChatMessage[]
   messages: readonly NativeChatMessage[]
   keyById: ReadonlyMap<string, string>
@@ -68,7 +68,7 @@ function sourcesOf(row: NativeChatMessage, owners: Map<NativeChatBlock, string>)
   return { identity, content: content.length > 0 ? content : identity }
 }
 
-export function prepareMobileNativeChatRowSources(messages: readonly NativeChatMessage[]) {
+function prepareMobileNativeChatRowSources(messages: readonly NativeChatMessage[]) {
   let owners: Map<NativeChatBlock, string> | undefined
   const cache = new WeakMap<NativeChatMessage, Sources>()
   return (row: NativeChatMessage): Sources => {
@@ -116,7 +116,7 @@ function sameRowIds(
   )
 }
 
-export function assignMobileNativeChatRowKeys(
+function assignMobileNativeChatRowKeys(
   previous: Assigned | null,
   rows: readonly NativeChatMessage[],
   messages: readonly NativeChatMessage[],
@@ -209,7 +209,6 @@ export function useMobileNativeChatRowKeys(
   presentation?: MobileNativeChatRunPresentation
 ): MobileNativeChatRowKeys & {
   runOwners: ReadonlyMap<string, string>
-  runPlacements: ReadonlyMap<string, string>
 } {
   // Commit snapshots only: discarded React renders must not become the next baseline. Kept per chat, so a
   // return keeps the keys its disclosures and reading place were saved under.
@@ -221,7 +220,6 @@ export function useMobileNativeChatRowKeys(
           scope: string
           displayed: Assigned & { distinct: boolean }
           serial: number
-          runPlacements: ReadonlyMap<string, string>
         }
     >()
   )
@@ -261,9 +259,6 @@ export function useMobileNativeChatRowKeys(
             () => runs.map((run) => run.sources)
           )
         }
-    const runPlacements = repeated
-      ? previous.runPlacements
-      : new Map(Array.from(displayed.keyById, ([row, owner]) => [owner, row]))
     return {
       scope,
       rows,
@@ -272,7 +267,6 @@ export function useMobileNativeChatRowKeys(
       ...physical,
       displayed,
       serial,
-      runPlacements,
       presentation,
       runs
     }
@@ -284,7 +278,6 @@ export function useMobileNativeChatRowKeys(
     let idByKey: Map<string, string> | undefined
     return {
       runOwners: assigned.displayed.keyById,
-      runPlacements: assigned.runPlacements,
       scope: assigned.scope,
       messages: assigned.messages,
       keyOf: (message: NativeChatMessage) => assigned.keyById.get(message.id) ?? message.id,

@@ -24,7 +24,8 @@ export type HostRepoListResource<Repo> = {
 // No usable connection stays idle; caching an empty reply would poison the next client’s list.
 export function useHostRepoList<Repo>(
   clientKey: unknown,
-  fetchRepos: (() => Promise<Repo[]>) | null
+  /** `live` for a reload; a first load may take what the page already read. */
+  fetchRepos: ((live: boolean) => Promise<Repo[]>) | null
 ): HostRepoListResource<Repo> {
   const [state, dispatch] = useReducer(
     hostRepoListReducer<Repo>,
@@ -62,7 +63,7 @@ export function useHostRepoList<Repo>(
   }, [clientKey])
 
   // Consumers depend on callback identity; read mutable inputs through refs.
-  const reload = useCallback(async (): Promise<Repo[]> => {
+  const read = useCallback(async (live: boolean): Promise<Repo[]> => {
     const fetchNow = fetchRef.current
     if (!fetchNow) {
       return []
@@ -77,7 +78,7 @@ export function useHostRepoList<Repo>(
     const request = (async (): Promise<Repo[]> => {
       dispatch({ type: 'requested' })
       try {
-        const repos = await fetchNow()
+        const repos = await fetchNow(live)
         // Client-key equality alone cannot fence stale A replies after A → B → A navigation.
         if (boundKeyRef.current !== requestKey || requestIdRef.current !== requestId) {
           return []
@@ -110,9 +111,10 @@ export function useHostRepoList<Repo>(
   const ensureLoaded = useCallback(
     (): Promise<Repo[]> =>
       inFlightRef.current ??
-      (needsHostRepoListFetch(stateRef.current) ? reload() : Promise.resolve(reposRef.current)),
-    [reload]
+      (needsHostRepoListFetch(stateRef.current) ? read(false) : Promise.resolve(reposRef.current)),
+    [read]
   )
+  const reload = useCallback(() => read(true), [read])
 
   return useMemo(() => ({ state, ensureLoaded, reload }), [ensureLoaded, reload, state])
 }

@@ -26,7 +26,7 @@ type LaneOwner = {
 }
 
 /** How one subscriber's lane runs each kind of waiting work. */
-export function subscriberLaneRunners(
+function subscriberLaneRunners(
   subscriber: Subscriber,
   owner: LaneOwner
 ): SubscriberDeliveryLaneRunners {
@@ -64,7 +64,7 @@ export function subscriberLaneRunners(
 }
 
 /** The newer fan-out's reads are fresher; a text-only commit never hides an owed queue read. */
-export function mergeSubscriberCatchUp(
+function mergeSubscriberCatchUp(
   pending: SubscriberCatchUp,
   next: SubscriberCatchUp
 ): SubscriberCatchUp | undefined {

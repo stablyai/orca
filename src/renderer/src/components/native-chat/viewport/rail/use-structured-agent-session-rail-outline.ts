@@ -13,8 +13,8 @@ import {
   type StructuredRailOutlineWindow
 } from './structured-agent-session-rail-outline'
 
-export const RAIL_OUTLINE_READ_RETRIES = 3
-export const RAIL_OUTLINE_READ_RETRY_BASE_MS = 2_000
+const RAIL_OUTLINE_READ_RETRIES = 3
+const RAIL_OUTLINE_READ_RETRY_BASE_MS = 2_000
 /** Defer cold outline reads past initial chat paint so opening a huge chat never blocks on rail history. */
 const RAIL_OUTLINE_DEFER_MS = 250
 const MAX_CACHED_RAIL_OUTLINES = 32

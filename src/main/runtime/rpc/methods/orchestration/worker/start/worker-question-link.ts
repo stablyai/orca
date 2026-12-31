@@ -4,7 +4,7 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { hasRunBindingKey } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import {
   callerMailTaker,
@@ -23,7 +23,7 @@ import { getRemoteOwnedQuestion } from '../../../../../orchestration/db/remote-o
 import { botRequestSenderName } from '../../../../../../bots/requests/bot-request-view'
 import type { WorkerStartInput } from './worker-start-input'
 
-export type WorkerQuestionLink =
+type WorkerQuestionLink =
   | {
       question: string
       linked: true
@@ -318,7 +318,7 @@ function formatOpenQuestionReminder(
 }
 
 /** The start receipt with the caller's open-question reminder, when it has one. */
-export function withOpenQuestion<T>(reminder: string | undefined, started: T): T {
+function withOpenQuestion<T>(reminder: string | undefined, started: T): T {
   return reminder && started && typeof started === 'object'
     ? ({ ...started, openQuestion: reminder } satisfies AddedReplyField<
         WorkerStartReceipt,

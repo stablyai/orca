@@ -18,6 +18,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import {
   CLAUDE_SESSION,
   FOLDER_ID,
@@ -136,18 +137,19 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
         journalSnapshot: () => snapshot
       }
     })
-    seam = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => journalDb.orchDb),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: (key) => (key === paneKey ? currentRow : null),
-      onAgentPaneChange: (listener) => {
-        paneListeners.add(listener)
-        return () => paneListeners.delete(listener)
-      },
-      actsForOf: () => 'owner',
-      promptsAudience: () => true
-    })
+    seam = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => journalDb.orchDb),
+        readHookRow: (key) => (key === paneKey ? currentRow : null),
+        onAgentPaneChange: (listener) => {
+          paneListeners.add(listener)
+          return () => paneListeners.delete(listener)
+        },
+        actsForOf: () => 'owner',
+        promptsAudience: () => true
+      })
+    )
     release = seam.watch(host, (event) => {
       if (event.kind !== 'snapshot') {
         events.push(event)

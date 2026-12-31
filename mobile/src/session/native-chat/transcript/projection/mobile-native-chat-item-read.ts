@@ -1,7 +1,7 @@
 import { createContext, type ContextType } from 'react'
 import * as z from 'zod'
-import { isAdmissibleAgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-schemas'
-import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { isAdmissibleAgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-schemas'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   bindDeferredRpcOperation,
   defineRpcOperation

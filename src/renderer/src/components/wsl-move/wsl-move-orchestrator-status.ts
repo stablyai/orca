@@ -6,8 +6,9 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
+import { wslMoveMovedNothing, wslMoveNotFoundText } from './WslMoveNotFoundLine'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
 import {
   showWslAutoMoveNotices,
@@ -15,7 +16,7 @@ import {
   wslAutoMoveNoticesGainNames
 } from './wsl-move-auto-move-notice'
 import type { WslAutoMoveNoticeProjectName } from './wsl-move-auto-move-notice-skipped'
-import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import { useAppStore } from '@/store'
 import {
   selectFolderWorkspaces,
@@ -25,7 +26,7 @@ import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-w
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** A skipped project's name, from this computer's row: another host's can carry the same id. */
 const projectName: WslAutoMoveNoticeProjectName = (id, kind) => {
@@ -84,7 +85,12 @@ function announce(
     if (wslMoveVisibleNotice(record)) {
       continue
     }
-    if (record.state.kind === 'done') {
+    if (wslMoveMovedNothing(record)) {
+      const message = wslMoveNotFoundText(translate, record)
+      if (message) {
+        toast(message)
+      }
+    } else if (record.state.kind === 'done') {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
           distro: record.distro

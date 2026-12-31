@@ -11,7 +11,7 @@ import {
   type OrcadBunFailure,
   type OrcadRuntimeFallbackState,
   type OrcadRuntimePair
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'

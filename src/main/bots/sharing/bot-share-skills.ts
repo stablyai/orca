@@ -6,14 +6,14 @@ import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_PACKAGE_SKILLS_MAX,
   BOT_AGENT_SKILLS_FOLDERS,
   BOT_OWN_SKILLS_FOLDER,
   type BotAgentSkillsFolder,
   type BotShareLeftOut
-} from '../../../shared/bots/sharing/bot-package'
+} from '#shared/bots/sharing/bot-package'
 import {
   checkSkillPackageShape,
   observeSkillPackage,
@@ -38,11 +38,11 @@ export type BotShareSkill = {
 }
 
 /** A project the bot links for skills, on this host. */
-export type BotShareSkillProject = { name: string; path: string }
+type BotShareSkillProject = { name: string; path: string }
 
 /** A linked project with the real folder its path resolved to (null: it could not be resolved),
  *  resolved once so the listing is read from, and kept under, the same folder. */
-export type BotShareSkillRoot = BotShareSkillProject & { real: string | null }
+type BotShareSkillRoot = BotShareSkillProject & { real: string | null }
 
 type Source = {
   skills: ScannedSkill[]

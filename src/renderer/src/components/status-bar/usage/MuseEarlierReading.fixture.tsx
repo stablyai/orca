@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRow } from './UsageRosterPanel'
 import { ProviderPanel } from './provider-usage-panel'

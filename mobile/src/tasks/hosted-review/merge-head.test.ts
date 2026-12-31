@@ -28,10 +28,7 @@ const otherPullRequest: DetailPayload = {
   provider: 'github',
   targetKey: 'other',
   headSha: 'h2',
-  reviewRequests: [],
-  latestReviews: [],
-  checks: [],
-  files: []
+  checks: []
 }
 
 it('holds a merge back until the commit on screen is known', () => {

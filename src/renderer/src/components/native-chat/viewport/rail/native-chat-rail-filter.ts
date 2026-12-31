@@ -11,7 +11,7 @@ import {
 import { getIntlLocale } from '@/i18n/i18n'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 
-export type NativeChatRailMatch = { start: number; end: number }
+type NativeChatRailMatch = { start: number; end: number }
 
 export type NativeChatRailResult = {
   item: NativeChatRailItem
@@ -60,7 +60,7 @@ export function filterNativeChatRailItems(
   return results
 }
 
-export type NativeChatRailRowDisplay = {
+type NativeChatRailRowDisplay = {
   text: string
   mark: NativeChatRailMatch | null
 }

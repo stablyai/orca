@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import {
   createPaletteSearchContext,
   type PaletteSearchContext
-} from '../../../../../../shared/palette-match/palette-ranking'
+} from '#shared/palette-match/palette-ranking'
 import { recomputeOn } from '@/lib/recompute-on'
 
 /** One clock for every source participating in the current search snapshot. */

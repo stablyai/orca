@@ -1,13 +1,13 @@
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import { getOriginGitHubApiRepository } from '../repositories/github-api-repository-remote-probe'
 import {
   resolveGitHubApiRepository,
   resolveGitHubApiRepositoryCandidates
 } from '../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
-import { getGitHubItemUrlRepository } from '../../../shared/worktree/github-linked-item-url'
-import { foldWwwHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import { getGitHubItemUrlRepository } from '#shared/worktree/github-linked-item-url'
+import { foldWwwHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 export async function resolvePullRequestLookupCandidates(
   repoPath: string,
   preference: IssueSourcePreference | undefined,

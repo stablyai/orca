@@ -1,17 +1,13 @@
-import type {
-  BaseRefDefaultResult,
-  BaseRefSearchResult,
-  Repo
-} from '../../../shared/repository/repo-types'
-import type { RuntimeRepoSearchRefs } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import type { BaseRefDefaultResult, BaseRefSearchResult, Repo } from '#shared/repository/repo-types'
+import type { RuntimeRepoSearchRefs } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   clampRepoSearchRefsLimit,
   getRepoSearchRefsProbeLimit,
   isRepoSearchRefsRequestLimit
-} from '../../../shared/git/refs/repo-search-limits'
+} from '#shared/git/refs/repo-search-limits'
 import type { RepoSearchRefSelectorForm } from '../../git/refs/resolution/legacy-ref-selectors'
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import {
   blockedWslGitForPath,
   guardWslUncPathAccess,

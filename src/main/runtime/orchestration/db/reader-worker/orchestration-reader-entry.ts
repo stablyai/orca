@@ -29,6 +29,7 @@ import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readBotGroupOutline } from '../../../../bots/groups/bot-group-outline-read'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
   readAutomationRunsDailyOutcomes,
@@ -39,7 +40,7 @@ import type {
   OrchestrationReaderRequest,
   OrchestrationReaderResponse
 } from './orchestration-reader-protocol'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-orchestration-reader')
 
@@ -151,6 +152,8 @@ function runRead(
       return readBotGroupOutline(connection, request.args)
     case 'inboxReply':
       return readInboxReply(connection, request.args)
+    case 'workerHandoffs':
+      return readWorkerHandoffs(connection, request.args)
     case 'mailboxesHoldingMail':
       return readMailboxesHoldingMail(connection, request.args)
     case 'orchestrationDailyOutcomes':

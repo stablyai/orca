@@ -24,7 +24,7 @@ import {
   type NativeChatRailTurnRows
 } from './native-chat-message-rail-items'
 
-export const NATIVE_CHAT_RAIL_IDLE_MS = 120
+const NATIVE_CHAT_RAIL_IDLE_MS = 120
 
 /** Hide the rail in narrow panes where its preview would cover the transcript. */
 export const NATIVE_CHAT_RAIL_MIN_WIDTH_PX = 512
