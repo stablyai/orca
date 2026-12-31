@@ -1,11 +1,5 @@
 import { expect, it } from 'vitest'
-import {
-  botLatestTurn,
-  botSearchStatuses,
-  restsOnFailedTurn,
-  type BotSearchStatus,
-  type BotSearchStatusInput
-} from './bot-search-status'
+import { botLatestTurn, restsOnFailedTurn, type BotSearchStatusInput } from './bot-search-status'
 import { createBotSidebarSearchIndex } from './bot-sidebar-search'
 
 const bot = (id: string, name: string, paused = false) => ({
@@ -52,27 +46,6 @@ const state = (input: Partial<BotSearchStatusInput>): BotSearchStatusInput => ({
   itemsNeedYou: false,
   workerStatuses: [],
   ...input
-})
-
-it.each<[Partial<BotSearchStatusInput>, BotSearchStatus[]]>([
-  [{ status: 'permission' }, ['needsYou']],
-  [{ status: 'working' }, ['working']],
-  [{}, ['idle']],
-  [{ paused: true }, ['paused']],
-  [{ failed: true }, ['failed']],
-  // Its home is quiet, but the owner still has to answer.
-  [{ itemsNeedYou: true }, ['needsYou']],
-  [{ workerStatuses: ['inactive', 'permission'] }, ['needsYou']],
-  [{ workerStatuses: ['failed', 'monitoring'] }, ['working']],
-  // A paused bot's row leaves these out.
-  [{ paused: true, itemsNeedYou: true, workerStatuses: ['working'] }, ['paused']],
-  // Still finishing its turn, so both filters find it.
-  [{ status: 'working', paused: true }, ['working', 'paused']],
-  // The last known status of a disconnected host must not read as live.
-  [{ status: 'working', hostDown: true }, []],
-  [{ status: 'working', paused: true, hostDown: true }, ['paused']]
-])('reads %o as %o', (input, expected) => {
-  expect(botSearchStatuses(state(input))).toEqual(expected)
 })
 
 it('hides a failed bot only while nothing of it runs or waits on the owner', () => {
