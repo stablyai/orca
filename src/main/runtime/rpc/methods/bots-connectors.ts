@@ -9,7 +9,6 @@ import {
   type LocalChatConnectorState
 } from '../../../../shared/bots/connectors/bot-connectors-view'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { hasUsableLinearAccess } from '../../../../shared/linear/linear-usable-access'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
@@ -233,7 +232,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
               : capabilities && !capabilities.ok
                 ? capabilities.message
                 : undefined,
-          linear: hasUsableLinearAccess(await runtime.linearStatus()),
+          linear: (await runtime.linearStatus()).connected,
           google: (await googleConnect?.accounts()) ?? [],
           googleApp: Boolean(await googleConnect?.client()),
           googleDefault: googleConnect ? await readGoogleDefaultAccount() : { email: null },

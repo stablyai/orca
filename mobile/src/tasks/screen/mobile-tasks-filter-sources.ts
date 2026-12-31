@@ -3,14 +3,11 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import type { TaskBoard } from './mobile-tasks-filter-selection'
 
-/** Sources the computer's Tasks settings show that still need connecting, or connecting again. */
+/** Sources the computer's Tasks settings show that still need connecting. */
 export function connectableTaskSources(model: ConnectionPresentationModel): TaskProvider[] {
-  const { connectedSources, gitlabMissing, linearNeedsReconnect, visibleProviders } = model
+  const { connectedSources, gitlabMissing, visibleProviders } = model
   return [
-    ...visibleProviders.filter(
-      (source) =>
-        !connectedSources.includes(source) || (source === 'linear' && linearNeedsReconnect)
-    ),
+    ...visibleProviders.filter((source) => !connectedSources.includes(source)),
     ...(gitlabMissing ? (['gitlab'] as const) : [])
   ]
 }
