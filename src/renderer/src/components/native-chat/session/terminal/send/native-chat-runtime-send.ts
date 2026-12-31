@@ -35,7 +35,7 @@ import {
 } from '#shared/agent-launch/startup/agent-tui-command-typing'
 // Runtime send for native chat: clear any unsubmitted TUI line, write the framed
 // body, then Enter as a SEPARATE delayed pty write. Kept apart from the pure
-// byte builders in native-chat-send.ts so those stay IO-free and unit-testable.
+// byte builders in native-chat-paste-bytes.ts so those stay IO-free and unit-testable.
 
 /** Cancellation suppresses remaining scheduled writes and is safe after completion. */
 export type NativeChatSendHandle = {

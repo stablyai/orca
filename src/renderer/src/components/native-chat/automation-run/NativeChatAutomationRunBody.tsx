@@ -3,7 +3,7 @@ import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewGuard
 } from '../pane/ownership/native-chat-view-memory'
-import { ExternalLink } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
@@ -12,6 +12,7 @@ import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { botErrorMessage, botRefusalText } from '@/components/bots/core/bot-presentation'
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
@@ -38,16 +39,28 @@ const NOTE = ROW_NOTE
 
 /** Copies its text and says so briefly, like the row's copy button. */
 function CopyTextButton({ text, label }: { text: string; label: string }): React.JSX.Element {
+  const t = useTranslate()
+  const { copyText, status, feedbackId } = useClipboardTextCopyFeedback(text)
+  const copied = status === 'copied'
   return (
-    <button
-      type="button"
-      className={RUN_LINK_BUTTON}
-      onClick={() => {
-        void window.api.ui.writeClipboardText(text).catch(() => undefined)
-      }}
-    >
-      {label}
-    </button>
+    <>
+      <button
+        type="button"
+        className={cn(RUN_LINK_BUTTON, 'relative')}
+        onClick={() => void copyText()}
+      >
+        {label}
+        {copied && (
+          // Drawn in the gap after the link, so showing it moves nothing.
+          <Check className="absolute start-full ms-0.5 size-2.5 text-status-success" aria-hidden />
+        )}
+      </button>
+      <span role="status" className="sr-only">
+        {copied && (
+          <span key={feedbackId}>{t('components.native-chat.copyMessage.copied', 'Copied')}</span>
+        )}
+      </span>
+    </>
   )
 }
 
@@ -127,7 +140,8 @@ function RunActions({
     return null
   }
   return (
-    <div className="mt-2 flex flex-wrap gap-3.5">
+    // The end padding keeps a check after the last link inside the card.
+    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-3.5 pe-1">
       {openOn ? (
         <button
           type="button"
