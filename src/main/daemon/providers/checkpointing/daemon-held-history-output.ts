@@ -28,7 +28,7 @@ type HeldHistoryOutputParts = {
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   needs: CheckpointNeeds
-  sessions: Pick<DaemonPtySessions, 'wslDistros'>
+  sessions: Pick<DaemonPtySessions, 'inventory' | 'wslDistros'>
 }
 
 /** `files` are only what could still be read when the save starts them over. */
@@ -107,6 +107,7 @@ export class DaemonHeldHistoryOutput {
     const files = await this.parts.historyReader.detectColdRestore(sessionId, {
       ignoreCleanEnd: true,
       throwIfLocked,
+      runningShell: { id: this.parts.sessions.inventory.runningIncarnation(sessionId) },
       isLogCut: await this.parts.historyManager?.isLogCut(sessionId),
       withoutBatchSeq: kept?.followsLog
         ? kept.seq

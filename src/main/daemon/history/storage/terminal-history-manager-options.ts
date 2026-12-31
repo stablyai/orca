@@ -13,6 +13,8 @@ export type HistoryManagerOptions = {
   checkpointMaxBytes?: number
   /** The hosting daemon's resize model (client hello): null is xterm's, undefined unknown. */
   resizeModel?: () => string | null | undefined
+  /** The running shell of a session; undefined from an older daemon. */
+  shellId?: (sessionId: string) => string | undefined
 }
 
 /** not-written: the disk refused it, and a later save tries again. */
@@ -24,6 +26,7 @@ export type HistoryCheckpointOptions = {
   tryOnce?: boolean
   /** The saved files stayed missing or unreadable, so this save starts them over. */
   startsOver?: boolean
+  shellId?: string
 }
 
 export type HistoryAppendResult = 'ok' | 'checkpoint-due' | 'needs-checkpoint' | 'not-written'

@@ -24,6 +24,8 @@ export type SessionMeta = {
   startedAt: string
   endedAt: string | null
   exitCode: number | null
+  /** The shell this folder was started for; only counts while there is no checkpoint. */
+  shellId?: string
   /** Absent from an older daemon's sessions (daemon-history-replay-pty.ts). */
   resizeModel?: string
   /** Latest probed process cwd since the last checkpoint, for shells without OSC 7. */
@@ -105,7 +107,8 @@ export async function readTerminalHistoryMetaFromDirAsync(
 export function newTerminalHistoryMeta(
   opts: Pick<SessionMeta, 'cwd' | 'cols' | 'rows'>,
   resizeModel: string | null,
-  now = Date.now()
+  now = Date.now(),
+  shellId?: string
 ): SessionMeta {
   return {
     cwd: opts.cwd,
@@ -114,6 +117,7 @@ export function newTerminalHistoryMeta(
     startedAt: new Date(now).toISOString(),
     endedAt: null,
     exitCode: null,
+    ...(shellId ? { shellId } : {}),
     ...(resizeModel ? { resizeModel } : {})
   }
 }

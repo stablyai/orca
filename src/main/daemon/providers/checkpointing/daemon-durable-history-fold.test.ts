@@ -19,6 +19,7 @@ import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
+import { HistoryManager } from '../../history/storage/history-manager'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
 import { encodeLogBatch, encodeLogHeader } from '../../history/storage/terminal-history-log'
 import { TerminalHistorySessionWriter } from '../../history/storage/terminal-history-session-writer'
@@ -503,4 +504,50 @@ describe('foldDurableHistorySnapshot', () => {
       restored.dispose()
     }
   })
+
+  it.each<[string, string | undefined, string | undefined, 'other' | 'same']>([
+    ['of another shell', 'first', 'second', 'other'],
+    ['of another shell, saved before shells were recorded', undefined, 'second', 'other'],
+    ['of another shell, from a daemon without shell ids', 'first', undefined, 'other'],
+    ['of the same shell, saved before shells were recorded', undefined, 'first', 'same']
+  ])(
+    'keeps every row once when the take number continues files %s',
+    async (_, savedBy, running, shell) => {
+      const history = new HistoryManager(dir, { shellId: () => savedBy })
+      await history.openSession('pane', { cwd: '/tmp', cols: FOLD_COLS, rows: FOLD_ROWS })
+      const old = new HeadlessEmulator({ cols: FOLD_COLS, rows: FOLD_ROWS })
+      old.writeSync(numberedLines(1, 300))
+      await history.checkpoint('pane', old.getSnapshot(), { pendingOutputSeq: 3 })
+      old.dispose()
+      await history.dispose()
+      const live = new HeadlessEmulator({ cols: FOLD_COLS, rows: FOLD_ROWS })
+      live.writeSync(shell === 'same' ? numberedLines(1, 310) : numberedLines(301, 510))
+
+      const folded = await foldDurableHistorySnapshot({
+        historyReader: reader,
+        sessionId: 'pane',
+        liveSnapshot: live.getSnapshot(),
+        pendingRecords: [
+          output(shell === 'same' ? numberedLines(301, 310) : numberedLines(501, 510))
+        ],
+        isFirstTake: false,
+        requiredPreviousPendingOutputSeq: 3,
+        joinsOverGap: true,
+        shellId: running
+      })
+      live.dispose()
+
+      const restored = await replayTerminalSnapshot(folded, { scrollbackRows: 5_000 })
+      try {
+        const rows = restored.getBufferTailLines(5_024).filter((row) => row.startsWith('line'))
+        expect(rows).toEqual(
+          numberedLines(1, shell === 'same' ? 310 : 510)
+            .trimEnd()
+            .split('\r\n')
+        )
+      } finally {
+        restored.dispose()
+      }
+    }
+  )
 })

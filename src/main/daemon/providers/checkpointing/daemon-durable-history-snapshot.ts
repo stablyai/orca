@@ -49,6 +49,7 @@ export async function foldDurableHistorySnapshot(opts: {
   lastClearSeq?: number
   /** The files still carry the take numbers of an earlier shell. */
   isOtherShell?: boolean
+  shellId?: string
   isLogCut?: boolean
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
@@ -72,6 +73,9 @@ export async function foldDurableHistorySnapshot(opts: {
             folded.snapshot = liveSnapshot
             return true
           }
+          if (replayed.isShellUnknown && requiredSeq !== undefined) {
+            return false
+          }
           if (replaysLikeConpty(replayed.resizeModel) !== replaysLikeConpty(opts.resizeModel)) {
             return false
           }
@@ -94,6 +98,7 @@ export async function foldDurableHistorySnapshot(opts: {
     ignoreCleanEnd: true,
     throwIfLocked: true,
     wslDistro: opts.wslDistro,
+    runningShell: { id: opts.shellId },
     isLogCut: opts.isLogCut,
     ...(continueLogReplay ? { continueLogReplay } : {})
   })
@@ -116,6 +121,8 @@ export async function foldDurableHistorySnapshot(opts: {
     isFirstTake: opts.isFirstTake,
     resizeModel: opts.resizeModel,
     hasGap,
+    needsRowProof: !hasGap && requiredSeq !== undefined && restoreInfo?.isShellUnknown === true,
+    joinsOverGap: opts.joinsOverGap,
     clearsOlderRows: (opts.lastClearSeq ?? 0) > savedTake,
     // The part that was cut off may have held a clear.
     mayHaveCleared:
@@ -142,6 +149,9 @@ export async function buildDurableCheckpointSnapshot(opts: {
   resizeModel?: string | null
   /** pendingRecords do not follow restoreInfo. */
   hasGap?: boolean
+  /** Only the take number says that pendingRecords follow restoreInfo, and another shell may have counted it. */
+  needsRowProof?: boolean
+  joinsOverGap?: boolean
   /** With a gap: the scrollback was cleared after restoreInfo was saved. */
   clearsOlderRows?: boolean
   mayHaveCleared?: boolean
@@ -156,6 +166,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     pendingRecords.length === 0 &&
     !opts.isFirstTake &&
     !opts.hasGap &&
+    !opts.needsRowProof &&
     diskCheckpointAgreesWithLive(restoreInfo, liveSnapshot)
   ) {
     return diskCheckpointWithLiveIdentity(restoreInfo, liveSnapshot)
@@ -189,6 +200,14 @@ export async function buildDurableCheckpointSnapshot(opts: {
         baseCwd: restoreInfo?.cwd
       })
     }
+    if (opts.needsRowProof) {
+      if (!(await replaysToLive(emulator, replay, liveSnapshot, pendingRecords))) {
+        return opts.joinsOverGap
+          ? await buildDurableCheckpointSnapshot({ ...opts, needsRowProof: false, hasGap: true })
+          : liveSnapshot
+      }
+      return await rebaseLiveOnReplay(emulator, replay, liveSnapshot, [], restoreInfo?.cwd)
+    }
     return await rebaseLiveOnReplay(
       emulator,
       replay,
@@ -203,6 +222,22 @@ export async function buildDurableCheckpointSnapshot(opts: {
     replay?.reportIfSlow(opts.sessionId)
     emulator?.dispose()
   }
+}
+
+async function replaysToLive(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  live: TerminalSnapshot,
+  records: readonly PendingOutputRecord[]
+): Promise<boolean> {
+  if (
+    !(await replayPendingRecords(replay, records)) ||
+    !isValidTerminalHistorySize(live.cols, live.rows)
+  ) {
+    return false
+  }
+  await replay.resize(live.cols, live.rows)
+  return endsAlike(emulator.readNormalBufferRows(), await readLiveRows(live))
 }
 
 /** Like joinLiveOnReplay, with the output drained for this save: live may no longer hold all of it. */
@@ -320,6 +355,7 @@ function diskCheckpointWithLiveIdentity(
     terminalOwner: _diskOwner,
     pendingOutputSeq: _diskSeq,
     lastTitle: _diskTitle,
+    isShellUnknown: _isShellUnknown,
     ...disk
   } = info
   return {

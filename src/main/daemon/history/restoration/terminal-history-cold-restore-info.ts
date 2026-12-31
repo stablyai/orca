@@ -27,6 +27,8 @@ export type ColdRestoreInfo = {
   pendingOutputSeq?: number
   /** The last take the rows include, also when output after it could not be read. */
   lastReadSeq?: number
+  /** Asked for a running shell, and nothing tells whether these files are its own. */
+  isShellUnknown?: true
   modes: TerminalModes
   pendingEscapeTailAnsi?: string
   lastTitle?: string
@@ -68,6 +70,7 @@ export type IncrementalLogReplay = {
   /** What restoreInfo.cwd would have been. */
   cwd: string
   resizeModel: string | undefined
+  isShellUnknown?: true
 }
 
 /** Runs inside HistoryReader's replay semaphore (do not re-enter HistoryReader or await I/O); resolve true after taking over the emulator, false leaves it untouched. */

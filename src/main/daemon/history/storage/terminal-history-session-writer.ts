@@ -279,6 +279,7 @@ export class TerminalHistorySessionWriter {
           ...(opts?.pendingOutputSeq !== undefined
             ? { pendingOutputSeq: opts.pendingOutputSeq }
             : {}),
+          ...(opts?.shellId ? { shellId: opts.shellId } : {}),
           checkpointedAt: new Date().toISOString()
         },
         this.checkpointMaxBytes

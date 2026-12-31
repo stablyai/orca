@@ -57,6 +57,7 @@ export function isTerminalCheckpointFile(value: unknown): value is TerminalCheck
     (checkpoint.generation === undefined || isNonNegativeSafeInteger(checkpoint.generation)) &&
     (checkpoint.pendingOutputSeq === undefined ||
       isNonNegativeSafeInteger(checkpoint.pendingOutputSeq)) &&
+    (checkpoint.shellId === undefined || typeof checkpoint.shellId === 'string') &&
     typeof checkpoint.checkpointedAt === 'string' &&
     (checkpoint.oscLinks === undefined || isTerminalOscLinkRanges(checkpoint.oscLinks)) &&
     (checkpoint.pendingEscapeTailAnsi === undefined ||

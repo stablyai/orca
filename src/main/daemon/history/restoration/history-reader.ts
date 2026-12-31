@@ -56,12 +56,19 @@ type ColdRestoreDetectionOptions = {
   withoutBatchSeq?: number
   /** The log is known to lack its end, even if it reads as complete. */
   isLogCut?: boolean
+  /** A take number that another shell counted says nothing about this one's output. */
+  runningShell?: { id: string | undefined }
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
 }
 
 export class TerminalHistoryLockedError extends Error {
   readonly code = 'EBUSY'
+}
+
+/** Files of another shell hold none of the running shell's takes; an unreadable end stays unproven. */
+function ownTakeSeq(savedSeq: number | undefined): number {
+  return savedSeq === CUT_LOG_SEQ ? CUT_LOG_SEQ : 0
 }
 
 export class HistoryReader {
@@ -134,6 +141,17 @@ export class HistoryReader {
     const checkpoint = checkpointRead.status === 'readable' ? checkpointRead.checkpoint : null
     const checkpointReadFailed = checkpointRead.status === 'unreadable'
 
+    const savedShellId = checkpoint ? checkpoint.shellId : meta.shellId
+    const running = opts?.runningShell
+    const isShellUnknown =
+      running && (!running.id || !savedShellId) ? { isShellUnknown: true as const } : {}
+    const isOtherShell = !!running?.id && !!savedShellId && savedShellId !== running.id
+    const ownTakes = (info: ColdRestoreInfo): ColdRestoreInfo =>
+      isOtherShell
+        ? { ...info, pendingOutputSeq: ownTakeSeq(info.pendingOutputSeq), lastReadSeq: 0 }
+        : { ...info, ...isShellUnknown }
+    const continueLogReplay = opts?.continueLogReplay
+
     // Incremental logs contain newer output than the last full checkpoint.
     const logRestore = await this.restoreFromIncrementalLog(
       sessionId,
@@ -141,7 +159,13 @@ export class HistoryReader {
       meta,
       checkpoint,
       opts?.wslDistro,
-      opts?.continueLogReplay,
+      continueLogReplay &&
+        ((replayed) =>
+          continueLogReplay({
+            ...replayed,
+            ...isShellUnknown,
+            ...(isOtherShell ? { lastBatchSeq: ownTakeSeq(replayed.lastBatchSeq) } : {})
+          })),
       opts
     )
     const isOnlyCutShort =
@@ -161,7 +185,7 @@ export class HistoryReader {
       return {
         status: 'restored',
         sessionId,
-        restoreInfo: logRestore.restoreInfo,
+        restoreInfo: ownTakes(logRestore.restoreInfo),
         hasUnreadableRecovery: checkpointReadFailed || logRestore.readFailed,
         ...isOnlyCutShort,
         ...couldNotRead,
@@ -203,12 +227,12 @@ export class HistoryReader {
     return {
       status: 'restored',
       sessionId,
-      restoreInfo: {
+      restoreInfo: ownTakes({
         ...coldRestoreInfoFromSnapshot(checkpoint, cwd, meta),
         ...(logRestore.readFailed
           ? { pendingOutputSeq: CUT_LOG_SEQ, lastReadSeq: checkpoint.pendingOutputSeq }
           : {})
-      },
+      }),
       hasUnreadableRecovery: logRestore.readFailed,
       ...isOnlyCutShort,
       ...couldNotRead,

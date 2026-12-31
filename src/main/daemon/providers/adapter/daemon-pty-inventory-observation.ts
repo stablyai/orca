@@ -29,6 +29,11 @@ export class DaemonPtyInventoryObservation {
       : (this.sessions?.get(id) ?? this.incarnations.get(id))
   }
 
+  /** Also of a session no tab has attached to yet. */
+  runningIncarnation(id: string): string | undefined {
+    return this.incarnations.get(id) ?? this.sessions?.get(id)
+  }
+
   hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
     const incarnation = this.wslIncarnations.get(id)
     return (

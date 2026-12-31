@@ -46,6 +46,7 @@ export class HistoryManager {
   private checkpointMaxBytes: number
   /** The hosting daemon's reported model, which its live output (and so a rebuild) follows. */
   readonly hostingResizeModel: () => string | null | undefined
+  private readonly shellId: (sessionId: string) => string | undefined
 
   constructor(
     private readonly basePath: string,
@@ -54,6 +55,7 @@ export class HistoryManager {
     this.onWriteError = opts?.onWriteError
     this.checkpointMaxBytes = opts?.checkpointMaxBytes ?? TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES
     this.hostingResizeModel = opts?.resizeModel ?? (() => null)
+    this.shellId = opts?.shellId ?? (() => undefined)
     this.recoveryFreezes = new TerminalHistoryRecoveryFreezes(basePath)
     // Resume reclamation left pending by a quit between tombstoning and deletion.
     schedulePendingSessionTreeRemovals(this.basePath)
@@ -79,7 +81,15 @@ export class HistoryManager {
       this.recoveryFreezes.release(sessionId)
       ensurePrivateDir(dir)
 
-      writeTerminalHistoryMeta(dir, newTerminalHistoryMeta(opts, this.hostingResizeModel() ?? null))
+      writeTerminalHistoryMeta(
+        dir,
+        newTerminalHistoryMeta(
+          opts,
+          this.hostingResizeModel() ?? null,
+          Date.now(),
+          this.shellId(sessionId)
+        )
+      )
 
       if (!opts.quarantineUnreadableRecovery) {
         clearReplayableTerminalHistorySessionFiles(dir)
@@ -269,7 +279,10 @@ export class HistoryManager {
 
     try {
       // Write asynchronously to avoid stalling IPC; per-session serialization protects the fixed temporary path.
-      const checkpoint = await writer.checkpoint(snapshot, opts)
+      const checkpoint = await writer.checkpoint(snapshot, {
+        ...opts,
+        shellId: this.shellId(sessionId)
+      })
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {

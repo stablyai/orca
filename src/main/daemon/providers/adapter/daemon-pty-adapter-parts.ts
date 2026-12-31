@@ -54,8 +54,12 @@ export function createDaemonPtyAdapterParts(
     tokenPath: opts.tokenPath,
     protocolVersion: opts.protocolVersion
   })
+  const sessions = new DaemonPtySessions(opts.wslBridgeBootIdentity ?? new WslPaneBootIdentity())
   const historyManager = opts.historyPath
-    ? new HistoryManager(opts.historyPath, { resizeModel: () => client.getDaemonResizeModel() })
+    ? new HistoryManager(opts.historyPath, {
+        resizeModel: () => client.getDaemonResizeModel(),
+        shellId: (sessionId) => sessions.inventory.runningIncarnation(sessionId)
+      })
     : null
   const historyReader = opts.historyPath ? new HistoryReader(opts.historyPath) : null
 
@@ -67,7 +71,7 @@ export function createDaemonPtyAdapterParts(
     historyManager,
     historyReader,
     closure: new DaemonPtyClosure(),
-    sessions: new DaemonPtySessions(opts.wslBridgeBootIdentity ?? new WslPaneBootIdentity()),
+    sessions,
     events: new DaemonPtyEventSubscriptions(),
     focusTracker: new DaemonPtyFocusTracker(),
     producers: new DaemonPtyProducers(client),

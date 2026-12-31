@@ -32,7 +32,7 @@ type CheckpointPersistenceParts = {
   historyReader: HistoryReader | null
   needs: CheckpointNeeds
   deepSaves: DeepSaveSlot
-  sessions: Pick<DaemonPtySessions, 'wslDistros'>
+  sessions: Pick<DaemonPtySessions, 'inventory' | 'wslDistros'>
   markSessionDirty: (sessionId: string) => void
 }
 
@@ -462,6 +462,7 @@ export class DaemonPtyCheckpointPersistence {
         joinsOverGap: opts.joinsOverGap || isLogCut,
         lastClearSeq: opts.lastClearSeq,
         isOtherShell: this.parts.needs.otherShellFiles.has(sessionId),
+        shellId: this.parts.sessions.inventory.runningIncarnation(sessionId),
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),
         resizeModel: this.parts.historyManager?.hostingResizeModel()
       }

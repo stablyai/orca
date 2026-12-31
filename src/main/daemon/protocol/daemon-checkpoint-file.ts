@@ -20,5 +20,7 @@ export type TerminalCheckpointFile = {
   generation?: number
   /** Last daemon pending-output batch included in this checkpoint. */
   pendingOutputSeq?: number
+  /** The shell that counted pendingOutputSeq: every new shell starts at 1 again. Older apps leave it out. */
+  shellId?: string
   checkpointedAt: string
 }

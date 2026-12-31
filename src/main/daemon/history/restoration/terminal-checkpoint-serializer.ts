@@ -9,6 +9,7 @@ type CheckpointMetadata = {
   cwd: string | null
   generation: number
   pendingOutputSeq?: number
+  shellId?: string
   checkpointedAt: string
 }
 
@@ -35,6 +36,7 @@ function checkpointFile(
     ...(metadata.pendingOutputSeq !== undefined
       ? { pendingOutputSeq: metadata.pendingOutputSeq }
       : {}),
+    ...(metadata.shellId ? { shellId: metadata.shellId } : {}),
     checkpointedAt: metadata.checkpointedAt
   }
 }
