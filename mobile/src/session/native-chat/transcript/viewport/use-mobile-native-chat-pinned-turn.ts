@@ -17,19 +17,19 @@ const TURN_START_MS = 30_000
 // Until the pinned turn settles, reaching the end by hand must not start following; after it, a reader still at the end follows again.
 export function useMobileNativeChatPinnedTurn(
   turnLive: boolean,
-  /** The newest turn, once it has ended: one can come and go while the link is away. */
-  endedTurn: string | null,
+  /** The newest turn, once it has ended: one can come and go while the link is away. Undefined before the chat is read. */
+  endedTurn: string | null | undefined,
   follow: () => void
 ): MobileNativeChatPinnedTurn {
   const [state] = useState(() => {
     const s: {
-      pinned: { sawLive: boolean; after: string | null } | null
+      pinned: { sawLive: boolean; after: string | null | undefined } | null
       readerMoved: boolean
       /** The turn settled past the view, by no doing of the reader's: its steps fold a moment later. */
       awaitsEnd: boolean
       fromEnd: number
       live: boolean
-      ended: string | null
+      ended: string | null | undefined
       follow: () => void
       timer: ReturnType<typeof setTimeout> | null
     } = {
@@ -98,9 +98,12 @@ export function useMobileNativeChatPinnedTurn(
     if (!s.pinned) {
       return
     }
+    if (s.pinned.after === undefined) {
+      s.pinned.after = endedTurn
+    }
     if (turnLive) {
       s.pinned.sawLive = true
-    } else if (s.pinned.sawLive || (endedTurn !== null && endedTurn !== s.pinned.after)) {
+    } else if (s.pinned.sawLive || (endedTurn && endedTurn !== s.pinned.after)) {
       turn.release()
     }
   }, [turnLive, endedTurn, follow, state])

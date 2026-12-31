@@ -280,16 +280,17 @@ export function useMobileStructuredSends(args: {
         settleRecordedSend(send.id)
         continue
       }
-      const saved = send.command
-        ? null
-        : prepareMobileStructuredSendBody(
-            send.text,
-            [
-              ...send.images.map(({ path }) => ({ path, previewUri: '' })),
-              ...send.files.map(({ path }) => ({ kind: 'file' as const, path }))
-            ],
-            send.skills
-          )
+      const saved =
+        send.command && !send.drawn
+          ? null
+          : prepareMobileStructuredSendBody(
+              send.text,
+              [
+                ...send.images.map(({ path }) => ({ path, previewUri: '' })),
+                ...send.files.map(({ path }) => ({ kind: 'file' as const, path }))
+              ],
+              send.skills
+            )
       if (saved?.ok) {
         keep({ clientMessageId, body: saved.body, queuedAt: null })
       }
@@ -346,8 +347,15 @@ export function useMobileStructuredSends(args: {
     forget(settled)
   }, [asking, cursor, forget, holds, noteEchoes, recorded, sends, settle])
 
+  // A saved send, which has no date, shows with its chat: alone it would hide that the chat is loading or failed to.
+  const loaded = cursor != null
+  const optimistic = useMemo(
+    () => (loaded ? sends : sends.filter((send) => send.queuedAt !== null)),
+    [loaded, sends]
+  )
+
   return {
-    optimistic: sends,
+    optimistic,
     imagePreviewsByMessageId: imagePreviewsBySession[sessionKey] ?? NO_IMAGE_PREVIEWS,
     accept,
     acknowledge,

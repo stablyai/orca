@@ -101,6 +101,15 @@ export function beginMobileNativeChatInFlightSend(
   return id
 }
 
+/** The chat draws it as a message, though it starts like a command. */
+export function noteMobileNativeChatInFlightDrawn(id: string | null): void {
+  const entry = id ? inFlightSends.get(id) : undefined
+  if (entry?.send.command) {
+    entry.send = { ...entry.send, drawn: true }
+    saveMobileNativeChatDraft(entry.scope, 'immediate')
+  }
+}
+
 function dropCarriedChips(
   target: MobileNativeChatSendOrigin['draftDestination'],
   carried: ReadonlySet<string>

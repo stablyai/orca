@@ -114,7 +114,7 @@ export function useMobileStructuredAgentState(
     stateRef.current = state
   }, [state])
 
-  const retryNow = useRef<(() => void) | null>(null)
+  const [retries, setRetries] = useState(0)
   const apply = useCallback(
     (action: StructuredAgentSessionAction) => {
       if (!sessionKey) {
@@ -220,14 +220,7 @@ export function useMobileStructuredAgentState(
               : hold.capabilities!.then((caps) => caps.promptSuggestions)
           }
         : {}),
-      subscribeRetryNow: (retry) => {
-        retryNow.current = retry
-        const stop = subscribeConnectionRevival(retry)
-        return () => {
-          retryNow.current = null
-          stop()
-        }
-      }
+      subscribeRetryNow: subscribeConnectionRevival
     })
     return () => {
       ended = true
@@ -240,6 +233,7 @@ export function useMobileStructuredAgentState(
     connected,
     enabled,
     readingStore,
+    retries,
     sessionId,
     sessionKey,
     showsPromptSuggestions,
@@ -247,10 +241,7 @@ export function useMobileStructuredAgentState(
     textPace
   ])
 
-  const retryRead = useCallback(() => {
-    apply({ type: 'loading' })
-    retryNow.current?.()
-  }, [apply])
+  const retryRead = useCallback(() => setRetries((count) => count + 1), [])
 
   const loadEarlier = useCallback(
     (maxPages?: number) => {

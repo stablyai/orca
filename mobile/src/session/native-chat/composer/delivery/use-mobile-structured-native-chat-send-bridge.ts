@@ -18,6 +18,7 @@ import {
 } from '../drafts/mobile-native-chat-draft-store'
 import {
   beginMobileNativeChatInFlightSend,
+  noteMobileNativeChatInFlightDrawn,
   readMobileNativeChatInFlightSend,
   settleMobileNativeChatInFlightSend
 } from './mobile-native-chat-in-flight-sends'
@@ -115,6 +116,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               clientMessageId,
               onCreated: (id) => {
                 created.clientMessageId = id
+                noteMobileNativeChatInFlightDrawn(inFlightId)
                 intent?.onCreated?.(id)
               }
             })

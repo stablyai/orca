@@ -151,7 +151,7 @@ export function useMobileNativeChatTailFollow(args: {
   const newestTurn = turnJournal?.latestTurn
   const pinned = useMobileNativeChatPinnedTurn(
     turnLive,
-    newestTurn && newestTurn.turn.state !== 'running' ? newestTurn.itemId : null,
+    newestTurn && (newestTurn.turn.state === 'running' ? null : newestTurn.itemId),
     useCallback(() => setFollowing(true), [setFollowing])
   )
 

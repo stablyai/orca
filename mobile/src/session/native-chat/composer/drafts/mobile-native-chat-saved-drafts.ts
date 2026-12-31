@@ -29,6 +29,8 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
+  /** A command the chat drew as a message, such as a skill's, which its next open draws too. */
+  drawn?: true
   fromOfflineQueue?: true
   alternate?: true
   goal?: true
@@ -173,6 +175,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...(send.drawn === true ? { drawn: true } : {}),
     ...(send.fromOfflineQueue === true ? { fromOfflineQueue: true } : {}),
     ...parseSendMode(send),
     ...(targetSelection ? { targetSelection } : {}),
