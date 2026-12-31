@@ -19,6 +19,7 @@ import { normalizeTerminalTextInput } from '../../live-input/terminal-text-input
 import { encodeTerminalKeyForModes } from '../../key-input/terminal-key-mode-encoding'
 import { useTerminalTextFieldSubmitBinding } from '../../live-input/use-terminal-text-field-submit-binding'
 import { useAgentSendKeyboardDismissal } from './use-agent-send-keyboard-dismissal'
+import { useTerminalAskWasRead } from '../accessory-keys/send-agent-smart-key'
 import type { TerminalLiveInputSender } from '../../live-input/terminal-live-input-sender'
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { classifyPredictiveInput } from '#shared/terminal/predictive-echo/policy'
@@ -60,6 +61,7 @@ export function useMobileSessionTerminalSendActions(
   const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
+  const askWasRead = useTerminalAskWasRead(activeSessionTab)
 
   const dismissSoftwareKeyboard = useCallback(() => {
     dismissTerminalKeyboard({
@@ -74,6 +76,9 @@ export function useMobileSessionTerminalSendActions(
   )
 
   const submitLiveInput = useCallback(() => {
+    if (!askWasRead()) {
+      return
+    }
     const submit = handleLiveInputSubmit()
     const sendOrigin = {
       tab: activeSessionTab,
@@ -86,7 +91,7 @@ export function useMobileSessionTerminalSendActions(
         accepted && sendOrigin.interaction === getLiveInteractionGeneration()
       )
     )
-  }, [activeSessionTab, dismissKeyboardAfterAgentSend, handleLiveInputSubmit])
+  }, [activeSessionTab, askWasRead, dismissKeyboardAfterAgentSend, handleLiveInputSubmit])
   const bindLiveInputField = useTerminalTextFieldSubmitBinding(
     liveInputRef,
     submitLiveInput,
@@ -111,6 +116,7 @@ export function useMobileSessionTerminalSendActions(
       !targetHandle ||
       targetHandle !== activeHandle ||
       !canSend ||
+      !askWasRead() ||
       !isDeliveryTargetCurrent() ||
       refusesInputWhileReconnecting()
     ) {
@@ -222,7 +228,8 @@ export function useMobileSessionTerminalSendActions(
           terminal: handle,
           text,
           enter: false,
-          deviceToken: deviceTokenRef.current
+          deviceToken: deviceTokenRef.current,
+          requireInteractivePrompt: enqueue?.requireInteractivePrompt
         }),
         TERMINAL_INPUT_SEND_OPTIONS,
         enqueue

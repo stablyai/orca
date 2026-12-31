@@ -44,6 +44,11 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       // A new process can print before its spawn reply arrives.
       pruning().resetStateLeftByExitedProcess(ptyId)
     }
+    // A later history overlay can include the very bytes we are about to write.
+    const screen = screens.headlessRetention.attachScreens.get(ptyId)
+    if (screen) {
+      screens.seedHeadlessTerminal(ptyId, screen)
+    }
     const outputSequence = output.outputSequences.advance(ptyId, sequenceChars)
     output.scanProviderModeTrackers(ptyId, data)
     const { cwd, cwdChanged } = records.terminalCwds.recordOutput(ptyId, data)
@@ -83,10 +88,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
    *  rebuilt from a snapshot or from what follows. */
   notePtyDataGap(ptyId: string, droppedChars = 0): void {
     const { records, output, screens } = this.deps
-    if (droppedChars > 0) {
-      // The daemon's snapshot counts the bytes it dropped, so skipping them would repeat live chunks.
-      output.outputSequences.advance(ptyId, droppedChars)
-    }
+    output.outputSequences.noteGap(ptyId, droppedChars)
     this.chunkTails.noteGap(ptyId)
     output.forgetScanState(ptyId)
     records.terminalCwds.dropPartialReport(ptyId)

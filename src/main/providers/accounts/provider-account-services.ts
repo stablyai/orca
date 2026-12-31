@@ -1,4 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
@@ -263,6 +264,7 @@ export function createProviderAccountServices(
     () => {
       const settings = store.getSettings()
       return {
+        isAgentEnabled: (agent) => isTuiAgentEnabled(agent, store.getSettings().disabledTuiAgents),
         sessionCookie: settings.opencodeSessionCookie,
         workspaceIdOverride: settings.opencodeWorkspaceId
       }

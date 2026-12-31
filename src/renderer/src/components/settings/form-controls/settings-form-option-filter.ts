@@ -4,6 +4,7 @@ import {
   composeQuickOpenText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
+import { foldLatinAccents } from '#shared/text/latin-accent-folding'
 
 const SETTINGS_FORM_OPTION_QUERY_MAX_BYTES = 2 * 1024
 
@@ -22,8 +23,8 @@ export function normalizeSettingsFormOptionQuery(query: string): string | null {
   return trimmed.toLowerCase()
 }
 
-// Unlike foldDottedI, leaves other marks alone so plain queries still match decomposed (NFD) paths.
-const dropDottedI = (lower: string): string => lower.replaceAll(LOWERCASE_DOTTED_I, 'i')
+const normalizeSearchText = (value: string): string =>
+  foldLatinAccents(value.toLowerCase()).replaceAll(LOWERCASE_DOTTED_I, 'i')
 
 /** Keeps options whose label, keywords or group heading contain every query term; drops empty groups. */
 export function filterSearchableSelectGroups<
@@ -34,13 +35,16 @@ export function filterSearchableSelectGroups<
   if (normalizedQuery === null) {
     return []
   }
-  const terms = dropDottedI(normalizedQuery).split(/\s+/).filter(Boolean).map(toComposedSearchQuery)
+  const terms = normalizeSearchText(normalizedQuery)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(toComposedSearchQuery)
   if (terms.length === 0) {
     return groups.filter((group) => group.options.length > 0)
   }
   return groups.flatMap((group) => {
     const options = group.options.filter((option) => {
-      const text = dropDottedI(
+      const text = normalizeSearchText(
         `${option.label} ${option.keywords?.join(' ') ?? ''} ${group.heading ?? ''}`.toLowerCase()
       )
       // Compose the row at most once, and only when a non-ASCII term misses the plain text.
