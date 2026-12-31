@@ -1,12 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 
-// Why: group collapse is a renderer-only viewing preference — GitHub's view
-// definition is the source of truth for rows and grouping, and we layer a
-// local collapse state on top. Persisted in localStorage (not settings)
-// because it's purely cosmetic per device and would otherwise bloat the
-// debounced settings write on every header click.
-
-export const STORAGE_KEY = 'orca.githubProject.collapsedGroups'
+// Folding is cosmetic and per device, so it stays out of settings like column widths do.
+const STORAGE_KEY = 'orca.githubProject.collapsedGroups'
 
 type CollapsedMap = Record<string, string[]>
 
@@ -44,12 +39,12 @@ function writeMap(map: CollapsedMap): void {
   }
 }
 
-export function loadCollapsedGroups(scopeKey: string): ReadonlySet<string> {
+function loadCollapsedGroups(scopeKey: string): ReadonlySet<string> {
   const map = readMap()
   return new Set(map[scopeKey] ?? [])
 }
 
-export function saveCollapsedGroups(scopeKey: string, collapsed: ReadonlySet<string>): void {
+function saveCollapsedGroups(scopeKey: string, collapsed: ReadonlySet<string>): void {
   const map = readMap()
   if (collapsed.size === 0) {
     delete map[scopeKey]
@@ -69,24 +64,16 @@ export function useCollapsedGroups(scopeKey: string): {
   >({})
   const collapsed = collapsedByScope[scopeKey] ?? persistedCollapsed
 
-  useEffect(() => {
-    const current = collapsedByScope[scopeKey]
-    if (current !== undefined) {
-      saveCollapsedGroups(scopeKey, current)
-    }
-  }, [collapsedByScope, scopeKey])
-
   const toggleGroup = useCallback(
     (groupKey: string): void => {
-      setCollapsedByScope((previous) => {
-        const next = new Set(previous[scopeKey] ?? persistedCollapsed)
-        if (!next.delete(groupKey)) {
-          next.add(groupKey)
-        }
-        return { ...previous, [scopeKey]: next }
-      })
+      const next = new Set(collapsed)
+      if (!next.delete(groupKey)) {
+        next.add(groupKey)
+      }
+      setCollapsedByScope((previous) => ({ ...previous, [scopeKey]: next }))
+      saveCollapsedGroups(scopeKey, next)
     },
-    [persistedCollapsed, scopeKey]
+    [collapsed, scopeKey]
   )
 
   return { collapsed, toggleGroup }
