@@ -11,7 +11,7 @@ import { catalogOwnsHost } from './project-group-owner-routing'
 
 export type ProjectGroupRemovalProject = { id: string; hostId: ExecutionHostId }
 
-export type ProjectGroupRemovalTargets = {
+type ProjectGroupRemovalTargets = {
   groupExists: boolean
   deletedGroupIds: Set<string>
   projectIds: string[]

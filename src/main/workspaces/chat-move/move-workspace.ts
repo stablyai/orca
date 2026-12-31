@@ -13,7 +13,7 @@ import {
 } from '../../git/refs/resolution/branch-namespace-conflict'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { hostWorktreeTargetForRepo } from '../../persistence/host-qualified-worktree-meta'
-import type { Store } from '../../persistence/loading-store/store'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { resolveCreatedWorktree } from '../creation/created-worktree-reconciliation'
 import { isWorktreePathReserved } from '../creation/reserved-worktree-path'
 import { getWorktreeCreateCandidate } from '../creation/worktree-create-candidates'
@@ -37,40 +37,54 @@ import { receiveMoveBundle } from './move-bundle'
 import { MoveGitError, requireMove, withMoveGit, type MoveGit } from './move-git'
 import { moveRef, readFinishedMove, saveFinishedMove, type MoveBundle } from './move-record'
 import { readChanges, type MoveState } from './move-snapshot'
+import { readTreeBytes, requireMoveSpace } from './move-space'
 
 type MoveTarget = {
   repo: Repo
   settings: WorktreePathSettings
   /** The branch this work is compared with, as in any other new workspace. */
   baseRef: string
-  store: Store
+  store: RuntimeStore
 }
 
 const running = new Map<string, Promise<void>>()
 
 /** Always a new workspace. Once one is complete, a repeat of the same move returns it. */
-export function createMoveWorkspace(target: MoveTarget, bundlePath: string, bundle: MoveBundle) {
+export function createMoveWorkspace(
+  target: MoveTarget,
+  bundlePath: string,
+  bundle: MoveBundle,
+  signal?: AbortSignal
+) {
   return runKeyedSerializedOperation(running, bundle.id, () =>
-    withMoveGit(target.repo.path, async (git) => {
-      const saved = await git.readRef(moveRef(bundle.id))
-      const finished = saved ? await readFinishedMove(git, saved) : null
-      if (finished) {
-        const same = finished.commit === bundle.commit
-        requireMove(same && (await isWorkspaceOf(git, finished.path)), 'changed')
-        return finished
-      }
-      const { state, arrival } = await receiveMoveBundle(git, bundlePath, bundle, saved)
-      const claim = openWorktreeCreatePathClaim()
-      try {
-        const place = await choosePlace(git, target, state.branch, claim)
-        const arrived = await fillPlace(git, target, state, place)
-        const move = { commit: bundle.commit, branch: place.branch, ...arrived }
-        await saveFinishedMove(git, bundle.id, move, arrival)
-        return move
-      } finally {
-        claim.release()
-      }
-    })
+    withMoveGit(
+      target.repo.path,
+      async (git) => {
+        signal?.throwIfAborted()
+        const saved = await git.readRef(moveRef(bundle.id))
+        const finished = saved ? await readFinishedMove(git, saved) : null
+        if (finished) {
+          const same = finished.commit === bundle.commit
+          requireMove(same && (await isWorkspaceOf(git, finished.path)), 'changed')
+          return finished
+        }
+        const { state, arrival } = await receiveMoveBundle(git, bundlePath, bundle, saved)
+        const bytes = await readTreeBytes(git, state.files)
+        const claim = openWorktreeCreatePathClaim()
+        try {
+          const place = await choosePlace(git, target, state.branch, claim)
+          await requireMoveSpace([{ path: place.path, bytes }])
+          git.beginArrival()
+          const arrived = await fillPlace(git, target, state, place)
+          const move = { commit: bundle.commit, branch: place.branch, ...arrived }
+          await saveFinishedMove(git, bundle.id, move, arrival)
+          return move
+        } finally {
+          claim.release()
+        }
+      },
+      signal
+    )
   )
 }
 

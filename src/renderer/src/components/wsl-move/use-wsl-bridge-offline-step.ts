@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMoveBackDestinationLabel } from '@/app-shell/chrome/window-move-back-action'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import { wslBridgeOfflineNextStep, type WslBridgeOfflineNextStep } from './wsl-bridge-offline'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
@@ -15,7 +15,7 @@ import {
   wslMoveOrchestratorRecordFor
 } from './wsl-move-orchestrator-status'
 
-export type WslBridgeOfflineStepState = {
+type WslBridgeOfflineStepState = {
   step: WslBridgeOfflineNextStep
   /** The project's own words for that step. */
   why: string

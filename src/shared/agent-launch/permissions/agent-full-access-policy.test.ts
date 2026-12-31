@@ -161,7 +161,15 @@ describe('withoutFullAccessArgs', () => {
       '--yolo --auto-approve --approval-policy auto-approve --approval-policy smart-approve',
       '--approval-policy smart-approve'
     ],
-    ['claude', '-- --dangerously-skip-permissions', '-- --dangerously-skip-permissions']
+    ['claude', '-- --dangerously-skip-permissions', '-- --dangerously-skip-permissions'],
+    ['qoder', '--permission-mode bypass_permissions --model q', '--model q'],
+    ['qoder-cn', '--permission-mode=Bypass-Permissions --permission-mode YOLO', ''],
+    ['qoder', '--YOLO --yolo=true --Permission-Mode=yolo --DANGEROUSLY-SKIP-PERMISSIONS', ''],
+    [
+      'qoder',
+      '--permission-mode accept_edits --permission-mode=dont_ask --yolo=false --model yolo -- --yolo',
+      '--permission-mode accept_edits --permission-mode=dont_ask --yolo=false --model yolo -- --yolo'
+    ]
   ])('%s: %s', (agent, text, expected) => {
     expect(withoutFullAccessArgs(agent, text, 'posix')).toBe(expected)
   })
@@ -222,7 +230,8 @@ describe('withoutFullAccessCommand', () => {
     ['opencode', 'opencode --yolo --model opencode/glm', 'opencode --model opencode/glm'],
     ['opencode', 'opencode --auto -- --auto', 'opencode -- --auto'],
     ['opencode2', 'opencode2 --standalone --auto', 'opencode2 --standalone'],
-    ['codex', "codex 'resume the work'", "codex 'resume the work'"]
+    ['codex', "codex 'resume the work'", "codex 'resume the work'"],
+    ['qoder', "qodercli --YOLO -p 'use --yolo'", "qodercli -p 'use --yolo'"]
   ])('%s: %s', (agent, command, expected) => {
     expect(unquoted(withoutFullAccessCommand(agent, command, 'posix'))).toBe(unquoted(expected))
   })

@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const TOP_LEVEL_URL_NAV_COMMANDS = new Set(['open', 'goto', 'navigate'])
 export const BATCH_OPTIONS: ReadonlySet<string> = new Set(['--bail', '--json', '--omit-command'])

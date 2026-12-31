@@ -1,11 +1,11 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { FolderWorkspaceDeleteOptions } from '@/store/repos/repo-state'
 import { blockRemovalForUnsavedFilesInAnyWindow } from './removal-unsaved-files'
 import { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 const pendingFolderDeletes = new Map<string, Promise<boolean | null>>()
 

@@ -8,7 +8,7 @@ import {
 } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import { safeOrigin } from '../../browser-event-origin'
 import type { ActiveDownload, BrowserDownloadDoneState } from './browser-active-download'
-import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { PopupOwnerContext } from '../../popups/browser-popup-ownership'
 import { confirmStandingDownload, type BrowserDownloadClaims } from './browser-download-claims'
 import {

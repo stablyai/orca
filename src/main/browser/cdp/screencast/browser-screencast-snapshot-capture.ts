@@ -146,7 +146,7 @@ type BrowserScreencastSnapshotCaptureDeps = {
   runExclusive: <T>(capture: () => Promise<T>) => Promise<T>
 }
 
-export type BrowserScreencastSnapshotCapture = {
+type BrowserScreencastSnapshotCapture = {
   emitSnapshotFrame: (
     initialOnly: boolean,
     generation?: number,

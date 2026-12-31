@@ -9,7 +9,7 @@ import {
   ProjectGroupDelete,
   ProjectGroupUpdate,
   ProjectGroupUpdateMany
-} from '../../../../../shared/rpc-contract/projects/repo-params'
+} from '#shared/rpc-contract/projects/repo-params'
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 export const PROJECT_GROUP_METHODS = [

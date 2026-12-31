@@ -1,10 +1,10 @@
-import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import * as Pools from './codex-at-rest-skills-probe-pools'
 import {
   isLegacyAgentSessionAccountHome,
   requireLegacyAgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { codexStructuredLaunchArgs } from '../launch/codex-structured-launch-args'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -26,9 +26,9 @@ import {
   isCodexSkillsListUnsupported
 } from './codex-skill-list'
 import { createCodexSkillSourcesStamp } from './codex-skill-sources-stamp'
-import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
+import { isNativeLocalLocation as supportsCodexStructuredLocation } from '#shared/execution-host/execution-host'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -36,7 +36,7 @@ import {
 
 const ANSWER_TIMEOUT_MS = 15_000
 /** Startup grace for plugin sync; longer sync can still be interrupted and retain staging. */
-export const CODEX_SKILLS_PROBE_SETTLE_MS = 70_000
+const CODEX_SKILLS_PROBE_SETTLE_MS = 70_000
 const MAX_FOLDERS_PER_REQUEST = 8
 
 export type CodexAtRestSkillsDeps = CodexStructuredInvocationDeps & {

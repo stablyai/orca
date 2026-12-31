@@ -4,8 +4,8 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import type { BrowserScreencastDownloadResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserScreencastDownloadResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { ActiveDownload } from './browser-active-download'
 import type { BrowserPageEvents } from '../../page-activity/browser-page-events'
 
@@ -31,6 +31,8 @@ type BrowserPageDownloadsHost = {
   readonly rendererIdByPageId: Pick<ReadonlyMap<string, number>, 'get'>
   /** A page's renderer outlives it until its last download settles. */
   forgetRenderer: (browserPageId: string) => void
+  /** Closes a tab that a link opened only for this download; returns the page it came from. */
+  closeDownloadOnlyTab: (browserPageId: string, download: ActiveDownload) => string | null
   emitPageEvent: BrowserPageEvents['emit']
   rendererForPage: (browserPageId: string, owner?: number | null) => Electron.WebContents | null
 }
@@ -100,11 +102,12 @@ export class BrowserPageDownloads {
     this.viewers.emit(browserPageId, event, lastViewerId)
   }
 
-  bindToTab(downloadId: string, browserTabId: string): void {
+  bindToTab(downloadId: string, startedInTabId: string): void {
     const download = this.downloadsById.get(downloadId)
     if (!download) {
       return
     }
+    const browserTabId = this.host.closeDownloadOnlyTab(startedInTabId, download) ?? startedInTabId
     download.browserTabId = browserTabId
     download.rendererWebContentsId = this.host.rendererIdByPageId.get(browserTabId) ?? null
     this.host.emitPageEvent(browserTabId, {

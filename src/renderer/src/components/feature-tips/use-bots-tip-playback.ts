@@ -8,7 +8,7 @@ const FRAME_MS = 1000 / 30
 // jumping by the whole gap and skipping a page.
 const MAX_STEP_MS = 100
 
-export type BotsTipPlayback = {
+type BotsTipPlayback = {
   page: number
   /** Seconds into the current page, held at its end frame. */
   t: number

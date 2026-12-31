@@ -53,6 +53,8 @@ export type FolderWorkspaceDeleteOptions = {
   threadDelete?: {
     blocked: () => Promise<boolean>
     stillValid: () => boolean
+    /** Skip-confirm deletes never discard unsent chat drafts that arrive after the final check. */
+    preserveUnsentChatDrafts?: boolean
   }
 }
 export const ERROR_TOAST_DURATION = 60_000

@@ -2,8 +2,8 @@ import type {
   NativeChatApi,
   NativeChatAppendedMessages
 } from '../../../../../preload/api/native-chat/native-chat-api'
-import { buildNativeChatUnsubscribe } from '../../../../../shared/native-chat/transcript/streaming/native-chat-stream-unsubscribe'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { buildNativeChatUnsubscribe } from '#shared/native-chat/transcript/streaming/native-chat-stream-unsubscribe'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   parseRuntimeNativeChatReadSessionResult,
   parseRuntimeNativeChatTurnLifecycle

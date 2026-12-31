@@ -3,7 +3,7 @@ import {
   isRpcDeliveryUnknown,
   markRpcDeliveryUnknown
 } from '../../../transport/rpc/rpc-delivery-ambiguity'
-import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // Capture rejected promises, not RpcFailure data replies. Preserve five error fields, never stacks.
 export type BridgeErrorCapture = {
@@ -15,13 +15,13 @@ export type BridgeErrorCapture = {
 }
 
 // Truncate deeper chains instead of losing the whole rejection.
-export const BRIDGE_MAX_CAUSE_DEPTH = 4
+const BRIDGE_MAX_CAUSE_DEPTH = 4
 
 // Budget every error field for worst-case six-byte JSON escapes across five cause levels so the receiver cannot drop its only rejection frame.
-export const BRIDGE_MAX_ERROR_MESSAGE_CHARS = 16 * 1024
-export const BRIDGE_MAX_ERROR_CODE_CHARS = 4 * 1024
+const BRIDGE_MAX_ERROR_MESSAGE_CHARS = 16 * 1024
+const BRIDGE_MAX_ERROR_CODE_CHARS = 4 * 1024
 
-export const BRIDGE_TRUNCATION_MARK = ' [truncated]'
+const BRIDGE_TRUNCATION_MARK = ' [truncated]'
 
 function boundMessage(message: string): string {
   return message.length > BRIDGE_MAX_ERROR_MESSAGE_CHARS
@@ -73,7 +73,7 @@ function readDetail<TDetail>(error: Error, schema: z.ZodType<TDetail>): TDetail 
   }
 }
 
-export const BRIDGE_UNREADABLE_ERROR_MESSAGE = 'error could not be read'
+const BRIDGE_UNREADABLE_ERROR_MESSAGE = 'error could not be read'
 
 // Guard arbitrary message/constructor getters and String(value): thrown user code must not prevent the request’s rejection envelope.
 export function captureBridgeError(error: unknown, depth = 0): BridgeErrorCapture {

@@ -18,7 +18,7 @@ import { namedSubagents } from '../../native-chat/transcript/subagents/native-ch
 import type { NativeChatSubagentEntry } from '../../native-chat/native-chat-types'
 
 /** One subagent as the first roster row naming it records it. */
-export type StructuredAgentSubagentRosterEntry = {
+type StructuredAgentSubagentRosterEntry = {
   entry: NativeChatSubagentEntry
   rosterItemId: string
   rosterPosition: AgentJournalPosition
