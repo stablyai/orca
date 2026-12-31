@@ -261,3 +261,67 @@ it('starts downloads at once behind stalled chat pictures and never gives pictur
     'download-2'
   ])
 })
+
+it('starts bots.chat.open and bots.list behind 8 held ordinary calls inside the existing 8-slot attach lane without starving waiters', async () => {
+  const pool = new RuntimeRpcCallQueuePool()
+  const ordinaryGates = Array.from({ length: 8 }, deferred)
+  const attachGates = Array.from({ length: 6 }, deferred)
+  const chatOpenGate = deferred()
+  const botsListGate = deferred()
+  const releaseAll = () => {
+    chatOpenGate.resolve()
+    botsListGate.resolve()
+    for (const gate of [...ordinaryGates, ...attachGates]) {
+      gate.resolve()
+    }
+  }
+  const ordinaryCalls = ordinaryGates.map((gate) =>
+    pool.enqueue('env-1', 'agentSession.send', () => gate.promise)
+  )
+  let ordinary9Started = false
+  const ordinary9 = pool.enqueue('env-1', 'agentSession.send', async () => {
+    ordinary9Started = true
+  })
+
+  let chatOpenStarted = false
+  let botsListStarted = false
+  const chatOpen = pool.enqueue('env-1', 'bots.chat.open', () => {
+    chatOpenStarted = true
+    return chatOpenGate.promise
+  })
+  const botsList = pool.enqueue('env-1', 'bots.list', () => {
+    botsListStarted = true
+    return botsListGate.promise
+  })
+
+  try {
+    expect({ ordinary9Started, chatOpenStarted, botsListStarted }).toEqual({
+      ordinary9Started: false,
+      chatOpenStarted: true,
+      botsListStarted: true
+    })
+
+    // 6 more attach-lane calls fill the existing 8-slot lane; a 9th queues FIFO behind them.
+    const attachCalls = attachGates.map((gate) =>
+      pool.enqueue('env-1', 'agentSession.history', () => gate.promise)
+    )
+    let attach9Started = false
+    const attach9 = pool.enqueue('env-1', 'terminal.resolvePane', async () => {
+      attach9Started = true
+    })
+    expect(attach9Started).toBe(false)
+
+    chatOpenGate.resolve()
+    await chatOpen
+    expect(attach9Started).toBe(true)
+
+    ordinaryGates[0].resolve()
+    await ordinaryCalls[0]
+    expect(ordinary9Started).toBe(true)
+
+    releaseAll()
+    await Promise.all([...ordinaryCalls.slice(1), ordinary9, botsList, ...attachCalls, attach9])
+  } finally {
+    releaseAll()
+  }
+})

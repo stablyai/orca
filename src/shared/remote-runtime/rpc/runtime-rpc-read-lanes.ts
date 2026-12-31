@@ -17,7 +17,9 @@ export function isTerminalAttachRuntimeMethod(method: string): boolean {
     method === 'session.tabs.activate' ||
     method === 'session.tabs.list' ||
     method === 'terminal.resolvePane' ||
-    method === 'agentSession.history'
+    method === 'agentSession.history' ||
+    method === 'bots.chat.open' ||
+    method === 'bots.list'
   )
 }
 
