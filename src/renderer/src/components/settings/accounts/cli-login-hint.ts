@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import { cliLoginIsSaved } from './add-cli-login'
+import { cliLoginIsSaved } from './AddCliLogin'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 /** Says whose login the CLI's own one is and, where that is known, whether Orca keeps it too. */

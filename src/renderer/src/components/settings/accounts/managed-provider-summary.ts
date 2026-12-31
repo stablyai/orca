@@ -6,6 +6,7 @@ import {
   providerAccountIsActiveInView
 } from '../../provider-accounts/provider-account-visibility'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { claudeAccountReading } from './claude/ClaudeSignInAgain'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function managedProviderSummary(
@@ -53,10 +54,12 @@ export function managedProviderSummary(
       selected.length > 1 || warning
         ? null
         : current
-          ? getObservedAccountUsage(usage, {
-              accountId: current.id,
-              ...getProviderAccountRuntime(current)
-            })
+          ? codex
+            ? getObservedAccountUsage(usage, {
+                accountId: current.id,
+                ...getProviderAccountRuntime(current)
+              })
+            : claudeAccountReading(current, model)
           : systemActive
             ? systemUsage
             : null,

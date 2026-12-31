@@ -11,14 +11,14 @@ import { canOfferClaudeSignInLink } from './claude-sign-in-link-menu'
 import {
   ClaudeSignInAgain,
   claudeAccountNeedsSignIn,
+  claudeAccountReading,
   reauthenticateClaudeAccount
-} from './claude-sign-in-again'
+} from './ClaudeSignInAgain'
 import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
-import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderClaudeAccountRow(
@@ -63,9 +63,7 @@ export function renderClaudeAccountRow(
       current?.provider === 'claude' && current.id === account.id ? null : current
     )
   const needsSignIn = claudeAccountNeedsSignIn(account, model)
-  const reading = needsSignIn
-    ? null
-    : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  const reading = needsSignIn ? null : claudeAccountReading(account, model)
   const unreadAccountId =
     !isRemoteAccountScope && accountRuntimeView.runtime === 'host' ? account.id : undefined
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)

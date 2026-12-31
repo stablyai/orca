@@ -18,7 +18,7 @@ import {
   codexAccountProblem,
   readCodexAccountSignIn,
   reauthenticateCodexAccount
-} from './codex-sign-in-again'
+} from './CodexSignInAgain'
 import { getObservedCodexAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 
 export function renderCodexAccountRow(

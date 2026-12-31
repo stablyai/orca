@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingInfoButton } from '../setting-info-button'
+import { SettingInfoButton } from '../SettingInfoButton'
 import { getAccountsClaudeSearchEntries } from '../accounts-claude-search'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
