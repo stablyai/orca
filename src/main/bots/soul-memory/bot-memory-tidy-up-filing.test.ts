@@ -58,3 +58,22 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     expect(after).not.toContain(`${fact(20)}\n`)
   })
 })
+
+it('files a line given by its start whole, and keeps every line that starts the same', () => {
+  const start = '- 2026-01-01 Weekly report for the harbor team, number'
+  const long = `- 2026-01-02 Release steps, all of them: ${'check the label, then the box. '.repeat(200)}end`
+  const before = `${long}\n${start} 1: 40 boxes\n${start} 2: 70 boxes\n`
+  const pointer = '- 2026-11-22 Release steps: memory/release.md'
+  const checked = checkTidyUpDraft(before, {
+    index: `${pointer}\n${start}…\n`,
+    topics: new Map([['release', [`${long.slice(0, 60)}…`]]]),
+    replaced: []
+  })
+  if ('refused' in checked) {
+    throw new Error(checked.refused)
+  }
+  expect(checked.plan.topics.get('release')).toEqual([long])
+  expect(applyBotMemoryChange(before, checked.plan.change)).toBe(
+    `${pointer}\n${start} 1: 40 boxes\n${start} 2: 70 boxes\n`
+  )
+})

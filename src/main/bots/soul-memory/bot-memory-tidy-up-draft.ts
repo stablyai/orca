@@ -99,6 +99,17 @@ export function tidyUpDraft(reply: string): TidyUpDraft | null {
   }
 }
 
+/** The lines meant: one given as its start and "…" is every line of `before` starting so, whole. */
+function wholeLines(before: string, lines: readonly string[]): string[] {
+  const whole = before.split(/\r?\n/).map((line) => line.trimEnd())
+  return lines.flatMap((line) => {
+    const start = /^(.{20,}?)\s*(?:\u2026|\.{3})$/.exec(line.trimEnd())?.[1]
+    const meant =
+      start && !whole.includes(line.trimEnd()) ? whole.filter((l) => l.startsWith(start)) : []
+    return meant.length > 0 ? meant : [line]
+  })
+}
+
 const looksSecret = (line: string): boolean => redactSecretLike(line) !== line
 const keyOf = (line: string): string | null => botMemoryLineKey({ line, after: null })
 const keysOf = (lines: readonly string[]): Set<string> =>
@@ -110,8 +121,13 @@ const keysOf = (lines: readonly string[]): Set<string> =>
  */
 export function checkTidyUpDraft(
   before: string,
-  draft: TidyUpDraft
+  asked: TidyUpDraft
 ): { plan: TidyUpPlan } | { refused: string } {
+  const draft: TidyUpDraft = {
+    index: wholeLines(before, asked.index.split('\n')).join('\n'),
+    topics: new Map([...asked.topics].map(([name, lines]) => [name, wholeLines(before, lines)])),
+    replaced: wholeLines(before, asked.replaced)
+  }
   if (
     [...draft.topics.keys()].some(
       (name) => name === TIDY_UP_ARCHIVE || !TIDY_UP_TOPIC_NAME.test(name)

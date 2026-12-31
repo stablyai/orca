@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { botFailure, botFailureEnglishTable } from '#shared/bots/core/bot-failure-copy'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
-import { BOT_MEMORY_INDEX_LINE_CAP } from '#shared/bot-memory-lines'
+import { BOT_MEMORY_INDEX_LINE_CAP, countBotMemoryLines } from '#shared/bot-memory-lines'
 import {
   TIDY_UP_DEFAULT_AT,
   TIDY_UP_WINDOW_MS,
@@ -44,6 +44,8 @@ export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
 const TIDY_UP_START_SPREAD_MS = 60 * 60 * 1000
 /** The index a tidy-up aims for; past it, it may move out more than a fifth. */
 export const TIDY_UP_TARGET_FACTS = 60
+/** And its length, since a line may be any length: every new chat reads all of it. */
+const TIDY_UP_TARGET_CHARS = 25_000
 /** New facts a tidy-up may add beyond the ones it merged away. */
 export const TIDY_UP_MAX_NEW_FACTS = 6
 /** Lines a tidy-up may file into topic files in one run. */
@@ -392,8 +394,9 @@ export function tidyUpPrompt(input: {
   return [
     `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Orca started this background run. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
     '',
-    `- Keep MEMORY.md a short index of about ${TIDY_UP_TARGET_FACTS} lines: what you must know in every chat, one line per fact. Keep each line's date and its " · from: " mark as they are, and keep every line without a date.`,
+    `- Keep MEMORY.md a short index of about ${TIDY_UP_TARGET_FACTS} lines and ${TIDY_UP_TARGET_CHARS} characters (now ${countBotMemoryLines(input.memory)} lines and ${input.memory.length} characters): what you must know in every chat, one line per fact. Keep each line's date and its " · from: " mark as they are, and keep every line without a date.`,
     `- Move details into a topic file, and leave one pointer line in MEMORY.md for it, like "- ${input.today} Release steps and lessons: memory/release.md". At most ${TIDY_UP_MAX_FILED} lines a night. Only file lines MEMORY.md already has, as they are; anything new goes in MEMORY.md itself. A new topic file starts with a line "# <what it holds>". Topic names are lowercase words joined by "-".`,
+    '- Anywhere in your reply, a long line MEMORY.md already has can be written as its first 60 characters and "…": Orca puts the whole line there.',
     '- Merge lines that say the same thing into one: the clearer wording and the earliest date.',
     '- When a newer line replaces an older one, leave the older one out of MEMORY.md and list it as replaced.',
     `- Leave out at most a fifth of the lines; when MEMORY.md is over ${TIDY_UP_TARGET_FACTS} lines, move the oldest details to topic files first. Orca keeps every line you leave out in memory/archive.md.`,
