@@ -62,11 +62,35 @@ function rankWorkspaceSearchTexts<T>(
     .map((scored) => scored.text)
 }
 
+function workspaceSearchTexts<T extends WorkspaceOption>(
+  worktrees: readonly T[],
+  sharedNames: ReadonlySet<string>
+): WorkspaceSearchText<T>[] {
+  return worktrees.map((worktree) => {
+    const name = worktree.displayName.trim()
+    const branch = shownWorkspaceBranch(worktree, sharedNames)
+    const shown = [branch, worktree.project].filter(Boolean).join(' ')
+    return { worktree, name, withBranch: shown ? `${name} · ${shown}` : '' }
+  })
+}
+
 /**
  * cmdk's own ranking, retried on NFC-composed text so a workspace macOS stored decomposed (NFD) still matches.
  * A shown branch orders rows whose names match equally; rows that match only with it follow every name match.
- * Rows that match only without accents follow all of these, ranked the same way.
  */
+export function filterWorkspaceOptionsAsTyped<T extends WorkspaceOption>(
+  worktrees: readonly T[],
+  rawQuery: string
+): readonly T[] {
+  const query = rawQuery.trim()
+  if (!query) {
+    return worktrees
+  }
+  const texts = workspaceSearchTexts(worktrees, sharedWorkspaceNames(worktrees))
+  return rankWorkspaceSearchTexts(texts, query).map((text) => text.worktree)
+}
+
+/** As typed first, then the rows that match only without accents, ranked the same way. */
 export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   worktrees: readonly T[],
   rawQuery: string,
@@ -76,12 +100,7 @@ export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   if (!query) {
     return worktrees
   }
-  const texts = worktrees.map((worktree) => {
-    const name = worktree.displayName.trim()
-    const branch = shownWorkspaceBranch(worktree, sharedNames)
-    const shown = [branch, worktree.project].filter(Boolean).join(' ')
-    return { worktree, name, withBranch: shown ? `${name} · ${shown}` : '' }
-  })
+  const texts = workspaceSearchTexts(worktrees, sharedNames)
   const typedMatches = rankWorkspaceSearchTexts(texts, query)
   const typedMatchSet = new Set(typedMatches)
   const foldedQuery = foldLatinAccents(query)
@@ -99,37 +118,39 @@ export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   )
 }
 
-/** Items matching as typed, then those matching only without accents; each group keeps its order. */
-export function typedSpellingFirst<T>(
+type SpellingMatches<T> = { typed: readonly T[]; accentOnly: readonly T[] }
+
+/** Splits items matching as typed from those matching only without accents; each group keeps its order. */
+export function splitBySpelling<T>(
   items: readonly T[],
   matchesTyped: (item: T) => boolean,
   matchesFolded: (item: T) => boolean
-): readonly T[] {
+): SpellingMatches<T> {
   const typed: T[] = []
-  const foldedOnly: T[] = []
+  const accentOnly: T[] = []
   for (const item of items) {
     if (matchesTyped(item)) {
       typed.push(item)
     } else if (matchesFolded(item)) {
-      foldedOnly.push(item)
+      accentOnly.push(item)
     }
   }
-  return [...typed, ...foldedOnly]
+  return { typed, accentOnly }
 }
 
 /** Bots sit beside projects in the same picker, so their names match a composed query the same way. */
 export function filterAutomationProjectBots<T extends { name: string }>(
   bots: readonly T[],
   rawQuery: string
-): readonly T[] {
+): SpellingMatches<T> {
   const trimmed = rawQuery.trim()
   const query = toComposedSearchQuery(trimmed)
   const foldedQuery = toComposedSearchQuery(foldPickerSearchText(trimmed))
   return query.lower
-    ? typedSpellingFirst(
+    ? splitBySpelling(
         bots,
         (bot) => includesComposedSearchText(bot.name.toLowerCase(), query),
         (bot) => includesComposedSearchText(foldPickerSearchText(bot.name), foldedQuery)
       )
-    : bots
+    : { typed: bots, accentOnly: [] }
 }
