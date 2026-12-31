@@ -125,8 +125,11 @@ export function useNativeChatUsageLimitAutoContinue(
   const pickedAccount =
     (pick?.accountMethod && antigravityChatAuthMethodLabel(pick.accountMethod, t)) || pick?.account
   const pickedSpent = pick?.spent === true
-  // `continueAt` is the time of the pick itself here; the wait it can go back to is the first reset.
-  const autoAt = picked ? (pick?.autoAt ?? resetsAt) : continueAt
+  // A cancelled pick names no try. It can go back to the first reset, or to the picked account's own
+  // when that is later; with unreadable usage `continueAt` is only the time of the pick.
+  const pickedWaitAt =
+    resetsAt === undefined ? undefined : Math.max(resetsAt, continueAt ?? resetsAt)
+  const autoAt = picked ? (pick?.autoAt ?? pickedWaitAt) : continueAt
   // A row on screen when its cut ages out hides the automatic line; the host alone decides sends.
   // The shared minute clock only re-renders; fresh wall time decides, read on every render.
   const schedulable = useSyncExternalStore(

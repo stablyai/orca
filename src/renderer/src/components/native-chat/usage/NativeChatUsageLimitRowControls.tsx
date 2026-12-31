@@ -68,6 +68,9 @@ function UsageLimitToolButton({
 /** Where focus goes once a control that held it has left: the swapped-in controls, else More. */
 export type UsageLimitPendingFocus = 'slot' | 'more' | null
 
+/** The card's `@max-[360px]` in script. */
+const SWITCHER_FITS_WIDTH = 360
+
 /** Below this card's 360px width the picked card's account switcher has no room beside Continue, so
  *  More carries it: the item takes its words from the switcher and opens its menu. */
 export function usePickedAccountSwitcher(): {
@@ -80,7 +83,9 @@ export function usePickedAccountSwitcher(): {
   const onMoreOpen = (): void => {
     const slot = switcherRef.current
     const button = slot?.querySelector('button')
-    if (!slot || !button || slot.offsetWidth > 1) {
+    const card = slot?.closest('[data-native-chat-joined-card]')
+    // By width, not by sight: keyboard focus shows the switcher for a moment.
+    if (!button || !card || card.clientWidth >= SWITCHER_FITS_WIDTH) {
       setItem(null)
       return
     }
