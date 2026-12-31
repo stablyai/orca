@@ -45,12 +45,20 @@ export function botItemOfReport(items: { store(): BotItemsRemote }): StructuredM
   }
 }
 
-/** The uids of the items a message's mail is about: changed ones, and those a finished worker was started for. */
-function mailItemUids(db: OrchestrationDb, from: AgentMessageSource): string[] {
+/** The uids of the items a message's mail is about: those a finished worker was started for, and
+ *  changed ones unless `reportsOnly`. */
+export function mailItemUids(
+  db: OrchestrationDb,
+  from: AgentMessageSource | undefined,
+  reportsOnly = false
+): string[] {
   return (orchestrationMailNotice(from)?.messages ?? []).flatMap(({ messageId }) => {
     const mail = db.inbox.getMessageById(messageId)
     const reported = mail && currentCompletionReportDispatchId(db, mail)
-    return reported ? (dispatchItemUid(db, reported) ?? []) : parseBotItemMailUids(mail?.payload)
+    if (reported) {
+      return dispatchItemUid(db, reported) ?? []
+    }
+    return reportsOnly ? [] : parseBotItemMailUids(mail?.payload)
   })
 }
 
@@ -68,7 +76,7 @@ export async function itemUidsInMail(
       : []
   )
   return [
-    ...(from ? mailItemUids(db, from) : []),
+    ...mailItemUids(db, from),
     ...items.flatMap(({ uid, workers }) => (workers.some((id) => unread.has(id)) ? [uid] : []))
   ]
 }

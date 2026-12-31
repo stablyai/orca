@@ -1,13 +1,11 @@
 // The notes Orca adds to a bot chat's turns, each scoped by whom the chat is for (botTurnScope): a
 // turn lists only its own person's items, the owner's other chats, workers and questions go only
 // where the owner may hear them, and a teammate's turn is told who is asking.
-import {
-  type AgentMessageSource,
-  orchestrationMailNotice
-} from '#shared/agent-session/journal/agent-session-message-source'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
+import type { ReadStoppedItem, readStoppedItem } from '../items/bot-stopped-item'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
 import type { BotActiveWorkScope, BotActiveWorkTurn } from '../work/bot-active-work-read'
 import {
@@ -44,17 +42,8 @@ type BotTurnNoteSources = {
   bot: (botId: string) => Pick<Bot, 'shares'> | null
   /** How the bot works now, the host's default included. */
   choices: (botId: string) => BotWorkChoices
-  /** Routes idle items to the chat they belong to; undefined while the chat records can't say. */
-  routeIdleItems: (
-    botId: string,
-    sessionId: string,
-    items: NonNullable<BotActiveWorkSection['idle']>
-  ) => Parameters<typeof botIdleItemsNote>[3] | undefined
-  /** Of these items, the ones mail is about (`itemUidsInMail`). */
-  itemUidsInMail: (
-    from: AgentMessageSource | undefined,
-    items: NonNullable<BotActiveWorkSection['idle']>
-  ) => Promise<readonly string[]>
+  /** The chat's longest stopped item, for a turn Orca started (`readStoppedItem`). */
+  stoppedItem: (turn: Parameters<typeof readStoppedItem>[1]) => ReadStoppedItem
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -96,7 +85,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       undefined
     )
   const personTurns = new Map<string, number>()
-  const idleSaid = new Map<string, Set<string>>()
+  const idleSaid = new Map<string, readonly number[]>()
   const needsYouSaid = new Map<string, string>()
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
@@ -154,28 +143,25 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         botMessageTypist(sources.bot(botId), message?.typedBy),
         agent
       )
-      const items = work?.idle ?? []
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
-      let idle: ReturnType<typeof botIdleItemsNote> = null
-      try {
-        if (work) {
-          const inMail =
-            startedByOrca(message) && items.length > 0
-              ? await withTimeout(
-                  sources.itemUidsInMail(message?.from, items),
-                  BOT_WORK_NOTE_TIMEOUT_MS,
-                  null
-                )
-              : null
-          // No idle items still routes, so the chat lineages drop what they watched.
-          const route = sources.routeIdleItems(botId, sessionId, items)
-          idle = route
-            ? botIdleItemsNote(idleSaid, sessionId, work, route, recorded?.idleItems, inMail)
-            : null
-        }
-      } catch {
-        idle = null
-      }
+      const idle = startedByOrca(message)
+        ? await withTimeout(
+            botIdleItemsNote(
+              idleSaid,
+              sessionId,
+              recorded?.idleItems,
+              sources.stoppedItem({
+                botId,
+                sessionId,
+                access: turnItems(audience),
+                agent,
+                from: message?.from
+              })
+            ),
+            BOT_WORK_NOTE_TIMEOUT_MS,
+            null
+          ).catch(() => null)
+        : null
       const lookFacts =
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)

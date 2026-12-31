@@ -1,13 +1,13 @@
 // The live work a bot's owner turn hears of: items waiting on the owner, workers still running,
 // items in progress or waiting on something else, and finished work whose PR is still open. Built
 // from Items and the work record each time and never stored, so a closed item or a merged PR drops
-// out on its own. An item in progress or waiting with nothing behind it is said once, in its own note.
+// out on its own.
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   type BotItem,
   botItemActivityAt,
+  botItemHasLiveWake,
   botItemStaleAgeDays,
-  isBotItemLive,
   isBotItemSnoozed
 } from '#shared/bots/items/bot-items'
 import type { BotAgent } from '#shared/bot-types'
@@ -25,23 +25,13 @@ export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or 
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: items in progress or waiting with nothing behind them, oldest stop first; their note is said apart
- *  from the section (`botIdleItemsNote`), so another item's change never repeats it. `moving`: the keys
- *  of those with something behind them, whose next stop is a new one. */
 export type BotActiveWorkSection = {
   text: string
   key: string
-  idle?: readonly BotIdleItemInChat[]
-  moving?: readonly string[]
   idleLookItems?: readonly BotIdleItem[]
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
 }
-
-/** `since`, written `at`: the event that last put work behind the item (a worker or wait linked) or made it In
- *  progress or Waiting from another status. `orcaWakes`: Orca itself wakes its bot for it, by an
- *  active pull request watch or its own usage-limit wait. */
-export type BotItemStopFact = { since: number; at: number; orcaWakes: boolean }
 
 export type BotIdleItem = Pick<BotItem, 'number' | 'title' | 'chat'> & {
   status?: BotItem['status']
@@ -62,33 +52,19 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'assignee' | 'chat' | 'question'>>
+  Partial<Pick<BotItem, 'chat' | 'question'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
-
-/** `key` names this stop: another one once a worker or wait was linked since. `title` is quoted. */
-export type BotIdleItemInChat = BotItemInChat & {
-  uid: string
-  title: string
-  status: 'working' | 'waiting'
-  /** Its linked workers, by their newest Dispatch. */
-  workers: readonly string[]
-}
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
 
-/** No linked worker in its turn, no wait that is on, nothing of Orca's own: nothing will move it on. */
-const nothingBehind = (item: ItemRead, stop: BotItemStopFact | undefined): boolean =>
-  item.assignee?.kind !== 'owner' &&
-  !stop?.orcaWakes &&
-  !isBotItemLive(item) &&
-  !item.links.some((link) => link.kind === 'automation' && link.active)
+/** In progress with no live worker and no wait linked: nothing will move it on. */
+const nothingRuns = (item: ItemRead): boolean =>
+  item.status === 'working' && !botItemHasLiveWake(item)
 
-const workersOf = (item: Pick<ItemRead, 'links'>): string[] =>
-  item.links.flatMap((link) => (link.kind === 'dispatch' ? [link.latest ?? link.ref] : []))
-
-const title = (text: string | null, agent: BotAgent | undefined): string =>
+/** An item's title as a turn quotes it. */
+export const botItemTitleInTurn = (text: string | null, agent: BotAgent | undefined): string =>
   quotedFor(agent, sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
 
 function itemPrs(item: Pick<BotItem, 'links'>): string {
@@ -120,7 +96,6 @@ export function botActiveWorkSection(
     snoozed = 0,
     awakeLive = 0,
     now = Date.now(),
-    stops,
     staleDays = BOT_ITEM_DEFAULT_STALE_DAYS,
     agent,
     cliCommand = BOT_ORCA_CLI
@@ -132,8 +107,6 @@ export function botActiveWorkSection(
     /** Items counted as in progress, waiting or needing the owner, not snoozed. */
     awakeLive?: number
     now?: number
-    /** What the store knows of each In progress or Waiting item's stop, by uid. */
-    stops?: Readonly<Record<string, BotItemStopFact>>
     staleDays?: number | null
     /** The agent of the turn the section is for. */
     agent?: BotAgent
@@ -147,7 +120,7 @@ export function botActiveWorkSection(
   const itemRow = (item: (typeof items)[number], label: string): Row => {
     const days = staleAge(item)
     const prs = itemPrs(item)
-    const base = `#${item.number} ${label}: ${title(item.title, agent)}${prs}`
+    const base = `#${item.number} ${label}: ${botItemTitleInTurn(item.title, agent)}${prs}`
     return {
       id: `#${item.number}`,
       state: `${item.status}${days !== null ? ':stale' : ''}${prs}`,
@@ -156,7 +129,7 @@ export function botActiveWorkSection(
     }
   }
   const workerRow = (worker: BotWorkerSummary, label: string): Row => {
-    const line = `dispatch:${worker.dispatchId} ${label}: ${title(worker.title, agent)}${workerPr(worker)}`
+    const line = `dispatch:${worker.dispatchId} ${label}: ${botItemTitleInTurn(worker.title, agent)}${workerPr(worker)}`
     return {
       id: `dispatch:${worker.dispatchId}`,
       state: `${worker.state}${workerPr(worker)}`,
@@ -210,7 +183,10 @@ export function botActiveWorkSection(
       .filter((item) => item.status === 'waiting')
       .toSorted((a, b) => a.lastActivityAt - b.lastActivityAt)
       .map((item) =>
-        itemRow(item, item.wait ? `waiting on ${title(item.wait.text, agent)}` : 'waiting')
+        itemRow(
+          item,
+          item.wait ? `waiting on ${botItemTitleInTurn(item.wait.text, agent)}` : 'waiting'
+        )
       ),
     ...own
       .filter(
@@ -239,36 +215,8 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
-  const stopKey = (item: ItemRead) =>
-    JSON.stringify([item.number, stops?.[item.uid]?.since ?? 0, ...workersOf(item)])
-  const stoppedAt = (item: ItemRead) =>
-    Math.max(
-      stops?.[item.uid]?.at ?? 0,
-      ...item.links.map((link) => (link.kind === 'dispatch' ? (link.settledAt ?? 0) : 0))
-    )
-  const isStopped = (item: ItemRead) => nothingBehind(item, stops?.[item.uid])
-  const stopped = items
-    .filter(isStopped)
-    .toSorted((a, b) => stoppedAt(a) - stoppedAt(b) || a.number - b.number)
-  const moving = items.filter((item) => !isStopped(item)).map(stopKey)
-  const idle = stopped.flatMap((item): BotIdleItemInChat[] => {
-    const { status } = item
-    return item.chat && (status === 'working' || status === 'waiting')
-      ? [
-          {
-            uid: item.uid,
-            number: item.number,
-            title: title(item.title, agent),
-            status,
-            key: stopKey(item),
-            chatId: item.chat.id,
-            workers: workersOf(item)
-          }
-        ]
-      : []
-  })
   const idleLookItems: BotIdleItem[] = [
-    ...stopped.filter((item) => item.chat && item.status === 'working'),
+    ...items.filter((item) => item.chat && nothingRuns(item)),
     ...items
       .filter((item) => item.chat && item.status === 'waiting' && staleAge(item) !== null)
       .toSorted((a, b) => botItemActivityAt(a, now) - botItemActivityAt(b, now)),
@@ -323,11 +271,11 @@ export function botActiveWorkSection(
       .toSorted(([a], [b]) => a.localeCompare(b)),
     more
   ])
-  return { text, key, idle, moving, idleLookItems, needsYou }
+  return { text, key, idleLookItems, needsYou }
 }
 
 /** `#12 "title" asks: "…"`: its question line (`--ask`), else its comment's first line. */
 function needsYouLine(item: ItemRead, agent: BotAgent | undefined): string {
   const ask = item.question?.decisions?.[0]?.question || item.question?.gist || ''
-  return `#${item.number} ${title(item.title, agent)}${ask ? ` asks: ${title(ask, agent)}` : ''}`
+  return `#${item.number} ${botItemTitleInTurn(item.title, agent)}${ask ? ` asks: ${botItemTitleInTurn(ask, agent)}` : ''}`
 }
