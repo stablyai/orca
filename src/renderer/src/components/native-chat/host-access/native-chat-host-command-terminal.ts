@@ -92,16 +92,15 @@ export function readHostCommandTab(
   return openCommandTabs.get(hostCommandKey(environmentId, worktreeId, command, undefined))
 }
 
-/** The pane the command was typed in: the tab's only one until somebody splits it. */
-function commandLeafId(command: HostCommandTab): string | undefined {
-  const root = useAppStore.getState().terminalLayoutsByTabId[command.tabId]?.root
-  command.leafId ??= root?.type === 'leaf' ? root.leafId : undefined
-  return command.leafId
+/** Captures the command's pane at creation, before any split can occur. */
+function hostCommandTab(tabId: string): HostCommandTab {
+  const root = useAppStore.getState().terminalLayoutsByTabId[tabId]?.root
+  return { tabId, createdAt: Date.now(), leafId: root?.type === 'leaf' ? root.leafId : undefined }
 }
 
 export function isHostCommandPane(command: HostCommandTab, paneKey: string): boolean {
   const pane = parsePaneKey(paneKey)
-  return pane?.tabId === command.tabId && pane.leafId === commandLeafId(command)
+  return pane?.tabId === command.tabId && pane.leafId === command.leafId
 }
 
 export async function readAgentInstallerProgress(
@@ -109,18 +108,19 @@ export async function readAgentInstallerProgress(
   command: HostCommandTab,
   agent: string
 ): Promise<AgentInstallerProgress> {
-  const { tabId, createdAt } = command
+  const { tabId, createdAt, leafId } = command
   if (Date.now() - createdAt < UNBOUND_TAB_GRACE_MS) {
     return 'running'
   }
   const store = useAppStore.getState()
   const tab = store.tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
-  const leafId = commandLeafId(command)
   const layout = store.terminalLayoutsByTabId[tabId]
   if (!tab || (leafId && layout?.root && !collectLeafIds(layout.root).includes(leafId))) {
     return 'ended'
   }
-  const ptyId = (leafId && layout?.ptyIdsByLeafId?.[leafId]) || tab.ptyId
+  const ptyId = leafId
+    ? (layout?.ptyIdsByLeafId?.[leafId] ?? (layout?.root?.type === 'leaf' ? tab.ptyId : undefined))
+    : tab.ptyId
   if (!ptyId || store.pendingStartupByTabId[tabId] !== undefined) {
     return 'running'
   }
@@ -200,7 +200,7 @@ export function useNativeChatHostCommandTerminal(input: {
             return false
           }
           if (outcome.mirroredTabId) {
-            openCommandTabs.set(key, { tabId: outcome.mirroredTabId, createdAt: Date.now() })
+            openCommandTabs.set(key, hostCommandTab(outcome.mirroredTabId))
           }
         } else {
           const store = useAppStore.getState()
@@ -208,7 +208,7 @@ export function useNativeChatHostCommandTerminal(input: {
             pendingStartup: { command, ...(env && { env }) },
             viewMode: 'terminal'
           })
-          openCommandTabs.set(key, { tabId: tab.id, createdAt: Date.now() })
+          openCommandTabs.set(key, hostCommandTab(tab.id))
           store.setActiveTabType('terminal', worktreeId)
           persistAgentLaunchTabOrder(worktreeId, tab.id)
         }
