@@ -155,7 +155,7 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
           ? toRuntimeExecutionHostId(attached.runtimeOwnerEnvironmentId)
           : attached.hostId
       })
-      if ('refused' in outcome && !outcome.refused.failureNotified) {
+      if (!workspaceNavigationRequested(outcome)) {
         handleUseGitLabItem(item)
         return
       }
