@@ -54,9 +54,9 @@ export function useAutomationEditorDraft(
   const chosen = useRef(new Set(Object.keys(saved ?? {})))
 
   useEffect(() => {
-    return watchAutomationEditorDraft(draftKey, (edits) => {
+    return watchAutomationEditorDraft(draftKey, (edits, replaced) => {
       Object.keys(edits).forEach((field) => chosen.current.add(field))
-      setDraft((form) => laySavedEdits(form, original.current, edits))
+      setDraft((form) => laySavedEdits(form, original.current, edits, replaced))
     })
   }, [draftKey])
 

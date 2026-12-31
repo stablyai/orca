@@ -122,7 +122,7 @@ function sessionViewRow(hostId: string, worktreeId: string) {
 async function readSessionViewOverridesStorage(
   hostId: string,
   worktreeId: string
-): Promise<SessionViewOverridesPreference> {
+): Promise<SessionViewOverridesPreference & { rowHeld?: boolean }> {
   const row = sessionViewRow(hostId, worktreeId)
   try {
     const [raw, kept] = await Promise.all([
@@ -139,7 +139,7 @@ async function readSessionViewOverridesStorage(
     }
     // Home's page has the row alone, so there an unreadable one is not an empty one.
     const unread = kept?.status === 'unavailable' && row?.store.followOtherPages !== undefined
-    return { overrides, loaded: !unread }
+    return { overrides, loaded: !unread, rowHeld: value !== null }
   } catch {
     return { overrides: new Map(), loaded: false }
   }
@@ -230,7 +230,8 @@ export async function updateSessionViewOverride(
       persistMirroredReadBack(key, value),
       row?.store.write('draft', [{ key: row.key, value: encodeDeviceStoreValue(value) }])
     ])
-    if (kept?.written === false && stored !== value) {
+    // A row left as it was would win over this choice at the next read.
+    if (kept?.written === false && (stored !== value || current.rowHeld)) {
       throw new Error('Session view override could not be saved')
     }
   })

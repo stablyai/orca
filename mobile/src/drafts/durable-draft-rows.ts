@@ -59,6 +59,10 @@ type Row = {
   latestSnapshot: string | undefined
   // What the store is known to hold: a write that failed is in `latestSnapshot` alone.
   confirmed: string
+  // Hashes of saves nobody confirmed. One the store turns out to hold is this page's own, not another's.
+  unconfirmed: Set<string>
+  // Another page may have changed the row since it was last read, so it is not written before it is read.
+  behind: boolean
   unfollow: (() => void) | undefined
   // The last write didn't land, so the store may still hold what it was replacing.
   writeFailed: boolean
@@ -236,13 +240,34 @@ function releaseIfIdle(row: Row): void {
 
 /** Another page may have saved the row since; only what this page changed too stays its own. */
 async function adoptOtherPages(row: Row): Promise<void> {
+  const tried = [...row.unconfirmed]
   const read = await row.backend?.read()
-  const saved = read?.ok ? JSON.stringify(read.value ?? null) : row.confirmed
-  if (read?.ok && saved !== row.confirmed) {
-    row.owner.adopt?.(read.value ?? null, JSON.parse(row.confirmed))
+  row.behind = !read?.ok
+  if (!read?.ok) {
+    row.owner.readFailed?.()
+    return
+  }
+  const saved = JSON.stringify(read.value ?? null)
+  if (saved !== row.confirmed) {
+    if (!tried.includes(draftTextHash(saved))) {
+      row.owner.adopt?.(read.value ?? null, JSON.parse(row.confirmed))
+    }
     row.confirmed = saved
     row.latestSnapshot = saved
   }
+  // The store runs calls in order, so every save made before this read has landed or never will.
+  tried.forEach((hash) => row.unconfirmed.delete(hash))
+}
+
+/** `live` with every field that only another page changed, from `before` to `saved`. */
+export function withOtherPagesFields<T>(
+  live: Readonly<Record<string, T>>,
+  saved: Readonly<Record<string, T>>,
+  before: Readonly<Record<string, T>>
+): Record<string, T> {
+  const taken = Object.entries(saved).filter(([name]) => live[name] === before[name])
+  const own = Object.entries(live).filter(([name, value]) => value !== before[name])
+  return Object.fromEntries([...taken, ...own])
 }
 
 function followOtherPages(row: Row): void {
@@ -250,6 +275,7 @@ function followOtherPages(row: Row): void {
   row.unfollow = row.backend?.followOtherPages?.((covered) => {
     if (covered) {
       flushPendingDraftRow(row.handle.key)
+      row.behind = true
     } else {
       void row.handle.load()
     }
@@ -275,6 +301,7 @@ async function load(row: Row, ignoreRetryWait = false): Promise<void> {
   row.state = 'loaded'
   row.latestSnapshot = JSON.stringify(read.value ?? null)
   row.confirmed = row.latestSnapshot
+  row.behind = false
   followOtherPages(row)
   if (read.value !== null && read.value !== undefined) {
     row.owner.restore(read.value)
@@ -305,9 +332,14 @@ async function write(row: Row, claim?: () => AbortSignal): Promise<void> {
   row.latestSnapshot = serialized
   row.writeFailed = true
   const version = changed ? ++row.writeVersion : row.writeVersion
+  const hash = row.backend.followOtherPages ? draftTextHash(serialized) : ''
+  if (hash) {
+    row.unconfirmed.add(hash)
+  }
   if ((await row.backend.write(value, claim?.())) && row.writeVersion === version) {
     row.writeFailed = false
     row.confirmed = serialized
+    row.unconfirmed.delete(hash)
     if (!row.editedSinceWrite) {
       row.owner.saved?.()
     }
@@ -330,8 +362,12 @@ function flush(row: Row, hiding = false): void {
     row.writeQueued = false
     row.hidingQueued = false
     // Going away may leave no time for a read and its reply before the write.
-    if (!queuedHiding || row.state !== 'loaded') {
+    if (!queuedHiding || row.state !== 'loaded' || row.behind) {
       await load(row, queuedHiding)
+    }
+    if (row.behind) {
+      row.timer ??= setTimeout(() => flush(row), READ_RETRY_MS)
+      return
     }
     await write(row)
   })
@@ -380,6 +416,8 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     retryReadAt: 0,
     latestSnapshot: undefined,
     confirmed: 'null',
+    unconfirmed: new Set(),
+    behind: false,
     unfollow: undefined,
     writeFailed: false,
     writeVersion: 0,
@@ -427,7 +465,7 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
       },
       tryEarlySave: () => {
         // An oversized draft can still block a reload without needing another snapshot.
-        if (!row.steps && (row.timer !== null || row.writeFailed)) {
+        if (!row.steps && !row.behind && (row.timer !== null || row.writeFailed)) {
           // A lost early reply must not block the scheduled save or next edit.
           row.backend?.startEarlyWrite?.(key, (claim) => write(row, claim))
         }

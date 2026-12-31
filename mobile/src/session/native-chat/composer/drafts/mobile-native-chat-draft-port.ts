@@ -1,3 +1,4 @@
+import { canonicalJson } from '#shared/json/canonical-json'
 import {
   rememberSavedConversations,
   type DraftConversations
@@ -42,7 +43,8 @@ export function adoptSavedTabs(
   const saved = workspace.tracker.rekey(parseSavedDrafts(value))
   rememberSavedConversations(workspace, saved)
   for (const tabId of new Set([...saved.keys(), ...heldBefore.keys()])) {
-    if (!closedHere.has(tabId)) {
+    const changed = canonicalJson(saved.get(tabId)) !== canonicalJson(heldBefore.get(tabId))
+    if (changed && !closedHere.has(tabId)) {
       const scope = `${hostId}\0${worktreeId}\0${tabId}`
       source?.adopt(scope, saved.get(tabId), heldBefore.get(tabId))
     }

@@ -16,19 +16,17 @@ import {
   writeMobileNativeChatDraftSkills
 } from './mobile-native-chat-draft-table'
 import {
-  holdsMobileNativeChatInFlightSend,
+  adoptMobileNativeChatInFlightSends,
   readMobileNativeChatInFlightSendsByScope,
   registerSavedMobileNativeChatInFlightSends,
   restoredFiles,
   restoredImages,
-  retireMobileNativeChatInFlightSends,
   savedMobileNativeChatFiles
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
-  dropMobileNativeChatOfflineSends,
+  adoptMobileNativeChatOfflineSends,
   mobileNativeChatOfflineSendScopes,
   pauseMobileNativeChatOfflineSends,
-  readMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
@@ -40,57 +38,59 @@ import {
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
 
-const boxOf = (draft?: MobileNativeChatSavedDraft): string =>
-  canonicalJson([
-    draft?.text ?? '',
-    draft?.skillOrigin,
-    draft?.skills ?? [],
-    draft?.images ?? [],
-    draft?.files ?? [],
-    draft?.targetSelection,
-    draft?.unconfirmedPost
-  ])
+type Chip = { readonly path: string | null }
 
-const sendsOf = (draft?: MobileNativeChatSavedDraft): string =>
-  canonicalJson([draft?.inFlight ?? [], draft?.queued ?? []])
-
-function showSavedBox(scope: string, saved?: MobileNativeChatSavedDraft): void {
-  updateMobileNativeChatDraftInputs(scope, (held) => ({
-    ...held,
-    // A photo already on screen keeps its preview, which the row doesn't hold.
-    images: restoredImages(saved?.images ?? []).map(
-      (image) => held.images.find(({ path }) => path === image.path) ?? image
-    ),
-    files: restoredFiles(saved?.files ?? []),
-    targetSelection: saved?.targetSelection,
-    unconfirmedPost: saved?.unconfirmedPost
-  }))
-  writeMobileNativeChatDraftSkills(scope, null, saved?.skills ?? [])
-  const editGeneration = (readMobileNativeChatDraft(scope, null)?.editGeneration ?? 0) + 1
-  writeMobileNativeChatDraft(
-    scope,
-    { text: saved?.text ?? '', editGeneration, skillOrigin: saved?.skillOrigin },
-    null
-  )
-  notifyDrafts()
+/** The chips held here, without those another page took off and with those it added. */
+function withOtherPagesChips<T extends Chip>(
+  held: readonly T[],
+  saved: readonly T[],
+  before: readonly Chip[]
+): T[] {
+  const has = (chips: readonly Chip[], { path }: Chip) => chips.some((chip) => chip.path === path)
+  return [
+    ...held.filter((chip) => !has(before, chip) || has(saved, chip)),
+    ...saved.filter((chip) => !has(before, chip) && !has(held, chip))
+  ]
 }
+
+const wordsOf = (draft?: MobileNativeChatSavedDraft): string =>
+  canonicalJson([draft?.text ?? '', draft?.skillOrigin, draft?.skills ?? []])
 
 const source: MobileNativeChatDraftSource = {
   adopt: (scope, saved, before) => {
     const live = source.saved([scope]).get(scope)
-    const inputs = readMobileNativeChatDraftInputs(scope)
-    const uploading = Boolean(inputs.pending) || inputs.images.some(({ path }) => !path)
-    if (!uploading && boxOf(live) === boxOf(before) && boxOf(saved) !== boxOf(before)) {
-      showSavedBox(scope, saved)
+    const unchanged = (partOf: (draft?: MobileNativeChatSavedDraft) => string): boolean =>
+      partOf(live) === partOf(before) && partOf(saved) !== partOf(before)
+    const target = unchanged((draft) => canonicalJson(draft?.targetSelection))
+    const post = unchanged((draft) => canonicalJson(draft?.unconfirmedPost))
+    updateMobileNativeChatDraftInputs(scope, (held) => ({
+      ...held,
+      images: withOtherPagesChips(
+        held.images,
+        restoredImages(saved?.images ?? []),
+        before?.images ?? []
+      ),
+      files: withOtherPagesChips(
+        held.files,
+        restoredFiles(saved?.files ?? []),
+        before?.files ?? []
+      ),
+      targetSelection: target ? saved?.targetSelection : held.targetSelection,
+      unconfirmedPost: post ? saved?.unconfirmedPost : held.unconfirmedPost
+    }))
+    if (unchanged(wordsOf)) {
+      writeMobileNativeChatDraftSkills(scope, null, saved?.skills ?? [])
+      const editGeneration = (readMobileNativeChatDraft(scope, null)?.editGeneration ?? 0) + 1
+      writeMobileNativeChatDraft(
+        scope,
+        { text: saved?.text ?? '', editGeneration, skillOrigin: saved?.skillOrigin },
+        null
+      )
+      notifyDrafts()
     }
-    const busy =
-      holdsMobileNativeChatInFlightSend(scope) ||
-      readMobileNativeChatOfflineSends(scope).some((send) => send.sending || send.editKey)
-    if (!busy && sendsOf(live) === sendsOf(before) && sendsOf(saved) !== sendsOf(before)) {
-      retireMobileNativeChatInFlightSends(scope)
-      registerSavedMobileNativeChatInFlightSends(scope, saved?.inFlight ?? [])
-      dropMobileNativeChatOfflineSends(scope)
-      restoreMobileNativeChatOfflineSends(scope, saved?.queued ?? [])
+    adoptMobileNativeChatInFlightSends(scope, saved?.inFlight ?? [], before?.inFlight ?? [])
+    if (canonicalJson(saved?.queued ?? []) !== canonicalJson(before?.queued ?? [])) {
+      adoptMobileNativeChatOfflineSends(scope, saved?.queued ?? [], before?.queued ?? [])
     }
   },
   move: moveMobileNativeChatTabDraft,

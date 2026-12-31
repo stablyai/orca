@@ -264,8 +264,20 @@ export function moveMobileNativeChatInFlightSends(from: string, to: string): voi
   }
 }
 
-export function holdsMobileNativeChatInFlightSend(scope: string): boolean {
-  return [...inFlightSends.values()].some((entry) => entry.held && entry.scope === scope)
+/** Follows another page: drops what it settled, unless a live send here still waits on it, and adds what it began. */
+export function adoptMobileNativeChatInFlightSends(
+  scope: string,
+  saved: readonly MobileNativeChatInFlightSend[],
+  before: readonly MobileNativeChatInFlightSend[]
+): void {
+  const settled = before.filter(({ id }) => !saved.some((send) => send.id === id))
+  for (const { id } of settled) {
+    if (inFlightSends.get(id)?.held === false) {
+      inFlightSends.delete(id)
+    }
+  }
+  const begun = saved.filter(({ id }) => !before.some((send) => send.id === id))
+  registerSavedMobileNativeChatInFlightSends(scope, begun)
 }
 
 export function retireMobileNativeChatInFlightSends(scope: string): void {

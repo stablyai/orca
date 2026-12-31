@@ -41,8 +41,13 @@ export function createComputerRows(
       // Every app that opens this page grants it, so only its bridge can say otherwise.
       available: () => computers.storeOf(hostId)?.available() ?? true,
       startEarlyWrite: (key, write) => computers.storeOf(hostId)?.startEarlyWrite?.(key, write),
-      read: (table, keys, signal) =>
-        onStore(hostId, (open) => open.read(table, keys, signal), { status: 'unavailable' }),
+      read: async (table, keys, signal) => {
+        const read = () =>
+          onStore(hostId, (open) => open.read(table, keys, signal), { status: 'unavailable' })
+        const first = await read()
+        // The app starts a computer's bridge over as it first connects, which fails what was on its way.
+        return first.status === 'ok' || signal?.aborted ? first : read()
+      },
       write: (table, ops, signal) =>
         onStore(hostId, (open) => open.write(table, ops, signal), {
           written: false,

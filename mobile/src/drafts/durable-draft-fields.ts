@@ -5,6 +5,7 @@ import {
   durableDraftRow,
   fitsDeviceStore,
   pageDraftRowBackend,
+  withOtherPagesFields,
   type DurableDraftRow
 } from './durable-draft-rows'
 
@@ -75,14 +76,10 @@ function slotFor(key: string, hostId?: string): Slot {
         notify(slot)
       },
       adopt: (saved, before) => {
-        const theirs = savedFieldsSchema.safeParse(saved).data ?? {}
-        const ours = savedFieldsSchema.safeParse(before).data ?? {}
-        const names = new Set([...Object.keys(theirs), ...Object.keys(slot.fields)])
-        slot.fields = Object.fromEntries(
-          [...names].flatMap((name) => {
-            const text = slot.fields[name] === ours[name] ? theirs[name] : slot.fields[name]
-            return text ? [[name, text]] : []
-          })
+        slot.fields = withOtherPagesFields(
+          slot.fields,
+          savedFieldsSchema.safeParse(saved).data ?? {},
+          savedFieldsSchema.safeParse(before).data ?? {}
         )
         notify(slot)
       }

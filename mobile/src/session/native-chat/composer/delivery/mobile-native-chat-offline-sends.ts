@@ -308,6 +308,39 @@ export function restoreMobileNativeChatOfflineSends(
   })
 }
 
+/** Follows another page: drops what it sent or deleted, unless it is going out or being edited here, and adds the rest. */
+export function adoptMobileNativeChatOfflineSends(
+  scope: string,
+  saved: readonly MobileNativeChatSavedQueuedSend[],
+  before: readonly MobileNativeChatSavedQueuedSend[]
+): void {
+  const current = readMobileNativeChatOfflineSends(scope)
+  const savedAs = ({ clientMessageId, text }: { clientMessageId?: string; text: string }) =>
+    clientMessageId ?? text
+  const busy = current.some((send) => send.sending || send.editKey)
+  const same =
+    current.length === before.length &&
+    current.every((send, at) => savedAs(send) === savedAs(before[at]!))
+  const has = (sends: readonly MobileNativeChatSavedQueuedSend[], id: string) =>
+    sends.some((send) => savedAs(send) === id)
+  if (same && !busy) {
+    // Nothing changed here, so its order and pauses come along.
+    dropMobileNativeChatOfflineSends(scope)
+    restoreMobileNativeChatOfflineSends(scope, saved)
+    return
+  }
+  write(scope, (sends) =>
+    sends.filter(
+      (send) =>
+        send.sending || send.editKey || !has(before, savedAs(send)) || has(saved, savedAs(send))
+    )
+  )
+  restoreMobileNativeChatOfflineSends(
+    scope,
+    saved.filter((send) => !has(before, savedAs(send)))
+  )
+}
+
 /** Its tab was closed, so what still waits goes out only on a tap. */
 export function pauseMobileNativeChatOfflineSends(scope: string): void {
   write(scope, (current) =>
