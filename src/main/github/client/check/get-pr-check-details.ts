@@ -1,5 +1,4 @@
 import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
-import { isRecord } from '#shared/validation/record'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
@@ -12,7 +11,6 @@ import {
 import type { GhExecOptions } from './../github-exec-scope'
 import { isNotFoundGhError } from './../gh-error-predicates'
 import {
-  nullableNumber,
   nullableString,
   mapCheckAnnotations,
   mapWorkflowJobs,
@@ -33,9 +31,18 @@ import {
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
 
-const ANNOTATIONS_PER_PAGE = 100
-const FALLBACK_ANNOTATIONS_PER_PAGE = 20
-const MAX_ANNOTATION_PAGES = 3
+const MAX_ANNOTATIONS = 20
+
+function failuresFirst(
+  annotations: PRCheckRunDetails['annotations']
+): PRCheckRunDetails['annotations'] {
+  if (annotations.length <= MAX_ANNOTATIONS) {
+    return annotations
+  }
+  const rank = (annotation: (typeof annotations)[number]): number =>
+    annotation.annotationLevel === 'failure' ? 0 : 1
+  return annotations.toSorted((left, right) => rank(left) - rank(right)).slice(0, MAX_ANNOTATIONS)
+}
 
 export async function getPRCheckDetails(
   repoPath: string,
@@ -93,7 +100,7 @@ export async function getPRCheckDetails(
     }
     let checkRun: Record<string, unknown> | null = null
     let output: Record<string, unknown> | null = null
-    const annotations: PRCheckRunDetails['annotations'] = []
+    let annotations: PRCheckRunDetails['annotations'] = []
     let checkRunReadRefused = false
     if (args.checkRunId) {
       const checkRunPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
@@ -117,34 +124,20 @@ export async function getPRCheckDetails(
         checkRun?.output && typeof checkRun.output === 'object'
           ? Object.fromEntries(Object.entries(checkRun.output))
           : null
-      const annotationsCount =
-        checkRun?.status === 'completed' ? nullableNumber(output?.annotations_count) : null
-      if (!checkRunReadRefused && annotationsCount !== 0) {
+      if (
+        !checkRunReadRefused &&
+        (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
+      ) {
         try {
-          let perPage = ANNOTATIONS_PER_PAGE
-          const fetchPage = (page: number) =>
-            fetchMetadata(['api', `${checkRunPath}/annotations?per_page=${perPage}&page=${page}`])
-          for (let page = 1; page <= MAX_ANNOTATION_PAGES; page++) {
-            controller.signal.throwIfAborted()
-            const result = await fetchPage(page).catch((err: unknown) => {
-              if (page !== 1 || !isRecord(err) || err.outputTruncated !== true) {
-                throw err
-              }
-              perPage = FALLBACK_ANNOTATIONS_PER_PAGE
-              return fetchPage(page)
-            })
-            const rows: unknown = JSON.parse(result.stdout)
-            if (!Array.isArray(rows)) {
-              break
+          const fetchAnnotations = (perPage: number) =>
+            fetchMetadata(['api', `${checkRunPath}/annotations?per_page=${perPage}`])
+          const { stdout } = await fetchAnnotations(100).catch((err: unknown) => {
+            if (err instanceof Error && 'outputTruncated' in err && err.outputTruncated === true) {
+              return fetchAnnotations(MAX_ANNOTATIONS)
             }
-            annotations.push(...mapCheckAnnotations(rows))
-            if (
-              rows.length < perPage ||
-              (annotationsCount !== null && page * perPage >= annotationsCount)
-            ) {
-              break
-            }
-          }
+            throw err
+          })
+          annotations = failuresFirst(mapCheckAnnotations(JSON.parse(stdout)))
         } catch (err) {
           rethrowCheckDetailsAbort(controller.signal, err)
           console.warn('getPRCheckDetails', 'annotations_failed')
