@@ -2,8 +2,10 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { AtRestCommandCatalog } from '../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { readCodexRateLimitsViaRpc } from '../rate-limits/providers/codex/codex-rpc-rate-limit-probe'
 import {
   PROVIDER_SPAWN_TIMEOUT_MS,
@@ -210,5 +212,23 @@ describe('agent start deadlines wait for ready', () => {
     await expect(usage).resolves.toMatchObject({ status: 'error', error: 'RPC timeout' })
     expect(terminate).toHaveBeenCalledTimes(1)
     pausable.dispose()
+  })
+
+  it('reads the commands of a resting chat through a real scan', async () => {
+    const commands = [{ name: 'review', kind: 'command' as const }]
+    const chat = { provider: 'claude', location: { workspaceId: 'w1', executionHostId: 'local' } }
+    const catalog = new AtRestCommandCatalog({
+      label: 'test',
+      accepts: () => true,
+      resolveWorkspacePath: async () => process.cwd(),
+      scan: async () => ({ commands, fromAgent: true })
+    })
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only the provider, location and account of a record.
+      const read = catalog.settled(chat as unknown as AgentSessionRecord, 5_000)
+      await expect(read).resolves.toEqual(commands)
+    } finally {
+      catalog.dispose()
+    }
   })
 })

@@ -191,7 +191,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     const deadline = createPausableDeadline(
       this.source.scanTimeoutMs ?? AT_REST_COMMANDS_TTL_MS,
       () => new Error('Command discovery timed out'),
-      { now: this.now, controller: attempt }
+      attempt
     )
     const demand = new AtRestCommandDemand(independent, (target) => deadline.hold(target))
     entry.demand = demand

@@ -179,12 +179,10 @@ export type PausableDeadline = {
 export function createPausableDeadline(
   timeoutMs: number,
   createError: () => Error,
-  options?: { now?: () => number; controller?: AbortController }
+  controller = new AbortController()
 ): PausableDeadline {
-  const now = options?.now ?? Date.now
-  const controller = options?.controller ?? new AbortController()
   let remaining = timeoutMs
-  let startedAt = now()
+  let startedAt = performance.now()
   let heldCount = 0
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -199,7 +197,7 @@ export function createPausableDeadline(
       return
     }
     clearTimeout(timer)
-    startedAt = now()
+    startedAt = performance.now()
     timer = setTimeout(expire, delayMs)
   }
   arm(remaining)
@@ -211,7 +209,7 @@ export function createPausableDeadline(
         return
       }
       if (heldCount === 0 && timer !== undefined) {
-        remaining = Math.max(1, remaining - Math.max(0, now() - startedAt))
+        remaining = Math.max(1, remaining - Math.max(0, performance.now() - startedAt))
         clearTimeout(timer)
         timer = setTimeout(expire, PROVIDER_SPAWN_TIMEOUT_MS)
       }
@@ -227,7 +225,7 @@ export function createPausableDeadline(
     remainingMs: () =>
       heldCount > 0 || timer === undefined
         ? remaining
-        : Math.max(1, remaining - Math.max(0, now() - startedAt)),
+        : Math.max(1, remaining - Math.max(0, performance.now() - startedAt)),
     dispose() {
       disposed = true
       clearTimeout(timer)

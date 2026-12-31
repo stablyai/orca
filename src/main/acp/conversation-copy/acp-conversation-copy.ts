@@ -53,7 +53,7 @@ export async function copyAcpConversation(
   const name = acpAgentName(deps.spec.agent)
   const deadline = createPausableDeadline(
     options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS,
-    () => new Error('The operation was aborted due to timeout')
+    () => new DOMException('The operation was aborted due to timeout', 'TimeoutError')
   )
   const signal = options.signal
     ? AbortSignal.any([deadline.signal, options.signal])
