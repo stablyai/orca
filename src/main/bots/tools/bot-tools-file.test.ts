@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -20,7 +21,8 @@ import {
   useBotToolCredentialsRoot
 } from './bot-tool-credentials'
 import type { BotToolsHome } from './bot-tools-host'
-import { removeBotTool } from './bot-tools-removal'
+import { forgetBotTools, removeBotTool } from './bot-tools-removal'
+import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import {
   botOwnTool,
   botToolsPath,
@@ -29,6 +31,7 @@ import {
   writeBotToolServers
 } from './bot-tools-file'
 
+const style = process.platform === 'win32' ? 'win32' : 'posix'
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
   const dir = mkdtempSync(join(tmpdir(), prefix))
@@ -57,27 +60,46 @@ const notion = { name: 'notion', url: 'https://mcp.notion.com/mcp' }
 const SECRET = 'sk-live-secret-value'
 
 describe("a bot's tools file", () => {
-  it('signs no tool out when its removal is refused because the home is gone', async () => {
-    const root = tempDir('bot-tools-gone-')
-    const script = join(root, 'cli.cjs')
-    const ran = join(root, 'ran')
-    writeFileSync(script, `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`)
-    const cli: BotToolsHome = {
-      agent: 'claude',
-      botId: 'scout',
-      folder: join(root, 'home'),
-      signInFolder: root,
-      otherBotFolders: [],
-      command: process.execPath,
-      prefixArgs: [script],
-      env: {},
-      accountHome: null
+  // `claude mcp remove` and either CLI's `mcp logout` delete a sign-in the owner's own server shares.
+  it.each(['claude', 'codex'] as const)(
+    "removes a tool without running %s, and keeps the rest of the owner's config",
+    async (agent) => {
+      const root = realpathSync(tempDir('bot-tools-remove-'))
+      const script = join(root, 'cli.cjs')
+      const ran = join(root, 'ran')
+      const config = join(root, '.claude.json')
+      const signInFolder = join(root, 'sign-in')
+      const owners = { mcpServers: { notion }, projects: { '/repo': { mcpServers: { notion } } } }
+      const mirror = (mcpServers: object) => ({
+        ...owners,
+        projects: { ...owners.projects, [toClaudeTrustKey(signInFolder, style)]: { mcpServers } }
+      })
+      writeFileSync(script, `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`)
+      writeFileSync(config, JSON.stringify(mirror({ notion, linear: {} })))
+      mkdirSync(signInFolder)
+      const cli: BotToolsHome = {
+        agent,
+        botId: 'scout',
+        folder: root,
+        signInFolder,
+        command: process.execPath,
+        prefixArgs: [script],
+        env: {},
+        accountHome: root
+      }
+      await writeBotToolServers(root, [notion, { name: 'linear', url: 'https://linear.test/mcp' }])
+      const saved = () => JSON.parse(readFileSync(config, 'utf8'))
+
+      await removeBotTool(cli, 'notion')
+      expect((await readBotToolServers(root)).map(({ name }) => name)).toEqual(['linear'])
+      expect(saved()).toEqual(mirror(agent === 'claude' ? { linear: {} } : { notion, linear: {} }))
+
+      await forgetBotTools(cli)
+      expect(saved()).toEqual(mirror(agent === 'claude' ? {} : { notion, linear: {} }))
+      expect(existsSync(signInFolder)).toBe(false)
+      expect(existsSync(ran)).toBe(false)
     }
-    await expect(removeBotTool(cli, 'notion')).rejects.toThrow(
-      "This bot's folder was moved or deleted."
-    )
-    expect(existsSync(ran)).toBe(false)
-  })
+  )
 
   it('keeps header values out of the file, sealed in the host store bound to the address', async () => {
     const folder = tempDir('bot-tools-file-')

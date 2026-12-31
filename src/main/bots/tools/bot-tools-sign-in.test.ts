@@ -52,7 +52,6 @@ it.skipIf(process.platform === 'win32')(
       botId: 'scout',
       folder: root,
       signInFolder: join(root, 'sign-in'),
-      otherBotFolders: [],
       command: process.execPath,
       prefixArgs: [script],
       env: {},

@@ -195,8 +195,7 @@ export const MCP_SERVER_METHODS = [
             const home = await toolsHomeFor(context.runtime, agent, {
               botId: MCP_HOST_LIST_RELAY_OWNER,
               folder,
-              signInFolder: join(folder, '.orca', 'sign-in'),
-              otherBotFolders: []
+              signInFolder: join(folder, '.orca', 'sign-in')
             })
             const byName = await botToolProblems(home, { remote, signal, only: names })
             return Object.fromEntries(

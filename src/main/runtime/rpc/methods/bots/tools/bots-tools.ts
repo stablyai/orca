@@ -64,18 +64,14 @@ const botToolSignInFolder = (botId: string): string =>
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
-  const bots = rt.parts.bots.records.list()
-  const current = bots.find((entry) => entry.id === bot.id)
+  const current = rt.parts.bots.records.list().find((entry) => entry.id === bot.id)
   return toolsHomeFor(rt, agent, {
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
     // Sample live opt-in alongside hostRevocationGeneration so a stale Bot snapshot can't restore a revoked grant.
     hostMcpServers: current?.hostMcpServers === true,
-    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
-    otherBotFolders: bots
-      .filter((other) => other.id !== bot.id && other.agent === agent)
-      .map((other) => botHomeFolder(other))
+    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id)
   })
 }
 
@@ -131,14 +127,14 @@ export async function scrubBotToolSecrets(rt: OrcaRuntimeService, bot: Bot, agen
   }
 }
 
-/** Signs a bot's tools out before the bot is deleted; a CLI that can't run doesn't stop the delete. */
+/** Forgets a bot's tools before the bot is deleted; a CLI that can't run doesn't stop the delete. */
 export async function forgetDeletedBotTools(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   const warn = (message: string) => (error: unknown) => console.warn(message, error)
   forgetBotToolSignIns(bot.id)
   forgetBotToolsEpoch(botHomeFolder(bot))
   await botToolsHome(runtime, bot)
     .then(forgetBotTools)
-    .catch(warn("[bots] signing out a deleted bot's tools failed:"))
+    .catch(warn("[bots] removing a deleted bot's tool sign-in folder failed:"))
   // Whether or not its CLI could run, the bot's token and saved values go with it.
   await botToolRelay
     .revoke(bot.id)

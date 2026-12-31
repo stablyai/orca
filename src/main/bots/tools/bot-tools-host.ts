@@ -49,7 +49,7 @@ const CLI_TIMEOUT_MS = 60_000
 const cliEnv = (cli: BotToolsCli): Record<string, string> =>
   cli.agent === 'codex' && cli.accountHome ? { ...cli.env, CODEX_HOME: cli.accountHome } : cli.env
 
-export function runBotToolsCli(cli: BotToolsCli, args: readonly string[], cwd = cli.folder) {
+export function runBotToolsCli(cli: BotToolsCli, args: readonly string[], cwd: string) {
   return runProcess({
     program: cli.command,
     args: [...cli.prefixArgs, ...args],

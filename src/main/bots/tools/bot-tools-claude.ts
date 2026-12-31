@@ -4,7 +4,7 @@
 // folder of its own, made a git repo so Claude keys it to itself, mirroring the bot's servers; Claude
 // keeps a token by server name and URL, so the chats' launch config finds it.
 import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
-import { readFile } from 'node:fs/promises'
+import { readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { BotInheritedTool, BotToolServer } from '#shared/bot-tools'
@@ -13,10 +13,14 @@ import {
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
-import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
+import {
+  toClaudeTrustKey,
+  updateClaudeGlobalConfig
+} from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
+import type { BotToolsCli } from './bot-tools-home'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
 
@@ -199,10 +203,38 @@ export const claudeMirrorArgs = async (server: BotToolServer): Promise<string[]>
   JSON.stringify(await claudeServerConfig(server))
 ]
 
-export const claudeUnmirrorArgs = (name: string): string[] => [
-  'mcp',
-  'remove',
-  '--scope',
-  'local',
-  name
-]
+/**
+ * Takes servers out of the sign-in folder's mirror; false while Claude holds its config.
+ * Not `claude mcp remove`: it also deletes the sign-in, which the owner's own same server shares.
+ */
+export async function dropClaudeMirrorServers(
+  cli: BotToolsCli,
+  drop: (name: string, entry: unknown) => boolean
+): Promise<boolean> {
+  const configFile = await resolveClaudeGlobalConfigFileAsync({
+    env: { ...cli.env, ...(cli.accountHome ? { CLAUDE_CONFIG_DIR: cli.accountHome } : {}) },
+    homeDir: homedir(),
+    style
+  })
+  // Claude names the folder by its real path.
+  const real = await realpath(cli.signInFolder).catch(() => cli.signInFolder)
+  const folders = new Set([comparePathKey(cli.signInFolder), comparePathKey(real)])
+  const outcome = await updateClaudeGlobalConfig(configFile, (config) => {
+    const projects = record(config.projects)
+    let changed = false
+    for (const [key, value] of Object.entries(projects)) {
+      if (!folders.has(comparePathKey(key))) {
+        continue
+      }
+      const project = record(value)
+      const servers = Object.entries(record(project.mcpServers))
+      const kept = servers.filter(([name, entry]) => !drop(name, entry))
+      if (kept.length < servers.length) {
+        projects[key] = { ...project, mcpServers: Object.fromEntries(kept) }
+        changed = true
+      }
+    }
+    return changed ? { kind: 'changed', config: { ...config, projects } } : { kind: 'unchanged' }
+  })
+  return outcome !== 'locked'
+}

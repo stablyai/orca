@@ -9,7 +9,7 @@ import type { BotToolServer } from '#shared/bot-tools'
 import {
   claudeMirrorArgs,
   claudeMirrorChanges,
-  claudeUnmirrorArgs,
+  dropClaudeMirrorServers,
   readClaudeMirror
 } from './bot-tools-claude'
 import { runBotToolsCli, type BotToolsCli } from './bot-tools-host'
@@ -35,14 +35,13 @@ export async function claudeSignInFolder(
     }
   }
   const mirror = await readClaudeMirror(cli.accountHome, folder)
-  for (const name of Object.keys(mirror)) {
-    if (!servers.some((server) => server.name === name)) {
-      await runBotToolsCli(cli, claudeUnmirrorArgs(name), folder)
-    }
-  }
   const changes = await claudeMirrorChanges(mirror, servers)
+  // Changed ones go too: Claude refuses to add a name it has.
+  const kept = new Set(
+    servers.filter((server) => !changes.includes(server)).map(({ name }) => name)
+  )
+  await dropClaudeMirrorServers(cli, (name) => !kept.has(name)).catch(() => false)
   for (const server of changes) {
-    await runBotToolsCli(cli, claudeUnmirrorArgs(server.name), folder)
     const added = await runBotToolsCli(cli, await claudeMirrorArgs(server), folder)
     if (added.code !== 0) {
       throw new BotFailureError('toolClaudePrepareFailed', { name: server.name })
