@@ -868,7 +868,7 @@
       "defaultSurfaceServerDescription": "{{host}}이(가) 시작한 에이전트는 CLI 및 오케스트레이션 워커를 포함해 이 기본값을 사용합니다. 이 컴퓨터에서 여는 에이전트는 이 컴퓨터의 설정을 사용합니다.",
       "cliUpdateCheck": {
         "title": "에이전트 CLI 업데이트",
-        "description": "세션 사이에 지원되는 로컬 CLI 업데이트",
+        "description": "macOS와 Linux에서 네이티브 방식으로 설치한 Claude Code를 자동으로 업데이트합니다. ‘자동 업데이트’를 직접 선택하면 검증된 로컬 설치인 OpenCode 2, macOS용 Claude Code 앱 번들, Apple Silicon Mac에 npm으로 설치한 Codex도 포함됩니다. 그 외에는 수동으로 업데이트하세요.",
         "keywordCli": "cli",
         "keywordUpdate": "업데이트",
         "keywordUpdates": "업데이트",
@@ -36756,7 +36756,7 @@
     "unconfirmed": "미확인",
     "loading": "불러오는 중…",
     "choose": "선택…",
-    "automaticHelp": "세션 사이에 지원되는 CLI 업데이트",
+    "automaticHelp": "macOS와 Linux에서는 세션 사이에 네이티브 방식으로 설치한 Claude Code를 업데이트할 수 있습니다. ‘자동 업데이트’를 직접 선택하면 검증된 로컬 설치인 OpenCode 2, macOS용 Claude Code 앱 번들, Apple Silicon Mac에 npm으로 설치한 Codex도 포함됩니다. 그 외에는 수동으로 업데이트하세요.",
     "automaticOnceChosen": "자동으로 업데이트하려면 설정에서 ‘{{mode}}’를 다시 선택하세요: {{clis}}",
     "veto": "{{host}}에서 자동 업데이트를 사용할 수 없습니다",
     "saved": "저장됨",

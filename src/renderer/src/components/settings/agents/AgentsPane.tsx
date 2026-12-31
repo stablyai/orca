@@ -397,6 +397,10 @@ export function AgentCliUpdateCheckSetting({
             ? fleet.multiple && t('agentCliUpdate.unconfirmed', 'Unconfirmed')
             : t('agentCliUpdate.loading', 'Loading…')
       : null
+  const autoHelp = t(
+    'agentCliUpdate.automaticHelp',
+    'On macOS and Linux, native Claude Code can update between sessions. Select Auto-update explicitly to include verified local installs of OpenCode 2, macOS Claude Code app bundles and Codex via npm on Apple silicon Macs. Update other installs manually.'
+  )
   const description = locked ? (
     <span className="inline-flex items-center gap-1">
       <Lock aria-hidden className="size-3" />
@@ -413,10 +417,7 @@ export function AgentCliUpdateCheckSetting({
   ) : mode === 'off' ? (
     t('agentCliUpdate.offHelp', 'Orca won’t check for CLI updates')
   ) : mode === 'auto' && !paired ? (
-    t(
-      'agentCliUpdate.automaticHelp',
-      'On macOS and Linux, native Claude Code can update between sessions. Select Auto-update explicitly to include verified local installs of OpenCode 2, macOS Claude Code app bundles and Codex via npm on Apple silicon Macs. Update other installs manually.'
-    )
+    autoHelp
   ) : (
     t('agentCliUpdate.remindHelp', 'Show update reminders')
   )
@@ -461,6 +462,10 @@ export function AgentCliUpdateCheckSetting({
             options={modes.map((value) => ({
               value,
               label: labels[value],
+              tooltip:
+                value === 'auto' && !locked && consent?.canAuto ? (
+                  <span className="block max-w-xs">{autoHelp}</span>
+                ) : undefined,
               disabled:
                 locked ||
                 saving ||
