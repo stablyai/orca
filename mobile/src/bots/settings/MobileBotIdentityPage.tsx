@@ -216,9 +216,15 @@ export function MobileBotIdentityPage(props: {
       <MobileBotFormHeader
         title={t('bots.picture.profile', 'Bot profile')}
         titleAccessibilityLabel={t('bots.picture.title', 'Name and picture')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel,
+          disabled: busy
+        }}
         trailing={{
           label: t('common.done', 'Done'),
+          symbol: 'check',
           onPress: () => void done(),
           disabled: locked || trimmed === '',
           busy
