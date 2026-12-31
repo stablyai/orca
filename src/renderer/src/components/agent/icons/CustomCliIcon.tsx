@@ -14,9 +14,12 @@ export function useCustomCliLaunchIdentity(
     if (!custom || !agent || agent === custom.agent) {
       return custom
     }
-    return getAgentLaunchExecutableName(entry.launchConfig.agentCommand) === agent
-      ? custom
-      : undefined
+    // A POSIX launch leaves ~/ outside the quoted executable so the shell expands it.
+    const command = entry.launchConfig.agentCommand
+    const executable = getAgentLaunchExecutableName(
+      command?.startsWith("~/'") ? command.slice(2) : command
+    )
+    return executable === agent ? custom : undefined
   })
 }
 

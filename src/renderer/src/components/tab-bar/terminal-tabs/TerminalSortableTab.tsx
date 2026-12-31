@@ -41,7 +41,14 @@ export default function TerminalSortableTab(props: TerminalSortableTabProps): Re
   if (!custom || props.identityIcon) {
     return <SortableTab {...props} agent={agent} />
   }
-  return <SortableTab {...props} agent={agent} identityIcon={<CustomCliIcon {...custom} />} />
+  return (
+    <SortableTab
+      {...props}
+      agent={agent}
+      identityIcon={<CustomCliIcon {...custom} />}
+      identityDetail={custom.displayName}
+    />
+  )
 }
 
 function PairedCliIcon({

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -28,6 +28,7 @@ let dir: string
 let store: Store
 let givenHome: string | undefined
 let wrapperHome: string | undefined
+let profileContentsAtSpawn: string[] | undefined
 let startFromWindow: Handler
 let runtime: OrcaRuntimeService
 
@@ -71,6 +72,8 @@ beforeEach(() => {
     spawn: async (options: PtySpawnOptions) => {
       givenHome = options.env?.CODEX_HOME
       wrapperHome = options.env?.ORCA_CODEX_HOME
+      profileContentsAtSpawn =
+        givenHome && existsSync(givenHome) ? readdirSync(givenHome) : undefined
       // Another window switches while the process is starting.
       select('acc-b')
       return { id: options.sessionId!, incarnationId: 'inc-1' }
@@ -164,12 +167,14 @@ it.each(['window', 'runtime'])(
       command: plan.launchCommand,
       env: plan.env
     }
+    expect(existsSync(home)).toBe(false)
     const { id } =
       from === 'window'
         ? await startFromWindow(undefined, args)
         : await runtime.parts.ptyHost.ptyController!.spawn!(args)
 
     expect(givenHome).toBe(home)
+    expect(profileContentsAtSpawn).toEqual([])
     expect(wrapperHome).toBeUndefined()
     expect(await readCodexPaneAccount(id)).toBeUndefined()
   }
