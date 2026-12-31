@@ -1,4 +1,4 @@
-import * as desktopPairing from './backend-desktop-pairing'
+import { installBackendMobileHost } from './backend-mobile-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
@@ -16,10 +16,6 @@ import {
   BACKEND_PROFILE_OWNER
 } from '#shared/backend/backend-service-constants'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
-import {
-  setBackgroundWindowOpener,
-  setMobilePairingUiOpener
-} from '../window/activation/background-window-open'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -208,14 +204,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
     }
   })
-  const openWindow = async (target: 'background' | 'pairing', environmentId?: string) =>
-    (await callHost({ op: 'mobile', action: { kind: 'open', target, environmentId } })) === true
-  setBackgroundWindowOpener(() => openWindow('background'))
-  setMobilePairingUiOpener((environmentId) => openWindow('pairing', environmentId))
-  registerCleanup(() => {
-    setBackgroundWindowOpener(null)
-    setMobilePairingUiOpener(null)
-  })
+  const mobile = installBackendMobileHost({ callHost, notifyHost, hostSend, registerCleanup })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
   let browserHost: RuntimeBrowserCommandHost | undefined
@@ -233,23 +222,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
-      desktopPairing,
-      installMobileListeners(rpc) {
-        rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
-        rpc.setOnDesktopPairingNotification(
-          (notification) =>
-            void notifyHost({ op: 'mobile', action: { kind: 'pairing', notification } })
-        )
-        rpc.setOnUnpairedDeviceAuthFailure(
-          () => void notifyHost({ op: 'mobile', action: { kind: 'refused' } })
-        )
-      },
-      publishRelayStatus(status, cellUrl, clockOffsetMs) {
-        void notifyHost({
-          op: 'mobile',
-          action: { kind: 'status', status, cellUrl, clockOffsetMs }
-        })
-      },
+      ...mobile,
       windowRestoresTerminals: config.windowRestoresTerminals,
       onRuntimeRpcStartFailure(failure) {
         void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
