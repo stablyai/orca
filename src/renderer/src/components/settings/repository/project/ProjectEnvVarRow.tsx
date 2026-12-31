@@ -1,12 +1,10 @@
 import { Check, Pencil, Trash2, X } from 'lucide-react'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
-import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { Button } from '../../../ui/button'
-import { Input } from '../../../ui/input'
-import { Textarea } from '../../../ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
+import { ProjectValueField } from './ProjectValueField'
 
 type ProjectEnvVarRowProps = {
   envKey: string
@@ -42,30 +40,6 @@ export function ProjectEnvVarRow({
     }
   }
   useSaveBeforeWindowClose(editingValue, saveEdit)
-  const isMultilineEdit = isEditing && /[\r\n]/.test(value)
-  const editorProps = {
-    value: editingValue,
-    disabled: isSaving,
-    autoFocus: true,
-    placeholder: t('settings.project.env.valuePlaceholder', 'Value'),
-    onChange: (e: { target: { value: string } }) => onEditingValueChange(e.target.value),
-    onBlur: () => {
-      if (!isSaving) {
-        void saveEdit()
-      }
-    },
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (isMultilineEdit ? isScreenSubmitShortcut(e) : e.key === 'Enter') {
-        e.preventDefault()
-        if (!isSaving) {
-          void saveEdit()
-        }
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        onCancelEdit()
-      }
-    }
-  }
 
   return (
     <ProjectKeyValueRow
@@ -75,14 +49,22 @@ export function ProjectEnvVarRow({
         </span>
       }
       value={
-        isMultilineEdit ? (
-          <Textarea
-            {...editorProps}
-            variant="code"
-            className="block max-h-[7lh] min-h-0 resize-none [field-sizing:content]"
+        isEditing ? (
+          <ProjectValueField
+            value={editingValue}
+            disabled={isSaving}
+            autoFocus
+            placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
+            density="compact"
+            onValueChange={onEditingValueChange}
+            onSubmit={() => void saveEdit()}
+            onCancel={onCancelEdit}
+            onBlur={() => {
+              if (!isSaving) {
+                void saveEdit()
+              }
+            }}
           />
-        ) : isEditing ? (
-          <Input {...editorProps} variant="code" density="compact" />
         ) : (
           <button
             type="button"

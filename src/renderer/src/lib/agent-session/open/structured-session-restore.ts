@@ -1,20 +1,20 @@
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { AgentSessionRevealReply } from '../../../../../shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
+import type { AgentSessionRevealReply } from '#shared/rpc-contract/structured-agent-session/agent-session-rpc-results'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
   type StructuredSessionOpenSource,
   type StructuredSessionOpenTarget
-} from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
-import { STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { OrchestrationPartyLocationResult } from '../../../../../shared/orchestration/orchestration-caller-status'
+} from '#shared/agent-session/view/open-structured-agent-session'
+import { unreachableOpenFailure } from '#shared/agent-session/view/structured-session-open-failure-detail'
+import { STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OrchestrationPartyLocationResult } from '#shared/orchestration/orchestration-caller-status'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -22,7 +22,7 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   captureWebSessionCloseIntentSequence,
   clearWebSessionCloseIntentsForSession

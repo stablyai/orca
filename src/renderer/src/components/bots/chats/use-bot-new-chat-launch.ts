@@ -5,7 +5,7 @@ import { botErrorMessage } from '../core/bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'
 import { resolveWorkspaceAction, startWorkspaceAgentSession } from '../work/workspace-agent-target'
 
-export type BotNewChatLaunch = {
+type BotNewChatLaunch = {
   /** A side chat with the agent on `agent`. */
   startSideChat: (agent: BotAgent) => void
 }

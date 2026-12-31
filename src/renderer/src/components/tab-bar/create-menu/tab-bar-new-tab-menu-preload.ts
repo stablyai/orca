@@ -3,8 +3,8 @@ import { resolveChatProgramContext } from '@/lib/agent-session/launch/inventory/
 import { holdChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { readHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/host-structured-agent-availability'
 import { useAppStore } from '@/store/index'
-import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
 const WARMUP_RELEASE_TIMEOUT_MS = 10_000
 const inFlightWarmups = new Set<string>()

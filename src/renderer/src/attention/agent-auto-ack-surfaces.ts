@@ -1,5 +1,5 @@
 import type { useAppStore } from '@/store'
-import { CHAT_PANE_ADDRESS_PREFIX } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { CHAT_PANE_ADDRESS_PREFIX } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { AgentAttentionSurface } from '@/attention/agent-attention-contract'
 import {
   computeAgentAcknowledgementTargets,

@@ -89,7 +89,7 @@ export class OscLinkProvider implements ILinkProvider {
     let finalEndX = endX;
 
     // Expand upward only when this segment starts at column 0 and the current line is wrapped.
-    while (finalStartX === 0) {
+    while (finalStartX === 0 && startY > 1) {
       const currentLine = this._bufferService.buffer.lines.get(startY - 1);
       if (!currentLine?.isWrapped) {
         break;
@@ -111,7 +111,7 @@ export class OscLinkProvider implements ILinkProvider {
     }
 
     // Expand downward only when this segment reaches trimmed EOL and the next line is wrapped.
-    while (true) {
+    while (endY < this._bufferService.buffer.lines.length) {
       const currentLine = this._bufferService.buffer.lines.get(endY - 1);
       if (!currentLine) {
         break;

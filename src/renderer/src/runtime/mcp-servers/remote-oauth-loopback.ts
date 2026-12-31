@@ -3,13 +3,13 @@ import type {
   OauthLoopbackHost,
   OauthLoopbackOutcome,
   OauthLoopbackWaitResult
-} from '../../../../shared/oauth-loopback-ipc'
+} from '#shared/oauth-loopback-ipc'
 
 const DEFAULT_CALLBACK_PATH = '/callback'
 const DEFAULT_TIMEOUT_MS = 10 * 60_000
 
-export type ParsedLoopbackEndpoint = { host: OauthLoopbackHost; port: number; path: string }
-export type ParsedLoopbackRedirect = ParsedLoopbackEndpoint & { state: string | null }
+type ParsedLoopbackEndpoint = { host: OauthLoopbackHost; port: number; path: string }
+type ParsedLoopbackRedirect = ParsedLoopbackEndpoint & { state: string | null }
 type LoopbackCallbackFn = (
   received: Extract<OauthLoopbackWaitResult, { status: 'received' }>
 ) => Promise<OauthLoopbackOutcome>
@@ -22,7 +22,7 @@ function loopbackHostOf(hostname: string): OauthLoopbackHost | null {
       : null
 }
 
-export function parseLoopbackEndpoint(rawUrl: string): ParsedLoopbackEndpoint | null {
+function parseLoopbackEndpoint(rawUrl: string): ParsedLoopbackEndpoint | null {
   try {
     const url = new URL(rawUrl)
     const host = loopbackHostOf(url.hostname)
@@ -42,7 +42,7 @@ export function parseLoopbackEndpoint(rawUrl: string): ParsedLoopbackEndpoint | 
   }
 }
 
-export function parseLoopbackRedirect(authorizationUrl: string): ParsedLoopbackRedirect | null {
+function parseLoopbackRedirect(authorizationUrl: string): ParsedLoopbackRedirect | null {
   try {
     const auth = new URL(authorizationUrl)
     const redirects = auth.searchParams.getAll('redirect_uri')
@@ -222,7 +222,7 @@ export async function openOwnedRemoteLoopback(
   return { port: opened.port, armForAttempt, cancel: managed.cancel }
 }
 
-export type KeyedOwnedLoopbacks = {
+type KeyedOwnedLoopbacks = {
   open: (key: string, timeoutMs?: number) => Promise<OwnedRemoteLoopbackHandle | null>
   has: (key: string) => boolean
   set: (key: string, handle: AgentMcpRemoteLoopbackHandle) => void

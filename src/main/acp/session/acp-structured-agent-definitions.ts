@@ -1,6 +1,6 @@
 import type { StructuredAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { agentHostName } from '../../../shared/agent-launch/catalog/agent-host-name'
+import { agentHostName } from '#shared/agent-launch/catalog/agent-host-name'
 import { customAcpAgentConfigFor } from '../launch/custom-acp-launch-registry'
 import { AGENT_CHAT_PERMISSION_MODES } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -17,7 +17,7 @@ export const ACP_HANDLE_TRANSPORT = 'acp'
 
 const ACP_OPTION_KEYS: ReadonlySet<string> = new Set(['model', 'effort'])
 
-export function isAcpStructuredOptionKey(key: string): boolean {
+function isAcpStructuredOptionKey(key: string): boolean {
   return ACP_OPTION_KEYS.has(key)
 }
 
