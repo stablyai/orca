@@ -16,6 +16,7 @@ import {
  * - `gemini`: like `mcp-json`, but a bare `url` is SSE and `httpUrl` is streamable HTTP.
  * - `opencode-v1` / `opencode-v2`: `type: local|remote`, the command as one array, `environment`.
  * - `codex-toml` / `grok-toml`: `[mcp_servers.<name>]` tables.
+ * - `vibe-toml`: Mistral Vibe's `[[mcp_servers]]` entries, each naming itself, read keyed by name.
  */
 export type AgentMcpConfigDialect =
   | 'mcp-json'
@@ -26,6 +27,7 @@ export type AgentMcpConfigDialect =
   | 'opencode-v2'
   | 'codex-toml'
   | 'grok-toml'
+  | 'vibe-toml'
 
 export type AgentMcpConfigEntry = {
   /** The entry's key in the agent's config, as written there. */
@@ -148,7 +150,9 @@ const HARMLESS_KEYS: Record<AgentMcpConfigDialect, ReadonlySet<string>> = {
     'startup_timeout_sec',
     'tool_timeout_sec',
     'tool_timeouts'
-  ])
+  ]),
+  // Not `prompt`, `sampling_enabled`, `cwd` or `disabled_tools`: each changes what the server does.
+  'vibe-toml': new Set(['name', 'transport', 'disabled', 'startup_timeout_sec', 'tool_timeout_sec'])
 }
 
 const READ_KEYS: Record<AgentMcpConfigDialect, ReadonlySet<string>> = {
@@ -159,7 +163,8 @@ const READ_KEYS: Record<AgentMcpConfigDialect, ReadonlySet<string>> = {
   'opencode-v1': new Set(['command', 'environment', 'url', 'headers']),
   'opencode-v2': new Set(['command', 'environment', 'url', 'headers']),
   'codex-toml': new Set(['command', 'args', 'env', 'url', 'http_headers']),
-  'grok-toml': new Set(['command', 'args', 'env', 'url', 'headers'])
+  'grok-toml': new Set(['command', 'args', 'env', 'url', 'headers']),
+  'vibe-toml': new Set(['command', 'args', 'env', 'url', 'headers', 'auth'])
 }
 
 function carriesEveryKey(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect): boolean {
@@ -254,6 +259,38 @@ function tomlFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDiale
     : null
 }
 
+// Vibe splits a `command` string as a shell would, so only a one-word string reads as written.
+function vibeCommandWords(command: unknown): string[] | null {
+  if (typeof command === 'string') {
+    return /[\s"'\\]/.test(command) ? null : [command]
+  }
+  return stringList(command)
+}
+
+// Both HTTP transports speak streamable HTTP in Vibe. Only static headers carry over: an API key
+// read from the environment or an OAuth login stays with Vibe.
+function vibeFields(entry: Record<string, unknown>): ServerFields | null {
+  if (entry.transport === 'stdio') {
+    const words = vibeCommandWords(entry.command)
+    const args = stringList(entry.args)
+    if (!words || words.length === 0 || !args) {
+      return null
+    }
+    const [program, ...rest] = words
+    return commandFields(program, [...rest, ...args], entry.env)
+  }
+  if (entry.transport !== 'http' && entry.transport !== 'streamable-http') {
+    return null
+  }
+  const auth = entry.auth === undefined ? {} : record(entry.auth)
+  const staticHeaders =
+    auth !== null &&
+    (auth.type === undefined || auth.type === 'static') &&
+    Object.keys(auth).every((key) => key === 'type' || key === 'headers') &&
+    (entry.headers === undefined || auth.headers === undefined)
+  return staticHeaders ? remoteFields(entry.url, entry.headers ?? auth.headers) : null
+}
+
 function entryFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDialect) {
   if (!carriesEveryKey(entry, dialect)) {
     return null
@@ -265,6 +302,8 @@ function entryFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDial
     case 'codex-toml':
     case 'grok-toml':
       return tomlFields(entry, dialect)
+    case 'vibe-toml':
+      return vibeFields(entry)
     case 'mcp-json':
     case 'pasted-json':
     case 'pi-json':

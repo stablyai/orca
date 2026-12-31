@@ -94,7 +94,10 @@ export function removeTomlMcpServers(
 }
 
 // A removed run between blank lines (or at the end) would leave a double gap behind.
-function absorbBlankLinesAboveRemovedRuns(bare: readonly string[], removed: boolean[]): void {
+export function absorbBlankLinesAboveRemovedRuns(
+  bare: readonly string[],
+  removed: boolean[]
+): void {
   for (let index = 0; index < bare.length; index++) {
     if (!removed[index] || (index > 0 && removed[index - 1])) {
       continue
