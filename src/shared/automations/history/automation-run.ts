@@ -166,6 +166,8 @@ export type AutomationRun = {
   chatSessionId: string | null
   /** Destination fixed at dispatch. Null means no named report, absent means a legacy run. */
   reportChatId?: string | null
+  /** The bot that owned this run when its delivery route was saved. */
+  deliveryBotId?: string
   terminalSessionId: string | null
   /** Retain the executed pane/PTY because terminal tabs may later point elsewhere. Hosts before v1.4.100 omit both. */
   terminalPaneKey?: string | null

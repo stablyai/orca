@@ -22,13 +22,13 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getUnavailableKeybindingActionIds,
   maskUnavailableKeybindingOverrides
-} from '../../../../shared/keybindings/keybinding-feature-gates'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
+} from '#shared/keybindings/keybinding-feature-gates'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import type {
   KeybindingActionId,
   KeybindingContext,
   PhysicalModifierToken
-} from '../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   DEFERRED_APP_ACTIONS_NO_PLUGINS,
   DEFERRED_APP_ACTIONS_WITH_PLUGINS,

@@ -2,21 +2,21 @@
 // Send results to, in its order, offering only the places this agent can send to.
 import type { ReactNode } from 'react'
 import { CircleOff, Hash, MessageCircle, MessageSquare } from 'lucide-react-native'
-import type { AgentType } from '../../../src/shared/agent-status/contracts/agent-status-types'
-import { getAgentSessionOptionLaunchCatalog } from '../../../src/shared/agent-session/options/agent-session-option-catalog'
-import type { AutomationBotTarget } from '../../../src/shared/automations/automation-definition'
-import { botResultsPlace } from '../../../src/shared/automation-bot-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { botResultsPlace } from '#shared/automation-bot-target'
 import {
   botResultsToChoice,
   botResultsToOf,
   withBotResultsPlace,
   type BotResultsToChoice
-} from '../../../src/shared/automations/bot-automation-target-edit'
-import { AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
+} from '#shared/automations/bot-automation-target-edit'
+import { AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
-import { botResultApps } from '../../../src/shared/connectors/chat-app-registry'
-import { botAutomationSetup } from '../../../src/shared/bots/settings/bot-agent-setup'
-import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import { botResultApps } from '#shared/connectors/chat-app-registry'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { BOT_CHAT_ID_PREFIX } from '../../../src/shared/bots/chats/bot-chat-row'
 import type { PickerOption } from '../components/sheets/PickerModal'

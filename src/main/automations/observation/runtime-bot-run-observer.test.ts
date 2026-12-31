@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -61,6 +61,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       startedAt: 1_000,
       dispatchedAt: 1_000,
       createdAt: 1_700_000_000_000,
+      deliveryBotId: BOT.id,
       resultsTo: { linearIssue: 'ENG-7' }
     }
     // Edited since the run started: its result still goes where it was to go then.
@@ -70,7 +71,7 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       prompt: 'Summarize today.',
       enabled: true,
       dtstart: 1_000,
-      bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'chat', reportChatId: 'reports-b' }
+      bot: { botId: 'bot-2', runsIn: 'new', resultsTo: 'chat', reportChatId: 'reports-b' }
     })
     const messageId = automationRunOperationId(run, 'run-message')
     let turnState: 'running' | 'completed' = 'running'

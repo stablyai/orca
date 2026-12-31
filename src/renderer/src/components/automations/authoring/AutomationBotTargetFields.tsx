@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey } from '@/lib/bot-hosts'
-import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { AutomationResultsPicker, type ResultsPickerBot } from './AutomationResultsPicker'
 import { botTargetChatTitle } from './automation-bot-runs-in-chat'

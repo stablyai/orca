@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   buildLayoutFrameStorePatch,
   type LayoutFrameStoreState
@@ -11,10 +11,10 @@ import {
   readRecordChanges,
   readTabMapChanges
 } from '../../record-transitions/keyed-record-change-reads'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
-import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import { structuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   clearRuntimeCompatibilityCache,
   markRuntimeEnvironmentCompatible

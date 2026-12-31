@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { CodexResetCreditExpectedScope } from '../../../../src/shared/agent-accounts/codex/codex-reset-credit-scope'
+import type { CodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { translate } from '../../i18n/mobile-i18n'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -11,9 +11,9 @@ import {
   requestCodexResetCredit
 } from './codex-reset-credit'
 import { useRuntimeCapability } from '../../transport/connection/use-runtime-capability'
-import { CODEX_RESET_CREDIT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
-import { getCodexAccountDisplayLabel } from '../../../../src/shared/agent-accounts/codex-account-display-label'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { CODEX_RESET_CREDIT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import { getCodexAccountDisplayLabel } from '#shared/agent-accounts/codex-account-display-label'
+import { errorMessage } from '#shared/errors/error-message'
 
 type CodexResetDialog = { title: string; message: string }
 

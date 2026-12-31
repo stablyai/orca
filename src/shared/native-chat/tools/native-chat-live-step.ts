@@ -1,7 +1,7 @@
 // What a running turn is doing at its live end, read from its newest rows.
 
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
+import { isAgentSessionWakeupBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
 import type {
   NativeChatBlock,
   NativeChatMessage,
@@ -124,7 +124,7 @@ export function nativeChatLiveTail(
   const unresolved: (readonly NativeChatBlock[])[] = []
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index]!
-    if (isAgentSessionReplyBoundary(row)) {
+    if (isAgentSessionWakeupBoundary(row)) {
       lastStep ??= { id: row.id }
       break
     }

@@ -1,11 +1,11 @@
 import type {
   TerminalTab,
   TerminalLayoutSnapshot
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { errorMessage } from '#shared/errors/error-message'
 import { callAcceptedServer } from '../../rpc/compatibility/too-old-servers'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { setWebRuntimeTabProps } from './web-runtime-tab-properties'

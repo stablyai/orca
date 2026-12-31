@@ -181,7 +181,11 @@ export function createAutomationRun(
         }
       : {}),
     ...(automation.bot?.resultsTo
-      ? { resultsTo: automation.bot.resultsTo, reportChatId: automation.bot.reportChatId ?? null }
+      ? {
+          resultsTo: automation.bot.resultsTo,
+          reportChatId: automation.bot.reportChatId ?? null,
+          deliveryBotId: automation.bot.botId
+        }
       : {}),
     ...(startedBy ? { startedBy } : {})
   } satisfies SentAutomationRun

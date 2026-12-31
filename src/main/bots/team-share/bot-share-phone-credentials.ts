@@ -15,7 +15,7 @@ export type BotSharePhoneCredential = { botId: string; shareId: string; deviceId
 type Cloud = Pick<ConnectorCloud, 'call'>
 
 /** The one call the outbox makes: a DELETE that answers nothing. */
-export type CredentialRemovalCloud = {
+type CredentialRemovalCloud = {
   call: (
     path: string,
     body: undefined,

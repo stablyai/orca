@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { extractTerminalFileLinks } from '../../../../../../shared/terminal/links/terminal-links'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { extractTerminalFileLinks } from '#shared/terminal/links/terminal-links'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { resolveFileLinkPath } from '@/components/terminal-pane/links/files/terminal-file-link-target'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
