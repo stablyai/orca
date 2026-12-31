@@ -2,7 +2,7 @@
 // and session, and that session's host calls. Plugins and their workers always run on the Mac.
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
-import { PLUGIN_ERROR_CODES } from '../../../src/shared/plugins/frames/plugin-protocol'
+import { PLUGIN_ERROR_CODES } from '#shared/plugins/frames/plugin-protocol'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
 const PanelSchema = z.looseObject({

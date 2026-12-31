@@ -3,16 +3,13 @@
 // with the nested transport: it posts to this window, which answers through the frame's relay.
 import { useEffect, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
-import {
-  FRAME_EVENTS,
-  type PluginFrameTheme
-} from '../../../src/shared/plugins/frames/plugin-frame-bridge'
+import { FRAME_EVENTS, type PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
 import {
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
-} from '../../../src/shared/plugins/frames/plugin-panel-shell-placeholders'
-import { errorMessage } from '../../../src/shared/errors/error-message'
-import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../../src/shared/plugins/frames/plugin-panel-design-tokens'
+} from '#shared/plugins/frames/plugin-panel-shell-placeholders'
+import { errorMessage } from '#shared/errors/error-message'
+import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '#shared/plugins/frames/plugin-panel-design-tokens'
 import {
   PLUGIN_PROTOCOL_VERSION,
   pluginError,
@@ -23,7 +20,7 @@ import {
   readPluginEnvelope,
   type PluginEnvelope,
   type PluginHostCallOutcome
-} from '../../../src/shared/plugins/frames/plugin-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
 import { getMobileUiLocale } from '../i18n/mobile-i18n'
 import {
   MOBILE_NATIVE_CHAT_VISUAL_FRAME_PATH,
