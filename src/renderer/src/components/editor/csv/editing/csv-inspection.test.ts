@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { csvInspectionRows, keepCsvRows } from './csv-inspection'
+import { csvInspectionRows, keepCsvRows, undoneCsvRowChange } from './csv-inspection'
 
 it('sorts adjacent negative int64 values by their exact value', () => {
   const rows = [['amount'], ['-9223372036854775807'], ['-9223372036854775808'], ['0'], ['2']]
@@ -42,19 +42,23 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
 })
 
-it('keeps edited and added rows under a filter while other rows come and go', () => {
-  const rows = [['status'], ['done'], ['open'], [''], ['closed'], ['open']]
-  const edited = keepCsvRows([], 5, {
-    kind: 'cells',
-    edits: [{ row: 1, column: 0, value: 'done' }]
-  })
-  const added = keepCsvRows(edited, 5, { kind: 'insert-rows', at: 3, rows: [['']] })
-  const deleted = keepCsvRows(added, 6, { kind: 'delete-rows', rows: [2] })
-  const shown = (kept: readonly boolean[], file = rows) =>
-    csvInspectionRows(file, 'open', null, undefined, undefined, kept)
+it('keeps edited and added rows under a filter through undo while other rows come and go', () => {
+  const file = [['task'], ['todo A'], ['done B'], ['closed C'], ['todo D']]
+  const edited = { kind: 'edit', rows: [2] } as const
+  const added = { kind: 'insert', rows: [4] } as const
+  const deleted = { kind: 'delete', rows: [1] } as const
+  const shown = (kept: readonly boolean[], rows: string[][]) =>
+    csvInspectionRows(rows, 'todo', null, undefined, undefined, kept)
 
-  expect(shown(added)).toEqual([1, 2, 3, 5])
-  expect(shown(deleted, rows.toSpliced(2, 1))).toEqual([1, 2, 4])
-  // Undoing the added row leaves marks that no longer fit.
-  expect(shown(added, rows.toSpliced(3, 1))).toEqual([2, 4])
+  const afterEdit = keepCsvRows([], 5, edited)
+  const afterAdd = keepCsvRows(afterEdit, 5, added)
+  const afterDelete = keepCsvRows(afterAdd, 6, deleted)
+  const withAdded = file.toSpliced(4, 0, [''])
+  expect(shown(afterAdd, withAdded)).toEqual([1, 2, 4, 5])
+  expect(shown(afterDelete, withAdded.toSpliced(1, 1))).toEqual([1, 3, 4])
+
+  const undoneDelete = keepCsvRows(afterDelete, 5, undoneCsvRowChange(deleted))
+  const undoneAdd = keepCsvRows(undoneDelete, 6, undoneCsvRowChange(added))
+  expect(shown(undoneDelete, withAdded)).toEqual([1, 2, 4, 5])
+  expect(shown(undoneAdd, file)).toEqual([1, 2, 4])
 })

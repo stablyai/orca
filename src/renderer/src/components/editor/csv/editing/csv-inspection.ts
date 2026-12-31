@@ -176,27 +176,48 @@ function compareNumericColumn(
 }
 
 /** One mark for each file row: edited or added rows stay in view until the filter changes.
- *  Marks of another length are out of date, such as after undoing an added row. */
+ *  Marks of another length are out of date, such as after another program changed the file. */
 export type CsvKeptRows = readonly boolean[]
+
+/** Rows are file rows: for an insert where they end up, for a delete where they were. */
+export type CsvRowChange = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+
+export function csvRowChange(mutation: CsvTableMutation): CsvRowChange | undefined {
+  if (mutation.kind === 'cells') {
+    return { kind: 'edit', rows: [...new Set(mutation.edits.map(({ row }) => row))] }
+  }
+  if (mutation.kind === 'insert-rows') {
+    return { kind: 'insert', rows: mutation.rows.map((_, index) => mutation.at + index) }
+  }
+  return mutation.kind === 'delete-rows' ? { kind: 'delete', rows: mutation.rows } : undefined
+}
+
+export function undoneCsvRowChange({ kind, rows }: CsvRowChange): CsvRowChange {
+  return { kind: kind === 'insert' ? 'delete' : kind === 'delete' ? 'insert' : kind, rows }
+}
 
 export function keepCsvRows(
   previous: CsvKeptRows,
   rowCount: number,
-  mutation: CsvTableMutation
+  { kind, rows }: CsvRowChange
 ): CsvKeptRows {
   const kept =
     previous.length === rowCount ? [...previous] : Array.from({ length: rowCount }, () => false)
-  if (mutation.kind === 'cells') {
-    for (const { row } of mutation.edits) {
+  if (kind === 'edit') {
+    for (const row of rows) {
       kept[row] = true
     }
-  } else if (mutation.kind === 'insert-rows') {
-    kept.splice(mutation.at, 0, ...mutation.rows.map(() => true))
-  } else if (mutation.kind === 'delete-rows') {
-    const deleted = new Set(mutation.rows)
-    return kept.filter((_, row) => !deleted.has(row))
+    return kept
   }
-  return kept
+  const changed = new Set(rows)
+  if (kind === 'delete') {
+    return kept.filter((_, row) => !changed.has(row))
+  }
+  let from = 0
+  return Array.from(
+    { length: rowCount + changed.size },
+    (_, row) => changed.has(row) || kept[from++]!
+  )
 }
 
 export function csvInspectionRows(
