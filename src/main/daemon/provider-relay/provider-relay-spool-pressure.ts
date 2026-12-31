@@ -7,7 +7,7 @@ export type ProviderRelaySpoolOptions = LegacyProviderRelaySpoolOptions & {
   ackTargetSeq?: () => number
 }
 
-export type SpoolPressureInput = {
+type SpoolPressureInput = {
   disposed: boolean
   flowControlled: boolean
   mode: 'attached' | 'replaying' | 'detached'
@@ -21,7 +21,7 @@ export type SpoolPressureInput = {
   ackTargetSeq: number
 }
 
-export type SpoolPressureResult = {
+type SpoolPressureResult = {
   pausedChanged: boolean
   paused: boolean
   ackWantedSeq: number | null
