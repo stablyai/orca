@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -100,6 +101,14 @@ export function BrowserPageAnnotationTray({
     )
     handleCancelEdit()
   }
+  const editedAnnotation = browserAnnotations.find(({ id }) => id === editingAnnotationId)
+  const hasUnsavedEdit =
+    editedAnnotation !== undefined &&
+    (editComment.trim() !== editedAnnotation.comment ||
+      editIntent !== editedAnnotation.intent ||
+      editImages.imagePaths.join('\n') !== (editedAnnotation.imagePaths ?? []).join('\n'))
+  // Another tool, tab or workspace takes the list away.
+  useSaveOnClose(hasUnsavedEdit ? handleSaveEdit : null)
 
   return (
     <div
@@ -222,6 +231,18 @@ export function BrowserPageAnnotationTray({
                   <div
                     className="min-w-0 flex-1"
                     data-slot="annotation-edit"
+                    onBlur={({ currentTarget, relatedTarget }) => {
+                      // Send, Copy and the pencil of another note must see the typed text. A click on the page
+                      // has no target, and an image preview returns here.
+                      if (
+                        hasUnsavedEdit &&
+                        relatedTarget &&
+                        !currentTarget.contains(relatedTarget) &&
+                        !relatedTarget.closest('[role="dialog"]')
+                      ) {
+                        handleSaveEdit()
+                      }
+                    }}
                     onKeyDown={(event) => {
                       // Why: useGrabMode's bail-out lets this reach any focused child; an image preview's portal only closes itself.
                       if (
