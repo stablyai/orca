@@ -69,7 +69,7 @@ function joinAttachments(sent: string, current: string): string {
   }
 }
 
-function hasDraftContent(fields: Readonly<Record<string, string>>): boolean {
+export function hasDraftContent(fields: Readonly<Record<string, string>>): boolean {
   return Boolean(fields.prompt?.trim() || fields.note?.trim() || fields.attachments)
 }
 
