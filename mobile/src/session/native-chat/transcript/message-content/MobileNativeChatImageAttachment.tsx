@@ -10,8 +10,10 @@ import {
   type MobileNativeChatViewedImage
 } from '../message-actions/mobile-native-chat-row-overlays'
 import {
+  CHAT_IMAGE_TOO_LARGE,
+  PAGED_IMAGE_MAX_BYTES,
   isRenderableImageUri,
-  readHostChatImage,
+  readHostChatImageResult,
   type MobileNativeChatImageSource
 } from '../../visual/mobile-native-chat-image-preview'
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
@@ -63,14 +65,14 @@ type HostRead = {
   path: string
   round: number
   uri: string | null
-  /** Whether the file itself could not be read, even when `uri` is its saved copy. */
-  fileFailed: boolean
+  /** A temporary failure of the original can be retried even while showing its saved copy. */
+  failure: 'retryable' | 'tooLarge' | null
   /** The connection the read went out on, so a failure from a since-replaced one retries. */
   connectedAt: number | null
 }
 
 // Host paths cannot load on the phone; the chat's host reads them. A device preview that no longer
-// decodes falls back to that read, and a failed read stays retryable.
+// decodes falls back to that read.
 function ImageAttachmentContent({
   block,
   fontScale,
@@ -103,14 +105,26 @@ function ImageAttachmentContent({
     const unmounted = new AbortController()
     const connectedAt = imageSource.client.getLastConnectedAt()
     const readHost = async (): Promise<void> => {
-      const file = await readHostChatImage(imageSource, hostPath, unmounted.signal)
-      const fileFailed = file === null
-      const uri =
-        fileFailed && fallbackPath
-          ? await readHostChatImage(imageSource, fallbackPath, unmounted.signal)
+      const file = await readHostChatImageResult(imageSource, hostPath, unmounted.signal)
+      const result =
+        typeof file !== 'string' && fallbackPath
+          ? await readHostChatImageResult(imageSource, fallbackPath, unmounted.signal)
           : file
       if (!unmounted.signal.aborted) {
-        setHostRead({ source: imageSource, path: hostPath, round, uri, fileFailed, connectedAt })
+        const failure =
+          file === null || result === null
+            ? 'retryable'
+            : result === CHAT_IMAGE_TOO_LARGE
+              ? 'tooLarge'
+              : null
+        setHostRead({
+          source: imageSource,
+          path: hostPath,
+          round,
+          uri: typeof result === 'string' ? result : null,
+          failure,
+          connectedAt
+        })
       }
     }
     void readHost()
@@ -125,7 +139,8 @@ function ImageAttachmentContent({
       ? hostRead
       : null
   const hostReadFailed = read !== null && read.uri === null
-  const failedOn = read?.fileFailed && read.round === round ? read.connectedAt : undefined
+  const failedOn =
+    read?.failure === 'retryable' && read.round === round ? read.connectedAt : undefined
   useEffect(() => {
     if (failedOn === undefined || !imageSource) {
       return
@@ -162,23 +177,30 @@ function ImageAttachmentContent({
   )
   // Never the host's path (another person's folders on a shared agent): the desktop's label.
   const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
-  if (hostPath && !read) {
-    if (round === 0) {
+  if (hostPath && (!read || read.failure === 'tooLarge')) {
+    if (!read && round === 0) {
       return <View ref={thumb} style={styles.imageThumb} accessibilityLabel={label} />
     }
-    // A retry keeps the row's place and says it is working; the read can wait up to 15 s.
-    const loading = t('chat.nativeChatProse.imageLoading', 'Loading image…')
+    const status = read
+      ? t(
+          'files.mediaPreview.tooLarge',
+          'Files larger than {{max}} MB cannot be previewed on mobile',
+          {
+            max: PAGED_IMAGE_MAX_BYTES / (1024 * 1024)
+          }
+        )
+      : t('chat.nativeChatProse.imageLoading', 'Loading image…')
     return (
       <View
         ref={thumb}
         accessible
-        accessibilityLabel={`${label}. ${loading}`}
+        accessibilityLabel={`${label}. ${status}`}
         accessibilityLiveRegion="polite"
       >
         <Text style={[styles.imageRef, { fontSize: chatReadingSize().body * fontScale }]}>
           {placeholder}
         </Text>
-        <Text style={[styles.imageRetry, chatMetaType(fontScale)]}>{loading}</Text>
+        <Text style={[styles.imageRetry, chatMetaType(fontScale)]}>{status}</Text>
       </View>
     )
   }

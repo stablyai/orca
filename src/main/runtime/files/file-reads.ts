@@ -260,8 +260,12 @@ export class RuntimeFileReads {
       }
       if (range) {
         const target = windowsFsPath(imagePath)
-        const { handle } = await openLocalRegularFile(target)
+        const { handle, stats } = await openLocalRegularFile(target)
         try {
+          // Only the probe reports a permanent limit. Growth during paging invalidates the snapshot.
+          if (!range.expectedSnapshot && stats.size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
+            throw new Error('chat_image_too_large')
+          }
           const reply = await readSnapshotFileRange(
             handle,
             target,
