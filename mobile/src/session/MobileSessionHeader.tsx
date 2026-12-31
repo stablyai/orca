@@ -41,7 +41,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useSessionHeaderActions } from './use-session-header-actions'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
-import { useNavRail } from '../layout/nav-rail'
+import { useNavRail, useNavRailRoomOverKeyboard } from '../layout/nav-rail'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
@@ -80,7 +80,10 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
   const { activeSessionTabId, activeHandle } = controller.tabState
   const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
   const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
+  const overKeyboard = useNavRailRoomOverKeyboard() !== null
   if (
+    // The strip then holds Back and what the message needs, one button each.
+    (overKeyboard && showNativeChat) ||
     !sessionViewReady ||
     activeSessionTab?.type !== 'terminal' ||
     activeSessionTab.id !== activeSessionTabId
@@ -168,6 +171,7 @@ export function MobileSessionHeader({
     (catchingUp || pendingTab !== null) && connState === 'connected'
   )
   const inRail = useNavRail()
+  const overKeyboard = useNavRailRoomOverKeyboard() !== null
   const titleRef = useRef<HostInstance>(null)
   const revealSidebar = useHostSidebarReveal()
   const besideHostList = useContext(RouteBesideHostListContext)
@@ -215,13 +219,14 @@ export function MobileSessionHeader({
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
       : tabStatus
-  const reveal = revealSidebar ? (
-    <NavBarButton
-      accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
-      icon={PanelLeftOpen}
-      onPress={press(revealSidebar)}
-    />
-  ) : null
+  const reveal =
+    revealSidebar && !(overKeyboard && showsBack) ? (
+      <NavBarButton
+        accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
+        icon={PanelLeftOpen}
+        onPress={press(revealSidebar)}
+      />
+    ) : null
   const back = showsBack ? (
     <NavBarButton
       accessibilityLabel={

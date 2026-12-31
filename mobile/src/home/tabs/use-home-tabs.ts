@@ -4,8 +4,8 @@ import { useHomeTabRequest } from '../../navigation/home-tab-request'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
 
-// Longer than Home takes to come back, or to load anew.
-const REQUEST_LIFE_MS = 15_000
+// As long as Home takes to load anew; a page that restarts later must not go back to an old request.
+const REQUEST_LIFE_MS = 5_000
 let answeredAt: number | null = null
 
 /** Home's tabs: Feed, or the tab the app was closed on. */

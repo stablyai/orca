@@ -52,7 +52,8 @@ export function useNewlyWaiting({
   const rowOf = (key: string | null | undefined): AgentListRow | null =>
     waiting.find((row) => waitKey(row) === key && row.entry.agent.paneKey !== openPaneKey) ?? null
   // Gone once it was answered elsewhere, its thread opened, or the user began to write: it has been seen.
-  if (up !== null && (quiet || rowOf(up) === null)) {
+  // A computer out of reach says nothing of it, so then it only waits.
+  if (up !== null && (quiet || (readAt !== null && rowOf(up) === null))) {
     setUp(null)
   } else if (up === null && !quiet && queue.length > 0) {
     setUp(queue[0] ?? null)

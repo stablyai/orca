@@ -47,6 +47,8 @@ export function useSessionThreads(hostId: string): {
     { enabled: reads, subscribed: shown, refetchInterval: HOST_LIST_BACKSTOP_POLL_MS }
   )
   const now = useNow(60_000, shown)
+  // Rows from before the connection was last made are only what the agents were.
+  const live = state === 'connected' && dataUpdatedAt >= (client?.getLastConnectedAt() ?? 0)
   const threads = useMemo(() => {
     const worktrees = data?.worktrees.filter((row) => !row.isArchived && !row.idleCompanion)
     if (!worktrees) {
@@ -56,7 +58,7 @@ export function useSessionThreads(hostId: string): {
     const { sections } = buildAgentList(
       {
         hosts: [{ id: hostId }],
-        hostStates: { [hostId]: state },
+        hostStates: { [hostId]: live ? state : 'reconnecting' },
         worktreeInfo: {
           [hostId]: { hostId, totalWorktrees: worktrees.length, activeCount: 0, agents }
         },
@@ -65,7 +67,6 @@ export function useSessionThreads(hostId: string): {
       { view: BY_STATUS, hostFilter: null, query: '' }
     )
     return sections.flatMap((section) => (isThreadPlaceSection(section) ? [] : section.rows))
-  }, [data, hostId, now, state])
-  // A list from the phone's own store comes before the first read, and says nothing of agents.
-  return { threads, readAt: reads && data && state === 'connected' ? dataUpdatedAt : null }
+  }, [data, hostId, live, now, state])
+  return { threads, readAt: live && data ? dataUpdatedAt : null }
 }
