@@ -139,6 +139,10 @@ export function handleFakeLarkHttp(
     })
   }
   if (path === '/open-apis/ephemeral/v1/send' && req.method === 'POST') {
+    const refused = app.privateCardErrors?.shift()
+    if (refused) {
+      return sendJson(res, refused.httpStatus, { code: refused.code, msg: refused.msg })
+    }
     const data = readFakeRecord(body)
     const messageId = state.nextMessageId('om_private')
     state.ops.push({

@@ -289,6 +289,22 @@ describe('answers in the message stream of a Feishu/Lark group', () => {
     expect(g.fake.turns).toHaveLength(1)
   })
 
+  it('tries a private refusal again after an outage, once an hour where Lark takes none, and never says it to all', async () => {
+    const refusal = { httpStatus: 400, code: 230001, msg: 'invalid request' }
+    const errors = [{ httpStatus: 502, code: 1, msg: 'bad gateway' }, refusal, refusal]
+    const g = await group({ scout: { privateCardErrors: errors } })
+    const ask = (id: string) =>
+      g.push(APP_SCOUT, { id, text: '@_user_1 hello', senderOpenId: 'ou_stranger' })
+    await ask('om_outage')
+    await vi.waitFor(() => expect(errors).toHaveLength(2))
+    await ask('om_again')
+    await vi.waitFor(() => expect(errors).toHaveLength(1))
+    await ask('om_third')
+    await g.ask('om_owner')
+    expect(errors).toHaveLength(1)
+    expect(g.server.ops.filter(({ content }) => content?.includes('people they added'))).toEqual([])
+  })
+
   it('stops by the word while there is no card, also while the chat still starts', async () => {
     const g = await group({
       quietMs: 60_000,
