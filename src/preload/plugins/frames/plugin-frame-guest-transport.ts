@@ -1,4 +1,4 @@
-/** Why written out: the sandboxed preload can't load shared chunks; the test pins these to
+/** Why written out: the sandboxed preload can't load shared chunks. Change these with
  *  plugin-frame-guest.ts. */
 export const PRELOAD_PLUGIN_FRAME_IPC_CHANNEL = 'orca-plugin-frame'
 export const PRELOAD_PLUGIN_FRAME_TRANSPORT_GLOBAL = '__orcaPluginFrameTransport'

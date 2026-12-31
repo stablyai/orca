@@ -3,7 +3,7 @@ import type { BrowserExtensionMainWorldBridge } from '../api/browser-extension-m
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown
 
-/** Main's first synthetic tab id (FIRST_DISCARDED_BROWSER_TAB_ID); a test pins the two together. */
+/** Main's first synthetic tab id (FIRST_DISCARDED_BROWSER_TAB_ID): change both together. */
 export const PRELOAD_FIRST_DISCARDED_TAB_ID = 1_000_000_000
 
 /**

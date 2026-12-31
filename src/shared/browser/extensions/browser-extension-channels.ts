@@ -3,7 +3,7 @@
  *
  * Pages invoke through ipcMain; extension service workers send the same request payloads over
  * the worker protocol (browser-extension-worker-api.ts). The sandboxed preload writes these names
- * out itself (it cannot load shared chunks); a test pins the two copies together.
+ * out itself (it cannot load shared chunks): change both copies together.
  */
 
 /** Extension context → main. Reply: BrowserExtensionInvokeResult. */
