@@ -1,0 +1,102 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import type { ManagedRuntimeOperation } from '#shared/agent-launch/installation/managed-runtime-install'
+import { signInGettingProgram, type MissingProgramRun } from './missing-program-sign-in'
+
+const host = vi.hoisted(() => ({
+  operation: null as ManagedRuntimeOperation | null,
+  listeners: new Set<() => void>(),
+  install: vi.fn<() => Promise<string | null>>(),
+  cancel: vi.fn<(subject: unknown, id: string) => Promise<void>>(async () => {})
+}))
+vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
+  installManagedRuntime: host.install,
+  cancelManagedRuntimeInstall: host.cancel,
+  observeManagedRuntimeInstall: () => () => {},
+  readManagedRuntimeInstall: () => ({ kind: 'known', state: { operation: host.operation } }),
+  subscribeManagedRuntimeInstalls: (listener: () => void) => {
+    host.listeners.add(listener)
+    return () => host.listeners.delete(listener)
+  }
+}))
+
+const missing = new Error('missing')
+const publish = (id: string, phase: ManagedRuntimeOperation['phase'], error?: string) => {
+  host.operation = { id, kind: 'install', phase, downloadedBytes: 0, totalBytes: null, error }
+  host.listeners.forEach((listener) => listener())
+}
+
+function start(opensAsChat: boolean, answers: ('missing' | 'ok')[]) {
+  const controller = new AbortController()
+  const signIn = vi.fn(async () => {
+    if (answers.shift() === 'missing') {
+      throw missing
+    }
+    return 'account'
+  })
+  const shown: MissingProgramRun[] = []
+  const result = signInGettingProgram({
+    agent: 'claude',
+    opensAsChat,
+    isMissing: (error) => error === missing,
+    signIn,
+    show: (run) => shown.push(run),
+    signal: controller.signal
+  })
+  result.catch(() => {})
+  return { controller, signIn, shown, result, last: () => shown.at(-1) }
+}
+
+beforeEach(() => {
+  host.operation = null
+  host.install.mockReset().mockImplementation(async () => {
+    publish('run', 'downloading')
+    return 'run'
+  })
+  host.cancel.mockClear()
+})
+
+// Installs software on the person's computer, so it must wait for their press.
+it('runs no installer for a terminal agent before Install is pressed', async () => {
+  const flow = start(false, ['missing', 'ok'])
+  await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'offered' }))
+  expect(host.install).not.toHaveBeenCalled()
+  flow.last()?.proceed()
+  await vi.waitFor(() => expect(flow.last()?.step).toMatchObject({ phase: 'running' }))
+  expect(flow.signIn).toHaveBeenCalledTimes(1)
+  flow.last()?.installerEnded()
+  await expect(flow.result).resolves.toBe('account')
+  expect(host.install).not.toHaveBeenCalled()
+})
+
+it('downloads for a chat agent, offers another try after a failure, then signs in once', async () => {
+  const flow = start(true, ['missing', 'ok'])
+  await vi.waitFor(() => expect(host.install).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() => expect(host.listeners.size).toBe(1))
+  publish('run', 'failed', 'offline')
+  await vi.waitFor(() =>
+    expect(flow.last()?.step).toMatchObject({ failure: { message: 'offline' } })
+  )
+  expect(flow.signIn).toHaveBeenCalledTimes(1)
+  flow.last()?.proceed()
+  await vi.waitFor(() => expect(host.install).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(host.listeners.size).toBe(1))
+  publish('run', 'succeeded')
+  await expect(flow.result).resolves.toBe('account')
+  expect(flow.signIn).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['its own', null, 1],
+  ['nobody else’s', 'run', 0]
+])('stops %s download on cancel and never signs in afterwards', async (_, running, cancels) => {
+  if (running) {
+    publish(running, 'downloading')
+  }
+  const flow = start(true, ['missing', 'ok'])
+  await vi.waitFor(() => expect(host.listeners.size).toBe(1))
+  flow.controller.abort(new Error('cancelled'))
+  await expect(flow.result).rejects.toThrow('cancelled')
+  publish('run', 'succeeded')
+  expect(host.cancel).toHaveBeenCalledTimes(cancels)
+  expect(flow.signIn).toHaveBeenCalledTimes(1)
+})

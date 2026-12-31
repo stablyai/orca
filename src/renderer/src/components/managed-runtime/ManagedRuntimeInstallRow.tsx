@@ -36,7 +36,7 @@ export function ManagedRuntimeInstallRow(props: {
   const view = managedRuntimeInstallView(observation.snapshot, agentLabel, pending === 'cancel', t)
   const [refusal, setRefusal] = useState<string | null>(null)
   const { subject } = observation
-  const act = (kind: 'install' | 'cancel' | 'remove', request: () => Promise<void>): void => {
+  const act = (kind: 'install' | 'cancel' | 'remove', request: () => Promise<unknown>): void => {
     setPending(kind)
     setRefusal(null)
     void request()

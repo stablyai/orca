@@ -65,11 +65,17 @@ function shownProgram(subject: ManagedRuntimeInstallSubject): { program?: string
   return shown.kind === 'known' && shown.state.program ? { program: shown.state.program } : {}
 }
 
-/** Starts, or joins, the host's install; rejects with the host's refusal. */
-export function installManagedRuntime(subject: ManagedRuntimeInstallSubject): Promise<void> {
-  return installs.applyReply(subject, () =>
-    callHost(subject, 'managedRuntime.install', shownProgram(subject))
-  )
+/** Starts, or joins, the host's install and names it; rejects with the host's refusal. */
+export async function installManagedRuntime(
+  subject: ManagedRuntimeInstallSubject
+): Promise<string | null> {
+  let operationId: string | null = null
+  await installs.applyReply(subject, async () => {
+    const state = await callHost(subject, 'managedRuntime.install', shownProgram(subject))
+    operationId = state.operation?.id ?? null
+    return state
+  })
+  return operationId
 }
 
 /** Resolves once the run has unwound; the subscription shows its outcome. */
