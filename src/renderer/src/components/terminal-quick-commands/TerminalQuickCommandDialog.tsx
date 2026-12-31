@@ -1,17 +1,17 @@
 import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
-import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   getTerminalQuickCommandAction,
   getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
-} from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import { getTerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { getTerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   Dialog,
   DialogContent,

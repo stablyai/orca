@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RotateCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { DaemonActionDialog, useDaemonActions } from '../../shared/useDaemonActions'
 import { Button } from '../../ui/button'

@@ -1,7 +1,7 @@
 // One app the bot signed in to through Composio, as a page in Connectors: the desktop's BotComposioAppRow.
 import { useState } from 'react'
 import { ExternalLink } from 'lucide-react-native'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -16,6 +16,7 @@ import { rereadMobileComposio } from '../../session/native-chat/transcript/bot-c
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { AppLogo, type ComposioScope } from './MobileBotComposio'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { failToast } from '../../components/feedback/fail-toast'
 
 /** One app the bot signed in to through Composio: who as, Sign in again, and Disconnect. */
 export function MobileBotComposioApp(
@@ -64,7 +65,7 @@ export function MobileBotComposioApp(
                 rereadMobileComposio(props.hostKey, props.botId)
                 props.onBack()
               },
-              (caught: unknown) => props.showToast(errorMessage(caught), 2400)
+              (caught: unknown) => failToast(props.showToast, errorMessage(caught), 2400)
             )
         }}
       />
@@ -126,7 +127,7 @@ export function MobileBotComposioApp(
                   rereadMobileComposio(props.hostKey, props.botId)
                   openConnectorLink(url)
                 },
-                (caught: unknown) => props.showToast(errorMessage(caught), 2400)
+                (caught: unknown) => failToast(props.showToast, errorMessage(caught), 2400)
               )
           }}
         />

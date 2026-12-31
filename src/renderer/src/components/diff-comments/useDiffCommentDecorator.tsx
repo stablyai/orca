@@ -1,4 +1,4 @@
-import { pathSpellingMatcher } from '../../../../shared/git/status/git-path-decoration'
+import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import {

@@ -17,7 +17,7 @@ import { LoaderCircle, Plus, Search, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { JiraProjectPicker } from '@/components/task-page/jira/project-selection/jira-project-picker'
-import { matchesJiraProject } from '../../../../../shared/jira/jira-project-reference'
+import { matchesJiraProject } from '#shared/jira/jira-project-reference'
 export function TaskPageJiraFilters({
   groups
 }: {

@@ -1,8 +1,8 @@
 import type {
   BackendWindowHostAction,
   BackendWindowLabels
-} from '../../shared/backend/backend-window-host-contract'
-import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-window-host-contract'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { StateWriteOptions } from '../persistence/loading-store/profile-writing/write-scheduling'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { installBotWindowTitleNeedsYouSync } from '../window/bot-window-title-needs-you'

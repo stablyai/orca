@@ -2,7 +2,7 @@
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   actsForOwner,
   distinctAskers,
@@ -11,10 +11,10 @@ import {
   OWNER_ACTS_FOR,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../../shared/bots/access/bot-acts-for'
+} from '#shared/bots/access/bot-acts-for'
 import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 import { isBotItemMailSource } from '#shared/bots/items/bot-item-owner'
-import { runActsFor } from '../../../shared/bots/chats/bot-home-of'
+import { runActsFor } from '#shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
   BotActingTurnLookups,

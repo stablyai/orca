@@ -7,7 +7,7 @@ const EXTENDED_DRIVE_PREFIX = /^[\\/]{2}\?[\\/](?=[A-Za-z]:)/
 const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
 
 /** True when a path names a WSL share, including Windows' `\\?\UNC\wsl.localhost\...` spelling. */
-export function isWslSharePath(path: string): boolean {
+function isWslSharePath(path: string): boolean {
   return parseWslUncPath(path.replace(EXTENDED_UNC_PREFIX, '\\\\')) !== null
 }
 

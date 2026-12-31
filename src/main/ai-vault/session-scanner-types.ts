@@ -38,6 +38,8 @@ export type AiVaultScanOptions = {
   includeArchived?: boolean
   /** Also read chats archived in Codex, which search finds and a list leaves out. */
   includeArchivedCodex?: boolean
+  /** Codex threads Orca archived itself, which a list keeps; resolved by the host process. */
+  archivedCodexThreadIds?: readonly string[]
   copilotSessionsDir?: string
   cursorProjectsDir?: string
   /** Cursor Desktop's workspaceStorage; defaults to the platform location on macOS, Windows, and Linux. */

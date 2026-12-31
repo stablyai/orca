@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
-import type { BotToolDetails } from '../../../src/shared/bot-tools'
+import { botToolSignInUnreadable } from '#shared/bot-tool-sign-in'
+import type { BotToolDetails } from '#shared/bot-tools'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mcpServerDetailsRead, type PhoneMcpServer } from './mcp-server-operations'
 

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RotateCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { BunAotRuntimeStatus } from '../../../../../shared/runtime/bun-aot-runtime-contract'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { BunAotRuntimeStatus } from '#shared/runtime/bun-aot-runtime-contract'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
@@ -29,6 +29,7 @@ export function BunAotRuntimeExperimentalSetting({
   const [dialogOpen, setDialogOpen] = useState(false)
   const [dialogMode, setDialogMode] = useState<'enable' | 'disable'>('enable')
   const [relaunching, setRelaunching] = useState(false)
+  const installing = useRef<symbol | null>(null)
 
   useEffect(() => {
     if (!runtimeApi) {
@@ -46,6 +47,11 @@ export function BunAotRuntimeExperimentalSetting({
     const unsubscribe = runtimeApi.onProgress((next) => {
       if (active) {
         setStatus(next)
+        // A replacement core can report an interrupted download. Dismiss without cancelling,
+        // unless this window has already started a new one.
+        if (next.state === 'not-installed' && !next.killSwitched && !installing.current) {
+          setDialogOpen(false)
+        }
       }
     })
     return () => {
@@ -78,8 +84,20 @@ export function BunAotRuntimeExperimentalSetting({
   const startDownload = async (persistOptIn: boolean): Promise<void> => {
     setDialogMode('enable')
     setDialogOpen(true)
-    const next = await runtimeApi.install()
+    const attempt = Symbol('install')
+    installing.current = attempt
+    const next = await runtimeApi.install().catch(() => null)
+    const latest = installing.current === attempt
+    if (latest) {
+      installing.current = null
+    }
+    if (!next) {
+      return
+    }
     setStatus(next)
+    if (latest && next.state === 'not-installed' && !next.killSwitched) {
+      setDialogOpen(false)
+    }
     if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({
         experimentalBunAotRuntime: true,
