@@ -101,11 +101,30 @@ export function useRemoteFileBrowserFilterKeyCommands({
         }
         return
       }
-      if (e.key === 'Enter') {
+      const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+      if (horizontal && (modified || e.repeat || isImeOwnedKeyboardEvent(e) || loading)) {
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'ArrowRight') {
         // Why: until the debounce resolves typed path input, the rows on screen belong to another directory.
         const pathPending =
           parsePathInput(filter, pathFlavor).mode === 'path' &&
           (!preview || !previewMatchesInput(filter))
+        const highlighted = displayEntries[activeIndex]
+        if (e.key === 'ArrowRight') {
+          const input = e.currentTarget
+          if (
+            input.value !== filter ||
+            input.selectionStart !== input.value.length ||
+            input.selectionEnd !== input.value.length ||
+            !highlighted?.isDirectory ||
+            preview?.loading ||
+            preview?.error ||
+            pathPending
+          ) {
+            return
+          }
+        }
         if (preview?.loading || pathPending) {
           e.preventDefault()
           if (!e.repeat && !isImeOwnedKeyboardEvent(e)) {
@@ -117,7 +136,6 @@ export function useRemoteFileBrowserFilterKeyCommands({
           e.preventDefault()
           return
         }
-        const highlighted = displayEntries[activeIndex]
         if (highlighted) {
           e.preventDefault()
           if (highlighted.isDirectory) {
@@ -176,7 +194,8 @@ export function useRemoteFileBrowserFilterKeyCommands({
           onCancel()
         }
       }
-      if (e.key === 'Backspace' && filter === '' && !preview && resolvedPath !== '/') {
+      const left = e.key === 'ArrowLeft' && e.currentTarget.value === ''
+      if ((e.key === 'Backspace' || left) && filter === '' && !preview && resolvedPath !== '/') {
         e.preventDefault()
         navigateUp()
       }
