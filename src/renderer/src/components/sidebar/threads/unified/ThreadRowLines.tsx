@@ -23,7 +23,7 @@ export function ThreadRowLines({
   marks,
   corner
 }: {
-  title: string
+  title: ReactNode
   titleClassName?: string
   /** A place on its own line over the title; the state moves up beside it. */
   above?: ReactNode

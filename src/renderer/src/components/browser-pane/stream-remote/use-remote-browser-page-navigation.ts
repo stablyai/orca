@@ -141,9 +141,20 @@ export function useRemoteBrowserPageNavigation({
   const applyRemoteTabInfo = useCallback(
     (tab: BrowserTabInfo): void => {
       applyRemoteTabMetadata({ ...tab, loadError: tab.loadError ?? null })
-      useAppStore
-        .getState()
-        .setBrowserPageCertificateFailure(browserTab.id, tab.certificateFailure ?? null)
+      const state = useAppStore.getState()
+      state.setBrowserPageCertificateFailure(browserTab.id, tab.certificateFailure ?? null)
+      const handle = state.remoteBrowserPageHandlesByPageId[browserTab.id]
+      // Frames draw a streamed page without its profile; older hosts and unloaded pages report none.
+      if (
+        tab.profileId &&
+        handle?.remotePageId === tab.browserPageId &&
+        handle.browserProfileId !== tab.profileId
+      ) {
+        state.setRemoteBrowserPageHandle(browserTab.id, {
+          ...handle,
+          browserProfileId: tab.profileId
+        })
+      }
     },
     [applyRemoteTabMetadata, browserTab.id]
   )
