@@ -1,6 +1,8 @@
 import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { isMethodUnknown } from '#shared/older-versions/hosts-before'
 import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
 
 /** True when the wait ended without a reply, so the host may still be running the request. */
@@ -53,6 +55,7 @@ export type RemoteRefusalTarget = {
 }
 
 const MAX_APP_VERSION_LENGTH = 64
+const MAX_SERVER_NAME_LENGTH = 120
 
 export function normalizeAppVersion(value: unknown): string | null {
   if (typeof value !== 'string' || !isValidAppVersion(value)) {
@@ -60,6 +63,17 @@ export function normalizeAppVersion(value: unknown): string | null {
   }
   const normalized = value.trim().replace(/^v/i, '')
   return normalized.length <= MAX_APP_VERSION_LENGTH ? normalized : null
+}
+
+function safeServerName(value: string | null): string | null {
+  if (!value) {
+    return null
+  }
+  const cleaned = sliceAtCodeUnitLimit(
+    terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim(),
+    MAX_SERVER_NAME_LENGTH
+  ).trim()
+  return cleaned.length > 0 ? cleaned : null
 }
 
 /** A paired server older than this CLI knows fewer methods; a newer or equal server is never called older. */
@@ -77,18 +91,15 @@ export function remoteRefusal(
   if (bothKnown && compareAppVersions(serverVersion, clientVersion) >= 0) {
     return new RuntimeRpcFailureError(response)
   }
+  const serverName = safeServerName(target.serverName)
   const subject = target.relayed
-    ? target.serverName
-      ? `The WSL Orca host on ${target.serverName}`
+    ? serverName
+      ? `The WSL Orca host on ${serverName}`
       : 'The WSL Orca host'
-    : target.serverName
-      ? `The Orca server ${target.serverName}`
+    : serverName
+      ? `The Orca server ${serverName}`
       : 'The paired Orca server'
-  const updateTarget = target.relayed
-    ? 'that host'
-    : target.serverName
-      ? target.serverName
-      : 'that server'
+  const updateTarget = target.relayed ? 'that host' : serverName ? serverName : 'that server'
   const comparison = bothKnown
     ? ` (${serverVersion}) is older than this CLI (${clientVersion})`
     : ' may be older than this CLI'
