@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { app as electronApp, BaseWindow, type BrowserWindow } from 'electron'
 
 /** Automation must not steal OS foreground. Background/sidecar requests override E2E_FOREGROUND; the hosted-Xvfb benchmark may present explicitly after startup (tests/AGENTS.md), while automatic reveals stay suppressed. */
@@ -50,6 +51,18 @@ export function isWindowlessLaunch(env: PolicyEnv = process.env): boolean {
     (isExplicitBackgroundLaunch(env) ||
       (env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1'))
   )
+}
+
+const WSLG_RUNTIME_MOUNT = '/mnt/wslg'
+
+/** This Linux process is itself running under WSLg — not driving a separate WSL distro from a Windows host (see src/main/wsl/). Narrower than WSL_DISTRO_NAME/WSL_INTEROP, which are also true on headless WSL where there is no window to recover. */
+export function isWslgSession(
+  host: { platform?: NodeJS.Platform; exists?: (path: string) => boolean } = {}
+): boolean {
+  if ((host.platform ?? process.platform) !== 'linux') {
+    return false
+  }
+  return (host.exists ?? existsSync)(WSLG_RUNTIME_MOUNT)
 }
 
 type ActivationPolicyOptions = {
