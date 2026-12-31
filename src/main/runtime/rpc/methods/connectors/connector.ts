@@ -107,16 +107,17 @@ export const CONNECTOR_METHODS = [
         }
         if (target.key.source === 'lark') {
           const { sessionId } = target
+          const chats = runtimeChatHost(context.runtime)
+          const running = () =>
+            sessionId && chats.current()?.publishedWork(sessionId)?.activeTurn?.turnId
+          const before = running()
           const people = await startedWorkIsFor(context.runtime, sessionId, true)
           noteLarkWork(
             target.key.externalId,
             target.turnId,
-            sessionId &&
-              requireSeam(context.runtime).turnAnswerDeliveryId(
-                runtimeChatHost(context.runtime),
-                sessionId,
-                people ?? []
-              )
+            sessionId && running() === before
+              ? requireSeam(context.runtime).turnAnswerDeliveryId(chats, sessionId, people ?? [])
+              : undefined
           )
         }
         const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()

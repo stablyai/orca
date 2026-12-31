@@ -119,7 +119,7 @@ export function distinctAskers(askers: readonly DispatchAsker[]): DispatchAsker[
       asker.kind === 'person'
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
         : asker.kind === 'owner'
-          ? `owner:${personKey(asker)}`
+          ? `owner:${personKeys(asker)[0]}`
           : `unknown${asker.notOwner ? ':not-owner' : ''}`
     const known = seen.get(key)
     const relayed = known?.kind === 'person' && asker.kind === 'person' && asker.relayed
@@ -131,28 +131,29 @@ export function distinctAskers(askers: readonly DispatchAsker[]): DispatchAsker[
   return [...seen.values()]
 }
 
-/** The same for one person wherever they write: the owner and a teammate in an app or in Orca, and that
- *  teammate where their work counts as the owner's; null for someone Orca can't name. */
-function personKey(asker: DispatchAsker): string | null {
+/** One of these is the same for one person wherever they write: the owner and a teammate in an app or in
+ *  Orca, and that teammate where their work counts as the owner's; none for someone Orca can't name. */
+function personKeys(asker: DispatchAsker): string[] {
   if (asker.kind === 'unknown') {
-    return null
+    return []
   }
   const person = asker.kind === 'owner' ? asker.as : asker
   if (!person || person.role === 'owner') {
-    return 'owner'
+    return ['owner']
   }
-  const account = person.source === 'orca' ? person.userId : person.viaAccount
-  return account
-    ? `account:${account}`
-    : `${person.source}:${person.workspaceId ?? ''}:${person.userId}`
+  if (person.source === 'orca') {
+    return [`account:${person.userId}`]
+  }
+  const login = `${person.source}:${person.workspaceId ?? ''}:${person.userId}`
+  return person.viaAccount ? [login, `account:${person.viaAccount}`] : [login]
 }
 
 /** Whether these name one person alone; two Orca can't name may be two. */
 export function isOnePerson(askers: readonly DispatchAsker[]): boolean {
-  const [one, ...more] = askers.map(personKey)
+  const [one, ...more] = askers.map(personKeys)
   return (
     one !== undefined &&
-    more.every((other) => other !== null && other === one) &&
+    more.every((other) => other.some((key) => one.includes(key))) &&
     !askers.some((by) => by.withOthers)
   )
 }

@@ -175,8 +175,8 @@ describe('report turn answerDeliveryId attribution from Dispatch creator turn', 
 })
 
 describe('the request of a turn that a message sent into the one before began', () => {
-  const askedBy = (userId: string): AgentJournalMessageItem => ({
-    ...slackDelivery(`d-${userId}`, 'Go.'),
+  const askedBy = (userId: string, id = `d-${userId}`): AgentJournalMessageItem => ({
+    ...slackDelivery(id, 'Go.'),
     asker: { source: 'slack', userId, role: 'member', place: { kind: 'public_channel', id: 'C1' } }
   })
   const mail: AgentJournalMessageItem = {
@@ -191,7 +191,7 @@ describe('the request of a turn that a message sent into the one before began', 
   }
 
   it.each([
-    ['the writer’s first, when both are theirs', askedBy('ada'), 'ada', 'd-ada'],
+    ['the writer’s first, when both are theirs', askedBy('ada', 'd-first'), 'ada', 'd-first'],
     ['the later writer’s own', askedBy('ada'), 'sam', 'd-sam'],
     ['the later writer’s own after a report', mail, 'sam', 'd-sam']
   ])('is %s', (_name, opener, userId, expected) => {

@@ -64,6 +64,7 @@ type Rig = {
 let dir: string
 let db: Database
 let journal: ConnectorReplyJournal
+let running = 'turn-1'
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'orca-local-reply-'))
@@ -79,6 +80,7 @@ beforeEach(() => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   setStructuredAgentSessionHost({
+    publishedWork: () => ({ activeTurn: { turnId: running } }),
     deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
 })
@@ -278,6 +280,7 @@ async function restart(): Promise<{ handler: ReplyHandler; stop: () => void }> {
     await import('../../../../native-chat/agent-session-wire/host/structured-agent-session-registry')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: connector.reply reads only the journal's reply outbox
   registry.setStructuredAgentSessionHost({
+    publishedWork: () => ({ activeTurn: { turnId: running } }),
     deps: { store: { connectorReplies: () => journal, getConversation: () => null } }
   } as never)
   const { CONNECTOR_METHODS: methods } = await import('./connector')
@@ -312,7 +315,10 @@ function reply(
   return handler({ sessionId, replyId, text }, { runtime: { parts: { bots } } })
 }
 
-it('counts a Feishu/Lark reply as its chat’s work, also one named by its pane', async () => {
+it.each([
+  ['its chat’s work, also one named by its pane', 'turn-1', ['om_asked']],
+  ['nobody’s once another turn runs', 'turn-2', []]
+])('counts a Feishu/Lark reply as %s', async (_, next, counts) => {
   const rig = await larkRig()
   const target = {
     key: rig.key,
@@ -329,12 +335,16 @@ it('counts a Feishu/Lark reply as its chat’s work, also one named by its pane'
     records: { enabled: () => true, list: () => [BOT] },
     ...rig.drainers
   }
+  running = 'turn-1'
+  queueMicrotask(() => {
+    running = next
+  })
   await replyHandler(
     { paneKey: PANE, replyId: '6a4d0c9e-6a35-4c57-9b0e-2b8f0c0a7d11', text: 'Counting.' },
     { runtime: { parts: { bots } } }
   )
   const fill = { answerDeliveryId: 'report:1', turnStartedAt: 9 }
-  expect(larkRequests({ conversation: rig.key, fill }, ['report:1'])).toEqual(['om_asked'])
+  expect(larkRequests({ conversation: rig.key, fill }, ['report:1'])).toEqual(counts)
   await rig.close()
 })
 

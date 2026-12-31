@@ -212,7 +212,7 @@ export class ChatDeliveries {
       this.unstarted.delete(sessionId)
     }
     const only = sent.length === 1 ? sent[0]?.deliveryId : undefined
-    return only && !wasDeliveryReworded(only) ? only : undefined
+    return only && !wasDeliveryReworded(sessionId, only) ? only : undefined
   }
 
   /** A chat that already took its message elsewhere (an automation run): its turn is the conversation's. */

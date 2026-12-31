@@ -493,16 +493,19 @@ describe('a `/compact` typed in Orca', () => {
     expect(chats.toldTurn(paneKey)).toBe(2_000)
   })
 
-  it('names no request for a waiting message reworded in Orca', () => {
+  it.each([
+    [sessionId, 'm-here', undefined],
+    ['another-chat', 'm-there', 'm-there']
+  ])('names no request for a waiting message reworded in %s', (chat, deliveryId, named) => {
     const { events, show, deliver, command } = setup()
     show('working', 1_000, command, true)
-    deliver('m-reworded')
-    noteRewordedDelivery({
-      connectorDelivery: { account: 'a', conversation: link, deliveryId: 'm-reworded' }
+    deliver(deliveryId)
+    noteRewordedDelivery(chat, {
+      connectorDelivery: { account: 'a', conversation: link, deliveryId }
     })
-    show('working', 2_000, openerItem('m-reworded'))
+    show('working', 2_000, openerItem(deliveryId))
     const starts = events.filter((event) => event.kind === 'turn-started')
-    expect(starts.map((start) => [start.at, start.deliveryId])).toEqual([[2_000, undefined]])
+    expect(starts.map((start) => [start.at, start.deliveryId])).toEqual([[2_000, named]])
   })
 
   it('leaves the chat free when the message that waited behind it is taken back', () => {

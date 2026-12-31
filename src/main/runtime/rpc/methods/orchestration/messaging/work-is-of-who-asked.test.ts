@@ -74,6 +74,7 @@ const inSlack = askedBy('U_OWNER', 'Maya', 'owner')
 const dana = askedBy('U_DANA', 'Dana')
 const eli = askedBy('U_ELI', 'Eli')
 const sols = askedBy('U_SOL', 'Sol')
+const linkedDana = { asker: { ...dana.asker, viaAccount: 'acct-dana' } }
 const fullSol = { ...sols, asker: { ...sols.asker, viaAccount: 'acct-sol' } }
 
 // Each cell: whom a new automation is saved for (`*`: with no permission of theirs), whether the owner's
@@ -757,6 +758,7 @@ describe.each(['slack', 'plugin'])('whose work a turn is, asked in %s', (app) =>
     ['the owner, who asked in an app', OWNER, inSlack, atComputer, true],
     ['who asked through another assistant', DANA, passedOnDana, passedOnDana, true],
     ['a teammate with full access, who asked', OWNER, fullSol, fullSol, true],
+    ['who asked, their login linked since', DANA, dana, linkedDana, true],
     ['the owner, for that teammate', OWNER, fullSol, atComputer, false]
   ]
   it.each(kept)(

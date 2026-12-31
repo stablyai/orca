@@ -5,13 +5,14 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 const MAX_KEPT = 500
 const reworded = new Set<string>()
 
-export function noteRewordedDelivery({
-  connectorDelivery
-}: Pick<AgentJournalMessageItem, 'connectorDelivery'>): void {
+export function noteRewordedDelivery(
+  sessionId: string,
+  { connectorDelivery }: Pick<AgentJournalMessageItem, 'connectorDelivery'>
+): void {
   if (!connectorDelivery) {
     return
   }
-  reworded.add(connectorDelivery.deliveryId)
+  reworded.add(`${sessionId}\0${connectorDelivery.deliveryId}`)
   if (reworded.size > MAX_KEPT) {
     reworded.delete(reworded.values().next().value!)
   }
@@ -22,4 +23,5 @@ export const isRewordedMessage = (
   body: Pick<AgentJournalMessageItem, 'connectorDelivery' | 'typedBy'>
 ): boolean => body.connectorDelivery !== undefined && body.typedBy !== undefined
 
-export const wasDeliveryReworded = (deliveryId: string): boolean => reworded.has(deliveryId)
+export const wasDeliveryReworded = (sessionId: string, deliveryId: string): boolean =>
+  reworded.has(`${sessionId}\0${deliveryId}`)

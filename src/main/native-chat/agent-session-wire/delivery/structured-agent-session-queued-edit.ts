@@ -67,7 +67,7 @@ export function updateQueuedStructuredAgentMessage(
         const value = await queued.update(update)
         // Still in this chat's queue, so before the message can start a turn.
         if (value.status === 'updated') {
-          noteRewordedDelivery(decision.previous)
+          noteRewordedDelivery(ctx.sessionId, decision.previous)
         }
         return { ok: true, value }
       } catch (error) {
