@@ -38,39 +38,46 @@ export function workerMailLine(
   ) {
     return null
   }
+  // The content ranges, noted when the mail was put together, are the worker's; all else is Orca's.
+  const { text } = block
   const lines: string[] = []
-  let end = 0
+  const theirs: string[] = []
+  let orca = ''
+  let at = 0
   for (const { messageId, content, ownerSourced } of messages) {
-    const header = content && block.text.slice(0, content.subject[0])
-    const type = header && /\((\w+)\) \u2500+\n[^\n]*$/.exec(header)?.[1]
+    const type =
+      content && /\((\w+)\) \u2500+\n[^\n]*$/.exec(text.slice(at, content.subject[0]))?.[1]
     // A question stays whole: it is open work.
     if (!content || ownerSourced || !type || type === 'question') {
       return null
     }
-    const outcome =
-      type === 'worker_done' && content.payload && outcomeOf(block.text.slice(...content.payload))
-    const subject = block.text.slice(...content.subject).replace(/[\s\p{C}]+/gu, ' ')
-    const short = [...subject].slice(0, SUBJECT_MAX).join('')
-    lines.push(`${messageId} (${[type, outcome].filter(Boolean).join(' ')}): "${short}"`)
-    end = Math.max(end, (content.payload ?? content.body ?? content.subject)[1])
+    const { subject, body: words, payload } = content
+    orca += text.slice(at, subject[0]) + messageId
+    at = subject[1]
+    for (const range of [words, payload]) {
+      if (range) {
+        orca += `${text.slice(at, range[0])}(in orca_mail)`
+        at = range[1]
+      }
+    }
+    const said = [subject, words, payload].map((range) => (range ? text.slice(...range) : ''))
+    theirs.push([messageId, ...said].filter(Boolean).join('\n'))
+    const outcome = type === 'worker_done' && payload && outcomeOf(text.slice(...payload))
+    const short = [...said[0]!.replace(/[\s\p{C}]+/gu, ' ')].slice(0, SUBJECT_MAX).join('')
+    lines.push(
+      `${messageId} (${[type, outcome].filter(Boolean).join(' ')}): ${JSON.stringify(short)}`
+    )
   }
-  // Orca's own words follow the last mail's closing line: how to answer mail, and where answers go.
-  const close = /\n\u2500{60}(?=\n|$)/u.exec(block.text.slice(end))
-  if (!close) {
-    return null
-  }
-  const mailEnd = end + close.index + close[0].length
-  const orca = block.text.slice(mailEnd).split('\n').filter(Boolean)
-  const isRule = (line: string): boolean => line.startsWith('[Agent mail. ')
+  orca += text.slice(at)
   const read = `${chatOrcaCli(sessionId)} orchestration inbox --id <id> --full`
   const first = `[Orca: mail from your workers, whole in orca_mail. If you have not handled one and its text is not there, you have not read it yet; read it with: ${read}]`
-  const text = [first, ...lines, ...orca.filter((line) => !isRule(line))].join('\n')
+  // Where the answer goes is Orca's last line, and the inbox doesn't say it again.
+  const place = /\n\[Orca: .*$/.exec(orca)?.[0] ?? ''
   return {
-    words: { ...body, blocks: [{ type: 'text', text }, ...others] },
-    mail: {
-      id: messages[0]!.messageId,
-      text: block.text.slice(0, mailEnd),
-      rule: orca.filter(isRule).join('\n')
-    }
+    words: {
+      ...body,
+      blocks: [{ type: 'text', text: [first, ...lines].join('\n') + place }, ...others]
+    },
+    mail: { id: messages[0]!.messageId, text: theirs.join('\n\n'), orca }
   }
 }

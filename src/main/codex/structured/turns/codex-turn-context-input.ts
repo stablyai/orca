@@ -18,13 +18,16 @@ export function codexTurnContext(
   if (!beside || !version || !hasReachedAppVersion(version, MIN_VERSION)) {
     return null
   }
-  const { id, text, rule } = beside.mail
-  const parts = (text.match(PARTS) ?? []).map((value, index): [string, CodexContextEntry] => [
-    `orca_mail_${id}_${String(index + 1).padStart(2, '0')}`,
-    { value, kind: 'untrusted', name: 'orca_mail' }
-  ])
+  const { id, text, orca } = beside.mail
+  const entries = (name: string, whole: string, entry: Omit<CodexContextEntry, 'value'>) =>
+    Object.fromEntries(
+      (whole.match(PARTS) ?? []).map((value, index): [string, CodexContextEntry] => [
+        `${name}_${id}_${String(index + 1).padStart(2, '0')}`,
+        { value, ...entry }
+      ])
+    )
   return {
-    ...Object.fromEntries(parts),
-    ...(rule ? { orca_mail_rule: { value: rule, kind: 'application' } } : {})
+    ...entries('orca_mail', text, { kind: 'untrusted', name: 'orca_mail' }),
+    ...entries('orca_mail_note', orca, { kind: 'application' })
   }
 }
