@@ -82,6 +82,11 @@ export function useNativeChatOlderHistoryAutoload({
     canObserve && manualHistoryKey !== historyKey && !isFillStopped && catchUp !== 'failed'
   const fillsWait = catchUp === 'waiting' && fillsWhileWaiting
   const onlyFills = !autoLoad || fillsWait
+  useEffect(() => {
+    if (!fillsWait) {
+      fillRef.current.duringWait = false
+    }
+  }, [fillsWait])
   const shouldObserve =
     (!onlyFills || !pausesFill) &&
     isAutoLoadEnabled &&
