@@ -41,31 +41,31 @@ function scoreWorkspaceName(name: string, rawQuery: string, composedQuery: strin
     : defaultFilter(composeQuickOpenText(name.toLowerCase()), composedQuery, [])
 }
 
-type PickerScore = { folded: number; spelled: number }
+type WorkspaceSearchText<T> = { worktree: T; name: string; withBranch: string }
 
-const NO_MATCH: PickerScore = { folded: 0, spelled: 0 }
-
-function createPickerScorer(query: string): (text: string) => PickerScore {
+function rankWorkspaceSearchTexts<T>(
+  texts: readonly WorkspaceSearchText<T>[],
+  query: string
+): WorkspaceSearchText<T>[] {
   const composedQuery = toComposedSearchQuery(query).composed
-  const foldedQuery = foldLatinAccents(query)
-  const foldedComposedQuery = toComposedSearchQuery(foldedQuery).composed
-  return (text) => {
-    const spelled = scoreWorkspaceName(text, query, composedQuery)
-    const foldedText = foldLatinAccents(text)
-    const folded =
-      foldedText === text && foldedQuery === query
-        ? spelled
-        : scoreWorkspaceName(foldedText, foldedQuery, foldedComposedQuery)
-    return { folded, spelled }
-  }
+  return texts
+    .map((text) => {
+      const nameScore = scoreWorkspaceName(text.name, query, composedQuery)
+      const fullScore = text.withBranch
+        ? scoreWorkspaceName(text.withBranch, query, composedQuery)
+        : 0
+      // cmdk matches scattered letters, so a branch like `hotfix` also weakly matches the name `Checkout fixes`.
+      return { text, nameScore, branchScore: fullScore > nameScore ? fullScore : 0 }
+    })
+    .filter((scored) => scored.nameScore > 0 || scored.branchScore > 0)
+    .sort((a, b) => b.nameScore - a.nameScore || b.branchScore - a.branchScore)
+    .map((scored) => scored.text)
 }
 
-const comparePickerScores = (a: PickerScore, b: PickerScore): number =>
-  b.folded - a.folded || b.spelled - a.spelled
-
 /**
- * cmdk's own ranking without accents; the typed spelling wins ties. Retried on NFC-composed text for NFD names.
+ * cmdk's own ranking, retried on NFC-composed text so a workspace macOS stored decomposed (NFD) still matches.
  * A shown branch orders rows whose names match equally; rows that match only with it follow every name match.
+ * Rows that match only without accents follow all of these, ranked the same way.
  */
 export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   worktrees: readonly T[],
@@ -76,25 +76,27 @@ export function filterWorkspaceComboboxOptions<T extends WorkspaceOption>(
   if (!query) {
     return worktrees
   }
-  const scoreText = createPickerScorer(query)
-  return worktrees
-    .map((worktree) => {
-      const name = worktree.displayName.trim()
-      const nameScore = scoreText(name)
-      const branch = shownWorkspaceBranch(worktree, sharedNames)
-      const shown = [branch, worktree.project].filter(Boolean).join(' ')
-      const fullScore = shown ? scoreText(`${name} · ${shown}`) : NO_MATCH
-      // cmdk matches scattered letters, so a branch like `hotfix` also weakly matches the name `Checkout fixes`.
-      const branchScore = fullScore.folded > nameScore.folded ? fullScore : NO_MATCH
-      return { worktree, nameScore, branchScore }
-    })
-    .filter((scored) => scored.nameScore.folded > 0 || scored.branchScore.folded > 0)
-    .sort(
-      (a, b) =>
-        comparePickerScores(a.nameScore, b.nameScore) ||
-        comparePickerScores(a.branchScore, b.branchScore)
-    )
-    .map((scored) => scored.worktree)
+  const texts = worktrees.map((worktree) => {
+    const name = worktree.displayName.trim()
+    const branch = shownWorkspaceBranch(worktree, sharedNames)
+    const shown = [branch, worktree.project].filter(Boolean).join(' ')
+    return { worktree, name, withBranch: shown ? `${name} · ${shown}` : '' }
+  })
+  const typedMatches = rankWorkspaceSearchTexts(texts, query)
+  const typedMatchSet = new Set(typedMatches)
+  const foldedQuery = foldLatinAccents(query)
+  const foldedTexts = texts.flatMap((text) => {
+    if (typedMatchSet.has(text)) {
+      return []
+    }
+    const name = foldLatinAccents(text.name)
+    const withBranch = foldLatinAccents(text.withBranch)
+    const unchanged = foldedQuery === query && name === text.name && withBranch === text.withBranch
+    return unchanged ? [] : [{ worktree: text.worktree, name, withBranch }]
+  })
+  return [...typedMatches, ...rankWorkspaceSearchTexts(foldedTexts, foldedQuery)].map(
+    (text) => text.worktree
+  )
 }
 
 /** Items matching as typed, then those matching only without accents; each group keeps its order. */
