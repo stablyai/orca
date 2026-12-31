@@ -224,6 +224,7 @@ export default function TerminalPaneHeaderOverlay({
         style={{
           left: overlayRect.left,
           top: overlayRect.top,
+          ['--pane-title-top' as string]: `${overlayRect.top}px`,
           width: overlayRect.width,
           ['--orca-pane-title-bg' as string]: chatHeader?.titleBg
         }}

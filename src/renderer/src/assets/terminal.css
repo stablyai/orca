@@ -440,6 +440,19 @@
   container-type: inline-size;
 }
 
+.pane-title-overlay-layer:has([data-kept-account] [data-account-sign-in]) {
+  container-type: size;
+}
+
+.pane-title-bar [data-kept-account] > div:has([data-account-sign-in]) {
+  --above: var(--pane-title-top, 0px);
+  --below: calc(100cqh - var(--above) - var(--orca-pane-title-height));
+  --open-up: max(0, sign(var(--above) - var(--below)));
+  translate: 0 calc(-1 * var(--open-up) * (100% + var(--orca-pane-title-height)));
+  max-height: max(var(--above), var(--below));
+  overflow-y: auto;
+}
+
 .pane-title-bar:has([data-kept-account] [data-account-sign-in]) {
   z-index: 1;
 }
