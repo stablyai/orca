@@ -83,7 +83,7 @@ async function dueChat(resetsAt: number | null = RESET) {
         resetsAt: RESET
       }),
     /** Runs `during` once, as the journal begins admitting the first continuation from `origin`. */
-    whileAdmitting: (origin: 'client' | 'host', during: () => void) => {
+    whileAdmitting: (origin: 'client' | 'host', during: (clientMessageId: string) => void) => {
       const write = journal.write.bind(journal)
       let fired = false
       journal.write = async (operation, prepare) => {
@@ -94,7 +94,7 @@ async function dueChat(resetsAt: number | null = RESET) {
           operation.input.origin === origin
         ) {
           fired = true
-          during()
+          during(operation.input.clientMessageId)
         }
         return write(operation, prepare)
       }
@@ -194,7 +194,7 @@ it.each([
   ['cancelled', 'closed'],
   ['restartFailed', 'newer message']
 ] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
-  const { host, journal, cut, fence } = await dueChat()
+  const { host, journal, cut, fence, whileAdmitting } = await dueChat()
   const report = () =>
     journal.appendLifecycleBatch({
       settlementId: 'report',
@@ -296,11 +296,15 @@ it.each([
     if (scenario === 'long' || scenario === 'short') {
       const reopened = await journal.reads.usageLimitSweepCut()
       expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
+      // Taken at admission: this chat's provider start fails, so the message may no longer be pending.
+      let sent = ''
+      whileAdmitting('host', (id) => {
+        sent = id
+      })
       await host.usageLimitContinue.tick()
-      const [sent] = await journal.reads.pendingSubmissions()
-      expect(
-        (await journal.reads.item(agentJournalSubmissionKey(sent.clientMessageId)))?.body
-      ).toMatchObject({ blocks: body.blocks })
+      expect((await journal.reads.item(agentJournalSubmissionKey(sent)))?.body).toMatchObject({
+        blocks: body.blocks
+      })
       return
     }
     if (scenario === 'newer message') {

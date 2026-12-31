@@ -118,7 +118,7 @@ export function BrowserExtensionsWebStoreInstall({
         <Button
           type="submit"
           variant="outline"
-          className="w-24 shrink-0"
+          className="min-w-24 shrink-0"
           disabled={disabled || installing}
         >
           {installing ? <LoadingSpinner className="size-4" /> : null}
