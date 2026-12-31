@@ -1,11 +1,11 @@
 import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import { acpSelectByCategory } from './acp-select-choices'
-import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'

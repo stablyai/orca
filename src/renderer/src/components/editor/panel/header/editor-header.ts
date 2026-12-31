@@ -6,7 +6,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 
-export type EditorHeaderCopyState = {
+type EditorHeaderCopyState = {
   copyText: string | null
   copyToastLabel: string
   pathLabel: string

@@ -193,7 +193,7 @@ type ChunkedPasteOutcome = {
   reason?: TerminalPasteExecutionReason
 }
 
-export function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
+function getTerminalPasteOperationTimeoutMs(plan: TerminalPastePlan): number {
   // Allow remote acknowledged-write backpressure without loosening local paste timeout budgets.
   return plan.target.runtime.kind === 'remote-runtime'
     ? TERMINAL_REMOTE_PASTE_OPERATION_TIMEOUT_MS

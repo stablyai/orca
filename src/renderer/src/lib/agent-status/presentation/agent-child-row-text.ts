@@ -10,7 +10,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { agentNoUpdateText } from './agent-no-update-text'
 
-export type AgentChildRowText = {
+type AgentChildRowText = {
   /** Leads the line; kept when the row truncates. */
   lead: string
   /** Follows the separator; '' when there is nothing more to say. */

@@ -3,7 +3,7 @@ import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/ses
 import type { RuntimeMobileSessionRetiredTerminalSurface } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-export type SessionRowTerminalsHost = {
+type SessionRowTerminalsHost = {
   findPty(worktreeId: string, row: RuntimeMobileSessionTerminalTab): RuntimePtyWorktreeRecord | null
   handleOfPty(ptyId: string): string | null
   leafPtyIdsOf(row: RuntimeMobileSessionTerminalTab): readonly string[]

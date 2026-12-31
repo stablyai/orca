@@ -3,7 +3,7 @@ import type {
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary,
   OrcaProfileListState
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
@@ -124,10 +124,16 @@ export function signInCloudSession(
   userDataPath: string,
   exchange: OrcaCloudSessionExchangeResponse,
   options: { requireSealed?: boolean } = {}
-): void {
-  saveOrcaCloudSession(profileId, userDataPath, sessionFromExchange(exchange), options)
+): ReturnType<typeof saveOrcaCloudSession> {
+  const persistence = saveOrcaCloudSession(
+    profileId,
+    userDataPath,
+    sessionFromExchange(exchange),
+    options
+  )
   invalidateCloudSessionChanges(profileId, userDataPath)
   ownerOf(profileId, userDataPath).signedOut = false
+  return persistence
 }
 
 /** Puts back the session an unfinished account change replaced; with none, signs out. */

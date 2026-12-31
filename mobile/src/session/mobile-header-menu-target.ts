@@ -6,7 +6,7 @@ export type MobileSessionHeaderMenuTarget = {
   readonly tabId: string | null
 }
 
-export type ResolvedMobileSessionHeaderMenu = {
+type ResolvedMobileSessionHeaderMenu = {
   readonly visible: boolean
   readonly tab: MobileSessionTab | null
   /** True when the pinned scope or tab stopped matching and the stored target should be cleared. */

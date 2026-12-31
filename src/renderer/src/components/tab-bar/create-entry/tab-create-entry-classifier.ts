@@ -53,7 +53,7 @@ export function getTabEntryAbsolutePathRemoteBlockedMessage(t: Translate = trans
   )
 }
 
-export type TabEntryClassification =
+type TabEntryClassification =
   | { kind: 'empty'; message: string }
   | { kind: 'explicit-url'; url: string }
   | ExistingFileMatch

@@ -1,5 +1,5 @@
-import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
@@ -10,6 +10,7 @@ import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { journalSqlReportCheck } from './status/journal-sql-wake-turn'
 import { isJournalSqlSkippedRequestRow } from './request-failures/journal-request-boundary-row'
 import { journalDomainSendingInputs } from './input-order/journal-domain-input-populations'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
@@ -19,6 +20,7 @@ import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/a
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostUsageLimitContinueTag,
+  unsentContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
@@ -41,11 +43,13 @@ export function latestRequestBoundary(
   state: JournalSqlStatusContext,
   floor: number,
   budget?: JournalCutRowBudget,
-  switchingFrom?: string
+  switchingFrom?: string,
+  includeReports = false
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
       kind: 'turn'
+      retryUnsent?: true
       refusedContinue?: AgentJournalSubmission
       item: JournalStatusItem['item']
       position: JournalStatusItem['position']
@@ -80,7 +84,19 @@ export function latestRequestBoundary(
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
   const maxRows = budget?.remaining
+  // Only one refused host Continue may separate the latest request from its limit.
+  let retry: AgentJournalSubmission | undefined
+  const skipUnsent = (send: AgentJournalSubmission) => {
+    if (retry || !unsentContinueTag(send)) {
+      return false
+    }
+    retry = send
+    return true
+  }
   let refusedContinue: AgentJournalSubmission | null | undefined
+  const skipReports = includeReports
+    ? () => false
+    : journalSqlReportCheck(state.scope, floor, switching, budget)
   const hit = scanJournalRequestBoundary(
     state
       .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })
@@ -91,8 +107,8 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       switching?.has(item.itemId) ||
-      isJournalSqlSkippedRequestRow(state, item, commands, (send) => {
-        if (refusedContinue === undefined) {
+      isJournalSqlSkippedRequestRow(state, item, commands, skipUnsent, skipReports, (send) => {
+        if (send === retry || refusedContinue === undefined) {
           refusedContinue = isNativeChatUsageLimitContinue(item.body, true) ? send : null
         }
       }) ||
@@ -104,7 +120,16 @@ export function latestRequestBoundary(
   }
   const { item, position } = hit.candidate
   if (item.body.kind === 'message' && item.body.role === 'user') {
-    return { kind: 'user', candidate: hit.candidate }
+    return retry ? { kind: 'none' } : { kind: 'user', candidate: hit.candidate }
+  }
+  if (retry) {
+    if (!consumeJournalCutRow(budget)) {
+      return { kind: 'bounded' }
+    }
+    const limit = readJournalSqlTurnUsageLimit(state, item.itemId, floor)
+    if (!limit || !matchesLimit(retry, item.itemId, limit)) {
+      return { kind: 'none' }
+    }
   }
   const lifecycle = readAgentJournalTurn(item.body)!
   return {
@@ -112,6 +137,7 @@ export function latestRequestBoundary(
     item,
     position,
     lifecycle,
+    ...(retry && { retryUnsent: true }),
     ...(refusedContinue && { refusedContinue }),
     verdict: agentTurnVerdict({
       state: lifecycle.state,
@@ -161,6 +187,7 @@ function usageLimitCutForTurn(
     bounded: false,
     cut: {
       turnItemId,
+      ...(latest.retryUnsent && { retryUnsent: true }),
       ...(retry && matchesLimit(retry, turnItemId, limit) && { retryStoppedCommands: true }),
       ...chainResult,
       ...(fence === undefined ? {} : { fence }),
@@ -171,7 +198,7 @@ function usageLimitCutForTurn(
   }
 }
 
-export type LatestRequestBoundary = ReturnType<typeof latestRequestBoundary>
+type LatestRequestBoundary = ReturnType<typeof latestRequestBoundary>
 
 export function usageLimitCutForBoundary(
   state: JournalSqlStatusContext,
@@ -282,7 +309,12 @@ export function readUsageLimitChain(
       budget,
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
-        isJournalSqlSkippedRequestRow(state, candidate.item, commands)
+        isJournalSqlSkippedRequestRow(
+          state,
+          candidate.item,
+          commands,
+          (send) => unsentContinueTag(send) === tag
+        )
     )
     if (prevScan.kind === 'bounded') {
       return null
@@ -324,8 +356,8 @@ export function readJournalSqlOrcaStopCut(
   state: JournalSqlStatusContext,
   floor = 0
 ): NativeChatOrcaStopCut | null {
-  const latest = latestCutTurn(state, floor)
-  if (latest.kind !== 'found' || latest.verdict !== 'interruption') {
+  const latest = latestRequestBoundary(state, floor, undefined, undefined, true)
+  if (latest.kind !== 'turn' || latest.verdict !== 'interruption') {
     return null
   }
   for (const { item } of state.select({

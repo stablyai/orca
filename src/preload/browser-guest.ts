@@ -2,32 +2,30 @@ import { installBrowserGuestNativeToolKeys } from './browser/element-grab/browse
 import { installBrowserGuestExecution } from './browser/element-grab/browser-guest-execution'
 import type { ContextBridge, IpcRenderer, WebFrame } from 'electron'
 import { installBrowserPasswordDetector } from './browser/passwords/browser-password-detector'
-import {
-  installBrowserWindowCloseGuard,
-  PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL
-} from './browser/window-controls/browser-window-close-installation'
+import { BROWSER_GUEST_WINDOW_CLOSE_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-window-close'
+import { installBrowserWindowCloseGuard } from './browser/window-controls/browser-window-close-installation'
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
-import { isHeaderRewriteSiteHost } from '../shared/browser/identity/browser-site-hosts'
+import { isHeaderRewriteSiteHost } from '#shared/browser/identity/browser-site-hosts'
 import {
   BROWSER_GUEST_COMPOSITION_CHANNEL,
   BROWSER_GUEST_COPY_CHANNEL
 } from '#shared/browser/guest-lifecycle/browser-guest-events'
-import { BROWSER_GUEST_PROTECTION_REPORT } from '../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/identity/browser-subframe-unload'
+import { BROWSER_GUEST_PROTECTION_REPORT } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '#shared/browser/identity/browser-subframe-unload'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
-import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
+import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-page-visibility'
 import { installBrowserGuestLinkChordClickReport } from './browser/links/browser-guest-link-chord-click-report'
 import { installBrowserGuestPinchZoom } from './browser/pinch-zoom/browser-guest-pinch-zoom'
 import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
-import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
+import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import { installBrowserGuestNoOpenerNavigationReport } from './browser/links/browser-guest-noopener-navigation-report'
-import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
+import { BROWSER_GUEST_NOOPENER_NAVIGATION_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-noopener-navigation'
 import {
   BROWSER_GUEST_NATIVE_THEME_UPDATED,
   BROWSER_TAB_SCROLLBARS_ARGUMENT
-} from '../shared/browser/guest-lifecycle/browser-guest-native-theme'
+} from '#shared/browser/guest-lifecycle/browser-guest-native-theme'
 
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {
@@ -67,7 +65,7 @@ if (process.isMainFrame) {
   installBrowserGuestPinchZoom(ipcRenderer)
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
-    args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
+    args: [() => ipcRenderer.sendToHost(BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
 // Guest events never reach the embedder. Signal the copy without exposing any clipboard data.

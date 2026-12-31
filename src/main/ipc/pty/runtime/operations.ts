@@ -1,5 +1,5 @@
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { isRendererViewShowingPty, ptySizes } from '../delivery/visibility-state'
@@ -78,6 +78,7 @@ export async function attachPtyFromRuntimeController(
       )
     }
     if (attachResult) {
+      deps.runtime?.parts.ptyHost.daemonLaunchNotes.recordMainAttach(ptyId, attachResult)
       seedAttachedRuntimeTerminal(deps.runtime, attachResult, sizeBeforeAttach)
     }
     deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')

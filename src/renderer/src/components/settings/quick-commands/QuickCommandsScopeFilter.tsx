@@ -31,7 +31,7 @@ function ScopeTriggerLabel({
   const selectedRepos = repos.filter((repo) => effectiveSelection.has(repo.id))
   const parts: string[] = []
   if (includesGlobal) {
-    parts.push('Global')
+    parts.push(t('auto.components.settings.QuickCommandsPane.8c877dec41', 'Global'))
   }
   if (selectedRepos.length > 0) {
     const [first, ...rest] = selectedRepos

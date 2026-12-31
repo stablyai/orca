@@ -16,7 +16,7 @@ import {
 import type {
   GitHubRepositoryIdentity as OwnerRepo,
   GitHubRepositoryIdentity as GitHubApiRepository
-} from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/repositories/repository-identity'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -30,13 +30,10 @@ import {
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
 import { resolveOriginWithStandIn } from '../../../git/remotes/origin-stand-in-remote'
-import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
+import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { withSharedRemoteUrlReads } from '../../../git/remotes/remote-url-probe'
 import { isStableMissingGitRemoteError } from '../../../git/remotes/stable-missing-git-remote-error'
-import {
-  normalizeForgeWebHost,
-  foldWwwHostAlias
-} from '../../../../shared/git/remotes/git-remote-host-alias'
+import { normalizeForgeWebHost, foldWwwHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 
 import { resolveSshConfigHostname } from '../../repositories/github-ssh-host-alias-resolution'
 import { hostedReviewLocalGitOptionArgs, sameOwnerRepo } from './../github-exec-scope'

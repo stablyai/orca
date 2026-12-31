@@ -9,7 +9,7 @@ import { getTabIdFromPaneKey } from '../pane-authority/agent-status-pane-key-tab
 import type { Candidate } from './agent-status-projection-types'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 
-export type EvictionCandidateHeaps = {
+type EvictionCandidateHeaps = {
   dead: KeyedDeadlines
   fresh: KeyedDeadlines
   liveDone: KeyedDeadlines

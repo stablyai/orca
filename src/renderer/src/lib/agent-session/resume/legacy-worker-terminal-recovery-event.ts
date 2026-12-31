@@ -9,7 +9,7 @@ type LegacyWorkerTerminalRecoveryEvent = {
   ptyId?: string
 }
 
-export type LegacyWorkerTerminalRecoveryAction =
+type LegacyWorkerTerminalRecoveryAction =
   | { kind: 'clear-sleeping'; paneKey: string }
   | { kind: 'rollback-surface'; detail: CloseTerminalPaneDetail }
   | { kind: 'ignore' }

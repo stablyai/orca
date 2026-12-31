@@ -1,11 +1,11 @@
-import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { agentTurnVerdict } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { commandTurnsByBody } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isStructuredAgentSessionNonRequestRow } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { agentJournalSubmissionReturnedToCard } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { commandTurnsByBody } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import { isStructuredAgentSessionNonRequestRow } from '#shared/agent-session/requests/structured-agent-session-latest-request'
+import { agentJournalSubmissionReturnedToCard } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import { hasPendingJournalSubmission } from '../status/journal-sql-usage-limit-lookup'
 

@@ -123,7 +123,7 @@ export function directAppLine(app: BotDirectApp): string {
 const DIRECT_COMPOSIO = new Set(DIRECT_APPS.flatMap((app) => app.composio ?? []))
 
 /** Whether a Composio app also has a direct route, so it is listed under Composio only in its full catalog. */
-export function hasDirectRoute(slug: string): boolean {
+function hasDirectRoute(slug: string): boolean {
   return DIRECT_COMPOSIO.has(slug)
 }
 

@@ -55,7 +55,7 @@ export function mcpCategoryName(category: McpServerCatalogCategory, t: Translate
 }
 
 /** The host's server an entry is on as, by its name, its address, or a filled URL template. */
-export function mcpCatalogServer(
+function mcpCatalogServer(
   entry: McpServerCatalogEntry,
   servers: readonly McpServerView[]
 ): McpServerView | undefined {

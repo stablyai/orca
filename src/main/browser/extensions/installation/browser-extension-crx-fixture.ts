@@ -27,7 +27,7 @@ function varint(value: number): Buffer {
   return Buffer.from(bytes)
 }
 
-export function protobufBytesField(field: number, bytes: Buffer): Buffer {
+function protobufBytesField(field: number, bytes: Buffer): Buffer {
   return Buffer.concat([varint(field * 8 + 2), varint(bytes.length), bytes])
 }
 

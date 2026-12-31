@@ -156,7 +156,7 @@ function resolveSplitTargetWorktreeId(request: RendererTerminalSplitRequest): st
   return evidence.owners.size === 1 ? [...evidence.owners][0]! : null
 }
 
-export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitRequest): void {
+function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitRequest): void {
   const worktreeId = resolveSplitTargetWorktreeId(request)
   if (!worktreeId) {
     return

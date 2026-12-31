@@ -58,7 +58,7 @@ function canHostOfferTabSessionMove(hostScope: ExecutionHostScope): boolean {
 }
 
 /** Null when the pane has nothing to move; `host-update-required` when its host predates chat resume. */
-export type PaneResumeInNewChatOffer = 'available' | 'host-update-required' | null
+type PaneResumeInNewChatOffer = 'available' | 'host-update-required' | null
 
 /** The pane's known identity and launch route, without a History request. */
 export function resolvePaneResumeInNewChatOffer(

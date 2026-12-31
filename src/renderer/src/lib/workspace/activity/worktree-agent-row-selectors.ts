@@ -4,8 +4,7 @@ import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-stat
 import { createWorktreeRecordSelector } from '@/lib/workspace/activity/worktree-terminal-record-selector'
 import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 
-export const EMPTY_TERMINAL_LAYOUTS: Record<string, TerminalLayoutSnapshot | undefined> =
-  Object.freeze({})
+const EMPTY_TERMINAL_LAYOUTS: Record<string, TerminalLayoutSnapshot | undefined> = Object.freeze({})
 // Partial test stores need missing maps to behave as stable empty slices.
 const EMPTY_RECORD = {}
 

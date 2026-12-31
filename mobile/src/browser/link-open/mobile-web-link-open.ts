@@ -1,6 +1,6 @@
 import { openExternalLink } from '../../platform/external-links/external-link'
 import type { MobileLinkOpenMode } from '../../storage/preferences'
-import { isLoopbackHttpUrl } from '../../../../src/shared/workspace/ports/localhost-worktree-labels'
+import { isLoopbackHttpUrl } from '#shared/workspace/ports/localhost-worktree-labels'
 
 /**
  * Where a web link tapped in terminal output or chat opens. The phone's browser stands in

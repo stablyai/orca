@@ -4,7 +4,7 @@ import { NOTIFICATION_COOLDOWN_MS } from '#shared/notifications/notification-bur
 import type { NotificationDispatchResult } from '#shared/notifications/notification-settings-types'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 
-export type HookLaneCompletionSubmit = (
+type HookLaneCompletionSubmit = (
   onResult: (result: NotificationDispatchResult | null) => void
 ) => boolean
 

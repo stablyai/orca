@@ -21,7 +21,7 @@ import { grantPreviewsInPlace } from '@/runtime/files/grants/in-place-file-previ
 import { grantRestoredHostFile } from './restored-host-file-grant'
 
 /** Where an absolute-path tab reads from: moved to the workspace holding it, granted by its host, or read as it is. */
-export type AbsoluteTabPlacement =
+type AbsoluteTabPlacement =
   | { kind: 'move'; route: RuntimeWorkspaceFileRoute }
   | { kind: 'grant'; grantId: string; readOnly: boolean; pairing: number | undefined }
   | { kind: 'read' }

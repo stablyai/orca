@@ -6,7 +6,7 @@ import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { CUTOVER_RETRY_DELAY_MS, isHostNotConnectedError } from './host-query-errors'
-import { hostReadClient } from './host-read-client'
+import { hostWriteClient } from './host-read-client'
 
 /**
  * What a write does while its host is unreachable:
@@ -85,7 +85,7 @@ function writeClient(context: HostMutationContext, failFast: boolean): RpcClient
   if (!routed) {
     throw new HostRouteUnreachableError()
   }
-  return failFast ? hostReadClient(routed) : routed
+  return failFast ? hostWriteClient(routed) : routed
 }
 
 async function applyOptimistic<TVars>(
@@ -207,7 +207,11 @@ export function useHostMutation<TVars, TResult>(
   const { hostId, client } = host
   const queryClient = useQueryClient()
   const state = useClientState(client)
-  const calmState = useCalmConnectionState(state, client?.getLastConnectedAt() ?? null)
+  // No client yet is no outage: counted as one, it would keep the action off for seconds after it comes.
+  const calmState = useCalmConnectionState(
+    client ? state : 'connected',
+    client?.getLastConnectedAt() ?? null
+  )
   // A write refused for being offline while the calm state still hid the drop.
   const [refusedOffline, setRefusedOffline] = useState(false)
   if (refusedOffline && state === 'connected') {

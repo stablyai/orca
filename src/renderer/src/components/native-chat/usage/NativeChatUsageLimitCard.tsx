@@ -66,7 +66,7 @@ function formatCardClock(at: number, copyKey: string, short = false): string {
   })
 }
 
-export type UsageLimitCardProps = {
+type UsageLimitCardProps = {
   block: NativeChatTextBlock
   failure: AgentSessionFailureFact
   agentName?: string

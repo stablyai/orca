@@ -22,7 +22,7 @@ type EmitToClient = (
   deliver?: SessionTabsDelivery
 ) => void
 
-export type ClientTabNavigationHost = {
+type ClientTabNavigationHost = {
   getSelections(): ClientSessionTabSelectionStore
   /** The tab list the client reads of this workspace: the host's, or a teammate's own. */
   tabListOf(clientNavigationId: string | undefined, worktreeId: string): SessionTabListName

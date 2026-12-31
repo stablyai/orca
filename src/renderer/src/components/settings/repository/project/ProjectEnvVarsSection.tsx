@@ -41,7 +41,7 @@ export function ProjectEnvVarsSection({
   const [savingKey, setSavingKey] = useState<string | null>(null)
   const [fieldError, setFieldError] = useState<string | null>(null)
   const keyInputRef = useRef<HTMLInputElement>(null)
-  const valueInputRef = useRef<HTMLInputElement>(null)
+  const valueInputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   if (!project || !updateProject) {
     return null
