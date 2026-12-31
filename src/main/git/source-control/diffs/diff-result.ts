@@ -7,7 +7,6 @@ import {
   isRasterImageOrPdfPath
 } from '#shared/file-preview/file-preview-kind'
 import type { GitBlobReadResult } from './git-blob-read'
-import type { LegacyGitDiffText } from './git-diff-text-encoding'
 
 type Sides = [original: GitBlobReadResult | undefined, modified: GitBlobReadResult | undefined]
 
@@ -19,12 +18,6 @@ const WINDOWS_VARIANTS: Readonly<Partial<Record<string, string>>> = {
   iso88598: 'windows1255'
 }
 const C1_CONTROL = /[\u0080-\u009F]/
-const MULTI_BYTE_ENCODING = /^(?:gb|big5|cp950|shiftjis|euc)/
-
-/** Guesses score up to 100. Single-byte encodings fit nearly any bytes, so a multi-byte guess beats them all. */
-function certainty({ encoding = '', confidence = 0 }: LegacyGitDiffText): number {
-  return MULTI_BYTE_ENCODING.test(encoding) ? confidence + 100 : confidence
-}
 
 async function readAs(side: GitBlobReadResult, encoding: string): Promise<string | undefined> {
   return side.legacy?.encoding === encoding ? side.content : side.legacy?.decodeAs(encoding)
@@ -37,7 +30,11 @@ async function withOneLegacyEncoding([original, modified]: Sides): Promise<Sides
   if (!original || !modified || !left || !right || left.encoding === right.encoding) {
     return [original, modified]
   }
-  const surer = certainty(left) >= certainty(right) ? left : right
+  const [leftEvidence, rightEvidence] = [left.evidence ?? 0, right.evidence ?? 0]
+  if (leftEvidence === rightEvidence) {
+    return [original, modified]
+  }
+  const surer = leftEvidence > rightEvidence ? left : right
   for (const encoding of [surer.encoding, WINDOWS_VARIANTS[surer.encoding ?? '']]) {
     if (!encoding) {
       break

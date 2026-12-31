@@ -233,6 +233,13 @@ it.each([
     '// “cité” 5 €\n',
     '2f2f2052e973756de92064657320706172616de8747265730a',
     '// Résumé des paramètres\n'
+  ],
+  [
+    'French whose only accented letter is guessed as Cyrillic with a higher score',
+    '2f2f20e90a2f2f20c02063f474e920647520636166e92c20c96c697365207072e9706172652064e96ae020756e2067e27465617520e0206c61206372e86d650a',
+    '// À côté du café, Élise prépare déjà un gâteau à la crème\n',
+    '2f2f20e90a',
+    '// é\n'
   ]
 ])(
   'reads both sides of %s in one encoding',
