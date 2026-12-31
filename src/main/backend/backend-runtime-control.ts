@@ -1,3 +1,12 @@
+import { SERVER_CALL } from '#shared/backend/backend-server-calls'
+import { invokeServerCall } from './backend-server-calls'
+import {
+  PLUGIN_DESKTOP_METHOD,
+  type PluginDesktopRequest
+} from '../plugins/plugin-desktop-snapshot'
+import type { BackendExposedCoreServices } from './core-runtime'
+import type { Store } from '../persistence/loading-store/store'
+import { savedTabsSaveResult } from './backend-saved-browser-tabs'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import {
@@ -13,6 +22,7 @@ import {
   type BackendDocumentBinding
 } from '#shared/backend/backend-service-contract'
 import {
+  BACKEND_BROWSER_VIEWER,
   BACKEND_BROWSER_HOST,
   BACKEND_BROWSER_ROWS,
   BACKEND_RUNTIME_CALL_METHOD,
@@ -41,20 +51,24 @@ import type { BackendDocumentSenderLifecycle } from './backend-document-sender-l
 import { readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
+import { receiveBrowserViewerMessage } from './backend-browser-screencast'
 import { answerBrowserHostQuestion } from './backend-browser-host'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import type { BackendTelemetryHost } from './backend-telemetry-host'
 
 export function createBackendRuntimeControl(args: {
   incarnation: string
+  userDataPath: string
+  plugins: BackendExposedCoreServices['plugins']
   control: BackendPortRpc
+  store: Store
   runtime: OrcaRuntimeService
   coreIpcHost: BackendCoreIpcHost
   terminalIpcHost: BackendTerminalIpcHost
   documentLifecycle: BackendDocumentSenderLifecycle
   dispatcher: RpcDispatcher
   upkeep: { start: () => void }
-  updateBrowserRows: (params: unknown) => null
+  updateBrowserRows: (params: unknown) => Promise<null>
   browserHost?: RuntimeBrowserCommandHost
   backendTelemetry?: BackendTelemetryHost
 }): {
@@ -62,12 +76,14 @@ export function createBackendRuntimeControl(args: {
     method: string,
     params: unknown,
     signal: AbortSignal,
-    binding?: BackendDocumentBinding
+    binding?: BackendDocumentBinding,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 } {
   const {
     control,
+    store,
     runtime,
     coreIpcHost,
     terminalIpcHost,
@@ -80,7 +96,10 @@ export function createBackendRuntimeControl(args: {
   } = args
 
   return {
-    async invokeControl(method, params, signal, binding) {
+    async invokeControl(method, params, signal, binding, ports) {
+      if (method === BACKEND_BROWSER_VIEWER) {
+        return receiveBrowserViewerMessage(params)
+      }
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }
@@ -102,6 +121,9 @@ export function createBackendRuntimeControl(args: {
         }
         return null
       }
+      if (method === SERVER_CALL) {
+        return invokeServerCall(args.userDataPath, control, params, signal, args.incarnation)
+      }
       if (method === BACKEND_PROFILE_OWNER) {
         backendTelemetry?.onProfileOwnerChanged(params)
         return null
@@ -116,13 +138,20 @@ export function createBackendRuntimeControl(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         if (
           process.parentPort &&
-          BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
+          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
+            isDictationChannel(invoke.channel))
         ) {
           const owner = binding && documentLifecycle.deviceSender(binding)
-          if (!owner) {
+          if (
+            !owner ||
+            ((invoke.channel === 'speech:startDictation' ||
+              invoke.channel === 'speech:replaceAudio') &&
+              ports?.length !== 1) ||
+            invoke.channel === 'speech:feedAudio'
+          ) {
             throw new Error('The document has ended.')
           }
-          return coreIpcHost.invoke(invoke, signal, owner)
+          return coreIpcHost.invoke(invoke, signal, owner, ports)
         }
         // Settings sends no owner. Quit Completely must never sweep a replacement backend.
         if (
@@ -136,12 +165,30 @@ export function createBackendRuntimeControl(args: {
       }
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
         const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
+        const { channel, args } = invoke
+        if (
+          channel === 'session:set' ||
+          channel === 'session:patch' ||
+          channel === 'session:patch-entries'
+        ) {
+          const result = await coreIpcHost.invoke(invoke, signal)
+          return savedTabsSaveResult(store, result, typeof args[1] === 'string' ? args[1] : null)
+        }
         return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
         const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
+      }
+      if (method === PLUGIN_DESKTOP_METHOD) {
+        const { plugins } = args
+        return plugins?.desktop.receive(
+          plugins.pluginService,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
+          params as PluginDesktopRequest,
+          signal
+        )
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)
@@ -179,4 +226,14 @@ export function createBackendRuntimeControl(args: {
       return invokeHostUsageAnalytics({ method, params })
     }
   }
+}
+
+function isDictationChannel(channel: string): boolean {
+  return (
+    channel === 'speech:startDictation' ||
+    channel === 'speech:replaceAudio' ||
+    channel === 'speech:stopDictation' ||
+    channel === 'speech:cancelDictation' ||
+    channel === 'speech:feedAudio'
+  )
 }

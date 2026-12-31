@@ -127,7 +127,7 @@ function parseGrokAuthJson(raw: string): GrokAuthReadResult {
     const freshCursorSession =
       !isGrokAccessTokenFresh(selectedSession) &&
       cursorSession &&
-      isGrokAccessTokenFresh(cursorSession)
+      isGrokAccessTokenFresh(cursorSession, true)
         ? cursorSession
         : undefined
     return {
@@ -174,11 +174,13 @@ export async function readGrokAuthSessionAsync(): Promise<GrokAuthReadResult> {
 }
 
 const TOKEN_SKEW_MS = 5 * 60 * 1000
+// Grok 2.x renews an undated Cursor login, or one with 5 minutes left; the rest covers starting Grok and its timeout.
+export const CURSOR_LOGIN_SKEW_MS = 10 * 60 * 1000
 
-export function isGrokAccessTokenFresh(session: GrokAuthSession): boolean {
+export function isGrokAccessTokenFresh(session: GrokAuthSession, cursorIssued = false): boolean {
   if (session.expiresAtMs === null) {
-    // Missing expiry is inconclusive; the billing endpoint can still reject the token.
-    return true
+    // Missing xAI expiry is inconclusive; the billing endpoint can still reject the token.
+    return !cursorIssued
   }
-  return session.expiresAtMs - Date.now() > TOKEN_SKEW_MS
+  return session.expiresAtMs - Date.now() > (cursorIssued ? CURSOR_LOGIN_SKEW_MS : TOKEN_SKEW_MS)
 }

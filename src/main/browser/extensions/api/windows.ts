@@ -159,8 +159,14 @@ export function registerWindowsNamespace(): void {
       ),
       get: defineBrowserExtensionMethod(
         z.tuple([windowIdSchema, queryOptionsSchema.optional()]),
-        (caller, windowId, options) =>
-          describe(caller, requireCallerWindow(caller, windowId), options)
+        (caller, windowId, options) => {
+          const entry = requireCallerWindow(caller, windowId)
+          const types = options?.windowTypes
+          if (windowId !== WINDOW_ID_CURRENT && types?.length && !types.includes(entry.type)) {
+            throw new BrowserExtensionApiError(`No window with id: ${windowId}.`)
+          }
+          return describe(caller, entry, options)
+        }
       ),
       getCurrent: defineBrowserExtensionMethod(
         z.tuple([queryOptionsSchema.optional()]),

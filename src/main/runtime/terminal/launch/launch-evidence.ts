@@ -4,6 +4,7 @@ import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
@@ -33,7 +34,8 @@ export type PtyLaunchFacts = {
 type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
 
 /** The recipe of the Orca launch running in this PTY's process as `agent`; a typed agent gets none.
- *  A wrapper launch (Claude agent teams) reports its wrapped agent, which is still that launch. */
+ *  A wrapper launch (Claude agent teams) reports its wrapped agent, and a resumed custom agent
+ *  launches as Claude but reports its own id; both are still that launch. */
 export function heldLaunchConfig(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
@@ -43,7 +45,7 @@ export function heldLaunchConfig(
     // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
     agent &&
-    sameAgentIdentity(evidence.agent, agent)
+    (sameAgentIdentity(evidence.agent, agent) || customAgentIdOfLaunch(evidence.config) === agent)
     ? evidence.config
     : undefined
 }
@@ -162,7 +164,8 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
 export function recordReattachedLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | undefined,
-  note: DaemonLaunchNote | null | undefined
+  note: DaemonLaunchNote | null | undefined,
+  source: 'main' | 'pane'
 ): LaunchEvidence | null {
   const current = pty.launchEvidence
   if (current && current.kind !== 'unknown' && current.incarnationId === (incarnationId ?? null)) {
@@ -172,11 +175,12 @@ export function recordReattachedLaunch(
     retireLaunch(pty, incarnationId)
     return pty.launchEvidence ?? null
   }
-  // A finish can beat the foreground read. Keep the token for retirement only.
+  // A finish can beat the foreground read. Keep the token for retirement only. No pane may follow a
+  // main attach to settle a handed-over launch, so there it stays as unsure as any other.
   const pending: LaunchEvidence = {
     kind: 'unknown',
     token: note?.launchToken,
-    handedOver: note?.handoverPgid !== undefined
+    handedOver: source === 'pane' && note?.handoverPgid !== undefined
   }
   pty.launchEvidence = pending
   return note && incarnationId ? pending : null
