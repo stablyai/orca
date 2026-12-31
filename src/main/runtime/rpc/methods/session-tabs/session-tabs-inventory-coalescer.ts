@@ -2,7 +2,7 @@ import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/sess
 
 export type SessionTabsInventoryChange = RuntimeMobileSessionTabsResult & { removed?: true }
 
-export const SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS = 50
+const SESSION_TABS_INVENTORY_COALESCE_INTERVAL_MS = 50
 
 type PendingEntry = {
   snapshot: SessionTabsInventoryChange
@@ -11,7 +11,7 @@ type PendingEntry = {
   contentRevision?: number
 }
 
-export type SessionTabsInventoryCoalescer = {
+type SessionTabsInventoryCoalescer = {
   enqueue: (
     snapshot: SessionTabsInventoryChange,
     changeSequence: number,

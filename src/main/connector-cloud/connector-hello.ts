@@ -1,4 +1,4 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 // What a hello says about this machine, always within the cloud's request cap.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -13,7 +13,7 @@ import {
   type ConnectorBot,
   type ConnectorCloudFeature,
   type ConnectorTrigger
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_WAKE_FEATURE,
   ConnectorHelloWakeOfferSchema
@@ -30,7 +30,7 @@ import {
   CONNECTOR_SHARES_HELD_FEATURE,
   CONNECTOR_TEAMS_READ_FEATURE,
   listsTeams
-} from '../../shared/connector-cloud-features'
+} from '#shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
 import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
@@ -78,7 +78,7 @@ const PROMPT_KINDS = ['approval', 'question']
 const SOURCES = ['slack', 'linear', 'github', 'discord']
 
 // The answer as this machine reads it: the shared contract's wake offer beside the rest.
-export const ConnectorHelloAnswer = lazyZodSchema(() =>
+const ConnectorHelloAnswer = lazyZodSchema(() =>
   ConnectorHelloResponse.extend({
     wake: ConnectorHelloWakeOfferSchema,
     // Absent from a cloud that doesn't say which shares it holds; unreadable, it holds none.
@@ -86,7 +86,7 @@ export const ConnectorHelloAnswer = lazyZodSchema(() =>
   })
 )
 
-export type ConnectorHelloSaid = {
+type ConnectorHelloSaid = {
   /** Null: left out, so the cloud keeps the bots it has until its answer says whether it takes pages. */
   bots: ConnectorBot[] | null
   /** Sent in pages before the hello, which names them. */

@@ -1,18 +1,18 @@
 // The host list's servers for an agent's terminal, added at spawn on the host that runs it. For a
 // launch that starts no agent of a known CLI afresh, nothing changes.
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-executable-args'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
+import { MCP_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { mcpServerWorkspaceKeyOf } from '#shared/mcp-servers/mcp-servers'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { botToolRelay, type BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import {
   terminalMcpFingerprint,

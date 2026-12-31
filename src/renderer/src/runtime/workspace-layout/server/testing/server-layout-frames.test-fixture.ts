@@ -1,25 +1,25 @@
 // A paired server for the server layout frame tests: its session.tabs snapshots, its layout in the
 // server's own ids, its status entry, and the layout streams the desktop opens to it.
 
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeStatus
-} from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
-} from '../../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
+} from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState } from '@/store/types'
 import type { RuntimeLayoutStreamStatus } from '../../frames/runtime-layout-client'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { publicRuntimeEnvironment } from '../../../rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../../../../store/testing/app-store-test-fixture'
 import { installServerLayoutFrames } from '../server-layout-frames'

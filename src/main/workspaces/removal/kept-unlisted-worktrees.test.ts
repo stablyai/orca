@@ -205,14 +205,28 @@ it('keeps a published worktree whose tabs are not saved yet', async () => {
   await expect(kept()).resolves.toEqual([id(DRIVE)])
 })
 
-it('changes nothing off Windows, on other hosts and in folder projects', async () => {
+it('keeps worktrees of an unmounted macOS or Linux drive until they are deleted', async () => {
+  const mount = join(root, 'mount')
+  const paths = [join(mount, 'plain'), join(mount, 'relative')]
+  record('on-drive', paths[0])
+  record('in-distro', '../../../../mount/relative')
+  for (const platform of ['darwin', 'linux'] as const) {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
+    drive.present.clear()
+    await expect(kept(...paths, join(mount, 'never-registered'))).resolves.toEqual(paths.map(id))
+    drive.present.add(mount)
+    await expect(kept(...paths)).resolves.toEqual([])
+  }
+  drive.present.clear()
+  rmSync(join(repo.path, '.git', 'worktrees', 'in-distro'), { recursive: true })
+  await expect(kept(...paths)).resolves.toEqual([id(paths[0])])
+})
+
+it('changes nothing on other hosts and in folder projects', async () => {
   repo.executionHostId = 'ssh:box'
   await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
   repo.executionHostId = 'local'
   repo.kind = 'folder'
-  await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
-  repo.kind = 'git'
-  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
   await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
 })
 

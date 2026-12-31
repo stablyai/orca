@@ -1,11 +1,11 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
 import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { VerifiedMergedBranchHead } from '../../../git/worktrees/worktree-operation-options'

@@ -1,8 +1,8 @@
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { findRepoForHost, findRepoOfWorktree } from '@/store/repos/repo-host-identity'
@@ -12,7 +12,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   canWatchLocalWindowsWslAliases,
   resolveEditorExternalWatchTargetRows

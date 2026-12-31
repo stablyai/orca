@@ -1,14 +1,14 @@
 import type { AgentSessionQueuedSendReceipt } from '#shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionWriteNoticeParts,
   agentSessionWriteNotDoneParts
-} from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
-import type { AgentSessionWriteNoticePart } from '../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
-import type { AgentSessionWriteFailure } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { dispatchWasWithdrawn } from '../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentSessionWriteNoticePart } from '#shared/agent-session/failures/agent-session-write-notice-copy'
+import type { AgentSessionWriteFailure } from '#shared/agent-session/failures/agent-session-write-failure'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { journalUnconfirmed as journalUnconfirmedNativeChatDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'

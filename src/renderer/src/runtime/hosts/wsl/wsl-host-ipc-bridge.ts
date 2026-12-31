@@ -18,7 +18,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
  * in this window that still have tabs (their panes stay mounted). Saved tabs alone never count, and
  * a launch boots none: the focused host connects only if its distro already runs.
  */
-export function selectWslHostsWithVisibleWork(
+function selectWslHostsWithVisibleWork(
   state: AppState,
   focusedThisSession: ReadonlySet<string> = new Set()
 ): string[] {

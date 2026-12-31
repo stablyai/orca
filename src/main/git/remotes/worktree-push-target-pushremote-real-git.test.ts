@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
-import { composeWorktreeId } from '../../../shared/worktree/id'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { Store } from '../../persistence/loading-store/store'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,

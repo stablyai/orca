@@ -1,16 +1,16 @@
-import type { RuntimeMetadata } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { isSameUserDataPath } from '../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { isSameUserDataPath } from '#shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import {
   readRuntimeSourceStamp,
   type RuntimeSourceStamp
-} from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
+} from '#shared/remote-runtime/host-catalog/runtime-source-env'
 import type {
   ExpectedRuntimeSource,
   RuntimeRpcResponse
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getDefaultUserDataPath, getPlatformUserDataPath } from '../profile/metadata'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { sendRequest } from './transport'
 import { RuntimeClientError } from './types'
 

@@ -1,6 +1,6 @@
 import { useAppStore } from '../../index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectKnownWorktreeById, selectFileListWorktree } from './known-worktree-selection'
 
 export const useActiveWorktreeId = () => useAppStoreKey('activeWorktreeId')

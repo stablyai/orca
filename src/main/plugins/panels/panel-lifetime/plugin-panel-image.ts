@@ -1,16 +1,16 @@
 import { z } from 'zod'
-import { isPluginDeclarativeImagePath } from '../../../../shared/plugins/declarative/plugin-declarative-content-props'
+import { isPluginDeclarativeImagePath } from '#shared/plugins/declarative/plugin-declarative-content-props'
 import {
   PLUGIN_IMAGE_MIME,
   readPluginImageHeader
-} from '../../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 import { readContainedPluginArtifactBytes } from '../../artifacts/plugin-contained-artifact'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** One `Image` (or Markdown image) file; larger images belong in the plugin's own HTML panels. */
-export const PLUGIN_PANEL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
+const PLUGIN_PANEL_IMAGE_MAX_BYTES = 8 * 1024 * 1024
 
-export const pluginPanelImageRequestSchema = lazyZodSchema(() =>
+const pluginPanelImageRequestSchema = lazyZodSchema(() =>
   z
     .object({
       sessionToken: z.string().min(1).max(256),
@@ -19,7 +19,7 @@ export const pluginPanelImageRequestSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export type PluginPanelImage = { contentType: string; bytes: Uint8Array }
+type PluginPanelImage = { contentType: string; bytes: Uint8Array }
 
 /**
  * Bytes of an image file inside the plugin behind a live components-panel session, read with the

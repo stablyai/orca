@@ -4,7 +4,7 @@
  * Created without a user_version change, like the stored output column: released builds name their
  * tables and never read it.
  */
-export const JOURNAL_CONNECTOR_REPLIES_SCHEMA = `
+const JOURNAL_CONNECTOR_REPLIES_SCHEMA = `
 CREATE TABLE IF NOT EXISTS journal_connector_replies (
   account TEXT NOT NULL,
   delivery_id TEXT NOT NULL,

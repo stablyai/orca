@@ -1,11 +1,11 @@
 import type { StoreApi } from 'zustand'
 import type { AppState } from '../../types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   type TaskSourceContext,
   getTaskSourceCacheScope
-} from '../../../../../shared/work-items/task-source-context'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+} from '#shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { CacheEntry } from '../cache/cache-model'
 
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'

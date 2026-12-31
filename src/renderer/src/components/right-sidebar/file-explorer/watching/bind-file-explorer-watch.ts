@@ -1,4 +1,4 @@
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import {
   fileExplorerTreeOwner,
   fileExplorerWorktreeSnapshotKey
@@ -6,7 +6,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { isWorktreeCatchUpPayload } from '@/runtime/files/watching/worktree-file-change-event'
 import { isExplorerLinkedFolder } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { createFileExplorerWatchRefresh } from './file-explorer-watch-refresh'
 import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
 import {
