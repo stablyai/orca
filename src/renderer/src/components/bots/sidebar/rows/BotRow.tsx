@@ -207,7 +207,7 @@ export function BotRow({
               unread={isUnread}
               now={now}
               down={down}
-              leading={hostPill}
+              leading={isMarker ? null : hostPill}
             />
           ) : null
         }
