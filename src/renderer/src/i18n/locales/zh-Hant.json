@@ -28619,6 +28619,12 @@
     "sessionAccountUnknown": "未知",
     "errors": {
       "runtimeHostsUnavailable": "無法使用執行環境主機。"
+    },
+    "oldFolder": {
+      "title": "要在舊資料夾中繼續嗎？",
+      "description": "此聊天曾在 {{folder}} 中執行，這是工作區移至 Windows 磁碟機之前的資料夾。如果在那裡繼續，代理程式會變更該資料夾中的檔案，而不是你工作區中的檔案。",
+      "handOff": "若要在你的工作區中繼續，請使用「{{action}}」。",
+      "confirm": "在舊資料夾中繼續"
     }
   },
   "common": {

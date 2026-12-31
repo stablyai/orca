@@ -29843,6 +29843,12 @@
     "antigravityChatToCli": "Chat → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Los hosts de ejecución no están disponibles."
+    },
+    "oldFolder": {
+      "title": "¿Reanudar en la carpeta anterior?",
+      "description": "Este chat se ejecutó en {{folder}}, la carpeta del espacio de trabajo antes de moverse a una unidad de Windows. Si lo reanudas ahí, el agente cambiará los archivos de esa carpeta, no los de tu espacio de trabajo.",
+      "handOff": "Para continuar en tu espacio de trabajo, usa «{{action}}».",
+      "confirm": "Reanudar en la carpeta anterior"
     }
   },
   "fileSearch": {

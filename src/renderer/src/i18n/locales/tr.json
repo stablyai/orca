@@ -28620,6 +28620,12 @@
     "antigravityChatToCli": "Sohbet → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Çalışma zamanı ana makineleri kullanılamıyor."
+    },
+    "oldFolder": {
+      "title": "Eski klasörde sürdürülsün mü?",
+      "description": "Bu sohbet, çalışma alanının bir Windows sürücüsüne taşınmadan önceki klasörü olan {{folder}} içinde çalıştı. Orada sürdürürseniz ajan, çalışma alanınızdaki dosyaları değil o klasördeki dosyaları değiştirir.",
+      "handOff": "Çalışma alanınızda devam etmek için “{{action}}” seçeneğini kullanın.",
+      "confirm": "Eski klasörde sürdür"
     }
   },
   "common": {

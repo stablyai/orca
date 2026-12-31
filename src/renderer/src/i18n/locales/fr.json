@@ -29078,6 +29078,12 @@
     "sessionAccountUnknown": "Inconnu",
     "errors": {
       "runtimeHostsUnavailable": "Les hôtes d'exécution sont indisponibles."
+    },
+    "oldFolder": {
+      "title": "Reprendre dans l’ancien dossier ?",
+      "description": "Ce chat s’est déroulé dans {{folder}}, le dossier de l’espace de travail avant son déplacement vers un lecteur Windows. Si vous le reprenez là, l’agent modifiera les fichiers de ce dossier, pas ceux de votre espace de travail.",
+      "handOff": "Pour continuer dans votre espace de travail, utilisez « {{action}} ».",
+      "confirm": "Reprendre dans l’ancien dossier"
     }
   },
   "common": {

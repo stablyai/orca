@@ -2,6 +2,7 @@
 
 import { isAntigravityReferenceSession } from '../../agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
+import { aiVaultSessionInNewFolder } from './ai-vault-moved-folder'
 import {
   buildAiVaultResumeCommand,
   buildAiVaultResumeShellCommand,
@@ -48,6 +49,7 @@ export type AiVaultResumeCommandSession = Pick<
       | 'resumeCommand'
       | 'filePath'
       | 'installedAgentCommand'
+      | 'movedTo'
     >
   >
 
@@ -129,7 +131,8 @@ export function buildAiVaultLocalResumeStartup(
     clearEnvNames?: readonly string[]
   }
 ): AiVaultResumeStartup {
-  const { session, settings, embedCwd, clearEnvNames } = args
+  const { settings, embedCwd, clearEnvNames } = args
+  const session = aiVaultSessionInNewFolder(args.session, embedCwd ? 'command-line' : 'terminal')
   const { platform, codexHome, liveShell } = args.host
   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
   const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
@@ -237,7 +240,8 @@ export function buildAiVaultLocalResumeStartup(
 export function buildAiVaultForkStartup(
   args: AiVaultResumeStartupArgs
 ): AiVaultResumeStartup | null {
-  const { session, settings } = args
+  const { settings } = args
+  const session = aiVaultSessionInNewFolder(args.session)
   const { platform, codexHome, liveShell } = args.host
   const providerSession = getAiVaultAgentProviderSession({
     ...session,

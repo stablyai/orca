@@ -1,4 +1,5 @@
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultResumeUsesOldFolder } from '../../../src/shared/ai-vault/resume/ai-vault-moved-folder'
 import { translate } from '../i18n/mobile-i18n'
 import type { MobileReviewTerminalTab } from '../source-control/review/terminal-delivery/review-terminal-reply-schema'
 import { hostViewModeForNewAgentTab } from '../storage/session-view-preferences'
@@ -32,6 +33,16 @@ export async function resumeHistorySessionInTerminal(args: {
   assertCurrentOwner: () => void
 }): Promise<ResumedHistorySession> {
   const { client, session, worktreeId, mutations, assertCurrentOwner } = args
+  if (aiVaultResumeUsesOldFolder(session)) {
+    return {
+      status: 'blocked',
+      message: translate(
+        'agentHistory.resume.oldFolder',
+        'This thread ran in {{folder}}, the workspace’s folder before it moved to a Windows drive. To resume it in that folder, use Orca on your computer.',
+        { folder: session.cwd }
+      )
+    }
+  }
   // Read at resume, not on open: the Windows shell setting can change while connected.
   const statusReply = await agentHistoryHostStatusRead.request(client)
   assertCurrentOwner()

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '#shared/ai-vault/contracts/ai-vault-session-account-home'
+import { AiVaultSessionMovedToSchema } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   isAiVaultAgent as isSharedAiVaultAgent,
@@ -73,6 +74,8 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
       .max(AI_VAULT_SCOPE_PATHS_MAX_COUNT)
       .optional()
       .catch(undefined),
+    latestCwd: z.string().optional().catch(undefined),
+    movedTo: AiVaultSessionMovedToSchema,
     branch: z.string().nullable(),
     model: z.string().nullable(),
     filePath: z.string(),

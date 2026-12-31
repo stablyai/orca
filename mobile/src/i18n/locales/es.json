@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "La conexión con el host cambió. Vuelve a intentar reanudar.",
-      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo."
+      "metadataFailed": "No se pudieron cargar los metadatos del espacio de trabajo.",
+      "oldFolder": "Este hilo se ejecutó en {{folder}}, la carpeta del espacio de trabajo antes de moverse a una unidad de Windows. Para reanudarlo en esa carpeta, usa Orca en tu ordenador."
     },
     "interrupted": {
       "failed": "No se pudieron reanudar los chats interrumpidos.",

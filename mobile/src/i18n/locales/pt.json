@@ -196,7 +196,8 @@
     },
     "resume": {
       "hostConnectionChanged": "A conexão com o host mudou. Tente retomar a thread.",
-      "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho."
+      "metadataFailed": "Não foi possível carregar os metadados do espaço de trabalho.",
+      "oldFolder": "Esta conversa foi executada em {{folder}}, a pasta do espaço de trabalho antes de ser movido para uma unidade do Windows. Para retomá-la nessa pasta, use o Orca no seu computador."
     },
     "interrupted": {
       "failed": "Não foi possível retomar os chats interrompidos.",

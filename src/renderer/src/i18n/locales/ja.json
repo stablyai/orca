@@ -28538,6 +28538,12 @@
     "sessionAccountUnknown": "不明",
     "errors": {
       "runtimeHostsUnavailable": "ランタイムホストが利用できません。"
+    },
+    "oldFolder": {
+      "title": "以前のフォルダーで再開しますか？",
+      "description": "このチャットは {{folder}} で実行されていました。これは、ワークスペースが Windows ドライブに移動する前のフォルダーです。そこで再開すると、エージェントはワークスペースのファイルではなく、そのフォルダーのファイルを変更します。",
+      "handOff": "ワークスペースで続けるには、「{{action}}」を使用してください。",
+      "confirm": "以前のフォルダーで再開"
     }
   },
   "common": {

@@ -11,6 +11,7 @@ import {
   buildAiVaultResumeCopyCommandForWorktree,
   buildAiVaultResumeStartupForWorktree
 } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
+import { confirmOldFolderResume } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { useAppStore } from '@/store/index'
 import {
@@ -21,7 +22,10 @@ import {
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
 import { loadHostPreparedAiVaultContinuation } from './ai-vault-session-continuation'
-import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
+import {
+  canContinueAiVaultSessionInNewSession,
+  prepareAiVaultSessionContinuation
+} from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { isHostPreparedAiVaultHandoff } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
@@ -91,6 +95,13 @@ export function useAiVaultSessionLaunchActions({
       if (session.structuredSession) {
         return
       }
+      const canHandOff = canContinueAiVaultSessionInNewSession(
+        session,
+        worktreeId ?? activeWorktreeId ?? activeWorktree?.id
+      )
+      if (!(await confirmOldFolderResume(session, confirm, { canHandOff }))) {
+        return
+      }
       const isCurrent = beginAsyncClipboardCopy()
       let command: string
       try {
@@ -120,7 +131,7 @@ export function useAiVaultSessionLaunchActions({
         )
       })
     },
-    [agentCmdOverrides, buildResumeCommand]
+    [activeWorktree?.id, activeWorktreeId, agentCmdOverrides, buildResumeCommand, confirm]
   )
 
   const pendingResumes = useRef(new Set<string>())
@@ -174,23 +185,33 @@ export function useAiVaultSessionLaunchActions({
         void activateAiVaultStructuredSession(session)
         return
       }
-      launchInTerminal(
+      const canHandOff = canContinueAiVaultSessionInNewSession(
         session,
-        targetWorktreeId,
-        (worktreeId) =>
-          prepareAiVaultSessionForTerminalResume(session)
-            .then(dropDeletedRemoteResumeCwd)
-            .then((preparedSession): AiVaultTerminalLaunchStartup => ({
-              ...buildResumeStartup(preparedSession, worktreeId),
-              aiVaultTitle: {
-                title: session.title,
-                ...(session.titleKind ? { kind: session.titleKind } : {})
-              }
-            })),
-        (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
+        targetWorktreeId ?? activeWorktreeId ?? activeWorktree?.id
       )
+      const resume = (): void =>
+        launchInTerminal(
+          session,
+          targetWorktreeId,
+          (worktreeId) =>
+            prepareAiVaultSessionForTerminalResume(session)
+              .then(dropDeletedRemoteResumeCwd)
+              .then((preparedSession): AiVaultTerminalLaunchStartup => ({
+                ...buildResumeStartup(preparedSession, worktreeId),
+                aiVaultTitle: {
+                  title: session.title,
+                  ...(session.titleKind ? { kind: session.titleKind } : {})
+                }
+              })),
+          (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
+        )
+      void confirmOldFolderResume(session, confirm, { canHandOff }).then((confirmed) => {
+        if (confirmed) {
+          resume()
+        }
+      })
     },
-    [buildResumeStartup, launchInTerminal]
+    [activeWorktree?.id, activeWorktreeId, buildResumeStartup, confirm, launchInTerminal]
   )
 
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
@@ -206,14 +227,19 @@ export function useAiVaultSessionLaunchActions({
       if (!targetId) {
         return
       }
-      void launchAiVaultCliFork({ session, worktreeId: targetId.worktreeId, confirm }).catch(
-        (error: unknown) =>
+      void confirmOldFolderResume(session, confirm)
+        .then((confirmed) =>
+          confirmed
+            ? launchAiVaultCliFork({ session, worktreeId: targetId.worktreeId, confirm })
+            : undefined
+        )
+        .catch((error: unknown) =>
           notifyAiVaultSessionPreparationFailure(
             error,
             session.agent,
             describeAiVaultCliForkFailure
           )
-      )
+        )
     },
     [activeWorktree?.id, activeWorktreeId, confirm, targetState]
   )

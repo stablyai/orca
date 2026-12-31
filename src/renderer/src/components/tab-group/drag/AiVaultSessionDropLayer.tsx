@@ -3,7 +3,7 @@ import {
   isAntigravityReferenceSession
 } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { canResumeAiVaultSessionOnTarget } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
@@ -20,6 +20,8 @@ import {
 } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
 import { buildAiVaultPreparedDropStartup } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
+import { confirmOldFolderResume } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
 import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
 import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
@@ -93,6 +95,7 @@ export default function AiVaultSessionDropLayer({
   worktreeId: string
   enabled: boolean
 }): React.JSX.Element {
+  const confirm = useContext(ConfirmationDialogContext)
   const [isDragActive, setIsDragActive] = useState(false)
   const [target, setTarget] = useState<PaneDropTarget | null>(null)
   const layerRef = useRef<HTMLDivElement>(null)
@@ -236,15 +239,25 @@ export default function AiVaultSessionDropLayer({
         )
         return true
       }
-      const preparation = prepareAiVaultTerminalResumeRequest({
+      const request = {
         agent: payload.agent,
         sessionId: payload.sessionId,
         filePath: payload.sessionFilePath,
         executionHostId: payload.sessionExecutionHostId,
         codexHome: payload.codexHome ?? null
-      })
-      void preparation
+      }
+      const allowed = payload.sessionInOldFolder
+        ? confirmOldFolderResume(
+            { agent: payload.agent, cwd: payload.sessionCwd ?? null, movedTo: null },
+            confirm
+          )
+        : Promise.resolve(true)
+      void allowed
+        .then((confirmed) => (confirmed ? prepareAiVaultTerminalResumeRequest(request) : null))
         .then((result) => {
+          if (!result) {
+            return
+          }
           const startup = result.useRealCodexHome
             ? payload.realHomeStartup
             : result.substituteCodexHome || result.installedAgentCommand
@@ -321,7 +334,7 @@ export default function AiVaultSessionDropLayer({
         })
       return true
     },
-    [clearDragState, target, updateTarget, worktreeId]
+    [clearDragState, confirm, target, updateTarget, worktreeId]
   )
 
   useEffect(() => {

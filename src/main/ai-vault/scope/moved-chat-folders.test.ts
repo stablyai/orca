@@ -1,0 +1,87 @@
+import { expect, it } from 'vitest'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
+import type { MovingDistroWorktree } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
+import { chatFoldersOf, withMovedChatFolders } from './moved-chat-folders'
+
+const BEFORE = '2026-12-01T00:00:00.000Z'
+const MOVED = '2026-12-02T00:00:00.000Z'
+const AFTER = '2026-12-03T00:00:00.000Z'
+
+const worktree = (name: string, keepsSavedState?: true): MovingDistroWorktree => ({
+  repoIds: ['repo'],
+  repoPath: 'D:\\repo',
+  entry: `D:\\repo\\.git\\worktrees\\${name}`,
+  oldPath: `/home/ada/${name}`,
+  targetPath: `D:\\work\\${name}`,
+  targetInDistro: `/mnt/d/work/${name}`,
+  onlyInOldFolder: { names: [], total: 0 },
+  branch: null,
+  commit: '',
+  ...(keepsSavedState ? { keepsSavedState } : {})
+})
+const MOVE = {
+  movedAt: Date.parse(MOVED),
+  folders: chatFoldersOf({
+    version: 1,
+    migrationId: 'move',
+    profileId: 'default',
+    projectId: 'project',
+    distro: 'Ubuntu',
+    worktrees: [worktree('app'), worktree('app/kept', true)],
+    stayed: ['/home/ada/app/stayed'],
+    phase: 'finished',
+    worktreeIds: [],
+    rewrittenStores: [],
+    createdAt: MOVED
+  })
+}
+
+const chat = (cwd: string, more: Partial<AiVaultSession> = {}): AiVaultSession => ({
+  ...aiVaultSessionAt(cwd),
+  filePath: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.claude\\chat.jsonl',
+  createdAt: BEFORE,
+  updatedAt: BEFORE,
+  resumeCommand: `cd '${cwd}' && claude --resume chat`,
+  ...more
+})
+const movedTo = async (session: AiVaultSession, newFolderExists = true) =>
+  (
+    await withMovedChatFolders(
+      [session],
+      [MOVE],
+      ({ filePath }) => filePath,
+      async () => newFolderExists
+    )
+  )[0].movedTo
+
+it('names the new folder of a chat that ended before its folder moved', async () => {
+  await expect(movedTo(chat('/home/ada/app/src'))).resolves.toEqual({
+    cwd: 'D:\\work\\app\\src',
+    cwdInDistro: '/mnt/d/work/app/src',
+    resumeCommand: "cd '/mnt/d/work/app/src' && claude --resume chat"
+  })
+})
+
+it('never sends a chat to the new folder when it went on in the old one or the new one is gone', async () => {
+  await expect(movedTo(chat('/home/ada/app', { updatedAt: AFTER }))).resolves.toBeNull()
+  await expect(movedTo(chat('/home/ada/app'), false)).resolves.toBeNull()
+  await expect(
+    movedTo(chat('/home/ada/app', { updatedAt: AFTER, latestCwd: '/mnt/d/work/app2' }))
+  ).resolves.toBeNull()
+  await expect(
+    movedTo(chat('/home/ada/app', { updatedAt: AFTER, latestCwd: '/mnt/d/work/app/src' }))
+  ).resolves.toMatchObject({ cwd: 'D:\\work\\app' })
+})
+
+it('leaves chats of folders that did not move alone', async () => {
+  for (const session of [
+    chat('/home/ada/app2'),
+    chat('/home/ada/app/stayed/src'),
+    chat('/home/ada/app/kept'),
+    chat('/home/ada/app', { filePath: '\\\\wsl.localhost\\Debian\\home\\ada\\chat.jsonl' }),
+    chat('/home/ada/app', { createdAt: AFTER, updatedAt: AFTER })
+  ]) {
+    await expect(movedTo(session)).resolves.toBeUndefined()
+  }
+})

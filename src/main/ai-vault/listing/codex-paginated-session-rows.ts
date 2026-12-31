@@ -146,11 +146,13 @@ function mergeThreadPages(pages: readonly ContestedPage[]): {
             platform: resumePlatformForSession(anchor, location),
             codexHome: anchor.session.codexHome
           })
+  const movedTo = mergedMovedTo(anchor.session, location.session)
   const previewMessagesTruncated =
     shownPreview.session.previewMessagesTruncated === true || shownPreview !== anchor || !oldestRoot
   const lastUserPrompt = prompted?.session.lastUserPrompt ?? anchor.session.lastUserPrompt
   const {
     cwdAliases: _anchorAliases,
+    movedTo: _anchorMovedTo,
     previewMessagesTruncated: _anchorTruncated,
     lastUserPrompt: _anchorLastUserPrompt,
     ...anchorRow
@@ -164,6 +166,7 @@ function mergeThreadPages(pages: readonly ContestedPage[]): {
       ...(titled.titleKind ? { titleKind: titled.titleKind } : {}),
       cwd: location.session.cwd,
       ...(location.session.cwdAliases ? { cwdAliases: location.session.cwdAliases } : {}),
+      ...(movedTo === undefined ? {} : { movedTo }),
       branch,
       createdAt: anchor.session.createdAt ?? earliestCreatedAt(pages),
       updatedAt: latest.updatedAt ?? latest.session.modifiedAt,
@@ -178,6 +181,21 @@ function mergeThreadPages(pages: readonly ContestedPage[]): {
       resumeCommand
     }
   }
+}
+
+/** A page begun in the old folder after its workspace moved carries no mark, but its thread is older. */
+function mergedMovedTo(
+  anchor: AiVaultSession,
+  location: AiVaultSession
+): AiVaultSession['movedTo'] {
+  if (location.movedTo === undefined) {
+    return anchor.movedTo !== undefined && anchor.cwd === location.cwd ? null : undefined
+  }
+  if (!location.movedTo || location.codexHome === anchor.codexHome) {
+    return location.movedTo
+  }
+  const { cwd, cwdInDistro } = location.movedTo
+  return { cwd, cwdInDistro }
 }
 
 /** Codex splits one thread across `rollout-<stamp>-<threadId>[_<rolloutId>]` files; list it once, at its newest page's position. */

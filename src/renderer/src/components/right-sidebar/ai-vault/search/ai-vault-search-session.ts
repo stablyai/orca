@@ -19,6 +19,7 @@ export function aiVaultSearchHitToSession(
     sessionId: hit.sessionId,
     title: hit.title,
     cwd: hit.cwd,
+    ...(hit.movedTo === undefined ? {} : { movedTo: hit.movedTo }),
     branch: hit.branch,
     model: null,
     filePath,
@@ -63,6 +64,10 @@ function withAiVaultHistoryPreviews(
       ? {
           ...withAiVaultSessionCwdAliases(hitSession, row),
           subagentSource: row.subagentSource ?? hitSession.subagentSource,
+          // The index knows neither when the chat began nor where it last ran.
+          ...(hitSession.movedTo !== undefined && hitSession.updatedAt === row.updatedAt
+            ? { movedTo: row.movedTo }
+            : {}),
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
             : {})

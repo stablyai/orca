@@ -28550,6 +28550,12 @@
     "sessionAccountUnknown": "알 수 없음",
     "errors": {
       "runtimeHostsUnavailable": "런타임 호스트를 사용할 수 없습니다."
+    },
+    "oldFolder": {
+      "title": "이전 폴더에서 재개할까요?",
+      "description": "이 채팅은 {{folder}}에서 실행되었습니다. 워크스페이스가 Windows 드라이브로 이동하기 전의 폴더입니다. 그곳에서 재개하면 에이전트가 워크스페이스의 파일이 아니라 해당 폴더의 파일을 변경합니다.",
+      "handOff": "워크스페이스에서 계속하려면 “{{action}}”을(를) 사용하세요.",
+      "confirm": "이전 폴더에서 재개"
     }
   },
   "common": {
