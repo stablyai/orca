@@ -5595,7 +5595,16 @@
       "orCheckCommand": "Or check its Command in Settings › Agents",
       "website": "Opens {{agent}}'s website.",
       "pairedTerminal": "Installs in a terminal on the computer running this chat.",
-      "terminalShort": "Installs in a terminal"
+      "terminalShort": "Installs in a terminal",
+      "downloading": "Downloading {{agent}}",
+      "unpacking": "Unpacking {{agent}}",
+      "checking": "Checking the download",
+      "progressOf": "{{done}} of {{total}} MB",
+      "failed": "Installation failed. Try again.",
+      "unavailable": "{{agent}} is not available on this host.",
+      "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadShort": "{{size}} MB download"
     }
   },
   "sourceControl": {
@@ -8744,6 +8753,7 @@
         "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "setup": {
