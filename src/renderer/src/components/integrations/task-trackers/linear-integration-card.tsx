@@ -232,7 +232,7 @@ function LinearIntegrationCardView({
                         </div>
                         <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
                           {' '}
-                          {testResult?.state === 'ok' ? (
+                          {testResult?.state === 'ok' && !accessError ? (
                             <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
                               <CheckCircle2 className="size-3.5" />
                               {t(

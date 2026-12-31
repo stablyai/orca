@@ -124,8 +124,8 @@ export function useLinearWorkspaceContext({
         return
       }
       // Linear may have accepted the login again for the teams, which clears the refusal on the host.
-      const recheckReply = await linearAccountStatusRead.request(client)
-      if (!isCurrent()) {
+      const recheckReply = await linearAccountStatusRead.request(client).catch(() => null)
+      if (!isCurrent() || !recheckReply) {
         return
       }
       const recheck = linearAccountStatusRead.interpret(recheckReply)
