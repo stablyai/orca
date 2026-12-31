@@ -1,21 +1,25 @@
 import { createHash } from 'node:crypto'
-import { NOTHING_LIVE } from '../chats/bot-active-work'
 
 export type BotTurnList = {
   text: string
+  /** Empty when the text says there is nothing to list. */
   key: string
 }
 
 /** Undefined means unread or out of scope. Null means read and empty. */
 export type BotTurnLists = {
   chats?: BotTurnList | null
-  work?: BotTurnList | null
+  work?: BotTurnList
   scope?: readonly string[]
 }
 
 // Only live sends can be revoked. The stored key contains no message IDs.
 export type BotListReceipt = { chats: string; work: string; chatsFrom?: string; workFrom?: string }
 
+const NO_CHATS: BotTurnList = {
+  text: '[Orca: no other reachable chats active in the last 48 h have anything to report.]',
+  key: ''
+}
 const EMPTY = '-'
 const UNKNOWN = '?'
 const digest = (key: string) => createHash('sha256').update(key).digest('base64url')
@@ -33,17 +37,12 @@ export function freshBotLists(): BotListReceipt {
   return { chats: EMPTY, work: EMPTY }
 }
 
-function listUpdate(
-  before: string,
-  list: BotTurnList | null | undefined,
-  clear: string,
-  scope?: readonly string[]
-) {
-  if (list === undefined) {
+function listUpdate(before: string, list: BotTurnList | undefined, scope?: readonly string[]) {
+  if (!list) {
     return null
   }
-  const key = list ? digest(scope ? JSON.stringify([scope, list.key]) : list.key) : EMPTY
-  return before === key ? null : { text: list?.text ?? clear, key }
+  const key = list.key ? digest(scope ? JSON.stringify([scope, list.key]) : list.key) : EMPTY
+  return before === key ? null : { text: list.text, key }
 }
 
 function invalidate(before: BotListReceipt, chats: boolean, work: boolean): BotListReceipt {
@@ -63,12 +62,8 @@ export function unrunBotLists(before: BotListReceipt | undefined, id: string) {
 }
 
 export function botTurnListsUpdate(before: BotListReceipt, lists: BotTurnLists, id?: string) {
-  const chats = listUpdate(
-    before.chats,
-    lists.chats,
-    '[Orca: no other reachable chats active in the last 48 h have anything to report.]'
-  )
-  const work = listUpdate(before.work, lists.work, NOTHING_LIVE, lists.scope)
+  const chats = listUpdate(before.chats, lists.chats === null ? NO_CHATS : lists.chats)
+  const work = listUpdate(before.work, lists.work, lists.scope)
   if (!chats && !work) {
     return null
   }

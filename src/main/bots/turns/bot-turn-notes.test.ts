@@ -7,7 +7,7 @@ import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agen
 import type { BotAgent } from '#shared/bot-types'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { readBotActiveWork } from '../work/bot-active-work-read'
+import { readBotActiveWork, readBotPlannedInChat } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { BotItemsStore } from '../items/bot-items-store'
@@ -141,6 +141,8 @@ async function turnText(
       ),
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
     choices: () => BOT_WORK_CHOICE_DEFAULTS,
+    plannedInChat: (botId, chatId, access) =>
+      readBotPlannedInChat(runtime(), botId, chatId, access),
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId

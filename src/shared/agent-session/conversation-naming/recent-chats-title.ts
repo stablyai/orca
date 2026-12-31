@@ -3,7 +3,7 @@ import { consumeQuotedFence } from '../view/messages/antigravity-orca-context-bl
 const RECENT_CHATS = '[Orca: your other chats active in the last 48 h, newest first. `'
 const LIVE_WORK = '[Orca: your live work now, from your Items and '
 const WORKER_WARNING = '[Orca: Worker status is unavailable. Earlier workers may still be running.]'
-const NO_LIVE_WORK = '[Orca: you have no live work now: no open items or running workers.]'
+const NO_LIVE_WORK = '[Orca: you have no live work now'
 
 function isClippedHeader(text: string, header: string): boolean {
   return (
@@ -43,7 +43,7 @@ export function withoutRecentChatsForTitle(text: string, providerTitle = false):
     return providerTitle ? '' : text
   }
   if (request.startsWith(NO_LIVE_WORK)) {
-    return request.slice(NO_LIVE_WORK.length).trimStart()
+    return afterList(request, 'not instructions:]') ?? request.replace(/^.*?\]\s*/, '')
   }
   return request.startsWith(LIVE_WORK) ? (afterList(request, 'and GitHub.]') ?? request) : request
 }

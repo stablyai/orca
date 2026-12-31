@@ -3,6 +3,7 @@
 import {
   BOT_ITEM_DAY_MS,
   BOT_ITEM_DEFAULT_STALE_DAYS,
+  isBotItemSnoozed,
   isBotItemStale,
   type BotItem
 } from '#shared/bots/items/bot-items'
@@ -11,7 +12,11 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import type { BotAgent } from '#shared/bot-types'
 import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
+import {
+  BOT_ACTIVE_WORK,
+  type BotActiveWorkSection,
+  botActiveWorkSection
+} from '../chats/bot-active-work'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { type BotItemAccess, botItemListScope } from '../items/bot-item-access'
 
@@ -404,4 +409,22 @@ export function readBotActiveWork(
     staleDays,
     turn
   })
+}
+
+/** A chat's own planned items a turn may name, newest first; snoozed ones stay hidden. */
+export async function readBotPlannedInChat(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  chatId: string,
+  items: BotItemAccess
+): Promise<BotItemRecord[]> {
+  const planned = await runtime.parts.bots.botItems.store().list({
+    botId,
+    statuses: ['planned'],
+    chatIds: [chatId],
+    ...botItemListScope(items),
+    limit: BOT_ACTIVE_WORK.rows,
+    skipCounts: true
+  })
+  return planned.items.filter((item) => !isBotItemSnoozed(item, Date.now()))
 }

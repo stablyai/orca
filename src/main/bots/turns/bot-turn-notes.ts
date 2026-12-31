@@ -3,7 +3,7 @@
 // where the owner may hear them, and a teammate's turn is told who is asking.
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
+import { type BotActiveWorkSection, botQuietItemsText } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
 import type { BotActiveWorkScope, BotActiveWorkTurn } from '../work/bot-active-work-read'
@@ -17,11 +17,16 @@ import type { BotRecentChatsSection } from '../chats/bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '#shared/bot-types'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
-import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'
+import {
+  botNeedsYouInChatNote,
+  botUnansweredQuestionNote,
+  chatRoot
+} from './bot-unanswered-question-note'
 
 type BotTurnNoteSources = {
   audience: (sessionId: string) => BotTurnAudience
@@ -37,6 +42,12 @@ type BotTurnNoteSources = {
     scope: BotActiveWorkScope,
     turn: BotActiveWorkTurn
   ) => Promise<BotActiveWorkSection>
+  /** A chat's own planned items, newest first. */
+  plannedInChat: (
+    botId: string,
+    chatId: string,
+    items: BotItemAccess
+  ) => Promise<readonly Pick<BotItem, 'number' | 'title'>[]>
   /** The agent, for who typed a turn's message (`botMessageTypist`). */
   bot: (botId: string) => Pick<Bot, 'shares'> | null
   /** How the bot works now, the host's default included. */
@@ -91,6 +102,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
+      const cliCommand = botSessionCliCommand(sessionId)
       const [chats, work] = await Promise.all([
         botTurnScope(audience).ownerChats
           ? withTimeout(
@@ -99,11 +111,20 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
               undefined
             )
           : undefined,
-        activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
+        activeWorkSlot(botId, audience, { agent, cliCommand })
       ])
+      const own = work?.quiet?.planned
+        ? await withTimeout(
+            sources.plannedInChat(botId, chatRoot(sessionId), turnItems(audience)),
+            BOT_WORK_NOTE_TIMEOUT_MS,
+            []
+          )
+        : []
       return {
         chats,
-        work: work?.key === NOTHING_LIVE_KEY ? null : work,
+        work: work?.quiet
+          ? { key: work.key, text: botQuietItemsText(work.quiet, own, agent, cliCommand) }
+          : work,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }
     },
