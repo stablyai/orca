@@ -79,8 +79,12 @@ export async function prepareDirectWorkItemSetup(
 ): Promise<SetupDecision | 'cancelled' | 'review-request'> {
   const inspectSetup = async (): Promise<DirectSetupInspection> => {
     const clientHookSettingsSupported = await resolveClientHookSettingsSupported(repo).catch(
-      () => false
+      () => null
     )
+    // A later probe may succeed and send this window's script, so nothing is decided yet.
+    if (clientHookSettingsSupported === null) {
+      return { kind: 'unavailable' }
+    }
     const setupRepo = clientHookSettingsSupported
       ? (withClientSetupSettings(repo, useAppStore.getState().repos) ?? repo)
       : repo

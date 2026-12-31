@@ -15,6 +15,7 @@ import {
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
 } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ShippedRepoHookSettings } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { SETUP_APPROVAL_UNVERIFIABLE } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
   buildRuntimeWorktreeCreateParams,
@@ -92,9 +93,7 @@ export async function createWorktreeOnRuntimeHost(
   const params = (): Record<string, unknown> => {
     // Without this window's script the host would run the orca.yaml setup nobody reviewed.
     if (needsClientScript && !hostSupportsHookSettings) {
-      throw new Error(
-        'This workspace host cannot verify setup approval. Update Orca on the host or skip setup and retry.'
-      )
+      throw new Error(SETUP_APPROVAL_UNVERIFIABLE)
     }
     const hookSettings = hostSupportsHookSettings ? clientHookSettings : undefined
     const planned = hostPlansLaunch && !agentRefused
