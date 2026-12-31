@@ -1,4 +1,4 @@
-import type { AgentSenderRevision } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+import type { AgentSenderRevision } from '#shared/orchestration/mailbox/agent-sender-associations'
 
 const MAX_SENDER_SYNC_FAILURES = 3
 

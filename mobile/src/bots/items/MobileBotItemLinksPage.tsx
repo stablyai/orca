@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { FlatList, StyleSheet, Text, View } from 'react-native'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
-import type { BotItemLinkRow } from '../../../../src/shared/bots/items/bot-item-link-rows'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotItemLinkRow } from '#shared/bots/items/bot-item-link-rows'
 import {
   BOT_ITEM_LINK_KINDS,
   botItemLinkSearch,
   botItemLinkSearchIndex,
   type BotItemLinkFilter
-} from '../../../../src/shared/bots/items/bot-item-link-search'
+} from '#shared/bots/items/bot-item-link-search'
 import {
   MobileSegmentedControl,
   type MobileSegment
@@ -150,7 +150,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   list: {
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden',
     backgroundColor: colors.sheetGroup,
     marginBottom: spacing.lg
@@ -165,7 +165,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET
+    marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg
   },
   count: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   countActive: { color: colors.textPrimary }

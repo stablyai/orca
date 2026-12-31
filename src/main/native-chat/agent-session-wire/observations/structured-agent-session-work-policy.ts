@@ -18,7 +18,7 @@ import type { StructuredAgentSessionWorkScope } from '#shared/agent-session/view
 import { isUnansweredStructuredAgentSessionDispatch } from '#shared/agent-session/requests/structured-agent-session-unanswered-dispatch'
 import { admittedStructuredSubmission } from './structured-agent-session-submission-presentation'
 
-export type StructuredAgentSessionWorkFacts = {
+type StructuredAgentSessionWorkFacts = {
   item: (id: string) => AgentJournalRenderItem | null
   itemFence: (id: string) => number | undefined
   wroteBeforeOpen: (sequence: number | undefined) => boolean
@@ -70,7 +70,7 @@ export function structuredAgentSessionOwnerUnverifiable(
 }
 
 /** Replaced runtimes lost their pipes; conflicted terminal claims are outside that proof. */
-export function structuredAgentSessionReplacedRuntimeEnded(
+function structuredAgentSessionReplacedRuntimeEnded(
   lease: Pick<AgentSessionRecord['lease'], 'runtimeFence' | 'claimStatus'>,
   replaced: StructuredAgentSessionReplacedEnd | undefined
 ): boolean {

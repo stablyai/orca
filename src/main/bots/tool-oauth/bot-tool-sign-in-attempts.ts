@@ -20,7 +20,7 @@ import {
 } from './bot-tool-sign-in-flows'
 
 /** `routed`: this host listens for the return; `paste`: the device sends back the returned query. */
-export type BotToolSignInMode = 'routed' | 'paste'
+type BotToolSignInMode = 'routed' | 'paste'
 
 // Keep long polls inside typical RPC deadlines.
 const WAIT_MS = 20_000

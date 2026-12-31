@@ -11,6 +11,7 @@ import {
   ZERO_SAFE_AREA_INSETS,
   type BridgeSafeAreaInsets
 } from '../bridge/page-geometry/bridge-safe-area-insets'
+import type { BridgeKeyboardMove } from '../bridge/page-geometry/bridge-keyboard-inset'
 import {
   sameFoldDivision,
   type BridgeFoldDivision
@@ -29,7 +30,11 @@ export type BridgeHostRoute = {
   // Hold changed insets even when posting fails so the next ready carries them.
   readonly publishSafeAreaInsets: (next: BridgeSafeAreaInsets, deliverable: boolean) => void
   readonly keyboardInset: () => number
-  readonly publishKeyboardInset: (next: number, deliverable: boolean) => void
+  readonly publishKeyboardInset: (
+    next: number,
+    motion: { motionMs?: number; move?: BridgeKeyboardMove },
+    deliverable: boolean
+  ) => void
   /** The fold the next `init` carries; null when none splits the page. */
   readonly pageGeometry: () => BridgePageGeometry
   readonly publishPageGeometry: (next: BridgePageGeometry, deliverable: boolean) => void
@@ -49,6 +54,8 @@ export type BridgeHostRoute = {
   readonly shown: () => {
     safeAreaInsets: BridgeSafeAreaInsets
     keyboardInset: number
+    keyboardMotionMs: number | undefined
+    keyboardMove: BridgeKeyboardMove | undefined
     pageGeometry: BridgePageGeometry
     foldDivision: BridgeFoldDivision | null
     terminalKeyRail: BridgeTerminalKeyRail
@@ -78,6 +85,8 @@ export function createBridgeHostRoute(args: {
   let route = parsed.success && !args.refused ? parsed.data : null
   let insets = args.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS
   let keyboard = args.keyboardInset ?? 0
+  let keyboardMovesUntil: number | undefined
+  let keyboardMove: BridgeKeyboardMove | undefined
   let geometry = args.pageGeometry ?? EMPTY_PAGE_GEOMETRY
   let fold = args.foldDivision ?? null
   let rail = args.terminalKeyRail ?? []
@@ -89,6 +98,10 @@ export function createBridgeHostRoute(args: {
     shown: () => ({
       safeAreaInsets: insets,
       keyboardInset: keyboard,
+      // What is left of it, so an init sent after the keyboard has stopped moves nothing.
+      keyboardMotionMs:
+        keyboardMovesUntil === undefined ? undefined : Math.max(0, keyboardMovesUntil - Date.now()),
+      keyboardMove,
       pageGeometry: geometry,
       foldDivision: fold,
       terminalKeyRail: rail,
@@ -119,7 +132,10 @@ export function createBridgeHostRoute(args: {
       }
     },
     keyboardInset: () => keyboard,
-    publishKeyboardInset: (next, deliverable) => {
+    publishKeyboardInset: (next, { motionMs, move }, deliverable) => {
+      // Kept for a height already known too: a host built with the keyboard up starts from the height alone.
+      keyboardMovesUntil = motionMs === undefined ? undefined : Date.now() + motionMs
+      keyboardMove = move
       if (keyboard === next) {
         return
       }

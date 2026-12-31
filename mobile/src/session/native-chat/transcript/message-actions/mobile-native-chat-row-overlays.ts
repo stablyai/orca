@@ -9,6 +9,8 @@ export type MobileNativeChatViewedImage = {
   failed?: true
   /** Row and source identify a thumbnail across remounts without copying a large data URI. */
   slot?: { row: string | undefined; source: string }
+  /** The element it was opened from, for one no transcript row registers. */
+  thumbnail?: () => unknown
 }
 
 /** The transcript row being drawn, which tells one occurrence of an image from another of the same file. */

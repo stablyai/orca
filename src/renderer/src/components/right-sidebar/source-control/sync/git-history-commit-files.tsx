@@ -8,7 +8,7 @@ import {
   type SourceControlRowOpenEvent
 } from '../listing/split-open'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname } from '@/lib/path'
+import { getGitPathDisplay } from '@/lib/path'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatGitHistoryTimestamp } from './git-history-format'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
@@ -27,9 +27,7 @@ function CommitFileRow({
   onOpen: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const status = entry.status as GitFileStatus
-  const fileName = basename(entry.path)
-  const parentDir = dirname(entry.path)
-  const dirPath = parentDir === '.' ? '' : parentDir
+  const { fileName, dirPath } = getGitPathDisplay(entry.path)
 
   return (
     <button

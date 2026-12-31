@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Which control started a card's action, so that one shows it pending. */
 export type MobileQueuedCardControl = 'send' | 'more' | 'move' | 'deleteAll' | 'resume' | 'sendAll'

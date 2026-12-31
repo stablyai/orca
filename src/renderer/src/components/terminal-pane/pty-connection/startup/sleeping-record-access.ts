@@ -72,10 +72,7 @@ export type SleepingRecordAccess = {
 type SleepingRecordAccessSession = CommandInferredPaneAgentSession &
   SleepingRecordAccess &
   SavedResumeStartupCancellationSession &
-  Pick<
-    ConnectPanePtySession,
-    'runtimeEnvironmentId' | 'startupDraftPasteAttempted' | 'visibleForegroundSampleSettled'
-  >
+  Pick<ConnectPanePtySession, 'startupDraftPasteAttempted' | 'visibleForegroundSampleSettled'>
 
 export function installSleepingRecordAccess(session: SleepingRecordAccessSession): void {
   session.getSleepingRecordForPane = (
@@ -158,7 +155,6 @@ export function installSleepingRecordAccess(session: SleepingRecordAccessSession
       ? session.paneStartup.draftPrompt
       : null
   session.startupDraftPromptNeedsPaste =
-    !(session.runtimeEnvironmentId && session.paneStartup?.freshAgentLaunch) &&
     session.startupDraftPrompt !== null &&
     !session.startupDraftAgentConfig?.draftPromptFlag &&
     !session.startupDraftAgentConfig?.draftPromptEnvVar

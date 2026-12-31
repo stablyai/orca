@@ -71,6 +71,9 @@ export const BRIDGE_NATIVE_LAUNCHER_GRANT = 'nativeLauncher'
 // This shell goes Home when a page asks for Back with nothing beneath it; older shells ignore that Back.
 export const BRIDGE_BACK_OR_HOME_GRANT = 'backOrHome'
 
+// This shell's app shows a shared artifact on a screen of its own; an older one sends the page to the browser.
+export const BRIDGE_ARTIFACT_SCREEN_GRANT = 'artifactScreen'
+
 // Granted to every page this shell opens, whatever its route declares.
 export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_FAULT_GRANT,
@@ -86,6 +89,7 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_ALERT_VERB,
   BRIDGE_NATIVE_LAUNCHER_GRANT,
   BRIDGE_BACK_OR_HOME_GRANT,
+  BRIDGE_ARTIFACT_SCREEN_GRANT,
   BRIDGE_THREAD_PUT_ASIDE_GRANT
 ]
 

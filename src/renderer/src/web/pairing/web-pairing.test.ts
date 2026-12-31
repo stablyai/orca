@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   parseWebPairingInput,
   readPairingInputFromLocation,
+  readPairingLinkProblem,
   type WebPairingOffer
 } from './web-pairing'
 import { PAIRING_INPUT_MAX_CHARACTERS } from '#shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
@@ -38,5 +39,14 @@ describe('web pairing input', () => {
   it('rejects orca URLs outside the exact pairing route', () => {
     expect(parseWebPairingInput(`orca://pairing?code=${encodeOffer()}`)).toBeNull()
     expect(parseWebPairingInput(`orca://pair-extra?code=${encodeOffer()}`)).toBeNull()
+  })
+
+  it('reports a cut pairing link, but not a readable one or an unrelated fragment', () => {
+    const cut = encodeOffer().slice(0, 40)
+
+    expect(readPairingLinkProblem({ search: '', hash: `#pairing=${cut}` })).toBe('incomplete-code')
+    expect(readPairingLinkProblem({ search: `?pairing=${cut}`, hash: '' })).toBe('incomplete-code')
+    expect(readPairingLinkProblem({ search: '', hash: `#pairing=${encodeOffer()}` })).toBeNull()
+    expect(readPairingLinkProblem({ search: '', hash: '#foo' })).toBeNull()
   })
 })

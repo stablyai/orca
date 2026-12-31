@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { requireGitStageWorktreeScopeReceipt } from '../../../../src/shared/git/paths/git-stage-worktree-scope'
+import { requireGitStageWorktreeScopeReceipt } from '#shared/git/paths/git-stage-worktree-scope'
 import { isMobileGitStageableEntry } from '../changes/mobile-git-status'
 import type { StageableFile, StagingSide } from '../changes/staging-moves'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'

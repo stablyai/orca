@@ -5,8 +5,8 @@ import {
   reduceBotGroupTranscript,
   type BotGroupTranscript,
   type BotGroupTranscriptAction
-} from '../../../src/shared/bots/groups/bot-group-transcript'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+} from '#shared/bots/groups/bot-group-transcript'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { hostQueryKey, type HostQueryKey } from '../query/host-query-key'
 import type { PersistedHostFamily } from '../query/host-query-persistence'
 import { BotGroupRoomReadSchema } from './bot-group-operations'

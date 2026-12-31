@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
-import type { BotAutomationRow } from '../../../../src/shared/bots/automations/bot-automation-rows'
-import type { BotAutomationView } from '../../../../src/shared/bots/work/bot-activity-schema'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import type { BotAutomationView } from '#shared/bots/work/bot-activity-schema'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
