@@ -41,6 +41,14 @@ const repeatableReads = new Set<BackendCoreIpcInvokeChannel>([
   'worktrees:listKnownForExecutionHost'
 ])
 
+/** Accepted in one write with the chat's own receipt, so a second send only reads the answer. */
+const recordedActs = [
+  'agentSession.cancel',
+  'agentSession.respondToApproval',
+  'agentSession.respondToQuestion',
+  'agentSession.queuedMessageDelete'
+]
+
 /**
  * What a person does waits out an outage. Anything not named here behaves as if nothing could wait,
  * so never add what windows repeat by themselves: on return, on focus or on a timer.
@@ -49,6 +57,22 @@ const personsActs = new Set<string>([
   ...UNINTERRUPTED_WRITE_CHANNELS,
   ...FILESYSTEM_GIT_INDEX_CHANNELS,
   ...FILESYSTEM_GIT_COMMIT_CHANNELS,
+  // Not git:syncFork, which windows also send by themselves.
+  'git:fetch',
+  'git:push',
+  'git:pull',
+  'git:fastForward',
+  'git:rebaseFromBase',
+  // Not worktrees:create: its Cancel ends only the window's wait, so the window waits before it sends.
+  'worktrees:remove',
+  'folderWorkspaces:delete',
+  // Not the sign-ins, whose Cancel would not reach a held one.
+  'claudeAccounts:select',
+  'claudeAccounts:remove',
+  'claudeAccounts:rename',
+  'codexAccounts:select',
+  'codexAccounts:remove',
+  'codexAccounts:rename',
   'settings:set',
   'preflight:detectAgents',
   'terminal.create',
@@ -58,10 +82,21 @@ const personsActs = new Set<string>([
   'layout.subscribe',
   'agentSession.createSupport',
   'agentSession.create',
-  'agentSession.cancel'
+  // Not sent again: it can change the queue before its receipt is saved.
+  'agentSession.queuedMessageSend',
+  ...recordedActs
 ])
 
 export const isPersonsAct = (name: string): boolean => personsActs.has(name)
+
+/** Asks before an act: neither changes anything. */
+const questions = new Set(['preflight:detectAgents', 'agentSession.createSupport'])
+
+export const canSendAgain = (name: string, params?: unknown): boolean =>
+  questions.has(name) ||
+  (recordedActs.some((act) => act === name) &&
+    // Ending background work notes its time before it reads the receipt.
+    !(typeof params === 'object' && params !== null && 'scope' in params && params.scope))
 
 export function isRepeatableRead(channel: BackendCoreIpcInvokeChannel, args: unknown[]): boolean {
   if (channel === 'session:get') {
