@@ -23,7 +23,7 @@ import {
   resumeWorktreeRemovalUnlessStopped,
   waitForPendingWorktreeRemoval
 } from './worktree-removal-deferred-resume'
-import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
+import { readWorktreeRemovalJournal, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { movedCheckoutError, movedCheckoutMessage } from './worktree-trash-rename'
 import { failureLeftByGit } from './worktree-removal-failure'
 import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
@@ -35,6 +35,7 @@ import {
   persistWorktreeRemovalRecords,
   recordedWorktreeRemovals,
   recordWorktreeRemoval,
+  restoreRemovedProjectIds,
   setWorktreeRemovalRecordsDirectory
 } from './worktree-removal-table'
 import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
@@ -59,7 +60,9 @@ export async function loadWorktreeRemovalRecords(
 ): Promise<void> {
   setWorktreeRemovalRecordsDirectory(directory)
   let droppedFailure = false
-  for (const record of await readWorktreeRemovalRecords(directory)) {
+  const journal = await readWorktreeRemovalJournal(directory)
+  restoreRemovedProjectIds(journal.removedProjectIds)
+  for (const record of journal.removals) {
     if (record.failure) {
       // Removed repos have no listing to clear a failed-removal record.
       if (hasRepo(record.repoId)) {

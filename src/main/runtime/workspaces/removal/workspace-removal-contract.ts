@@ -28,7 +28,7 @@ export type WorkspaceRemoval = {
   readonly interruptedRemovals: InterruptedWorktreeRemovals
   readonly managedRemoval: ManagedWorktreeRemoval
 
-  /** Takes live terminals whose workspace is unknown; ends only those Git proves removed. */
+  /** Takes live terminals whose workspace is unknown; ends only those Git proves removed, or whose project was removed here. */
   endTerminalsOfRemovedWorkspaces(terminals: readonly UnknownWorkspaceTerminal[]): Promise<void>
 
   removeWorktreeMetadataAndHistory(

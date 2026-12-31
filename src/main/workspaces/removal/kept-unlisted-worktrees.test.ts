@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { UnknownWorkspaceTerminals } from '../../runtime/workspaces/removal/unknown-workspace-terminals'
 import { WorkspaceRemovalPart } from '../../runtime/workspaces/removal/workspace-removal-part'
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from '../catalog/authoritative-local-worktree-metadata-pruning'
 import { getLocalWorktreeScanGeneration } from '../catalog/local-worktree-scan-generation'
@@ -303,6 +304,38 @@ it('ends live terminals of a removed workspace, never on a failed listing or aft
   priorWorktreeIds = []
   await part.endTerminalsOfRemovedWorkspaces([pty])
   expect(stopped).toEqual([pty.ptyId])
+})
+
+it('ends the terminals of a project only on the record of its removal, never once it is registered again', async () => {
+  const worktreeId = id('C:/qamix/gone')
+  let registered: Repo[] = []
+  let recorded: string[] = []
+  const stopped: string[] = []
+  const terminals = new UnknownWorkspaceTerminals({
+    getRepos: () => registered,
+    getAllWorktreeMeta: () => ({}),
+    findLive: (terminal) => ({ ...terminal, rootPid: undefined }),
+    provenRemoved: async () => null,
+    stop: async ({ id: projectId }, ended) => {
+      stopped.push(projectId)
+      return new Set(ended.map(({ ptyId }) => ptyId))
+    },
+    removedProjects: {
+      list: () => recorded,
+      forget: (projectId) => (recorded = recorded.filter((known) => known !== projectId))
+    },
+    listRunningProjectIds: async () => new Set()
+  })
+  const end = () => terminals.end([{ ptyId: `${worktreeId}@@1`, worktreeId }])
+  await end()
+  recorded = [repo.id]
+  registered = [repo]
+  await end()
+  expect([stopped, recorded]).toEqual([[], []])
+  recorded = [repo.id]
+  registered = []
+  await end()
+  expect([stopped, recorded]).toEqual([[repo.id], []])
 })
 
 it('keeps the parent/child link of an unreadable worktree', async () => {

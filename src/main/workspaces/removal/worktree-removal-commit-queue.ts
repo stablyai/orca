@@ -31,7 +31,8 @@ export class WorktreeRemovalCommitQueue {
     private readonly snapshotRecords: (
       admissions: ReadonlyMap<string, WorktreeRemovalRecord>
     ) => WorktreeRemovalRecord[],
-    private readonly commitAdmissions: (admissions: Iterable<WorktreeRemovalRecord>) => void
+    private readonly commitAdmissions: (admissions: Iterable<WorktreeRemovalRecord>) => void,
+    private readonly removedProjectIds: () => string[]
   ) {}
 
   markDirty(): void {
@@ -163,7 +164,8 @@ export class WorktreeRemovalCommitQueue {
           if (epoch === this.sessionEpoch) {
             this.flushedRevision = Math.max(this.flushedRevision, state.capturedRevision)
           }
-        }
+        },
+        this.removedProjectIds
       )
     } catch (error) {
       if (state.batch) {

@@ -176,10 +176,8 @@ export class RestoredTerminalPlacement {
     // Only a census that answered proves a terminal gone; an unread one leaves panes as they are.
     if (censusRead && scope === 'all') {
       this.reconcileLocalBoundPaneSleepStatuses()
-      if (placement.unknownWorkspace.length > 0) {
-        // Not awaited: it lists with Git, and first surfaces wait for this pass.
-        void this.host.endTerminalsOfRemovedWorkspaces(placement.unknownWorkspace)
-      }
+      // Not awaited: it may list with Git, and first surfaces wait for this pass.
+      void this.host.endTerminalsOfRemovedWorkspaces(placement.unknownWorkspace)
     }
     return placement
   }

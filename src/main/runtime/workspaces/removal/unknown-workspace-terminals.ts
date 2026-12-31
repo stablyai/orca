@@ -11,6 +11,7 @@ import {
 } from '../../../telemetry/unseen-terminal-cleanup-telemetry'
 import { localWorktreePathPresence } from '../../../workspaces/catalog/local-worktree-path-presence'
 import { unlistedWorktreesNeedProof } from '../../../workspaces/removal/unlisted-worktree-proof'
+import type { TerminalStopProject } from './missing-worktree-terminal-reconciliation'
 import type { UnknownWorkspaceTerminal } from '../../terminal/adoption/unshown-live-terminal-placement'
 
 type LiveTerminal = UnknownWorkspaceTerminal & { rootPid: number | undefined }
@@ -23,12 +24,19 @@ type UnknownWorkspaceTerminalsHost = {
   /** Which of these a fresh Git listing proves removed; null when it proves nothing. */
   provenRemoved(repo: Repo, worktreeIds: readonly string[]): Promise<string[] | null>
   /** Ends these terminals and no other one filed under the same workspace; resolves to those that ended. */
-  stop(repo: Repo, terminals: readonly UnknownWorkspaceTerminal[]): Promise<ReadonlySet<string>>
+  stop(
+    repo: TerminalStopProject,
+    terminals: readonly UnknownWorkspaceTerminal[]
+  ): Promise<ReadonlySet<string>>
+  /** Projects removed in Orca whose terminals were not yet seen ended, as saved on disk. */
+  removedProjects: { list(): readonly string[]; forget(id: string): void }
+  /** The projects of every local terminal still running; null when the answer cannot rule one out. */
+  listRunningProjectIds(): Promise<ReadonlySet<string> | null>
 }
 
 const OUTCOMES_WORST_FIRST: UnseenTerminalCleanupOutcome[] = ['stop_failed', 'not_proven', 'ended']
 
-/** Ends live terminals of removed workspaces. Whatever is not proven keeps running and is logged. */
+/** Ends live terminals of removed workspaces and projects. Whatever is not proven keeps running and is logged. */
 export class UnknownWorkspaceTerminals {
   private pending: Promise<void> = Promise.resolve()
 
@@ -36,6 +44,9 @@ export class UnknownWorkspaceTerminals {
 
   /** One pass at a time: the next one finds this one's terminals ended. */
   end(terminals: readonly UnknownWorkspaceTerminal[]): Promise<void> {
+    if (terminals.length === 0 && this.host.removedProjects.list().length === 0) {
+      return this.pending
+    }
     this.pending = this.pending
       .then(() => this.endOnce(terminals))
       .catch((error: unknown) => {
@@ -50,6 +61,9 @@ export class UnknownWorkspaceTerminals {
       terminals.flatMap((terminal) => this.host.findLive(terminal) ?? []),
       ({ worktreeId }) => getRepoIdFromWorktreeId(worktreeId)
     )
+    for (const id of await this.endRemovedProjects(byRepo)) {
+      byRepo.delete(id)
+    }
     for (const [repoId, group] of byRepo) {
       const repos = this.host.getRepos().filter(({ id }) => id === repoId)
       const [repo] = repos
@@ -68,6 +82,48 @@ export class UnknownWorkspaceTerminals {
     if (worst) {
       trackUnseenTerminalCleanup('workspace', worst)
     }
+  }
+
+  /** Only the saved record proves a project removed: an unlisted one may belong to a restored or another profile. */
+  private async endRemovedProjects(
+    byRepo: ReadonlyMap<string, readonly LiveTerminal[]>
+  ): Promise<string[]> {
+    const { removedProjects } = this.host
+    const isRegistered = (projectId: string): boolean =>
+      this.host.getRepos().some(({ id }) => id === projectId)
+    const removedIds: string[] = []
+    const found: string[] = []
+    for (const id of removedProjects.list()) {
+      if (isRegistered(id)) {
+        removedProjects.forget(id)
+        continue
+      }
+      removedIds.push(id)
+      const terminals = byRepo.get(id)
+      if (terminals) {
+        found.push(id)
+        await this.host.stop({ id, path: '' }, terminals)
+      }
+    }
+    if (removedIds.length === 0) {
+      return []
+    }
+    const running = await this.host.listRunningProjectIds().catch(() => null)
+    for (const id of removedIds) {
+      if (running && !running.has(id)) {
+        removedProjects.forget(id)
+      }
+    }
+    if (found.length > 0) {
+      const outcome = !running
+        ? 'not_proven'
+        : found.some((id) => running.has(id))
+          ? 'stop_failed'
+          : 'ended'
+      console.warn(`[worktrees] terminals of removed projects: ${outcome}`, found)
+      trackUnseenTerminalCleanup('project', outcome)
+    }
+    return removedIds
   }
 
   private async endInRepo(

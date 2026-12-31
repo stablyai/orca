@@ -56,6 +56,12 @@ export type WorktreeRemovalFailure = {
 type PersistedWorktreeRemovalRecords = {
   version: number
   removals: WorktreeRemovalRecord[]
+  /** Projects removed in Orca whose terminals are not yet seen ended; older versions ignore it. */
+  removedProjectIds?: string[]
+}
+
+type WorktreeRemovalJournal = Pick<PersistedWorktreeRemovalRecords, 'removals'> & {
+  removedProjectIds: string[]
 }
 
 function parseFailure(value: unknown): WorktreeRemovalFailure | null | undefined {
@@ -138,6 +144,12 @@ export function worktreeRemovalRecordsFile(directory: string): string {
 export async function readWorktreeRemovalRecords(
   directory: string
 ): Promise<WorktreeRemovalRecord[]> {
+  return (await readWorktreeRemovalJournal(directory)).removals
+}
+
+export async function readWorktreeRemovalJournal(
+  directory: string
+): Promise<WorktreeRemovalJournal> {
   const file = worktreeRemovalRecordsFile(directory)
   unreadableJournals.delete(file)
   try {
@@ -149,13 +161,19 @@ export async function readWorktreeRemovalRecords(
     ) {
       throw new Error('Unsupported worktree removal journal format')
     }
-    return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])
+    const { removedProjectIds } = parsed
+    return {
+      removals: parsed.removals.flatMap((entry) => parseRecord(entry) ?? []),
+      removedProjectIds: Array.isArray(removedProjectIds)
+        ? removedProjectIds.filter((id): id is string => typeof id === 'string' && id !== '')
+        : []
+    }
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       unreadableJournals.add(file)
       console.warn(`[worktrees] could not read removal journal ${file}`, error)
     }
-    return []
+    return { removals: [], removedProjectIds: [] }
   }
 }
 
@@ -177,7 +195,8 @@ async function moveUnreadableJournalAside(file: string): Promise<void> {
 export function writeWorktreeRemovalRecords(
   directory: string,
   current: () => WorktreeRemovalRecord[] | null,
-  committed?: () => void
+  committed?: () => void,
+  currentRemovedProjectIds: () => string[] = () => []
 ): Promise<void> {
   const file = worktreeRemovalRecordsFile(directory)
   return withSidecarSnapshotQueue(file, async () => {
@@ -185,12 +204,17 @@ export function writeWorktreeRemovalRecords(
     if (removals === null) {
       return
     }
+    const removedProjectIds = currentRemovedProjectIds()
     const version = removals.some((record) => record.checkoutRootId)
       ? PROTECTED_RECORDS_VERSION
       : RECORDS_VERSION
     await writeSidecarSnapshot(
       file,
-      { version, removals } satisfies PersistedWorktreeRemovalRecords,
+      {
+        version,
+        removals,
+        ...(removedProjectIds.length > 0 ? { removedProjectIds } : {})
+      } satisfies PersistedWorktreeRemovalRecords,
       () => moveUnreadableJournalAside(file)
     )
     committed?.()

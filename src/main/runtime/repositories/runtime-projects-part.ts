@@ -1,3 +1,4 @@
+import { placeUnshownLiveTerminalsBestEffort } from '../terminal/adoption/unshown-live-terminal-placement'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   getRepoExecutionHostId
@@ -73,6 +74,10 @@ export class RuntimeProjectsPart implements RuntimeProjects {
       ),
     forgetTerminalTopology: (repoId) => this.deps.records.topologyRevisionByRepo.delete(repoId),
     stopProjectTerminals: (repo, options) => this.stopTerminalsForProject(repo, options),
+    endLeftoverTerminals: () =>
+      void placeUnshownLiveTerminalsBestEffort({
+        placeUnshownLiveTerminals: () => this.deps.queries.restoredTerminals.place()
+      }),
     notifyWorktreesChanged: (repoId, options) =>
       this.deps.events.notifyWorktreesChanged(repoId, options)
   })

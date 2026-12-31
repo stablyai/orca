@@ -78,6 +78,9 @@ export const failedWorktreeRemovals: WorktreeRemovalReservations =
 // In-flight listings retain completed records only until their stale Git read is projected.
 export const finishedWorktreeRemovals = new WeakSet<WorktreeRemovalRecord>()
 
+// Unlike a workspace, a project cannot be proven gone later: an unlisted one may be a restored profile's.
+const removedProjectIds = new Set<string>()
+
 const commitQueue = new WorktreeRemovalCommitQueue(
   (admissions) => journalRecords(admissions),
   (admissions) => {
@@ -85,14 +88,40 @@ const commitQueue = new WorktreeRemovalCommitQueue(
       recordedWorktreeRemovals.add(record)
       failedWorktreeRemovals.delete(record.worktreeId)
     }
-  }
+  },
+  listRemovedProjectIds
 )
 
 function markTableDirty(): void {
   commitQueue.markDirty()
 }
 
+export function listRemovedProjectIds(): string[] {
+  return [...removedProjectIds]
+}
+
+export function restoreRemovedProjectIds(ids: Iterable<string>): void {
+  for (const id of ids) {
+    removedProjectIds.add(id)
+  }
+}
+
+/** Saved before the project's row goes; a failed write is logged and never blocks the removal. */
+export function recordRemovedProject(id: string): Promise<void> {
+  removedProjectIds.add(id)
+  markTableDirty()
+  return persistWorktreeRemovalRecords()
+}
+
+export function forgetRemovedProjectRecord(id: string): void {
+  if (removedProjectIds.delete(id)) {
+    markTableDirty()
+    void persistWorktreeRemovalRecords()
+  }
+}
+
 export function setWorktreeRemovalRecordsDirectory(directory: string | null): void {
+  removedProjectIds.clear()
   commitQueue.setDirectory(directory)
 }
 

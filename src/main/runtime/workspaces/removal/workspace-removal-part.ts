@@ -1,6 +1,13 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
-import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
+import { movedPtyWorkspace } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
+import {
+  forgetRemovedProjectRecord,
+  listRemovedProjectIds
+} from '../../../workspaces/removal/worktree-removal-table'
+import { getRepoIdFromWorktreeId, splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
   readWorktreeMetaForHost,
@@ -17,13 +24,21 @@ import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preser
 import { TeammateWorkspaceEnding } from '../../session-tabs/person/teammate-workspace-frame'
 import { InterruptedWorktreeRemovals } from './interrupted-worktree-removals'
 import { ManagedWorktreeRemoval } from './managed-worktree-removal'
-import { stopMissingWorktreeTerminals } from './missing-worktree-terminal-reconciliation'
+import {
+  stopMissingWorktreeTerminals,
+  type TerminalStopProject
+} from './missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removed-local-worktree-proof'
 import { RuntimeNestedWorktreeRemoval } from './runtime-nested-worktree-removal'
 import type { WorkspaceRemoval, WorkspaceRemovalDeps } from './workspace-removal-contract'
 import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import { UnknownWorkspaceTerminals } from './unknown-workspace-terminals'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './worktree-removal-agent-trust-cleanup'
+
+function projectIdOfProcess({ id, worktreeId }: PtyProcessInfo): string | null {
+  const workspace = movedPtyWorkspace(id) ?? worktreeId ?? parsePtySessionId(id).worktreeId
+  return workspace ? getRepoIdFromWorktreeId(workspace) : null
+}
 
 export class WorkspaceRemovalPart implements WorkspaceRemoval {
   readonly teammateWorkspaceEnding = new TeammateWorkspaceEnding({
@@ -93,6 +108,13 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
         return result
       })
       return ended
+    },
+    removedProjects: { list: listRemovedProjectIds, forget: forgetRemovedProjectRecord },
+    listRunningProjectIds: async () => {
+      const answer = await this.deps.ptyHost.ptyController?.listLocalProcessesForExitProof?.()
+      return !answer || answer.inProcessOwner
+        ? null
+        : new Set(answer.processes.flatMap((process) => projectIdOfProcess(process) ?? []))
     }
   })
 
@@ -177,7 +199,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
   }
 
   private stopMissingTerminals(
-    repo: Repo,
+    repo: TerminalStopProject,
     knownWorktreeIds: readonly string[],
     keptIds: readonly string[],
     stopPty: NonNullable<WorktreeTerminalStopOptions['stopPty']>

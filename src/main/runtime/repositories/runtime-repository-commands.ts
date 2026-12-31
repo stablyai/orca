@@ -32,6 +32,7 @@ type RuntimeRepositoryCommandHost = {
   | 'findRegisteredRepo'
   | 'forgetTerminalTopology'
   | 'stopProjectTerminals'
+  | 'endLeftoverTerminals'
   | 'notifyWorktreesChanged'
 >
 
@@ -82,6 +83,7 @@ export class RuntimeRepositoryCommands {
       findRegisteredRepo: host.findRegisteredRepo,
       forgetTerminalTopology: host.forgetTerminalTopology,
       stopProjectTerminals: host.stopProjectTerminals,
+      endLeftoverTerminals: host.endLeftoverTerminals,
       notifyWorktreesChanged: host.notifyWorktreesChanged
     })
     this.sparsePresets = new LazyRuntimeRepositorySparsePresets({ getStore, resolveRepo })

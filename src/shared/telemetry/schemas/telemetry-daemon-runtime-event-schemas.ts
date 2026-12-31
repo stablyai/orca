@@ -378,7 +378,7 @@ export const slowProcessStartSchema = lazyZodSchema(() =>
 export const unseenTerminalCleanupSchema = lazyZodSchema(() =>
   z
     .object({
-      missing: z.enum(['workspace']),
+      missing: z.enum(['workspace', 'project']),
       outcome: z.enum(['ended', 'not_proven', 'stop_failed'])
     })
     .strict()

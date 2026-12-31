@@ -7,7 +7,11 @@ import {
   applyHookSettingsChange,
   takeHookSettingsChange
 } from '#shared/workspace-setup/repo-hook-settings-defaults'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../shared/execution-host/execution-host'
+import { recordRemovedProject } from '../../workspaces/removal/worktree-removal-table'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -30,6 +34,8 @@ type RuntimeRepositorySettingsDependencies = {
     repo: Repo,
     options: { deadline: number; closeStructuredSessions: boolean }
   ) => Promise<unknown>
+  /** Looks again, without waiting, for terminals of removed projects once the terminal service is up. */
+  endLeftoverTerminals: () => void
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
@@ -172,6 +178,10 @@ export class RuntimeRepositorySettingsController {
         })
     }
     await stopProjectTerminals(false)
+    if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
+      // Saved before the row goes: the terminal service may not be up to hear the stop.
+      await recordRemovedProject(repo.id)
+    }
     // The project may have been replaced or a create started while stopping terminals.
     assertRemovable()
     releaseWorktreeCreatePreparationsForRepo(store, repo)
@@ -194,6 +204,7 @@ export class RuntimeRepositorySettingsController {
     this.deps.invalidateWorktreeScan(repo.id)
     invalidateAuthorizedRootsCache()
     this.deps.notifyReposChanged()
+    this.deps.endLeftoverTerminals()
     return { removed: true }
   }
 
