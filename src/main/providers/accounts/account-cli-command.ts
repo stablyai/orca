@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { structuredAgentCommandPlan } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveExecutableCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -72,8 +73,9 @@ export async function recoverAccountCommand(
     : null
 }
 
-/** Whether starting `command` would still find the program where no lookup does: a relative or empty
- *  PATH entry, or a .ps1 or .com on Windows. */
+/** Whether starting `command` could still reach a program where no lookup finds one, so the start
+ *  itself answers. POSIX entries are read as the system reads them: relative, empty, through a
+ *  symlink, or holding a file that cannot run. */
 export async function startFindsAccountCommand(
   agent: AccountAgent,
   command: string,
@@ -83,17 +85,20 @@ export async function startFindsAccountCommand(
     return false
   }
   const path = process.env.PATH ?? process.env.Path
-  let cwd: string
-  try {
-    cwd = process.cwd()
-  } catch {
-    // The folder Orca started in is gone, so nothing in it can be found either.
+  if (process.platform === 'win32') {
+    for (const name of [agent, `${agent}.ps1`, `${agent}.com`]) {
+      if (!(await bareCommandAbsentFromSpawnPath(name, path, process.cwd(), signal))) {
+        return true
+      }
+    }
     return false
   }
-  for (const name of process.platform === 'win32'
-    ? [agent, `${agent}.ps1`, `${agent}.com`]
-    : [agent]) {
-    if (!(await bareCommandAbsentFromSpawnPath(name, path, cwd, signal))) {
+  for (const directory of path?.split(':') ?? []) {
+    const found = await access(`${directory || '.'}/${agent}`).then(
+      () => true,
+      () => false
+    )
+    if (found) {
       return true
     }
   }
