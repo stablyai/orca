@@ -18,7 +18,7 @@ import { useFadePresence } from '../../components/motion/use-fade-presence'
 import { MotionView } from '../../components/motion/css-transition'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SideRailButtonContext } from '../../layout/side-rail-button-size'
-import type { SideRailStrip } from '../../layout/side-rail-strip'
+import { sideRailLayout, type SideRailStrip } from '../../layout/side-rail-strip'
 import { RouteModal } from '../../navigation/route-modal'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
@@ -79,8 +79,15 @@ export function SessionThreadsPanel({
   const [height, setHeight] = useState(0)
   useEffect(() => {
     if (visible) {
+      const size = sideRailLayout(strip).buttonSize
       buttonRef.current?.measureInWindow((x, y, width, height) =>
-        setButton({ x, y, width, height })
+        // Its size at rest: it is still swollen from the press.
+        setButton({
+          x: x + (width - size) / 2,
+          y: y + (height - size) / 2,
+          width: size,
+          height: size
+        })
       )
     }
   }, [buttonRef, visible, strip])
@@ -100,7 +107,7 @@ export function SessionThreadsPanel({
     return {
       left: onRight ? pageWidth - width : strip.width,
       width,
-      covers: null,
+      covers: at,
       bottom,
       maxHeight: Math.min(MAX_HEIGHT, window - bottom - insets.top - EDGE)
     }

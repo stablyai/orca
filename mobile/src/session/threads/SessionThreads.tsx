@@ -72,8 +72,7 @@ export function SessionThreads({ controller }: { controller: SessionThreadsContr
             <NavBarButton
               ref={buttonRef}
               icon={ThreadsIcon}
-              // The panel's own copy of the button lies over it.
-              badge={open ? undefined : <CountBadge count={count} />}
+              badge={<CountBadge count={count} />}
               accessibilityLabel={count > 0 ? `${label}, ${needYouLabel}` : label}
               onPress={() => setOpen(true)}
             />
