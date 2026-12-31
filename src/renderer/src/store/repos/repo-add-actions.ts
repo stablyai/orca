@@ -3,6 +3,7 @@ import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '#shared/repository/repo-types'
 import { getRepoKind, isGitRepoKind } from '#shared/repository/repo-kind'
 import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import { isRepoHidden } from '#shared/project/catalog/hidden-projects'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
@@ -47,6 +48,8 @@ export function createRepoAddActions(
             ? runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId ?? null)
             : defaultCreationHost(get().settings)
         const displayName = options?.displayName?.trim() || undefined
+        // The host shows a hidden project again, so to the user this add is its first.
+        const hiddenBefore = new Set(get().repos.filter(isRepoHidden).map(getRepoHostIdentity))
         let repo: Repo
         try {
           if (target.kind === 'local') {
@@ -155,7 +158,7 @@ export function createRepoAddActions(
         if (options?.hidden) {
           return repo
         }
-        if (alreadyAdded) {
+        if (alreadyAdded && !hiddenBefore.has(repoIdentity)) {
           toast.info(translate('auto.store.slices.repos.a8e4b3af5b', 'Project already added'), {
             description: repo.displayName
           })
