@@ -40,7 +40,10 @@ export function GeneralUpdateSettingsSection({
   const updateStatus = useAppStoreKey('updateStatus')
   // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
   const searchQuery = useAppStoreKey('settingsSearchQuery')
-  const showAllRows = matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
+  // Orca web has only server rows, so any match shows them instead of a heading over nothing.
+  const showAllRows =
+    isWebClientLocation() ||
+    matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
   // Older hosts omit error versions; retain the target for accurate failure copy. Derived state,
   // not a ref, so the render stays pure.
   const [retainedVersion, setRetainedVersion] = useState<string | null>(null)
@@ -151,6 +154,10 @@ export function GeneralUpdateSettingsSection({
   return (
     <SettingsGroup
       key="updates"
+      // Hidden, not unmounted: the rows load what decides whether they show.
+      className={
+        isWebClientLocation() ? 'has-[[data-settings-group-body]:empty]:hidden' : undefined
+      }
       title={t('settings.general.about.title', 'Updates')}
       action={
         // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.

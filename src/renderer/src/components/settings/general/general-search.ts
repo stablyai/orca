@@ -188,7 +188,7 @@ type GeneralUpdateSearchOptions = {
   includeAppUpdates?: boolean
   includeUpdateDelay?: boolean
   includeRemoteServerUpdates?: boolean
-  /** The Updates heading; without it only the Star action leads to the group. */
+  /** The Updates heading and its Star action; false when the group has no row to show. */
   includeUpdatesHeading?: boolean
   /** Name of the picked server, when it can restart itself onto an update. */
   selfUpdatingServerLabel?: string
@@ -236,7 +236,7 @@ export function getGeneralPaneSearchEntries(
       ? [getSettingsFileSearchEntry()]
       : []),
     ...getGeneralUpdateSearchEntries(options),
-    ...getGeneralSupportSearchEntries()
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralSupportSearchEntries())
   ]
 }
 
@@ -294,6 +294,6 @@ export function getGeneralUpdatesCardSearchEntries(
   return [
     ...(options.includeUpdatesHeading === false ? [] : getGeneralUpdatesHeadingSearchEntries()),
     ...getGeneralUpdateSearchEntries(options),
-    ...getGeneralSupportSearchEntries()
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralSupportSearchEntries())
   ]
 }
