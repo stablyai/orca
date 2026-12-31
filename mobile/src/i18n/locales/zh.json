@@ -3634,6 +3634,7 @@
       "workspaceKept": "已保留“{{name}}”"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "检查项：已取消",
       "checksFailing": "检查项：未通过",
       "checksPassing": "检查项：已通过",
       "checksPending": "检查项：等待中",

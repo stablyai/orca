@@ -3703,6 +3703,7 @@
       "workspaceKept": "「{{name}}」を保持しました"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "チェック：キャンセル済み",
       "checksFailing": "チェック：失敗",
       "checksPassing": "チェック：成功",
       "checksPending": "チェック：保留中",
