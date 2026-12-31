@@ -1,3 +1,4 @@
+import { isAgentCommand } from '../../callers/agent-command'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 /** Use ordinary user-facing terminal/chat creation; worker factories add redrive, mailbox and background-tab behavior.
  * The executor selects surface and prompt delivery; this factory supplies the wire-shaped runtime calls. */
@@ -145,10 +146,7 @@ export function agentLaunchSurfaceFactory(
         if (requested && created.refusal.code === 'agent_session_conflict') {
           throw new AgentLaunchSessionAlreadyExistsError()
         }
-        throw new AgentLaunchStructuredSessionRefusedError(
-          created.refusal.code,
-          created.refusal.message
-        )
+        throw new AgentLaunchStructuredSessionRefusedError(created.refusal)
       }
       return {
         sessionId: created.value.sessionId,
@@ -191,10 +189,11 @@ export function agentLaunchSurfaceFactory(
         `id:${worktreeId}`,
         context.callerScope
       )
+      const byAgent = await isAgentCommand(context)
       const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
-        // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
-        wslUserAct: true,
+        // A launch a person asked for (CLI, window or paired client) is the user's act.
+        ...(byAgent ? {} : { wslUserAct: true as const }),
         ...(signal ? { signal } : {}),
         // Let the runtime build the configured launcher: agent ids are not commands (cursor uses cursor-agent).
         startupAgent: agent,

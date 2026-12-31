@@ -1,7 +1,7 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../shared/worktree/types'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import {
   callRuntimeEnvelope,
   callRuntimeResult,
@@ -16,8 +16,6 @@ import {
   requireActiveEnvironment,
   webRuntimeState
 } from '../../runtime/client/web-runtime-session'
-
-const WEB_RUNTIME_WORKTREE_LIST_LIMIT = 10_000
 
 export async function listAllRuntimeDetectedWorktrees(
   callResult: WebRuntimeResultCaller = callRuntimeResult,
@@ -38,9 +36,7 @@ export async function listAllRuntimeDetectedWorktrees(
     await callResult<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list')
   ).repos
   const detectedLists = await Promise.all(
-    repos.map((repo) =>
-      callRuntimeDetectedWorktrees(repo.id, expectedEnvironmentId, callResult, callEnvelope)
-    )
+    repos.map((repo) => callRuntimeDetectedWorktrees(repo.id, expectedEnvironmentId, callEnvelope))
   )
   const worktrees = detectedLists.flatMap((result) => result.worktrees)
   assertActiveEnvironment(expectedEnvironmentId)
@@ -53,7 +49,6 @@ export async function listAllRuntimeDetectedWorktrees(
 export async function callRuntimeDetectedWorktrees(
   repoId: string,
   expectedEnvironmentId = requireActiveEnvironment().id,
-  callResult: WebRuntimeResultCaller = callRuntimeResult,
   callEnvelope: WebRuntimeEnvelopeCaller = callRuntimeEnvelope
 ): Promise<DetectedWorktreeListResult> {
   assertActiveEnvironment(expectedEnvironmentId)
@@ -71,37 +66,7 @@ export async function callRuntimeDetectedWorktrees(
       )
     }
   }
-  if (response.error.code !== 'method_not_found') {
-    throw new Error(response.error.message)
-  }
-
-  assertActiveEnvironment(expectedEnvironmentId)
-  const legacy = await callResult(
-    'worktree.list',
-    { repo: repoId, limit: WEB_RUNTIME_WORKTREE_LIST_LIMIT },
-    15_000
-  )
-  return toLegacyDetectedWorktreeResult(
-    repoId,
-    legacy.worktrees.map((worktree) => withRuntimeWorktreeOwner(worktree, hostId))
-  )
-}
-
-export function toLegacyDetectedWorktreeResult(
-  repoId: string,
-  worktrees: Worktree[]
-): DetectedWorktreeListResult {
-  return {
-    repoId,
-    authoritative: true,
-    source: 'session-fallback',
-    worktrees: worktrees.map((worktree) => ({
-      ...worktree,
-      ownership: 'orca-managed',
-      selectedCheckout: false,
-      visible: true
-    }))
-  }
+  throw new Error(response.error.message)
 }
 
 export function isMissingPathError(error: unknown): boolean {

@@ -49,7 +49,13 @@ function queuedMessageCardCaption(
 ): string | null {
   switch (card.hold) {
     case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
+      const notice = queuedMessageReturnedNotice(
+        card,
+        card.returnedRejection?.kind === 'attachmentInvalid' && card.switchesTo
+          ? mobileTuiAgentLabel(card.switchesTo)
+          : agentName,
+        statedFailures
+      )
       if (notice === null) {
         return null
       }

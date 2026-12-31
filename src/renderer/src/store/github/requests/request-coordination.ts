@@ -72,6 +72,8 @@ export type InflightProjectView = {
 
 export const inflightPRRequests = new Map<string, InflightPR>()
 export const inflightIssueRequests = new Map<string, Promise<IssueInfo | null>>()
+/** Cached issues written by a saved edit; a disk load or another read also replaces the object, but isn't newer. */
+export const confirmedIssueEdits = new WeakSet<IssueInfo>()
 export const inflightChecksRequests = new Map<string, InflightChecks>()
 export const inflightCommentsRequests = new Map<string, InflightComments>()
 export const pendingPRCommentReactions = new Set<PRCommentReactionChange & { cacheKey: string }>()

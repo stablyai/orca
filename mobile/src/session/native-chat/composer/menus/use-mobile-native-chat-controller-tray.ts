@@ -1,4 +1,4 @@
-import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
+import type { NativeChatTaskList } from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import { useUsageLimitTimePassed } from '../../status/use-mobile-native-chat-usage-limit'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import {

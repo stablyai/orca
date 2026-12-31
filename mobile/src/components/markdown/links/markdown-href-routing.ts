@@ -4,12 +4,12 @@ import {
   type BotWorkTopic
 } from '../../../../../src/shared/bots/settings/bot-work-intro'
 import { formatFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHrefWithAnchor } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
 
-export type MarkdownHrefRoute =
+type MarkdownHrefRoute =
   | { kind: 'web'; url: string }
-  | { kind: 'file'; pathText: string }
+  | { kind: 'file'; pathText: string; anchor?: string }
   | { kind: 'item'; number: number }
   | { kind: 'bot-settings'; topic: BotWorkTopic }
   | { kind: 'none' }
@@ -45,16 +45,16 @@ export function routeMarkdownHref(href: string, inChat = false): MarkdownHrefRou
   }
   // Keep local file: URIs intact so splitFilePathLineSuffix distinguishes encoded colons from :line.
   const fileUri = preserveFileUriHref(href)
-  if (fileUri) {
-    return { kind: 'file', pathText: fileUri }
-  }
-  const route = routeNativeChatHref(href)
+  const route = routeNativeChatHrefWithAnchor(fileUri ?? href)
   if (route.kind !== 'file') {
-    return route
+    return fileUri ? { kind: 'file', pathText: fileUri } : route
   }
   // Keep the wrapper until the tap distinguishes a literal filename from a :line location.
   return {
     kind: 'file',
-    pathText: inChat && route.pathKind === 'literal' ? href.trim() : formatFileLinkLocation(route)
+    pathText:
+      fileUri ??
+      (inChat && route.pathKind === 'literal' ? href.trim() : formatFileLinkLocation(route)),
+    ...(route.anchor ? { anchor: route.anchor } : {})
   }
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
 import {
   CLIP_SELECT_LABEL,

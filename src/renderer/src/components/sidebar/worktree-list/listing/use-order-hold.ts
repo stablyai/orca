@@ -3,14 +3,15 @@ import {
   withHeldArrivals,
   withHeldProjectRecency,
   type ProjectRecencyRows
-} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
-import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
-import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/sidebar-list/feed/sidebar-feed-index'
+import type { WorkspaceSortBy as SortBy } from '#shared/workspace-view/workspace-row-sort'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
 import { mergeHeldOrder } from '#shared/collections/held-order'
+import { afterRowCardCrossing } from '@/components/activity/thread-preview/hover-card-handoff'
 import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 
 /** The lists that hold their order; each holds only while engaged with itself. */
-export type OrderHoldList = 'projects' | 'bots'
+type OrderHoldList = 'projects' | 'bots'
 
 const LIST_SELECTORS: [OrderHoldList, string][] = [
   ['projects', '[data-worktree-sidebar-container]'],
@@ -107,7 +108,7 @@ function observeRowMenuClose(menu: HTMLElement): void {
 const OPEN_ROW_CARD_TRIGGER =
   '[data-worktree-sidebar-container] [data-slot="hover-card-trigger"][data-state="open"]'
 
-/** Outlasts the card's 120 ms close delay, in which the pointer can still reach it by way of the editor. */
+/** Fallback for cards without pointer tracking. */
 const CARD_CROSSING_MS = 150
 
 function isRowCardOpen(): boolean {
@@ -144,7 +145,17 @@ function movePointerTo(pointer: OrderHoldList | null): void {
     update({ pointer, rowMenu: 'projects' })
   } else if (leaves && pointer === null && isRowCardOpen()) {
     // Not until the card closes: one kept open for a link would freeze the order.
-    cardCrossing ??= setTimeout(() => update({ pointer: null }), CARD_CROSSING_MS)
+    if (cardCrossing === null) {
+      const timer = setTimeout(() => {
+        afterRowCardCrossing('[data-worktree-sidebar-container]', () => {
+          // Landing on the card or returning to the list cancels this release.
+          if (cardCrossing === timer) {
+            update({ pointer: null })
+          }
+        })
+      }, CARD_CROSSING_MS)
+      cardCrossing = timer
+    }
   } else {
     update({ pointer })
   }

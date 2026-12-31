@@ -1,4 +1,5 @@
 import type { UserConfig } from 'electron-vite'
+import { withDevBundleRecorder } from './dev-bundle-cache.mjs'
 import { DEV_RUNTIME_ENV_KEYS } from '../scripts/development/launch/dev-rolldown-runtime-env.mjs'
 import { createDevRolldownRuntimeEnvPlugin } from './dev-rolldown-runtime-env'
 import { withBundledRendererDev } from './renderer-bundled-dev'
@@ -13,7 +14,7 @@ export function createDevServeConfig(
   const hasPort = Number.isInteger(rendererPort)
   // Only the dev wrapper sets runtime keys; without them there is nothing to strip.
   const stripsRuntimeEnv = Boolean(env[DEV_RUNTIME_ENV_KEYS])
-  return withBundledRendererDev(
+  const dev = withBundledRendererDev(
     {
       ...config,
       renderer:
@@ -49,4 +50,5 @@ export function createDevServeConfig(
     },
     env
   )
+  return withDevBundleRecorder(dev, env)
 }

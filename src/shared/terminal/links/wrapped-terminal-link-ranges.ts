@@ -1,3 +1,4 @@
+import { GIT_NUMSTAT_PREFIX } from './terminal-git-brace-rename-links'
 import { detectQuotedSpacedPathRanges } from './terminal-spaced-path-candidates'
 import {
   canStartHardWrappedPath,
@@ -27,6 +28,7 @@ export type WrappedLogicalLine = {
   text: string
   rows: WrappedLogicalRow[]
   fingerprint: string
+  numstatEnd?: number
   // xterm treats a multiline range as covering the blank tail of its first row.
   linkRangeRow?: number
 }
@@ -188,7 +190,23 @@ export function buildWrappedLogicalLine(
     text += rowText
   }
 
-  return toWrappedLogicalLine(rows, text)
+  const logicalLine = toWrappedLogicalLine(rows, text)
+  if (text.endsWith(' ') && GIT_NUMSTAT_PREFIX.test(text)) {
+    // xterm trims unused cells but keeps spaces written by Git. An erased continuation
+    // can still be marked wrapped, so use the last row that actually has content.
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i]
+      const line = buffer.getLine(row.y)
+      const printed = line?.getCell ? line.translateToString(true) : row.text.trimEnd()
+      if (printed) {
+        logicalLine.numstatEnd = row.startIndex + printed.length
+        // Changing a blank cell to a printed space leaves the untrimmed text identical.
+        logicalLine.fingerprint += `\0${logicalLine.numstatEnd}`
+        break
+      }
+    }
+  }
+  return logicalLine
 }
 
 function hasQuoteAndOnePrintedTrailingSpace(

@@ -2,7 +2,7 @@ import type { MobileSessionGroups } from '../../../session/mobile-session-groups
 import {
   AGENT_SMART_KEY_STEP_MS,
   type AgentSmartKey
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+} from '#shared/terminal/input/agent-smart-keys'
 
 /**
  * Sends an agent key's writes, paced. Later writes belong to the same press, so a scroll after

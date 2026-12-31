@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { z } from 'zod'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -259,10 +260,9 @@ async function listAllAgentModels(ctx: HandlerContext): Promise<void> {
         return listedCatalog(agent, response.result)
       } catch (error) {
         if (
-          error instanceof RuntimeClientError &&
-          (error.code === 'method_not_found' ||
-            error.code === 'incompatible_runtime' ||
-            error.code === 'runtime_unavailable')
+          isMethodMissing(error, HOSTS_BEFORE.v1_4_288) ||
+          (error instanceof RuntimeClientError &&
+            (error.code === 'incompatible_runtime' || error.code === 'runtime_unavailable'))
         ) {
           throw error
         }
@@ -301,7 +301,7 @@ export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
         models.map(formatModelRow).join('\n')
       )
     } catch (error) {
-      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'Update Orca on the connected host and the workspace host to list agent models.'

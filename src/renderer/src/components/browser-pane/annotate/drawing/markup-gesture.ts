@@ -18,10 +18,10 @@ import {
   type TextInkBoxMeasurer
 } from './markup-shape-hit-test'
 
-export type DraggedShape = Exclude<MarkupShape, TextShape>
+type DraggedShape = Exclude<MarkupShape, TextShape>
 
 // A second pointer must not restart or steer the first pointer’s gesture.
-export type MarkupGesture =
+type MarkupGesture =
   | { kind: 'draw'; pointerId: number; shape: DraggedShape }
   | {
       kind: 'erase'

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { OrchestrationDb } from '../orchestration-db'
 import {
   settleWorkerRestUnreported,
@@ -10,6 +12,7 @@ import {
   listRetiredRunCandidates
 } from './settled-run-retention'
 import { deleteRetiredRun, retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
+import { hasSavedSleepingPane } from './settled-run-pane-liveness'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
 import '../dispatch-row-writer'
@@ -355,6 +358,43 @@ describe('settled Run retention', () => {
     expect(db!.runs.getRun(run.id)).toBeDefined()
   })
 
+  it('keeps a settled Run when its coordinator pane has a saved sleeping-agent record', () => {
+    const saved = createRunWithWorker('saved')
+    const unrecorded = createRunWithWorker('unrecorded')
+    settle(saved.run.id)
+    settle(unrecorded.run.id)
+    ageEveryTimestamp()
+    const paneKey = `tab_saved:${PANE_LEAF}`
+    const slept: SleepingAgentSessionRecord = {
+      paneKey,
+      worktreeId: 'wt-1',
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'session-a' },
+      prompt: '',
+      state: 'done',
+      capturedAt: 200,
+      updatedAt: 200
+    }
+    const store: Parameters<typeof hasSavedSleepingPane>[0] = {
+      getAllWorkspaceSessionPartitionIds: () => ['local', 'ssh:host'],
+      getWorkspaceSession: (hostId) =>
+        hostId === 'ssh:host'
+          ? {
+              ...getDefaultWorkspaceSession(),
+              sleepingAgentSessionsByPaneKey: { [paneKey]: slept }
+            }
+          : getDefaultWorkspaceSession()
+    }
+    const liveness = {
+      ...nobodyIsLive,
+      isLivePane: (paneKey: string) => hasSavedSleepingPane(store, paneKey)
+    }
+
+    expect(deleteRetiredRun(db!, saved.run.id, liveness)).toBe(false)
+    expect(db!.runs.getRun(saved.run.id)).toBeDefined()
+    expect(deleteRetiredRun(db!, unrecorded.run.id, liveness)).toBe(true)
+  })
+
   it('deletes acknowledged relay items past the window except the newest of each stream', () => {
     const { dispatchId } = createRunWithWorker('relay')
     for (const messageId of ['status_2', 'status_3', 'status_4']) {
@@ -442,6 +482,13 @@ describe('settled Run retention', () => {
     insertReq('old-dropped-awaiting', 1, 'dropped', { awaiting: 1 })
     insertReq('old-dropped-dispatched', 1, 'dropped', { linked: true })
     insertReq('recent-dropped', 1, 'dropped', { recent: true })
+
+    // Sent to a paired computer: its mail is there, and no card here shows it.
+    run(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at)
+       VALUES ('old-paired', 'root', 'bot-a', 'bot:b', 'handoff', 1, '{"peerConversation":"peerconv_1"}', ?)`,
+      LONG_AGO
+    )
 
     expireRows()
 

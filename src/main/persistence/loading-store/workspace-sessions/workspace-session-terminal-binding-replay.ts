@@ -2,9 +2,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { preserveMissingLeafRecordEntries } from '../../restoring-sessions/terminal-layout-normalization'
 
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
@@ -51,6 +51,189 @@ function ptyBindingMatchesExecutionHost(
   return owner === null || owner === executionHostId
 }
 
+type TabsByWorktree = WorkspaceSessionState['tabsByWorktree']
+type LayoutsByTabId = WorkspaceSessionState['terminalLayoutsByTabId']
+type TerminalLayout = LayoutsByTabId[string]
+
+type BindingReplay = {
+  priorTabs: TabsByWorktree
+  nextTabs: TabsByWorktree
+  priorLayouts: LayoutsByTabId
+  nextLayouts: LayoutsByTabId
+  recovery: TerminalBindingRecovery
+  targetIdForWorktree: (worktreeId: string) => string | null
+  executionHostId: ExecutionHostId | undefined
+  isAmbiguousTab: (tabId: string) => boolean
+  worktreeOfTab: (tabId: string) => string | undefined
+}
+
+/** Cross-snapshot duplicates can be moves; duplicates within either snapshot make replay ambiguous. */
+function createAmbiguousTabCheck(
+  priorTabs: TabsByWorktree,
+  nextTabs: TabsByWorktree
+): (tabId: string) => boolean {
+  let ambiguousTabIds: ReadonlySet<string> | undefined
+  return (tabId) => {
+    ambiguousTabIds ??= new Set([
+      ...collectAmbiguousTabIds(priorTabs),
+      ...collectAmbiguousTabIds(nextTabs)
+    ])
+    return ambiguousTabIds.has(tabId)
+  }
+}
+
+/** Looks up a tab's worktree in the incoming tabs, or in the prior ones for a worktree no longer listed. */
+function createWorktreeOfTab(
+  priorTabs: TabsByWorktree,
+  nextTabs: TabsByWorktree
+): (tabId: string) => string | undefined {
+  let worktreeIdByTabId: Map<string, string> | undefined
+  return (tabId) => {
+    if (!worktreeIdByTabId) {
+      worktreeIdByTabId = new Map()
+      for (const [worktreeId, tabs] of Object.entries({ ...priorTabs, ...nextTabs })) {
+        for (const tab of tabs) {
+          worktreeIdByTabId.set(tab.id, worktreeId)
+        }
+      }
+    }
+    return worktreeIdByTabId.get(tabId)
+  }
+}
+
+/** Whether a tab's lost pty may come back: its pane is still there and no terminated lease ended it. */
+function canRestoreTabPty(
+  replay: BindingReplay,
+  worktreeId: string,
+  tabId: string,
+  ptyId: string
+): boolean {
+  const { recovery } = replay
+  const incomingLayout = replay.nextLayouts[tabId]
+  const priorLeafId = Object.entries(replay.priorLayouts[tabId]?.ptyIdsByLeafId ?? {}).find(
+    ([, leafPtyId]) => leafPtyId === ptyId
+  )?.[0]
+  const paneWasRemoved =
+    incomingLayout !== undefined &&
+    priorLeafId !== undefined &&
+    !recovery.getTerminalLayoutLeafIds(incomingLayout.root).has(priorLeafId)
+  return (
+    !paneWasRemoved &&
+    ptyBindingMatchesExecutionHost(ptyId, replay.executionHostId) &&
+    recovery.isRestorablePtyBinding({
+      ptyId,
+      worktreeId,
+      targetId: replay.targetIdForWorktree(worktreeId),
+      tabId
+    })
+  )
+}
+
+/** The incoming tabs with lost ptys put back; the same object when nothing was lost. */
+function restoreTabBindings(replay: BindingReplay): TabsByWorktree {
+  const { priorTabs, nextTabs } = replay
+  if (nextTabs === priorTabs) {
+    return nextTabs
+  }
+  // Copy on write: the session can hold a window's sent objects, which callers still compare.
+  let restoredTabs: TabsByWorktree | undefined
+  for (const [worktreeId, tabs] of Object.entries(nextTabs)) {
+    const priorList = priorTabs[worktreeId]
+    if (!priorList || tabs === priorList) {
+      continue
+    }
+    let priorById: Map<string, (typeof priorList)[number]> | undefined
+    let restoredList: typeof tabs | undefined
+    for (const [index, tab] of tabs.entries()) {
+      if (tab.ptyId || replay.isAmbiguousTab(tab.id)) {
+        continue
+      }
+      priorById ??= new Map(priorList.map((candidate) => [candidate.id, candidate]))
+      const ptyId = priorById.get(tab.id)?.ptyId
+      if (ptyId && canRestoreTabPty(replay, worktreeId, tab.id, ptyId)) {
+        restoredList ??= [...tabs]
+        restoredList[index] = { ...tab, ptyId }
+      }
+    }
+    if (restoredList) {
+      restoredTabs ??= { ...nextTabs }
+      restoredTabs[worktreeId] = restoredList
+    }
+  }
+  return restoredTabs ?? nextTabs
+}
+
+/** The layout with lost pane ptys, buffers and titles put back, or undefined when none may come back. */
+function restoreLayout(
+  replay: BindingReplay,
+  tabId: string,
+  layout: TerminalLayout,
+  priorLayout: TerminalLayout | undefined
+): TerminalLayout | undefined {
+  if (!priorLayout?.ptyIdsByLeafId) {
+    return undefined
+  }
+  const incoming = layout.ptyIdsByLeafId ?? {}
+  const missing = Object.entries(priorLayout.ptyIdsByLeafId).filter(
+    ([leafId]) => incoming[leafId] === undefined
+  )
+  if (missing.length === 0 || replay.isAmbiguousTab(tabId)) {
+    return undefined
+  }
+  const { recovery } = replay
+  const incomingHasAnyBinding = Object.keys(incoming).length > 0
+  const liveLeafIds = recovery.getTerminalLayoutLeafIds(layout.root)
+  const worktreeId = replay.worktreeOfTab(tabId)
+  const targetId = worktreeId ? replay.targetIdForWorktree(worktreeId) : null
+  const restorable = missing.filter(([leafId, ptyId]) => {
+    if (
+      !liveLeafIds.has(leafId) ||
+      !ptyBindingMatchesExecutionHost(ptyId, replay.executionHostId)
+    ) {
+      return false
+    }
+    const binding = { ptyId, targetId, worktreeId, tabId, leafId }
+    return incomingHasAnyBinding
+      ? recovery.hasRestorableSshRemotePtyLease(binding)
+      : recovery.isRestorablePtyBinding(binding)
+  })
+  if (restorable.length === 0) {
+    return undefined
+  }
+  const restored = {
+    ...layout,
+    ptyIdsByLeafId: { ...Object.fromEntries(restorable), ...incoming }
+  }
+  for (const field of ['buffersByLeafId', 'scrollbackRefsByLeafId', 'titlesByLeafId'] as const) {
+    const entries = preserveMissingLeafRecordEntries(priorLayout[field], layout[field], liveLeafIds)
+    if (entries) {
+      restored[field] = entries
+    }
+  }
+  return restored
+}
+
+/** The incoming layouts with lost bindings put back; the same object when nothing was lost. */
+function restoreLayoutBindings(replay: BindingReplay): LayoutsByTabId {
+  const { priorLayouts, nextLayouts } = replay
+  if (nextLayouts === priorLayouts) {
+    return nextLayouts
+  }
+  let restoredLayouts: LayoutsByTabId | undefined
+  for (const [tabId, layout] of Object.entries(nextLayouts)) {
+    const priorLayout = priorLayouts[tabId]
+    if (layout === priorLayout) {
+      continue
+    }
+    const restored = restoreLayout(replay, tabId, layout, priorLayout)
+    if (restored) {
+      restoredLayouts ??= { ...nextLayouts }
+      restoredLayouts[tabId] = restored
+    }
+  }
+  return restoredLayouts ?? nextLayouts
+}
+
 /** Recover stale empty maps unless retirement proves a close; partial maps need live SSH lease proof. */
 export function preserveMissingWorkspaceSessionTerminalBindings(
   session: WorkspaceSessionState,
@@ -65,185 +248,30 @@ export function preserveMissingWorkspaceSessionTerminalBindings(
   ) {
     return session
   }
-
   const priorTabs = prior.tabsByWorktree ?? {}
   const nextTabs = session.tabsByWorktree ?? {}
-  const priorLayouts = prior.terminalLayoutsByTabId ?? {}
-  const nextLayouts = session.terminalLayoutsByTabId ?? {}
-  // Cross-snapshot duplicates can be moves; duplicates within either snapshot make replay ambiguous.
-  let ambiguousTabIds: ReadonlySet<string> | null = null
-  const getAmbiguousTabIds = (): ReadonlySet<string> => {
-    ambiguousTabIds ??= new Set<string>([
-      ...collectAmbiguousTabIds(priorTabs),
-      ...collectAmbiguousTabIds(nextTabs)
-    ])
-    return ambiguousTabIds
+  const replay: BindingReplay = {
+    priorTabs,
+    nextTabs,
+    priorLayouts: prior.terminalLayoutsByTabId ?? {},
+    nextLayouts: session.terminalLayoutsByTabId ?? {},
+    recovery: bindingRecovery,
+    targetIdForWorktree:
+      options.targetIdForWorktree ??
+      ((worktreeId) => bindingRecovery.getConnectionIdForWorktree(worktreeId)),
+    executionHostId: options.executionHostId,
+    isAmbiguousTab: createAmbiguousTabCheck(priorTabs, nextTabs),
+    worktreeOfTab: createWorktreeOfTab(priorTabs, nextTabs)
   }
-  const targetIdForWorktree =
-    options.targetIdForWorktree ??
-    ((worktreeId: string) => bindingRecovery.getConnectionIdForWorktree(worktreeId))
-
-  // Copy on write: the session can hold a window's sent objects, which callers still compare.
-  let restoredTabs: typeof nextTabs | undefined
-  let restoredLayouts: typeof nextLayouts | undefined
-
-  if (nextTabs !== priorTabs) {
-    for (const [worktreeId, tabs] of Object.entries(nextTabs)) {
-      const priorList = priorTabs[worktreeId]
-      if (!priorList || tabs === priorList) {
-        continue
-      }
-      let priorById: Map<string, (typeof priorList)[number]> | undefined
-      for (const [index, tab] of tabs.entries()) {
-        if (tab.ptyId) {
-          continue
-        }
-        if (getAmbiguousTabIds().has(tab.id)) {
-          continue
-        }
-        priorById ??= new Map(priorList.map((candidate) => [candidate.id, candidate]))
-        const priorTab = priorById.get(tab.id)
-        const incomingLayout = nextLayouts[tab.id]
-        const priorLayout = priorLayouts[tab.id]
-        const priorPtyLeafId = priorLayout
-          ? Object.entries(priorLayout.ptyIdsByLeafId ?? {}).find(
-              ([, ptyId]) => ptyId === priorTab?.ptyId
-            )?.[0]
-          : undefined
-        const bindingLeafWasRemoved =
-          incomingLayout !== undefined &&
-          priorPtyLeafId !== undefined &&
-          !bindingRecovery.getTerminalLayoutLeafIds(incomingLayout.root).has(priorPtyLeafId)
-        if (
-          priorTab?.ptyId &&
-          !bindingLeafWasRemoved &&
-          ptyBindingMatchesExecutionHost(priorTab.ptyId, options.executionHostId) &&
-          bindingRecovery.isRestorablePtyBinding({
-            ptyId: priorTab.ptyId,
-            worktreeId,
-            targetId: targetIdForWorktree(worktreeId),
-            tabId: tab.id
-          })
-        ) {
-          restoredTabs ??= { ...nextTabs }
-          const restored = restoredTabs[worktreeId] === tabs ? [...tabs] : restoredTabs[worktreeId]!
-          restored[index] = { ...tab, ptyId: priorTab.ptyId }
-          restoredTabs[worktreeId] = restored
-        }
-      }
-    }
-  }
-
-  let worktreeIdByTabId: Map<string, string> | null = null
-  const getWorktreeIdByTabId = (): Map<string, string> => {
-    if (!worktreeIdByTabId) {
-      worktreeIdByTabId = new Map<string, string>()
-      for (const [worktreeId, priorList] of Object.entries(priorTabs)) {
-        const tabs =
-          nextTabs !== priorTabs && Object.hasOwn(nextTabs, worktreeId)
-            ? nextTabs[worktreeId]
-            : priorList
-        if (!tabs) {
-          continue
-        }
-        for (const tab of tabs) {
-          worktreeIdByTabId.set(tab.id, worktreeId)
-        }
-      }
-      if (nextTabs !== priorTabs) {
-        for (const [worktreeId, tabs] of Object.entries(nextTabs)) {
-          if (Object.hasOwn(priorTabs, worktreeId)) {
-            continue
-          }
-          for (const tab of tabs) {
-            worktreeIdByTabId.set(tab.id, worktreeId)
-          }
-        }
-      }
-    }
-    return worktreeIdByTabId
-  }
-
-  if (nextLayouts !== priorLayouts) {
-    for (const [tabId, layout] of Object.entries(nextLayouts)) {
-      const priorLayout = priorLayouts[tabId]
-      if (layout === priorLayout || !priorLayout?.ptyIdsByLeafId) {
-        continue
-      }
-      const incoming = layout.ptyIdsByLeafId ?? {}
-      const missingPriorEntries = Object.entries(priorLayout.ptyIdsByLeafId).filter(
-        ([leafId]) => incoming[leafId] === undefined
-      )
-      if (missingPriorEntries.length === 0 || getAmbiguousTabIds().has(tabId)) {
-        continue
-      }
-      const incomingHasAnyBinding = Object.keys(incoming).length > 0
-      const liveLeafIds = bindingRecovery.getTerminalLayoutLeafIds(layout.root)
-      const worktreeId = getWorktreeIdByTabId().get(tabId)
-      const targetId = worktreeId ? targetIdForWorktree(worktreeId) : null
-      const restorableBindings = Object.fromEntries(
-        missingPriorEntries.filter(
-          ([leafId, ptyId]) =>
-            liveLeafIds.has(leafId) &&
-            ptyBindingMatchesExecutionHost(ptyId, options.executionHostId) &&
-            (incomingHasAnyBinding
-              ? bindingRecovery.hasRestorableSshRemotePtyLease({
-                  ptyId,
-                  targetId,
-                  worktreeId,
-                  tabId,
-                  leafId
-                })
-              : bindingRecovery.isRestorablePtyBinding({
-                  ptyId,
-                  targetId,
-                  worktreeId,
-                  tabId,
-                  leafId
-                }))
-        )
-      )
-      if (Object.keys(restorableBindings).length === 0) {
-        continue
-      }
-
-      const restoredLayout = { ...layout, ptyIdsByLeafId: { ...restorableBindings, ...incoming } }
-      restoredLayouts ??= { ...nextLayouts }
-      restoredLayouts[tabId] = restoredLayout
-      const buffersByLeafId = preserveMissingLeafRecordEntries(
-        priorLayout.buffersByLeafId,
-        layout.buffersByLeafId,
-        liveLeafIds
-      )
-      const scrollbackRefsByLeafId = preserveMissingLeafRecordEntries(
-        priorLayout.scrollbackRefsByLeafId,
-        layout.scrollbackRefsByLeafId,
-        liveLeafIds
-      )
-      const titlesByLeafId = preserveMissingLeafRecordEntries(
-        priorLayout.titlesByLeafId,
-        layout.titlesByLeafId,
-        liveLeafIds
-      )
-      if (buffersByLeafId) {
-        restoredLayout.buffersByLeafId = buffersByLeafId
-      }
-      if (scrollbackRefsByLeafId) {
-        restoredLayout.scrollbackRefsByLeafId = scrollbackRefsByLeafId
-      }
-      if (titlesByLeafId) {
-        restoredLayout.titlesByLeafId = titlesByLeafId
-      }
-    }
-  }
-
-  if (!restoredTabs && !restoredLayouts) {
+  const tabsByWorktree = restoreTabBindings(replay)
+  const terminalLayoutsByTabId = restoreLayoutBindings(replay)
+  if (tabsByWorktree === nextTabs && terminalLayoutsByTabId === replay.nextLayouts) {
     return session
   }
   return {
     ...session,
-    ...(restoredTabs ? { tabsByWorktree: restoredTabs } : {}),
-    ...(restoredLayouts ? { terminalLayoutsByTabId: restoredLayouts } : {})
+    ...(tabsByWorktree !== nextTabs ? { tabsByWorktree } : {}),
+    ...(terminalLayoutsByTabId !== replay.nextLayouts ? { terminalLayoutsByTabId } : {})
   }
 }
 

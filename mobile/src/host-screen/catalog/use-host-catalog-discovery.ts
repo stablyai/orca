@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { confirmedChatRows } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { ServerWorkspaces } from '../../worktree/execution-hosts/server-workspaces'

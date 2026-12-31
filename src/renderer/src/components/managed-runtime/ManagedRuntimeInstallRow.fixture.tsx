@@ -1,7 +1,7 @@
 import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation
-} from '../../../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/installation/managed-runtime-install'
 import { i18n } from '@/i18n/i18n'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ManagedRuntimeInstallRow } from './ManagedRuntimeInstallRow'

@@ -5,8 +5,10 @@ import {
   isInsideMarkdownFenceRange,
   skipMarkdownLineBreak,
   type MarkdownFenceRanges
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+} from '#shared/markdown/markdown-fence-scanner'
 import { hasTagInNestedFence, maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
+import { BLANK_LINE, INDENTED_CODE } from '#shared/markdown/markdown-code-span-scanner'
+import { createMarkdownIndentedCodeCursor } from '#shared/markdown/markdown-indented-code-cursor'
 
 // Match the slash menu and toolbar’s heading scales.
 export type ToggleHeadingVariant =
@@ -16,7 +18,7 @@ export type ToggleHeadingVariant =
   | 'heading-4'
   | 'heading-5'
 
-export const TOGGLE_HEADING_VARIANTS: readonly ToggleHeadingVariant[] = [
+const TOGGLE_HEADING_VARIANTS: readonly ToggleHeadingVariant[] = [
   'heading-1',
   'heading-2',
   'heading-3',
@@ -38,13 +40,13 @@ export type DetailsHtmlToken = MarkdownToken & {
   summaryHtml?: string
 }
 
-export type DetailsHtmlBlock = {
+type DetailsHtmlBlock = {
   raw: string
   openingAttributes: string
   inner: string
 }
 
-export type DetailsSummaryHtml = {
+type DetailsSummaryHtml = {
   attributes: string
   content: string
   rawLength: number
@@ -398,13 +400,34 @@ function hasOnlyEditableTags(
   return !HTML_TAG.test(allowedHtmlRemoved)
 }
 
+function hasTagInIndentedCode(inner: string, tag: RegExp): boolean {
+  const summary = inner.search(tag) === -1 ? null : extractDetailsSummaryHtml(inner)
+  if (!summary) {
+    return false
+  }
+  const body = inner.slice(summary.rawLength)
+  const firstLine = body.slice(0, findMarkdownLineEnd(body, 0))
+  // Prefix a blank or indented first line so 4-space HTML layout right after </summary> stays prose.
+  const source = BLANK_LINE.test(firstLine) || INDENTED_CODE.test(firstLine) ? `x${body}` : body
+  const isIndentedCode = createMarkdownIndentedCodeCursor(source, getMarkdownFenceRanges(source))
+  for (const match of source.matchAll(tag)) {
+    if (isIndentedCode(match.index)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function isEditableDetailsHtmlBlock(
   block: DetailsHtmlBlock,
   allowTagsInCode = true
 ): boolean {
   if (hasOnlyEditableTags(block, null, 1)) {
     // Opening the section would strip these tags from the nested code sample.
-    return !hasTagInNestedFence(block.inner, PARAGRAPH_OR_BREAK_TAG)
+    return (
+      !hasTagInNestedFence(block.inner, PARAGRAPH_OR_BREAK_TAG) &&
+      !hasTagInIndentedCode(block.inner, PARAGRAPH_OR_BREAK_TAG)
+    )
   }
   if (!allowTagsInCode) {
     return false

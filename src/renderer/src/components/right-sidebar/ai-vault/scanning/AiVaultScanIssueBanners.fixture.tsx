@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { aiVaultScanIssueText } from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
 import { AiVaultScanIssueBanners } from './AiVaultScanIssueBanners'
 
 const LONG_PATH =

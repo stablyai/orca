@@ -1,11 +1,12 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   createRuntimePath,
   deleteRuntimePath,
   writeRuntimeFile
 } from '../../../runtime/files/mutations/runtime-file-mutation-client'
 import { runtimePathExists } from '../../../runtime/files/metadata/runtime-file-metadata-client'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import {
   applyMarkdownTemplatePlaceholders,
   getMarkdownTemplateTitleForFileName,
@@ -14,10 +15,10 @@ import {
   type MarkdownDocumentTemplate
 } from '../markdown/documents/markdown-document-templates'
 import { requestMarkdownTemplateSelection } from '../markdown/documents/markdown-template-picker-request'
-import { clampUtf8TextPrefix, getUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { clampUtf8TextPrefix, getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { basename, joinPath } from '../../path'
 import type { EditorFileOperationProvenance } from './editor-file-operation-provenance'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 
 export type UntitledMarkdownFileInfo = {
   filePath: string
@@ -26,6 +27,7 @@ export type UntitledMarkdownFileInfo = {
   language: string
   isUntitled: true
   deleteUntouchedOnClose?: boolean
+  newlyCreatedUntitled?: true
   mode: 'edit'
   operationProvenance?: EditorFileOperationProvenance
 }
@@ -44,6 +46,7 @@ type CreateUntitledMarkdownOptions = {
   expectedSshConnectionGeneration?: number
   expectedExecutionHostId?: 'local' | `ssh:${string}`
   assertOperationCurrent?: () => void
+  isCurrentRequest?: () => boolean
 }
 
 /** Create a file and return openFile metadata; throw permission/collision exhaustion errors so callers cannot silently drop failures. */
@@ -69,10 +72,14 @@ export async function createUntitledMarkdownFile(
     expectedSshConnectionGeneration: options.expectedSshConnectionGeneration
   }
   const assertCurrent = (): void => {
+    if (options.isCurrentRequest?.() === false) {
+      throw new Error('Untitled file request canceled')
+    }
     if (options.operationProvenance) {
       requireOperationAssertion(options.assertOperationCurrent)()
     }
   }
+  assertCurrent()
   const templateContent = options.template
     ? await readMarkdownDocumentTemplateContent(context, options.template)
     : null
@@ -100,10 +107,10 @@ export async function createUntitledMarkdownFile(
               filename: fileName,
               now: options.now
             }))
+      assertCurrent()
       if (content !== null) {
         let written: Awaited<ReturnType<typeof writeRuntimeFile>>
         try {
-          assertCurrent()
           // Why guarded: only the empty file this create made may be filled, never another writer's.
           written = await writeRuntimeFile(
             context,
@@ -117,26 +124,30 @@ export async function createUntitledMarkdownFile(
         } catch (error) {
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
-          if (!recovered) {
-            await deleteRuntimePath(context, filePath).catch(() => undefined)
+          if (!recovered && !options.isCurrentRequest) {
+            // Nobody asked for this delete: a mapped drive's refusal leaves the file.
+            await deleteRuntimePath(context, filePath, false, {
+              permanent: isWslUncPath(filePath)
+            }).catch(() => undefined)
           }
           throw error
         }
+        assertCurrent()
         if (!written.ok) {
           continue
         }
       }
 
+      const hasInitialContent =
+        recovered?.content !== undefined || templateContent !== null || Boolean(newFile?.content)
       return {
         filePath,
         relativePath: fileName,
         worktreeId,
         language: detectLanguage(fileName),
         isUntitled: true,
-        deleteUntouchedOnClose:
-          recovered?.content !== undefined || templateContent !== null || newFile?.content
-            ? false
-            : undefined,
+        deleteUntouchedOnClose: hasInitialContent ? false : undefined,
+        ...(recovered || hasInitialContent ? {} : { newlyCreatedUntitled: true as const }),
         operationProvenance: options.operationProvenance,
         mode: 'edit'
       }
@@ -162,8 +173,12 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
   expectedSshConnectionGeneration?: number,
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`,
-  assertOperationCurrent?: () => void
+  assertOperationCurrent?: () => void,
+  isCurrentRequest?: () => boolean
 ): Promise<UntitledMarkdownFileInfo | null> {
+  if (isCurrentRequest?.() === false) {
+    return null
+  }
   if (operationProvenance) {
     requireOperationAssertion(assertOperationCurrent)()
   }
@@ -177,9 +192,12 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshConnectionGeneration
   }
   const templates = await listMarkdownDocumentTemplates(context, worktreePath)
+  if (isCurrentRequest?.() === false) {
+    return null
+  }
   const selection = await requestMarkdownTemplateSelection(templates)
 
-  if (selection.type === 'cancel') {
+  if (selection.type === 'cancel' || isCurrentRequest?.() === false) {
     return null
   }
 
@@ -189,8 +207,16 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshTargetId,
     expectedSshConnectionGeneration,
     expectedExecutionHostId,
-    assertOperationCurrent
+    assertOperationCurrent,
+    isCurrentRequest
   })
+}
+
+const GENERATED_UNTITLED_MARKDOWN_NAME = /^untitled(?:-\d+)?\.md$/i
+
+/** Whether `filePath` has a generated `untitled.md` / `untitled-N.md` basename (excluding recovered or named files). */
+export function isGeneratedUntitledMarkdownPath(filePath: string): boolean {
+  return GENERATED_UNTITLED_MARKDOWN_NAME.test(basename(filePath))
 }
 
 function untitledFileNameWith(extension: string): (attempt: number) => string {

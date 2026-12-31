@@ -1,11 +1,10 @@
-import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../../../../../shared/clipboard/clipboard-image'
-import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
-import {
-  readRemoteFilePreview,
-  type RendererRuntimeFilePreviewResult
-} from '../reads/runtime-paged-file-read'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '#shared/clipboard/clipboard-image'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import type { RendererRuntimeFilePreviewResult } from '../reads/runtime-paged-file-read'
+import { readRemoteChatImage, type ChatImageRead } from '../reads/runtime-chat-image-pieces'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import { readRemoteFileContent } from '../reads/runtime-remote-file-content'
+import { remoteWriteTooLargeError } from '../mutations/remote-write-request-limit'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { chatScratchFileAddress } from '../addressing/runtime-chat-scratch-file-address'
 import {
@@ -18,10 +17,11 @@ import {
   type TerminalArtifactGrantTarget
 } from './runtime-terminal-artifact-grant'
 
-type GrantReadOptions = 'chat-image' | { pageOversizedBinary: boolean }
+type GrantReadOptions = { chatImage: ChatImageRead } | { pageOversizedBinary: boolean }
 
 export async function readHostFilePreview(
-  unpinned: TerminalArtifactGrantTarget
+  unpinned: TerminalArtifactGrantTarget,
+  chatImage: ChatImageRead
 ): Promise<RendererRuntimeFilePreviewResult> {
   const pinned = pinTerminalArtifactGrantTarget(unpinned)
   const granted = await acquireTerminalArtifactGrant(pinned)
@@ -29,9 +29,9 @@ export async function readHostFilePreview(
     throw new Error(`File not found on its host: ${pinned.absolutePath}`)
   }
   return readRuntimeTerminalArtifactContent(
-    { ...pinned, absolutePath: granted.absolutePath, grantId: granted.grantId },
+    { ...pinned, ...granted },
     filePreviewForPath(granted.absolutePath)?.kind === 'image'
-      ? 'chat-image'
+      ? { chatImage }
       : { pageOversizedBinary: false }
   )
 }
@@ -70,8 +70,8 @@ export async function readHostFileOutsideWorkspaces(args: {
 }
 
 /** Reads a host file outside every workspace through its grant, renewing a lapsed or stale one. */
-export async function readRuntimeTerminalArtifactContent(
-  unpinned: TerminalArtifactGrantTarget & { grantId: string },
+async function readRuntimeTerminalArtifactContent(
+  unpinned: TerminalArtifactGrantTarget & { grantId: string; byteLength?: number },
   options: GrantReadOptions
 ): Promise<RuntimeReadableFileContent> {
   const args = pinTerminalArtifactGrantTarget(unpinned)
@@ -87,12 +87,15 @@ export async function readRuntimeTerminalArtifactContent(
   if (!renewed) {
     throw new Error(`File not found on its host: ${args.absolutePath}`)
   }
-  const content = await readThroughGrant({ ...args, grantId: renewed.grantId }, options)
+  const content = await readThroughGrant(
+    { ...args, grantId: renewed.grantId, byteLength: renewed.byteLength },
+    options
+  )
   return renewed.readOnly ? { ...content, readOnly: true } : content
 }
 
 async function readThroughGrant(
-  args: TerminalArtifactGrantTarget & { grantId: string },
+  args: TerminalArtifactGrantTarget & { grantId: string; byteLength?: number },
   options: GrantReadOptions
 ): Promise<RuntimeReadableFileContent> {
   const address = {
@@ -102,13 +105,10 @@ async function readThroughGrant(
     absolutePath: args.absolutePath,
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
   }
-  if (options === 'chat-image') {
+  if ('chatImage' in options) {
     // The image cache needs bytes, while editor previews can stream a media URL.
-    return readRemoteFilePreview(address, {
-      pageOversized: true,
-      preferBinaryBytes: true,
-      maxPagedBytes: CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
-    })
+    const chatImage = { ...options.chatImage, byteLength: args.byteLength }
+    return readRemoteChatImage(address, chatImage, CLIPBOARD_IMAGE_MAX_SOURCE_BYTES)
   }
   const content = await readRemoteFileContent(address, options)
   return {
@@ -124,6 +124,8 @@ function grantCanSave(content: RuntimeReadableFileContent): boolean {
   return (
     !content.isBinary &&
     content.content.length <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES &&
-    new TextEncoder().encode(content.content).byteLength <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES
+    new TextEncoder().encode(content.content).byteLength <= TERMINAL_ARTIFACT_WRITE_MAX_BYTES &&
+    // Why: escaping can push smaller text past the one request a grant saves in.
+    remoteWriteTooLargeError(content.content) === null
   )
 }

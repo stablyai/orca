@@ -1,11 +1,11 @@
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   isRenewableGrantError,
   renewRestoredHostFileGrant,
   type TerminalArtifactGrantTarget
 } from '../grants/runtime-terminal-artifact-grant'
 import { statRemoteRuntimeFile, type RuntimeRemoteFileAddress } from './runtime-file-range-client'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The host refused to renew the grant; its words say why (moved file, older host). */
 export class HostFileGrantRenewalError extends Error {
@@ -29,7 +29,7 @@ export async function liveGrantId(
     return current
   } catch (error) {
     // Why: hosts that stream granted chunks but predate their stat can't say; the download will.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_252)) {
       return current
     }
     if (!isRenewableGrantError(error)) {

@@ -82,7 +82,8 @@ export const ORCA_ACCOUNT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountSignInFlowParams,
-    handler: async ({ flowId }, ctx) => (await server()).cancelSignIn(flowOwner(ctx), flowId)
+    handler: async ({ flowId }, ctx): Promise<RpcResultByMethod['orcaAccount.signIn.cancel']> =>
+      (await server()).cancelSignIn(flowOwner(ctx), flowId)
   }),
   defineMethod({
     name: 'orcaAccount.selectOrg',
@@ -113,7 +114,7 @@ export const ORCA_ACCOUNT_METHODS = [
       await new Promise<void>((resolve) => {
         const unsubscribe = account.onChanged((status) => emit({ type: 'status', status }))
         const subscriptionId = `orca-account-${connectionId ?? 'inproc'}-${++subscriptionSeq}`
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             unsubscribe()
@@ -133,7 +134,7 @@ export const ORCA_ACCOUNT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: OrcaAccountUnsubscribeParams,
     handler: async ({ subscriptionId }, { runtime }) => {
-      runtime.cleanupSubscription(subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(subscriptionId)
       return { unsubscribed: true }
     }
   })

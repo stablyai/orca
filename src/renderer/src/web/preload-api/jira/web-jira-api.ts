@@ -1,7 +1,6 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { readRuntimeJiraPayload } from '../../../runtime/jira/runtime-jira-payload-stream'
-import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -23,21 +22,12 @@ function jiraCall<Method extends JiraMethod>(
 }
 
 // Why: issue bodies with inline images exceed the 1 MiB socket frame, so stream them in chunks.
-async function readJiraPayload<Method extends 'getIssue' | 'issueComments'>(
-  streamMethod: `${Method}Stream`,
-  fallbackMethod: Method,
+function readJiraPayload<Method extends 'getIssue' | 'issueComments'>(
+  method: Method,
   args: RpcSendParams<`jira.${Method}`>
 ): Promise<JiraReply<Method>> {
   const target = { kind: 'environment', environmentId: requireActiveEnvironment().id } as const
-  try {
-    return await readRuntimeJiraPayload<JiraReply<Method>>(target, `jira.${streamMethod}`, args)
-  } catch (error) {
-    if (!(error instanceof RuntimeRpcCallError) || error.code !== 'method_not_found') {
-      throw error
-    }
-    // Older servers lack payload streaming but return text-only details one-shot.
-    return jiraCall(fallbackMethod, args)
-  }
+  return readRuntimeJiraPayload<JiraReply<Method>>(target, `jira.${method}Stream`, args)
 }
 
 export function createWebJiraApi(): PreloadApi['jira'] {
@@ -54,7 +44,7 @@ export function createWebJiraApi(): PreloadApi['jira'] {
     searchIssues: ({ requestId: _requestId, ...args }) => jiraCall('searchIssues', args),
     cancelSearchIssues: () => Promise.resolve(),
     listIssues: (args) => jiraCall('listIssues', args),
-    getIssue: (args) => readJiraPayload('getIssueStream', 'getIssue', args),
+    getIssue: (args) => readJiraPayload('getIssue', args),
     lookupIssueSummary: ({ requestId: _requestId, ...args }) =>
       jiraCall('lookupIssueSummary', args),
     cancelIssueSummary: () => Promise.resolve(),
@@ -69,7 +59,7 @@ export function createWebJiraApi(): PreloadApi['jira'] {
     cancelGenerateIssueSummary: () => Promise.resolve(),
     updateIssue: (args) => jiraCall('updateIssue', args),
     addIssueComment: (args) => jiraCall('addIssueComment', args),
-    issueComments: (args) => readJiraPayload('issueCommentsStream', 'issueComments', args),
+    issueComments: (args) => readJiraPayload('issueComments', args),
     listProjects: (args) => jiraCall('listProjects', args),
     listFavouriteFilters: (args) => jiraCall('listFavouriteFilters', args),
     listIssueTypes: (args) => jiraCall('listIssueTypes', args),

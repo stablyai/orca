@@ -53,7 +53,7 @@ export function programStatusFacetFromRecord(
 }
 
 /** The fields that make a facet news; `observedAt` is delivery metadata. */
-export function programStatusFacetContent(
+function programStatusFacetContent(
   facet: ProgramStatusFacet
 ): readonly [ProgramStatusState, ProgramStatusKind?, number?, string?] {
   return [facet.state, facet.kind, facet.progress, facet.message]

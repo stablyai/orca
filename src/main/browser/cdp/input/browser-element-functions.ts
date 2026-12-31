@@ -57,6 +57,8 @@ export const FILL_ELEMENT_FUNCTION = `function (value) {
 }`
 
 export const FOCUS_ELEMENT_FUNCTION = `function () {
+  // Focus would stay where it was and send the next typed text to that field.
+  if (this.matches(':disabled')) return 'it is disabled';
   this.focus();
   return null;
 }`
@@ -80,6 +82,41 @@ export const SELECT_OPTION_TARGET_FUNCTION = `function () {
     return 'it is ' + (role ? 'a ' + role : '<' + this.localName + '>') + ', not a <select>; click it and choose the option instead';
   }
   return this.matches(':disabled') ? 'it is disabled' : null;
+}`
+
+// Scrolls what a mouse wheel in the middle of the view would reach. Instant, because the next scroll
+// would cut a smooth one short. Returns false in a selected iframe if the outer page has to scroll.
+export const SCROLL_VIEW_FUNCTION = `function (distance) {
+  const doc = this.ownerDocument;
+  const view = doc.defaultView;
+  const by = { top: distance, behavior: 'instant' };
+  const scrollPage = () => {
+    if (view !== view.top) return false;
+    view.scrollBy(by);
+    return true;
+  };
+  const overflow = (node) => view.getComputedStyle(node).overflowY;
+  const page = doc.scrollingElement ?? this;
+  const pageOverflow = overflow(this) === 'visible' && doc.body ? overflow(doc.body) : overflow(this);
+  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) return scrollPage();
+  const x = view.innerWidth / 2;
+  const y = view.innerHeight / 2;
+  let node = doc.elementFromPoint(x, y);
+  for (let inner; (inner = node?.shadowRoot?.elementFromPoint(x, y)) && inner !== node; ) node = inner;
+  let hasPanel = false;
+  for (; node && node !== page; node = node.assignedSlot ?? node.parentElement ?? node.getRootNode().host) {
+    const style = view.getComputedStyle(node);
+    if (/auto|scroll/.test(style.overflowY) && node.scrollHeight - node.clientHeight > 1) {
+      // Also at its end: the page locked behind a dialog must not move instead.
+      hasPanel = true;
+      const before = node.scrollTop;
+      node.scrollBy(by);
+      if (node.scrollTop !== before || /contain|none/.test(style.overscrollBehaviorY)) break;
+    }
+    // A fixed dialog does not scroll with the panel it sits in.
+    if (style.position === 'fixed') break;
+  }
+  return hasPanel || scrollPage();
 }`
 
 // Returns true for a file input; anything else is clicked so the picker it opens can be caught.

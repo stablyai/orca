@@ -1,6 +1,6 @@
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { hydrateRepoDisplayName } from '#shared/repository/repo-display-name'
 import { getDefaultRepoHookSettings } from '../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { sanitizeRepoIcon } from '../../../shared/repository/appearance/repo-icon'
@@ -13,9 +13,9 @@ import { sanitizeAgentWorkspaceTrustDecision } from '../../../shared/agent-launc
 import {
   sanitizeForkSyncMode,
   sanitizeGitRemoteIdentity,
-  sanitizeRepoProjectHostSetupMethod,
-  sanitizeRepoUpstream
+  sanitizeRepoProjectHostSetupMethod
 } from './repo-sanitization'
+import { sanitizeRepoUpstream } from '#shared/repository/repo-row-normalization'
 import {
   normalizeCustomWorktreeVisibilitySources,
   normalizeWorktreeVisibilitySourcePreferences
@@ -26,15 +26,6 @@ export function repoGitUsernameCacheKey(
   repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>
 ): string {
   return `${getRepoExecutionHostId(repo)}\u0000${repo.path}`
-}
-
-// Some saved projects lack a name. Settings search and sidebar initials require a string.
-function hydrateRepoDisplayName(repo: Repo): string {
-  if (typeof repo.displayName === 'string') {
-    return repo.displayName
-  }
-  const basename = typeof repo.path === 'string' ? getRuntimePathBasename(repo.path) : ''
-  return basename || (typeof repo.id === 'string' ? repo.id : '')
 }
 
 export function hydrateRepo(repo: Repo, gitUsernameCache: ReadonlyMap<string, string>): Repo {

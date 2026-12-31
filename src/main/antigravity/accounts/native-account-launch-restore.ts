@@ -37,6 +37,7 @@ export {
 
 export type AntigravityLaunchPrepareDeps = {
   store: AntigravityAccountStore
+  withLaunchSelection: <T>(prepare: () => Promise<T>) => Promise<T>
   readWithoutPrompt?: () => Promise<AntigravityQuietRead>
   logins: AntigravityLoginReader
   launchRestore?: AntigravityLaunchRestore
@@ -126,7 +127,7 @@ export async function prepareAntigravityLoginForLaunch(
 ): Promise<string | null> {
   const seen: AntigravityLoginEvidence = {}
   try {
-    return await prepareLogin(deps, options, seen)
+    return await deps.withLaunchSelection(() => prepareLogin(deps, options, seen))
   } catch (error) {
     throw new AntigravityLaunchRestoreError(
       error,

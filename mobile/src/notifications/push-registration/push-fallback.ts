@@ -1,10 +1,11 @@
-import { waitForPromiseWithSignal } from '../../../../src/shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { HostPushSupportCompletion } from './host-push-registration-state'
 import { getDevicePushToken } from './push-token'
 
 export async function waitForPushFallback(
   hosts: readonly (HostPushSupportCompletion | null)[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  liveRegistration?: HostPushSupportCompletion['registration']
 ): Promise<'no-token' | 'unsupported-host' | null> {
   const pending = new AbortController()
   const cancel = () => pending.abort()
@@ -31,7 +32,7 @@ export async function waitForPushFallback(
     ])
     const token = waitForPromiseWithSignal(getDevicePushToken(), pending.signal)
     // Only eligible evidence wins early; either negative answer must wait for the other source.
-    return await Promise.race([
+    const fallback = await Promise.race([
       token.then(async (value) =>
         value === null
           ? ('no-token' as const)
@@ -47,6 +48,11 @@ export async function waitForPushFallback(
             : null
       )
     ])
+    // A token refresh can queue a replacement registration while the current attempt settles.
+    while (!fallback && liveRegistration?.pending) {
+      await waitForPromiseWithSignal(liveRegistration.pending, pending.signal)
+    }
+    return fallback
   } catch (error) {
     if (pending.signal.aborted) {
       return null

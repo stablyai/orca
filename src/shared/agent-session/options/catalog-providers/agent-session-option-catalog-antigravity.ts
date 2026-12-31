@@ -1,8 +1,8 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import { removeAgentArgOption } from '../launch/agent-session-option-agent-args'
 import {
-  quoteStartupArg,
   tokenizeStartupCommand,
+  typedStartupArgQuoter,
   type AgentStartupShell
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
@@ -21,9 +21,7 @@ export const ANTIGRAVITY_EFFORT_LEVELS = [
 
 export type AntigravityEffortLevel = (typeof ANTIGRAVITY_EFFORT_LEVELS)[number]
 
-export const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(
-  `^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`
-)
+const ANTIGRAVITY_LEVEL_SUFFIX = new RegExp(`^(.+)[-:](${ANTIGRAVITY_EFFORT_LEVELS.join('|')})$`)
 
 /** A leveled Antigravity id names its effort, so no separate effort may override it (#45701). */
 export function isAntigravityLeveledModel(agent: string, modelId: string): boolean {
@@ -89,7 +87,7 @@ export function removeAntigravityEffortArgs(agentArgs: string, shell: AgentStart
   if (tokens.ok) {
     const kept = removeAgentArgOption('antigravity', tokens.tokens, ANTIGRAVITY_EFFORT_FLAGS)
     if (kept.length !== tokens.tokens.length) {
-      return kept.map((token) => quoteStartupArg(token, shell)).join(' ')
+      return kept.map(typedStartupArgQuoter(agentArgs, shell)).join(' ')
     }
   }
   return agentArgs

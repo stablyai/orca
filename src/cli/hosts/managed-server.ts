@@ -1,17 +1,18 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
   ORCAD_UPDATE_LEGACY_CHATS_CODE,
   isOrcadUncountedTerminalsDeferral,
   isOrcadUpdateChatsDeferral
-} from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/host-runtime-capabilities'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { MANAGED_SERVER_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { printResult } from '../output/command-result-output'
 import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatManagedServerStatus } from './managed-server-format'
 import { reportAfterClosedConnection } from './managed-server-reconnect'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -49,7 +50,7 @@ async function callManagedServer<Method extends ManagedServerMethod>(
       readOnly ? undefined : { timeoutMs: MANAGED_SERVER_ACTION_TIMEOUT_MS }
     )
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_224)) {
       throw unsupported()
     }
     // The runtime continues the action after this client times out.

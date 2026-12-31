@@ -1,12 +1,12 @@
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import { continuingStructuredAgentSessionCompilerPermission } from '../delivery/structured-agent-session-handing-over'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+  savedChatPermissionMode,
+  structuredAgentPermissionModes
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
 /** null for unregistered agents or agents without permission modes. */
@@ -22,8 +22,9 @@ export function structuredAgentSessionImmediatePermission(
   deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'isReadOnlySession'>,
   record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'permissionMode'>
 ): AgentChatPermissionChoice | null {
-  const support = agentChatPermissionModes(record.provider)
-  if (!support || !deps.agents.definition(record.provider)) {
+  const definition = deps.agents.definition(record.provider)
+  const support = structuredAgentPermissionModes(record.provider, definition?.permissionModes)
+  if (!support || !definition) {
     return null
   }
   // A read-only run (a look or a tidy-up) launches asking whatever its chat chose, and Orca's

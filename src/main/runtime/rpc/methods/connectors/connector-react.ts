@@ -14,7 +14,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 
 /** The message a react goes on: the one the cloud named. From an older cloud, on GitHub the comment
  *  by its link, in Slack the thread's first message; Linear's links name no message it can find. */
-export function wakingMessageRef(
+function wakingMessageRef(
   woken: BotWakingPlace,
   conversation: BotRequestConversation
 ): string | null {
@@ -51,7 +51,7 @@ export const CONNECTOR_REACT_METHOD = defineMethod({
     if (textOnly) {
       throw textOnly
     }
-    const { turn, conversation } = runtime.bots.enabled()
+    const { turn, conversation } = runtime.parts.bots.records.enabled()
       ? await readBotTurn(runtime, runtime.parts.orchestration.getOrchestrationDb(), sessionId)
       : { turn: null, conversation: null }
     const ref = conversation && turn?.wokenAt ? wakingMessageRef(turn.wokenAt, conversation) : null

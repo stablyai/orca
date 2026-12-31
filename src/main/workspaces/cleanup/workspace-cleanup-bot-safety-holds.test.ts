@@ -40,6 +40,8 @@ import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost
 } from './workspace-cleanup-bot-usage-limit'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 
@@ -83,7 +85,8 @@ function createFeatureWorktree(branch: string): {
 } {
   const root = makeTempDir('orca-bot-safety-')
   const repoPath = join(root, 'repo')
-  const worktreePath = join(root, 'wt-bot')
+  // Git lists checkouts with forward slashes on Windows, and a worktree's id carries that path.
+  const worktreePath = join(root, 'wt-bot').replaceAll('\\', '/')
   execFileSync('git', ['init', '-b', 'main', repoPath], { encoding: 'utf8', env: testGitEnv() })
   writeFileSync(join(repoPath, 'README.md'), 'init\n')
   git(repoPath, ['add', 'README.md'])
@@ -154,7 +157,16 @@ afterEach(() => {
   }
 })
 
+// Unanswered, a temp folder's drive other than C: may lead into a stopped WSL distro, and cleanup keeps it.
+lastKnownWslMappedDrives.set(tmpdir().charAt(0).toUpperCase(), {
+  share: null,
+  at: 0,
+  lookup: 'read'
+})
+
 describe('bot worktree auto-cleanup mandatory safety invariants', () => {
+  installRealWorkerThreadChildProcesses()
+
   it('Safety #2: never bypasses fail-closed protections for shared-folder members on SQLITE_CORRUPT', async () => {
     const { repo, worktreePath, worktreeId, headOid } =
       createFeatureWorktree('bot/shared-folder-wt')
@@ -194,6 +206,8 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
           host: { readStoreInstallationId: async () => undefined },
           orchestration: {
             getExistingOrchestrationDb: () => {
@@ -210,12 +224,9 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     })
     expect(workspaces[0]!.localFolderKey).toBe('folder:shared-folder-1')
     expect(workspaces[0]!.input.blockers).toContain('bot-storage-unverified')
+    const { input, policy } = workspaces[0]!
     expect(
-      evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     ).toEqual({ action: 'keep', cause: 'bot-storage-unverified', reason: 'merged' })
   })
 
@@ -396,6 +407,8 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
+          bots: {},
           host: { readStoreInstallationId: async () => undefined },
           orchestration: { getExistingOrchestrationDb: () => null },
           commands: { hostPRCache: null },
@@ -407,12 +420,9 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       readPairedFolderChildren: async () => ({ complete: true, children: [] })
     })
     expect(workspaces[0]!.input.blockers).toContain('bot-work-active')
+    const { input, policy } = workspaces[0]!
     expect(
-      evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     ).toEqual({ action: 'keep', cause: 'bot-work-active', reason: 'merged' })
   })
 
@@ -545,6 +555,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         parts: {
+          events: { clientEvents: { on: () => () => {} } },
           host: { getLocalProvider: () => ({ listProcesses: async () => [] }) },
           queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
         }

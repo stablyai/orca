@@ -61,7 +61,7 @@ export function assertOrcadMigrationShellHistoryValid(
   }
 }
 
-export type OrcadShellHistoryInstall = {
+type OrcadShellHistoryInstall = {
   migration: OrcadMigrationRequestIdentity
   root: string
   /** This host's getHistoryRoot(). */

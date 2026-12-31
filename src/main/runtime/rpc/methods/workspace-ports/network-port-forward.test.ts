@@ -13,11 +13,11 @@ function runtime(): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only these accessors; OrcaRuntimeService is a class, so a structural double cannot satisfy it without the cast.
   return {
     parts: {
+      events: { subscriptions: { register: () => {} } },
       host: {
         getRuntimeId: () => 'runtime-a'
       }
-    },
-    registerSubscriptionCleanup: () => {}
+    }
   } as unknown as OrcaRuntimeService
 }
 

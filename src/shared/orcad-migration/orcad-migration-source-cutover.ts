@@ -16,7 +16,7 @@ import { isOrcadMigrationLocalWslSource } from './orcad-migration-source-kind'
 export const ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION = 1
 export const MAX_ORCAD_MIGRATION_SOURCE_CUTOVERS = 4
 
-export const ORCAD_MIGRATION_SOURCE_CUTOVER_PHASES = [
+const ORCAD_MIGRATION_SOURCE_CUTOVER_PHASES = [
   'source-fenced',
   'destination-staged',
   'destination-committed',

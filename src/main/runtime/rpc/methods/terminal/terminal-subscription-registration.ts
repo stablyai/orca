@@ -1,11 +1,12 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeEvents } from '../../../events/runtime-events-contract'
 import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
 import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
 import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
-type RegistrationRuntime = Pick<OrcaRuntimeService, 'registerOwnedSubscriptionCleanup'> & {
+type RegistrationRuntime = {
   parts: {
+    events: { subscriptions: Pick<RuntimeEvents['subscriptions'], 'registerOwned'> }
     ptyHost: Pick<PtyHostPart, 'subscribeToPtyExit'>
     screens: Pick<HeadlessScreensPart, 'holdHeadlessTerminalThroughExit'>
     views: Pick<
@@ -20,7 +21,7 @@ type RegistrationRuntime = Pick<OrcaRuntimeService, 'registerOwnedSubscriptionCl
 }
 
 /** `ptyExited`: the PTY's exit released the stream, so its last output should still go out. */
-export type TerminalSubscriptionTeardown = (release: { ptyExited: boolean }) => void
+type TerminalSubscriptionTeardown = (release: { ptyExited: boolean }) => void
 
 /** One `terminal.subscribe` request, addressable from admission until it is released. */
 export type TerminalSubscriptionRegistration = {
@@ -152,7 +153,7 @@ export function registerTerminalSubscription({
   // Dead sockets provide pre-aborted signals; do not evict a live slot for one.
   const registryEntry = requestSignal?.aborted
     ? null
-    : runtime.registerOwnedSubscriptionCleanup(
+    : runtime.parts.events.subscriptions.registerOwned(
         subscriptionId,
         () => {
           try {

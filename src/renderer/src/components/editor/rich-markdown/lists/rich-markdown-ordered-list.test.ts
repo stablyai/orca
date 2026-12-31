@@ -241,6 +241,26 @@ describe('blocks inside ordered list items', () => {
       ]
     ],
     [
+      'a four-space sibling after a tab-indented nested item',
+      '1. a\n\t1. b\n    2. c\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'a double-tab nested item under a space-indented item',
+      '1. a\n   1. b\n\t\t1. c\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
       'lazy continuation of a blockquote inside a nested item',
       '1. a\n   1. b\n      > q\n   text\n2. end',
       [
