@@ -36,7 +36,7 @@ const named = new Map<string, { start: NamedPaneStart; done: Promise<unknown> }>
 export const namedPaneStart = (paneKey: string | null | undefined): NamedPaneStart | undefined =>
   paneKey ? named.get(paneKey)?.start : undefined
 
-function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
+export function transcriptOwner(router: ClaudeProfileRouter, path: string | undefined) {
   const dir = folders.claudeTranscriptConfigDir(path)
   if (!dir) {
     return
