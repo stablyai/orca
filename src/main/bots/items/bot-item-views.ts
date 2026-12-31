@@ -87,7 +87,7 @@ export async function botItemViewsFromRows(
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
-        deps.join.linkView(link, workers.get(link.ref), automationsById, rows.linkedItems[link.ref])
+        deps.join.linkView(link, workers.get(link.ref), automationsById)
       ),
       version: item.version,
       lastEventId: botItemEventId(item.lastEventId),

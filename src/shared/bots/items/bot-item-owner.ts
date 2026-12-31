@@ -109,13 +109,20 @@ export function parseBotItemMailOwnerSourced(payload: string | null | undefined)
 }
 
 /** The uids of the items an item-mail JSON payload changed. */
-export function parseBotItemMailUids(payload: string | null | undefined): string[] {
+export const parseBotItemMailUids = (payload: string | null | undefined): string[] =>
+  botItemMailField(payload, 'uid')
+
+/** The ids of the events an item-mail JSON payload tells of. */
+export const parseBotItemMailEventIds = (payload: string | null | undefined): string[] =>
+  botItemMailField(payload, 'eventId')
+
+function botItemMailField(payload: string | null | undefined, field: 'uid' | 'eventId'): string[] {
   const parsed = botItemMailPayload(payload, 'botItems')
   const items: unknown = parsed && 'botItems' in parsed ? parsed.botItems : null
   return Array.isArray(items)
     ? items.flatMap((item: unknown) =>
-        item && typeof item === 'object' && 'uid' in item && typeof item.uid === 'string'
-          ? [item.uid]
+        item && typeof item === 'object' && typeof Reflect.get(item, field) === 'string'
+          ? [String(Reflect.get(item, field))]
           : []
       )
     : []

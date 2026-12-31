@@ -18,7 +18,7 @@ describe('Waiting items', () => {
     return store
   }
 
-  function addWorking(store: BotItemsStore): string {
+  function addWorking(store: BotItemsStore, actsForAccounts?: string[]): string {
     return store.add(
       {
         ownerBotId: BOT.botId,
@@ -26,7 +26,8 @@ describe('Waiting items', () => {
         source: { kind: 'home', title: null },
         title: 'Ship it',
         status: 'working',
-        links: []
+        links: [],
+        actsForAccounts
       },
       BOT
     ).uid
@@ -39,8 +40,16 @@ describe('Waiting items', () => {
       store.link(uid, [{ kind: 'item', ref: String(store.get(on)?.number) }], BOT)
     }
     const stands = (uid: string) =>
-      store.list({ botId: 'bot', statuses: ['waiting'], withStops: true, limit: 9 }).stops?.[uid]
-        ?.orcaWakes
+      !store
+        .stopped({
+          botId: 'bot',
+          chatIds: ['home'],
+          said: [],
+          again: [],
+          now: Date.now(),
+          limit: 9
+        })
+        .some(({ item }) => item.uid === uid)
     const owed = () => {
       const events = store.owedMail(0).mails.flatMap(({ changes }) => changes)
       store.markMailSent(events.map(({ event }) => event.id))
@@ -61,10 +70,31 @@ describe('Waiting items', () => {
     store.ownerStatus({ uids: [first], to: 'done' }, OWNER)
     expect(owed()).toEqual([[2, 'Item 1 "Ship it" is Done.']])
 
-    // Two that wait for each other stand on nothing.
-    store.set(first, { status: 'working' }, BOT)
+    // Told once: no second mail after 3 days on the same wait. One put off holds nothing up.
+    const late = Date.now() + 9 * 24 * 60 * 60 * 1000
+    expect(store.waitingCheckBacks(late, ['bot'], [])).toEqual([])
+    store.ownerStatus({ uids: [first], to: 'planned' }, OWNER)
+    expect(stands(second)).toBe(false)
+
+    // Two that wait for each other hear of it after 3 days.
     waitFor(first, second)
-    expect([stands(first), stands(second)]).toEqual([false, false])
+    store.set(second, { status: 'working' }, BOT)
+    waitFor(second, first)
+    expect(store.waitingCheckBacks(late, ['bot'], []).map(({ uid }) => uid)).toEqual([
+      first,
+      second
+    ])
+    owed()
+
+    // Closed together: the one that waited has nothing left to hear.
+    store.ownerStatus({ uids: [first, second], to: 'done' }, OWNER)
+    expect(owed().filter(([, text]) => text)).toEqual([])
+
+    // A closed item is named only to the people it is for.
+    const [mine, kims] = [addWorking(store), addWorking(store, ['acct-kim'])]
+    waitFor(kims, mine)
+    store.ownerStatus({ uids: [mine], to: 'done' }, OWNER)
+    expect(owed()).toEqual([[5, 'Item 4 is Done.']])
   })
 
   it('keeps an older file’s items and links through the migration that adds Waiting', () => {

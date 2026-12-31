@@ -1,13 +1,10 @@
 // Bot item list filters and shared account scoping.
-import type { BotItemStopFact } from '../chats/bot-active-work'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import {
   getProvenWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
 } from '#shared/workspace-attachments/workspace-reference-identity'
-import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
-import { WAITS_FOR_OPEN_ITEM_SQL } from './bot-item-waits-for-item'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -32,8 +29,6 @@ export type BotItemListQuery = {
   awakeAt?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
-  /** Also what each item's stop hangs on. */
-  withStops?: boolean
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
@@ -54,43 +49,6 @@ export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
         sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
         args: [JSON.stringify(accounts)]
       }
-}
-
-export function readStopFacts(
-  db: SyncDatabase,
-  uids: readonly string[]
-): Record<string, BotItemStopFact> {
-  return Object.fromEntries(
-    db
-      .prepare(
-        `SELECT facts.*, COALESCE(
-           (SELECT created_at FROM item_events WHERE id = facts.since), made) AS at
-         FROM (SELECT items.uid, items.created_at AS made,
-           MAX(
-             COALESCE((SELECT MAX(added_event) FROM item_links
-               WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')), 0),
-             COALESCE((SELECT id FROM item_events
-               WHERE item_uid = items.uid AND kind = 'status'
-                 AND json_extract(data, '$.from') NOT IN ('working', 'waiting')
-               ORDER BY id DESC LIMIT 1), 0)
-           ) AS since,
-           EXISTS (SELECT 1 FROM bot_pr_watches
-             WHERE item_uid = items.uid AND paused_reason IS NULL)
-           OR EXISTS (SELECT 1 FROM item_events WHERE id = items.wait_event
-             AND json_extract(actor, '$.why') = '${BOT_ITEM_USAGE_LIMIT_WAIT}')
-           OR ${WAITS_FOR_OPEN_ITEM_SQL} AS orca_wakes
-         FROM json_each(?) AS named CROSS JOIN items ON items.uid = named.value) AS facts`
-      )
-      .all(JSON.stringify(uids))
-      .map((row) => [
-        String(row.uid),
-        {
-          since: Number(row.since),
-          at: Number(row.at),
-          orcaWakes: Number(row.orca_wakes) === 1
-        }
-      ])
-  )
 }
 
 /** Other stored URLs that name what this link does. */

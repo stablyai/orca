@@ -11,7 +11,6 @@ import type { AutomationLabelTrigger } from '#shared/automations/automation-wait
 import {
   botItemPrRefOfUrl,
   botItemPrUrl,
-  type BotItem,
   type BotItemIssue,
   type BotItemLinkView,
   type BotItemPullRequest,
@@ -209,8 +208,7 @@ export class BotItemLinkJoin {
   linkView(
     link: BotItemLinkRecord,
     read: WorkerRead | undefined,
-    automationsById?: AutomationsById,
-    item?: Pick<BotItem, 'title' | 'status'>
+    automationsById?: AutomationsById
   ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {
@@ -253,12 +251,7 @@ export class BotItemLinkJoin {
       case 'file':
         return { kind: link.kind, ref: link.ref }
       case 'item':
-        return {
-          kind: 'item',
-          ref: link.ref,
-          title: item?.title ?? null,
-          status: item?.status ?? null
-        }
+        return { kind: link.kind, ref: link.ref }
       case 'automation': {
         // A wait is deleted once it has run, so a gone one wakes nobody.
         const automation = automationsById

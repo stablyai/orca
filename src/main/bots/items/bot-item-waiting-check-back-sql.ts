@@ -1,7 +1,7 @@
 // Bots DB worker SQL for 3-day note-only Waiting item check-backs.
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-usage-limit-why'
-import { WAITS_FOR_OPEN_ITEM_SQL } from './bot-item-waits-for-item'
+import { BOT_ITEM_WAITED_FOR_CLOSED_WHY } from './bot-item-waits-for-item'
 import type { BotItemRecord } from './bot-items-schema'
 import {
   BOT_ITEM_WAITING_CHECK_BACK_MS,
@@ -40,7 +40,12 @@ function eligibleWaitingWhere(
         WHERE w.item_uid = items.uid
           AND w.paused_reason IS NULL
       )
-      AND NOT ${WAITS_FOR_OPEN_ITEM_SQL}`
+      AND NOT EXISTS (
+        SELECT 1 FROM item_events told
+        WHERE told.item_uid = items.uid
+          AND told.id > items.wait_event
+          AND json_extract(told.actor, '$.why') = '${BOT_ITEM_WAITED_FOR_CLOSED_WHY}'
+      )`
   const args: string[] = [JSON.stringify(activeBotIds)]
   if (skipUids.length > 0) {
     args.push(JSON.stringify(skipUids))
@@ -122,9 +127,7 @@ export function runWaitingCheckBacks(
       activeBotIds,
       skipUids
     )) {
-      const text = waitNote
-        ? `Waited 3 days on "${waitNote}" with nothing set to wake you.`
-        : 'Waited 3 days with nothing set to wake you.'
+      const text = waitNote ? `Waited 3 days on "${waitNote}".` : 'Waited 3 days.'
       store.add(uid, actor, waitNote ? { text, note: waitNote } : { text }, now)
       checked.push({ uid, ownerBotId })
     }

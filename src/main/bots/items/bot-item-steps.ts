@@ -40,6 +40,15 @@ export class BotItemSteps {
     if (closed || status === 'needs_you') {
       this.endSnooze(uid, actor, now)
     }
+    if (closed) {
+      // Closed itself before its chat heard: nothing is left to tell.
+      this.db
+        .prepare(
+          `UPDATE item_events SET mail = NULL WHERE item_uid = ? AND mail = 'owed'
+             AND json_extract(actor, '$.why') = '${BOT_ITEM_WAITED_FOR_CLOSED_WHY}'`
+        )
+        .run(uid)
+    }
     this.db
       .prepare(
         `UPDATE items SET status = ?, question_event = ?, close_note = ?, closed_at = ?,
@@ -62,7 +71,7 @@ export class BotItemSteps {
     if (!closed) {
       return undefined
     }
-    const text = `Item ${closed.number} "${closed.title}" is ${closed.status === 'done' ? 'Done' : 'Canceled'}.`
+    const said = closed.status === 'done' ? 'Done' : 'Canceled'
     const here = this.db
       .prepare(
         `SELECT uid FROM items WHERE status = 'waiting'
@@ -72,8 +81,11 @@ export class BotItemSteps {
       .flatMap((row) => this.tables.get(String(row.uid)) ?? [])
       .filter((item) => {
         const mails = actor.kind === 'orca' || mailsItemChat(item, actor)
-        const by = { kind: 'orca', why: BOT_ITEM_WAITED_FOR_CLOSED_WHY } as const
         const owed = mails && item.assigneeKind !== 'owner'
+        // Its title goes only to the people it is for.
+        const same = String(item.actsForAccounts) === String(closed.actsForAccounts)
+        const text = `Item ${closed.number}${same ? ` "${closed.title}"` : ''} is ${said}.`
+        const by = { kind: 'orca', why: BOT_ITEM_WAITED_FOR_CLOSED_WHY } as const
         this.transactions.appendEvent(item.uid, 'commented', by, { text }, owed, now)
         return !mails
       })

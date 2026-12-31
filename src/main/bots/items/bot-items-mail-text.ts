@@ -98,10 +98,8 @@ export function botItemChangeMail(
   const body = lines.map(({ event, item, what }) => {
     if (isWaitingCheckBack(event)) {
       const note = str(event.data.note)
-      const waited = note
-        ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
-        : `Item ${item.number} has waited 3 days with nothing set to wake you.`
-      return `- ${waited} Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
+      const on = note ? ` on '${inlineUntrusted(note, 400)}'` : ''
+      return `- Item ${item.number} has waited 3 days${on}. Check it, then set a wait, move it, or close it. (event ${botItemEventId(event.id)})`
     }
     if (isWaitedForClosed(event)) {
       const closed = inlineUntrusted(str(event.data.text) ?? '', 400)

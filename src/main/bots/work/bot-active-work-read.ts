@@ -12,11 +12,7 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import type { BotAgent } from '#shared/bot-types'
 import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  type BotActiveWorkSection,
-  type BotItemStopFact,
-  botActiveWorkSection
-} from '../chats/bot-active-work'
+import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { type BotItemAccess, botItemListScope } from '../items/bot-item-access'
 
@@ -24,11 +20,11 @@ const FRESH_MS = 15_000
 const MAX_CACHE_ENTRIES = 128
 // Cursors are two numbers per scope; keep a wider bound so rotating scopes never starve Planned scans.
 const MAX_PLANNED_CURSORS = 2048
-/** Stale Planned items read at a time, and the most shown. */
-const PLANNED_READ = 12
+/** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
+const WORKING_READ = 12
 /** Max Planned pages read per refresh while skipping open-work items; if hit, the next refresh resumes there. */
 const PLANNED_SCAN_PAGES = 4
-/** Other open items are read whole, a page at a time, so the oldest is never the one cut. */
+/** Needs you items are read whole, a page at a time, so the oldest ask is never the one cut. */
 const PAGE = 100
 
 type Listed = Pick<BotItemRecord, 'number' | 'lastActivityAt'> &
@@ -53,7 +49,6 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
   ) => Promise<{
     items: R[]
     counts: Partial<Record<BotItem['status'], number>>
-    stops?: Record<string, BotItemStopFact>
   }>
   views: (items: readonly R[]) => Promise<Shown[]>
   revision?: () => symbol
@@ -213,22 +208,17 @@ export function createBotActiveWorkReader() {
     const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
     const section = (async () => {
-      const readAll = async (
-        status: 'needs_you' | 'working' | 'waiting',
-        options?: BotActiveWorkItemOptions
-      ) => {
-        let page = await reads.items(status, PAGE, undefined, options)
-        const items = [...page.items]
-        let stops = page.stops
-        while (page.items.length === PAGE) {
-          const { lastActivityAt: at, number } = page.items.at(-1)!
-          page = await reads.items(status, PAGE, { at, number }, options)
-          items.push(...page.items)
-          stops = { ...stops, ...page.stops }
-        }
-        return { items, counts: page.counts, stops }
+      const needsYou: R[] = []
+      let page = await reads.items('needs_you', PAGE)
+      needsYou.push(...page.items)
+      while (page.items.length === PAGE) {
+        const last = page.items.at(-1)!
+        page = await reads.items('needs_you', PAGE, {
+          at: last.lastActivityAt,
+          number: last.number
+        })
+        needsYou.push(...page.items)
       }
-      const needsYou = await readAll('needs_you')
       const staleDays =
         reads.staleDays === undefined ? BOT_ITEM_DEFAULT_STALE_DAYS : reads.staleDays
       const plannedCutoff = staleDays === null ? null : startedAt - staleDays * BOT_ITEM_DAY_MS
@@ -237,11 +227,11 @@ export function createBotActiveWorkReader() {
         counts: {}
       }
       const [working, waiting, planned, workers] = await Promise.all([
-        readAll('working', { awakeAt: startedAt }),
-        readAll('waiting', { awakeAt: startedAt }),
+        reads.items('working', WORKING_READ, undefined, { awakeAt: startedAt }),
+        reads.items('waiting', WORKING_READ, undefined, { awakeAt: startedAt }),
         plannedCutoff === null
           ? Promise.resolve(emptyPlanned)
-          : reads.items('planned', PLANNED_READ, resumePlannedCursor, {
+          : reads.items('planned', WORKING_READ, resumePlannedCursor, {
               order: 'asc',
               activeAtMost: plannedCutoff,
               skipCounts: true
@@ -265,7 +255,7 @@ export function createBotActiveWorkReader() {
       const takeUnique = (rows: readonly R[]): R[] =>
         rows.filter((item) => !seen.has(item.number) && (seen.add(item.number), true))
       const toView = takeUnique([
-        ...needsYou.items,
+        ...needsYou,
         ...working.items,
         ...waiting.items,
         ...plannedCandidates(planned.items)
@@ -280,8 +270,8 @@ export function createBotActiveWorkReader() {
       let cursor = resumePlannedCursor
       while (
         plannedCutoff !== null &&
-        lastPage.length === PLANNED_READ &&
-        stalePlannedViews.length < PLANNED_READ &&
+        lastPage.length === WORKING_READ &&
+        stalePlannedViews.length < WORKING_READ &&
         pages < PLANNED_SCAN_PAGES
       ) {
         const last = lastPage.at(-1)!
@@ -290,7 +280,7 @@ export function createBotActiveWorkReader() {
           break
         }
         cursor = nextCursor
-        const next = await reads.items('planned', PLANNED_READ, cursor, {
+        const next = await reads.items('planned', WORKING_READ, cursor, {
           order: 'asc',
           activeAtMost: plannedCutoff,
           skipCounts: true
@@ -310,8 +300,8 @@ export function createBotActiveWorkReader() {
       }
       if (
         plannedCutoff !== null &&
-        lastPage.length === PLANNED_READ &&
-        stalePlannedViews.length < PLANNED_READ &&
+        lastPage.length === WORKING_READ &&
+        stalePlannedViews.length < WORKING_READ &&
         pages >= PLANNED_SCAN_PAGES
       ) {
         const last = lastPage.at(-1)!
@@ -320,11 +310,11 @@ export function createBotActiveWorkReader() {
           nextPlannedCursor = nextCursor
         }
       }
-      const shownStalePlanned = stalePlannedViews.slice(0, PLANNED_READ)
+      const shownStalePlanned = stalePlannedViews.slice(0, WORKING_READ)
       const items = [...nonPlannedViews, ...shownStalePlanned]
       const plannedTotal = working.counts.planned ?? 0
       const snoozed = BOT_ITEM_OPEN_STATUSES.reduce(
-        (sum, status) => sum + (needsYou.counts[status] ?? 0) - (working.counts[status] ?? 0),
+        (sum, status) => sum + (page.counts[status] ?? 0) - (working.counts[status] ?? 0),
         0
       )
       return botActiveWorkSection(items, workers, {
@@ -332,7 +322,7 @@ export function createBotActiveWorkReader() {
         unread:
           Math.max(0, (working.counts.working ?? 0) - working.items.length) +
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
-          Math.max(0, (needsYou.counts.needs_you ?? 0) - needsYou.items.length),
+          Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         snoozed,
         awakeLive:
@@ -340,7 +330,6 @@ export function createBotActiveWorkReader() {
           (working.counts.waiting ?? 0) +
           (working.counts.needs_you ?? 0),
         now: startedAt,
-        stops: { ...working.stops, ...waiting.stops },
         staleDays,
         ...reads.turn
       })
@@ -404,7 +393,6 @@ export function readBotActiveWork(
       runtime.parts.bots.botItems.store().list({
         botId,
         statuses: [status],
-        ...(status === 'working' || status === 'waiting' ? { withStops: true } : {}),
         ...people,
         limit,
         ...(cursor ? { cursor } : {}),

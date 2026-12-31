@@ -33,7 +33,6 @@ type AnswerChats = { chatId: string; sibling: string | null }
 
 /** The items file's calls, each answered by the part that owns it; `BOT_ITEMS_OPS` names those a worker runs. */
 export class BotItemsStore {
-  private readonly steps: BotItemSteps
   private readonly tables: BotItemsTables
   private readonly reads: BotItemsReads
   private readonly transactions: BotItemTransactions
@@ -63,7 +62,6 @@ export class BotItemsStore {
       this.slackIntents.planForAction(actionId)
     )
     const steps = new BotItemSteps(db, tables, transactions)
-    this.steps = steps
     this.tables = tables
     this.transactions = transactions
     this.reads = new BotItemsReads(db, readOnly, canMutateSchema, tables, transactions)
@@ -177,6 +175,8 @@ export class BotItemsStore {
   chatsHoldingItems: BotItemsReads['chatsHoldingItems'] = (...args) =>
     this.reads.chatsHoldingItems(...args)
   openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)
+  chatsWithWork: BotItemsReads['chatsWithWork'] = (...args) => this.reads.chatsWithWork(...args)
+  stopped: BotItemsReads['stopped'] = (...args) => this.reads.stopped(...args)
   markFacts: BotItemsReads['markFacts'] = (...args) => this.reads.markFacts(...args)
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
   viewRows: BotItemsReads['viewRows'] = (...args) =>
@@ -280,12 +280,6 @@ export class BotItemsStore {
           .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
           .run(botId).changes
       )
-      const waitedFor = this.db
-        .prepare(
-          `SELECT uid FROM items WHERE owner_bot_id = ? AND status NOT IN ('done', 'canceled')
-             AND CAST(number AS TEXT) IN (SELECT ref FROM item_links WHERE kind = 'item')`
-        )
-        .all(botId)
       const closedItems = Number(
         this.db
           .prepare(
@@ -295,9 +289,6 @@ export class BotItemsStore {
           )
           .run(now, now, botId).changes
       )
-      for (const row of waitedFor) {
-        this.steps.endWaitsFor(String(row.uid), { kind: 'orca', why: 'bot-deleted' }, now)
-      }
       this.db.prepare(`DELETE FROM active_item_links WHERE ${byOwner}`).run(botId)
       if (hasKeptWaitingAsks(this.db)) {
         this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)

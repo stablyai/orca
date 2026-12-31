@@ -123,9 +123,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
     }),
     z.looseObject({
       kind: z.literal('item'),
-      ref: z.string(),
-      title: z.string().nullable(),
-      status: statusSchema.nullable().catch(null)
+      ref: z.string()
     })
   ])
 )

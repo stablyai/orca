@@ -11,6 +11,7 @@ import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { BotItemsStore } from '../items/bot-items-store'
+import { readStoppedItem } from '../items/bot-stopped-item'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
@@ -80,10 +81,14 @@ const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
     parts: {
+      orchestration: { getOrchestrationDb: () => db },
       bots: {
         botItems: {
           store: () => ({
-            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query),
+            chatsWithWork: async (...args: Parameters<BotItemsStore['chatsWithWork']>) =>
+              items.chatsWithWork(...args),
+            stopped: async (query: Parameters<BotItemsStore['stopped']>[0]) => items.stopped(query)
           }),
           views: async (records: BotItemRecord[]) =>
             records.map((record) => ({
@@ -98,6 +103,10 @@ const runtime = () =>
       }
     }
   }) as never
+
+// Each fixture chat is its own session.
+const stoppedItemOf = (turn: Parameters<typeof readStoppedItem>[1]) =>
+  readStoppedItem(runtime(), turn, () => (chatId) => chatId)
 
 async function turnText(
   sessionId: string,
@@ -142,9 +151,7 @@ async function turnText(
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
     choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
-    // Each fixture chat is its own session.
-    routeIdleItems: () => (chatId) => chatId,
-    itemUidsInMail: async () => []
+    stoppedItem: (turn) => stoppedItemOf(turn)
   })
   const context = createBotTurnContext(
     localBotHomeFilesystem,
@@ -183,7 +190,6 @@ async function turnText(
 
 it('says each stop once, the oldest first, through comments, a restart and a turn taken back', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
-  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
   const [item] = items.list({
     botId: BOT,
     statuses: ['working'],
@@ -191,16 +197,23 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
     limit: 1
   }).items
   // As after a restart: only what the chat's record saved is known.
-  const noteAfter = async (saved: string | undefined, inMail: string[] | null = []) => {
-    const work = await readBotActiveWork(runtime(), BOT, scope)
-    return botIdleItemsNote(new Map(), OWNER_CHAT, work, (c) => c, saved, inMail)
-  }
-  expect(await noteAfter(undefined, null)).toBeNull()
+  const read = stoppedItemOf({
+    botId: BOT,
+    sessionId: OWNER_CHAT,
+    access: { kind: 'people', accounts: null },
+    agent: undefined,
+    from: undefined
+  })
+  const noteAfter = (saved: string | undefined) =>
+    botIdleItemsNote(new Map(), OWNER_CHAT, saved, read)
   const first = await noteAfter(undefined)
   expect(first?.text).toBe(
     '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked.]'
   )
   items.comment(item.uid, 'Still on it', actor)
+  const kim = { kind: 'owner' as const, person: { accountId: 'acct-2', name: 'Kim' } }
+  const said = items.ownerComment(item.uid, 'Any news?', kim)
+  expect(items.chatsWithWork({ botId: BOT }, [said.eventId ?? 0])).toEqual([])
   items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
   expect(await noteAfter(first?.idleKey)).toBeNull()
   items.set(item.uid, { status: 'working' }, actor)
@@ -208,7 +221,6 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
   expect(await noteAfter(first?.idleKey)).toBeNull()
 
   items.link(item.uid, [{ kind: 'dispatch', ref: 'ctx_ended' }], actor)
-  expect(await noteAfter(first?.idleKey, [item.uid])).toBeNull()
   const second = await noteAfter(first?.idleKey)
   expect(second?.text).toContain('Item 1')
   expect(await noteAfter(second?.idleKey)).toBeNull()

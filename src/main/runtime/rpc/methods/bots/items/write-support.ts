@@ -10,7 +10,8 @@ import {
   botItemPrRefOfUrl,
   parseBotItemNumber,
   parseBotItemPrRef,
-  type BotItem
+  type BotItem,
+  isOpenBotItemStatus
 } from '../../../../../../shared/bots/items/bot-items'
 import {
   terminalItemLinkRefusal,
@@ -203,16 +204,18 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
 }
 
-/** Refuses a link to an item this computer doesn't have. */
-export async function assertLinkedItems(
+/** Refuses a link to an item this computer doesn't have; says which are closed already, since no close
+ *  is left to wait for. */
+export async function linkedItemsAdvice(
   store: BotItemsRemote,
   links: readonly BotItemLinkInput[]
-): Promise<void> {
-  for (const link of links) {
-    if (link.kind === 'item') {
-      await resolveItem(store, link.ref)
-    }
-  }
+): Promise<Pick<BotItemWriteOutcome, 'advice'>> {
+  const numbers = links.flatMap((link) => (link.kind === 'item' ? [link.ref] : []))
+  const items = await Promise.all(numbers.map((number) => resolveItem(store, number)))
+  const tip = items
+    .filter(({ status }) => !isOpenBotItemStatus(status))
+    .map(({ number, status }) => `Item ${number} is already ${status}.`)
+  return tip.length > 0 ? { advice: { codes: ['already_closed'], tip: tip.join('\n') } } : {}
 }
 
 /** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */

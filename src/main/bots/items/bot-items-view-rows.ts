@@ -41,8 +41,6 @@ export type BotItemViewRows = {
   waits: Record<string, BotItemEventRecord>
   othersLast: Record<string, number>
   waitingAsks: Record<string, string>
-  /** The items these link, by number. */
-  linkedItems: Record<string, { title: string; status: BotItemStatus }>
   /** Made here because Markdown in many long descriptions would stall the main thread. */
   descriptionSnippets?: Record<string, string>
 }
@@ -104,19 +102,6 @@ export function readBotItemViewRows(
       if (record) {
         ;(links[record.itemUid] ??= []).push(record)
       }
-    }
-  }
-  const linkedItems: BotItemViewRows['linkedItems'] = {}
-  const numbers = Object.values(links).flatMap((held) =>
-    held.flatMap((link) => (link.kind === 'item' ? [Number(link.ref)] : []))
-  )
-  if (numbers.length > 0) {
-    for (const row of db
-      .prepare(
-        'SELECT number, title, status FROM items WHERE number IN (SELECT value FROM json_each(?))'
-      )
-      .all(JSON.stringify(numbers))) {
-      linkedItems[String(row.number)] = { title: text(row, 'title'), status: statusOf(row.status) }
     }
   }
   const questions: Record<string, BotItemEventRecord> = {}
@@ -182,8 +167,7 @@ export function readBotItemViewRows(
     partiallyAnsweredQuestions,
     waits,
     othersLast,
-    waitingAsks,
-    linkedItems
+    waitingAsks
   }
 }
 

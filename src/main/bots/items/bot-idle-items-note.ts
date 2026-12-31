@@ -1,10 +1,9 @@
 // The notes a bot chat's turn carries beside its files, and the one on an item with nothing behind it.
-import { createHash } from 'node:crypto'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { BotActiveWorkSection } from '../chats/bot-active-work'
+import type { ReadStoppedItem } from './bot-stopped-item'
 
 const IDLE_MEMO_MAX = 500
-const PRINT_CHARS = 4
+const STOP_CHARS = 4
 /** What the chat's record keeps in one key. */
 const SAVED_CHARS_MAX = 128
 
@@ -41,59 +40,50 @@ export function withNoteGiven<A extends unknown[]>(
   }
 }
 
-const printOf = (key: string): string =>
-  createHash('sha256').update(key).digest('base64url').slice(0, PRINT_CHARS)
+/** Stops as the chat's record keeps them, newest first: three bytes of each event id. An empty key
+ *  would read as damaged. */
+const savedKey = (stops: readonly number[]): string =>
+  stops
+    .slice(0, SAVED_CHARS_MAX / STOP_CHARS)
+    .map((stop) => Buffer.from([stop >> 16, stop >> 8, stop]).toString('base64url'))
+    .join('') || '[]'
 
-/** An empty key would read as damaged. */
-const savedKey = (prints: readonly string[]): string =>
-  prints.slice(0, SAVED_CHARS_MAX / PRINT_CHARS).join('') || '[]'
-
-const savedPrints = (saved: string | null | undefined): Set<string> =>
-  new Set(saved?.match(new RegExp(`.{${PRINT_CHARS}}`, 'g')) ?? [])
+const savedStops = (saved: string | null | undefined): number[] =>
+  (saved?.match(new RegExp(`.{${STOP_CHARS}}`, 'g')) ?? []).map((chars) =>
+    Buffer.from(chars, 'base64url').readUIntBE(0, 3)
+  )
 
 /** The note on this chat's item with nothing behind it, the longest stopped not yet said: each stop is
- *  said once, one a turn. `memo` holds, per chat, a print of each stop said, recorded only once the
- *  note is delivered. */
-export function botIdleItemsNote(
-  memo: Map<string, Set<string>>,
+ *  said once, one a turn. `memo` holds, per chat, the stops said, recorded only once the note is
+ *  delivered. For a turn Orca started: under a person's words the line would be lost. */
+export async function botIdleItemsNote(
+  memo: Map<string, readonly number[]>,
   sessionId: string,
-  { idle = [], moving = [] }: Pick<BotActiveWorkSection, 'idle' | 'moving'>,
-  sessionForChat: (chatId: string) => string | null,
   recordedIdle: string | null | undefined,
-  /** Items this turn's mail is about: a turn that acts on one hasn't forgotten it. Null in a turn
-   *  Orca didn't start, where the line would be lost under a person's words. */
-  inMail: readonly string[] | null
-): BotTurnNote | null {
-  const said = new Set(memo.get(sessionId) ?? savedPrints(recordedIdle))
-  moving.forEach((key) => said.delete(printOf(key)))
-  const remember = (prints: Set<string>): void => {
+  read: ReadStoppedItem
+): Promise<BotTurnNote | null> {
+  const remember = (stops: readonly number[]): void => {
     memo.delete(sessionId)
-    memo.set(sessionId, prints)
+    memo.set(sessionId, stops)
     if (memo.size > IDLE_MEMO_MAX) {
       memo.delete(memo.keys().next().value ?? '')
     }
   }
+  const before = memo.get(sessionId) ?? savedStops(recordedIdle)
+  const { next, again } = await read(before)
+  const said = before.filter((stop) => !again.includes(stop))
   remember(said)
-  const next =
-    inMail &&
-    idle.find(
-      (item) =>
-        sessionForChat(item.chatId) === sessionId &&
-        !said.has(printOf(item.key)) &&
-        !inMail.includes(item.uid)
-    )
   if (!next) {
     return null
   }
-  const print = printOf(next.key)
-  const state = next.status === 'waiting' ? 'Waiting' : 'In progress'
+  const now = [next.stop, ...said]
   return {
-    text: `[Orca: Item ${next.number} ${next.title} is ${state} with no live worker or wake-up linked.]`,
-    idleKey: savedKey([print, ...said]),
-    given: () => remember(new Set([print, ...said])),
+    text: `[Orca: Item ${next.number} ${next.title} is ${next.status} with no live worker or wake-up linked.]`,
+    idleKey: savedKey(now),
+    given: () => remember(now),
     unsay: () => {
-      const left = [...(memo.get(sessionId) ?? said)].filter((one) => one !== print)
-      remember(new Set(left))
+      const left = (memo.get(sessionId) ?? said).filter((stop) => stop !== next.stop)
+      remember(left)
       return savedKey(left)
     }
   }
