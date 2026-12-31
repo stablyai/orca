@@ -8,9 +8,17 @@ import {
   CUSTOM_CLI_AGENT_ID_ENV,
   type CustomCliAgentConfig
 } from '../../../agent-launch/custom-cli-agents'
+import {
+  withoutFullAccessArgs,
+  withoutFullAccessCommand
+} from '../../../agent-launch/permissions/agent-full-access-args'
 import type { AgentStartupShell } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import { getCustomCliAgentConfig } from '../../../agent-status/process/custom-cli-process-registry'
-import { isResumableTuiAgent, type ResumableTuiAgent } from '../agent-session-resume'
+import {
+  isResumableTuiAgent,
+  type AgentProviderSessionMetadata,
+  type ResumableTuiAgent
+} from '../agent-session-resume'
 import type { SleepingAgentLaunchConfig } from './sleeping-agent-launch-config'
 
 function customClaudeAgent(agentType: string | undefined): CustomCliAgentConfig | null {
@@ -86,12 +94,14 @@ export function launchConfigNamedByStatus(
 }
 
 type ResumeLaunch = {
+  providerSession: AgentProviderSessionMetadata
   agentCommand?: string | null
   agentEnv?: Record<string, string> | null
   customCliAgents?: readonly CustomCliAgentConfig[]
 }
 
-/** Resumes a custom agent's conversation with its current Settings. Null once it was removed and left no
+/** Resumes a custom agent's conversation with its current Settings, but never turns off permission
+ *  prompts for a conversation that last had them on. Null once it was removed and left no
  *  command: plain Claude could reopen the conversation on another login. */
 export function withCustomAgentLaunch<T extends ResumeLaunch>(
   launch: T,
@@ -106,7 +116,17 @@ export function withCustomAgentLaunch<T extends ResumeLaunch>(
     ? launch.customCliAgents.find((entry) => entry.id === id)
     : getCustomCliAgentConfig(id)
   if (config) {
-    return { ...launch, ...buildCustomCliLaunchConfig(config, shell) }
+    const configured = buildCustomCliLaunchConfig(config, shell)
+    const mode = launch.providerSession.permissionMode
+    return {
+      ...launch,
+      ...configured,
+      ...(mode &&
+        mode !== 'bypassPermissions' && {
+          agentArgs: withoutFullAccessArgs('claude', configured.agentArgs, shell),
+          agentCommand: withoutFullAccessCommand('claude', configured.agentCommand, shell)
+        })
+    }
   }
   return launch.agentCommand?.trim() ? launch : null
 }

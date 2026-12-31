@@ -13,6 +13,7 @@ import {
 } from '#shared/agent-launch/custom-cli-agents'
 import { savedLaunchConfigOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
+import { classifyPaneLocalIdleState } from '@/lib/provider-accounts/account-switch-smart-sessions'
 import { buildPaneAccountRestartStartup } from '../agent-account-restart-startup'
 import { findClaudeSwitchSessions } from './claude-session-account-move'
 
@@ -252,6 +253,7 @@ it('moves a custom agent as itself and never one that was started with its own l
     })
     expect(found.onAccount.map(({ ptyId }) => ptyId)).toEqual(['claude-opus'])
     expect(found.cantMove).toEqual([])
+    expect(classifyPaneLocalIdleState(useAppStore.getState(), 'claude', paneKeyOf(0))).toBe('idle')
     const startup = buildPaneAccountRestartStartup('claude', {
       tabId: 't1',
       leafId: leaf('00'),

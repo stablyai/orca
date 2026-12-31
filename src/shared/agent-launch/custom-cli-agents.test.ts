@@ -227,6 +227,41 @@ describe('buildCustomCliStartupPlan', () => {
     }
   })
 
+  it('never turns off permission prompts for a conversation that last had them on', () => {
+    const resume = (
+      config: Pick<CustomCliAgentConfig, 'command' | 'args'>,
+      permissionMode: string,
+      shell?: 'powershell' | 'cmd'
+    ) => {
+      const agent: CustomCliAgentConfig = { ...base, ...config, hookPreset: 'claude-hooks' }
+      return buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 's1', permissionMode },
+        cmdOverrides: {},
+        platform: shell ? 'win32' : 'darwin',
+        shell,
+        customCliAgents: [agent],
+        agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: agent.id }
+      })?.launchCommand
+    }
+    const direct = {
+      command: 'claude',
+      args: ['--dangerously-skip-permissions', '--verbose']
+    }
+    const wrapped = {
+      command: 'mise',
+      args: ['exec', '--', 'claude', '--permission-mode', 'bypassPermissions', '--verbose']
+    }
+
+    expect(resume(direct, 'default')).toBe("claude '--verbose' '--resume' 's1'")
+    expect(resume(direct, 'default', 'powershell')).toBe("claude '--verbose' '--resume' 's1'")
+    expect(resume(direct, 'default', 'cmd')).toBe('claude "--verbose" "--resume" "s1"')
+    expect(resume(wrapped, 'plan')).toBe("mise 'exec' '--' 'claude' '--verbose' '--resume' 's1'")
+    expect(resume(direct, 'bypassPermissions')).toBe(
+      "claude '--dangerously-skip-permissions' '--verbose' '--resume' 's1'"
+    )
+  })
+
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {
     expect(customCliExpectedProcess({ ...base, command: '/usr/local/bin/CodePuppy.exe' })).toBe(
       'codepuppy'
