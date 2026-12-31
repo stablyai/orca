@@ -71,7 +71,10 @@ export function shouldRetainTaskPageLinearIssues(
     return true
   }
   const rows = Array.isArray(result) ? result : result.items
-  const readSucceeded = view.kind === 'data' && (Array.isArray(result) || !result.errors?.length)
+  // A refused workspace stays refused, so its missing rows are the answer, not a failed read.
+  const readSucceeded =
+    view.kind === 'data' &&
+    (Array.isArray(result) || !result.errors?.some((error) => error.type !== 'auth'))
   return !readSucceeded && rows.length < retainedCount
 }
 
