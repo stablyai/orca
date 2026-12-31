@@ -42,7 +42,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   const list = useThemedStyles(homeListStylesSheet)
   const { agent, handlers } = props
   const computer = useHostDisplay(props.computer).title
-  const ask = [props.detail, props.computer && computer, props.ask].filter(Boolean).join(' · ')
+  const place = [props.detail, props.computer && computer].filter(Boolean).join(' · ')
   const more = props.more > 0 ? `+${props.more}` : null
   const swipe = agent && handlers ? agentRowSwipeActions(agent, handlers, colors, t) : {}
   const longPress =
@@ -73,7 +73,8 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
           accessibilityLabel={[
             props.title,
             unread ? t('agents.list.unread', 'Unread') : null,
-            ask,
+            place,
+            props.ask,
             more,
             props.age
           ]
@@ -107,9 +108,16 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
                   {props.title}
                 </Text>
                 <View style={styles.askLine}>
-                  <Text style={styles.ask} numberOfLines={1}>
-                    {ask}
-                  </Text>
+                  <View style={styles.askText}>
+                    {place ? (
+                      <Text style={[styles.ask, styles.place]} numberOfLines={1}>
+                        {place}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.ask} numberOfLines={1}>
+                      {place ? `· ${props.ask}` : props.ask}
+                    </Text>
+                  </View>
                   {more ? <Text style={styles.more}>{more}</Text> : null}
                   <Text style={styles.age}>{props.age}</Text>
                 </View>
@@ -135,7 +143,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   title: { ...type.rowTitle, fontWeight: '500', color: colors.textPrimary },
   askLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  ask: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  askText: { flexDirection: 'row', gap: spacing.xs, flexShrink: 1, maxWidth: '80%' },
+  ask: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
+  // A long name gives way, so what it asks stays readable.
+  place: { flexShrink: 0, maxWidth: 140 },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   age: { ...type.meta, flexShrink: 0, marginLeft: 'auto', color: colors.textMuted }
 }))
