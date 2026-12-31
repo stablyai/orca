@@ -12,6 +12,8 @@ import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 export type RestartWorkerChats = {
   closedFence?: (root: string) => Promise<number | undefined>
+  /** Set only when the lineage's agent is proven gone; the result says whether that still holds. */
+  exitedRun?: (root: string) => Promise<(() => boolean) | undefined>
   releasedChat?: (root: string) => Promise<string | undefined>
   cutByLastRun: ReadonlySet<string>
   /** The /clear root a session continues, which its Dispatch names. */
@@ -48,6 +50,12 @@ export function workerRestartChats(
       ? live.record.currentFence
       : undefined
   }
+  const idleRun = (root: string) => {
+    const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
+    return !store.readOnly && live.kind === 'here' && !host.reads.agentRunning(live.sessionId)
+      ? { sessionId: live.sessionId, fence: live.record.currentFence }
+      : undefined
+  }
   return {
     cutByLastRun: automatic ? cutByLastRun : new Set<string>(),
     lineageRoot,
@@ -64,6 +72,16 @@ export function workerRestartChats(
         closedFence(root) === fence
         ? fence
         : undefined
+    },
+    exitedRun: async (root: string) => {
+      const run = idleRun(root)
+      if (!run || (await chatWorkerRunLiveness(run.sessionId, true)) !== 'exited') {
+        return undefined
+      }
+      return () => {
+        const now = idleRun(root)
+        return now?.sessionId === run.sessionId && now.fence === run.fence
+      }
     },
     releasedChat: async (root: string) => {
       const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)

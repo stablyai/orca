@@ -17,7 +17,7 @@ import {
   type RestartWorkerChats,
   pairedChatWorker
 } from './interrupted-chat-worker'
-import { reportChatWorkerClosedByUser } from './chat-worker-provider-death'
+import { reportChatWorkerClosedByUser, settleStoppedChatWorker } from './chat-worker-provider-death'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
@@ -31,6 +31,7 @@ import {
   armPendingGoneReportRetry,
   isWorkerStartOrStopUndecided
 } from '../lifecycle/worker-exit-observation'
+import { isStopStrandedByAnotherRuntime } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 
 export type RestartWorkerStopReportDeps = {
@@ -308,6 +309,52 @@ function missedCloseFence(
     : undefined
 }
 
+function sameAssignee(current: DispatchContextRow, seen: DispatchContextRow): boolean {
+  return (
+    current.assignee_handle === seen.assignee_handle &&
+    current.assignee_pane_key === seen.assignee_pane_key &&
+    current.process_incarnation === seen.process_incarnation &&
+    current.assignee_orca_session_id === seen.assignee_orca_session_id
+  )
+}
+
+/** A stop whose outcome no runtime will report any more; this runtime's own in-flight stop will. */
+function isStopLeftUndecided(worker: WorkerDispatchRow | undefined, runtimeId: string): boolean {
+  return (
+    worker !== undefined &&
+    (worker.state === 'stop_unknown' || isStopStrandedByAnotherRuntime(worker, runtimeId))
+  )
+}
+
+/** Settles a chat worker's undecided stop once its agent is proven gone. */
+async function settleLeftStop(
+  { db, chats, runtimeId, reportDeps, resuming }: RestartWorkerStopReportDeps,
+  dispatch: DispatchContextRow
+): Promise<void> {
+  const sessionId = dispatch.assignee_orca_session_id
+  if (
+    !runtimeId ||
+    !sessionId ||
+    sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation) !== sessionId ||
+    !isStopLeftUndecided(db.workerDispatches.getWorkerDispatch(dispatch.id), runtimeId) ||
+    db.federatedDispatches.getFederatedDispatch(dispatch.id)
+  ) {
+    return
+  }
+  const stillExited = await chats?.exitedRun?.(sessionId)
+  const current = db.dispatches.getDispatchContextById(dispatch.id)
+  if (
+    !stillExited?.() ||
+    !current ||
+    !sameAssignee(current, dispatch) ||
+    !isStopLeftUndecided(db.workerDispatches.getWorkerDispatch(dispatch.id), runtimeId) ||
+    resuming?.(dispatch.id)
+  ) {
+    return
+  }
+  settleStoppedChatWorker(db, current, runtimeId, reportDeps)
+}
+
 export async function reportWorkerStopsAcrossRestart(
   deps: RestartWorkerStopReportDeps
 ): Promise<void> {
@@ -418,6 +465,7 @@ export async function reportWorkerStopsAcrossRestart(
     }
     // A stop its coordinator asked for is no news, nor is a worker resuming after the restart.
     if (isWorkerStartOrStopUndecided(state) || deps.resuming?.(dispatchId)) {
+      visit(dispatchId, () => settleLeftStop(deps, dispatch))
       continue
     }
     const sessionId = dispatch.assignee_orca_session_id
@@ -441,10 +489,7 @@ export async function reportWorkerStopsAcrossRestart(
         const presence = readWorkerPresence(db, dispatchId)
         if (
           !current ||
-          current.assignee_handle !== dispatch.assignee_handle ||
-          current.assignee_pane_key !== paneKey ||
-          current.process_incarnation !== dispatch.process_incarnation ||
-          current.assignee_orca_session_id !== sessionId ||
+          !sameAssignee(current, dispatch) ||
           presence?.generation !== seen.get(dispatchId)?.generation ||
           presence?.presence === 'prompt' ||
           deps.resuming?.(dispatchId) ||

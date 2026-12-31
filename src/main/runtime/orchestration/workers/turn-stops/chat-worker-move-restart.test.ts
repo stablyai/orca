@@ -114,6 +114,68 @@ it.each(['reassigned', 'still running in the daemon'])(
   }
 )
 
+function readStop({ db, dispatch }: Awaited<ReturnType<typeof worker>>) {
+  const { status, failure_count } = db.dispatches.getDispatchContextById(dispatch.id)!
+  return {
+    status,
+    failure_count,
+    worker: db.workerDispatches.getWorkerDispatch(dispatch.id)?.state
+  }
+}
+
+/** Production settles the ended run's leases before it continues or reports any chat. */
+const reconcileLeases = () => rig.host.reconcileRestartLeases()
+
+it.each(['stopping', 'stop_unknown'])(
+  'settles a stop left %s once its agent is proven gone',
+  async (state) => {
+    const w = await worker({ resting: true, durable: true })
+    w.db.messages.insertMessage({
+      from: 'term_coordinator',
+      to: `dispatch:${w.dispatch.id}`,
+      subject: 'More work',
+      body: 'more',
+      type: 'status'
+    })
+    w.db.workerStops.beginWorkerStop(w.dispatch.id, 'ended-runtime')
+    if (state === 'stop_unknown') {
+      w.db.workerStops.markWorkerStopUnknown(w.dispatch.id, 'The close was not proven.')
+    }
+    await restart(w, reconcileLeases)
+    await restart(w, reconcileLeases)
+    expect(readStop(w)).toEqual({ status: 'failed', failure_count: 0, worker: 'stopped' })
+    expect(w.mail()).toHaveLength(1)
+  }
+)
+
+it.each(['reassigned', 'still running in the daemon', 'being stopped again'])(
+  'leaves the undecided stop of a worker %s alone',
+  async (scenario) => {
+    const w = await worker({ resting: true, durable: true })
+    w.db.workerStops.beginWorkerStop(w.dispatch.id, 'ended-runtime')
+    await restart(w, async () => {
+      await reconcileLeases()
+      if (scenario === 'still running in the daemon') {
+        keepAgentInDaemon()
+        return
+      }
+      // Lands while the exit proof is awaited.
+      const { host } = rig
+      const read = host.reads.agentRunning
+      vi.spyOn(host.reads, 'agentRunning').mockImplementationOnce((key) => {
+        queueMicrotask(() =>
+          scenario === 'reassigned'
+            ? w.reassign()
+            : w.db.workerStops.beginWorkerStop(w.dispatch.id, 'restarted')
+        )
+        return read(key)
+      })
+    })
+    expect(readStop(w)).toEqual({ status: 'dispatched', failure_count: 0, worker: 'stopping' })
+    expect(w.mail()).toEqual([])
+  }
+)
+
 it.each([
   'gap',
   'quit',
