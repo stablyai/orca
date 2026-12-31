@@ -15,6 +15,12 @@ import {
 
 export const QUEUE_CLEARING_KEYS = new Set(['\x03', '\x1a', '\x1c'])
 
+/** A write whose caller waits for the real answer. */
+export type AcknowledgedWrite = {
+  options?: AcceptedInputOptions
+  settle: (accepted: boolean | Promise<boolean>) => void
+}
+
 export type HeldInput = {
   data: string
   paste?: PtyPreconnectInputEntry['paste']
@@ -24,11 +30,7 @@ export type HeldInput = {
   isUnclosed?: boolean
   /** Part of a large paste, sent with backpressure as at a ready prompt. */
   isChunk?: boolean
-  /** Set on an acknowledged write, whose caller waits for the real answer. */
-  acknowledged?: {
-    options?: AcceptedInputOptions
-    settle: (accepted: boolean | Promise<boolean>) => void
-  }
+  acknowledged?: AcknowledgedWrite
 }
 
 export function toWritable(input: HeldInput, markers: boolean): HeldInput {
@@ -72,6 +74,14 @@ export function cutHeld(held: HeldInput[]): void {
   const keys = held.filter(({ data }) => QUEUE_CLEARING_KEYS.has(data))
   settleDropped(held.filter((input) => !keys.includes(input)))
   held.splice(0, held.length, ...(needsEnd ? [{ data: BRACKETED_PASTE_END }] : []), ...keys)
+}
+
+/** For a caller that stopped waiting: sent later, its write would be a stray fragment. */
+export function dropRequest(held: HeldInput[], request: AcknowledgedWrite): void {
+  const index = held.findIndex(({ acknowledged }) => acknowledged === request)
+  if (index !== -1) {
+    settleDropped(held.splice(index, 1))
+  }
 }
 
 export function settleDropped(dropped: readonly HeldInput[]): void {

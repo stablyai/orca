@@ -57,6 +57,16 @@ export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean)
       }
       shell.ready ||= isPromptVisible()
     },
+    noteStarted(ptyId: string): void {
+      shell.fresh = true
+      if (shell.ready) {
+        return
+      }
+      if (shell.waiting) {
+        shell.watchTerminal(ptyId)
+      }
+      shell.armLimit()
+    },
     noteTyped(data: string): void {
       if (shell.ready) {
         return

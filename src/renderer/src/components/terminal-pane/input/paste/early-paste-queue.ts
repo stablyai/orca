@@ -12,10 +12,12 @@ import type {
 import type { PtyCallbacks, PtyTransport } from '../../pty-transport/pty-transport-types'
 import {
   cutHeld,
+  dropRequest,
   QUEUE_CLEARING_KEYS,
   settleDropped,
   takeWrite,
   toWritable,
+  type AcknowledgedWrite,
   type HeldInput
 } from './early-paste-held-input'
 import { createStartingShell, type StartingShellDeps } from './early-paste-starting-shell'
@@ -154,6 +156,19 @@ function handToNextMount(inner: PtyTransport, held: HeldInput[], deps: EarlyPast
   }
 }
 
+function sendWhole(inner: PtyTransport, { data, acknowledged }: HeldInput): boolean {
+  if (!acknowledged || !inner.sendInputAccepted) {
+    return inner.sendInput(data, 'driving')
+  }
+  // Its caller handles a refusal, as at a ready prompt.
+  acknowledged.settle(inner.sendInputAccepted(data, 'driving', acknowledged.options))
+  return true
+}
+
+/** Only for a new shell: an old terminal can run a program that never says anything. */
+const isShellSilent = (shell: ReturnType<typeof createStartingShell>): boolean =>
+  shell.fresh && !shell.ready && !shell.pasteMode()
+
 function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
   let held: HeldInput[] = []
   const owner = createInputOwner(inner, deps.followsWake)
@@ -200,14 +215,6 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
     heldBeforeBind &&= !justBound
     dropIf(owner.isReplaced() || (justBound && !deps.releasePreconnectInput()))
   }
-  const sendWhole = ({ data, acknowledged }: HeldInput): boolean => {
-    if (!acknowledged || !inner.sendInputAccepted) {
-      return inner.sendInput(data, 'driving')
-    }
-    // Its caller handles a refusal, as at a ready prompt.
-    acknowledged.settle(inner.sendInputAccepted(data, 'driving', acknowledged.options))
-    return true
-  }
   /** Stops at a refused write: the rest stays in order for the next attach, key or detach. */
   const flush = async (): Promise<void> => {
     if (shell.waiting || sending) {
@@ -222,7 +229,7 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
       if (!input) {
         break
       }
-      accepted = input.isChunk ? await chunks.send(input.data) : sendWhole(input)
+      accepted = input.isChunk ? await chunks.send(input.data) : sendWhole(inner, input)
       if (!accepted && !input.isChunk) {
         batch.unshift(input)
       }
@@ -261,7 +268,7 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
   const holdTyped = (
     data: string,
     inputKind: TerminalInputKind,
-    acknowledged?: HeldInput['acknowledged']
+    acknowledged?: AcknowledgedWrite
   ): boolean => {
     if (inputKind !== 'driving') {
       return false
@@ -281,40 +288,7 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
     push({ data, acknowledged })
     return true
   }
-  const sendAccepted = (
-    data: string,
-    inputKind: TerminalInputKind,
-    options?: AcceptedInputOptions
-  ): Promise<boolean> => {
-    const signal = options?.signal
-    if (!isOpen() || inputKind !== 'driving') {
-      holdTyped(data, inputKind)
-      return inner.sendInputAccepted?.(data, inputKind, options) ?? Promise.resolve(false)
-    }
-    if (signal?.aborted) {
-      return Promise.resolve(false)
-    }
-    return new Promise((resolve) => {
-      const giveUp = (): void => {
-        const index = held.findIndex(({ acknowledged }) => acknowledged === request)
-        if (index !== -1) {
-          held.splice(index, 1)
-          resolve(false)
-        }
-      }
-      const request: HeldInput['acknowledged'] = {
-        options,
-        settle(accepted) {
-          signal?.removeEventListener('abort', giveUp)
-          resolve(accepted)
-        }
-      }
-      signal?.addEventListener('abort', giveUp, { once: true })
-      if (!holdTyped(data, inputKind, request)) {
-        request.settle(inner.sendInputAccepted?.(data, inputKind, options) ?? false)
-      }
-    })
-  }
+  const giveUp = (request: AcknowledgedWrite): void => dropRequest(held, request)
   /** The restored screen shows the paste mode of a shell that gives no new signal. */
   const releaseWhenAttached = async (): Promise<void> => {
     dropIfLost()
@@ -330,13 +304,7 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
     shell.noteState()
     if (!shell.waiting) {
       void flush()
-    } else if (
-      // An old terminal can run a program that never says anything.
-      shell.fresh &&
-      !shell.ready &&
-      !shell.pasteMode() &&
-      held.some(({ paste }) => paste?.needsShell)
-    ) {
+    } else if (isShellSilent(shell) && held.some(({ paste }) => paste?.needsShell)) {
       shell.armLimit()
     } else {
       release(shell.pasteMode())
@@ -376,17 +344,9 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
       return true
     },
     shellStarted(ptyId, isNew) {
-      if (!ptyId || !isNew) {
-        return
+      if (ptyId && isNew) {
+        shell.noteStarted(ptyId)
       }
-      shell.fresh = true
-      if (shell.ready) {
-        return
-      }
-      if (shell.waiting) {
-        shell.watchTerminal(ptyId)
-      }
-      shell.armLimit()
     },
     shellExited: reset
   }
@@ -405,7 +365,7 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
     isOpen,
     observed,
     holdTyped,
-    sendAccepted,
+    giveUp,
     takeHeld,
     dropHeld,
     dropIfLost,
@@ -422,10 +382,48 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
   }
 }
 
+/** A held write settles with the answer to its real delivery, or false once dropped or given up. */
+function createAcceptedSender(
+  inner: PtyTransport,
+  { isOpen, holdTyped, giveUp }: ReturnType<typeof createInputQueue>
+) {
+  return (
+    data: string,
+    inputKind: TerminalInputKind,
+    options?: AcceptedInputOptions
+  ): Promise<boolean> => {
+    const signal = options?.signal
+    const sendNow = (): Promise<boolean> =>
+      inner.sendInputAccepted?.(data, inputKind, options) ?? Promise.resolve(false)
+    if (!isOpen() || inputKind !== 'driving') {
+      holdTyped(data, inputKind)
+      return sendNow()
+    }
+    if (signal?.aborted) {
+      return Promise.resolve(false)
+    }
+    return new Promise((resolve) => {
+      const onAbort = (): void => giveUp(request)
+      const request: AcknowledgedWrite = {
+        options,
+        settle(accepted) {
+          signal?.removeEventListener('abort', onAbort)
+          resolve(accepted)
+        }
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      if (!holdTyped(data, inputKind, request)) {
+        request.settle(sendNow())
+      }
+    })
+  }
+}
+
 /** Queues a paste made before the shell says if it supports paste markers, and all input after it. */
 export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): PtyTransport {
   const queue = createInputQueue(inner, deps)
-  const { shell, owner, isOpen, observed, holdTyped, sendAccepted, dropHeld, reset } = queue
+  const { shell, owner, isOpen, observed, holdTyped, dropHeld, reset } = queue
+  const sendAccepted = createAcceptedSender(inner, queue)
   return {
     ...inner,
     earlyPaste: queue.earlyPaste,
