@@ -27,7 +27,7 @@ export type OpenedFileChooser = {
   multiple: boolean
 }
 
-export type FileChooserInterception = {
+type FileChooserInterception = {
   /** The next chooser the page opened, or null when none opened in time. */
   next(): Promise<OpenedFileChooser | null>
   /** Whether a chooser has opened since interception began. */

@@ -3,13 +3,14 @@ import type {
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary,
   OrcaProfileListState
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
   clearOrcaCloudSession,
   flushUnsavedOrcaCloudSessions,
+  loadDesktopSession,
   orcaCloudSessionKey,
   readOrcaCloudSession,
   saveOrcaCloudSession,
@@ -74,6 +75,15 @@ function relink(
     owner.linkVersion++
   }
   return list
+}
+
+export function loadCloudSessionOnMiss(
+  profileId: string,
+  userDataPath: string
+): Promise<OrcaCloudSessionReadResult | undefined> | undefined {
+  return ownerOf(profileId, userDataPath).signedOut
+    ? undefined
+    : loadDesktopSession(profileId, userDataPath)
 }
 
 export function readCloudSession(

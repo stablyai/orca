@@ -37,7 +37,7 @@ export type ItemGoneEvent =
   | { readonly kind: 'project'; readonly hostId: ExecutionHostId; readonly repoId: string }
   | { readonly kind: 'bot'; readonly hostId: ExecutionHostId; readonly homeWorkspaceKey: string }
 
-export type ClaimReconciliationRow = {
+type ClaimReconciliationRow = {
   readonly id: string
   readonly hostId?: ExecutionHostId
   readonly instanceId?: string

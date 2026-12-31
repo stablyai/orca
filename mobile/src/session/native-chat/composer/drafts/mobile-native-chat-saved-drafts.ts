@@ -1,7 +1,7 @@
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isStructuredAgentSessionTargetSelection } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
@@ -29,10 +29,12 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
-  // Set only for a queued send, so either one sends it back to the queue.
+  fromOfflineQueue?: true
   alternate?: true
   goal?: true
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** A bot item's comment, which the item's page reads back. */
+  itemComment?: Readonly<Record<string, unknown>>
 }
 
 export type MobileNativeChatSavedTargetSelection = {
@@ -43,9 +45,15 @@ export type MobileNativeChatSavedTargetSelection = {
   pickedFromAgent: string
 }
 
-// A message queued while the desktop was out; it comes back paused, never sent by itself.
+/** Why a queued message goes only on a tap: its send didn't go through, it waited too long or its tab was closed, or an edit was left open. */
+export type MobileNativeChatQueuedPause = 'failed' | 'closed' | 'edit'
+
+// A message queued while the desktop was out.
 export type MobileNativeChatSavedQueuedSend = {
   text: string
+  /** What every try is sent under, so the computer takes the message once whoever sends it. */
+  clientMessageId?: string
+  paused?: MobileNativeChatQueuedPause
   alternate?: true
   goal?: true
   skills: readonly AgentJournalSkillRef[]
@@ -54,6 +62,13 @@ export type MobileNativeChatSavedQueuedSend = {
   files: readonly MobileNativeChatSavedFile[]
   targetSelection?: StructuredAgentSessionTargetSelection
 }
+
+/** What tells one queued message from another, however its sending has gone. */
+export const queuedWords = ({
+  clientMessageId: _id,
+  paused: _paused,
+  ...words
+}: MobileNativeChatSavedQueuedSend): string => JSON.stringify(words)
 
 // A group post that failed and came back to the box; sent again unchanged, it keeps this id.
 export type MobileNativeChatUnconfirmedPost = {
@@ -87,6 +102,8 @@ export function createUnconfirmedPost(
 export type MobileNativeChatSavedDraft = {
   // Finds the chat again when it was reopened under a new tab id.
   sessionId?: string
+  // Its tab is gone; it waits for the chat to be opened again.
+  closedAt?: number
   text: string
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
@@ -156,8 +173,10 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...(send.fromOfflineQueue === true ? { fromOfflineQueue: true } : {}),
     ...parseSendMode(send),
-    ...(targetSelection ? { targetSelection } : {})
+    ...(targetSelection ? { targetSelection } : {}),
+    ...(isPlainRecord(send.itemComment) ? { itemComment: send.itemComment } : {})
   }
 }
 
@@ -194,8 +213,11 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
     return null
   }
   const targetSelection = parseTarget(send.targetSelection)
+  const { clientMessageId, paused } = send
   return {
     text: send.text,
+    ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
+    ...(paused === 'failed' || paused === 'closed' || paused === 'edit' ? { paused } : {}),
     ...parseSendMode(send),
     skills: parseList(send.skills, parseSkill),
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
@@ -255,6 +277,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
       ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
+      ...(typeof draft.closedAt === 'number' ? { closedAt: draft.closedAt } : {}),
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,

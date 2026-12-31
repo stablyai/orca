@@ -45,8 +45,7 @@ vi.mock('../../../store/index', () => {
 })
 vi.mock('@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client', () => ({
   consumeHostCodexResetCredit: mocks.consumeHost,
-  hasUnansweredHostCodexReset: () => mocks.hasUnansweredHost,
-  hostSupportsCodexResetCredit: async () => true
+  hasUnansweredHostCodexReset: () => mocks.hasUnansweredHost
 }))
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string) => fallback
@@ -78,7 +77,7 @@ describe('useCodexResetAction', () => {
 
   it('rechecks the offer after the preference write finishes', async () => {
     const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      ({ limits }) => useCodexResetAction(limits, null, null),
       { initialProps: { limits: codex(1) } }
     )
     act(() => result.current.handleResetMenuSelect())
@@ -101,7 +100,7 @@ describe('useCodexResetAction', () => {
     mocks.consume.mockReturnValueOnce(pending.promise)
 
     const { result, rerender } = renderHook(
-      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      ({ limits }) => useCodexResetAction(limits, null, null),
       { initialProps: { limits: codex(2) } }
     )
 

@@ -1,11 +1,14 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,
   PERF_NOTICE_IDS,
   type PerfNoticeId,
   withPerfNoticeOff
-} from '../../../shared/perf-notices/perf-notice-settings'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/perf-notices/perf-notice-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
+import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import {
   sharedCodexServersEnabled,
   withEffectiveSharedCodexServersSetting
@@ -82,7 +85,7 @@ export function registerSharedSettingsHandlers(
     'settings:update-pr-bot-author-override',
     async (event, args: { author: string; isBot: boolean }) => {
       const { applyPRBotAuthorOverride } =
-        await import('../../../shared/source-control/review-comments/pr-bot-author-overrides')
+        await import('#shared/source-control/review-comments/pr-bot-author-overrides')
       const current = store.getSettings().prBotAuthorOverrides
       const next = applyPRBotAuthorOverride(current, args.author, args.isBot)
       store.updateSettings(
@@ -104,7 +107,7 @@ export function registerSharedSettingsHandlers(
       let environmentId: string | null = null
       if (requestedId !== null) {
         const { resolveEnvironment } =
-          await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+          await import('#shared/remote-runtime/host-store/runtime-environment-store')
         environmentId = (await resolveEnvironment(registryRoot(), requestedId)).id
       }
       store.updateSettings(
@@ -121,4 +124,51 @@ export function registerSharedSettingsHandlers(
   })
 
   return { pendingRailSaves, readSettledSettings }
+}
+
+export function registerSharedAgentHookSettingsHandlers(
+  store: Store,
+  registrar: IpcHandleRegistrar,
+  broadcastChanged: () => void
+): () => void {
+  managedAgentHookEvents.on('changed', broadcastChanged)
+  registrar.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
+    const { setAgentHookRow } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return setAgentHookRow(store, args)
+  })
+  registrar.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
+    const { readAgentHookRows } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return readAgentHookRows(store, agents)
+  })
+  return () => {
+    managedAgentHookEvents.off('changed', broadcastChanged)
+  }
+}
+
+export async function deliverAgentHookSettingsEditNotice(
+  store: Store,
+  sender: { isDestroyed(): boolean; send(channel: string, ...args: unknown[]): void },
+  edit: {
+    sanitizedArgs: Partial<GlobalSettings>
+    before: GlobalSettings
+    result: GlobalSettings
+    hookResult?: AgentHookEditResult
+  }
+): Promise<void> {
+  if (!edit.hookResult) {
+    return
+  }
+  const { noteAgentHookSettingsEdit } =
+    await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+  const turnedOn = edit.sanitizedArgs.agentStatusHooksEnabled === true
+  const finish = noteAgentHookSettingsEdit(store, edit.before, edit.result, turnedOn)
+  void edit.hookResult.then((statuses) =>
+    finish(statuses, (next) => {
+      if (!sender.isDestroyed()) {
+        sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
+      }
+    })
+  )
 }

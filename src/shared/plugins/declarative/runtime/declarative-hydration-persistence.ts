@@ -3,7 +3,7 @@ import { readHostMessage } from './declarative-host-messages'
 import type { OrcaPersistedEntry } from './declarative-atoms'
 import { createDeclarativePersistence } from './declarative-storage-sync'
 
-export type HydratedPersistFields = { entries: OrcaPersistedEntry[]; hydration?: number }
+type HydratedPersistFields = { entries: OrcaPersistedEntry[]; hydration?: number }
 
 /**
  * Persistence that tags each write with the host's id for the hydrate its values came from, so

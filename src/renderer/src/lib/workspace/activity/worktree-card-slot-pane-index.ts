@@ -1,14 +1,14 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
-} from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /**
  * What the slot projection itself recorded about each pane: which workspaces display it, and when
@@ -87,7 +87,7 @@ export function forEachPaneDisplayer(paneKey: string, visit: (worktreeId: string
  * (unconfirmed restores are never fresh; host-owned structured sessions always are).
  * Mirrors `isAgentStatusFresh`: fresh while `now - evidence <= staleAfter`.
  */
-export function agentStatusStaleAt(entry: AgentStatusEntry): number | null {
+function agentStatusStaleAt(entry: AgentStatusEntry): number | null {
   if (entry.restoredUnconfirmed === true || entry.structuredHostOwned === true) {
     return null
   }

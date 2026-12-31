@@ -1,6 +1,6 @@
 import type { OnMount } from '@monaco-editor/react'
 import type { IDisposable, Position, editor } from 'monaco-editor'
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import {
   getMarkdownDocCompletionContext,
   getMarkdownDocCompletionMatches

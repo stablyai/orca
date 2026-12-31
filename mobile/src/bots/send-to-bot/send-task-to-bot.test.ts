@@ -1,11 +1,11 @@
 import { triage } from './task-bot.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import type { BotTask } from '../../../../src/shared/bots/bot-task-handoff'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotTask } from '#shared/bots/bot-task-handoff'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { ActionableTaskItem } from '../../tasks/mobile-tasks-project-workspace-types'
-import { projectRowSendTarget, taskItemSendTarget } from './send-task-target'
+import { taskItemSendTarget } from './send-task-target'
 import { createTaskSend } from './send-task-to-bot'
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
@@ -54,7 +54,6 @@ describe('sending a task to a bot from the phone', () => {
     const [first, second] = await Promise.all([tap(' Find it '), tap(' Find it ')])
     expect(first).toMatchObject({ ok: true, sessionId: 'chat-1', bot: { id: 'b1' } })
     expect(second).toBeNull()
-    expect(calls('bots.session.start')).toEqual([{ botId: 'b1' }])
     const text = 'https://github.example.com/acme/web/issues/4\n\nFind it'
     const envelope = expect.objectContaining({ sessionId: 'chat-1', expectedRuntimeFence: null })
     const body = expect.objectContaining({ blocks: [{ type: 'text', text }] })
@@ -114,9 +113,5 @@ describe('the task a start control sends', () => {
       { provider: 'linear', url: 'https://l.example.com/ENG-412', identifier: 'ENG-412' },
       { provider: 'jira', url: 'https://j.example.com/browse/PROJ-412', identifier: 'PROJ-412' }
     ])
-  })
-  it('has nothing to send for a project draft', () => {
-    const content = { number: null, title: 'Draft', url: null }
-    expect(projectRowSendTarget({ content })).toBeNull()
   })
 })

@@ -11,7 +11,7 @@ export type GenerationHold = {
 
 // How a held page reloads, how to ask its host's pages again in a fresh round right before that, and the
 // latest round any page was asked.
-export type GenerationReader = { swap(): void; askAgain(): number; latestRound(): number }
+type GenerationReader = { swap(): void; askAgain(): number; latestRound(): number }
 
 type Reader = GenerationReader & { answered: number | null }
 // The latest round heard for a host, whether it still counts, and the round asked to confirm it.

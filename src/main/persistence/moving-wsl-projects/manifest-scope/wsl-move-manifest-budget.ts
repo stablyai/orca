@@ -19,7 +19,7 @@ import { ORCAD_MIGRATION_REQUEST_PARAMS_BUDGET_BYTES } from '../../../managed-se
 // Headroom for a host whose request limit is a little lower than this build's.
 const WSL_MOVE_MANIFEST_MARGIN_BYTES = 16 * 1024
 
-export const WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES =
+const WSL_MOVE_MANIFEST_REQUEST_BUDGET_BYTES =
   ORCAD_MIGRATION_REQUEST_PARAMS_BUDGET_BYTES - WSL_MOVE_MANIFEST_MARGIN_BYTES
 
 // The pause saves the last prompt (up to 200 characters) and sleep fields on each agent's record.
@@ -38,7 +38,7 @@ export class WslMoveManifestTooLargeError extends Error {
   }
 }
 
-export function wslMoveManifestRequestBytes(manifest: OrcadMigrationManifest): number {
+function wslMoveManifestRequestBytes(manifest: OrcadMigrationManifest): number {
   return Buffer.byteLength(JSON.stringify({ manifest }), 'utf8')
 }
 

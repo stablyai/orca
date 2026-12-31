@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type { ReviewerPickerRows } from './use-reviewer-picker-rows'
 
 export type ReviewerPickerListCopy = {
@@ -12,7 +12,7 @@ export type ReviewerPickerListCopy = {
   openDetails: string
 }
 
-export type ReviewerPickerRowState = {
+type ReviewerPickerRowState = {
   suggested: boolean
   selected: boolean
   active: boolean
