@@ -6,7 +6,10 @@ import type { WorktreeVisibilityDefaults, Repo } from '#shared/repository/repo-t
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { migrateExternalWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
 import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
-import { sourceControlAiSettingsFromLegacy } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import {
+  getDefaultCommitMessageAiSettings,
+  sourceControlAiSettingsFromLegacy
+} from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   normalizeOsc52ClipboardDefaultOn,
   osc52ClipboardDefaultOnOverridesPersistedOff
@@ -25,9 +28,12 @@ import {
 } from '../../restoring-sessions/floating-workspace-normalization'
 import {
   isActualPlainObject,
-  isLoadedCommitMessageAiSettings,
-  isLoadedSourceControlAiSettings
+  restoreOpaqueSourceControlAiAdditions,
+  salvageLoadedCommitMessageAi,
+  salvageLoadedSourceControlAi
 } from '#shared/settings/desktop-settings-value-checks'
+import type { CommitMessageAiSettings } from '#shared/source-control/ai/generation/commit-message-ai-types'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 
 export type PreparedLoadedTerminalSettings = {
   defaults: PersistedState
@@ -46,6 +52,7 @@ export type PreparedLoadedTerminalSettings = {
     needsSave: boolean
   }
   migratedSourceControlAi: NonNullable<GlobalSettings['sourceControlAi']>
+  salvagedLegacyCommitMessageAi: Partial<CommitMessageAiSettings> | undefined
   migratedOptionAsAlt: GlobalSettings['terminalMacOptionAsAlt']
   migratedFloatingTerminalEnabled: GlobalSettings['floatingTerminalEnabled']
   migratedOsc52Clipboard: Pick<
@@ -95,11 +102,8 @@ export function prepareLoadedTerminalSettings(
   if (migratedTerminalTuiScrollSensitivity.needsSave) {
     markNeedsSave()
   }
-  const migratedSourceControlAi = resolveLoadedSourceControlAi(
-    parsed.settings,
-    defaults,
-    markNeedsSave
-  )
+  const { sourceControlAi: migratedSourceControlAi, legacyCommitMessageAi } =
+    resolveLoadedSourceControlAi(parsed.settings, defaults, markNeedsSave)
   migratedExternalVisibility.repos = migratedExternalVisibility.repos.map((loaded) => {
     const worktreeBasePath = expandWorktreeBasePathHome(loaded)
     const repo =
@@ -198,6 +202,7 @@ export function prepareLoadedTerminalSettings(
     migratedTerminalFontWeight,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
+    salvagedLegacyCommitMessageAi: legacyCommitMessageAi,
     migratedOptionAsAlt,
     migratedFloatingTerminalEnabled,
     migratedOsc52Clipboard,
@@ -212,27 +217,31 @@ function resolveLoadedSourceControlAi(
   settings: GlobalSettings | undefined,
   defaults: PersistedState,
   markNeedsSave: () => void
-): NonNullable<GlobalSettings['sourceControlAi']> {
-  const rawSourceControlAi: unknown = settings?.sourceControlAi
-  const validSourceControlAi = isLoadedSourceControlAiSettings(rawSourceControlAi)
-    ? rawSourceControlAi
-    : undefined
-  const rawSourceControlAiMissing = validSourceControlAi === undefined
+): {
+  sourceControlAi: NonNullable<GlobalSettings['sourceControlAi']>
+  legacyCommitMessageAi: Partial<CommitMessageAiSettings> | undefined
+} {
+  const salvagedSource = salvageLoadedSourceControlAi(settings?.sourceControlAi)
+  const salvagedLegacy = salvageLoadedCommitMessageAi(settings?.commitMessageAi)
+  const rawSourceControlAiMissing = salvagedSource.value === undefined
   const rawSourceControlAiActionsMissing =
-    validSourceControlAi !== undefined && validSourceControlAi.actions === undefined
-  if (rawSourceControlAiMissing || rawSourceControlAiActionsMissing) {
+    salvagedSource.value !== undefined && salvagedSource.value.actions === undefined
+  if (
+    rawSourceControlAiMissing ||
+    rawSourceControlAiActionsMissing ||
+    salvagedSource.repaired ||
+    salvagedLegacy.repaired
+  ) {
     markNeedsSave()
   }
-  const rawCommitMessageAi: unknown = settings?.commitMessageAi
-  const legacyCommitMessageAi = isLoadedCommitMessageAiSettings(rawCommitMessageAi)
-    ? rawCommitMessageAi
-    : undefined
-  if (rawCommitMessageAi !== undefined && legacyCommitMessageAi === undefined) {
-    markNeedsSave()
-  }
+  const defaultLegacy = defaults.settings.commitMessageAi ?? getDefaultCommitMessageAiSettings()
+  const fallbackLegacy: CommitMessageAiSettings = salvagedLegacy.value
+    ? { ...defaultLegacy, ...salvagedLegacy.value }
+    : defaultLegacy
   const sourceBeforeNormalization = rawSourceControlAiMissing
-    ? sourceControlAiSettingsFromLegacy(legacyCommitMessageAi ?? defaults.settings.commitMessageAi)
-    : validSourceControlAi
+    ? sourceControlAiSettingsFromLegacy(fallbackLegacy)
+    : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: known members were salvaged per field and defaults fill missing fields in normalizeSourceControlAiSettings.
+      (salvagedSource.value as SourceControlAiSettings)
   const sourceActions = {
     ...(isActualPlainObject(sourceBeforeNormalization.launchActionDefaults)
       ? sourceBeforeNormalization.launchActionDefaults
@@ -246,7 +255,16 @@ function resolveLoadedSourceControlAi(
     markNeedsSave()
   }
   const sourceWithActions = { ...sourceBeforeNormalization, actions }
-  return rawSourceControlAiMissing
+  const legacyForMerge: CommitMessageAiSettings | undefined =
+    !salvagedLegacy.repaired && salvagedLegacy.value
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: intact legacy commitMessageAi passed member salvage.
+        (salvagedLegacy.value as CommitMessageAiSettings)
+      : undefined
+  const merged = rawSourceControlAiMissing
     ? sourceWithActions
-    : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyCommitMessageAi)
+    : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyForMerge)
+  return {
+    sourceControlAi: restoreOpaqueSourceControlAiAdditions(merged, salvagedSource.value),
+    legacyCommitMessageAi: salvagedLegacy.value
+  }
 }

@@ -381,7 +381,7 @@ function copyLoadedRootForRepair(
   }
   if (Object.hasOwn(copy, 'ui') && copy.ui !== undefined) {
     if (isActualPlainObject(copy.ui)) {
-      const uiCopy = { ...copy.ui }
+      const uiCopy = copyPlainWithoutReservedKeys(copy.ui, markNeedsSave)
       guardEncryptedStringSlot(uiCopy, 'browserKagiSessionLink', null, markNeedsSave)
       copy.ui = uiCopy
     } else {

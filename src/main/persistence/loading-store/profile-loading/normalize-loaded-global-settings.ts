@@ -23,6 +23,7 @@ import {
 } from '../../../../shared/plugins/appearance/plugin-theme-settings'
 import { normalizeTerminalDefaultShell } from '../../../../shared/shell/launch/terminal-default-shell'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
+import { getDefaultCommitMessageAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import { normalizeNativeChatShellEnvironmentVariables } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
@@ -50,10 +51,9 @@ import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 import {
   isActualPlainObject,
-  isClaudeManagedAccount,
-  isCodexManagedAccount,
-  isLoadedCommitMessageAiSettings,
   salvageLoadedAccountList,
+  salvageLoadedClaudeManagedAccount,
+  salvageLoadedCodexManagedAccount,
   salvageLoadedVoiceSettings,
   sanitizeStringRecord
 } from '#shared/settings/desktop-settings-value-checks'
@@ -71,6 +71,7 @@ export function normalizeLoadedGlobalSettings(
     migratedTerminalFontWeight,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
+    salvagedLegacyCommitMessageAi,
     migratedOptionAsAlt,
     migratedFloatingTerminalEnabled,
     migratedOsc52Clipboard,
@@ -260,8 +261,11 @@ export function normalizeLoadedGlobalSettings(
     // Refresh the legacy projection for rollback builds that still read commitMessageAi.
     commitMessageAi: projectSourceControlAiToLegacyCommitMessageAi(
       migratedSourceControlAi,
-      isLoadedCommitMessageAiSettings(parsed.settings?.commitMessageAi)
-        ? parsed.settings.commitMessageAi
+      salvagedLegacyCommitMessageAi
+        ? {
+            ...(defaults.settings.commitMessageAi ?? getDefaultCommitMessageAiSettings()),
+            ...salvagedLegacyCommitMessageAi
+          }
         : defaults.settings.commitMessageAi
     ),
     voice: {
@@ -288,8 +292,14 @@ function salvageLoadedSettingsCollections(
     getDefaultVoiceSettings(),
     migrateDictationShortcutMode(settings)
   )
-  const claude = salvageLoadedAccountList(settings?.claudeManagedAccounts, isClaudeManagedAccount)
-  const codex = salvageLoadedAccountList(settings?.codexManagedAccounts, isCodexManagedAccount)
+  const claude = salvageLoadedAccountList(
+    settings?.claudeManagedAccounts,
+    salvageLoadedClaudeManagedAccount
+  )
+  const codex = salvageLoadedAccountList(
+    settings?.codexManagedAccounts,
+    salvageLoadedCodexManagedAccount
+  )
   if (overridesRepaired || voice.repaired || claude.repaired || codex.repaired) {
     markNeedsSave?.()
   }

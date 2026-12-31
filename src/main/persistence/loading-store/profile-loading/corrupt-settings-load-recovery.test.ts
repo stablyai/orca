@@ -3,6 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import {
+  isClaudeManagedAccount,
+  isCodexManagedAccount,
+  salvageLoadedAccountList,
+  salvageLoadedCodexManagedAccount
+} from '#shared/settings/desktop-settings-value-checks'
 import { StoreRuntimeState } from '../store-runtime-state'
 import { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
 import { LoadedStateParsingOperations } from './loaded-state-parsing'
@@ -166,5 +172,165 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       goose: '/custom/goose'
     })
     expect(store2.getSettings().agentDefaultArgs?.claude).toBe('')
+  })
+
+  it('preserves nested future keys on accounts, dictation terms, sourceControlAi, and ui without requesting a save', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const settled = JSON.parse(readPersistedStateJson())
+    const codexWithFuture = {
+      ...VALID_CODEX_ACCOUNT,
+      future: 1,
+      chatgptUser: {
+        id: 'chatgpt-1',
+        email: 'dev@example.com',
+        lastAuthenticatedAt: 2000,
+        futureIdentity: 'keep'
+      }
+    }
+    const claudeWithFuture = {
+      id: 'claude-1',
+      email: 'dev@example.com',
+      managedAuthPath: '/home/dev/.claude-1',
+      authMethod: 'subscription-oauth',
+      createdAt: 1000,
+      updatedAt: 2000,
+      lastAuthenticatedAt: 2000,
+      future: 2,
+      claudeUser: { id: 'cu-1', organizationUuid: 'org-1', futureClaude: true }
+    }
+    // Strict write validators still reject unknown keys while persisted load preserves them.
+    expect(isCodexManagedAccount(codexWithFuture)).toBe(false)
+    expect(isClaudeManagedAccount(claudeWithFuture)).toBe(false)
+    const healthyList = [codexWithFuture]
+    const listResult = salvageLoadedAccountList(healthyList, salvageLoadedCodexManagedAccount)
+    expect(listResult.accounts).toBe(healthyList)
+    expect(listResult.repaired).toBe(false)
+
+    settled.settings.codexManagedAccounts = [codexWithFuture]
+    settled.settings.claudeManagedAccounts = [claudeWithFuture]
+    settled.settings.voice.dictationTerms = [{ term: 'Orca', heardAs: 'orka', future: 1 }]
+    settled.settings.sourceControlAi = {
+      ...settled.settings.sourceControlAi,
+      future: 1,
+      prCreationDefaults: {
+        ...settled.settings.sourceControlAi.prCreationDefaults,
+        draft: true,
+        futurePr: 1
+      },
+      actions: {
+        ...settled.settings.sourceControlAi.actions,
+        commitMessage: {
+          ...settled.settings.sourceControlAi.actions.commitMessage,
+          futureRecipe: 1
+        },
+        futureAction: { commandInputTemplate: 'future' }
+      }
+    }
+    settled.ui = { ...settled.ui, futureUiExtension: 'keep' }
+    writePersistedStateJson(dataFile(), JSON.stringify(settled))
+
+    const runtime = new StoreRuntimeState({ dataFile: dataFile() })
+    const loaded = new LoadedStateParsingOperations(
+      runtime,
+      new LoadedCohortMigrationOperations(runtime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(runtime.load.needsSave).toBe(false)
+    expect(loaded.settings.codexManagedAccounts).toEqual([codexWithFuture])
+    expect(loaded.settings.claudeManagedAccounts).toEqual([claudeWithFuture])
+    expect(loaded.settings.voice?.dictationTerms).toEqual([
+      { term: 'Orca', heardAs: 'orka', future: 1 }
+    ])
+    expect(loaded.settings.sourceControlAi?.prCreationDefaults?.draft).toBe(true)
+    expect(Reflect.get(loaded.settings.sourceControlAi ?? {}, 'future')).toBe(1)
+    expect(Reflect.get(loaded.settings.sourceControlAi?.actions ?? {}, 'futureAction')).toEqual({
+      commandInputTemplate: 'future'
+    })
+    expect(
+      Reflect.get(loaded.settings.sourceControlAi?.actions?.commitMessage ?? {}, 'futureRecipe')
+    ).toBe(1)
+    expect(Reflect.get(loaded.ui, 'futureUiExtension')).toBe('keep')
+
+    const reopened = createStore()
+    reopened.updateSettings({ theme: 'dark' })
+    await reopened.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const afterRestart = createStore()
+    expect(afterRestart.getSettings().codexManagedAccounts).toEqual([codexWithFuture])
+    expect(afterRestart.getSettings().sourceControlAi?.prCreationDefaults?.draft).toBe(true)
+    expect(Reflect.get(afterRestart.getSettings().sourceControlAi ?? {}, 'future')).toBe(1)
+  })
+
+  it('repairs malformed dictation mode, nested sourceControlAi entries, and reserved UI/account keys while keeping valid siblings', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const settled = JSON.parse(readPersistedStateJson())
+    settled.settings.voice.dictationMode = 123
+    settled.settings.voice.dictationHoldToRecord = 'bad'
+    settled.settings.sourceControlAi.prCreationDefaults = { draft: true, useTemplate: 'bad' }
+    settled.settings.sourceControlAi.actions.pullRequest = {
+      commandInputTemplate: 'keep-pr-template'
+    }
+    settled.settings.sourceControlAi.actions.fixChecks = 'corrupt'
+    settled.settings.codexManagedAccounts = [VALID_CODEX_ACCOUNT]
+    settled.ui = { ...settled.ui, futureUiExtension: 'keep' }
+    const rawJson = JSON.stringify(settled)
+      .replace(
+        '"futureUiExtension":"keep"',
+        '"futureUiExtension":"keep","__proto__":{"p":1},"constructor":{"c":1},"prototype":{"pr":1}'
+      )
+      .replace('"id":"codex-1"', '"id":"codex-1","__proto__":{"p":1}')
+    writePersistedStateJson(dataFile(), rawJson)
+
+    const probeRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const probed = new LoadedStateParsingOperations(
+      probeRuntime,
+      new LoadedCohortMigrationOperations(probeRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(probeRuntime.load.needsSave).toBe(true)
+    expect(probed.settings.voice?.dictationMode).toBe('toggle')
+    expect(probed.settings.voice?.dictationHoldToRecord).toBe(false)
+    expect(probed.settings.sourceControlAi?.prCreationDefaults?.draft).toBe(true)
+    expect(probed.settings.sourceControlAi?.prCreationDefaults?.useTemplate).toBe(false)
+    expect(probed.settings.sourceControlAi?.actions?.pullRequest?.commandInputTemplate).toBe(
+      'keep-pr-template'
+    )
+    expect(probed.settings.codexManagedAccounts).toEqual([VALID_CODEX_ACCOUNT])
+    expect(Object.hasOwn(probed.settings.codexManagedAccounts?.[0] ?? {}, '__proto__')).toBe(false)
+    expect(Object.hasOwn(probed.ui, '__proto__')).toBe(false)
+    expect(Object.hasOwn(probed.ui, 'constructor')).toBe(false)
+    expect(Object.hasOwn(probed.ui, 'prototype')).toBe(false)
+    expect(Reflect.get(probed.ui, 'futureUiExtension')).toBe('keep')
+
+    const store1 = createStore()
+    await store1.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const verifyRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    new LoadedStateParsingOperations(
+      verifyRuntime,
+      new LoadedCohortMigrationOperations(verifyRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(verifyRuntime.load.needsSave).toBe(false)
+
+    // Legacy 'auto' migration and absent dictation fields remain untouched without flagging repair.
+    const clean = JSON.parse(readPersistedStateJson())
+    clean.settings.voice.dictationMode = 'auto'
+    delete clean.settings.voice.dictationHoldToRecord
+    const legacyRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const legacyLoaded = new LoadedStateParsingOperations(
+      legacyRuntime,
+      new LoadedCohortMigrationOperations(legacyRuntime)
+    ).loadFromAuthority(JSON.stringify(clean))
+    expect(legacyRuntime.load.needsSave).toBe(false)
+    expect(legacyLoaded.settings.voice?.dictationMode).toBe('toggle')
+    expect(legacyLoaded.settings.voice?.dictationHoldToRecord).toBe(true)
   })
 })
