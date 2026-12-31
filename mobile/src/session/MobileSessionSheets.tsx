@@ -15,6 +15,7 @@ import {
   MobileSessionTabRenameModal,
   type MobileSessionTabRenameModalController
 } from './tabs/MobileSessionTabRenameModal'
+import { MobileTerminalLossConfirm } from './native-chat/history/MobileTerminalLossConfirm'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { CustomKeyModal } from '../terminal/shortcuts/settings/CustomKeyModal'
 import { MobileDictationSetupSheet } from '../dictation/setup/MobileDictationSetupSheet'
@@ -226,6 +227,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onCancel={() => setDiscardMarkdownTarget(null)}
       />
       <ConfirmModal {...bulkCloseConfirm} />
+      <MobileTerminalLossConfirm />
       <MobileSessionTabRenameModal controller={controller} />
       <CustomKeyModal
         visible={showCustomKeyModal}

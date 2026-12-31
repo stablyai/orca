@@ -4032,7 +4032,11 @@
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
       "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
-      "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
+      "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends.",
+      "discardAndSwitch": "Discard and switch",
+      "stopTitle": "Stop and switch?",
+      "stopWorking": "{{title}} is still working. Switching stops it.",
+      "stopConfirm": "Stop and switch"
     },
     "terminalToolbar": {
       "directionPad": "D-pad",
@@ -4088,6 +4092,17 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "unsentTerminal": {
+      "discardPicture": "Discard unsent picture?",
+      "discardPaste": "Discard unsent paste?",
+      "discardPictureAndPaste": "Discard unsent picture and paste?",
+      "discardText": "Discard unsent text?",
+      "pictureDiscarded": "The unsent picture will be discarded.",
+      "pasteDiscarded": "The unsent paste will be discarded.",
+      "pictureAndPasteDiscarded": "The unsent picture and paste will be discarded.",
+      "textDiscarded": "The unsent text will be discarded.",
+      "discardAndSend": "Discard and send"
     }
   },
   "chat": {

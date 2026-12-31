@@ -12,6 +12,8 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
 import { takeMobileNativeChatDraftImage } from '../drafts/mobile-native-chat-draft-store'
+import { useMobileNativeChatUnsentGuard } from '../delivery/use-mobile-native-chat-unsent-guard'
+import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
 import {
@@ -81,6 +83,8 @@ type Args = {
    *  paste's leading clear must cover every line of it, or the draft's earlier
    *  lines survive and ride along with the image. */
   readonly readSeededLaunchDraft: () => string | null
+  /** The shown terminal agent's status. */
+  readonly readAgentStatus?: () => AgentStatusEntry | null | undefined
   readonly onUploadStart?: () => void
   readonly onError?: () => void
   // Injected so the settle between image paste and submit is instant in tests.
@@ -120,6 +124,7 @@ export function useMobileNativeChatImageAttachments({
   structuredNativeChat,
   files = NO_FILES,
   readSeededLaunchDraft,
+  readAgentStatus,
   sleep = defaultSleep,
   ...upload
 }: Args): MobileNativeChatImageAttachments {
@@ -148,7 +153,7 @@ export function useMobileNativeChatImageAttachments({
     [scopeKey]
   )
 
-  const sendNativeChat = useCallback(
+  const writeToChat = useCallback(
     async (text: string, intent?: MobileNativeChatSendIntent): Promise<boolean> => {
       // Serialize clear/paste/submit ownership per terminal while allowing other
       // tabs to send. Shared with the prompt-card writes (answer/permission), so
@@ -321,6 +326,16 @@ export function useMobileNativeChatImageAttachments({
       structuredNativeChat
     ]
   )
+
+  const sendNativeChat = useMobileNativeChatUnsentGuard({
+    client: structuredNativeChat || connState !== 'connected' ? null : client,
+    activeHandleRef,
+    scopeKey,
+    readSeededLaunchDraft,
+    readAgentStatus,
+    onSendError,
+    send: writeToChat
+  })
 
   return {
     phoneAttachments: Boolean(upload.attachmentSessionId),

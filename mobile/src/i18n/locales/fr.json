@@ -5405,7 +5405,11 @@
       "unavailable": "Les chats {{agent}} ne sont pas disponibles sur cet ordinateur.",
       "uncheckable": "Orca n'a pas pu vérifier ce qui s'exécute dans ce terminal. Réessayez.",
       "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer.",
-      "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée."
+      "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée.",
+      "discardAndSwitch": "Abandonner et basculer",
+      "stopTitle": "Arrêter et basculer ?",
+      "stopWorking": "{{title}} travaille encore. Basculer l’arrêtera.",
+      "stopConfirm": "Arrêter et basculer"
     },
     "terminalToolbar": {
       "directionPad": "Pavé directionnel",
@@ -5461,6 +5465,17 @@
     },
     "terminalSelection": {
       "selectAll": "Tout sélectionner"
+    },
+    "unsentTerminal": {
+      "discardPicture": "Abandonner l’image non envoyée ?",
+      "discardPaste": "Abandonner le texte collé non envoyé ?",
+      "discardPictureAndPaste": "Abandonner l’image et le texte collé non envoyés ?",
+      "discardText": "Abandonner le texte non envoyé ?",
+      "pictureDiscarded": "L’image non envoyée sera abandonnée.",
+      "pasteDiscarded": "Le texte collé non envoyé sera abandonné.",
+      "pictureAndPasteDiscarded": "L’image et le texte collé non envoyés seront abandonnés.",
+      "textDiscarded": "Le texte non envoyé sera abandonné.",
+      "discardAndSend": "Abandonner et envoyer"
     }
   },
   "settings": {

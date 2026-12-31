@@ -28,6 +28,7 @@ import {
   type MobileNativeChatDraftQuestion
 } from './mobile-native-chat-draft-table'
 import './mobile-native-chat-draft-source'
+import { keptUnsentKeys, keptUnsentTabId } from './mobile-kept-unsent-tab-id'
 import type { MobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import {
   readMobileNativeChatInFlightSend,
@@ -277,6 +278,7 @@ export function pruneMobileNativeChatTabDrafts(
   const retained = [
     ...listedTabs.map((tab) => tab.id),
     ...keptTabIds,
+    ...keptUnsentKeys(hostId, worktreeId).map(([, key]) => keptUnsentTabId(key)),
     ...moveReopenedMobileNativeChatDrafts(hostId, worktreeId, chats)
   ]
   let changed = false

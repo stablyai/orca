@@ -5405,7 +5405,11 @@
       "unavailable": "Los chats de {{agent}} no están disponibles en este equipo.",
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
       "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo.",
-      "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine."
+      "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine.",
+      "discardAndSwitch": "Descartar y cambiar",
+      "stopTitle": "¿Detener y cambiar?",
+      "stopWorking": "{{title}} sigue trabajando. Al cambiar, se detiene.",
+      "stopConfirm": "Detener y cambiar"
     },
     "terminalToolbar": {
       "directionPad": "Cruceta",
@@ -5461,6 +5465,17 @@
     },
     "terminalSelection": {
       "selectAll": "Seleccionar todo"
+    },
+    "unsentTerminal": {
+      "discardPicture": "¿Descartar la imagen sin enviar?",
+      "discardPaste": "¿Descartar el texto pegado sin enviar?",
+      "discardPictureAndPaste": "¿Descartar la imagen y el texto pegado sin enviar?",
+      "discardText": "¿Descartar el texto sin enviar?",
+      "pictureDiscarded": "Se descartará la imagen sin enviar.",
+      "pasteDiscarded": "Se descartará el texto pegado sin enviar.",
+      "pictureAndPasteDiscarded": "Se descartarán la imagen y el texto pegado sin enviar.",
+      "textDiscarded": "Se descartará el texto sin enviar.",
+      "discardAndSend": "Descartar y enviar"
     }
   },
   "settings": {

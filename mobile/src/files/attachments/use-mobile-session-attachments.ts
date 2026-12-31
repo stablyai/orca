@@ -118,6 +118,8 @@ export function useMobileSessionAttachments(
   )
   const structuredNativeChat = activeSessionTab?.type === 'agent-session'
   const nativeChatSessionId = resolveMobileNativeChatSessionId(activeSessionTab)
+  const agentStatus = activeSessionTab?.type === 'terminal' ? activeSessionTab.agentStatus : null
+  const readAgentStatus = useCallback(() => agentStatus, [agentStatus])
   // Terminal attachments paste immediately; native chat defers composer chips until submit.
   const {
     attachImage,
@@ -146,6 +148,7 @@ export function useMobileSessionAttachments(
     phoneAttachments: phoneAttachments && supportsPasteId,
     nativeChatSessionId,
     readSeededLaunchDraft: nativeChatController.readSeededLaunchDraft,
+    readAgentStatus,
     showToast,
     onNativeChatSendError: nativeChatSendError.show,
     onUploadStart: triggerSelection,

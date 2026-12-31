@@ -5405,7 +5405,11 @@
       "unavailable": "Os chats do {{agent}} não estão disponíveis neste computador.",
       "uncheckable": "O Orca não conseguiu verificar o que está em execução neste terminal. Tente novamente.",
       "unconfirmed": "O Orca não conseguiu confirmar que o chat foi aberto. Verifique suas abas antes de tentar novamente.",
-      "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar."
+      "workerTaskOpen": "Este terminal ainda tem uma tarefa de worker aberta. Tente novamente quando ela terminar.",
+      "discardAndSwitch": "Descartar e alternar",
+      "stopTitle": "Parar e alternar?",
+      "stopWorking": "{{title}} ainda está trabalhando. Alternar interrompe a execução.",
+      "stopConfirm": "Parar e alternar"
     },
     "terminalToolbar": {
       "directionPad": "Direcional",
@@ -5461,6 +5465,17 @@
     },
     "terminalSelection": {
       "selectAll": "Selecionar tudo"
+    },
+    "unsentTerminal": {
+      "discardPicture": "Descartar imagem não enviada?",
+      "discardPaste": "Descartar texto colado não enviado?",
+      "discardPictureAndPaste": "Descartar imagem e texto colado não enviados?",
+      "discardText": "Descartar texto não enviado?",
+      "pictureDiscarded": "A imagem não enviada será descartada.",
+      "pasteDiscarded": "O texto colado não enviado será descartado.",
+      "pictureAndPasteDiscarded": "A imagem e o texto colado não enviados serão descartados.",
+      "textDiscarded": "O texto não enviado será descartado.",
+      "discardAndSend": "Descartar e enviar"
     }
   },
   "settings": {

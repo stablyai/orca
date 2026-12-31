@@ -192,14 +192,15 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     }
   }
 
-  /** True once the host closed the tab. `closingTogether` names every tab going with this one (a
+  /** True once the host closed the tab; null when a move's close got no reply, so the caller asks
+   *  the host's tabs. `closingTogether` names every tab going with this one (a
    *  split's panes), so the landing is outside them. `expectedTerminal` refuses a pane now running
    *  another terminal; send it only to hosts advertising continue-terminal-in-chat. */
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
-    options: { expectedTerminal?: string; ignoreMissing?: boolean } = {}
-  ): Promise<boolean> {
+    options: { expectedTerminal?: string; expectedTyped?: number; ignoreMissing?: boolean } = {}
+  ): Promise<boolean | null> {
     // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
     if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
       setDiscardMarkdownTarget?.(tab)
@@ -215,8 +216,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       closingTerminalTabsRef.current.add(closingTerminal)
     }
     // Why: closing the open tab lands on its neighbour before the round trip, never on an empty pane.
+    // A terminal moving to a chat lands on that chat instead; a neighbour would drop its pending open.
     const landing =
-      activeSessionTabIdRef.current === tab.id
+      activeSessionTabIdRef.current === tab.id && !options.expectedTerminal
         ? mobileSessionCloseLanding(sessionTabsRef.current, tab.id, closingTogether)
         : undefined
     if (landing) {
@@ -237,7 +239,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         // Why: a tapped tab close is explicit user intent; older hosts strip
         // the unknown field and keep their legacy behavior.
         reason: 'user',
-        ...(options.expectedTerminal ? { terminal: options.expectedTerminal } : {})
+        ...(options.expectedTerminal
+          ? { terminal: options.expectedTerminal, typed: options.expectedTyped }
+          : {})
       })
       if (options.ignoreMissing && !reply.ok && reply.error.message === 'tab_not_found') {
         await fetchSessionTabs()
@@ -250,7 +254,8 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         keepTab(reply.ok ? undefined : reply.error)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
-        if (chatScope && response.value.retirementConfirmed) {
+        // A terminal moving to a chat gives that chat what was unsent here.
+        if (!options.expectedTerminal && chatScope && response.value.retirementConfirmed) {
           closeMobileNativeChatTabDraft(chatScope)
         }
         if (tab.type === 'markdown') {
@@ -317,6 +322,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         closed = true
       }
     } catch {
+      if (options.expectedTerminal) {
+        return null
+      }
       keepTab()
     } finally {
       if (closingTerminal) {

@@ -15,6 +15,13 @@ import {
   buildAgentTuiClearInputForText
 } from '../../../../../../src/shared/agent-launch/startup/agent-tui-input-clear'
 
+import {
+  isSameTerminalText,
+  parseUnsentTerminalInput,
+  readUnsentTerminalInput,
+  type TerminalInputRead,
+  type UnsentTerminalInput
+} from '../../../../../../src/shared/agent-session/view/unsent-terminal-input'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 
@@ -91,30 +98,73 @@ export function openMobileNativeChatSendBudget(): number {
   return Date.now() + MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS
 }
 
+/** What the read proves is on the line; null when the host couldn't look. A host that predates
+ *  `composer` names only a line it could read. */
+export const unsentMobileTerminalInput = (
+  read: TerminalInputRead | null | undefined
+): UnsentTerminalInput | null =>
+  read && !read.composer && read.source !== 'screen-unavailable'
+    ? parseUnsentTerminalInput(read.draft ?? '')
+    : readUnsentTerminalInput(read)
+
+export const shownTerminalLine = (read: TerminalInputRead | undefined): string | null =>
+  read?.composer?.line ?? read?.draft ?? null
+
+/** The agent's input line as its host reads it; undefined when the host can't say. */
+export async function readMobileTerminalDraft(
+  client: MobileNativeChatRpcSender,
+  terminal: string,
+  timeoutMs = MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS,
+  rows = 1
+): Promise<TerminalInputRead | undefined> {
+  try {
+    const response = await nativeChatTerminalDraftRead.request(
+      client,
+      { terminal, screen: true, limit: rows, composer: true },
+      { timeoutMs, budgetSpansConnect: true }
+    )
+    const result = nativeChatTerminalDraftRead.interpret(response)
+    return result.accepted ? result.value.terminal : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The keys that empty a line, for the host's count of typing there; more typing refuses them. */
+type MobileInputClear = { text: string; typed: number | undefined }
+
+// What a send's person agreed to clear, by terminal, until its first clear takes it.
+const agreedTyped = new Map<string, number>()
+
+export function agreeMobileInputClear(terminal: string, typed: number | undefined): void {
+  if (typed === undefined) {
+    agreedTyped.delete(terminal)
+  } else {
+    agreedTyped.set(terminal, typed)
+  }
+}
+
 export async function readMobileNativeChatInputClear(args: {
   client: MobileNativeChatRpcSender
   terminal: string
   deadline: number
   seededText?: string
-}): Promise<string | null> {
-  let draft: string | undefined
+  /** For a write that asks nothing: null rather than a clear that deletes what a person left. */
+  keepsLine?: boolean
+}): Promise<MobileInputClear | null> {
   const timeoutMs = Math.min(MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS, args.deadline - Date.now())
-  if (timeoutMs > 0) {
-    try {
-      const response = await nativeChatTerminalDraftRead.request(
-        args.client,
-        { terminal: args.terminal, screen: true, limit: 1 },
-        { timeoutMs, budgetSpansConnect: true }
-      )
-      const result = nativeChatTerminalDraftRead.interpret(response)
-      if (result.accepted) {
-        draft = result.value.terminal?.draft
-      }
-    } catch {
-      // Older or unreadable hosts still send using the bounded maximum clear.
-    }
-  }
+  const read =
+    timeoutMs > 0 ? await readMobileTerminalDraft(args.client, args.terminal, timeoutMs) : undefined
+  const unsent = unsentMobileTerminalInput(read)
+  const typed = read?.composer?.typed
+  const agreed = agreedTyped.get(args.terminal) ?? typed
+  agreedTyped.delete(args.terminal)
+  // A line the host can't read whole takes the bounded maximum clear, once someone agreed to it.
+  const draft = read?.composer?.line === null ? undefined : read?.draft
   if (
+    !unsent ||
+    typed !== agreed ||
+    (args.keepsLine && (unsent.loss || !isSameTerminalText(unsent.words, args.seededText ?? ''))) ||
     [draft, args.seededText].some(
       (text) => text !== undefined && countAgentTuiInputLines(text) > AGENT_TUI_CLEAR_MAX_LINES
     )
@@ -124,7 +174,8 @@ export async function readMobileNativeChatInputClear(args: {
   const clearInput = buildAgentTuiClearInputForText(draft)
   const seededClear =
     args.seededText === undefined ? undefined : buildAgentTuiClearInputForText(args.seededText)
-  return seededClear && seededClear.length > clearInput.length ? seededClear : clearInput
+  const isSeedLonger = seededClear && seededClear.length > clearInput.length
+  return { text: isSeedLonger ? seededClear : clearInput, typed }
 }
 
 export async function sendMobileNativeChatMessageWithOutcome(
@@ -208,7 +259,7 @@ export async function typeMobileNativeChatCommandWithOutcome(args: {
 export async function clearMobileNativeChatInput(args: {
   client: RpcClient
   terminal: string
-  clearInput: string | null
+  clearInput: MobileInputClear | null
   mobileClient?: MobileTerminalClient
   deadline?: number
 }): Promise<boolean> {
@@ -222,7 +273,7 @@ export async function clearMobileNativeChatInput(args: {
       args.client,
       {
         terminal: args.terminal,
-        text: args.clearInput,
+        ...args.clearInput,
         enter: false,
         ...(args.mobileClient ? { client: args.mobileClient } : {})
       },

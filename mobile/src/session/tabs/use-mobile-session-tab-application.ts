@@ -7,6 +7,7 @@ import { dropClosedDocuments } from '../../files/session-documents/mobile-sessio
 import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
   isRecoveringChatReturn,
+  movedTerminalSelection,
   pendingSelectionHandle,
   pendingSelectionTabId,
   withoutPendingHandle,
@@ -36,6 +37,10 @@ import { storedTabIsGone } from './notification-pane-tab'
 import { withSessionTabStatusReceipts } from './mobile-session-tab-status-clock'
 import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
+import {
+  deliverTerminalWords,
+  followMovedTerminalDrafts
+} from '../native-chat/composer/drafts/mobile-unsent-terminal-words'
 import { recordMobileNativeChatTabSessions } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { pruneMobileNativeChatTabDrafts } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import {
@@ -123,6 +128,12 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
           ...nextTabs
         ]
       }
+      if (!followsHost && result.tabs.length > 0) {
+        pendingSelectionRef.current ??= movedTerminalSelection(
+          currentSessionTabs.find((tab) => tab.id === activeSessionTabIdRef.current),
+          nextTabs
+        )
+      }
       const phoneOwnedTabIds = trackPhoneOwnedDraftTabs(
         draftOwnershipRef,
         `${hostId}\0${worktreeId}`,
@@ -143,9 +154,11 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         pruneMobileNativeChatTabDrafts(hostId, worktreeId, result.tabs, [
           ...nextTabs.map((tab) => tab.id),
           ...phoneOwnedTabIds,
+          ...followMovedTerminalDrafts(hostId, worktreeId, currentSessionTabs, nextTabs),
           ...selectionClaims
         ])
       }
+      void deliverTerminalWords(hostId, worktreeId, nextTabs)
       const nextTabsById = new Map(nextTabs.map((tab) => [tab.id, tab]))
       const changedFileTabIds: string[] = []
       for (const previous of currentSessionTabs) {

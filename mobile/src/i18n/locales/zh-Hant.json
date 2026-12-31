@@ -5200,7 +5200,11 @@
       "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
       "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。",
-      "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。"
+      "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。",
+      "discardAndSwitch": "捨棄並切換",
+      "stopTitle": "要停止並切換嗎？",
+      "stopWorking": "{{title}} 仍在工作中。切換會將其停止。",
+      "stopConfirm": "停止並切換"
     },
     "terminalToolbar": {
       "directionPad": "方向鍵",
@@ -5256,6 +5260,17 @@
     },
     "terminal": {
       "inputLabel": "終端機輸入"
+    },
+    "unsentTerminal": {
+      "discardPicture": "要捨棄未傳送的圖片嗎？",
+      "discardPaste": "要捨棄未傳送的貼上文字嗎？",
+      "discardPictureAndPaste": "要捨棄未傳送的圖片和貼上文字嗎？",
+      "discardText": "要捨棄未傳送的文字嗎？",
+      "pictureDiscarded": "未傳送的圖片將被捨棄。",
+      "pasteDiscarded": "未傳送的貼上文字將被捨棄。",
+      "pictureAndPasteDiscarded": "未傳送的圖片和貼上文字將被捨棄。",
+      "textDiscarded": "未傳送的文字將被捨棄。",
+      "discardAndSend": "捨棄並傳送"
     }
   },
   "settings": {

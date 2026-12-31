@@ -5269,7 +5269,11 @@
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
       "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
-      "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
+      "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。",
+      "discardAndSwitch": "破棄して切り替える",
+      "stopTitle": "停止して切り替えますか？",
+      "stopWorking": "{{title}} はまだ作業中です。切り替えると停止します。",
+      "stopConfirm": "停止して切り替える"
     },
     "terminalToolbar": {
       "directionPad": "方向パッド",
@@ -5325,6 +5329,17 @@
     },
     "terminalSelection": {
       "selectAll": "すべて選択"
+    },
+    "unsentTerminal": {
+      "discardPicture": "未送信の画像を破棄しますか？",
+      "discardPaste": "未送信の貼り付けテキストを破棄しますか？",
+      "discardPictureAndPaste": "未送信の画像と貼り付けテキストを破棄しますか？",
+      "discardText": "未送信のテキストを破棄しますか？",
+      "pictureDiscarded": "未送信の画像は破棄されます。",
+      "pasteDiscarded": "未送信の貼り付けテキストは破棄されます。",
+      "pictureAndPasteDiscarded": "未送信の画像と貼り付けテキストは破棄されます。",
+      "textDiscarded": "未送信のテキストは破棄されます。",
+      "discardAndSend": "破棄して送信"
     }
   },
   "settings": {

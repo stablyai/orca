@@ -5204,7 +5204,11 @@
       "unavailable": "{{agent}} sohbetleri bu bilgisayarda kullanılamıyor.",
       "uncheckable": "Orca bu terminalde neyin çalıştığını kontrol edemedi. Tekrar deneyin.",
       "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin.",
-      "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
+      "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin.",
+      "discardAndSwitch": "Sil ve geç",
+      "stopTitle": "Durdurulup geçilsin mi?",
+      "stopWorking": "{{title}} hâlâ çalışıyor. Geçiş yapmak işlemi durdurur.",
+      "stopConfirm": "Durdur ve geç"
     },
     "terminalToolbar": {
       "directionPad": "Yön tuşları",
@@ -5260,6 +5264,17 @@
     },
     "terminalSelection": {
       "selectAll": "Tümünü seç"
+    },
+    "unsentTerminal": {
+      "discardPicture": "Gönderilmemiş resim silinsin mi?",
+      "discardPaste": "Gönderilmemiş yapıştırılan metin silinsin mi?",
+      "discardPictureAndPaste": "Gönderilmemiş resim ve yapıştırılan metin silinsin mi?",
+      "discardText": "Gönderilmemiş metin silinsin mi?",
+      "pictureDiscarded": "Gönderilmemiş resim silinecek.",
+      "pasteDiscarded": "Gönderilmemiş yapıştırılan metin silinecek.",
+      "pictureAndPasteDiscarded": "Gönderilmemiş resim ve yapıştırılan metin silinecek.",
+      "textDiscarded": "Gönderilmemiş metin silinecek.",
+      "discardAndSend": "Sil ve gönder"
     }
   },
   "settings": {

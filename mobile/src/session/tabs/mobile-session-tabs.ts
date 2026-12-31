@@ -74,6 +74,7 @@ export type MobileSessionTab =
       | 'id'
       | 'title'
       | 'sessionId'
+      | 'conversationId'
       | 'agent'
       | 'isActive'
       | 'forked'

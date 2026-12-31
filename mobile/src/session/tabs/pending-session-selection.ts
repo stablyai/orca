@@ -20,6 +20,27 @@ export type PendingSessionSelection =
   | { kind: 'terminal'; handle: string; tabId: string | null; unlisted?: UnlistedCreatedTab }
   | { kind: 'returned-file'; chatId: string; fileId: string; until: number }
   | LaunchedSessionSelection
+  | MovedTerminalSelection
+
+/** The terminal this phone showed went, maybe because another device moved it to a chat. */
+type MovedTerminalSelection = { kind: 'moved-terminal'; conversationId: string; until: number }
+
+// Outlasts the host's wait for the terminal's exit, which the chat's own start follows.
+export const MOVED_TERMINAL_WAIT_MS = 40_000
+
+export function movedTerminalSelection(
+  shown: MobileSessionTab | undefined,
+  tabs: readonly MobileSessionTab[]
+): MovedTerminalSelection | null {
+  if (shown?.type !== 'terminal' || tabs.some((tab) => tab.id === shown.id)) {
+    return null
+  }
+  const conversationId =
+    shown.agentStatus?.providerSession?.id ?? shown.nativeChatIdentity?.sessionId
+  return conversationId
+    ? { kind: 'moved-terminal', conversationId, until: Date.now() + MOVED_TERMINAL_WAIT_MS }
+    : null
+}
 
 export type CreatedTerminalTab = Extract<MobileSessionTab, { type: 'terminal' }>
 
@@ -219,6 +240,14 @@ export function resolvePendingSelection(
       landed: null,
       restoredTabId: chat?.isActive ? selection.tabId : selection.fallbackTabId
     }
+  }
+  if (selection?.kind === 'moved-terminal') {
+    const chat = tabs.find(
+      (tab) => tab.type === 'agent-session' && tab.conversationId === selection.conversationId
+    )
+    return chat
+      ? { selection: { kind: 'tab', tabId: chat.id }, landed: chat }
+      : { selection: Date.now() < selection.until ? selection : null, landed: null }
   }
   if (selection?.kind !== 'launched') {
     return { selection, landed: null }

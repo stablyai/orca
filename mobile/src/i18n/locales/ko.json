@@ -5275,7 +5275,11 @@
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
       "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요.",
-      "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
+      "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요.",
+      "discardAndSwitch": "버리고 전환",
+      "stopTitle": "중지하고 전환할까요?",
+      "stopWorking": "{{title}}이(가) 아직 작업 중입니다. 전환하면 중지됩니다.",
+      "stopConfirm": "중지하고 전환"
     },
     "terminalToolbar": {
       "directionPad": "방향 패드",
@@ -5331,6 +5335,17 @@
     },
     "terminalSelection": {
       "selectAll": "모두 선택"
+    },
+    "unsentTerminal": {
+      "discardPicture": "보내지 않은 이미지를 버릴까요?",
+      "discardPaste": "보내지 않은 붙여넣은 텍스트를 버릴까요?",
+      "discardPictureAndPaste": "보내지 않은 이미지와 붙여넣은 텍스트를 버릴까요?",
+      "discardText": "보내지 않은 텍스트를 버릴까요?",
+      "pictureDiscarded": "보내지 않은 이미지가 버려집니다.",
+      "pasteDiscarded": "보내지 않은 붙여넣은 텍스트가 버려집니다.",
+      "pictureAndPasteDiscarded": "보내지 않은 이미지와 붙여넣은 텍스트가 버려집니다.",
+      "textDiscarded": "보내지 않은 텍스트가 버려집니다.",
+      "discardAndSend": "버리고 보내기"
     }
   },
   "settings": {

@@ -5200,7 +5200,11 @@
       "unavailable": "此电脑上无法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 无法检查此终端中正在运行的内容。请重试。",
       "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。",
-      "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
+      "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。",
+      "discardAndSwitch": "放弃并切换",
+      "stopTitle": "要停止并切换吗？",
+      "stopWorking": "{{title}} 仍在工作，切换会将其停止",
+      "stopConfirm": "停止并切换"
     },
     "terminalToolbar": {
       "directionPad": "方向键",
@@ -5256,6 +5260,17 @@
     },
     "terminalSelection": {
       "selectAll": "全选"
+    },
+    "unsentTerminal": {
+      "discardPicture": "放弃未发送的图片？",
+      "discardPaste": "放弃未发送的粘贴文本？",
+      "discardPictureAndPaste": "放弃未发送的图片和粘贴文本？",
+      "discardText": "放弃未发送的文本？",
+      "pictureDiscarded": "未发送的图片将被放弃",
+      "pasteDiscarded": "未发送的粘贴文本将被放弃",
+      "pictureAndPasteDiscarded": "未发送的图片和粘贴文本将被放弃",
+      "textDiscarded": "未发送的文本将被放弃",
+      "discardAndSend": "放弃并发送"
     }
   },
   "settings": {

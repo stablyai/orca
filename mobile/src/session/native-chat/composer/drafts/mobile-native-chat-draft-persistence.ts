@@ -13,6 +13,7 @@ import {
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { isKeptUnsentTabId } from './mobile-kept-unsent-tab-id'
 import { encodeLegacySlot, readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
 import {
   createPersistedDraftTracker,
@@ -426,7 +427,10 @@ function restore(workspace: Workspace, value: unknown): void {
   }
   const reopened = reopenedTabs(workspace)
   for (const [tabId, draft] of saved) {
-    const live = (workspace.retainedTabs?.has(tabId) ?? true) || reopened.has(tabId)
+    const live =
+      (workspace.retainedTabs?.has(tabId) ?? true) ||
+      reopened.has(tabId) ||
+      isKeptUnsentTabId(tabId)
     if (live && !workspace.closedTabs.has(tabId)) {
       source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, draft)
     } else if (draft.text) {

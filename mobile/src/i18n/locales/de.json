@@ -5276,7 +5276,11 @@
       "unavailable": "{{agent}}-Chats sind auf diesem Computer nicht verfügbar.",
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
       "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst.",
-      "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
+      "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut.",
+      "discardAndSwitch": "Verwerfen und wechseln",
+      "stopTitle": "Stoppen und wechseln?",
+      "stopWorking": "{{title}} arbeitet noch. Beim Wechseln wird der Agent gestoppt.",
+      "stopConfirm": "Stoppen und wechseln"
     },
     "terminalToolbar": {
       "directionPad": "D-Pad",
@@ -5332,6 +5336,17 @@
     },
     "terminalSelection": {
       "selectAll": "Alles auswählen"
+    },
+    "unsentTerminal": {
+      "discardPicture": "Nicht gesendetes Bild verwerfen?",
+      "discardPaste": "Nicht gesendeten eingefügten Text verwerfen?",
+      "discardPictureAndPaste": "Nicht gesendetes Bild und eingefügten Text verwerfen?",
+      "discardText": "Nicht gesendeten Text verwerfen?",
+      "pictureDiscarded": "Das nicht gesendete Bild wird verworfen.",
+      "pasteDiscarded": "Der nicht gesendete eingefügte Text wird verworfen.",
+      "pictureAndPasteDiscarded": "Das nicht gesendete Bild und der eingefügte Text werden verworfen.",
+      "textDiscarded": "Der nicht gesendete Text wird verworfen.",
+      "discardAndSend": "Verwerfen und senden"
     }
   },
   "settings": {

@@ -1,9 +1,11 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { expect, it, vi } from 'vitest'
 import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
+  pruneMobileNativeChatTabDrafts,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatDraftText,
   returnMobileNativeChatInFlightSend,
@@ -29,6 +31,12 @@ import { useMobileStructuredNativeChatSendBridge } from '../delivery/use-mobile-
 import { seedLauncherChatDraft } from '../../../../new-workspace/creation/seed-launcher-chat-draft'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import { seedMobileCreatedChatDraft } from './mobile-created-chat-draft'
+import {
+  deliverTerminalWords,
+  followMovedTerminalDrafts,
+  holdTerminalWords
+} from './mobile-unsent-terminal-words'
+import { flushMobileNativeChatDraftSave } from './mobile-native-chat-draft-persistence'
 import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 
@@ -219,4 +227,123 @@ it('returns the photos and files of a rejected send once each, after ones attach
   expect(files).toEqual([file])
   expect(readMobileNativeChatDraftText(scope)).toBe('compare [Image #3]')
   act(() => renderer.unmount())
+})
+
+const draftAt = (w: string, id: string) => readMobileNativeChatDraftText(`host\0${w}\0${id}`)
+const termTab = (id: string, sessionId: string) => ({
+  type: 'terminal' as const,
+  id,
+  nativeChatIdentity: {
+    terminal: 'term',
+    agent: 'claude' as const,
+    sessionId,
+    transcriptPath: null
+  }
+})
+const movedTerminal = termTab('terminal-tab', 'conversation')
+const chatTab = (id: string, conversationId?: string) => ({
+  type: 'agent-session' as const,
+  id,
+  sessionId: `session-${id}`,
+  ...(conversationId ? { conversationId } : {})
+})
+
+it("keeps a moved terminal's unsent words, over an empty read too, until its chat is listed", async () => {
+  const words = holdTerminalWords('host', 'moved', 'terminal-tab', 'conversation')
+  expect(await words.keep('typed in the terminal')).toBe(true)
+  expect(await words.keep('')).toBe(true)
+  setMobileNativeChatDraftText('host\0moved\0terminal-tab', 'typed on the phone')
+  words.leave()
+  pruneMobileNativeChatTabDrafts('host', 'moved', [], [])
+  await deliverTerminalWords('host', 'moved', [])
+  await deliverTerminalWords('host', 'moved', [movedTerminal])
+  await deliverTerminalWords('host', 'moved', [chatTab('chat-tab', 'conversation')])
+  expect(draftAt('moved', 'chat-tab')).toContain('typed in the terminal')
+  expect(draftAt('moved', 'chat-tab')).toContain('typed on the phone')
+})
+
+it('keeps moved words saved while the storage refuses their new place', async () => {
+  const words = holdTerminalWords('host', 'refused', 'terminal-tab', 'conversation')
+  expect(await words.keep('typed in the terminal')).toBe(true)
+  words.leave()
+  const refuse = vi.spyOn(AsyncStorage, 'setItem').mockRejectedValue(new Error('full'))
+  await deliverTerminalWords('host', 'refused', [chatTab('chat-tab', 'conversation')])
+  await flushMobileNativeChatDraftSave('host\0refused\0chat-tab')
+  refuse.mockRestore()
+  const saved = await readLegacySlot('orca:terminalDrafts:host:refused')
+  expect([...saved.values()].map((draft) => draft.text)).toEqual(['typed in the terminal'])
+})
+
+it("gives a gone terminal's draft once to its replacement whether opened before or after close", () => {
+  const follow = followMovedTerminalDrafts
+  const other = { ...movedTerminal, id: 'other-terminal' }
+  const older = chatTab('older-chat', 'conversation')
+  const unnamed = chatTab('chat-tab')
+  const named = chatTab('chat-tab', 'conversation')
+  setMobileNativeChatDraftText('host\0gone\0terminal-tab', 'typed on the phone')
+  const g0 = [movedTerminal, other, older]
+  const g1 = [other, older]
+  expect(follow('host', 'gone', g0, g1)).toEqual(['terminal-tab'])
+  expect([draftAt('gone', 'other-terminal'), draftAt('gone', 'older-chat')]).toEqual(['', ''])
+  follow('host', 'gone', g1, [...g1, unnamed])
+  follow('host', 'gone', [...g1, unnamed], [...g1, named])
+  expect(draftAt('gone', 'chat-tab')).toBe('typed on the phone')
+  setMobileNativeChatDraftText('host\0prov\0terminal-tab', 'west pier draft')
+  const f2 = [movedTerminal, older, unnamed]
+  const f3 = [older, unnamed]
+  const f4 = [older, named]
+  expect(follow('host', 'prov', [movedTerminal, older], f2)).toEqual([])
+  expect(follow('host', 'prov', f2, f3)).toEqual(['terminal-tab'])
+  expect(follow('host', 'prov', f3, f4)).toEqual([])
+  expect(draftAt('prov', 'older-chat')).toBe('')
+  expect(draftAt('prov', 'chat-tab')).toBe('west pier draft')
+  setMobileNativeChatDraftText('host\0prov\0chat-tab', 'edited')
+  expect(follow('host', 'prov', f4, f4)).toEqual([])
+  expect(draftAt('prov', 'chat-tab')).toBe('edited')
+})
+
+it('shares one prior-ID set per removal batch, expires cleanly, and indexes delivery once', async () => {
+  const follow = followMovedTerminalDrafts
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+  const stay = [chatTab('stay', 'stay-conv')]
+  const prior = [
+    ...Array.from({ length: 20 }, (_, i) => {
+      setMobileNativeChatDraftText(`host\0batch\0t${i}`, `draft-${i}`)
+      return termTab(`t${i}`, `c${i}`)
+    }),
+    ...stay
+  ]
+  try {
+    const mapSpy = vi.spyOn(prior, 'map')
+    expect(follow('host', 'batch', prior, stay)).toHaveLength(20)
+    expect(mapSpy).toHaveBeenCalledTimes(1)
+    expect(follow('host', 'batch', stay, [...stay, chatTab('n0', 'c0')])).toHaveLength(19)
+    expect(draftAt('batch', 'n0')).toBe('draft-0')
+    now.mockReturnValue(45_000)
+    expect(follow('host', 'unrelated', stay, stay)).toEqual([])
+    expect(follow('host', 'batch', stay, [...stay, chatTab('l1', 'c1')])).toEqual([])
+    expect(draftAt('batch', 'l1')).toBe('')
+    for (let i = 0; i < 20; i++) {
+      const w = holdTerminalWords('host', 'deliver', `term-${i}`, `conv-${i}`)
+      await w.keep(`words-${i}`)
+      w.leave()
+    }
+    let idReads = 0
+    const tabs = Array.from({ length: 20 }, (_, i) => {
+      const base = chatTab(`shown-${i}`, i === 5 ? 'conv-5' : `other-${i}`)
+      return Object.defineProperty(base, 'id', {
+        get: () => {
+          idReads += 1
+          return `shown-${i}`
+        }
+      })
+    })
+    await deliverTerminalWords('host', 'deliver', tabs)
+    expect(idReads).toBe(20)
+    expect(draftAt('deliver', 'shown-5')).toBe('words-5')
+    await deliverTerminalWords('host', 'deliver', [chatTab('later-6', 'conv-6')])
+    expect(draftAt('deliver', 'later-6')).toBe('words-6')
+  } finally {
+    now.mockRestore()
+  }
 })

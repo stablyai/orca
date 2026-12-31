@@ -43,6 +43,8 @@ import { sleep } from '../../../../../src/shared/timers/sleep'
 type StructuredCreateSupport = Partial<StructuredAgentCreateSupportReply>
 
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
+const RESUME_REPLAY_MS = 30_000
+const RESUME_REPLAY_DELAY_MS = 1_000
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
 
 export type MobileStructuredAgentLaunchResult =
@@ -244,15 +246,23 @@ async function requestStructuredAgentSessionCreate(
     })
   } catch {
     priorCreateOutcomeUnknown = true
-    // Replay the durable envelope once so a lost acknowledgement cannot create a sibling.
-    try {
-      response = await structuredAgentSessionCreate.request(client, params, {
-        timeoutMs: 15_000,
-        budgetSpansConnect: true
-      })
-    } catch (retryError) {
-      // A second transport error cannot disprove the first attempt committed.
-      return unknownCreateResult(agent, retryError)
+    // Replay the durable envelope so a lost acknowledgement cannot create a sibling. A resumed
+    // conversation's terminal is already gone, so its replays outlast a dropped link.
+    const until = Date.now() + (resumeFrom ? RESUME_REPLAY_MS : 0)
+    for (;;) {
+      try {
+        response = await structuredAgentSessionCreate.request(client, params, {
+          timeoutMs: 15_000,
+          budgetSpansConnect: true
+        })
+        break
+      } catch (retryError) {
+        if (Date.now() >= until) {
+          // Another transport error cannot disprove the first attempt committed.
+          return unknownCreateResult(agent, retryError)
+        }
+        await sleep(RESUME_REPLAY_DELAY_MS)
+      }
     }
   }
 
