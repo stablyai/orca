@@ -1,3 +1,4 @@
+import { ChatReviewSplit } from '@/components/native-chat/links/actions/ChatReviewSplit'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -48,7 +49,7 @@ export function NativeChatSurface({
     closeLinkActions
   } = surface
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
-  return (
+  const transcript = (
     <div
       ref={rootRef}
       data-native-chat-root="true"
@@ -86,6 +87,7 @@ export function NativeChatSurface({
       <NativeChatVideoNotesHost root={rootRef} />
     </div>
   )
+  return <ChatReviewSplit review={surface.review}>{transcript}</ChatReviewSplit>
 }
 
 /** The surface's Find bar, placed by each screen over its transcript. */

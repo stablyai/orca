@@ -3,6 +3,7 @@
 // BotItemPane holds it under the back row and sends typing from anywhere in it to the comment box.
 // The comment box always stays at the bottom: a reply to the agent's question is a comment, typed there
 // or picked from the question's quick replies.
+import { ChatReviewSplit } from '@/components/native-chat/links/actions/ChatReviewSplit'
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -257,8 +258,14 @@ export function BotItemBody(
   )
   const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const links = useBotItemLinkHost(fileLinkContext, pane, resolveWebLinkSource)
-  return (
+  const links = useBotItemLinkHost(
+    fileLinkContext,
+    pane,
+    item.uid,
+    bot.hostId,
+    resolveWebLinkSource
+  )
+  const transcript = (
     <div
       ref={pane}
       // Clicking the item's text focuses the pane, so typing after it still reaches the box.
@@ -427,4 +434,5 @@ export function BotItemBody(
       {snoozing.dialog}
     </div>
   )
+  return <ChatReviewSplit review={links.review}>{transcript}</ChatReviewSplit>
 }

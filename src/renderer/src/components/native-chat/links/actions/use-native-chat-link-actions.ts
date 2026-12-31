@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { useChatPullRequest } from './ChatReviewSplit'
 import { useCallback, useState, type RefObject } from 'react'
 import {
   closeLinkActionRequest,
@@ -24,6 +26,7 @@ import {
 } from './use-native-chat-file-link-click'
 
 export type NativeChatLinkActions = {
+  review: ReturnType<typeof useChatPullRequest>['review']
   onLinkClick: CommentMarkdownLinkClickHandler | undefined
   /** Explicit open buttons' file actions, which bypass link-click settings. */
   openFile: NativeChatFileOpener | undefined
@@ -48,6 +51,8 @@ export function useNativeChatLinkActions(
   scope: {
     sessionId: string | null
     isVisible: boolean
+    reviewEnabled?: boolean
+    hostId?: ExecutionHostId
     resolveWebLinkSource?: NativeChatWebLinkSourceResolver
   }
 ): NativeChatLinkActions {
@@ -56,6 +61,8 @@ export function useNativeChatLinkActions(
   const scopeKey = JSON.stringify([
     context?.worktreeId,
     context?.runtimeEnvironmentId,
+    context?.sourceTabId,
+    scope.hostId,
     scope.sessionId
   ])
   const [previousScopeKey, setPreviousScopeKey] = useState(scopeKey)
@@ -67,13 +74,22 @@ export function useNativeChatLinkActions(
     setLinkActionRequest((current) => closeLinkActionRequest(current, dismissed))
   }, [])
 
+  const { review, requestActions, cancelPending } = useChatPullRequest(
+    context,
+    scopeKey,
+    !!scope.reviewEnabled && scope.isVisible,
+    setLinkActionRequest,
+    scope.hostId
+  )
   const onLinkClick = useNativeChatLinkClick(
     context,
-    setLinkActionRequest,
+    requestActions,
     rootRef,
+    cancelPending,
     scope.resolveWebLinkSource
   )
   return {
+    review,
     onLinkClick,
     openFile,
     linkActionRequest,
@@ -88,6 +104,7 @@ function useNativeChatLinkClick(
   context: NativeChatFileLinkContext | null,
   request: (request: LinkActionRequest) => void,
   rootRef: RefObject<HTMLElement | null>,
+  cancelPending: () => void,
   resolveWebLinkSource?: NativeChatWebLinkSourceResolver
 ): CommentMarkdownLinkClickHandler | undefined {
   const openFileLink = useNativeChatFileLinkClick(context, request, rootRef)
@@ -96,6 +113,7 @@ function useNativeChatLinkClick(
       if (!context) {
         return
       }
+      cancelPending()
       const route = routeNativeChatHref(href)
       if (route.kind === 'file') {
         openFileLink?.(event, href)
@@ -160,7 +178,7 @@ function useNativeChatLinkClick(
         request
       })
     },
-    [context, openFileLink, request, rootRef, resolveWebLinkSource]
+    [cancelPending, context, openFileLink, request, rootRef, resolveWebLinkSource]
   )
 
   return context ? onLinkClick : undefined

@@ -106,8 +106,12 @@ export function useNativeChatSurface({
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
   const find = useNativeChatFind(active, rootRef, composerRef, transcriptRef, findKey)
-  const { onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
-    useNativeChatLinkActions(fileLinkContext, rootRef, { sessionId, isVisible })
+  const { review, onLinkClick, openFile, linkActionRequest, requestLinkActions, closeLinkActions } =
+    useNativeChatLinkActions(fileLinkContext, rootRef, {
+      sessionId,
+      isVisible,
+      reviewEnabled: true
+    })
   const rootInput = useNativeChatRootInputRouting({
     tabId,
     rootRef,
@@ -166,6 +170,7 @@ export function useNativeChatSurface({
     appearance,
     find,
     findKey,
+    review,
     onLinkClick,
     openFile,
     requestLinkActions,

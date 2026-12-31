@@ -1,4 +1,5 @@
 import React from 'react'
+import type { PullRequestPageProps } from '../page-types'
 import {
   ArrowLeft,
   ArrowRight,
@@ -43,6 +44,8 @@ export function PullRequestPageHeader({
   workItem,
   displayWorkItem,
   backLabel,
+  browserActions,
+  placeholder,
   onClose,
   onCopyLink,
   hasAttachedWorkspace,
@@ -57,6 +60,8 @@ export function PullRequestPageHeader({
   workItem: GitHubWorkItem
   displayWorkItem: GitHubWorkItem | null
   backLabel: string
+  browserActions?: PullRequestPageProps['browserActions']
+  placeholder: boolean
   onClose: () => void
   onCopyLink: () => void
   hasAttachedWorkspace: boolean
@@ -65,7 +70,7 @@ export function PullRequestPageHeader({
   Icon: React.ComponentType<{ className?: string }>
   stateActions: PullRequestStateActions
   viewerReview: GitHubPRViewerReview | undefined
-  onOpenOrUsePR: () => void
+  onOpenOrUsePR?: () => void
   onUseWorkItem: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -87,13 +92,15 @@ export function PullRequestPageHeader({
     <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
   ) : null
   const canReview =
-    (localState === 'open' || localState === 'draft') && /^https?:\/\//i.test(workItem.url)
+    !placeholder &&
+    (localState === 'open' || localState === 'draft') &&
+    /^https?:\/\//i.test(workItem.url)
   const reviewUrl = `${workItem.url.replace(/\/$/, '')}/files`
   const reviewOnGitHubLabel = t(
     'auto.components.PullRequestPage.reviewOnGitHub',
     'Review on GitHub'
   )
-  const canClose = localState !== 'closed' && stateActions.canMutateState
+  const canClose = !placeholder && localState !== 'closed' && stateActions.canMutateState
 
   return (
     <div className="flex-none border-b border-border/60">
@@ -158,55 +165,59 @@ export function PullRequestPageHeader({
             </TooltipContent>
           </Tooltip>
         ) : null}
-        {/* Why: the status strip holds the page's one primary action, so these header actions stay outline. */}
-        <TaskStartSplit
-          variant="outline"
-          size="icon-toolbar"
-          groupClassName="@max-lg:hidden"
-          menuLabel={moreActionsLabel}
-          menu={sendToBot}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="toolbar"
-            className="@max-lg:hidden"
-            onClick={onOpenOrUsePR}
-            aria-label={workspaceActionLabel}
-          >
-            <ArrowRight className="size-3.5" />
-            {workspaceLabel}
-          </Button>
-        </TaskStartSplit>
-        {/* Why: at narrow widths the label drops; a workspace icon so it cannot read as "next pull request". */}
-        <TaskStartSplit
-          variant="ghost"
-          size="icon-toolbar"
-          className="w-4"
-          groupClassName="hidden @max-lg:flex"
-          surface="quiet"
-          chevronClassName="size-3"
-          menuLabel={moreActionsLabel}
-          menu={sendToBot}
-        >
-          <Tooltip>
-            <TooltipTrigger asChild>
+        {onOpenOrUsePR && (
+          <>
+            {/* Why: the status strip holds the page's one primary action, so these header actions stay outline. */}
+            <TaskStartSplit
+              variant="outline"
+              size="icon-toolbar"
+              groupClassName="@max-lg:hidden"
+              menuLabel={moreActionsLabel}
+              menu={sendToBot}
+            >
               <Button
                 type="button"
-                variant="ghost"
-                size="icon-toolbar"
-                className="hidden @max-lg:inline-flex"
+                variant="outline"
+                size="toolbar"
+                className="@max-lg:hidden"
                 onClick={onOpenOrUsePR}
                 aria-label={workspaceActionLabel}
               >
-                <FolderKanban className="size-4" />
+                <ArrowRight className="size-3.5" />
+                {workspaceLabel}
               </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {workspaceLabel}
-            </TooltipContent>
-          </Tooltip>
-        </TaskStartSplit>
+            </TaskStartSplit>
+            {/* Why: at narrow widths the label drops; a workspace icon so it cannot read as "next pull request". */}
+            <TaskStartSplit
+              variant="ghost"
+              size="icon-toolbar"
+              className="w-4"
+              groupClassName="hidden @max-lg:flex"
+              surface="quiet"
+              chevronClassName="size-3"
+              menuLabel={moreActionsLabel}
+              menu={sendToBot}
+            >
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-toolbar"
+                    className="hidden @max-lg:inline-flex"
+                    onClick={onOpenOrUsePR}
+                    aria-label={workspaceActionLabel}
+                  >
+                    <FolderKanban className="size-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" sideOffset={6}>
+                  {workspaceLabel}
+                </TooltipContent>
+              </Tooltip>
+            </TaskStartSplit>
+          </>
+        )}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
@@ -230,10 +241,19 @@ export function PullRequestPageHeader({
               <Copy className="size-4" />
               {t('auto.components.PullRequestPage.347034903a', 'Copy GitHub link')}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => openAppHttpLink(workItem.url)}>
-              <ExternalLink className="size-4" />
-              {t('auto.components.PullRequestPage.8ecda455a0', 'Open on GitHub')}
-            </DropdownMenuItem>
+            {browserActions ? (
+              browserActions.map((action) => (
+                <DropdownMenuItem key={action.label} onSelect={() => void action.run()}>
+                  <ExternalLink className="size-4" />
+                  {action.label}
+                </DropdownMenuItem>
+              ))
+            ) : (
+              <DropdownMenuItem onSelect={() => openAppHttpLink(workItem.url)}>
+                <ExternalLink className="size-4" />
+                {t('auto.components.PullRequestPage.8ecda455a0', 'Open on GitHub')}
+              </DropdownMenuItem>
+            )}
             {canClose ? (
               <>
                 <DropdownMenuSeparator />
@@ -257,87 +277,89 @@ export function PullRequestPageHeader({
       >
         {workItem.title}
       </h1>
-      <div className="flex h-[34px] min-w-0 items-center gap-2.5 overflow-hidden whitespace-nowrap px-6 text-[12px] text-muted-foreground">
-        <span
-          className={cn(
-            'inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium',
-            getSolidStateTone(stateBadgeItem)
-          )}
-        >
-          <Icon className="size-3" />
-          {getStateLabel(stateBadgeItem, t)}
-        </span>
-        <span className="flex min-w-0 shrink-[3] items-center gap-1.5 @max-lg:hidden">
-          {workItem.author ? (
-            <GitHubUserAvatar
-              login={workItem.author}
-              avatarUrl={displayWorkItem?.authorAvatarUrl ?? workItem.authorAvatarUrl}
-              className="size-4"
-            />
+      {!placeholder && (
+        <div className="flex h-[34px] min-w-0 items-center gap-2.5 overflow-hidden whitespace-nowrap px-6 text-[12px] text-muted-foreground">
+          <span
+            className={cn(
+              'inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 font-medium',
+              getSolidStateTone(stateBadgeItem)
+            )}
+          >
+            <Icon className="size-3" />
+            {getStateLabel(stateBadgeItem, t)}
+          </span>
+          <span className="flex min-w-0 shrink-[3] items-center gap-1.5 @max-lg:hidden">
+            {workItem.author ? (
+              <GitHubUserAvatar
+                login={workItem.author}
+                avatarUrl={displayWorkItem?.authorAvatarUrl ?? workItem.authorAvatarUrl}
+                className="size-4"
+              />
+            ) : null}
+            <span className="truncate font-medium text-foreground">
+              {workItem.author ?? t('auto.components.PullRequestPage.77d9388fb0', 'unknown')}
+            </span>
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {baseBranch ? (
+              <span className={cn(branchChip, 'max-w-[40%] shrink-0')} title={baseBranch}>
+                {baseBranch}
+              </span>
+            ) : (
+              <span className="italic">
+                {t('auto.components.PullRequestPage.c44b70352b', 'base branch')}
+              </span>
+            )}
+            <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
+            {headBranch ? (
+              <span className={branchChip} title={headBranch}>
+                {headBranch}
+              </span>
+            ) : (
+              <span className="italic">
+                {t('auto.components.PullRequestPage.00b7b82329', 'head branch')}
+              </span>
+            )}
+          </span>
+          <span className="@container/totals min-w-0 flex-1">
+            <span className="hidden gap-1 font-medium tabular-nums @min-[30ch]/totals:inline-flex">
+              {typeof additions === 'number' && (
+                <span className="text-[color:var(--git-decoration-added)]">
+                  <span aria-hidden="true">+{additions.toLocaleString(intlLocale)}</span>
+                  <span className="sr-only">
+                    {t(
+                      'auto.components.right.sidebar.source.control.branch.line.total.chip.8a9b97b666',
+                      '{{value0}} lines added',
+                      { value0: additions }
+                    )}
+                  </span>
+                </span>
+              )}
+              {typeof deletions === 'number' && (
+                <span className="text-[color:var(--git-decoration-deleted)]">
+                  <span aria-hidden="true">-{deletions.toLocaleString(intlLocale)}</span>
+                  <span className="sr-only">
+                    {t(
+                      'auto.components.right.sidebar.source.control.branch.line.total.chip.52c366d88d',
+                      '{{value0}} lines deleted',
+                      { value0: deletions }
+                    )}
+                  </span>
+                </span>
+              )}
+            </span>
+          </span>
+          {attachedWorkspaceLabel ? (
+            <span className="inline-flex min-w-0 shrink-[4] items-center gap-1.5 @max-2xl:hidden">
+              <FolderKanban className="size-3.5 shrink-0" />
+              <span className="truncate">{attachedWorkspaceLabel}</span>
+            </span>
           ) : null}
-          <span className="truncate font-medium text-foreground">
-            {workItem.author ?? t('auto.components.PullRequestPage.77d9388fb0', 'unknown')}
+          <span className="shrink-0 @max-2xl:hidden">
+            <RelativeTimeLabel at={workItem.updatedAt} />
           </span>
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5">
-          {baseBranch ? (
-            <span className={cn(branchChip, 'max-w-[40%] shrink-0')} title={baseBranch}>
-              {baseBranch}
-            </span>
-          ) : (
-            <span className="italic">
-              {t('auto.components.PullRequestPage.c44b70352b', 'base branch')}
-            </span>
-          )}
-          <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
-          {headBranch ? (
-            <span className={branchChip} title={headBranch}>
-              {headBranch}
-            </span>
-          ) : (
-            <span className="italic">
-              {t('auto.components.PullRequestPage.00b7b82329', 'head branch')}
-            </span>
-          )}
-        </span>
-        <span className="@container/totals min-w-0 flex-1">
-          <span className="hidden gap-1 font-medium tabular-nums @min-[30ch]/totals:inline-flex">
-            {typeof additions === 'number' && (
-              <span className="text-[color:var(--git-decoration-added)]">
-                <span aria-hidden="true">+{additions.toLocaleString(intlLocale)}</span>
-                <span className="sr-only">
-                  {t(
-                    'auto.components.right.sidebar.source.control.branch.line.total.chip.8a9b97b666',
-                    '{{value0}} lines added',
-                    { value0: additions }
-                  )}
-                </span>
-              </span>
-            )}
-            {typeof deletions === 'number' && (
-              <span className="text-[color:var(--git-decoration-deleted)]">
-                <span aria-hidden="true">-{deletions.toLocaleString(intlLocale)}</span>
-                <span className="sr-only">
-                  {t(
-                    'auto.components.right.sidebar.source.control.branch.line.total.chip.52c366d88d',
-                    '{{value0}} lines deleted',
-                    { value0: deletions }
-                  )}
-                </span>
-              </span>
-            )}
-          </span>
-        </span>
-        {attachedWorkspaceLabel ? (
-          <span className="inline-flex min-w-0 shrink-[4] items-center gap-1.5 @max-2xl:hidden">
-            <FolderKanban className="size-3.5 shrink-0" />
-            <span className="truncate">{attachedWorkspaceLabel}</span>
-          </span>
-        ) : null}
-        <span className="shrink-0 @max-2xl:hidden">
-          <RelativeTimeLabel at={workItem.updatedAt} />
-        </span>
-      </div>
+        </div>
+      )}
     </div>
   )
 }

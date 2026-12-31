@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createContext,
   useCallback,
@@ -179,9 +180,12 @@ const ITEM_LINK_SELECTOR = 'a[role="link"]:not([href])'
 export function useBotItemLinkHost(
   fileLinkContext: NativeChatFileLinkContext | null,
   paneRef: RefObject<HTMLElement | null>,
+  itemId: string,
+  hostId: ExecutionHostId,
   resolveWebLinkSource?: NativeChatWebLinkSourceResolver
 ): {
   onLinkClick: CommentMarkdownLinkClickHandler | undefined
+  review: ReturnType<typeof useNativeChatLinkActions>['review']
   linkActionHost: NativeChatLinkActionRequestHost
   linkActionRequest: LinkActionRequest | null
   closeLinkActions: (dismissed?: LinkActionRequest) => void
@@ -192,12 +196,15 @@ export function useBotItemLinkHost(
   >
 } {
   const {
+    review: rawReview,
     onLinkClick: baseOnLinkClick,
     linkActionRequest: rawLinkActionRequest,
     requestLinkActions,
     closeLinkActions: baseCloseLinkActions
   } = useNativeChatLinkActions(fileLinkContext, paneRef, {
-    sessionId: null,
+    sessionId: itemId,
+    hostId,
+    reviewEnabled: true,
     isVisible: true,
     resolveWebLinkSource
   })
@@ -205,6 +212,17 @@ export function useBotItemLinkHost(
   const onLinkOpened = useBotItemLinkOpened()
   const hasLinkOpened = onLinkOpened !== null
   const notifyLinkOpened = useLatestHandler(() => onLinkOpened?.())
+  const review = useMemo(() => {
+    if (!rawReview?.browserActions || !hasLinkOpened) {
+      return rawReview
+    }
+    return {
+      ...rawReview,
+      browserActions: rawReview.browserActions.map((action) =>
+        withLinkOpened(action, notifyLinkOpened)
+      )
+    }
+  }, [rawReview, hasLinkOpened, notifyLinkOpened])
   const linkActionRequest = useMemo(
     () =>
       withBotItemLinkActionOpened(rawLinkActionRequest, hasLinkOpened ? notifyLinkOpened : null),
@@ -307,6 +325,7 @@ export function useBotItemLinkHost(
   }, [hasLinkOpened, baseOnLinkClick, notifyLinkOpened])
 
   return {
+    review,
     onLinkClick,
     linkActionHost,
     linkActionRequest,
