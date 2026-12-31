@@ -7,7 +7,7 @@ import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNew
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsTurnDiffSummary } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
@@ -189,9 +189,11 @@ export function NativeChatMessageList({
     turnStatuses,
     reading: historyRetention.reading
   })
-  const { foldedCutTurnKey, showCutTurn } = useNativeChatFoldedCutTurn(
+  const [shownCutTurnKey, setShownCutTurnKey] = useState<string>()
+  const foldedCutTurnKey = useNativeChatFoldedCutTurn(
     turnRows,
     expandedTurnIds,
+    shownCutTurnKey,
     journalItems?.[0]?.sequence
   )
   const displayWorking = working || holdingWork
@@ -316,7 +318,7 @@ export function NativeChatMessageList({
     loadEarlier
   })
   if (foldedCutTurnKey !== undefined && showOlderHistory && !olderHistory.isAutoLoadEnabled) {
-    showCutTurn()
+    setShownCutTurnKey(foldedCutTurnKey)
   }
   useNativeChatSelectionHoldsPlace(historyRetention.selecting, catchUp, transcriptScroll.holdPlace)
   const rail = useNativeChatMessageRail({
