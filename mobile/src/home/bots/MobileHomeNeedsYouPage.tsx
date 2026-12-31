@@ -1,5 +1,13 @@
 import { ChevronLeft } from 'lucide-react-native'
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { FlatList, Keyboard, Platform, Text, View } from 'react-native'
 import type { HostInstance, ListRenderItemInfo } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -11,6 +19,7 @@ import { ListMoves } from '../../components/motion/ListMoves'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useSecondTabTap } from '../../components/nav-bar/second-tab-tap'
+import { ListFoldContext } from '../../layout/list-fold'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -145,7 +154,8 @@ export function useNeedsYouFullList(tab: NeedsYouTab, opts: NeedsYouOpts) {
     const frame = requestAnimationFrame(() => focusNode(node))
     return () => cancelAnimationFrame(frame)
   }, [isOpen, listedRows, asks, places])
-  const screenActive = active && tab.screenFocused !== false
+  const listAway = useContext(ListFoldContext)?.folded === true
+  const screenActive = active && !listAway && tab.screenFocused !== false
   useBackClaim(
     screenActive && isOpen
       ? () => {
@@ -206,7 +216,8 @@ function NeedsYouFullPage({
   const { active, bottomInset, onOpenBot } = tab
   const { listedRows, folders, asks, askCount, askingBotIds, pins, barHeight, onBarHeight } = opts
   const { places, onPin } = pins
-  const screenActive = active && tab.screenFocused !== false
+  const listAway = useContext(ListFoldContext)?.folded === true
+  const screenActive = active && !listAway && tab.screenFocused !== false
   const clearQuery = useCallback(() => setQuery(''), [])
   useEffect(() => {
     const frame = requestAnimationFrame(() => focusNode(backRef.current))
