@@ -3,7 +3,7 @@
 // per project (3 -> 1 for 1 repo; 60 -> 20 for 20 repos) while preserving partial-error isolation
 // and serializing non-GraphQL / REST fallback search calls per operation slot.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countIo } from '../../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import type * as GitHubApiRepository from '../../repositories/github-api-repository'
 import type * as WorkItemListRequest from './work-item-list-request'
 import {
@@ -11,7 +11,7 @@ import {
   repositoryMergeMetadataWriters
 } from '../detect/repository-merge-metadata-cache'
 import { WORK_ITEM_SEARCH_CACHE_MS } from './work-item-search-batch'
-import { listWorkItemQueries } from './list-work-items'
+import { listWorkItemQueries, listWorkItems } from './list-work-items'
 
 type GhCall = {
   args: string[]
@@ -257,7 +257,12 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     // 1 repo × 3 queries (cold open): 1 GraphQL search + 1 coalesced merge metadata = 2 gh calls.
     const beforeOneCold = activeIo.read()
     const single = await runWithFlushedTimers(
-      listWorkItemQueries('/repos/single-repo', FOR_YOU_QUERIES, 24, 1)
+      listWorkItemQueries({
+        repoPath: '/repos/single-repo',
+        queries: FOR_YOU_QUERIES,
+        limit: 24,
+        page: 1
+      })
     )
     const oneColdSearchCalls = calls.filter(isGraphqlSearchCall)
     expect(oneColdSearchCalls).toHaveLength(1)
@@ -277,7 +282,14 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     calls.length = 0
     const beforeOneRefresh = activeIo.read()
     await runWithFlushedTimers(
-      listWorkItemQueries('/repos/single-repo', FOR_YOU_QUERIES, 24, 1, undefined, null, true)
+      listWorkItemQueries({
+        repoPath: '/repos/single-repo',
+        queries: FOR_YOU_QUERIES,
+        limit: 24,
+        page: 1,
+        connectionId: null,
+        noCache: true
+      })
     )
     expect(calls.filter(isGraphqlSearchCall)).toHaveLength(1)
     expect(activeIo.delta(beforeOneRefresh)).toEqual({ fs: 0, rpc: 1, sql: 0 })
@@ -287,7 +299,11 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     const repoPaths = Array.from({ length: 20 }, (_, i) => `/repos/project-${i + 1}`)
     const beforeTwentyCold = activeIo.read()
     const twentyResults = await runWithFlushedTimers(
-      Promise.all(repoPaths.map((path) => listWorkItemQueries(path, FOR_YOU_QUERIES, 24, 1)))
+      Promise.all(
+        repoPaths.map((path) =>
+          listWorkItemQueries({ repoPath: path, queries: FOR_YOU_QUERIES, limit: 24, page: 1 })
+        )
+      )
     )
     expect(calls.filter(isGraphqlSearchCall)).toHaveLength(20)
     expect(activeIo.delta(beforeTwentyCold)).toEqual({ fs: 0, rpc: 40, sql: 0 })
@@ -306,11 +322,77 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     await runWithFlushedTimers(
       Promise.all(
         repoPaths.map((path) =>
-          listWorkItemQueries(path, FOR_YOU_QUERIES, 24, 1, undefined, null, true)
+          listWorkItemQueries({
+            repoPath: path,
+            queries: FOR_YOU_QUERIES,
+            limit: 24,
+            page: 1,
+            connectionId: null,
+            noCache: true
+          })
         )
       )
     )
     expect(calls.filter(isGraphqlSearchCall)).toHaveLength(20)
     expect(activeIo.delta(beforeTwentyRefresh)).toEqual({ fs: 0, rpc: 20, sql: 0 })
+  })
+
+  // #73903 after #73908: a late empty reply must not hide the second page seen by a refresh.
+  it('searches only the disputed repo when paging past 1 or 10 exhausted repos', async () => {
+    activeIo = countIo()
+    const response = (nodes: unknown[], issueCount: number) => {
+      const pageInfo = {
+        endCursor: nodes.length ? 'cursor' : null,
+        hasNextPage: nodes.length < issueCount
+      }
+      return {
+        stdout: JSON.stringify({ data: { r0: { nodes, issueCount, pageInfo } } }),
+        stderr: ''
+      }
+    }
+    const rows = [
+      makeIssueNode('live', 24, 'Newest', 'amy'),
+      makeIssueNode('live', 23, 'Older', 'amy')
+    ]
+    ghExecFileAsyncMock.mockImplementation(
+      activeIo.wrap('rpc', async (_args: string[], options: Pick<GhCall, 'cwd' | 'stdin'>) => {
+        const { first } = parseGraphqlSearchAliases(options.stdin!)[0]!
+        return options.cwd?.endsWith('/live') ? response(rows.slice(0, first), 2) : response([], 0)
+      })
+    )
+    const read = (path: string, page: number, noCache = false) =>
+      listWorkItems({
+        repoPath: path,
+        limit: 1,
+        query: 'is:issue is:open',
+        page,
+        connectionId: null,
+        noCache,
+        skipExhausted: page > 1
+      })
+    await expectIoAtScale(
+      async (size) => {
+        const live = `/repos/${size}/live`
+        const quiet = Array.from({ length: size }, (_, i) => `/repos/${size}/quiet-${i}`)
+        await runWithFlushedTimers(Promise.all(quiet.map((path) => read(path, 1))))
+        const started = Promise.withResolvers<void>()
+        const late = Promise.withResolvers<ReturnType<typeof response>>()
+        ghExecFileAsyncMock.mockImplementationOnce(() => {
+          started.resolve()
+          return late.promise
+        })
+        const pending = read(live, 1)
+        await runWithFlushedTimers(started.promise)
+        await runWithFlushedTimers(read(live, 1, true))
+        late.resolve(response([], 0))
+        await pending
+        return [...quiet, live]
+      },
+      async (paths) => {
+        const pages = await runWithFlushedTimers(Promise.all(paths.map((path) => read(path, 2))))
+        expect(pages.flatMap((p) => p.items.map((item) => item.number))).toEqual([23])
+      },
+      { n: 1, ceiling: { fs: 0, rpc: 1, sql: 0 }, io: activeIo }
+    )
   })
 })

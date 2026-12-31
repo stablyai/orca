@@ -1,5 +1,5 @@
 import { resolveArtifactCloudApiUrl } from '../../artifacts/artifact-cloud-config'
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { createSkillCloudDeadline } from './skill-cloud-deadline'
 import { SKILL_CLOUD_UNCODED_ERROR, SkillCloudRequestError } from './skill-cloud-request-error'
 
@@ -11,7 +11,7 @@ export async function skillCloudRequest<T>(input: {
   body?: unknown
   signal?: AbortSignal
   idempotencyKey?: string
-  fetcher?: typeof mainSessionFetch
+  fetcher?: typeof cloudSessionFetch
   /** Runs once the network is ready, just before the request leaves; throwing stops it. */
   beforeSend?: () => void
   timeoutMs?: number
@@ -27,7 +27,7 @@ export async function skillCloudRequest<T>(input: {
     timeoutMessage: 'skill-cloud-request-timeout'
   })
   try {
-    const response = await (input.fetcher ?? mainSessionFetch)(url, {
+    const response = await (input.fetcher ?? cloudSessionFetch)(url, {
       method: input.method ?? 'GET',
       headers: {
         ...(input.authToken ? { authorization: `Bearer ${input.authToken}` } : {}),

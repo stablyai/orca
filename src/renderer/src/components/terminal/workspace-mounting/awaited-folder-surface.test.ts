@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTab } from '../../../store/terminals/testing/terminal-tab.test-fixture'
 import {
   BackgroundMountTabOwners,
   shouldMountBackgroundWorktreeTab
-} from './background-terminal-worktree-mount'
-import { MountedTerminalWorktrees } from './split-group-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import type { StartupTerminalTabHold } from './startup-terminal-tab-hold'
 import { applyTerminalColdActivation } from './terminal-cold-activation'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'

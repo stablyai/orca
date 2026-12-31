@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Input } from '@/components/ui/input'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
@@ -79,7 +80,7 @@ export function ComposerBranchChoice({
               </span>
             </span>
           </label>
-          {showOpenWorkspace ? (
+          <Collapse open={showOpenWorkspace}>
             <div className="px-3 pb-3 pl-9">
               <Button
                 type="button"
@@ -94,7 +95,7 @@ export function ComposerBranchChoice({
                 <ArrowRight aria-hidden="true" />
               </Button>
             </div>
-          ) : null}
+          </Collapse>
         </div>
         <div
           className={cn(
@@ -119,7 +120,7 @@ export function ComposerBranchChoice({
               </span>
             </span>
           </label>
-          {!reuseSelectedBranch ? (
+          <Collapse open={!reuseSelectedBranch}>
             <div className="space-y-1 px-3 pb-3 pl-9">
               <label htmlFor={`${id}-name`} className="text-xs font-medium">
                 {t('workspace.branchChoice.newName', 'New branch name')}
@@ -137,7 +138,7 @@ export function ComposerBranchChoice({
                 spellCheck={false}
               />
             </div>
-          ) : null}
+          </Collapse>
         </div>
       </RadioGroup>
     </fieldset>

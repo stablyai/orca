@@ -4,6 +4,7 @@ import {
   type MarkdownLexerConfiguration,
   type MarkdownToken
 } from '@tiptap/core'
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 export type OrderedTaskListAttrs = {
   ordered: boolean
@@ -28,6 +29,14 @@ export function readOrderedTaskListAttrs(attrs: unknown): OrderedTaskListAttrs {
   }
 }
 
+/** Joining a bullet checklist and a numbered one would drop the numbers of the second. */
+export function areJoinableLists(
+  before: ProseMirrorNode | null,
+  after: ProseMirrorNode | null
+): boolean {
+  return before?.type === after?.type && before?.attrs.ordered === after?.attrs.ordered
+}
+
 function orderedTaskItemToken(
   item: MarkdownToken,
   lexer: MarkdownLexerConfiguration
@@ -47,7 +56,10 @@ function orderedTaskItemToken(
     checked: marker[1] !== ' ',
     text: main,
     tokens: lexer.inlineTokens(main),
-    nestedTokens: rest
+    // Under a bullet or in a lazy quote, Marked reads an item's paragraphs as text blocks.
+    nestedTokens: rest.map((child) =>
+      child.type === 'text' ? { ...child, type: 'paragraph' } : child
+    )
   }
 }
 
@@ -63,7 +75,7 @@ export function orderedTaskListToken(
   if (token.type !== 'list' || !token.ordered || !token.items?.length) {
     return token
   }
-  // The base tokenizer builds nested ordered lists itself, so they never reach this tokenizer.
+  // The ordered list tokenizer builds nested ordered lists itself, so they arrive inside the items.
   for (const item of token.items) {
     item.tokens = item.tokens?.map((child) => orderedTaskListToken(child, lexer))
   }

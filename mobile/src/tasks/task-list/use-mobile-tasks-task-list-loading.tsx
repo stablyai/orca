@@ -1,8 +1,8 @@
 import { githubRowsPerRepo, refreshGitHubTasks } from './github-task-order'
 import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
-import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { linearIssueReadFailureMessage } from '#shared/secure-storage/integration-credential-errors'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TasksWslWake } from './use-mobile-tasks-provider-load-actions'
 import type { TaskStreamsModel } from './use-task-streams'
@@ -47,7 +47,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     selectedLinearTeamIds,
     selectedLinearWorkspaceId,
     selectedRepoIds,
-    effectiveRepoIds,
     setError,
     setGithubCountedTotalPages,
     setItems,
@@ -66,6 +65,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const [githubPagesShifted, setGithubPagesShifted] = useState(false)
   // Tracks an in-flight user wake so a repo-list refresh in the same Refresh does not downgrade it to passive.
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
+  // By content, so re-picking the same repos (a new Set) does not re-read.
+  const savedRepoKey = useMemo(() => [...selectedRepoIds].sort().join('\n'), [selectedRepoIds])
   const {
     begin,
     beginInFlight,
@@ -75,11 +76,11 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     cancelRead,
     rememberPageCount,
     isListShown,
+    keptListPending,
     revalidating,
     rowsReadAt
-  } = useTaskListCache(model)
-  // By content, so re-picking the same repos (a new Set) does not re-read.
-  const savedRepoKey = [...selectedRepoIds].sort().join('\n')
+  } = useTaskListCache(model, savedRepoKey)
+  const effectiveRepoIds = provider === 'github' ? model.effectiveRepoIds : undefined
   const loadTasks = useMemo(
     () =>
       recomputeOn(
@@ -307,7 +308,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     ]
   )
   const knownRepos = model.repos ?? model.serverRepoList ?? []
-  const activeRepoKey = activeGitHubListRepoKey(knownRepos, savedRepoKey)
+  const activeRepoKey = useMemo(
+    () => activeGitHubListRepoKey(knownRepos, savedRepoKey),
+    [knownRepos, savedRepoKey]
+  )
   const activeListRef = useRef<
     | (TaskListRefreshTarget & {
         loadTasks: typeof loadTasks
@@ -406,6 +410,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     githubPagesShifted,
     setGithubPagesShifted,
     pagesGenerationRef,
+    keptListPending,
     revalidating,
     rowsReadAt
   }

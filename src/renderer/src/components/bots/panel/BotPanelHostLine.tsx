@@ -2,9 +2,9 @@
 import { Server } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { botHostDownText } from '../BotRowActivityLine'
+import { botHostDownText } from '../sidebar/rows/BotRowActivityLine'
 
 const LINE = 'text-xs leading-4 text-muted-foreground'
 

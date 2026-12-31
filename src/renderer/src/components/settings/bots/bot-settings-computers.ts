@@ -3,6 +3,7 @@
 // once, since Slack, Linear and GitHub belong to an account rather than a computer.
 import { useSyncExternalStore } from 'react'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -17,21 +18,21 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostHas } from '@/lib/bot-host-status'
 import { useBotHostOrcaAccounts } from '@/lib/bot-host-orca-account'
-import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** A computer of this account with its own group: not this one, and not a shared agent's host,
  *  which shows only as a row in This computer › Messages from other computers. */
-export function isBotSettingsServer(hostId: ExecutionHostId): boolean {
+function isBotSettingsServer(hostId: ExecutionHostId): boolean {
   return hostId !== LOCAL_EXECUTION_HOST_ID && sharedBotHostOf(hostId) === null
 }
 
@@ -77,6 +78,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
         .join('\n')
     )
   ).split('\n')
+  const localRename = useLocalHostRename()
   const servers = [...listed, ...tooOld].flatMap((hostId, index): BotSettingsComputer[] =>
     !isBotSettingsServer(hostId)
       ? []
@@ -103,7 +105,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
   return [
     {
       hostId: LOCAL_EXECUTION_HOST_ID,
-      name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
+      name: localRename ?? translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
       local: true,
       state: 'live'
     },

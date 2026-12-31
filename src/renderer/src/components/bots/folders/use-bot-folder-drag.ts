@@ -6,7 +6,7 @@ import {
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import { isBotPin, moveBotPin, stillDrops, type PinRelease } from '../bot-pins'
+import { isBotPin, moveBotPin, stillDrops, type PinRelease } from '../sidebar/ordering/bot-pins'
 import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
 import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
 import { planFolderDrop } from './bot-folder-drop-plan'

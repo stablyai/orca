@@ -1,21 +1,21 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { Translate } from '@/i18n/use-translate'
-import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   clampUsedPercent,
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+} from '#shared/agent-usage/display/usage-percentage-display'
+import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
+import { formatPrepaidBalanceSummary } from '#shared/agent-usage/display/prepaid-balance-format'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
-export type UsageFormatValues = Record<string, string>
+type UsageFormatValues = Record<string, string>
 
 const PLACEHOLDER_RE = /\{([a-zA-Z0-9_.]+)\}/g
 // Why: one level of brackets only — nested optional groups aren't worth the parsing cost for a footer string.
@@ -42,13 +42,13 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
   return substitute(withGroups, values)
 }
 
-export type UsageFormatValueOptions = {
+type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
   now?: number
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
-  locale?: string
+  locale: string
 }
 
 function pickAntigravityWindow(
@@ -158,6 +158,8 @@ export function buildUsageFormatValues(
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
-  values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
+  values.balance = p.prepaidBalance
+    ? formatPrepaidBalanceSummary(p.prepaidBalance, options.locale)
+    : ''
   return values
 }

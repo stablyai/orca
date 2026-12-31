@@ -11,7 +11,6 @@ import {
 } from './bot-items'
 import {
   applyPreparedBotItemUpload,
-  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
   discardBotItemPendingUpload,
   hasBotItemPendingUpload,
   pendingCommentImages,
@@ -21,18 +20,15 @@ import {
   type BotItemPendingComment,
   type BotItemPendingCommentDelivery,
   type BotItemPendingComments,
-  type BotItemPendingCommentUpload,
   type BotItemPendingIntent
 } from './bot-item-pending-comment-uploads'
 import { hasErrorCode } from '../../errors/errno-code'
 
-export {
-  BOT_ITEM_UPLOAD_STALL_TIMEOUT_MS,
-  type BotItemPendingComment,
-  type BotItemPendingCommentDelivery,
-  type BotItemPendingComments,
-  type BotItemPendingCommentUpload,
-  type BotItemPendingIntent
+export type {
+  BotItemPendingComment,
+  BotItemPendingCommentDelivery,
+  BotItemPendingComments,
+  BotItemPendingIntent
 }
 
 /** The sent comments the read shows now, in send order. By the host's event id, or by the request id
@@ -107,11 +103,11 @@ const pendingByItem = new Map<string, readonly BotItemPendingComment[]>()
 const listeners = new Map<string, Set<() => void>>()
 // One queue per item, so its comments reach the host in the order they were sent.
 const queues = new Map<string, Promise<void>>()
-let sent = 0
+let keep: ((key: string, entries: readonly BotItemPendingComment[]) => void) | null = null
 
-function nextPendingId(): string {
-  sent += 1
-  return `pending:${sent}`
+/** Has an app save an item's pending comments as they change, for `returnBotItemPendingComments`. */
+export function keepBotItemPendingComments(save: NonNullable<typeof keep>): void {
+  keep = save
 }
 
 function read(key: string): readonly BotItemPendingComment[] {
@@ -133,6 +129,25 @@ function write(
     pendingByItem.set(key, next)
   }
   listeners.get(key)?.forEach((listener) => listener())
+  keep?.(key, next)
+}
+
+/** Puts back comments the app kept when it closed. Whether the host has one is only known by its request id. */
+export function returnBotItemPendingComments(
+  key: string,
+  kept: readonly BotItemPendingComment[]
+): void {
+  write(key, (prev) => {
+    const held = new Set(prev.map((entry) => entry.event.id))
+    const returned = kept
+      .filter((entry) => !held.has(entry.event.id))
+      .map((entry) => ({
+        ...entry,
+        failed: true,
+        ...(entry.requestId ? {} : { mayHaveArrived: true as const })
+      }))
+    return returned.length > 0 ? [...returned, ...prev] : prev
+  })
 }
 
 function update(key: string, id: string, change: Partial<BotItemPendingComment> | null): void {
@@ -265,7 +280,7 @@ export function createBotItemPendingCommentsHook({
       send: (text, paths, after, questionId, plain = false, skills = [], skipped = [], intent) => {
         const entry: BotItemPendingComment = {
           event: {
-            id: nextPendingId(),
+            id: `pending:${createNonSecureContextUuid()}`,
             kind: 'commented',
             actor: { kind: 'owner', ...(delivery.person ? { person: delivery.person } : {}) },
             data: {

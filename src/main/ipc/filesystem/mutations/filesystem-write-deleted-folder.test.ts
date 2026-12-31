@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, expect, it, vi } from 'vitest'
-import { getDiskBaselineSignature } from '../../../../shared/file-write/disk-baseline-signature'
+import { afterAll, afterEach, expect, it, vi } from 'vitest'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
+import type * as ProcessHost from '@orca/process-host'
 import { registerFilesystemWriteHandlers } from './filesystem-write-handlers'
 
 const handlers = new Map<string, IpcHandleListener>()
@@ -13,11 +14,24 @@ const ipc: IpcHandleRegistrar = {
     handlers.set(channel, listener)
   }
 }
-vi.mock('../access/local-file-access-resolution', () => ({
-  resolveLocalWriteRequestPath: async (path: string) => path
+const touched = vi.hoisted((): string[] => [])
+vi.mock('../../../filesystem/access/local-file-access-resolution', () => ({
+  resolveLocalWriteRequestPath: async (path: string) => path,
+  resolveDesktopAuthorizedPath: async (path: string) => {
+    touched.push(`resolve ${path}`)
+    return path.replace('C:\\linked', '\\\\wsl.localhost\\Ubuntu\\home')
+  }
+}))
+vi.mock('@orca/process-host', async (importOriginal) => ({
+  ...(await importOriginal<typeof ProcessHost>()),
+  runProcess: async (spec: { args: string[] }) => {
+    touched.push(spec.args.slice(-4).join(' '))
+    return { code: 0, signal: null, stdout: '', stderr: '' }
+  }
 }))
 
 const dir = mkdtempSync(join(tmpdir(), 'orca-fs-write-deleted-folder-'))
+afterEach(() => vi.restoreAllMocks())
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 registerFilesystemWriteHandlers(
@@ -62,4 +76,20 @@ it('still never lets an autosave recreate the file or its folder', async () => {
 
   expect(await save(filePath, false)).toMatchObject({ ok: false })
   expect(existsSync(join(dir, 'autosave', 'src'))).toBe(false)
+})
+
+it('deletes nothing inside a WSL distro, nor touches it, before the user agreed', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const remove = async (targetPath: string, permanent?: boolean): Promise<unknown> =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fs:deletePath ignores event.
+    handlers.get('fs:deletePath')!(null as never, { targetPath, recursive: true, permanent })
+  for (const share of ['\\\\wsl.localhost\\Ubuntu', '\\\\wsl$\\Ubuntu']) {
+    await expect(remove(`${share}\\home\\lib`)).rejects.toThrow('WSL has no Recycle Bin')
+  }
+  expect(touched).toEqual([])
+  await expect(remove('C:\\linked\\lib')).rejects.toThrow('WSL has no Recycle Bin')
+  expect(touched).toEqual(['resolve C:\\linked\\lib'])
+
+  await remove('\\\\wsl.localhost\\Ubuntu\\home\\lib', true)
+  expect(touched.at(-1)).toBe('rm -rf -- /home/lib')
 })

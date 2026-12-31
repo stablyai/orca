@@ -1,15 +1,33 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { botContextNoteOf } from '../../../shared/bots/turns/bot-context-note'
-import { createBotTurnContext } from '../../bots/bot-turn-context'
-import { HELD_BOT_RULES } from '../../bots/bot-turn-rules.test-fixture'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { automationResultNoteOf } from '#shared/bots/automations/bot-automation-result-note'
+import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
+import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
+import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
+import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
+import {
+  installConnectorPostNotes,
+  notePostsInChat
+} from '../../external-conversations/connector-post-note'
+import { setStructuredAgentSessionHost } from './host/structured-agent-session-registry'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
 
@@ -122,4 +140,226 @@ it('a refused send leaves the change for the next send', async () => {
 
   expect(bot.rows).toEqual([])
   expect(text((await bot.send(MAIL, 'agent')).blocks)).toContain(ADDED)
+})
+
+afterEach(() => vi.useRealTimers())
+
+/** A bot's chat on a real journal, which `restart` closes and opens again. */
+async function chatOnDisk() {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-own-post-'))
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'dm' }))
+  const { sessionId } = record
+  const open = async () =>
+    AgentSessionJournal.open({
+      database: await openTestAgentSessionDatabase(directory),
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      }
+    })
+  let journal = await open()
+  const close = async () => {
+    await journal.close()
+    await closeTestAgentSessionDatabase(directory)
+  }
+  onTestFinished(async () => {
+    setStructuredAgentSessionHost(null)
+    await close()
+    await rm(directory, { recursive: true, force: true })
+  })
+  const store = { getConversation: () => ({ ...record, currentFence: 1 }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: noting a post reads only these members.
+  setStructuredAgentSessionHost({
+    deps: { store },
+    conversation: async () => ({ journal })
+  } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat is given, so only the bots are read.
+  installConnectorPostNotes({ getBots: () => [{ id: 'bot-1', name: 'Nora' }] } as never)
+  return {
+    restart: async () => {
+      await close()
+      journal = await open()
+    },
+    note: (...texts: string[]) =>
+      notePostsInChat(
+        'telegram',
+        { sessionId, bot: { kind: 'bot', botId: 'bot-1' } },
+        texts.map((said, at) => ({ id: said, botId: 'bot-1', text: said, at, from: 'home' }))
+      ),
+    /** The posts whose row may say that the bot read them. */
+    saidRead: async () => {
+      const { items } = await journal.reads.automationResultNotes()
+      const notes = items.flatMap(({ body }) =>
+        body.kind === 'status' ? (automationResultNoteOf(body) ?? []) : []
+      )
+      return notes.filter((note) => note.readWith && !note.untold).map((note) => note.result)
+    },
+    /** The posts the agent is told of with the person's `answer`. */
+    told: async (answer: string) => {
+      const body = words(answer)
+      const ride = structuredAgentSessionRideAlong({ sessionId, journal }, submission('user'), body)
+      await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+      return text(ride.outgoing(body).blocks).match(/Post \d+\?/g) ?? []
+    }
+  }
+}
+
+it('tells the bot its own first message once, also when Orca restarts around the answer', async () => {
+  const bot = await chatOnDisk()
+  await bot.note('Post 1?')
+  await bot.restart()
+  // The same post can be handed over again, as when it is remembered for a topic too.
+  await bot.note('Post 1?')
+  expect(await bot.told('Yes')).toEqual(['Post 1?'])
+  await bot.restart()
+  await bot.note('Post 1?')
+  expect(await bot.told('Thanks')).toEqual([])
+})
+
+it('tells the bot the 5 newest of its own messages, and never the older ones later', async () => {
+  const bot = await chatOnDisk()
+  await bot.note(...Array.from({ length: 40 }, (_, index) => `Post ${index + 1}?`))
+  const newest = ['Post 36?', 'Post 37?', 'Post 38?', 'Post 39?', 'Post 40?']
+  expect(await bot.told('Yes')).toEqual(newest)
+  await bot.restart()
+  expect(await bot.told('And thanks')).toEqual([])
+  expect(await bot.saidRead()).toEqual(newest)
+})
+
+it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {
+  const LIMIT = "You've hit your session limit · resets 6:13pm (Asia/Singapore)"
+  vi.useFakeTimers({ toFake: ['Date'], now: 1_000_000 })
+  const directory = await mkdtemp(join(tmpdir(), 'orca-limited-workflow-'))
+  const database = await openTestAgentSessionDatabase(directory)
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'limited' }))
+  record.provider = 'claude'
+  const { sessionId } = record
+  const journal = await AgentSessionJournal.open({
+    database,
+    identity: {
+      sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: 'local',
+      agent: 'claude',
+      providerHandle: null
+    }
+  })
+  try {
+    let writes: Promise<unknown> = Promise.resolve()
+    const claude = createClaudeJournalTranslator({
+      sink: {
+        appendItem: (identity, body, options) => {
+          writes = writes.then(() => journal.appendItem(identity, body, { ...options, fence: 1 }))
+        },
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    let uuid = 0
+    const says = (message: Record<string, unknown>, startsTurn = false) => {
+      claude.handle({
+        type: 'message',
+        sessionId,
+        observedAt: Date.now(),
+        message: {
+          session_id: 'claude-session',
+          parent_tool_use_id: null,
+          uuid: `frame-${++uuid}`,
+          ...message
+        },
+        ...(startsTurn ? { startsTurn } : {})
+      })
+    }
+    const ask = (text: string) =>
+      says({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }] } }, true)
+    const launch = (id: string, resumeFromRunId?: string) => {
+      const tool = `toolu_${id}`
+      const runId = resumeFromRunId ?? `wf_${id}`
+      const task = { type: 'system', task_id: id, tool_use_id: tool }
+      says({
+        type: 'assistant',
+        message: {
+          role: 'assistant',
+          content: [
+            {
+              type: 'tool_use',
+              id: tool,
+              name: 'Workflow',
+              input: { scriptPath: `/w/${id}.js`, resumeFromRunId }
+            }
+          ]
+        }
+      })
+      says({
+        ...task,
+        subtype: 'task_started',
+        task_type: 'local_workflow',
+        description: resumeFromRunId ? 'Retry' : 'Audit the routes'
+      })
+      says({
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: tool,
+              content: `Workflow launched in background. Task ID: ${id}\nRun ID: ${runId}\nTo resume after editing the script, with the same args if this run had any: Workflow({scriptPath: "/w/${id}.js", resumeFromRunId: "${runId}"}) — agent() calls return cached results.`
+            }
+          ]
+        }
+      })
+      return task
+    }
+    const limited = (task: ReturnType<typeof launch>) => {
+      says({
+        ...task,
+        subtype: 'task_progress',
+        workflow_progress: [
+          { type: 'workflow_agent', index: 1, label: 'api', state: 'done' },
+          { type: 'workflow_agent', index: 2, label: 'web', state: 'error', error: LIMIT }
+        ]
+      })
+      says({ ...task, subtype: 'task_updated', patch: { status: 'completed' } })
+      says({ ...task, subtype: 'task_notification', status: 'completed', summary: 'Completed' })
+      says({ type: 'result', subtype: 'success', is_error: true, result: LIMIT })
+    }
+    const continuedRuns = async () => {
+      await writes
+      const body = words(
+        'Continue where you left off. Retry with the same models you were using, including for subagents.'
+      )
+      const ride = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        submission('user'),
+        body
+      )
+      await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+      return [...text(ride.outgoing(body).blocks).matchAll(/resumeFromRunId: "([^"]+)"/g)].map(
+        (match) => match[1]
+      )
+    }
+
+    // All frames share a clock tick. Only the launch succeeded, not the reply to the notice.
+    ask('audit the routes')
+    const first = launch('one')
+    says({ type: 'result', subtype: 'success', is_error: false, result: 'started' })
+    limited(first)
+    expect(await continuedRuns()).toEqual(['wf_one'])
+
+    ask('resume the audit')
+    limited(launch('two', 'wf_one'))
+    expect(await continuedRuns()).toEqual(['wf_one'])
+
+    ask('leave the audit')
+    says({ type: 'result', subtype: 'success', is_error: false, result: 'fine' })
+    expect(await continuedRuns()).toEqual([])
+  } finally {
+    await journal.close()
+    await closeTestAgentSessionDatabase(directory)
+    await rm(directory, { recursive: true, force: true })
+  }
 })

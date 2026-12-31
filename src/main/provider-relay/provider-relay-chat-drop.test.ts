@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
+import { ProviderRelayError } from '../daemon/protocol/provider-relay-error'
 import { providerRelayChannel } from './provider-relay-channel'
 import { stopListedDedicatedProviderRelay } from './provider-relay-chat-drop'
 import {
@@ -9,6 +10,8 @@ import {
   keptProviderRelay,
   rememberKeptProviderRelay
 } from './provider-relay-launch-inventory'
+import { watchProviderRelayClient } from './provider-relay-instance-signals'
+import { oweKeptAgentStop } from '../native-chat/agent-session-wire/termination/structured-agent-session-owed-agent-stop'
 import { installProviderRelayRoute } from './provider-relay-route'
 import { installProviderRelayRunGate } from './provider-relay-run-liveness'
 
@@ -48,7 +51,7 @@ function fakeDaemonClient(
       if (type === 'relayClose' && payload?.relayId) {
         closeCalls.push(payload.relayId)
         if (options.closeThrows) {
-          throw new Error('Relay not found')
+          throw new ProviderRelayError('relay_not_found')
         }
         const result = options.closeResult ?? { closed: !options.closeLeavesLive }
         if (!options.closeLeavesLive && result.closed !== false) {
@@ -85,6 +88,8 @@ afterEach(() => {
   forgetListedProviderRelayChat('chat-stale-missing')
   forgetListedProviderRelayChat('chat-stale-unreachable')
   forgetListedProviderRelayChat('chat-unproven-uncached')
+  forgetListedProviderRelayChat('chat-stays-closed')
+  forgetListedProviderRelayChat('chat-reopened')
 })
 
 describe('stopListedDedicatedProviderRelay', () => {
@@ -113,5 +118,81 @@ describe('stopListedDedicatedProviderRelay', () => {
     expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
     expect(closeCalls).toEqual(['relay-tree-live'])
     expect(keptProviderRelay(chatKey)?.info.relayId).toBe('relay-tree-live')
+  })
+
+  it('ends the agent on a retry after the daemon answered neither close nor list', async () => {
+    const chatKey = 'chat-stale-unreachable'
+    const info = liveRelayInfo(chatKey, 'relay-unreachable')
+    const daemon = { closeThrows: true, listThrows: true }
+    const { client, relays, closeCalls } = fakeDaemonClient(daemon)
+    relays.set(info.relayId, info)
+    rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+    installProviderRelayRunGate(async () => 'unknown')
+
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(false)
+    expect(keptProviderRelay(chatKey)?.info.relayId).toBe('relay-unreachable')
+
+    daemon.closeThrows = false
+    daemon.listThrows = false
+    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
+    expect(closeCalls).toEqual(['relay-unreachable', 'relay-unreachable'])
+    expect(relays.size).toBe(0)
+    expect(keptProviderRelay(chatKey)).toBeUndefined()
+  })
+
+  it('ends a closed chat once its daemon is back, never one reopened meanwhile', async () => {
+    const chats = ['chat-stays-closed', 'chat-reopened']
+    const daemon = { closeThrows: true, listThrows: true }
+    const { client, relays, closeCalls } = fakeDaemonClient(daemon)
+    watchProviderRelayClient(client)
+    installProviderRelayRunGate(async () => 'unknown')
+    for (const chatKey of chats) {
+      const info = liveRelayInfo(chatKey, `relay-${chatKey}`)
+      relays.set(info.relayId, info)
+      rememberKeptProviderRelay(chatKey, { channel: providerRelayChannel(client), info })
+    }
+    const closed = new Set(chats)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the remembered stop reads only these members.
+    const context = {
+      deps: {
+        store: {
+          getRecord: (sessionId: string) => ({
+            sessionId,
+            provider: 'claude',
+            providerHandleChain: [],
+            lease: { runtimeFence: 1 },
+            lastRunPlacement: {
+              kind: 'relayed',
+              fence: 1,
+              relayId: `relay-${sessionId}`,
+              daemon: { instance: 'd1', pid: 1, startedAtMs: 1 },
+              agent: { hostId: 'local', pid: 4242, processStartTimeMs: 1, spawnToken: 'token' }
+            }
+          }),
+          isSessionExplicitlyClosed: (sessionId: string) => closed.has(sessionId)
+        }
+      },
+      sessions: new Map(),
+      runtimeState: { startFlights: new Map(), acquireAborts: new Map() }
+    } as unknown as Parameters<typeof oweKeptAgentStop>[0]
+    const attempts: Promise<void>[] = []
+    const serialize = (_: string, task: () => Promise<void>) => {
+      const attempt = task()
+      attempts.push(attempt)
+      return attempt
+    }
+    for (const chatKey of chats) {
+      expect(oweKeptAgentStop(context, serialize, chatKey, 'user-close')).toBe(false)
+    }
+
+    closed.delete('chat-reopened')
+    daemon.closeThrows = false
+    daemon.listThrows = false
+    client.connectedListeners.each((hello) => hello())
+    await Promise.all(attempts)
+
+    expect(attempts).toHaveLength(2)
+    expect(closeCalls).toEqual(['relay-chat-stays-closed'])
+    expect([...relays.keys()]).toEqual(['relay-chat-reopened'])
   })
 })

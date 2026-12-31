@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { buildWorkspaceSessionPayload } from '../../lib/workspace/persistence/workspace-session'
 import { getOrphanTerminalIds } from './retirement/terminal-orphan-cleanup'
 import { createTestStore } from '../testing/app-store-test-fixture'

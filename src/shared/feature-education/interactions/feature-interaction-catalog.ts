@@ -27,6 +27,7 @@ export type FeatureInteractionId =
   | 'workspace-creation'
   | 'projects-collapse-all'
   | 'app-rail'
+  | 'unified-sidebar'
   | 'agent-browser-setup'
   | 'agent-browser-use'
   | 'agent-orchestration-setup'
@@ -57,14 +58,14 @@ export type FeatureInteractionId =
   | 'voice-dictation'
   | 'workspace-cleanup'
 
-export type FeatureInteractionDefinition = {
+type FeatureInteractionDefinition = {
   id: FeatureInteractionId
   /** The product action that counts as "the user has interacted with this feature." */
   interaction: string
 }
 
 // These IDs persist in product state; changing them breaks discovery tracking.
-export const FEATURE_INTERACTIONS = [
+const FEATURE_INTERACTIONS = [
   { id: 'workspace-board', interaction: 'workspace board opened' },
   {
     id: 'workspace-agent-sessions',
@@ -105,6 +106,7 @@ export const FEATURE_INTERACTIONS = [
     interaction: 'all sidebar projects collapsed or expanded at once'
   },
   { id: 'app-rail', interaction: 'App rail turned on' },
+  { id: 'unified-sidebar', interaction: 'workspace opened with the Unified sidebar on' },
   { id: 'agent-browser-setup', interaction: 'Agent Browser Use setup enabled or opened' },
   { id: 'agent-browser-use', interaction: 'agent browser runtime method used' },
   { id: 'ephemeral-vm-setup', interaction: 'Ephemeral VMs setup opened or scaffold prompt copied' },

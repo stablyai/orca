@@ -1,5 +1,6 @@
 // What the host adds ahead of a person's words in a turn, beside the conversation's own ride-along.
 
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOpenerRows } from '../../../shared/agent-session/journal/agent-session-journal-turn-opener'
 import type {
   AgentJournalMessageItem,
@@ -16,6 +17,8 @@ export type StructuredAgentSessionTurnContextPlan = {
   text: string
   /** A row for the turn, if any; written, like `given`, only once the agent took the turn. */
   note?: AgentJournalPlainStatusItem
+  /** The row's own id, for a note the chat gets once; absent, the row is this turn's. */
+  noteId?: string
   /** The host-owned instructions key this turn vouches for (it carries their update, or the launch
    *  gave them); recorded on the session once the agent took the turn. */
   instructionsKey?: string
@@ -38,6 +41,12 @@ export type StructuredAgentSessionUnrunContext = {
  *  or before any); absent when unread. */
 type HeldInstructions = string | null | undefined
 
+export type CompactionPrompt = {
+  context: string
+  source: 'opening' | 'opening-or-launch'
+  created: boolean
+}
+
 export type StructuredAgentSessionTurnContext = {
   /** Read at handover of a person's message; null adds nothing. */
   plan: (
@@ -58,6 +67,8 @@ export type StructuredAgentSessionTurnContext = {
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
+  /** Confirm the standing prompt only once the provider's opened handle commits. */
+  openedInstructions?: (sessionId: string, prompt: CompactionPrompt | null) => void
   /** A provider proved this input never ran after admitting it on write. */
   unrun?: (
     sessionId: string,
@@ -67,12 +78,19 @@ export type StructuredAgentSessionTurnContext = {
   providerDisconnected?: (sessionId: string) => void
   /** The provider compacted this conversation; earlier turn updates may have been summarized away.
    *  `held`: the receipts it had, for a chat this host has not started an agent for yet. */
-  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys) => void
+  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys, liveContext?: string) => void
   /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
   compactionGeneration?: (sessionId: string) => number
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
+  /** What a message needs said about who writes it, once per writer; `joins` when it is added to the
+   *  running turn. Rides with every message but a command. Null adds nothing. */
+  writerLine?: (
+    sessionId: string,
+    message: AgentJournalMessageItem,
+    joins: boolean
+  ) => Promise<{ text: string; given: () => void } | null>
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** Releases host-scoped background watchers and timers on runtime teardown. */
@@ -110,7 +128,7 @@ export type StructuredAgentSessionTurnContext = {
 export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome' | 'awaitingUser'>
 
 /** A turn end's rows, and the journal's head when they were read (absent: their newest row's). */
-export type TurnEndedRows = AgentJournalTurnOpenerRows & { head?: number }
+export type TurnEndedRows = AgentJournalTurnOpenerRows & { cursor?: AgentJournalCursor }
 
 /** `turnEnded`'s `readItems`: a bounded window even on a chat's first end, whatever the chat holds. */
 export async function readTurnEndedItems(
@@ -119,6 +137,7 @@ export async function readTurnEndedItems(
   since: number | null
 ): Promise<TurnEndedRows> {
   const { snapshot } = await reads.operationWindow({
+    caller: 'turn-context',
     ...(since === null ? {} : { afterSequence: since }),
     turnIds: [turnId],
     anchorsOnly: true,
@@ -127,6 +146,6 @@ export async function readTurnEndedItems(
   })
   return {
     ...(await readJournalTurnOpenerRows(reads, snapshot.items)),
-    head: snapshot.cursor.sequence
+    cursor: snapshot.cursor
   }
 }

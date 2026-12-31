@@ -2,11 +2,11 @@ import {
   notifyAiVaultSessionNoContinuationContext,
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
-} from './ai-vault-session-launch-feedback'
+} from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
 import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useContext, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   buildAiVaultResumeCopyCommandForWorktree,
   buildAiVaultResumeStartupForWorktree
@@ -28,8 +28,8 @@ import { adoptsCliConversations } from '../../../../../../shared/agent-session/v
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
-import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
-import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
+import { resumeAiVaultSessionInNewChat } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
+import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 import type {
   AiVaultResumeCommandSession,
   AiVaultResumeStartup
@@ -39,7 +39,7 @@ import type {
   AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { AiVaultSessionResumeTargetState } from './ai-vault-session-resume'
+import type { AiVaultSessionResumeTargetState } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
 type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &

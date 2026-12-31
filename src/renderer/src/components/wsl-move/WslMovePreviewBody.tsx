@@ -1,29 +1,38 @@
 import React from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapse } from '@/components/ui/collapse'
 import { DialogFooter } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { cn } from '@/lib/class-names'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
+  WslMoveRefusal,
   WslMoveRowRef
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import {
   wslMoveBrowserLoginsNotCarried,
   wslMoveChatsStayCopy,
-  wslMoveRefusalMessage
+  wslMoveRefusalMessage,
+  wslMoveRelayedPhonesCopy
 } from './wsl-move-copy'
 import { wslMoveRefusalRepairable, wslMoveScopeRefusalReason } from './wsl-move-scope-refusal-copy'
 import { WslMoveNotMovingList, type WslMoveNotMovingLine } from './WslMoveNotMovingList'
 import type { WslMoveCounts, WslMoveProjectRow } from './wsl-move-scope-rows'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
-export type WslMovePreviewBodyProps = {
+type WslMovePreviewBodyProps = {
   distro: string
   rows: WslMoveProjectRow[]
   selected: readonly WslMoveRowRef[]
+  /** One move can't carry all the listed projects; the first ones that fit start checked. */
+  tooMuchForOneMove?: boolean
   /** From the selection's preview; null until it is ready. */
   counts: WslMoveCounts | null
   /** The selection's preview; null while it is being checked. */
@@ -56,6 +65,17 @@ function countsLine(counts: WslMoveCounts, t: Translate = translate): string {
 export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.Element {
   const t = useTranslate()
   const { distro, rows, selected, preview, blockers } = props
+  const isOffline = useAppStoreKey('wslBridgeOffline')
+  const wayBack = useWslBridgeWayBack()
+  const [lastCounts, setLastCounts] = React.useState<WslMoveCounts | null>(props.counts)
+  // One target per render: two competing setters would never settle (React #301).
+  const nextCounts = selected.length === 0 ? null : (props.counts ?? lastCounts)
+  if (nextCounts !== lastCounts) {
+    setLastCounts(nextCounts)
+  }
+  // Keep previous counts dimmed while re-checking the selection so the project list doesn't bounce.
+  const shownCounts =
+    selected.length > 0 ? (props.counts ?? (preview === null ? lastCounts : null)) : null
   const ready = selected.length > 0 && wslMovePreviewStartable(preview, blockers.length)
   return (
     <>
@@ -73,11 +93,24 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           )}
         </p>
         <p data-testid="wsl-move-chats-stay">{wslMoveChatsStayCopy(t)}</p>
-        {preview?.outcome === 'ready' && preview.browserLoginsNotCarried ? (
-          <p data-testid="wsl-move-browser-logins">
-            {wslMoveBrowserLoginsNotCarried(preview.browserLoginsNotCarried, t)}
+        <Collapse
+          open={Boolean(preview?.outcome === 'ready' && preview.browserLoginsNotCarried)}
+          className="-mt-3 flow-root"
+        >
+          {preview?.outcome === 'ready' && preview.browserLoginsNotCarried ? (
+            <p className="pt-3" data-testid="wsl-move-browser-logins">
+              {wslMoveBrowserLoginsNotCarried(preview.browserLoginsNotCarried, t)}
+            </p>
+          ) : null}
+        </Collapse>
+        <Collapse
+          open={Boolean(preview?.outcome === 'ready' && preview.relayedPhonesLoseProjects)}
+          className="-mt-3 flow-root"
+        >
+          <p className="pt-3" data-testid="wsl-move-relayed-phones">
+            {wslMoveRelayedPhonesCopy(t)}
           </p>
-        ) : null}
+        </Collapse>
         {rows.length > 0 ? (
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-muted-foreground">
@@ -103,35 +136,70 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 )
               })}
             </ul>
-            {selected.length > 0 && props.counts ? (
-              <div className="text-xs text-muted-foreground" data-testid="wsl-move-counts">
-                {countsLine(props.counts, t)}
-              </div>
+            {props.tooMuchForOneMove ? (
+              <p className="text-xs text-muted-foreground" data-testid="wsl-move-in-parts">
+                {t(
+                  'wslMove.preview.inParts',
+                  'Together these projects hold too much for one move. Move the checked ones first, then the others.'
+                )}
+              </p>
             ) : null}
+            <Collapse open={Boolean(shownCounts)} className="-mt-1.5 flow-root">
+              {shownCounts ? (
+                <div
+                  className={cn(
+                    'pt-1.5 text-xs text-muted-foreground transition-opacity',
+                    !props.counts && 'opacity-60'
+                  )}
+                  data-testid="wsl-move-counts"
+                >
+                  {countsLine(shownCounts, t)}
+                </div>
+              ) : null}
+            </Collapse>
           </div>
         ) : null}
         <WslMoveNotMovingList lines={props.notMoving} distro={distro} onRepair={props.onRepair} />
-        {preview === null && selected.length > 0 ? (
-          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <Collapse open={preview === null && selected.length > 0} className="-mt-3 flow-root">
+          <div className="flex items-center gap-2 pt-3 text-xs text-muted-foreground">
             <LoadingSpinner className="size-3.5" />
             {t('wslMove.preview.checking', 'Checking the selected projects…')}
           </div>
-        ) : null}
-        {preview?.outcome === 'refused' ? (
-          <div className="space-y-1 text-destructive" role="alert">
-            <p>{wslMoveRefusalMessage(preview, distro, 'preview', t)}</p>
-            {preview.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs wrap-anywhere">
-                {preview.reasons.map((reason) => (
-                  <li key={reason}>{reason}</li>
-                ))}
-              </ul>
-            ) : null}
+        </Collapse>
+        <Collapse open={preview?.outcome === 'refused'} className="-mt-3 flow-root">
+          {preview?.outcome === 'refused' ? (
+            <div className="space-y-3 pt-3">
+              <div className="space-y-1 text-destructive" role="alert">
+                <p>{wslMoveRefusalMessage(preview, distro, 'preview', t)}</p>
+                {preview.reasons?.length ? (
+                  <ul className="list-disc space-y-0.5 pl-5 text-xs wrap-anywhere">
+                    {preview.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+              {isOffline ? <p className="text-xs text-muted-foreground">{wayBack}</p> : null}
+              {!isOffline && checkBrokeOff(preview) ? (
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'wslMove.preview.staysUsable',
+                    'You can keep using these projects from Windows in the meantime.'
+                  )}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </Collapse>
+        <Collapse open={blockers.length > 0} className="-mt-3 flow-root">
+          <div className="pt-3">
+            <WslMoveBlockerList
+              blockers={blockers}
+              usableUntilRestart={preview?.outcome === 'ready' && preview.usableUntilRestart}
+              onSkip={props.onSkip}
+            />
           </div>
-        ) : null}
-        {blockers.length > 0 ? (
-          <WslMoveBlockerList blockers={blockers} onSkip={props.onSkip} />
-        ) : null}
+        </Collapse>
       </div>
       <DialogFooter>
         {blockers.length > 0 || preview?.outcome === 'refused' || props.notMovingRefused ? (
@@ -160,8 +228,23 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
   )
 }
 
+/** The distro is gone, another one, or doesn't start: Windows can't open its folders either. */
+const CLOSED_TO_WINDOWS: ReadonlySet<WslHostFailureReason> = new Set([
+  'distro_missing',
+  'distro_replaced',
+  'distro_start',
+  'wsl_not_ready'
+])
+
+function checkBrokeOff({ code, detail, hostFailure }: WslMoveRefusal): boolean {
+  return (
+    detail === 'preview-failed' ||
+    (code === 'wsl_move_host_unavailable' && !(hostFailure && CLOSED_TO_WINDOWS.has(hostFailure)))
+  )
+}
+
 /** A start settles an earlier unfinished move first, so that refusal does not block one. */
-export function wslMovePreviewStartable(preview: WslMovePreview | null, blockers: number): boolean {
+function wslMovePreviewStartable(preview: WslMovePreview | null, blockers: number): boolean {
   return preview?.outcome === 'ready'
     ? blockers === 0
     : preview?.code === 'wsl_move_already_in_flight'

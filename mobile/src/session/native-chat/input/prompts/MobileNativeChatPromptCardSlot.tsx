@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { View, type LayoutChangeEvent } from 'react-native'
+import { View } from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
   useMobileNativeChatLowerGeometry,
@@ -10,14 +10,10 @@ import {
 export function MobileNativeChatPromptCardSlot({
   collapsed = false,
   answering = false,
-  arriving = false,
-  onLayout,
   children
 }: {
   collapsed?: boolean
   answering?: boolean
-  arriving?: boolean
-  onLayout?: (event: LayoutChangeEvent) => void
   children: ReactNode
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
@@ -31,17 +27,8 @@ export function MobileNativeChatPromptCardSlot({
           : [
               styles.shown,
               answering && styles.answering,
-              lower && { maxHeight: (allocationHeight ?? 0) * (answering ? 1 : 0.6) },
-              arriving && styles.arriving
+              lower && { maxHeight: (allocationHeight ?? 0) * (answering ? 1 : 0.6) }
             ]
-      }
-      onLayout={
-        onLayout &&
-        ((event) => {
-          if (!lower || allocationHeight !== null) {
-            onLayout(event)
-          }
-        })
       }
     >
       {children}
@@ -51,8 +38,6 @@ export function MobileNativeChatPromptCardSlot({
 
 const stylesSheet = themedStyleSheet(() => ({
   collapsed: { display: 'none' },
-  // Clips the rising card to its own slot so it never draws over the composer.
-  arriving: { overflow: 'hidden' },
   // Leave the conversation visible above the question, as desktop caps its card.
   shown: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
   answering: { maxHeight: '100%' }

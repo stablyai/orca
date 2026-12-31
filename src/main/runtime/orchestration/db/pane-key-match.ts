@@ -1,4 +1,4 @@
-export { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+export { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export function parseWorkerTerminalPriorOwnerIds(value: string): string[] | null {
   try {

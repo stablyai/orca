@@ -1,24 +1,25 @@
 // What each connected agent host says about its pairings, read once per host and shared: a paired
 // server's chat lists the agents of every host paired to that server, an ask card finds the host
 // it waits on, and Settings shows each host's switches.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { z } from 'zod'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   PairedServerServersResult,
   type PairedServerListItem
-} from '../../../../../shared/rpc-contract/paired-server-asks-params'
+} from '#shared/rpc-contract/paired-server-asks-params'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { createPairedServerHostStore } from '../../../../../shared/bots/hosts/paired-server-host-store'
+import { createPairedServerHostStore } from '#shared/bots/hosts/paired-server-host-store'
 import { botMentionServer } from './bot-mention-server'
 import { resolvePairedServerClients, type PairedServerHostRead } from './paired-server-host-match'
 import { readsPairedServerAsks } from './paired-server-read-hosts'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const HostStatus = z.object({
   hostDescriptor: z.looseObject({ installationId: z.string() }).nullish()
@@ -43,7 +44,7 @@ async function readHost(
       (result) => PairedServerServersResult.parse(result).servers,
       (error: unknown) => {
         // An older host keeps no switch, so it lists no servers.
-        if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_291)) {
           return []
         }
         throw error
@@ -83,8 +84,6 @@ export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false):
 
 const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
 const readNoPairings = () => NO_READS
-const subscribeToNothing = (): (() => void) => () => {}
-
 /** Each connected agent host's pairings, read when `wanted`; a host not read yet is absent. */
 export function usePairedServerHosts(
   wanted: boolean

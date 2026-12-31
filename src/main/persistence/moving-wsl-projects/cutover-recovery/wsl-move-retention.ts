@@ -8,6 +8,7 @@
  *   marks no committed move explains, such as after "Use on this computer again".
  * - Purge (rollout-gated): a retained row its host holds leaves after the grace.
  */
+import type { StorePartsPick } from '../../loading-store/store-parts'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { Store } from '../../loading-store/store'
 import {
@@ -22,18 +23,19 @@ import {
   runWslMovedRowPurgePass,
   type WslMovedRowPurgeStore
 } from './wsl-move-moved-row-purge-pass'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Bounded like a desktop rewrite store: a busy profile must not hold every later pass.
-export const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
+const WSL_MOVE_RETENTION_FLUSH_TIMEOUT_MS = 30_000
 
-export type WslMoveRetentionStore = Pick<
+type WslMoveRetentionStore = Pick<
   Store,
-  'getRepos' | 'getFolderWorkspaces' | 'setWslMoveRetainedMarks' | 'flushPendingOrThrowAsync'
+  'getRepos' | 'getFolderWorkspaces' | 'flushPendingOrThrowAsync'
 > &
+  StorePartsPick<{ projects: 'setWslMoveRetainedMarks' }> &
   WslMovedRowPurgeStore
 
-export type WslMoveRetentionOptions = {
+type WslMoveRetentionOptions = {
   userDataPath: string
   store: WslMoveRetentionStore
   flushTimeoutMs?: number
@@ -41,7 +43,7 @@ export type WslMoveRetentionOptions = {
   warn?: (message: string) => void
 }
 
-export type WslMoveRetentionReport = {
+type WslMoveRetentionReport = {
   /** Moves this pass advanced to `retained`. */
   retainedMigrationIds: string[]
   /** Rows whose mark this pass wrote or removed. */
@@ -79,7 +81,7 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
     folderWorkspaces: store.getFolderWorkspaces(),
     now
   })
-  const rewrittenMarks = store.setWslMoveRetainedMarks(plan.marks)
+  const rewrittenMarks = store.parts.projects.setWslMoveRetainedMarks(plan.marks)
   // Also when retaining with nothing new: an earlier pass's marks may be only in memory.
   if (rewrittenMarks > 0 || retaining.size > 0) {
     // The marks' own generation must land; later unrelated writes need not.
@@ -117,7 +119,7 @@ async function runPass(options: WslMoveRetentionOptions): Promise<WslMoveRetenti
 let passQueue: Promise<unknown> = Promise.resolve()
 
 /** Never throws; serialized, and a no-op with the internal WSL hosts gate closed. */
-export function runWslMoveRetentionPass(
+function runWslMoveRetentionPass(
   options: WslMoveRetentionOptions
 ): Promise<WslMoveRetentionReport | null> {
   if (!wslHostsServing()) {

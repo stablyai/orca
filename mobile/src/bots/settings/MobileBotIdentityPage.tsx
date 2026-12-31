@@ -9,18 +9,15 @@ import {
   parseBotAvatar,
   PICKABLE_BOT_MASCOT_IDS,
   type BotMascotId
-} from '../../../../src/shared/bot-avatar'
-import {
-  BOT_AVATAR_COLORS,
-  DEFAULT_BOT_AVATAR_COLOR
-} from '../../../../src/shared/bots/avatars/bot-avatar-color'
-import { BOT_NAME_MAX_LENGTH } from '../../../../src/shared/bot-types'
+} from '#shared/bot-avatar'
+import { BOT_AVATAR_COLORS, DEFAULT_BOT_AVATAR_COLOR } from '#shared/bots/avatars/bot-avatar-color'
+import { BOT_NAME_MAX_LENGTH } from '#shared/bot-types'
 import {
   BOT_AVATAR_OUTFITS,
   wornBotOutfit,
   type BotAvatarOutfit
-} from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
-import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
+} from '#shared/bots/avatars/bot-avatar-outfit'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import {
@@ -31,6 +28,7 @@ import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { ImageLibraryPermissionError } from '../../platform/media-picking/media-picker-contract'
+import { useBotDraftBack } from './use-bot-draft-back'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { pressedStyle, radii, spacing } from '../../theme/mobile-theme'
@@ -40,6 +38,7 @@ import { BotAvatarPhotoError, botAvatarPngFromPhoto } from '../avatars/bot-avata
 import type { SheetBot } from '../core/bot-sheet-operations'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type IdentityUpdates = Pick<
   BotUpdateParams['updates'],
@@ -108,20 +107,27 @@ export function MobileBotIdentityPage(props: {
       : props.avatar
   const trimmed = name.trim()
   const locked = props.disabled || busy
+  const changedMascot = mascot !== opened.mascot ? mascot : null
+  const changedColor = mascot && props.takesColor && color !== opened.color
+  const changedOutfit =
+    mascot && props.takesOutfit && picked !== undefined && picked !== opened.outfit
+  const png = mascot ? null : photo
+  const guard = useBotDraftBack(
+    Boolean(name !== opened.name || changedMascot || changedColor || changedOutfit || png),
+    busy,
+    t('bots.picture.profile', 'Bot profile'),
+    props.onCancel
+  )
   const done = async () => {
     if (locked || trimmed === '') {
       return
     }
     const updates: IdentityUpdates = {
       ...(trimmed !== opened.name ? { name: trimmed } : {}),
-      ...(mascot && mascot !== opened.mascot ? { avatar: mascotAvatar(mascot) } : {}),
-      ...(mascot && props.takesColor && color !== opened.color ? { avatarColor: color } : {}),
-      ...(mascot && props.takesOutfit && picked !== undefined && picked !== opened.outfit
-        ? { avatarOutfit: picked }
-        : {})
+      ...(changedMascot ? { avatar: mascotAvatar(changedMascot) } : {}),
+      ...(changedColor ? { avatarColor: color } : {}),
+      ...(changedOutfit ? { avatarOutfit: picked } : {})
     }
-    // A mascot picked after the photo replaces it.
-    const png = mascot ? null : photo
     const edits = Object.keys(updates).length > 0
     if (!edits && !png) {
       props.onCancel()
@@ -144,7 +150,8 @@ export function MobileBotIdentityPage(props: {
       setPhoto(await botAvatarPngFromPhoto(picked))
       setMascot(null)
     } catch (error) {
-      props.showToast(
+      failToast(
+        props.showToast,
         error instanceof BotAvatarPhotoError
           ? error.message
           : error instanceof ImageLibraryPermissionError
@@ -205,12 +212,19 @@ export function MobileBotIdentityPage(props: {
   const shown = tabs.some((entry) => entry.value === tab) ? tab : 'mascot'
   return (
     <>
+      {guard.prompt}
       <MobileBotFormHeader
         title={t('bots.picture.profile', 'Bot profile')}
         titleAccessibilityLabel={t('bots.picture.title', 'Name and picture')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel,
+          disabled: busy
+        }}
         trailing={{
           label: t('common.done', 'Done'),
+          symbol: 'check',
           onPress: () => void done(),
           disabled: locked || trimmed === '',
           busy

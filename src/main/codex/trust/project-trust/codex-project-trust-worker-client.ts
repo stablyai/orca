@@ -47,7 +47,17 @@ export function guardCodexHomeWrites(
   return guard
 }
 
+// Homes of accounts removed in this run; account ids are never reused.
+const removedHomes = new Set<string>()
+
+export function isRemovedCodexHome(home: string): boolean {
+  return removedHomes.has(home)
+}
+
 function stillWanted(request: CodexProjectTrustWorkerRequest): boolean {
+  if (request.kind === 'hookPass' && isRemovedCodexHome(request.runtimeHomePath)) {
+    return false
+  }
   try {
     const key = 'guard' in request && request.guard ? request.guard : request
     return dispatchChecks.get(key)?.() !== false
@@ -305,6 +315,15 @@ export async function codexHomeOverrideOffMain(
   }
   const response = await request((id) => ({ id, kind: 'homeOverride', env }))
   return response.homeOverride !== false
+}
+
+/** Refuses new launch writes to a removed account's home, then waits for the one that may be running. */
+export async function endCodexHomeWrites(home: string): Promise<void> {
+  removedHomes.add(home)
+  if (queue?.isBusy || queue?.isRetiring) {
+    // The worker takes one request at a time; a failed one settles only after the worker has exited.
+    await request((id) => ({ id, kind: 'idle' })).catch(() => {})
+  }
 }
 
 export async function mirrorCodexResourcesOffMain(guard: NamedCodexHomeGuard): Promise<void> {

@@ -5,7 +5,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { liveLineageSession } from '../../../../orchestration/mailbox/questions/question-party-facts'
 import {
-  chatAwaitsPerson,
+  chatMayAnswerAfterPerson,
   type ChatStateReader
 } from '../../../../../native-chat/agent-session-wire/observations/chat-turn-running'
 import {
@@ -59,7 +59,7 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
   const state = await Promise.resolve()
     .then(() => readChat?.(live))
     .catch(() => null)
-  const awaitsPerson = state ? chatAwaitsPerson(state) : false
+  const awaitsPerson = state ? chatMayAnswerAfterPerson(state) : false
   const request = state?.latestRequest
   if (request?.outcome !== 'failure') {
     return { why: 'ended', awaitsPerson }
@@ -77,15 +77,15 @@ export async function botQuestionNotices(
   messageIds: readonly string[],
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   await ensureSenderRecords(
     runtime,
-    messageIds.map((id) => db.getMessageById(id))
+    messageIds.map((id) => db.inbox.getMessageById(id))
   )
   const words = await noticeWords(taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
-    const message = db.getMessageById(messageId)
+    const message = db.inbox.getMessageById(messageId)
     if (!message) {
       return 'told'
     }

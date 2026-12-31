@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -6,10 +7,10 @@ import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import type { AutomationServiceOptions } from './automation-service-options'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
-import type { BotRunSend, BotTurnEnd } from '../bots/bot-run-turn-watch'
-import { makeTestBot } from '../bots/bot.test-fixture'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import type { BotRunSend, BotTurnEnd } from '../bots/runs/bot-run-turn-watch'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './run-history/automation-run-cancel'
@@ -141,7 +142,12 @@ async function botAutomationService(
     couldNotStart: vi.fn()
   }
   const service = new AutomationService(store, {
-    botDispatcher: createBotAutomationDispatcher(sessions, results),
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
     ...(opts.onRunNotLaunched ? { onRunNotLaunched: opts.onRunNotLaunched } : {})
   })
   return { store, automation, service, opens, sent, withdrawn, results, release }
@@ -230,12 +236,12 @@ describe('a run that never launches', () => {
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {
     const { store, automation } = await storeWithAutomation()
     // Orca stopped with two occurrences queued behind a stuck launch.
-    const older = store.createAutomationRun(
+    const older = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:00:00Z').getTime(),
       'scheduled'
     )
-    const newest = store.createAutomationRun(
+    const newest = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:30:00Z').getTime(),
       'scheduled'
@@ -268,9 +274,9 @@ describe('a run that never launches', () => {
     async (spreadMs) => {
       vi.setSystemTime(new Date('2026-11-30T09:20:00Z'))
       const { store, automation } = await storeWithAutomation()
-      vi.spyOn(store, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
+      vi.spyOn(store.parts.automations, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
       // Orca stopped after saving the 09:30 row and before moving the schedule past it.
-      const held = store.createAutomationRun(
+      const held = store.parts.automations.createAutomationRun(
         automation,
         new Date('2026-11-30T09:30:00Z').getTime(),
         'scheduled'

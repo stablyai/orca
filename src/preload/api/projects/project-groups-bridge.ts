@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { NestedRepoScanResult } from '../../../shared/project/groups/project-group-types'
+import type { NestedRepoScanResult } from '#shared/project/groups/project-group-types'
 import type { PreloadApi } from '../../api-types'
 
 export const projectGroupsApi = {

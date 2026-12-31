@@ -4,6 +4,7 @@ import {
   effectiveServiceTier,
   STANDARD_SERVICE_TIER
 } from './reconciliation/structured-agent-session-effective-tier'
+import { KNOWN_EFFORT_LEVELS, strongestEffortLevelUpTo } from './view/effort-level-order'
 
 export const CODEX_MESSAGE_CONTROL_KEYS = [
   'model',
@@ -18,7 +19,14 @@ export type CodexMessageCompilerInputs = {
   active: AgentSessionExecutionOptions
   activeInput: AgentSessionExecutionOptions
   defaults: AgentSessionExecutionOptions
-  models: readonly { id: string; serviceTiers?: readonly string[]; fastServiceTier?: string }[]
+  models: readonly {
+    id: string
+    serviceTiers?: readonly string[]
+    fastServiceTier?: string
+    /** Absent when the model's efforts are unknown. An empty list keeps the pick too, as in Codex. */
+    efforts?: readonly string[]
+    defaultEffort?: string
+  }[]
   listedServiceTiers: readonly string[]
   reportedServiceTier?: string | null
 }
@@ -31,6 +39,8 @@ export type StructuredMessageSteeringInputs =
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
       /** A steer now would cut off the answer the model is writing. */
       writingAnswer?: true
+      /** When the model's latest sleep ends, or ended. */
+      sleepingUntil?: number
       /** The chat's approval mode is no longer the running turn's, so a steer now would stop that turn. */
       approvalModeDiffers?: true
     }
@@ -44,6 +54,29 @@ export function codexServiceTierForFastMode(
     throw new Error('codex fast mode must be encoded as true or false')
   }
   return fastMode ? (fastServiceTier ?? 'fast') : STANDARD_SERVICE_TIER
+}
+
+/** Codex's own replacement rule, plus the default where Codex would send a level below every listed one. */
+function codexEffortToRun(
+  effort: string,
+  levels: readonly string[],
+  defaultEffort: string | undefined
+): string | undefined {
+  // Models accept 'none' (reasoning off) without listing it.
+  if (effort === 'none' || levels.includes(effort)) {
+    return effort
+  }
+  const runsAsDefault = effort === 'ultra' || effort === 'persistent'
+  if (!runsAsDefault) {
+    if (!KNOWN_EFFORT_LEVELS.includes(effort)) {
+      return effort
+    }
+    const weaker = strongestEffortLevelUpTo(levels, effort)
+    if (weaker) {
+      return weaker
+    }
+  }
+  return defaultEffort && levels.includes(defaultEffort) ? defaultEffort : undefined
 }
 
 export function normalizeCodexMessageOptions(
@@ -60,6 +93,13 @@ export function normalizeCodexMessageOptions(
       listedTiers: input.listedServiceTiers,
       reported: tier === input.reportedServiceTier
     })
+  }
+  if (options.effort && model?.efforts?.length) {
+    const effort = codexEffortToRun(options.effort, model.efforts, model.defaultEffort)
+    delete options.effort
+    if (effort) {
+      options.effort = effort
+    }
   }
   return options
 }

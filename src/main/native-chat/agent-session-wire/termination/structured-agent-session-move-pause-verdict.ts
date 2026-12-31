@@ -3,15 +3,15 @@
  * when there is one. Otherwise a claim an earlier app run gave up is enough: this run starts nothing
  * for it, and a leftover agent there could already be joined by a new one on the next message.
  */
-import type { AgentSessionMovePauseRefusal } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionMovePauseRefusal } from '#shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import {
   agentSessionLeaseMayBeHeld,
   isProvenAliveProbe,
   isProvenDeadProbe
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { nextAgentSessionFence } from '#shared/agent-session/lifecycle/leases/agent-session-next-fence'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionConversations } from '../host/structured-agent-session-conversations'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionHostRuntimeState } from '../host/structured-agent-session-host-runtime-state'

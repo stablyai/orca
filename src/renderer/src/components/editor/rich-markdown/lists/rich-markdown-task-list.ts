@@ -84,6 +84,8 @@ function normalizeTaskListToken(token: MarkdownToken, lexer: MarkdownLexerConfig
 export const RichMarkdownTaskList = TaskList.extend({
   markdownTokenizer: {
     ...baseTokenizer,
+    // Why: marked probes `start` mid-paragraph, so `\`- [ ] x\`` in inline code split the paragraph and broke the saved file.
+    start: () => -1,
     tokenize(src, tokens, lexer) {
       // Why: the base tokenizer scans the full remaining source before rejecting a non-list.
       if (typeof baseTokenizer.start === 'function' && baseTokenizer.start(src) !== 0) {
@@ -156,6 +158,15 @@ export const RichMarkdownTaskList = TaskList.extend({
   addCommands() {
     return {
       ...this.parent?.(),
+      toggleTaskList:
+        () =>
+        ({ commands, tr }) => {
+          // The stock toggle joins the list below into the new one, which would drop its numbers.
+          const range = tr.selection.$from.blockRange(tr.selection.$to)
+          const next = range?.parent.maybeChild(range.endIndex)
+          const numbering = next?.type.name === this.name ? next.attrs : {}
+          return commands.toggleList(this.name, this.options.itemTypeName, false, numbering)
+        },
       // Why: the stock toggles lift the item out of a checklist and drop its tick. Inside one,
       // "Ordered list" switches the numbering and "Bullet list" removes it; ticks stay.
       toggleOrderedList: () => (props) =>

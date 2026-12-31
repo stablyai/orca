@@ -11,6 +11,8 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
+import { readWorkerModelWaitStall } from './worker-model-wait-stalls'
+import { noteCodexPlannedSleep } from '../../../../codex/structured/turns/codex-planned-sleep'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../../../agent-hooks/server/agent-hook-server'
 
@@ -59,13 +61,13 @@ describe('the model-wait notice', () => {
 
   it('keeps a chat worker’s retry words, redacted, folded and then capped, in both notices', async () => {
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'ship',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
     })
     const handle = formatOrcaSessionAddress(SESSION)
-    const taskId = db.createTask({ spec: 'work', runId: run.id }).id
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
     const dispatchId = createRootDispatch(db, taskId, handle).id
     // Credentials and repeated whitespace early; one sentinel just inside the 300-character line
     // the notice keeps, one just past it, and a long tail after that.
@@ -112,11 +114,11 @@ describe('the model-wait notice', () => {
     feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
     await vi.advanceTimersByTimeAsync(0)
 
-    const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
     // The retry is recorded passively on the dispatch without inserting mail or waking the coordinator.
     expect(mail()).toHaveLength(0)
     expect(wakes).toEqual([])
-    const dispatchRow = db.getDispatchContextById(dispatchId)
+    const dispatchRow = db.dispatches.getDispatchContextById(dispatchId)
     expect(dispatchRow?.progress_note).toBe(`Retrying the model API: ${expected}`)
     expect(dispatchRow?.progress_updated_at).toEqual(expect.any(String))
     expectOnlySanitized([dispatchRow?.progress_note ?? ''], inside, past)
@@ -141,6 +143,82 @@ describe('the model-wait notice', () => {
     expect(lastSeenField(waiting.body)).toBe(expected)
     expect(waiting.body).toContain('10 min')
     expectOnlySanitized([waiting.body, waiting.payload ?? ''], inside, past)
+
+    watch.dispose()
+    db.close()
+  })
+
+  it('reports a Codex worker that hangs after its planned sleep 10 minutes from its wake', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    const dispatchId = createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION)).id
+    let onItems: Parameters<ChatModelWaitJournal['observe']>[1] | undefined
+    const codex: Parameters<typeof noteCodexPlannedSleep>[0] = {
+      threadId: 'thread',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the relay's replay state is read.
+      connection: {} as never
+    }
+    const codexItem = (method: string, item: object) =>
+      noteCodexPlannedSleep(codex, {
+        type: 'notification',
+        sessionId: SESSION,
+        threadId: 'thread',
+        method,
+        params: { item }
+      })
+    const sleep = (minutes: number) => ({ id: 's', type: 'sleep', durationMs: minutes * MINUTE })
+    const watch = new ChatWorkerModelWait(
+      {
+        getDb: () => db,
+        notify: () => {},
+        isWaitingForMail: () => false,
+        chatSleepingUntil: () => codex.sleepingUntil
+      },
+      {
+        observe: (_sessionId, listener) => {
+          onItems = listener
+          return () => {}
+        }
+      }
+    )
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+    const startedAt = Date.now()
+    const minute = (at: number) => vi.advanceTimersByTimeAsync(startedAt + at * MINUTE - Date.now())
+    watch.observe(SESSION, 'working')
+    await minute(10.1)
+    expect(mail()).toHaveLength(1)
+    expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+
+    await minute(11)
+    codexItem('item/started', sleep(1))
+    await minute(20.1)
+    expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+
+    await minute(21)
+    codexItem('item/started', sleep(30))
+    await minute(23)
+    const body: AgentJournalItemBody = {
+      kind: 'status',
+      tone: 'warning',
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a saved retry sentence.
+      text: 'Codex is retrying: overloaded' as AgentSessionFailureSentence,
+      failure: { kind: 'providerRetrying' }
+    }
+    onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
+    await minute(33)
+    codexItem('item/completed', sleep(30))
+    await minute(34)
+    codexItem('item/started', { id: 'c', type: 'contextCompaction' })
+    await minute(42.9)
+    expect(mail()).toHaveLength(1)
+    await minute(43.1)
+    expect(mail()).toHaveLength(2)
+    expect(lastSeenField(mail()[1]?.body ?? '')).toBe('Codex is retrying: overloaded.')
 
     watch.dispose()
     db.close()

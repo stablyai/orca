@@ -1,7 +1,7 @@
 import {
   parsePtyProcessCeilingState,
   type PtyProcessCeilingState
-} from '../../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+} from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 import { isRecord } from '#shared/validation/record'
 export type ParsedDaemonPid = {
   pid: number

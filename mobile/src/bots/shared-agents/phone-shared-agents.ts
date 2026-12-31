@@ -6,12 +6,12 @@ import {
   SHARED_BOT_UNSHARED_MESSAGE,
   sharedBotHostView,
   type SharedBotHostView
-} from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
-import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import {
   SharedHostRelayLink,
   type SharedHostLink
-} from '../../../../src/shared/remote-runtime/relay/client/shared-host-relay-link'
+} from '#shared/remote-runtime/relay/client/shared-host-relay-link'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import { MOBILE_RELAY_CLIENT_PLATFORM } from '../../transport/encryption/mobile-relay-client-platform'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../transport/connection/mobile-runtime-client-capabilities'
@@ -22,7 +22,7 @@ import {
   sharedAgentOffline,
   sharedAgentUnshared
 } from './phone-shared-agent-failures'
-import { sharedBotHoldsSends } from '../../../../src/shared/bots/shared-with-me/shared-bot-held-routing'
+import { sharedBotHoldsSends } from '#shared/bots/shared-with-me/shared-bot-held-routing'
 import { PhoneSharedAgentFollows } from './phone-shared-agent-follows'
 import { PhoneSharedAgentHeld } from './phone-shared-agent-held'
 import { PhoneSharedAgentHeldPoll } from './phone-shared-agent-held-poll'
@@ -37,11 +37,9 @@ import { PhoneSharedAgentStore, type PhoneSharedAgent } from './phone-shared-age
 import type {
   SharedBotPhoneRequest,
   SharedBotPhoneShare
-} from '../../../../src/shared/bots/sharing/bot-share-phone'
+} from '#shared/bots/sharing/bot-share-phone'
 import { answerComputerRequest } from './phone-shared-agent-requests'
 import { watchPhoneSharedAgents } from './phone-shared-agent-watch'
-
-export { phoneSharedAgentCredential } from './phone-shared-agent-provisioning'
 
 type Link = SharedHostRelayLink<PhoneSharedAgent>
 type Computer = { pairedHostId: string; client: UnvalidatedRpcRequestPort }

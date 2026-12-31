@@ -1,16 +1,18 @@
+import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
+import { worktreesNotProvenRemoved } from '../removal/unlisted-worktree-proof'
 import { pruneWorkspaceCleanupScanSnapshots } from '../cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../space-analysis/workspace-space-analysis-snapshot'
 import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
@@ -22,14 +24,12 @@ type AuthoritativeLocalMetadataPruneStore = Pick<
   Store,
   'getRepos' | 'pruneSessionlessMissingLocalWorktreeMetadataForRepo' | 'getProfileStorageDirectory'
 > &
-  Partial<
-    Pick<
-      Store,
-      | 'selectProbeableLocalWorktreeMetadataCandidates'
+  OptionalStorePartsPick<{
+    metadata: 'selectProbeableLocalWorktreeMetadataCandidates'
+    sessions:
       | 'selectRemovableLocalWorktreeSessionOwnersForRepo'
       | 'pruneMissingLocalWorktreeSessionsForRepo'
-    >
-  >
+  }>
 
 export function canPruneAuthoritativeLocalMetadata<
   T extends Partial<AuthoritativeLocalMetadataPruneStore>
@@ -104,6 +104,7 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
     !generationCurrent() ||
     !isCallerCurrent() ||
     gitWorktrees.length === 0 ||
+    gitWorktrees.some((worktree) => worktree.uncheckedInWslDistro) ||
     repoOwners.length !== 1 ||
     repo.id !== scan.repo.id ||
     repo.path !== scan.repo.path ||
@@ -118,10 +119,10 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
 
   // Advisory eligibility shrinks stat fan-out; deletion still rechecks authoritatively (#17775).
   const removableCandidates =
-    store.selectProbeableLocalWorktreeMetadataCandidates?.(scan) ?? scan.metadata
+    store.parts?.metadata?.selectProbeableLocalWorktreeMetadataCandidates?.(scan) ?? scan.metadata
   // Saved session state of a deleted worktree outlives its metadata; probe those owners too.
   const rawSessionCandidates =
-    store.selectRemovableLocalWorktreeSessionOwnersForRepo?.(repo.id) ?? []
+    store.parts?.sessions?.selectRemovableLocalWorktreeSessionOwnersForRepo?.(repo.id) ?? []
   if (removableCandidates.length === 0 && rawSessionCandidates.length === 0) {
     return result([], generationCurrent())
   }
@@ -193,12 +194,20 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   if (!generationCurrent() || !isCallerCurrent()) {
     return result([], generationCurrent())
   }
-  const missingSessionIds = sessionCandidates.flatMap(({ worktreeId, pathValue }) =>
+  let missingSessionIds = sessionCandidates.flatMap(({ worktreeId, pathValue }) =>
     presenceByPath.get(pathValue) === false ? [worktreeId] : []
   )
   let missingMetadata = probeCandidates.flatMap(({ metadata, pathValue }) =>
     presenceByPath.get(pathValue) === false ? [metadata] : []
   )
+  // The folder of an unplugged drive is missing too.
+  const kept = new Set(
+    await worktreesNotProvenRemoved(repo, [
+      ...new Set([...missingSessionIds, ...missingMetadata.map(({ worktreeId }) => worktreeId)])
+    ])
+  )
+  missingSessionIds = missingSessionIds.filter((id) => !kept.has(id))
+  missingMetadata = missingMetadata.filter(({ worktreeId }) => !kept.has(worktreeId))
   if (missingMetadata.length === 0 && missingSessionIds.length === 0) {
     return result([], generationCurrent())
   }
@@ -209,7 +218,10 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   }
   const releasedIds = new Set(
     missingSessionIds.length > 0
-      ? (store.pruneMissingLocalWorktreeSessionsForRepo?.(scan, missingSessionIds) ?? [])
+      ? (store.parts?.sessions?.pruneMissingLocalWorktreeSessionsForRepo?.(
+          scan,
+          missingSessionIds
+        ) ?? [])
       : []
   )
   if (releasedIds.size > 0) {

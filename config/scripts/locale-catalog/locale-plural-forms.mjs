@@ -22,7 +22,13 @@ export function pluralFamilyDefaults(ts, key, fallback, options) {
   if (PLURAL_KEY_RE.test(key) || !options || !ts.isObjectLiteralExpression(options)) {
     return undefined
   }
-  const property = (name) => options.properties.find((entry) => entry.name?.getText() === name)
+  const property = (name) =>
+    options.properties.find(
+      (entry) =>
+        entry.name &&
+        (ts.isIdentifier(entry.name) || ts.isStringLiteral(entry.name)) &&
+        entry.name.text === name
+    )
   const one = property('defaultValue_one')
   // Without defaultValue_one, count only fills {{count}} in a singular key; without count, i18next reads the base key.
   if (!one || !property('count')) {

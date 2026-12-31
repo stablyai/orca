@@ -1,22 +1,20 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId,
   getRepoExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+} from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { listOwnProjectGroups } from '#shared/folder-workspaces/folder-project-group-lookup'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { catalogOwnsHost } from '../project-groups/project-group-owner-routing'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   FolderWorkspaceUpdateCoordinatorInstance,
   FolderWorkspaceUpdateField,
@@ -82,6 +80,14 @@ function createFolderWorkspaceHostResolver(
     hostByGroupId ??= createFolderWorkspaceHostIndex(projectGroups)
     return getFolderWorkspaceHostIdFromIndex(workspace, hostByGroupId)
   }
+}
+
+/** The host of a row this app lists itself. Its groups alone may name it: a paired computer set up from
+ *  a copy of this app's data has a group with the same id. */
+export function createLocalFolderWorkspaceHostResolver(
+  projectGroups: readonly ProjectGroup[]
+): (workspace: FolderWorkspace) => ExecutionHostId {
+  return createFolderWorkspaceHostResolver(listOwnProjectGroups(projectGroups))
 }
 
 function getFolderWorkspaceHostIdentity(
@@ -201,7 +207,10 @@ export function clearRestoredFolderWorkspaceSessionOwners(
       (entry) => entry.id === scope.folderWorkspaceId && resolveHostId(entry) === hostId
     )
     if (ownCopy) {
-      if (!state.projectGroups.some((group) => group.id === ownCopy.projectGroupId)) {
+      const owns = (g: ProjectGroup): boolean =>
+        g.id === ownCopy.projectGroupId &&
+        (parseExecutionHostId(hostId)?.kind !== 'runtime' || getRepoExecutionHostId(g) === hostId)
+      if (!state.projectGroups.some(owns)) {
         // Why: ownership resolves via the project group; if that catalog is still missing, keep the restored host owner so a session write doesn't move runtime tabs local.
         next[key] = hostId
       }
@@ -232,7 +241,7 @@ export async function fetchFolderWorkspaceCatalogForTarget(
             reuseRecentCompatibilityFailure: true
           })
         ).folderWorkspaces
-  const resolveOwnHostId = createFolderWorkspaceHostResolver(projectGroups)
+  const resolveOwnHostId = createLocalFolderWorkspaceHostResolver(projectGroups)
   const ownedFolderWorkspaces = fetchedFolderWorkspaces.map((row) =>
     adoptFromEndpoint(target, { kind: 'folderWorkspace', row, resolveOwnHostId })
   )

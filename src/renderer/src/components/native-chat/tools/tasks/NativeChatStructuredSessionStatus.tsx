@@ -1,9 +1,10 @@
+import { useChatMemberLimits } from '@/lib/bots/use-bot-member-limit'
 import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
-import { useWorkerDockFeed } from './dock/worker-dock-feed'
+import { useWorkerDockFeed } from '@/runtime/native-chat/orchestration/worker-dock-feed'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import type {
   WorkerDockElsewhereEntry,
@@ -25,11 +26,11 @@ import {
 import { pairedHostClientCapabilities } from '@/runtime/rpc/targets/paired-host-client-capabilities'
 import { NativeChatBackgroundTasksStatus } from './NativeChatBackgroundTasksStatus'
 import { workerDockOpenerPane } from './dock/worker-dock-focus-return'
-import { structuredReadOwnerKey } from '../../session/structured/read/structured-agent-session-read-owner-registry'
+import { structuredReadOwnerKey } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { useStructuredSessionChildRowContext } from './use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
-import { openNativeChatSubagent } from '../../subagents/native-chat-open-subagent'
+import { openNativeChatSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 const WorkerDockProviderDetailsDialog = lazyWithRetry(
   () =>
@@ -76,7 +77,8 @@ export function NativeChatStructuredSessionStatus(props: {
       : null,
     ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY
   )
-  const ownerActionsAvailable = target.kind === 'local' || pairedOwnerActions
+  const memberReason = useChatMemberLimits(target, null).bot
+  const ownerActionsAvailable = target.kind === 'local' || (pairedOwnerActions && !memberReason)
   const expandedHere = expanded?.sessionId === props.sessionId && expanded.expanded
   const childViews = useMemo(
     () => (finishedRuns?.length ? [...(children ?? []), ...finishedRuns] : children),
@@ -268,6 +270,7 @@ export function NativeChatStructuredSessionStatus(props: {
         <Suspense fallback={null}>
           <WorkerDockProviderDetailsDialog
             row={shownDetails.row}
+            childViews={childViews}
             opener={shownDetails.opener}
             openerPane={shownDetails.pane}
             sessionId={props.sessionId}

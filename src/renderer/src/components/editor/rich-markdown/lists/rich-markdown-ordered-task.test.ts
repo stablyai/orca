@@ -118,6 +118,7 @@ describe('numbered checklists', () => {
     expect(roundTrip('3) [ ] a\n4) [x] b\n   - [ ] sub\n5) [ ] c\n')).toBe(
       '3) [ ] a\n4) [x] b\n   - [ ] sub\n5) [ ] c'
     )
+    expect(roundTrip('- a\n  1. [ ] b\n\n     more\n')).toBe('- a\n  1. [ ] b\n  \n     more')
     expect(roundTrip('1. [ ] a\n   continued\n2. [ ] \n')).toBe('1. [ ] a\n   continued\n2. [ ] ')
   })
 
@@ -128,7 +129,7 @@ describe('numbered checklists', () => {
   })
 
   it('renumbers only the list the selected items were sunk into', () => {
-    const nested = '1. [ ] a\n   3. [ ] x\n   4. [ ] y\n2. [ ] b'
+    const nested = '1. [ ] a\n   \n   3. [ ] x\n   4. [ ] y\n2. [ ] b'
     // The selection reaches the outer first item, so nothing can be indented.
     expect(runAt(nested, 'y', indentRichMarkdownListItem, 'b')).toBe(nested)
     expect(
@@ -138,14 +139,14 @@ describe('numbered checklists', () => {
         indentRichMarkdownListItem,
         'c'
       )
-    ).toBe('1. [ ] a\n   1. [ ] b\n      3. [ ] x\n      4. [ ] y\n   2. [ ] c')
+    ).toBe('1. [ ] a\n   1. [ ] b\n      \n      3. [ ] x\n      4. [ ] y\n   2. [ ] c')
   })
 
   it('keeps the marker as text when a numbered task moves out from under a plain item', () => {
     expect(runAt('1. a\n   1. [x] b\n', 'b', outdentRichMarkdownListItem)).toBe('1. a\n2. [x] b')
     expect(
       runAt('- a\n  1. [x] b\n  2. [ ] c\n  3. [x] d\n', 'b', outdentRichMarkdownListItem, 'c')
-    ).toBe('- a\n- \\[x\\] b\n- \\[ \\] c\n  3. [x] d')
+    ).toBe('- a\n- \\[x\\] b\n- \\[ \\] c\n  \n  3. [x] d')
   })
 
   it('switches numbering from the list buttons and keeps the ticks', () => {
@@ -155,6 +156,12 @@ describe('numbered checklists', () => {
     expect(runAt(numbered, 'b', (editor) => editor.commands.toggleBulletList())).toBe(bulleted)
     expect(runAt(bulleted, 'b', (editor) => editor.commands.toggleOrderedList())).toBe(
       '1. [ ] a\n2. [x] b'
+    )
+  })
+
+  it('keeps the numbers when the paragraph above becomes a checklist', () => {
+    expect(runAt('para\n\n5) [ ] a\n', 'para', (editor) => editor.commands.toggleTaskList())).toBe(
+      '5) [ ] para\n6) [ ] a'
     )
   })
 })

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FileOpen, WorktreeSelector } from './files-target-params'
 
-export const RUNTIME_FILE_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
+const RUNTIME_FILE_BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/
 
 export function isValidRuntimeFileBase64(value: unknown): value is string {
   return (
@@ -41,6 +41,7 @@ export const FileFormatText = lazyZodSchema(() =>
 export const FileWriteDiskPreconditionParam = lazyZodSchema(() =>
   z.object({
     expectedSignature: z.string().min(1).max(64),
+    decodeUtf16Bom: z.boolean().optional(),
     allowMissing: z.boolean().optional(),
     requireLosslessUtf8: z.boolean().optional(),
     createMode: z.number().int().min(0).max(0o777).optional()
