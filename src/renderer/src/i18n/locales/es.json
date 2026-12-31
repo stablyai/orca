@@ -29896,7 +29896,6 @@
       "unverifiableEnd": "No verificable: el host no pudo confirmar el resultado. Puede que el terminal siga ejecutándose.",
       "agentRunning": "Agente en ejecución",
       "workStarted": "Se inició un trabajo. Vuelve a usar Finalizar todos para revisarlo.",
-      "selectedWorkStarted": "Se inició un trabajo.",
       "project": "Proyecto",
       "process": "Último proceso visto",
       "notInTab": "Sin pestaña",
