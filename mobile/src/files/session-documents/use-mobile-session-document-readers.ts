@@ -248,7 +248,7 @@ function documentReadErrorMessage(err: unknown, fallback: string): string {
   if (message === 'invalid_relative_path') {
     return translate(
       'session.documentReaders.outsideWorkspace',
-      'This file is outside the workspace. Open it on desktop to view it.'
+      'This file is outside the workspace. Open it on your computer to view it.'
     )
   }
   return fallback
