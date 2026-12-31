@@ -72,6 +72,7 @@ type UseNativeChatTranscriptSlotsInput = Omit<
     readPhase: string
     readCurrent?: boolean
     transcriptIdentity?: string
+    transcriptGeneration?: number
     olderHistoryGeneration: number
   }
   /** Pages above the loaded rows remain. */

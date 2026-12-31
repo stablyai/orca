@@ -23,7 +23,11 @@ export function useNativeChatPaintedSuffixCut({
   onReconcileExpandedTurn
 }: {
   transcriptKey: string
-  session: { transcriptIdentity?: string; olderHistoryGeneration: number }
+  session: {
+    transcriptIdentity?: string
+    transcriptGeneration?: number
+    olderHistoryGeneration: number
+  }
   loadedMessageIds?: ReadonlySet<string>
   structureRows: readonly NativeChatMessage[]
   turnKeys: readonly (string | undefined)[]
@@ -31,7 +35,7 @@ export function useNativeChatPaintedSuffixCut({
   onToggleExpandedTurn?: (turnKey: string, alias?: NativeChatExpandedKeyAlias) => void
   onReconcileExpandedTurn?: (from: string, to: string) => void
 }) {
-  const visitKey = `${transcriptKey}:${session.transcriptIdentity ?? ''}:${session.olderHistoryGeneration}`
+  const visitKey = `${transcriptKey}:${session.transcriptIdentity ?? ''}:${session.transcriptGeneration ?? session.olderHistoryGeneration}`
   const [paintedSuffix] = useState(createPaintedSuffixCut)
   const paintedCut = useMemo(() => {
     const cut = paintedSuffix.read(visitKey, loadedMessageIds)
