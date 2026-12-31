@@ -38,7 +38,7 @@ import {
   hasQueuedRecoverableSubmission,
   isProtectedBackgroundRun
 } from './bot-finished-chat-eligibility'
-import { sideChatOwesNoRunsOrAutomations } from '../runs/bot-side-chat-handover'
+import { homeToTakeRuns, sideChatOwesNoRunsOrAutomations } from '../runs/bot-side-chat-handover'
 
 export type FinishedBotChatCloseReason = 'task' | 'quiet'
 
@@ -62,7 +62,8 @@ export const sideChatOwesNothingSync = (
     runtime.parts.commands.automations.list(),
     botId,
     fromIds,
-    matchIds
+    matchIds,
+    () => homeToTakeRuns(runtime, botId, fromIds[0]) !== null
   )
 }
 

@@ -13,7 +13,7 @@ import { activeRunIds } from '../../runtime/orchestration/db/runs/active-runs'
 
 export type SideChatRuns = {
   runIds: string[]
-  /** Whether any of `runIds` must keep the chat open. */
+  /** False when `runIds` only have Tasks left behind by workers that provably ended. */
   unfinished: boolean
   finished: string[]
   workers: { id: string; title: string | null }[]
@@ -172,7 +172,8 @@ export function sideChatOwesNoRunsOrAutomations(
   automations: readonly Automation[],
   botId: string,
   fromIds: readonly OrcaSessionId[],
-  matchIds: ReadonlySet<string>
+  matchIds: ReadonlySet<string>,
+  homeTakesRuns: () => boolean
 ): boolean {
   if (db) {
     const directStmt = db.db.prepare(DIRECT_CHAT_DEBT_SQL)
@@ -182,8 +183,9 @@ export function sideChatOwesNoRunsOrAutomations(
       }
     }
   }
+  const { runIds, unfinished } = readSideChatRuns(db, fromIds, false)
   return (
-    !readSideChatRuns(db, fromIds, false).unfinished &&
+    (runIds.length === 0 || (!unfinished && homeTakesRuns())) &&
     !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
   )
 }

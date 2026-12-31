@@ -12,7 +12,8 @@ function runWithTask(status: string, attempts: [worker: string, reason?: string]
     coordinatorPaneKey: null
   })
   const task = db.tasks.createTask({ runId: run.id, spec: 'check the signup page' })
-  for (const [state, reason = null] of attempts) {
+  for (const [worker, reason = null] of attempts) {
+    const [state, stage = 'any'] = worker.split('/')
     db.db.prepare("UPDATE tasks SET status = 'ready' WHERE id = ?").run(task.id)
     const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
@@ -26,8 +27,8 @@ function runWithTask(status: string, attempts: [worker: string, reason?: string]
       )
       .run(reason, '2026-01-02T03:04:05.000Z', dispatch.id)
     db.db
-      .prepare('UPDATE worker_dispatches SET state = ? WHERE dispatch_id = ?')
-      .run(state, dispatch.id)
+      .prepare('UPDATE worker_dispatches SET state = ?, stage = ? WHERE dispatch_id = ?')
+      .run(state, stage, dispatch.id)
   }
   db.db.prepare('UPDATE tasks SET status = ? WHERE id = ?').run(status, task.id)
   return { runId: run.id, taskId: task.id }
@@ -37,7 +38,7 @@ const isOpen = (runId: string) => activeRunIds(db, [runId], 'unfinished').length
 
 it.each<[string, string, [string, string?][], boolean]>([
   ['stopped', 'blocked', [['stopped']], false],
-  ['abandoned', 'blocked', [['abandoned']], false],
+  ['given up', 'blocked', [['abandoned/abandoned']], false],
   ['closed', 'ready', [['failed', 'operator_close']], false],
   [
     'crashed, then closed',
@@ -53,7 +54,8 @@ it.each<[string, string, [string, string?][], boolean]>([
   ['stop asked for, not proven', 'blocked', [['stop_unknown']], true],
   ['start not proven', 'blocked', [['start_unknown']], true],
   ['crashed', 'ready', [['failed', 'exited']], true],
-  ['lost in a restart', 'ready', [['abandoned']], true],
+  ['lost in a restart', 'ready', [['abandoned/terminal_missing']], true],
+  ['stopped, but its turn may run on', 'blocked', [['abandoned/agent_turn_unproven']], true],
   ['stopped, then made ready again', 'ready', [['stopped']], true],
   ['stopped, then crashed', 'ready', [['stopped'], ['failed', 'exited']], true]
 ])('a Task whose worker was %s', (_name, status, attempts, open) => {
@@ -72,29 +74,45 @@ it.each<[string, string, [string, string?]]>([
     const gate = db.decisionGates.createGate({ taskId, question: 'Which one?' })
     expect(isOpen(runId)).toBe(true)
     db.decisionGates.resolveGate(gate.id, 'the first')
+    // In the second the worker ended: an answer is stored without milliseconds.
+    db.db.exec(`UPDATE dispatch_contexts SET completed_at = '2026-01-02T03:04:05.250Z';
+      UPDATE decision_gates SET resolved_at = '2026-01-02 03:04:05'`)
     expect(isOpen(runId)).toBe(true)
   }
 )
 
-it.each<[string, string | null, number, boolean]>([
-  ['stopped there', 'stopped', 0, false],
-  ['abandoned here while it was away', 'ready', 2, false],
-  ['asked to stop while it was away', 'ready', 1, true],
-  ['not reported yet', null, 1, true]
-])('a Task on a paired computer whose worker was %s', (_name, state, settledHere, open) => {
-  db = new OrchestrationDb(':memory:')
-  const { runId, taskId } = runWithTask('blocked')
-  db.db
-    .prepare(
-      `INSERT INTO remote_placements (task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status, dispatch_id)
+it.each<[string, string | null, number, number, boolean]>([
+  ['stopped there', 'stopped', 0, 0, false],
+  ['stopped there, its helpers not yet', 'stopped', 0, 1, true],
+  ['given up here while it was away', 'ready', 2, 0, false],
+  ['given up here with a stop still owed', 'ready', 2, 1, true],
+  ['asked to stop while it was away', 'ready', 1, 1, true],
+  ['given up or lost there, it does not say which', 'abandoned', 0, 0, true],
+  ['not reported yet', null, 1, 0, true]
+])(
+  'a Task on a paired computer whose worker was %s',
+  (_name, state, settledHere, stopOwed, open) => {
+    db = new OrchestrationDb(':memory:')
+    const { runId, taskId } = runWithTask('blocked')
+    db.db
+      .prepare(
+        `INSERT INTO remote_placements (task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status, dispatch_id)
        VALUES (?, ?, 'env', 'conversation', 'accepted', 'key', 'ready', 'ctx_there')`
-    )
-    .run(taskId, runId)
-  db.db
-    .prepare(
-      `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, task_settled_here)
-       VALUES ('ctx_there', 'conversation', ?, 'env', ?, ?, ?, ?)`
-    )
-    .run(runId, taskId, state === 'stopped' ? 'failed' : 'dispatched', state, settledHere)
-  expect(isOpen(runId)).toBe(open)
-})
+      )
+      .run(taskId, runId)
+    db.db
+      .prepare(
+        `INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, task_settled_here, stop_owed)
+       VALUES ('ctx_there', 'conversation', ?, 'env', ?, ?, ?, ?, ?)`
+      )
+      .run(
+        runId,
+        taskId,
+        state === 'stopped' ? 'failed' : 'dispatched',
+        state,
+        settledHere,
+        stopOwed
+      )
+    expect(isOpen(runId)).toBe(open)
+  }
+)

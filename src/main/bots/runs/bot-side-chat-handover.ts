@@ -7,7 +7,12 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '#shared/agent-session/identity/orca-session-address'
-import { botHome, botHomeOfSession, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import {
+  botHome,
+  botHomeKey,
+  botHomeOfSession,
+  type BotHomeOf
+} from '#shared/bots/chats/bot-home-of'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -15,6 +20,9 @@ import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../runtime/orchestration/db/mess
 import { handOverCoordinatorChatRuns } from '../../runtime/orchestration/db/runs/run-coordinator-handover'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
+import { chatPersonOf } from '../team-share/chat-tab-person'
+import { botChatMailReachNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { botOfSession } from '../chats/bot-session-tabs'
 import {
@@ -59,6 +67,37 @@ export type ClosingBotSideChatRuntime = OrcaRuntimeService | { parts?: { bots?: 
 const runsBots = (rt: ClosingBotSideChatRuntime | undefined): rt is OrcaRuntimeService =>
   Boolean(rt?.parts?.bots)
 
+const runsAgain = (host: StructuredAgentSessionHost, sessionId: string): boolean =>
+  host.hasSession(sessionId) ||
+  host.reads.agentStarting(sessionId) ||
+  host.reads.startWindingDown(sessionId)
+
+/** The Home, read now, that can take over this side chat's Runs: its own person's, and taking mail. */
+export function homeToTakeRuns(
+  rt: OrcaRuntimeService,
+  botId: string,
+  chatId: string
+): OrcaSessionId | null {
+  const bot = rt.parts.bots.records.list().find((entry) => entry.id === botId)
+  // A background run's chat hands nothing over.
+  if (
+    !bot ||
+    suppressed.has(botId) ||
+    botChatMailReachNow(rt, bot, chatId).kind === 'unavailable'
+  ) {
+    return null
+  }
+  const homeOf = botHomeOfChat(rt, bot, chatId)
+  const home = toOrcaId(botHome(bot, homeOf))
+  const theirs = chatPersonOf(rt, [bot], chatId).starter === botHomeKey(homeOf)
+  return home &&
+    home !== chatId &&
+    theirs &&
+    botChatMailReachNow(rt, bot, home).kind === 'reachable'
+    ? home
+    : null
+}
+
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
   sessionId: string,
@@ -85,11 +124,7 @@ export function prepareClosingBotSideChatHandover(
     reason: 'closed' as const
   }
   return () =>
-    host.hasSession(sessionId) ||
-    host.reads.agentStarting(sessionId) ||
-    host.reads.startWindingDown(sessionId)
-      ? Promise.resolve(EMPTY)
-      : handOverBotChatToHome(rt, bot, opts)
+    runsAgain(host, sessionId) ? Promise.resolve(EMPTY) : handOverBotChatToHome(rt, bot, opts)
 }
 
 async function retargetAutos(
@@ -192,21 +227,24 @@ export async function handOverBotChatToHome(
       runs = readSideChatRuns(db, fromIds, tgt !== undefined)
       const autos = autosOf()
       questions = readSideChatOpenQuestions(db, fromIds)
-      const owesNothing =
-        !runs.unfinished && !items.length && !questions.length && !autos.some((a) => a.enabled)
-      if (owesNothing) {
+      const owesNoneElse = !items.length && !questions.length && !autos.some((a) => a.enabled)
+      const leftBehind =
+        reason === 'closed' && owesNoneElse && runs.runIds.length > 0 && !runs.unfinished
+      const host = leftBehind ? getStructuredAgentSessionHost() : null
+      if (host && input.sessionIds.some((id) => runsAgain(host, id))) {
+        return EMPTY
+      }
+      // Home can still follow up on what such a worker left; it needs no notice of it.
+      const home = leftBehind ? homeToTakeRuns(rt, bot.id, chatId) : null
+      if (home || (owesNoneElse && !runs.runIds.length)) {
         if (db && (isRep || !isHome)) {
           unbindFinishedRuns(db, runs.finished, fromIds)
         }
-        // Home can still follow up on a worker that was stopped or closed; it needs no notice of it.
-        const home = runs.runIds.length ? toOrcaId(botHome(bot, resolveHomeOf())) : null
-        if (home && rootOf(home) !== chatId) {
-          move(home)
-        }
+        const moved = home !== null && move(home)
         if (autos.length) {
           await retargetAutos(rt, autos, resolveHomeOf())
         }
-        return EMPTY
+        return moved ? { handedOver: true, targetSessionId: home, notified: false } : EMPTY
       }
       if (tgt === undefined) {
         const homeOf = resolveHomeOf()

@@ -1,15 +1,18 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
 
-/** How the Task's latest worker provably ended. A crash is not listed: its Task is meant to restart. */
-const WORKER_ENDED_SQL = `COALESCE(
-  (SELECT CASE r.task_settled_here WHEN ${ABANDONED_HERE} THEN 'abandoned' ELSE COALESCE(r.worker_state, 'starting') END
-    FROM remote_placements p LEFT JOIN remote_dispatches r ON r.dispatch_id = p.dispatch_id WHERE p.task_id = t.id),
-  (SELECT CASE WHEN d.termination_reason IS NOT 'operator_close' THEN COALESCE(w.state, d.last_failure)
-      -- Answering a decision after the close readies the Task on purpose.
-      WHEN NOT EXISTS (SELECT 1 FROM decision_gates g WHERE g.task_id = t.id AND julianday(g.resolved_at) >= julianday(d.completed_at)) THEN 'closed' END
+/** How the Task's latest worker provably ended: 'stopped' (given up too), 'closed' or null. A crash,
+ *  a turn that may outlive its stop, and a stop a server still owes are no proof. */
+const WORKER_ENDED_SQL = `CASE WHEN EXISTS (SELECT 1 FROM remote_placements WHERE task_id = t.id) THEN
+    (SELECT 'stopped' FROM remote_placements p JOIN remote_dispatches r ON r.dispatch_id = p.dispatch_id
+      WHERE p.task_id = t.id AND r.stop_owed = 0 AND (r.worker_state = 'stopped' OR r.task_settled_here = ${ABANDONED_HERE}))
+  ELSE (SELECT CASE
+      WHEN w.state = 'stopped' OR COALESCE(w.stage, d.last_failure) = 'abandoned' THEN 'stopped'
+      -- Answering a decision after the close readies the Task on purpose; both times to the second.
+      WHEN d.termination_reason = 'operator_close' AND NOT EXISTS (SELECT 1 FROM decision_gates g
+        WHERE g.task_id = t.id AND datetime(g.resolved_at) >= datetime(d.completed_at)) THEN 'closed' END
     FROM dispatch_contexts d LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
-    WHERE d.task_id = t.id ORDER BY d.rowid DESC LIMIT 1), '')`
+    WHERE d.task_id = t.id ORDER BY d.rowid DESC LIMIT 1) END`
 
 const activeRunSql = (openTask: string): string => `SELECT 1 WHERE
   EXISTS (SELECT 1 FROM dispatch_contexts WHERE run_id = ?1 AND status IN ('pending', 'dispatched'))
@@ -24,12 +27,11 @@ const activeRunSql = (openTask: string): string => `SELECT 1 WHERE
 
 const ACTIVE_RUN_SQL = activeRunSql("t.status IN ('pending', 'ready', 'dispatched', 'blocked')")
 const UNFINISHED_RUN_SQL = activeRunSql(`t.status IN ('pending', 'dispatched')
-    OR (t.status = 'blocked' AND ${WORKER_ENDED_SQL} NOT IN ('stopped', 'abandoned', 'closed'))
-    OR (t.status = 'ready' AND ${WORKER_ENDED_SQL} <> 'closed')`)
+    OR (t.status = 'blocked' AND ${WORKER_ENDED_SQL} IS NULL)
+    OR (t.status = 'ready' AND ${WORKER_ENDED_SQL} IS NOT 'closed')`)
 
 /** The Runs with work still open: a worker, Task, gate, question, bot request or unread mail. With
- *  `unfinished`, not one that only has a Task left behind by a worker that was stopped, abandoned or
- *  closed: it can start again, but nothing is waiting for it. */
+ *  `unfinished`, not one that only has a Task left behind by a worker that provably ended. */
 export function activeRunIds(
   db: OrchestrationDb,
   runIds: readonly string[],
