@@ -42,12 +42,7 @@ function skipString(text: string, start: number): number {
   return text.length
 }
 
-/** A static import or export may name a quoted module, but never lives inside a template. */
-export function stripModuleCommentsAndTemplates(source: string): string {
-  return stripJsComments(source, true)
-}
-
-function stripJsComments(source: string, omitTemplates = false): string {
+function stripJsComments(source: string): string {
   const kept: string[] = []
   let from = 0
   let last = ''
@@ -63,12 +58,7 @@ function stripJsComments(source: string, omitTemplates = false): string {
       continue
     }
     if (ch === "'" || ch === '"' || ch === '`') {
-      const end = skipString(source, i)
-      if (omitTemplates && ch === '`') {
-        kept.push(source.slice(from, i), '``')
-        from = end
-      }
-      i = end
+      i = skipString(source, i)
       last = ch
       continue
     }

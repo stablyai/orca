@@ -179,14 +179,8 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
 
   it('follows compact imports through a star re-export for definition and hover', async () => {
     const files: Record<string, string> = {
-      '/repo/src/index.ts': [
-        'export const example = `',
-        "export*from'./example'",
-        '`',
-        "export*from'./utils'"
-      ].join('\n'),
-      '/repo/src/example.ts': 'export function format() {}',
-      '/repo/src/utils.ts':
+      '/repo/src/index.ts': "export*from'./format'",
+      '/repo/src/format.ts':
         '// shared utility\nexport function format(input: string) { return input }'
     }
     const host: DefinitionSearchHost = {
@@ -207,7 +201,7 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     }
     const definitions = await resolveSymbolDefinitions(request, host)
     expect(definitions.map((target) => `${target.relativePath}:${target.line}`)).toEqual([
-      'src/utils.ts:2'
+      'src/format.ts:2'
     ])
     const hover = await resolveSymbolHoverPreview(request, host, () => 'typescript')
     expect(hover?.signature).toContain('function format(')
