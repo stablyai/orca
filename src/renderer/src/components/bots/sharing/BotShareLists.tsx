@@ -6,7 +6,7 @@ import { describeAutomationSchedule } from '#shared/automations/scheduling/autom
 import { automationEventKind } from '#shared/automation-event-triggers'
 import { formatUiAutomationScheduleDescriptor } from '../../automations/details/automation-schedule-label'
 import { eventLabel } from '../automations/bot-automation-when'
-import { toggledOutside, unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
+import { keyedUnpackableSkills, toggledOutside } from '#shared/bots/sharing/bot-share-skill-picks'
 import { pickedOf, toggled } from '#shared/bots/sharing/bot-share-pick-lists'
 import { pickedSkills, type BotShareContext, type BotShareList } from './bot-share-pages'
 import { MemoryList, SafetyCheckList } from './BotShareFlagPages'
@@ -19,6 +19,18 @@ function notShared(why: string): string {
       return translate('bots.share.webhookNotShared', 'Webhook · not shared')
     case 'command':
       return translate('bots.share.commandNotShared', 'Command · not shared')
+    case 'name':
+      return translate(
+        'bots.share.invalidNameNotShared',
+        'Use lowercase letters, numbers, and hyphens · not shared'
+      )
+    case 'outside-home':
+      return translate(
+        'bots.share.outsideHomeNotShared',
+        'Links outside the bot folder · not shared'
+      )
+    case 'linked':
+      return translate('bots.share.linkedFolderNotShared', 'Linked folder · not shared')
     case 'link':
       return translate('bots.share.fileLinkNotShared', 'Has a symlink or hard link · not shared')
     case 'size':
@@ -48,7 +60,7 @@ function SkillsList({ ctx }: { ctx: BotShareContext }): React.JSX.Element {
   const duplicates = ctx.candidate.leftOut.filter(
     (entry) => entry.kind === 'skill' && entry.why === 'duplicate'
   )
-  const unpackable = unpackableSkills(ctx.candidate.leftOut)
+  const unpackable = keyedUnpackableSkills(ctx.candidate.leftOut)
   const picked = pickedSkills(ctx.selection, all)
   return (
     <>
@@ -109,9 +121,9 @@ function SkillsList({ ctx }: { ctx: BotShareContext }): React.JSX.Element {
           })}
         />
       ))}
-      {unpackable.map((entry) => (
+      {unpackable.map(({ key, entry }) => (
         <BotShareItem
-          key={`unpackable:${entry.name}`}
+          key={`unpackable:${key}`}
           off
           lead={<Tick checked={false} label={entry.name} />}
           title={entry.name}

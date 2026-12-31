@@ -167,13 +167,8 @@ export function ShareOverview(props: {
         <PartRow
           icon={icon(BookOpen)}
           title={t('bots.share.skills', 'Skills')}
-          // Opens to show skills that can't be shared, but only shareable ones count.
           empty={available.skills.length + skillsLeftOut === 0}
-          value={
-            available.skills.length === 0
-              ? t('bots.share.none', 'None')
-              : partValue(skills, available.skills.length, t)
-          }
+          value={partValue(skills, available.skills.length + skillsLeftOut, t)}
           onOpen={list('skills')}
         />
         <PartRow
