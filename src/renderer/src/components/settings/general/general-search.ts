@@ -14,6 +14,7 @@ import {
   getAutomaticUpdatesSearchEntry,
   getCheckForUpdatesSearchEntry,
   getRemoteServerUpdatesSearchEntry,
+  getServerAutomaticUpdatesSearchEntry,
   getUpdateDelaySearchEntry
 } from '../updates/updates-search'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
@@ -184,20 +185,27 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
 ])
 
 type GeneralUpdateSearchOptions = {
-  includeAutomaticUpdates?: boolean
+  includeAppUpdates?: boolean
   includeUpdateDelay?: boolean
   includeRemoteServerUpdates?: boolean
+  /** The Updates heading and its Star action; false when the group has no row to show. */
+  includeUpdatesHeading?: boolean
+  /** Name of the picked server, when it can restart itself onto an update. */
+  selfUpdatingServerLabel?: string
 }
 
 export function getGeneralUpdateSearchEntries(
   options: GeneralUpdateSearchOptions = {}
 ): SettingsSearchEntry[] {
-  const includeAutomaticUpdates = options.includeAutomaticUpdates ?? !isWebClientLocation()
-  const includeUpdateDelay = options.includeUpdateDelay ?? true
+  const includeAppUpdates = options.includeAppUpdates ?? !isWebClientLocation()
+  const includeUpdateDelay = includeAppUpdates && (options.includeUpdateDelay ?? true)
   const includeRemoteServerUpdates = options.includeRemoteServerUpdates === true
   return [
-    ...(includeAutomaticUpdates ? [getAutomaticUpdatesSearchEntry()] : []),
-    getCheckForUpdatesSearchEntry(),
+    ...(includeAppUpdates
+      ? [getAutomaticUpdatesSearchEntry(), getCheckForUpdatesSearchEntry()]
+      : options.selfUpdatingServerLabel !== undefined
+        ? [getServerAutomaticUpdatesSearchEntry(options.selfUpdatingServerLabel)]
+        : []),
     ...(includeUpdateDelay ? [getUpdateDelaySearchEntry()] : []),
     ...(includeRemoteServerUpdates ? [getRemoteServerUpdatesSearchEntry()] : [])
   ]
@@ -220,6 +228,7 @@ export function getGeneralPaneSearchEntries(
     ...getGeneralNavigationSearchEntries(),
     ...Object.values(getGeneralConfirmationSearchEntries()),
     ...getGeneralDestinationSearchEntries(),
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralUpdatesHeadingSearchEntries()),
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
     ...getGeneralEditorSearchEntries(),
     ...getGeneralCliSearchEntries(),
@@ -227,7 +236,7 @@ export function getGeneralPaneSearchEntries(
       ? [getSettingsFileSearchEntry()]
       : []),
     ...getGeneralUpdateSearchEntries(options),
-    ...getGeneralSupportSearchEntries()
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralSupportSearchEntries())
   ]
 }
 
@@ -249,12 +258,11 @@ export function getGeneralWorkspaceSettingKeywords(sectionId: string): string[] 
   return getGeneralWorkspaceSearchKeywordsByAnchor().get(sectionId)
 }
 
-export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
-  ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
+export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() =>
+  (['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
     title: getGeneralSubPageTitle(page, translate)
-  })),
-  ...getGeneralUpdatesHeadingSearchEntries()
-])
+  }))
+)
 
 /** The card's own name and its old About name; a match on these shows every update row. */
 export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => [
@@ -281,11 +289,11 @@ export const getGeneralUpdatesHeadingSearchEntries = createLocalizedCatalog(() =
 )
 
 export function getGeneralUpdatesCardSearchEntries(
-  options?: GeneralUpdateSearchOptions
+  options: GeneralUpdateSearchOptions = {}
 ): SettingsSearchEntry[] {
   return [
-    ...getGeneralUpdatesHeadingSearchEntries(),
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralUpdatesHeadingSearchEntries()),
     ...getGeneralUpdateSearchEntries(options),
-    ...getGeneralSupportSearchEntries()
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralSupportSearchEntries())
   ]
 }
