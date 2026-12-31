@@ -89,7 +89,7 @@ export function omitNativeChatThreadGoalRows(
   return rows.finish()
 }
 
-export function isNativeChatThreadGoalRow(message: NativeChatMessage): boolean {
+function isNativeChatThreadGoalRow(message: NativeChatMessage): boolean {
   return (
     message.role === 'system' &&
     message.blocks.some(

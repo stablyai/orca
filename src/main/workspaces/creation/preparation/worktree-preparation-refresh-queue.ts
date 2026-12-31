@@ -17,14 +17,14 @@ export function queuePreparedWorktreeTipRefresh(
       return
     }
     return worktreePreparationGit.run(() =>
-      refreshPreparedWorktreeTip(
-        entry.repoPath,
-        entry.preparedPath,
-        entry.canonicalBase,
-        entry.lockReason,
-        entry.options,
+      refreshPreparedWorktreeTip({
+        repoPath: entry.repoPath,
+        preparedPath: entry.preparedPath,
+        canonicalBase: entry.canonicalBase,
+        lockReason: entry.lockReason,
+        options: entry.options,
         operation
-      )
+      })
     )
   }, true)
   entry.ready = ready

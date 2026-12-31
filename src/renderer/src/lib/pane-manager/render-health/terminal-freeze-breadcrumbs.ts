@@ -3,12 +3,12 @@ import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/cra
 import {
   type PtyDeliveryBreadcrumb,
   createPtyDeliveryBreadcrumbRing
-} from '../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+} from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
   TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB,
   recordTerminalWebglDiagnostic,
   setTerminalWebglDiagnosticRecorder
-} from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+} from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { readRenderDesyncSentinelFlag } from './terminal-render-desync-flag'
 

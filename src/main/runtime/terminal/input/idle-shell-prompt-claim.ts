@@ -1,7 +1,7 @@
 // A hung host proof must not outlast the settle it would have saved.
 const SHELL_FOREGROUND_PROOF_DEADLINE_MS = 250
 
-export type IdleShellPromptEvidence = {
+type IdleShellPromptEvidence = {
   /** Launch/foreground records or any agent-status row, live or stale. */
   hasPaneAgent: () => boolean
   /** Consumes the OSC 133 hint so back-to-back sends cannot reuse one prompt. */

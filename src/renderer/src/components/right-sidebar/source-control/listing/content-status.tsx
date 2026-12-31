@@ -1,7 +1,7 @@
 import React from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 import { ConflictSummaryCard } from './conflict-status-cards'
 import { EmptyState } from './empty-state'
 import { StatusRetryButton } from './status-retry-button'
@@ -9,7 +9,7 @@ import { TooManyChangesBanner } from './too-many-changes-banner'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
 import { useIsSourceControlCard } from '../panel/worktree-scope'
-import { shortRefLabel } from '../../../../../../shared/source-control/short-ref-label'
+import { shortRefLabel } from '#shared/source-control/short-ref-label'
 
 export function SourceControlContentStatus({
   unresolvedConflictCount,

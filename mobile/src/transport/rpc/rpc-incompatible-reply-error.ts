@@ -1,7 +1,7 @@
 import type { RpcDecodeIssue } from './rpc-operation-contract'
 
 /** The machine token. `message` is user-facing copy, so callers branch on this or on `name`. */
-export const RPC_INCOMPATIBLE_REPLY_CODE = 'incompatible_reply'
+const RPC_INCOMPATIBLE_REPLY_CODE = 'incompatible_reply'
 const INCOMPATIBLE_REPLY_ERROR_NAME = 'RpcIncompatibleReplyError'
 
 // Unreadable mutation replies prove no failure and authorize no retry without negotiated idempotency inside its dedupe window.

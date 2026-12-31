@@ -3,20 +3,20 @@ import { OrcaSignInWaitNotice } from '@/components/orca-profiles/OrcaSignInProgr
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { OrcaCloudSignInButton } from '../connectors/orca-cloud-sign-in'
 import { useBotHostSignInFromHere } from '../hosts/bot-host-sign-in-from-here'
 import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
 import type { BotShareContext } from './bot-share-pages'
 import { BotShareOverview, BotShareOverviewSkeleton } from './BotShareOverview'
 import type { BotShareCandidateState } from './use-bot-share-candidate'
 import type { BotShareLink, BotShareStart, LinkRead } from './use-bot-share-link'
 
 export const BODY = 'scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6'
-export const FOOT = 'mt-5 flex items-center gap-2 border-t border-border px-6 py-4'
+const FOOT = 'mt-5 flex items-center gap-2 border-t border-border px-6 py-4'
 
 export type Phase =
   | { kind: 'idle' }
