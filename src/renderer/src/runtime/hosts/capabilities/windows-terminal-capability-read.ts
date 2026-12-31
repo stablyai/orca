@@ -1,8 +1,17 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isSharedBotEnvironment } from '../shared-bot-hosts/shared-bot-environment'
 import type { WindowsTerminalCapabilities } from './windows-terminal-capabilities'
 
 const READ_OPTIONS = { timeoutMs: 15_000 }
+const UNAVAILABLE_CAPABILITIES: WindowsTerminalCapabilities = {
+  wslAvailable: false,
+  wslDistros: [],
+  pwshAvailable: false,
+  gitBashAvailable: false,
+  hostPlatform: null,
+  isLoading: false
+}
 
 async function readHostPlatform(target: RuntimeClientTarget): Promise<NodeJS.Platform | null> {
   // status.get also waits for hardware and updater facts that this computer's window does not need.
@@ -31,15 +40,12 @@ export async function readWindowsTerminalCapabilities(
   target: RuntimeClientTarget,
   sshConnectionId?: string | null
 ): Promise<WindowsTerminalCapabilities> {
+  // A shared assistant's host keeps its shells for its owner.
+  if (target.kind === 'environment' && isSharedBotEnvironment(target.environmentId)) {
+    return UNAVAILABLE_CAPABILITIES
+  }
   if (sshConnectionId) {
-    return readSshHostCapabilities(target, sshConnectionId).catch(() => ({
-      wslAvailable: false,
-      wslDistros: [],
-      pwshAvailable: false,
-      gitBashAvailable: false,
-      hostPlatform: null,
-      isLoading: false
-    }))
+    return readSshHostCapabilities(target, sshConnectionId).catch(() => UNAVAILABLE_CAPABILITIES)
   }
 
   const isAvailable = (

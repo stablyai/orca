@@ -1,0 +1,118 @@
+import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
+import {
+  useFocusEffect,
+  useGlobalSearchParams,
+  usePathname,
+  useSegments,
+  type Href
+} from 'expo-router'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { holdSessionLeave } from '../session/session-leave-guard'
+import { usePageBridgeClient } from '../transport/connection/client-context.web'
+import { stringifyRouteHref, type RouterHref } from './route-href'
+
+/** The computer's screen beside Home's list: a workspace or room, and its tab in view once that is known. */
+type Beside = { hostId: string; targetId: string; paneKey?: string }
+
+/** True for the screens beside Home, which lead to one another in place. */
+export const BesideHomeContext = createContext(false)
+
+let opener: ((href: Href) => void) | null = null
+let shown: Beside | null = null
+const listeners = createListenerSet()
+
+/** Set while Home stands beside the screens it opens; they then open there rather than over it. */
+export function setOpensBeside(next: ((href: Href) => void) | null): void {
+  opener = next
+}
+
+const SCREEN_HREF = /^\/h\/([^/?#]+)(?:\/([^/?#]+)(?:\/([^/?#]+))?)?/
+// Drawn by the app, or over what is already open.
+const OVER_HOME = new Set(['edit', 'new-workspace', 'shared'])
+
+/** Whether this screen can stand beside Home. */
+export function standsBeside(href: string): boolean {
+  const [, host, screen = ''] = SCREEN_HREF.exec(href) ?? []
+  return host !== undefined && !OVER_HOME.has(screen)
+}
+
+/** Opens a computer's screen beside Home, in the place of the one there; false when the app should open it. */
+export function openBeside(href: string): boolean {
+  const [, host = '', , target = ''] = SCREEN_HREF.exec(href) ?? []
+  if (opener === null || !standsBeside(href)) {
+    return false
+  }
+  // A running dictation asks first. A note's draft is kept and offered again, as beside the iPad's sidebar.
+  if (!holdSessionLeave()) {
+    showBeside({
+      hostId: decodeURIComponent(host),
+      targetId: decodeURIComponent(target),
+      paneKey: new URLSearchParams(href.split('?')[1] ?? '').get('paneKey') ?? undefined
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matched as a computer's screen above.
+    opener(href as Href)
+  }
+  return true
+}
+
+/** What stands beside Home now, so its row can say so. */
+export function showBeside(next: Beside | null): void {
+  shown = next
+  listeners.notify()
+}
+
+export const shownBeside = (): Beside | null => shown
+
+/** The href of the screen beside Home, from the router: a screen that just opened isn't in the page's address yet. */
+export function useHrefBeside(): string {
+  const segments: string[] = useSegments()
+  const params = useGlobalSearchParams()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open route's own segments and params.
+  return stringifyRouteHref({ pathname: `/${segments.join('/')}`, params } as RouterHref)
+}
+
+/** Whether a computer's screen is open beside Home; Back then steps through that side first. */
+export const useHasBeside = (): boolean => usePathname().startsWith('/h/')
+
+/** Keeps Home's lit row on the tab in view. */
+export function useShowBeside(hostId: string, targetId: string, paneKey: string | undefined): void {
+  const beside = useContext(BesideHomeContext)
+  useFocusEffect(
+    useCallback(() => {
+      if (beside) {
+        showBeside({ hostId, targetId, paneKey })
+      }
+    }, [beside, hostId, targetId, paneKey])
+  )
+}
+
+/** Opens what is beside Home in its computer's own page, over Home; null when this is that page. */
+export function useOpenOverHome(): (() => void) | null {
+  const beside = useContext(BesideHomeContext)
+  const client = usePageBridgeClient()
+  const href = useHrefBeside()
+  const open = useCallback(() => {
+    client.notifyNavigate(href)
+  }, [client, href])
+  return beside ? open : null
+}
+
+/** Nothing stands beside the list, so its rows may mark the computer's own active workspace. */
+export const useNothingBeside = (): boolean =>
+  useSyncExternalStore(listeners.subscribe, () => shown === null)
+
+/** Whether this row's screen is the one beside the list. */
+export function useIsBeside(
+  hostId: string | undefined,
+  targetId: string,
+  paneKey?: string
+): boolean {
+  return useSyncExternalStore(
+    listeners.subscribe,
+    () =>
+      shown !== null &&
+      shown.hostId === hostId &&
+      shown.targetId === targetId &&
+      (paneKey === undefined || shown.paneKey === paneKey)
+  )
+}

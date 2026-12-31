@@ -131,10 +131,13 @@ export function initTelemetry(
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
-  const isBackendOwner =
-    options?.desktopCoreOwner === 'backend' || options?.desktopCoreOwner === 'backend_restarted'
+  const isOrdinaryDesktopMain =
+    options?.desktopCoreOwner !== 'backend' &&
+    options?.desktopCoreOwner !== 'backend_restarted' &&
+    options?.isServeMode !== true
   sampling.resetEventSamplingForSession({
-    dedupeAgentStarted: !isBackendOwner && options?.isServeMode !== true
+    dedupeAgentStarted: isOrdinaryDesktopMain,
+    enforceDeliveryRules: isOrdinaryDesktopMain
   })
   openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
@@ -199,7 +202,7 @@ export function initTelemetry(
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
   startOwnedSidebarChoices(false)
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
-  if (!isBackendOwner && options?.isServeMode !== true) {
+  if (isOrdinaryDesktopMain) {
     dailyUsage.bindDailyUsageSession(installId)
   }
   telemetryAdmissionListeners.notify()
@@ -340,19 +343,12 @@ function trackRemoteOutcomeObserved(id: string, props: Readonly<Record<string, u
   return Boolean(result && result.ok && remote.rollUpRemoteOutcome(result.props))
 }
 
-function isAgentStartedDailySuppressed(
-  observeDailySuppression: boolean,
+const isDailySuppressed = (
+  observe: boolean,
   name: events.EventName,
-  installSampleRate: number | undefined,
-  sampleRate: number
-): boolean {
-  return (
-    observeDailySuppression &&
-    name === 'agent_started' &&
-    installSampleRate === undefined &&
-    sampleRate === 0
-  )
-}
+  installRate: number | undefined,
+  rate: number
+) => observe && name === 'agent_started' && installRate === undefined && rate === 0
 
 function trackEvent<N extends events.EventName>(
   name: N,
@@ -371,13 +367,17 @@ function trackEvent<N extends events.EventName>(
     return trackRemoteOutcomeObserved(id, props) ? 'tracked' : 'dropped'
   }
   const now = Date.now()
+  const dailyRuleOutcome = dailyUsage.tryRecordDailyRuleEvent(name, props, storeRef, id, now)
+  if (dailyRuleOutcome !== null) {
+    return dailyRuleOutcome
+  }
   const installSampleRate = sampling.telemetryInstallSampleRate(name, props, id)
   const sampleRate =
     installSampleRate ?? sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
   const sampledOut =
     sampleRate === 0 ||
     (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
-  const dailySuppressed = isAgentStartedDailySuppressed(
+  const dailySuppressed = isDailySuppressed(
     observeDailySuppression,
     name,
     installSampleRate,

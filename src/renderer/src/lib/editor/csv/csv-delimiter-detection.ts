@@ -21,11 +21,21 @@ export function detectCsvDelimiter(
   }
   // Skip blank leading lines and keep quoted header cells within the first logical record.
   const firstRecord = findFirstNonEmptyCsvSniffRecord(text)
-  const tabs = countDelimiterOutsideQuotes(firstRecord, '\t')
-  const semicolons = countDelimiterOutsideQuotes(firstRecord, ';')
-  const commas = countDelimiterOutsideQuotes(firstRecord, ',')
+  const { tabs, semicolons, commas, unmatchedMidCellQuote } = countHeaderSeparators(firstRecord)
   const truncated = options.truncated || text.length > CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS
   const existingCount = Math.max(tabs, commas)
+  // A literal inch mark can hide every separator from the header scan. The row sampler
+  // treats quotes as syntax only at a field boundary, just like the CSV reader.
+  if (existingCount === 0 && semicolons === 0 && unmatchedMidCellQuote) {
+    const consistent = [',', ';', '\t'].filter(
+      (candidate) =>
+        firstRecord.includes(candidate) &&
+        hasConsistentCsvColumns(sampleCsvDelimiterCounts(text, candidate, truncated))
+    )
+    if (consistent.length === 1) {
+      return consistent[0]
+    }
+  }
   if (semicolons === 0 || semicolons < existingCount) {
     const { delimiter, records } = pickCommaOrTab(text, firstRecord, commas, tabs, truncated)
     // A semicolon minority wins only over a header-only delimiter, with consistent semicolon rows.
@@ -306,22 +316,33 @@ function isAsciiDigit(codeUnit: number): boolean {
   return codeUnit >= 0x30 && codeUnit <= 0x39
 }
 
-function countDelimiterOutsideQuotes(line: string, delimiter: string): number {
-  let count = 0
-  let inQuotes = false
+function countHeaderSeparators(line: string) {
+  let tabs = 0
+  let semicolons = 0
+  let commas = 0
+  let open = -1
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i]
     if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
+      if (open !== -1 && line[i + 1] === '"') {
         i += 1
       } else {
-        inQuotes = !inQuotes
+        open = open === -1 ? i : -1
       }
-      continue
-    }
-    if (!inQuotes && ch === delimiter) {
-      count += 1
+    } else if (open === -1) {
+      if (ch === '\t') {
+        tabs++
+      } else if (ch === ';') {
+        semicolons++
+      } else if (ch === ',') {
+        commas++
+      }
     }
   }
-  return count
+  return {
+    tabs,
+    semicolons,
+    commas,
+    unmatchedMidCellQuote: open > 0 && !/[,;\t]/.test(line[open - 1])
+  }
 }

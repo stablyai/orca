@@ -116,8 +116,6 @@ export async function startDesktopBackendRuntimeHost(args: {
       signal ? AbortSignal.any([signal, abortSignal]) : abortSignal,
       dispatch && { dispatch }
     )
-  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
-  setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress, callHost))
   const environment = getAppEnvironment()
   environment.readDesktopMetrics = async (signal) =>
     DesktopMetricsSchema.parse(await callHost({ op: 'appMetrics' }, signal))
@@ -130,6 +128,15 @@ export async function startDesktopBackendRuntimeHost(args: {
   ): Promise<void> => {
     await callHost(params, undefined, dispatch).catch(() => {})
   }
+  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
+  setDesktopCoreWslStartup(
+    createBackendWslStartup(
+      config,
+      progress,
+      callHost,
+      (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
+    )
+  )
   const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
