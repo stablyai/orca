@@ -140,11 +140,19 @@ export function useSourceControlDiscardConfirmation({
             )
           } else if (result.failed.length > 0) {
             // Limit bulk failures to the first error and sample paths so the toast stays readable.
-            const firstMsg = readGitCommandFailureMessage(errors[0])
+            const ordinaryError = errors.find((error) => !isBackendOutcomeUnknown(error))
+            const firstMsg = ordinaryError && readGitCommandFailureMessage(ordinaryError)
             const samplePaths = formatSamplePaths(result.failed)
+            const description = firstMsg
+              ? translate(
+                  'auto.components.right.sidebar.SourceControl.discardFailedWithSample',
+                  '{{error}} (e.g. {{paths}})',
+                  { error: firstMsg, paths: samplePaths }
+                )
+              : samplePaths
             toast.error(
               ...failureToastText(
-                isBackendOutcomeUnknown(errors[0]),
+                errors.some(isBackendOutcomeUnknown),
                 translate(
                   'auto.components.right.sidebar.SourceControl.discardFailed',
                   'Failed to discard {{count}} files',
@@ -153,14 +161,8 @@ export function useSourceControlDiscardConfirmation({
                     defaultValue_one: 'Failed to discard {{count}} file'
                   }
                 ),
-                firstMsg
-                  ? translate(
-                      'auto.components.right.sidebar.SourceControl.discardFailedWithSample',
-                      '{{error}} (e.g. {{paths}})',
-                      { error: firstMsg, paths: samplePaths }
-                    )
-                  : samplePaths,
-                samplePaths
+                description,
+                description
               )
             )
           }

@@ -1,5 +1,3 @@
-import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
-import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { HOST_COPY, hostCopyStatusRowCode } from '#shared/host-copy/host-copy'
@@ -67,8 +65,6 @@ export function hostCopyCodedText(
   t: Translate = translate
 ): string {
   switch (code) {
-    case BACKEND_OUTCOME_UNKNOWN_CODE:
-      return outcomeUnknownText(t)
     case 'gitLabJobTraceHeadOmitted':
       return t('hostCopy.gitLabJobTraceHeadOmitted', HOST_COPY.gitLabJobTraceHeadOmitted)
     case 'gitAmInProgress':
