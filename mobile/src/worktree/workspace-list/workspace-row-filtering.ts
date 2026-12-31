@@ -15,7 +15,7 @@ import {
   WORKSPACE_NAME_SEARCH_PAIRS,
   withNameSearchTypos,
   type NameSearchQuery
-} from '../../../../src/shared/palette-match/name-search-match'
+} from '#shared/palette-match/name-search-match'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'

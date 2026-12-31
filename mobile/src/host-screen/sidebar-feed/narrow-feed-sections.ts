@@ -3,7 +3,7 @@ import {
   withNameSearchTypos,
   WORKSPACE_NAME_SEARCH_PAIRS,
   type NameSearchQuery
-} from '../../../../src/shared/palette-match/name-search-match'
+} from '#shared/palette-match/name-search-match'
 import type {
   Section,
   Worktree,

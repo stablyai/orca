@@ -8,10 +8,7 @@ import type {
 } from '../../../../src/shared/workspace-view/workspace-view-options'
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { hostScreenStylesSheet } from '../host-screen-styles'
-import {
-  filterByNameSearch,
-  prepareNameSearchQuery
-} from '../../../../src/shared/palette-match/name-search-match'
+import { filterByNameSearch, prepareNameSearchQuery } from '#shared/palette-match/name-search-match'
 import { withoutPhoneHiddenProperties } from './phone-card-property-choices'
 import type { WorkspaceOptionsModel } from './workspace-options-model'
 import {

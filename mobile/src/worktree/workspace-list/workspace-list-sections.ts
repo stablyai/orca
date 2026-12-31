@@ -1,6 +1,6 @@
 import { orderMainWorktreeFirst } from '../../../../src/shared/sidebar-list/sections/section-order'
 import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
-import * as nameSearch from '../../../../src/shared/palette-match/name-search-match'
+import * as nameSearch from '#shared/palette-match/name-search-match'
 import {
   buildWorktreeOccurrencePlan,
   type WorktreeOccurrenceSection

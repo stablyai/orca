@@ -10,7 +10,7 @@ import type { GroupHeaderRow } from '../../../../src/shared/sidebar-list/row-typ
 import { PR_GROUP_LABELS } from '../../../../src/shared/workspace-view/workspace-pr-groups'
 import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
-import { prepareNameSearchQuery } from '../../../../src/shared/palette-match/name-search-match'
+import { prepareNameSearchQuery } from '#shared/palette-match/name-search-match'
 import type {
   Section,
   SectionRepo,

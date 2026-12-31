@@ -11,16 +11,13 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
-import * as nameSearch from '../../../src/shared/palette-match/name-search-match'
+import * as nameSearch from '#shared/palette-match/name-search-match'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
 import { matchBotSearchText } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
-import {
-  isBotSidebarEntryShown,
-  type BotSidebarView
-} from '../../../src/shared/bots/sidebar/bot-sidebar-view'
+import { isBotSidebarEntryShown, type BotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
 import { botTemplateText } from '../../../src/shared/bots/create/bot-template-text'
 import type { ListedHostBots } from './host-bot-listing'
 import {
