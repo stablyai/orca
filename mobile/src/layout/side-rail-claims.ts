@@ -2,10 +2,23 @@ import type { ReactNode } from 'react'
 import { createListenerSet } from '#shared/collections/listener-set'
 
 /**
- * Top to bottom: Back, the screen's own buttons, the terminal's keys in the free middle, a list's
- * tools, Home's tabs, then the one main action.
+ * Top to bottom: Back, Feed's way through what needs you, the screen's own buttons, the terminal's keys in the free middle, a chat's way
+ * to its latest message, its Stop, a list's tools, Home's tabs, what a message being typed needs, then
+ * the one main action.
  */
-export const SIDE_RAIL_SLOTS = ['top', 'actions', 'keys', 'tools', 'tabs', 'main'] as const
+export const SIDE_RAIL_SLOTS = [
+  'top',
+  'steps',
+  'actions',
+  'keys',
+  'latest',
+  'stop',
+  'tools',
+  'tabs',
+  'add',
+  'send',
+  'main'
+] as const
 export type SideRailSlot = (typeof SIDE_RAIL_SLOTS)[number]
 type Owner = symbol
 /** `node` is what the rail draws; null for a screen that places its own in the slot's host. */
@@ -29,10 +42,13 @@ export function shownClaims(
   })
 }
 
+type SideRailButton = { size: number; gap: number }
+
 export function createSideRailStore() {
   let claims: readonly SideRailClaim[] = []
   let grounds: readonly { owner: Owner; color: string }[] = []
   let slots: readonly SideRailSlot[] = []
+  let button: SideRailButton = { size: 0, gap: 0 }
   const hosts = new Map<SideRailSlot, Element>()
   const listeners = createListenerSet()
   return {
@@ -63,9 +79,11 @@ export function createSideRailStore() {
       grounds = grounds.filter((one) => one.owner !== owner)
       listeners.notify()
     },
-    /** The slots the strip has room for. */
-    setSlots: (next: readonly SideRailSlot[]) => {
-      slots = next
+    readButton: () => button,
+    /** The slots the strip has room for, and how large its buttons are. */
+    setLayout: (nextSlots: readonly SideRailSlot[], nextButton: SideRailButton) => {
+      slots = nextSlots
+      button = nextButton
       listeners.notify()
     },
     setHost: (slot: SideRailSlot, host: Element | null) => {

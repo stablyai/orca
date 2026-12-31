@@ -51,8 +51,11 @@ export function useCsvTableEditor({
   inspectionRows: number[] | null
   onContentChange?: (content: string) => void
   onSave?: (content: string) => Promise<boolean>
-  onStructureChange: (mutation: CsvTableMutation) => CsvColumnWidthChange | undefined
-  onRowsRestore: (change: CsvRowChange) => void
+  onStructureChange: (
+    mutation: CsvTableMutation,
+    changedSource: string
+  ) => CsvColumnWidthChange | undefined
+  onRowsRestore: (change: CsvRowChange, restoredSource: string) => void
   onColumnWidthsRestore: (widths: CsvColumnWidths) => void
 }) {
   const t = useTranslate()
@@ -146,7 +149,7 @@ export function useCsvTableEditor({
       if (source !== document.source) {
         setSelectionView((previous) => ({ ...previous, locallyAppliedSource: source }))
         onContentChange(source)
-        const columnWidths = onStructureChange(mutation ?? cellMutation)
+        const columnWidths = onStructureChange(mutation ?? cellMutation, source)
         history.record(document.source, typed, { rowChange: csvRowChange(cellMutation) })
         history.record(typed, source, {
           rowChange: mutation && csvRowChange(mutation),

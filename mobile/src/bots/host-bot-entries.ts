@@ -16,6 +16,7 @@ import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/wor
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
 import { matchBotSearchText } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { botTemplateText } from '../../../src/shared/bots/create/bot-template-text'
 import type { ListedHostBots } from './host-bot-listing'
@@ -95,7 +96,7 @@ export function drawHostBotEntries(
   )
   let agentByPaneKey: ReturnType<typeof hostAgentsByPaneKey> | undefined
   const query = inputs.search.trim().toLowerCase()
-  const lineQuery = toComposedSearchQuery(query)
+  const lineQuery = toComposedSearchQuery(foldSearchText(query))
   const purposes = query && hostId === LOCAL_EXECUTION_HOST_ID ? inputs.purposes : undefined
   const listed = new Set<string>()
   const drawn: DrawnBotEntry[] = []
