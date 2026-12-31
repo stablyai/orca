@@ -40,18 +40,12 @@ export async function readWindowsTerminalCapabilities(
   target: RuntimeClientTarget,
   sshConnectionId?: string | null
 ): Promise<WindowsTerminalCapabilities> {
+  // A shared assistant's host keeps its shells for its owner.
   if (target.kind === 'environment' && isSharedBotEnvironment(target.environmentId)) {
     return UNAVAILABLE_CAPABILITIES
   }
   if (sshConnectionId) {
-    return readSshHostCapabilities(target, sshConnectionId).catch(() => ({
-      wslAvailable: false,
-      wslDistros: [],
-      pwshAvailable: false,
-      gitBashAvailable: false,
-      hostPlatform: null,
-      isLoading: false
-    }))
+    return readSshHostCapabilities(target, sshConnectionId).catch(() => UNAVAILABLE_CAPABILITIES)
   }
 
   const isAvailable = (
