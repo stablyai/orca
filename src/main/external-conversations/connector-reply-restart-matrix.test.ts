@@ -120,6 +120,47 @@ describe('a restart cut, continued at launch', () => {
     await p.recovery.boot()
     expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Picked up.', head: 'd1' } })
   })
+
+  it('answers each person once when a second one joins the continuation before it is cut too', async () => {
+    const p = start({ continuationsSettled: Promise.resolve() })
+    const next = async (messageId: string, turnId: string) => {
+      const connectorClaim = await p.recovery.claimFor('chat-1', { turnId, kind: 'restart' })
+      admit(p.db, messageId, {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Continue.' }],
+        connectorClaim: connectorClaim!
+      })
+      return connectorClaim!.origin.map((stamp) => stamp.deliveryId)
+    }
+    const other = { source: 'slack', externalId: 'slack:T1:C2:3.4' }
+    admit(p.db, 'm1', asked('d1'))
+    admit(p.db, 'm2', {
+      ...asked('d2'),
+      connectorDelivery: { ...stampOf('d2'), conversation: other }
+    })
+    // The cut send no turn took, and a message still waiting for its own turn.
+    p.show(
+      [p.message('m1'), p.message('m2')],
+      [
+        submissionOf('m1', { dispatchState: 'unknown' }),
+        submissionOf('m2', { dispatchState: 'pending' })
+      ]
+    )
+    expect(await next('c1', 'm1')).toEqual(['d1'])
+    // The agent takes it into the continuation's turn, which is cut as well.
+    p.show(
+      [...p.items(), p.message('c1'), ...p.turn('item:t1', 'c1', 'interrupted')],
+      [submissionOf('m2', { answeredInTurn: { turnItemId: 'item:t1', via: 'steer' } })]
+    )
+    expect(await next('c2', 'provider-item:t1')).toEqual(['d1', 'd2'])
+    p.show([...p.items(), p.message('c2'), ...p.turn('item:t2', 'c2', 'completed', 'All fixed.')])
+    await p.recovery.boot()
+    expect(p.outcomes()).toEqual({
+      d1: { outcome: 'answered', prose: 'All fixed.', head: 'd1' },
+      d2: { outcome: 'answered', prose: 'All fixed.', head: 'd2' }
+    })
+  })
 })
 
 describe('a claimed reply whose own request is not in this journal', () => {

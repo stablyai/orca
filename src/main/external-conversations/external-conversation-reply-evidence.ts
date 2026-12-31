@@ -144,8 +144,8 @@ export async function readReplyEvidence(
       await journal.recut(claim, cut, rejectionOf(send).failure)
     }
   }
-  // Its turn's opener, a send answered into that turn, or the cut send itself (and
-  // the sends still pending beside it when the cut is a send's).
+  // Its turn's opener, a send answered into that turn, or the cut send itself (and the sends in
+  // doubt beside it when the cut is a send's; one still pending gets its own turn).
   const inCut = (row: Unfilled, cutTurnId: string): boolean => {
     const message = messageOf(row)
     const submission = submissionOf(row)
@@ -160,9 +160,7 @@ export async function readReplyEvidence(
     return (
       submission !== undefined &&
       !submission.answeredInTurn &&
-      (submission.clientMessageId === cutTurnId ||
-        submission.dispatchState === 'pending' ||
-        submission.dispatchState === 'unknown')
+      (submission.clientMessageId === cutTurnId || submission.dispatchState === 'unknown')
     )
   }
   // A turn cut's opener, or for a submission cut (a send no turn took yet) that send's own message.
@@ -263,20 +261,21 @@ export async function claimCut(
       (row) => !row.fill && row.cut?.turnId === cut.turnId && row.claimMessageId === undefined
     )
     if (owed.length > 0) {
-      // A cut continuation's own claim already names its deliveries in their order.
-      const chained = view.cutOpener(latest)
-      const origin =
-        chained?.body.kind === 'message' && chained.body.connectorClaim?.origin.length
-          ? chained.body.connectorClaim.origin
-          : owed
-              .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
-              .sort((a, b) => a.at - b.at)
-              .map(({ row }) => ({
-                account: row.account,
-                conversation: row.conversation,
-                deliveryId: row.deliveryId,
-                ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
-              }))
+      // A cut continuation's own claim names its deliveries in their order; later ones joined its turn.
+      const opener = view.cutOpener(latest)?.body
+      const chained = (opener?.kind === 'message' && opener.connectorClaim?.origin) || []
+      const named = names(chained)
+      const joined = owed
+        .filter((row) => !named(row))
+        .map((row) => ({ row, at: view.messageOf(row)?.sequence ?? Number.MAX_SAFE_INTEGER }))
+        .sort((a, b) => a.at - b.at)
+        .map(({ row }) => ({
+          account: row.account,
+          conversation: row.conversation,
+          deliveryId: row.deliveryId,
+          ...(row.directedSlack ? { directedSlack: [{ deliveryId: row.deliveryId }] } : {})
+        }))
+      const origin = [...chained, ...joined]
       return { cutTurnId: cut.turnId, cutKind: cut.kind, origin }
     }
   }
