@@ -173,21 +173,28 @@ describe('a completed turn whose record is above the loaded rows', () => {
       state: 'completed',
       completedAt: 70_000
     }
-    const items = [...tail, row('tB', 53, { kind: 'turn', ...next })]
+    const steer = row('steer', 49, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Also check the tests.' }]
+    })
+    const items = [steer, ...tail, row('tB', 53, { kind: 'turn', ...next })]
+    const stale = { ...latest({ state: 'completed', completedAt: 500 }), itemId: 'tOld' }
     const messages = projectStructuredItemsToNativeChat(items)
     const membership = (hasOlder: boolean) =>
       nativeChatTurnMembership(messages, {
         items,
         submissions: [],
-        latestTurn: { itemId: 'tB', observedAt: 62_000, turn: next },
+        latestTurn: { itemId: 'tB', observedAt: 62_000, turn: next, unloadedPrevious: stale },
         hasOlder
       })
     expect(membership(true)).toMatchObject({
       cutTurnKey: 'tA',
       partialTurnKey: 'tA',
-      turnKeys: ['tA', 'tA', 'tA']
+      turnKeys: ['tA', 'tA', 'tA', 'tA']
     })
+    expect(membership(true).liveTurnKey).toBeUndefined()
     expect(membership(false).cutTurnKey).toBeUndefined()
-    expect(membership(false).turnKeys).toEqual([undefined, undefined, undefined])
+    expect(membership(false).turnKeys).toEqual(['steer', undefined, undefined, undefined])
   })
 })

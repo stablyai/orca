@@ -289,7 +289,8 @@ export function nativeChatTurnMembership(
   const unloadedTurn = [journal.latestTurn, journal.latestTurn?.unloadedPrevious].find(
     (turn) => turn && !scopes.has(turn.itemId)
   )
-  const partialTurnKey = unloadedTurn ? anchors.get(unloadedTurn.itemId) : cutTurnKey
+  // `unloadedPrevious` can outlive its turn's rows, so the cut found in them wins.
+  const partialTurnKey = cutTurnKey ?? (unloadedTurn ? anchors.get(unloadedTurn.itemId) : undefined)
   const unresolvedRowIds = new Set<string>()
   const turnKeys = messages.map((message) => {
     const scope = scopes.get(message.id)
@@ -307,13 +308,15 @@ export function nativeChatTurnMembership(
     }
     return anchoring.has(message.id) ? message.id : (turnKey ?? message.id)
   })
+  const newestUserKey = newestNativeChatUserTurnKey(messages, turnKeys)
   return {
     turnKeys,
     unresolvedRowIds,
     liveTurnKey:
       runningKey ??
       nativeChatOpeningTurnKey(messages, turnKeys, journal) ??
-      newestNativeChatUserTurnKey(messages, turnKeys),
+      // A steer can be the newest message, but its cut turn has ended.
+      (newestUserKey === cutTurnKey ? undefined : newestUserKey),
     drawOrder: nativeChatTurnDrawOrder(messages, turnKeys, anchoring),
     ...(partialTurnKey !== undefined ? { partialTurnKey } : {}),
     ...(cutTurnKey !== undefined ? { cutTurnKey } : {})
