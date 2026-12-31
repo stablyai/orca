@@ -1,3 +1,4 @@
+import { BRACKETED_PASTE_START } from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
@@ -92,7 +93,7 @@ function refuseBurst(id: string, data: string): boolean {
 // oxlint-disable no-control-regex -- terminal input includes Kitty and Win32 key reports.
 const release = /^\x1b\[(?:[\d:]+;\d+:3(?:;[\d:]*)?u|\d+;\d+;\d+;0;\d+;\d+_)$/
 const enter =
-  /[\r\n\x0f]|\x1b\[(?:(?:13|57414)(?!;2(?::[12])?u)(?:[:;][:\d;]*)?u|13;\d+;\d+;1;\d+;\d+_)/
+  /[\r\n\x0f]|\x1b\[(?:(?:13|57414)(?!;2(?::[12])?u)(?:[:;][:\d;]*)?u|27;(?!2;)\d+;13~|13;\d+;\d+;1;\d+;\d+_)/
 const cancel = /^(?:\x03|\x1b\[99(?::[\d:]*)?;5(?::1)?(?:;[\d:]*)?u|\x1b\[67;\d+;3;1;\d+;\d+_)$/
 // oxlint-enable no-control-regex
 
@@ -280,6 +281,12 @@ export function writePty(payload: {
 
 const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, options) => {
   const payload = { id, data, inputKind, ...options }
+  if (inputKind === 'launch' && data.startsWith(BRACKETED_PASTE_START)) {
+    const line = interrupted.get(id)
+    if (line) {
+      line.heldAt = undefined
+    }
+  }
   if (inputKind !== 'driving' || (!options?.requireWriteSettlement && parseAppSshPtyId(id))) {
     return invokePty<boolean>('pty:writeAccepted', payload)
   }

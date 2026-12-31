@@ -1,3 +1,4 @@
+import { isBracketedPaste } from './paste/terminal-bracketed-paste'
 import type { Terminal } from '@xterm/xterm'
 
 // Public onData mixes typing/paste/mouse with synthetic query replies; only the private core user-input signal preserves provenance.
@@ -79,7 +80,7 @@ export function trackTerminalKeyPress(terminal: Terminal) {
       if (
         data.startsWith('\x1b[200~') &&
         data.endsWith('\x1b[201~') &&
-        terminal.modes.bracketedPasteMode
+        isBracketedPaste(terminal)
       ) {
         return 'bracketed'
       }

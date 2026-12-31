@@ -31,7 +31,7 @@ const PTY_SPAWN_TIMEOUT_MS = 8000
 // A slower foreground read proves nothing; waiting on it would hold the prompt while the user types in the composer.
 const EXITED_AGENT_CHECK_TIMEOUT_MS = 500
 
-/** Paste after DECSET 2004 plus the agent’s composer signal/quiet window. Drafts stay editable unless submit appends Enter; false means no paste. timeoutMs controls readiness only, and onTimeout reports missing readiness. */
+/** Paste after DECSET 2004 plus the agent’s composer signal/quiet window. Drafts stay editable unless submit appends Enter; false means delivery was incomplete. timeoutMs controls readiness only, and onTimeout reports missing readiness. */
 export async function pasteDraftWhenAgentReady(args: {
   tabId: string
   content: string
@@ -205,8 +205,11 @@ async function sendBracketedPasteToAgent(args: {
       )
       // Before the check below: an agent that exits during this wait must not leave Enter to its shell.
       const submitInput = await pendingSubmitInput
-      if ((evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) || blocked()) {
+      if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
         return pasted
+      }
+      if (blocked()) {
+        return false
       }
       const submitted = await write(submitInput)
 
