@@ -95,10 +95,16 @@ export class TeamUpdateRestartController {
   }
 
   async recordAttempt(version: string, automatic: boolean): Promise<boolean> {
+    const update = this.current
     const backendMove = this.ports.isBackendMovingChat?.()
     const backendMoving = backendMove && (await backendMove)
-    const update = this.current
-    if (!update || update.record.version !== version || this.deadline(update) === undefined) {
+    // A plan that replaced this one meanwhile must not be charged for the attempt.
+    if (
+      !update ||
+      update !== this.current ||
+      update.record.version !== version ||
+      this.deadline(update) === undefined
+    ) {
       return !automatic
     }
     const key = this.attemptKey(update)
