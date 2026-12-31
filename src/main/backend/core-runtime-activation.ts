@@ -385,13 +385,24 @@ export async function activateBackendRuntime(
   pairedEnvironments.bindRpc(rpc)
   host.desktopPairing?.bindDesktopPairing(runtime, profileStore, rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
-  const plugins = host.desktopProfile
+  const callPluginDesktop = host.callPluginDesktop
+  const plugins = callPluginDesktop
     ? await import('./backend-plugins-ipc-registration')
         .then(({ startBackendPlugins }) =>
-          startBackendPlugins(runtime, profileStore, registerCleanup, host.pluginShortcuts)
+          startBackendPlugins(
+            runtime,
+            profileStore,
+            registerCleanup,
+            callPluginDesktop,
+            host.pluginShortcuts
+          )
         )
         .catch((error: unknown) => {
           console.warn('[plugins] failed to start plugins:', error)
+          void callPluginDesktop({
+            kind: 'snapshot',
+            snapshot: { approved: [], blocked: [], commands: [], runnable: [], languages: [] }
+          }).catch(() => {})
           return undefined
         })
     : undefined

@@ -280,6 +280,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         z.object({ kind: z.literal('quit') })
       ])
     }),
+    z.object({ op: z.literal('plugin'), action: z.unknown() }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),

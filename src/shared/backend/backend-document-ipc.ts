@@ -96,6 +96,16 @@ const unavailableMessages = new Set([
   'Orca disconnected. Try again after it reconnects.'
 ])
 
+export function isForwardedCoreDisconnect(message: string): boolean {
+  const prefix = `${BACKEND_RUNTIME_UNAVAILABLE_CODE}: `
+  const start = message.lastIndexOf(prefix)
+  return (
+    start !== -1 &&
+    (start === 0 || message.slice(0, start).endsWith(': Error: ')) &&
+    unavailableMessages.has(message.slice(start + prefix.length))
+  )
+}
+
 export function coreIpcError(error: unknown): unknown {
   if (error instanceof Error && unavailableMessages.has(error.message)) {
     return Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {

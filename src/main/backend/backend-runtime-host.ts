@@ -1,3 +1,7 @@
+import {
+  PLUGIN_DESKTOP_METHOD,
+  type PluginDesktopRequest
+} from '../plugins/plugin-desktop-snapshot'
 import * as desktopPairing from './backend-desktop-pairing'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
@@ -225,6 +229,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       desktopPairing,
+      callPluginDesktop: (action) => callHost({ op: 'plugin', action }),
       windowRestoresTerminals: config.windowRestoresTerminals,
       pluginShortcuts: config.pluginShortcuts,
       onRuntimeRpcStartFailure(failure) {
@@ -439,6 +444,15 @@ export async function startDesktopBackendRuntimeHost(args: {
         const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
+      }
+      if (method === PLUGIN_DESKTOP_METHOD) {
+        const plugins = activatedServices?.plugins
+        return plugins?.desktop.receive(
+          plugins.pluginService,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
+          params as PluginDesktopRequest,
+          signal
+        )
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)
