@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { BotMember } from '#shared/bot-types'
 import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { MAX_BOT_ASKS_IN_A_ROW } from '../local-connectors/bot-asks'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { larkRequests, noteLarkReport, noteLarkWork } from './lark-own-answers'
 import { larkReplyAccount } from './lark-message-text'
 import {
   APP_PIP,
@@ -241,6 +243,27 @@ describe('another bot asking on Feishu/Lark', () => {
       await vi.waitFor(() => expect(h.fake.turns.at(-1)?.asker?.text).toBe('still there?'))
       expect(h.fake.turns).toHaveLength(2)
     }
+  })
+
+  it('credits nobody when the request was reworded in Orca', async () => {
+    const connectorDelivery = { account: 'a', conversation: {}, deliveryId: 'om_ask' }
+    const body = { connectorDelivery, typedBy: { by: 'device', deviceId: 'phone' } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drainer reads only the request's message.
+    setStructuredAgentSessionHost({
+      journalReads: async () => ({ submissionBody: async () => body })
+    } as never)
+    onTestFinished(() => setStructuredAgentSessionHost(null))
+    const { h, card } = await pipAnswersFor({ om_ask: 'ou_owner_ada' })
+    await ask(h, card)
+    await personAsks(h, 2)
+  })
+
+  it('credits nobody with a report others wrote into after its first words', () => {
+    const conversation = { source: 'lark' as const, externalId: 'app:chat' }
+    noteLarkWork(conversation.externalId, 7, 'om_ada')
+    noteLarkReport({ conversation, turnId: 7 })
+    const fill = { answerDeliveryId: 'report:7', turnStartedAt: 7 }
+    expect(larkRequests({ conversation, fill }, ['report:7'])).toEqual([])
   })
 
   it('credits nobody when an answer to two people falls across two pages of unsent replies', async () => {

@@ -8,7 +8,6 @@ import {
 import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import {
   drainLocalReplies,
-  isLocalDirectDeliveryId,
   localPostsSettled,
   localReplyText,
   sentOutboxPost
@@ -20,7 +19,7 @@ import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
-import { larkRequests, notePagedAnswers } from './lark-own-answers'
+import { isRewordedRequest, larkQuoted, larkRequests, notePagedAnswers } from './lark-own-answers'
 import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
 import { isLarkLastingRefusal, runLarkOutboxSend } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
@@ -140,7 +139,7 @@ export class LarkReplyDrainer {
           ) ||
             runLarkOutboxSend({
               appId,
-              send: () => this.sendGroup(client, appId, first, ids, botId),
+              send: () => this.sendGroup(client, appId, first, ids, page, botId),
               onSendOutcome: this.deps.onSendOutcome,
               cleanup: (refused) => {
                 localPostsSettled(ids, mapLarkActionError(refused, { verb: 'post' }).message)
@@ -206,15 +205,24 @@ export class LarkReplyDrainer {
     appId: string,
     row: FilledRow,
     deliveryIds: readonly string[],
+    page: readonly JournalConnectorReplyRow[],
     botId: string | undefined
   ): Promise<boolean> {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
-    const requests = larkRequests(row, deliveryIds)
-    // A later word on a request names no message itself, and more may have joined its turn since.
-    const asked = deliveryIds.some(isLocalDirectDeliveryId) ? requests.slice(0, 1) : deliveryIds
-    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId, asked)
+    const reworded = await Promise.all(
+      page.filter(({ deliveryId }) => deliveryIds.includes(deliveryId)).map(isRewordedRequest)
+    )
+    const requests = reworded.includes(true) ? [] : larkRequests(row, deliveryIds)
+    const quoted = larkQuoted(row, deliveryIds)
+    const target = resolveLarkDeliveryTarget(
+      stateStore,
+      getBotNameForApp,
+      appId,
+      externalId,
+      quoted
+    )
     if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false

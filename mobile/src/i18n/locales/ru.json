@@ -3795,6 +3795,7 @@
       "workspaceKept": "«{{name}}» сохранено"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Проверки: отменены",
       "checksFailing": "Проверки: не пройдены",
       "checksPassing": "Проверки: пройдены",
       "checksPending": "Проверки: в ожидании",
