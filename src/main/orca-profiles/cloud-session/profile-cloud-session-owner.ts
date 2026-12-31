@@ -124,10 +124,16 @@ export function signInCloudSession(
   userDataPath: string,
   exchange: OrcaCloudSessionExchangeResponse,
   options: { requireSealed?: boolean } = {}
-): void {
-  saveOrcaCloudSession(profileId, userDataPath, sessionFromExchange(exchange), options)
+): ReturnType<typeof saveOrcaCloudSession> {
+  const persistence = saveOrcaCloudSession(
+    profileId,
+    userDataPath,
+    sessionFromExchange(exchange),
+    options
+  )
   invalidateCloudSessionChanges(profileId, userDataPath)
   ownerOf(profileId, userDataPath).signedOut = false
+  return persistence
 }
 
 /** Puts back the session an unfinished account change replaced; with none, signs out. */
