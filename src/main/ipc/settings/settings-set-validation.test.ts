@@ -64,13 +64,11 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     testState.dir = join(root, 'profile')
     mkdirSync(testState.dir, { recursive: true })
   })
-
   afterEach(async () => {
     await Promise.all(services.splice(0).map((service) => service.close()))
     await closeTestStores()
     rmSync(root, { recursive: true, force: true })
   })
-
   it('rejects malformed, mixed, unknown, non-plain, and reserved payloads without mutating SQLite across restart', async () => {
     const store = createStore()
     await set(store, { theme: 'light', terminalFontSize: 15 })
@@ -92,10 +90,12 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       keybindings: { foo: Object.assign([], { length: 1 }) },
       nativeChatSessionOptions: { codex: { interactive: { model: 42 } } }
     }
-    const badModel = { base: 'default', model: { agentId: 'codex', value: '   ' } }
     const badFix = {
       agentId: 'codex',
-      launchPreferences: { agentId: 'codex', modelSelection: badModel }
+      launchPreferences: {
+        agentId: 'codex',
+        modelSelection: { base: 'default', model: { agentId: 'codex', value: '   ' } }
+      }
     }
     const badGh = {
       pinned: [],
@@ -103,7 +103,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       activeProject: null,
       lastViewByProject: { constructor: { viewId: 'x' } }
     }
-    const nonPlain: unknown[] = [
+    const badNonPlain: unknown[] = [
       null,
       undefined,
       ['theme'],
@@ -111,7 +111,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       new Map([['theme', 'dark']])
     ]
     const invalidPayloads: unknown[] = [
-      ...nonPlain,
+      ...badNonPlain,
       ...Object.entries(badSingle).map(([k, v]) => ({ [k]: v })),
       { theme: 'dark', terminalFontSize: -999 },
       { agentCmdOverrides: 'corrupt-string', agentYoloDefaultsMigrated: false },
@@ -125,7 +125,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       })),
       { theme: undefined }
     ]
-
     for (const payload of invalidPayloads) {
       await expect(sendRaw(store, payload, fx)).rejects.toThrow(/Invalid settings update/)
     }
@@ -139,14 +138,12 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       terminalFontSize: 15,
       agentCmdOverrides: {}
     })
-
     await flushClose(store)
     const reopened = createStore().getSettings()
     expect(reopened).toMatchObject({ theme: 'light', terminalFontSize: 15 })
     expect(Reflect.get(reopened, '__unknownInjectedKey__')).toBeUndefined()
     expect(Object.hasOwn(reopened, '__proto__')).toBe(false)
   })
-
   it('never mirrors rejected values into settings.json across restart', async () => {
     const settingsJsonPath = join(root, 'settings.json')
     writeFileSync(settingsJsonPath, JSON.stringify({ 'appearance.theme': 'light' }, null, 2))
@@ -154,7 +151,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     const service = new SettingsFileService(store, settingsJsonPath)
     services.push(service)
     await service.start()
-
     await expect(
       sendRaw(store, { theme: 'corrupt-theme', terminalFontSize: -999 })
     ).rejects.toThrow(/Invalid settings update/)
@@ -163,7 +159,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     expect(onDisk['appearance.theme']).toBe('light')
     expect(onDisk['terminal.fontSize']).toBeUndefined()
     expect(service.getStatus().invalidKeys).toEqual([])
-
     await service.close()
     services.pop()
     await closeTestStores()
@@ -171,7 +166,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     expect(reopened.theme).toBe('light')
     expect(reopened.terminalFontSize).toBeGreaterThan(0)
   })
-
   it('admits valid desktop edits, explicit clears, optional undefined fields, and ignored protected keys', async () => {
     for (const [k, v] of Object.entries(getDefaultPersistedState(testState.dir).settings)) {
       if (v !== undefined) {
@@ -233,26 +227,33 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     expect(store.getSettings().nativeChatAppearance).toEqual(nca)
     await sendRaw(store, { nativeChatAppearance: undefined })
     await flushClose(store)
-
-    const reopened = createStore().getSettings()
-    expect(reopened).toMatchObject({ ...expected, activeRuntimeEnvironmentId: null })
+    const r = createStore().getSettings()
+    expect(r).toMatchObject({ ...expected, activeRuntimeEnvironmentId: null })
     expect(
-      reopened.nativeChatAppearance ??
-        reopened.editorFontSize ??
-        reopened.terminalMinimumContrastRatio
+      r.nativeChatAppearance ?? r.editorFontSize ?? r.terminalMinimumContrastRatio
     ).toBeUndefined()
-    expect(reopened.telemetry?.installId).not.toBe('spoofed')
+    expect(r.telemetry?.installId).not.toBe('spoofed')
+    // aiVaultSearch nullable range: admits null, 1, and 30 across restart while rejecting -1.
+    await expect(
+      sendRaw(createStore(), { aiVaultSearch: { enabled: true, historyDays: -1 } })
+    ).rejects.toThrow(/Invalid settings update: aiVaultSearch/)
+    await closeTestStores()
+    for (const historyDays of [null, 1, 30]) {
+      const s = createStore()
+      await set(s, { aiVaultSearch: { enabled: true, historyDays } })
+      await flushClose(s)
+      const { rt, loaded } = loadAuthority()
+      expect(rt.load.needsSave).toBe(false)
+      expect(loaded.settings.aiVaultSearch).toEqual({ enabled: true, historyDays })
+    }
   })
-
   it('preserves stored opaque extras across echoes and same-row renames while rejecting new or altered unknown keys', async () => {
     await flushClose(createStore())
     const settled = JSON.parse(readPersistedStateJson())
     const reg = { id: 'reg', version: '1.0', distribution: 'npx' as const }
+    const acpBase = { id: 'myagent', name: 'My Agent', command: 'test', args: [] }
     const acp1 = {
-      id: 'myagent',
-      name: 'My Agent',
-      command: 'test',
-      args: [],
+      ...acpBase,
       future: true,
       permissionModes: { ask: 'ask', futurePerm: true },
       registry: { ...reg, futureReg: 'v2' }
@@ -260,40 +261,22 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     const acp2 = { id: 'other', name: 'Other', command: 'other', args: [] }
     const cli1 = { id: 'mycli', name: 'My CLI', command: 'mycli', args: [], future: true }
     const cli2 = { id: 'cli2', name: 'CLI 2', command: 'cli2', args: [] }
+    const ghRow = (n: number) => ({ owner: 'org', ownerType: 'organization' as const, number: n })
+    const [p1, p2, p3] = [ghRow(1), { ...ghRow(2), future: 'keep' }, ghRow(3)]
+    const gh = { pinned: [p1, p2], recent: [], lastViewByProject: {}, activeProject: null }
     Object.assign(settled.settings, {
       voice: { ...settled.settings.voice, enabled: false, future: true },
       nativeChatAppearance: { fontSize: 16, future: true },
       customAcpAgents: [acp1, acp2],
-      customCliAgents: [cli1, cli2]
+      customCliAgents: [cli1, cli2],
+      githubProjects: gh
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
-
     const store = createStore()
     const voice = store.getSettings().voice!
     expect(resolveHostOwnedSetting(store.getSettings(), 'customAcpAgents')).toEqual([acp1, acp2])
     expect(resolveHostOwnedSetting(store.getSettings(), 'customCliAgents')).toEqual([cli1, cli2])
-    // Same-row rename omits future, permissionModes.futurePerm, and registry.futureReg like the form does.
-    await set(store, {
-      voice: { ...voice, enabled: true },
-      nativeChatAppearance: resetNativeChatAppearanceSettings(
-        store.getSettings().nativeChatAppearance
-      ),
-      customAcpAgents: [
-        { ...acp2, name: 'Other Edited' },
-        {
-          id: 'myagent',
-          name: 'Renamed',
-          command: 'test',
-          args: [],
-          permissionModes: { ask: 'ask' },
-          registry: reg
-        }
-      ],
-      customCliAgents: [
-        { ...cli2, name: 'CLI 2 Edited' },
-        { id: 'mycli', name: 'CLI Renamed', command: 'mycli', args: [] }
-      ]
-    })
+    // Reject transferring project 2's future key onto project 1 or attaching it onto brand-new project 3.
     const acp = (x: unknown) => ({ customAcpAgents: [x] })
     const cli = (x: unknown) => ({ customCliAgents: [x] })
     const rejected: readonly (readonly [string, unknown])[] = [
@@ -305,7 +288,9 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       ['customAcpAgents', acp({ ...acp2, permissionModes: { ask: 'ask', future: true } })],
       ['customAcpAgents', acp({ ...acp1, registry: { ...reg, futureReg: 'tampered' } })],
       ['customCliAgents', cli({ ...cli1, future: false })],
-      ['customCliAgents', cli({ ...cli2, future: 'new' })]
+      ['customCliAgents', cli({ ...cli2, future: 'new' })],
+      ['githubProjects', { githubProjects: { ...gh, pinned: [{ ...p1, future: 'keep' }, p2] } }],
+      ['githubProjects', { githubProjects: { ...gh, pinned: [p1, p2, { ...p3, future: 'keep' }] } }]
     ]
     for (const [key, payload] of rejected) {
       await expect(sendRaw(store, payload)).rejects.toThrow(
@@ -314,7 +299,22 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     }
     expect(SettingsUpdate.safeParse(cli({ ...cli2, future: 'new' })).success).toBe(false)
     expect(SettingsUpdate.safeParse(acp({ ...acp2, future: 'new' })).success).toBe(false)
-
+    // Same-row rename omits future, permissionModes.futurePerm, and registry.futureReg; unpinning p1 shifts p2 to index 0.
+    await set(store, {
+      voice: { ...voice, enabled: true },
+      nativeChatAppearance: resetNativeChatAppearanceSettings(
+        store.getSettings().nativeChatAppearance
+      ),
+      customAcpAgents: [
+        { ...acp2, name: 'Other Edited' },
+        { ...acpBase, name: 'Renamed', permissionModes: { ask: 'ask' }, registry: reg }
+      ],
+      customCliAgents: [
+        { ...cli2, name: 'CLI 2 Edited' },
+        { id: 'mycli', name: 'CLI Renamed', command: 'mycli', args: [] }
+      ],
+      githubProjects: { ...gh, pinned: [p2] }
+    })
     await flushClose(store)
     const { rt, loaded } = loadAuthority()
     expect(rt.load.needsSave).toBe(false)
@@ -328,9 +328,9 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       customCliAgents: [
         { ...cli2, name: 'CLI 2 Edited' },
         { ...cli1, name: 'CLI Renamed' }
-      ]
+      ],
+      githubProjects: { pinned: [p2] }
     })
-
     // Intentional removal of optional sections and sibling rows stays removed while row extras survive.
     const store2 = createStore()
     await set(store2, {
@@ -340,7 +340,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       { id: 'myagent', name: 'Stripped', command: 'other', args: [], future: true }
     ])
   })
-
   it('reads current theme after an overlapping flush and visits agentDefaultEnv entries once', async () => {
     let envReads = 0
     const envEntry = Object.defineProperty({}, 'FOO', {
@@ -349,7 +348,6 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     })
     validateDesktopSettingsUpdate({ agentDefaultEnv: { claude: envEntry } })
     expect(envReads).toBe(1)
-
     const store = createStore()
     const themes: GlobalSettings['theme'][] = []
     const { promise: firstGate, resolve: releaseFirst } = Promise.withResolvers<void>()

@@ -18,6 +18,7 @@ import { HEX_COLOR_RE } from '../color/color-validation'
 import { isAndroidGpuMode } from '../emulator/emulator-boot-settings'
 import { parseExecutionHostId } from '../execution-host/execution-host'
 import { GIT_DIFF_ENCODINGS } from '../git/diff/git-diff-encoding'
+import { githubProjectIdentityKey } from '../github/projects/project-identity'
 import { normalizeUiLanguage } from '../i18n/ui-language'
 import * as NCA from '../native-chat/settings/native-chat-appearance-settings'
 import { isProjectGroupingMode } from '../project/grouping/project-grouping-settings'
@@ -45,7 +46,8 @@ type TableKey<S extends string, A extends string = never> = S extends `${infer H
 type Spec = Readonly<Record<string, Check>>
 
 const isBool = (v: unknown): boolean => typeof v === 'boolean'
-const isStr = (v: unknown): boolean => typeof v === 'string'
+const isStr = (v: unknown): v is string => typeof v === 'string'
+const isInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
 const anyKey = () => true
 const words = (s: string) => s.split(' ')
 function lit(x: unknown): Check {
@@ -63,11 +65,23 @@ function nil(c: Check): Check {
 function or(...cs: Check[]): Check {
   return (v, s, st) => cs.some((c) => c(v, s, st))
 }
-function arr(c: Check): Check {
-  return (v, s, st) =>
-    G.denseEvery(v, (it) =>
-      Array.isArray(st) ? st.some((r) => c(it, s, r)) || c(it, s, undefined) : c(it, s, undefined)
-    )
+function arr(c: Check, keyFn?: (row: unknown) => string | undefined): Check {
+  return (v, s, st) => {
+    const rows = Array.isArray(st) ? st : undefined
+    const byKey = s && keyFn && rows ? new Map<string, unknown>() : undefined
+    if (byKey && keyFn && rows) {
+      for (const r of rows) {
+        const k = keyFn(r)
+        if (k !== undefined) {
+          byKey.set(k, r)
+        }
+      }
+    }
+    return G.denseEvery(v, (it, i) => {
+      const k = byKey && keyFn ? keyFn(it) : undefined
+      return c(it, s, byKey ? (k === undefined ? undefined : byKey.get(k)) : rows?.[i])
+    })
+  }
 }
 function entriesOk(v: unknown, s: boolean, st0: unknown, get: (k: string) => Check | undefined) {
   const st = V.isActualPlainObject(st0) ? st0 : undefined
@@ -112,7 +126,7 @@ const ATOMS: Record<string, Check> = {
   s: isStr,
   b: isBool,
   n: isFiniteNumber,
-  i: (v) => typeof v === 'number' && Number.isInteger(v),
+  i: isInt,
   m: (v) => isFiniteNumber(v) && v >= 0,
   ns: (v) => v === null || typeof v === 'string',
   sa: arr(isStr),
@@ -153,6 +167,10 @@ const atom = (k: string): Check => {
   }
   return ATOMS[k]
 }
+function parseRng(tok: string): Check {
+  const [lo, hi] = tok.replace(/i$/, '').split('..')
+  return rng(Number(lo), Number(hi), tok.endsWith('i'))
+}
 function parseAtom(tok: string): Check {
   if (tok.endsWith('?')) {
     return opt(parseAtom(tok.slice(0, -1)))
@@ -162,19 +180,17 @@ function parseAtom(tok: string): Check {
     const kc = atom(tok.slice(0, a))
     return rec((k) => kc(k, false), parseAtom(tok.slice(a + 2)))
   }
-  if (tok.includes('..')) {
-    const [lo, hi] = tok.replace(/i$/, '').split('..')
-    return rng(Number(lo), Number(hi), tok.endsWith('i'))
-  }
   return tok[0] === '~'
     ? nil(parseAtom(tok.slice(1)))
-    : tok.endsWith('[]')
-      ? arr(parseAtom(tok.slice(0, -2)))
-      : tok[0] === '='
-        ? lit(tok.slice(1))
-        : tok.includes('|')
-          ? V.isOneOf(tok.split('|'))
-          : atom(tok)
+    : tok.includes('..')
+      ? parseRng(tok)
+      : tok.endsWith('[]')
+        ? arr(parseAtom(tok.slice(0, -2)))
+        : tok[0] === '='
+          ? lit(tok.slice(1))
+          : tok.includes('|')
+            ? V.isOneOf(tok.split('|'))
+            : atom(tok)
 }
 const spec = (desc: string, extra?: Spec): Check =>
   obj({
@@ -257,7 +273,6 @@ const isStrictAi = <T>(v: unknown, salvage: V.Salvager<T>, shape: V.OpaqueShape,
     `enabled agentId selectedModelByAgent selectedThinkingByModel customAgentCommand ${extra}`
   ).every((k) => Object.hasOwn(v, k) && v[k] !== undefined) &&
   salvage(stripUndef(v))?.repaired === false
-
 function checkAgents(
   schema: { shape: G.Obj; safeParse: (v: unknown) => { success: boolean; data?: { id: string } } },
   limit: number,
@@ -285,10 +300,8 @@ function checkAgents(
   check.carry = (v, st) => G.carryRowsById(v, st, schema.shape, nested?.())
   return check
 }
-
-for (const p of `en>enabled:b;wcu>enabled:b afterDays:${WC.WORKSPACE_CLEANUP_POLICY_MIN_DAYS}..${WC.WORKSPACE_CLEANUP_POLICY_MAX_DAYS}i;wci>enabled:b afterDays:${WC.WORKSPACE_CLEANUP_POLICY_MIN_DAYS}..${WC.WORKSPACE_CLEANUP_POLICY_MAX_DAYS}i action:wca;glp>host:s path:s;glr>host:s path:s lastOpenedAt:s;ghr>owner:s ownerType:organization|user number:i host:s?;ghrc>owner:s ownerType:organization|user number:i host:s? lastOpenedAt:s;ghv>viewId:s;wcs>id:sr rootPath:ne;wsp>builtIn:bs=>ev? custom:sr=>ev?;hso>displayLabel:s? terminalRemotePredictiveEcho:auto|always|off?;alc>model:s? options:sm?;wah>distro:s previousWslDistro:ns;pr0>name:s address:s;hp>id:ns by:person|automatic keep:t1?;rs>host:ns wsl:*=>ns hostPick:hp?;so2>model:s? valuesByModel:sb?;ncso>model:s? valuesByModel:sb? interactive:so2? interactiveByAccount:*=>so2?`.split(
-  ';'
-)) {
+const SUB_SPECS = `en>enabled:b;wcu>enabled:b afterDays:${WC.WORKSPACE_CLEANUP_POLICY_MIN_DAYS}..${WC.WORKSPACE_CLEANUP_POLICY_MAX_DAYS}i;wci>enabled:b afterDays:${WC.WORKSPACE_CLEANUP_POLICY_MIN_DAYS}..${WC.WORKSPACE_CLEANUP_POLICY_MAX_DAYS}i action:wca;glp>host:s path:s;glr>host:s path:s lastOpenedAt:s;ghr>owner:s ownerType:organization|user number:i host:s?;ghrc>owner:s ownerType:organization|user number:i host:s? lastOpenedAt:s;ghv>viewId:s;wcs>id:sr rootPath:ne;wsp>builtIn:bs=>ev? custom:sr=>ev?;hso>displayLabel:s? terminalRemotePredictiveEcho:auto|always|off?;alc>model:s? options:sm?;wah>distro:s previousWslDistro:ns;pr0>name:s address:s;hp>id:ns by:person|automatic keep:t1?;rs>host:ns wsl:*=>ns hostPick:hp?;so2>model:s? valuesByModel:sb?;ncso>model:s? valuesByModel:sb? interactive:so2? interactiveByAccount:*=>so2?`
+for (const p of SUB_SPECS.split(';')) {
   ATOMS[p.slice(0, p.indexOf('>'))] = spec(p.slice(p.indexOf('>') + 1))
 }
 const cmdScope = opt(or(spec('type:=global'), spec('type:=repo repoId:s')))
@@ -300,11 +313,26 @@ const SIDEBAR_BASE =
   'workspaces:b? showProjectsSection:b? plainTerminals:b? closedThreads:b? reviews:b? workspaceName:b? projectName:b? agentIcon:b? timestamp:b? status:b? newChatsStartIn:last|new? threadGroupBy:none|repo|pr-status|agent-status'
 const sbStrict = spec(`${SIDEBAR_BASE}?`)
 const sbLoose = spec(`${SIDEBAR_BASE}|workspace-status?`)
-
+const ghProjectKey = (r: unknown): string | undefined => {
+  if (!V.isActualPlainObject(r)) {
+    return undefined
+  }
+  const { owner, ownerType, number, host } = r
+  return isStr(owner) &&
+    (ownerType === 'organization' || ownerType === 'user') &&
+    isInt(number) &&
+    (host === undefined || isStr(host))
+    ? githubProjectIdentityKey({ owner, ownerType, number, host })
+    : undefined
+}
 export const SHARED_RPC_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
   ...checkTable(
-    'newTabMenuLayout>order:sa hidden:sa;floatingTerminalNewTabMenuLayout>order:sa hidden:sa;disabledTuiAgents>t[];agentDefaultArgs>t=>s;agentDefaultEnv>t=>sm;prBotAuthorOverrides>sa;automaticAccountSwitchingByProvider>p=>b;worktreeVisibilityDefaults>external:ev? customSources:wcs[]? sourcePreferences:wsp?;githubProjects>pinned:ghr[] recent:ghrc[] lastViewByProject:*=>ghv activeProject:~ghr;workspaceCleanupPolicy>botWorkspaces:en? merged:en automationRuns:en orchestrationWorkers:en unchanged:wcu inactive:wci keepWhen:wck'
+    'newTabMenuLayout>order:sa hidden:sa;floatingTerminalNewTabMenuLayout>order:sa hidden:sa;disabledTuiAgents>t[];agentDefaultArgs>t=>s;agentDefaultEnv>t=>sm;prBotAuthorOverrides>sa;automaticAccountSwitchingByProvider>p=>b;worktreeVisibilityDefaults>external:ev? customSources:wcs[]? sourcePreferences:wsp?;workspaceCleanupPolicy>botWorkspaces:en? merged:en automationRuns:en orchestrationWorkers:en unchanged:wcu inactive:wci keepWhen:wck'
   ),
+  githubProjects: spec('lastViewByProject:*=>ghv activeProject:~ghr', {
+    pinned: arr(ATOMS.ghr, ghProjectKey),
+    recent: arr(ATOMS.ghrc, ghProjectKey)
+  }),
   nativeChatPromptSuggestionPredictor: or(
     spec('mode:=auto'),
     spec('mode:=agent agentId:t model:m160?')
@@ -317,7 +345,6 @@ export const SHARED_RPC_CHECKS: Partial<Record<keyof GlobalSettings, Check>> = {
   customCliAgents: checkAgents(Cli.customCliAgentConfigSchema, Cli.MAX_CUSTOM_CLI_AGENTS)
 }
 export const READ_ONLY_SHARED_CHECKS = checkTable('providerAccountOrder>op=>sa')
-
 /** Main-owned protected keys ignored on desktop settings:set, validated on load. */
 export const PROT_CHECKS = {
   ...checkTable(

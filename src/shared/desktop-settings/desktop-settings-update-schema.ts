@@ -12,7 +12,6 @@ type SharedRpcKey = Exclude<keyof typeof SettingsUpdateObject.shape, RpcOnlyKey>
 const isSharedRpcKey = (k: string): k is SharedRpcKey =>
   !RPC_ONLY.has(k) && Object.hasOwn(SettingsUpdateObject.shape, k)
 const own = G.ownValue
-
 type NonDesk = SharedRpcKey | Portable.PortableSettingKey | keyof typeof F.PROT_CHECKS
 type Covered = NonDesk | keyof typeof F.DESK_CHECKS
 const _EXHAUSTIVE: [
@@ -23,7 +22,6 @@ const _EXHAUSTIVE: [
   ? true
   : never = true
 void _EXHAUSTIVE
-
 const ALL_CHECKS: Partial<Record<string, F.Check>> = {
   ...F.PROT_CHECKS,
   ...F.DESK_CHECKS,
@@ -41,22 +39,16 @@ const PRE_NORMALIZED = F.keySet(
 )
 const isParser = (x: unknown): x is { safeParse: (v: unknown) => { success: boolean } } =>
   typeof x === 'object' && x !== null && 'safeParse' in x && typeof x.safeParse === 'function'
-
-export function isValidGlobalSettingValue(
-  k: string,
-  v: unknown,
-  mode: 'write' | 'read',
-  st?: unknown
-): boolean {
+export function isValidGlobalSettingValue(k: string, v: unknown, m: 'write' | 'read', s?: unknown) {
   const isPort = Portable.isPortableSettingKey(k)
   if (isPort && !Portable.isValidPortableSetting(k, v)) {
     return false
   }
-  const w = mode === 'write'
+  const w = m === 'write'
   if (!isSharedRpcKey(k)) {
     return (
       isPort ||
-      Boolean(own(F.DESK_CHECKS, k)?.(v, w, st) ?? (!w && own(F.PROT_CHECKS, k)?.(v, false)))
+      Boolean(own(F.DESK_CHECKS, k)?.(v, w, s) ?? (!w && own(F.PROT_CHECKS, k)?.(v, false)))
     )
   }
   const fn = (!w ? own(F.READ_ONLY_SHARED_CHECKS, k) : undefined) ?? own(F.SHARED_RPC_CHECKS, k)
@@ -65,14 +57,10 @@ export function isValidGlobalSettingValue(
       ? HostOwnedSettingsSchema.shape
       : SettingsUpdateObject.shape
   const parser = !fn && Object.hasOwn(src, k) ? Reflect.get(src, k) : undefined
-  return fn ? fn(v, w, st) : G.noReservedDeep(v) && isParser(parser) && parser.safeParse(v).success
+  return fn ? fn(v, w, s) : G.noReservedDeep(v) && isParser(parser) && parser.safeParse(v).success
 }
-
 /** Validates a desktop settings:set payload before any mutation, mirror or side effect. */
-export function validateDesktopSettingsUpdate(
-  input: unknown,
-  current?: Partial<GlobalSettings>
-): Partial<GlobalSettings> {
+export function validateDesktopSettingsUpdate(input: unknown, cur?: Partial<GlobalSettings>) {
   if (!G.isActualPlainObject(input)) {
     throw new Error('Invalid settings update: expected a plain object')
   }
@@ -82,7 +70,7 @@ export function validateDesktopSettingsUpdate(
     if (Object.hasOwn(F.PROT_CHECKS, k) || IGNORED_KEYS.has(k)) {
       continue
     }
-    const st = current && Object.hasOwn(current, k) ? Reflect.get(current, k) : undefined
+    const st = cur && Object.hasOwn(cur, k) ? Reflect.get(cur, k) : undefined
     if (
       !G.isReservedPrototypeKey(k) &&
       (v === undefined ? CLEARABLE.has(k) : isValidGlobalSettingValue(k, v, 'write', st))
@@ -98,17 +86,12 @@ export function validateDesktopSettingsUpdate(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every own key/value in admitted passed its typed domain validator.
   return admitted as Partial<GlobalSettings>
 }
-
 export const hasDamagedPreNormalizedSettings = (raw: unknown): boolean =>
   G.isActualPlainObject(raw) &&
   Object.entries(raw).some(
     ([k, v]) => PRE_NORMALIZED.has(k) && v !== undefined && !isValidGlobalSettingValue(k, v, 'read')
   )
-
-export function sanitizeLoadedGlobalSettings(
-  loaded: GlobalSettings,
-  defaults: GlobalSettings
-): { settings: GlobalSettings; repaired: boolean } {
+export function sanitizeLoadedGlobalSettings(loaded: GlobalSettings, defaults: GlobalSettings) {
   let next: Record<string, unknown> | null = null
   for (const [k, v] of Object.entries(loaded)) {
     const res = G.isReservedPrototypeKey(k)
@@ -133,10 +116,10 @@ export function sanitizeLoadedGlobalSettings(
           ? undefined
           : fb
     next ??= { ...loaded }
-    if (rep !== undefined) {
-      next[k] = rep
-    } else {
+    if (rep === undefined) {
       delete next[k]
+    } else {
+      next[k] = rep
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: next is a shallow repair of GlobalSettings.

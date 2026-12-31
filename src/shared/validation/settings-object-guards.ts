@@ -8,7 +8,6 @@ export const isActualPlainObject = (v: unknown): v is Obj =>
   (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
 export const ownValue = <T>(o: Readonly<Record<string, T>> | undefined, k: string): T | undefined =>
   o && Object.hasOwn(o, k) ? o[k] : undefined
-
 export function denseEvery(v: unknown, pred: (item: unknown, i: number) => boolean): boolean {
   if (!Array.isArray(v)) {
     return false
@@ -20,7 +19,6 @@ export function denseEvery(v: unknown, pred: (item: unknown, i: number) => boole
   }
   return true
 }
-
 export const noReservedDeep = (v: unknown): boolean =>
   typeof v !== 'object' || v === null
     ? true
@@ -28,7 +26,6 @@ export const noReservedDeep = (v: unknown): boolean =>
       ? denseEvery(v, noReservedDeep)
       : isActualPlainObject(v) &&
         Object.entries(v).every(([k, e]) => !RESERVED.has(k) && noReservedDeep(e))
-
 export function splitKnownKeys(
   raw: unknown,
   shape: Readonly<Record<string, unknown>>,
@@ -55,7 +52,6 @@ export function splitKnownKeys(
   }
   return { known, extras, nestedExtras }
 }
-
 const sameJson = (a: unknown, b: unknown): boolean =>
   Object.is(a, b) ||
   (Array.isArray(a) && Array.isArray(b)
@@ -64,7 +60,6 @@ const sameJson = (a: unknown, b: unknown): boolean =>
       isActualPlainObject(b) &&
       Object.keys(a).length === Object.keys(b).length &&
       Object.keys(a).every((k) => Object.hasOwn(b, k) && sameJson(a[k], b[k])))
-
 export const isOpaqueEcho = (v: unknown, st: Obj | undefined, k: string) =>
   v !== undefined &&
   st !== undefined &&
@@ -82,14 +77,12 @@ export const splitMatchesStored = (
     const pv = ownValue(prev, nk)
     return allEcho(ne, isActualPlainObject(pv) ? pv : undefined)
   })
-
 export const indexById = (st: unknown) =>
   new Map(
     Array.isArray(st)
       ? st.flatMap((r) => (isActualPlainObject(r) && typeof r.id === 'string' ? [[r.id, r]] : []))
       : []
   )
-
 function carryObj(next: Obj, ex: Obj, nested?: Record<string, Obj>): Obj {
   let out: Obj | undefined
   for (const [k, v] of Object.entries(ex)) {
@@ -106,7 +99,6 @@ function carryObj(next: Obj, ex: Obj, nested?: Record<string, Obj>): Obj {
   }
   return out ?? next
 }
-
 export function carryRowsById(
   v: unknown,
   st: unknown,
