@@ -203,13 +203,14 @@ export function materializeTranscriptTurns(
     }
     if (!turn.finalized) {
       const kept = turn.assistants.filter((step) => !step.discarded)
-      const discarded = turn.assistants.filter((step) => step.discarded)
+      const lastReply = turn.assistants.findLastIndex((step) => !step.discarded && step.fullText)
+      const replaced = turn.assistants.filter((step, index) => step.discarded && index < lastReply)
       turn.finalized = {
         user: turn.user,
         assistants: kept,
         ...assistantText(turn.assistants),
-        ...(discarded.length > 0
-          ? { discards: { steps: discarded, keptText: assistantText(kept) } }
+        ...(kept.length < turn.assistants.length
+          ? { discards: { steps: replaced, keptText: assistantText(kept) } }
           : {})
       }
     }

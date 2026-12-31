@@ -7,6 +7,7 @@ import type { HistoryCatchUpPlan } from '../../native-chat/agent-session-wire/ac
 import { createHistoryCatchUpBatches } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
 import { extractAntigravityMessageText } from './antigravity-transcript-prompt-digests'
 import type { AntigravityReconcilePlanInput } from './antigravity-transcript-reconcile-plan'
+import { assistantTextMatches } from './antigravity-transcript-turn-matching'
 
 /** The rows one step can have: imported from the transcript, or streamed live as message `step-<N>`. */
 function savedStepIdentities(sessionId: string, providerSessionId: string, recordId: string) {
@@ -38,12 +39,13 @@ export async function planDiscardedAntigravitySteps(
   const { sessionId, providerSessionId, baseline, history } = input
   const batches = createHistoryCatchUpBatches(() => {})
   for (let index = 0; index < input.matchedPrefix; index++) {
-    const discards = input.transcriptTurns[index]?.discards
-    // With no later reply, the draft is all the chat has to show for the turn.
-    if (!discards?.keptText.hasAssistText) {
+    const transcriptTurn = input.transcriptTurns[index]!
+    const journalTurn = baseline.journalTurns[index]!
+    const { discards } = transcriptTurn
+    // A draft goes only when the saved turn also holds the reply that replaced it.
+    if (!discards?.steps.length || !assistantTextMatches(journalTurn, transcriptTurn)) {
       continue
     }
-    const turnItemIds = baseline.journalTurns[index]!.turnItemIds
     for (const step of discards.steps) {
       for (const identity of savedStepIdentities(sessionId, providerSessionId, step.recordId)) {
         const item = await history.reads.item(agentJournalItemKey(identity))
@@ -51,7 +53,8 @@ export async function planDiscardedAntigravitySteps(
         if (
           item?.body.kind !== 'message' ||
           item.body.role !== 'assistant' ||
-          (item.turnScope?.kind === 'turn' && !turnItemIds.has(item.turnScope.turnItemId))
+          (item.turnScope?.kind === 'turn' &&
+            !journalTurn.turnItemIds.has(item.turnScope.turnItemId))
         ) {
           continue
         }

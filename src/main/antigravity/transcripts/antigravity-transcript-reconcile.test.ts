@@ -666,3 +666,92 @@ it('imports a retried reply without the draft agy discarded and keeps other fail
   const opened = await harness.openAtRest()
   expect(texts(await harness.readItems(opened.journal))).toEqual(expected)
 })
+
+it('drops an imported draft and still adds later turns from a compact transcript', async () => {
+  const harness = await setupHarness('session-98255-imported-draft')
+  const retried = (discard: readonly string[]) => [
+    agyUserLine(0, 'Q1', 1),
+    agyReplyLine(1, 'A1', 2),
+    agyUserLine(2, 'Q2', 3),
+    agyFailedReplyLine(3, 'Draft', 4),
+    ...discard,
+    agyReplyLine(5, 'Final', 6)
+  ]
+  await harness.writeTranscript(retried([]))
+  const opened = await harness.openAtRest()
+  expect(summarizeConversation(await harness.readItems(opened.journal))).toContain(
+    'assistant:Draft'
+  )
+
+  await unlink(harness.transcriptPath)
+  await writeFile(
+    join(harness.logsDir, 'transcript.jsonl'),
+    `${[
+      ...retried([agyErrorLine(4, DISCARDED, 5)]),
+      agyUserLine(6, 'Q3', 7),
+      agyReplyLine(7, 'A3', 8)
+    ].join('\n')}\n`,
+    'utf8'
+  )
+  await harness.refreshAtRest(opened)
+  const messages = summarizeConversation(await harness.readItems(opened.journal)).filter(
+    (row) => !row.startsWith('turn:')
+  )
+  expect(messages).toEqual([
+    'user:Q1',
+    'assistant:A1',
+    'user:Q2',
+    'assistant:Final',
+    'user:Q3',
+    'assistant:A3'
+  ])
+})
+
+it('keeps a streamed draft agy discarded without a saved replacement', async () => {
+  const sessionId = 'session-98255-draft-only'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  const appendDraft = (text: string, turnItemId: string, step: number) =>
+    live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId,
+        recordId: `item:p:${PROVIDER_SESSION_ID}:${PROVIDER_SESSION_ID}/message%3A%5B%22step-${step}%22%2C%22assistant%22%5D`
+      },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId } }
+    )
+  const neverReplaced = await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-1',
+    prompt: 'Q1',
+    reply: 'Looking.',
+    turnIndex: 1
+  })
+  await appendDraft('Draft 1', neverReplaced.turnItem.itemId, 2)
+  const replacementNotSaved = await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-2',
+    prompt: 'Q2',
+    reply: 'Checking.',
+    turnIndex: 2
+  })
+  await appendDraft('Draft 2', replacementNotSaved.turnItem.itemId, 6)
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript([
+    agyUserLine(0, 'Q1', 1),
+    agyReplyLine(1, 'Looking.', 2),
+    agyFailedReplyLine(2, 'Draft 1', 3),
+    agyErrorLine(3, DISCARDED, 4),
+    agyUserLine(4, 'Q2', 5),
+    agyReplyLine(5, 'Checking.', 6),
+    agyFailedReplyLine(6, 'Draft 2', 7),
+    agyErrorLine(7, DISCARDED, 8),
+    agyReplyLine(8, 'Final', 9)
+  ])
+  const opened = await harness.openAtRest()
+  expect(opened.journal.cursor()).toEqual(cursorBefore)
+})

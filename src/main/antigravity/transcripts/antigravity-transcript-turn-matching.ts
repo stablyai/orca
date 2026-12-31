@@ -48,7 +48,7 @@ export type AntigravityAssistantText = {
 export type AntigravityTranscriptTurn = AntigravityAssistantText & {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
-  /** Set when agy discarded steps, which the turn's own text still counts: a chat that streamed them saved them. */
+  /** Set when agy discarded steps, which the turn's own text still counts. `steps` are those a later reply replaced. */
   discards?: { steps: readonly DecodedAntigravityStep[]; keptText: AntigravityAssistantText }
 }
 
@@ -151,16 +151,14 @@ export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
-  const { discards } = transcriptTurn
-  // An imported turn never streamed, so a discarded step it holds is drift.
+  const kept = transcriptTurn.discards?.keptText
   return (
-    (discards !== undefined && assistantTextMatches(journalTurn, discards.keptText)) ||
-    ((discards === undefined || !journalTurn.importedOnly) &&
-      assistantTextMatches(journalTurn, transcriptTurn))
+    assistantTextMatches(journalTurn, transcriptTurn) ||
+    (kept !== undefined && assistantTextMatches(journalTurn, kept))
   )
 }
 
-function assistantTextMatches(
+export function assistantTextMatches(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityAssistantText
 ): boolean {
