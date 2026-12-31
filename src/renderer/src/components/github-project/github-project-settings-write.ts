@@ -8,21 +8,22 @@ export const EMPTY_PROJECT_SETTINGS: GitHubProjectSettings = {
   activeProject: null
 }
 
+// The newest change, usable until the store shows any newer value: its own save, another window's or the phone's.
 let unsaved: GitHubProjectSettings | null = null
+let savedBefore: GitHubProjectSettings | undefined
 
 /** Each save replaces all of these settings, so a change starts from the newest one, even while that is still saving. */
 export async function updateGitHubProjectSettings(
   change: (previous: GitHubProjectSettings) => GitHubProjectSettings
 ): Promise<void> {
   const { settings, updateSettings } = useAppStore.getState()
-  const previous = unsaved ?? settings?.githubProjects ?? EMPTY_PROJECT_SETTINGS
+  const saved = settings?.githubProjects
+  const previous = (saved === savedBefore ? unsaved : null) ?? saved ?? EMPTY_PROJECT_SETTINGS
   const next = change(previous)
   if (next === previous) {
     return
   }
   unsaved = next
+  savedBefore = saved
   await updateSettings({ githubProjects: next })
-  if (unsaved === next) {
-    unsaved = null
-  }
 }
