@@ -16,7 +16,7 @@ const PLACE_AT_ONCE = 80
 // Drawn past it, to fill the screen below.
 const ROWS_BELOW = 10
 
-type Target = { worktreeId: string; index: number }
+type Target = { worktreeId: string; itemsAbove: number }
 
 /** Where the active row sits, or null when the list's first screen already shows it. */
 function activeRowBelow(
@@ -24,14 +24,15 @@ function activeRowBelow(
   firstScreen: number
 ): Target | null {
   let above = 0
-  for (const section of sections) {
+  for (const [footers, section] of sections.entries()) {
     const at = section.data.findIndex((item) => item.row.isActive)
     if (at !== -1) {
-      const index = above + at + 1
-      return index > firstScreen ? { worktreeId: section.data[at]!.row.worktreeId, index } : null
+      const rowsAbove = above + at + 1
+      return rowsAbove > firstScreen
+        ? { worktreeId: section.data[at]!.row.worktreeId, itemsAbove: rowsAbove + footers }
+        : null
     }
-    // Its header and footer are items too.
-    above += section.data.length + 2
+    above += section.data.length + 1
   }
   return null
 }
@@ -124,7 +125,7 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
     placing: place !== null,
     drawing: place
       ? {
-          initialNumToRender: Math.min(place.index + ROWS_BELOW, PLACE_AT_ONCE),
+          initialNumToRender: Math.min(place.itemsAbove + ROWS_BELOW, PLACE_AT_ONCE),
           maxToRenderPerBatch: PLACE_AT_ONCE,
           windowSize: 21
         }

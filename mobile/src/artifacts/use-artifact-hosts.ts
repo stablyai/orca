@@ -89,13 +89,9 @@ export function useArtifactHosts(
       isCurrent: (id) => matches(id, getClients().get(id))
     }
   }
-  const listing = getClients()
   return {
-    // Keeps a connected computer's last answer while asking again, or after a failed ask, so the row stays put.
-    listed: hosts.some(
-      ({ id }, index) =>
-        results[index]?.data?.enabled && listing.get(id)?.getState() === 'connected'
-    ),
+    // Keeps a listed computer's last answer while asking again, or after a failed ask, so the row stays put.
+    listed: results.some((result) => result.data?.enabled),
     // Wait for all computers before choosing one.
     offer: available(results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>
