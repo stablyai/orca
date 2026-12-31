@@ -43,6 +43,7 @@ export function registerBackendTerminalServiceIpcHandlers(options: {
   let disposed = false
 
   const disposeDaemonManagement = registerLazyDaemonManagementHandlers(registrar, {
+    backendProviderReady: options.services.awaitStartupLaunch?.(),
     awaitStartupLaunch: options.services.awaitStartupLaunch,
     async resetFolderAccess(identity) {
       const { resetDaemonFolderAccess } =
