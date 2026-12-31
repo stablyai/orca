@@ -17,7 +17,7 @@ import {
 import type { AcpPromptRequest, AcpPromptRequestObserver } from '../protocol/acp-prompt-request'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 
-export type AcpMeta = PromptRequest['_meta']
+type AcpMeta = PromptRequest['_meta']
 const withAcpMeta = (meta: AcpMeta): { _meta?: AcpMeta } => (meta ? { _meta: meta } : {})
 const ForkSessionResponseSchema = lazyZodSchema(() => z.looseObject({ sessionId: SessionIdSchema }))
 

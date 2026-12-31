@@ -232,6 +232,9 @@ importers:
       dompurify:
         specifier: 3.5.1
         version: 3.5.1
+      entities:
+        specifier: 4.5.0
+        version: 4.5.0
       expo:
         specifier: ~58.1.3
         version: 58.1.3(2eb7f2e2d3b1743b7a80921bee71d4bf)
