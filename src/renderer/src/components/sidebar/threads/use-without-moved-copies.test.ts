@@ -43,18 +43,18 @@ const makeClosedRow = (
 ): SidebarThread => {
   const pane = chatPaneKey(chat)
   const key = settledThreadKey({ host, workspace, agent: 'claude', chat, provider: null, pane })
-  const saved: SavedThread = {
+  const base = {
     key,
     host,
     workspace,
-    agent: 'claude',
+    agent: 'claude' as const,
     title: chat,
     at: 1,
     chat,
     provider: null,
-    pane,
-    ...(done ? { done: true, completionAt: 2 } : {})
+    pane
   }
+  const saved: SavedThread = done ? { ...base, done: true, completionAt: 2 } : base
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useWithoutMovedCopies only reads paneKey and saved.
   return { paneKey: `history:${key}`, paneTitle: chat, saved } as SidebarThread
 }
@@ -77,12 +77,9 @@ const movedNote = (
 
 const emitSnapshot = (hostKey: string, conversationNames: AgentSessionConversationName[]) =>
   act(() =>
-    subscriptions.get(hostKey)?.[0]?.onEvent({
-      type: 'snapshot',
-      sessions: [],
-      namingActiveSessionIds: [],
-      conversationNames
-    })
+    subscriptions
+      .get(hostKey)?.[0]
+      ?.onEvent({ type: 'snapshot', sessions: [], namingActiveSessionIds: [], conversationNames })
   )
 
 function makeHistory(
@@ -92,39 +89,33 @@ function makeHistory(
 ): ReturnType<typeof useThreadHistory> {
   const openSet = new Set(open.map((r) => r.paneKey))
   const byPane = new Map([...closedOpen, ...closedDone].map((r) => [r.paneKey, r.saved!] as const))
+  const records = { get: (pane: string) => byPane.get(pane), values: () => byPane.values() }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useWithoutMovedCopies only reads threads, doneThreads, listed, and closed.
   return {
     threads: open,
     doneThreads: [],
     listed: (paneKey: string) => openSet.has(paneKey),
-    closed: {
-      threads: closedOpen,
-      doneThreads: closedDone,
-      records: { get: (pane: string) => byPane.get(pane), values: () => byPane.values() }
-    }
+    closed: { threads: closedOpen, doneThreads: closedDone, records }
   } as never
 }
 
 beforeEach(() => {
   subscriptions.clear()
-  subscribeStatus.mockReset()
-  subscribeStatus.mockImplementation(
-    async (target: RuntimeClientTarget, onEvent: StatusHandler) => {
+  subscribeStatus
+    .mockReset()
+    .mockImplementation(async (target: RuntimeClientTarget, onEvent: StatusHandler) => {
       const key = targetKey(target)
-      const list = subscriptions.get(key) ?? []
       const entry = { target, onEvent }
-      list.push(entry)
-      subscriptions.set(key, list)
+      const list = subscriptions.get(key) ?? []
+      subscriptions.set(key, [...list, entry])
       return {
         unsubscribe: () => {
-          const idx = subscriptions.get(key)?.indexOf(entry) ?? -1
-          if (idx !== -1) {
-            subscriptions.get(key)?.splice(idx, 1)
-          }
+          const cur = subscriptions.get(key)
+          const idx = cur?.indexOf(entry) ?? -1
+          void (idx !== -1 && cur?.splice(idx, 1))
         }
       }
-    }
-  )
+    })
   useAppStore.setState({
     ...initial,
     ownLineageInstallationId: 'local-install',
@@ -190,25 +181,17 @@ it('does not subscribe to a disconnected remote host for closed rows, and subscr
   await flush()
   expect(subscribeStatus).not.toHaveBeenCalled()
 
-  act(() => {
-    useAppStore.setState({
-      runtimeStatusByEnvironmentId: new Map([
-        [
-          'office',
-          runtimeEnvironmentStatusFromSnapshot({
-            environmentId: 'office',
-            pairingRevision: 1,
-            sequence: 1,
-            checkedAt: 1,
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeHostConnectionStateForEntry only checks status presence.
-            status: { runtimeId: 'rt-office', capabilities: [] } as never,
-            verification: 'verified',
-            transport: 'ready'
-          })
-        ]
-      ])
-    })
+  const ready = runtimeEnvironmentStatusFromSnapshot({
+    environmentId: 'office',
+    pairingRevision: 1,
+    sequence: 1,
+    checkedAt: 1,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeHostConnectionStateForEntry only checks status presence.
+    status: { runtimeId: 'rt-office', capabilities: [] } as never,
+    verification: 'verified',
+    transport: 'ready'
   })
+  act(() => useAppStore.setState({ runtimeStatusByEnvironmentId: new Map([['office', ready]]) }))
   await flush()
   await flush()
   expect(subscribeStatus).toHaveBeenCalledTimes(1)
