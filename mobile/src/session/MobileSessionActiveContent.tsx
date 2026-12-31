@@ -22,7 +22,11 @@ import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mob
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
-import { TransientToast } from '../components/feedback/TransientToast'
+import { ChatToast } from './native-chat/lower-region/ChatToast'
+import {
+  ChatDockHeightContext,
+  useChatDockHeight
+} from './native-chat/lower-region/chat-dock-height'
 import { useMobileSessionContentKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca'
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
@@ -162,10 +166,13 @@ export function MobileSessionActiveContent(props: {
     toastContent,
     !(showLoadingState || showEmptyState || showOfflineState || activePendingTerminalTab)
   )
+  const chatDock = useChatDockHeight()
   const toast = (
-    <TransientToast
+    <ChatToast
       message={toastContent}
       bottomInset={0}
+      dock={chatDock}
+      floor={controller.screenLayout.insets.bottom}
       lift={keyboardLift}
       keyboard={keyboard}
     />
@@ -373,7 +380,7 @@ export function MobileSessionActiveContent(props: {
           )}
         </MountedTerminalPanes>
         {covered ? null : (
-          <>
+          <ChatDockHeightContext value={chatDock}>
             <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>
               <MobileAgentMessageProvider
                 key={JSON.stringify([hostId, executionHost, worktreeId])}
@@ -433,7 +440,7 @@ export function MobileSessionActiveContent(props: {
             {terminalLinks.terminalLinkSheet}
             {chatAccounts.sheet}
             {toast}
-          </>
+          </ChatDockHeightContext>
         )}
       </View>
       {cover}
