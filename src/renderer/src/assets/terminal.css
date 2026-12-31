@@ -497,11 +497,13 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  --foreground: var(--orca-pane-title-button-hover-fg);
-  --accent-foreground: var(--orca-pane-title-button-hover-fg);
-  --accent: var(--orca-pane-title-separator);
-  --muted-foreground: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 74%, transparent);
-  --background: transparent;
+  & > :is(button, p, span) {
+    --foreground: var(--orca-pane-title-button-hover-fg);
+    --accent-foreground: var(--orca-pane-title-button-hover-fg);
+    --accent: var(--orca-pane-title-separator);
+    --muted-foreground: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 74%, transparent);
+    --background: transparent;
+  }
 }
 
 .pane-title-bar[data-pane-header] .pane-title-text {

@@ -1,3 +1,4 @@
+import { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
 import { matchTerminalPaneAccount } from '../../terminal/identity/terminal-pane-account-match'
 import * as paths from '../../../codex/configuration/homes/codex-home-paths'
 import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
@@ -95,6 +96,26 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
     })
     vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([sleeping])
     vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([sleeping])
+    const router = createClaudeAccountRouting().install(home, () => {
+      throw new Error('unexpected launch')
+    })
+    try {
+      const alreadyThere = makeRow({
+        ...sleeping,
+        providerSession: {
+          key: 'session_id',
+          id: 'same',
+          transcriptPath: join(router.homeA.path, 'projects', 'repo', 'same.jsonl')
+        }
+      })
+      vi.mocked(runtime.parts.agents.getAgentProviderSessionRows).mockReturnValueOnce([
+        alreadyThere
+      ])
+      adapter.terminal!.resumePaneAccount = () => undefined
+      expect(await list()).toMatchObject({ action: 'offer', count: 1 })
+    } finally {
+      router.uninstall()
+    }
     adapter.terminal!.resumePaneAccount = () => 'old-account'
     const first = await list()
     assert(first.action === 'offer')
