@@ -24,6 +24,7 @@ import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import { timedSlotMessages } from './native-chat-timed-slot-messages'
 import {
   nativeChatCutZone,
+  nativeChatHasCutBounds,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import type {
@@ -307,15 +308,13 @@ function nativeChatBotChatFolds(
     }
     members = []
   }
-  const hasCut =
-    paintedCut !== undefined &&
-    (paintedCut.frozenFoldBoundarySeq !== undefined || paintedCut.openingTailSeq !== undefined)
-  let activeZone: -1 | 0 | 1 | undefined
+  const hasCut = nativeChatHasCutBounds(paintedCut)
+  let activeZone: number | undefined
   for (const slot of slots) {
     if (hasCut && slot.kind === 'message') {
       const zone = nativeChatCutZone(
         (slot.message.mergedEvents?.at(-1) ?? slot.message).journalPosition,
-        paintedCut
+        paintedCut!
       )
       if (zone !== undefined) {
         if (activeZone !== undefined && zone !== activeZone) {

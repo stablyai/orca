@@ -438,7 +438,7 @@ export function buildNativeChatTranscript(
   if (input.inSubagentSheet !== true) {
     chargeNativeChatResponseControls(drawn, typography)
   }
-  markNativeChatActivityJoins(drawn, typography)
+  markNativeChatActivityJoins(drawn, typography, paintedCut)
   markNativeChatTurnBarJoins(drawn, typography)
   return {
     slots: drawn,

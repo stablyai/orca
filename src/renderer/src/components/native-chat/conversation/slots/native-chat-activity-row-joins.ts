@@ -3,6 +3,7 @@
 // opened pull request line counts as one too. Anything else (a bubble, the agent's words, a turn's
 // bar or diff) keeps the full row gap. A slot that meets the one-line row above is born pulled up
 // into the row gap, so its estimate is right from the first draw.
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   nativeChatActivityEdges,
   type NativeChatActivityEdges
@@ -16,6 +17,10 @@ import {
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatRowRendersProse } from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
 import type { NativeChatTimedRow } from './native-chat-timed-rows'
+import {
+  nativeChatPrependBoundaryZone,
+  type NativeChatPaintedCut
+} from './native-chat-transcript-input'
 import type {
   NativeChatMessageSlot,
   NativeChatTranscriptSlot
@@ -142,21 +147,49 @@ export function markNativeChatTurnContinuations(
   }
 }
 
+function slotEdgePosition(
+  slot: NativeChatMessageSlot,
+  edge: 'top' | 'bottom'
+): NativeChatMessage['journalPosition'] {
+  const members = slot.itemNotes ?? slot.updates
+  const message = members ? (edge === 'top' ? members[0]! : members.at(-1)!) : slot.message
+  return edge === 'top'
+    ? (message.mergedEvents?.at(-1) ?? message).journalPosition
+    : message.journalPosition
+}
+
+function crossesPrependBoundary(
+  previous: NativeChatMessageSlot,
+  slot: NativeChatMessageSlot,
+  paintedCut: NativeChatPaintedCut | undefined
+): boolean {
+  const prevZone = nativeChatPrependBoundaryZone(slotEdgePosition(previous, 'bottom'), paintedCut)
+  const currZone = nativeChatPrependBoundaryZone(slotEdgePosition(slot, 'top'), paintedCut)
+  return prevZone !== undefined && currZone !== undefined && prevZone !== currZone
+}
+
 /** Marks each slot that opens on an activity row right below another (`followsActivity`). */
 export function markNativeChatActivityJoins(
   slots: readonly NativeChatTranscriptSlot[],
-  typography: NativeChatRowTypography | undefined
+  typography: NativeChatRowTypography | undefined,
+  paintedCut?: NativeChatPaintedCut
 ): void {
   const pulledUp =
     (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * (typography?.spacingScale ?? 1)
-  let previousBottom = false
+  const hasPrependBoundaries = (paintedCut?.frozenFoldBoundarySeqs?.length ?? 0) > 0
+  let previous: NativeChatMessageSlot | undefined
   for (const slot of slots) {
     const edges = activityEdges(slot)
-    if (slot.kind === 'message' && previousBottom && edges.top) {
+    if (
+      slot.kind === 'message' &&
+      previous &&
+      edges.top &&
+      (!hasPrependBoundaries || !crossesPrependBoundary(previous, slot, paintedCut))
+    ) {
       slot.followsActivity = true
       slot.estimatedHeight -= pulledUp
     }
-    previousBottom = edges.bottom
+    previous = slot.kind === 'message' && edges.bottom ? slot : undefined
   }
 }
 

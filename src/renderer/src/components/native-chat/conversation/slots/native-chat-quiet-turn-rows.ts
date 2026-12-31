@@ -16,6 +16,7 @@ import {
 import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import {
   nativeChatCutZone,
+  nativeChatHasCutBounds,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
@@ -177,11 +178,9 @@ export function nativeChatShownRows(
     turnKeys,
     workers,
     quiet,
-    eventZone:
-      paintedCut &&
-      (paintedCut.frozenFoldBoundarySeq !== undefined || paintedCut.openingTailSeq !== undefined)
-        ? (message) => nativeChatCutZone(message.journalPosition, paintedCut)
-        : undefined,
+    eventZone: nativeChatHasCutBounds(paintedCut)
+      ? (message) => nativeChatCutZone(message.journalPosition, paintedCut!)
+      : undefined,
     separatesEvents: timedAnchors
       ? (message) =>
           input.unfoldBotUpdates === true ||
