@@ -210,7 +210,7 @@ it('points Codex to the message for a SOUL.md too long to go above it', async ()
   expect(additionalContext?.orca_soul?.value).toContain('the newest one is in the message')
 })
 
-// A copy loses its quoted spans, and Antigravity then runs a command that someone only quoted.
+// Dispatch compares by identity, so a copy counts as a changed message.
 it.each([
   ['claude', claudeDispatchMessageContent, [{ type: 'text', text: 'See:\nthem: /plan now' }]],
   [
