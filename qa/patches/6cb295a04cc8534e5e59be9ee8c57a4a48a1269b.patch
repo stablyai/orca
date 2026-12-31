@@ -1,0 +1,255 @@
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-connector-contract.ts b/src/main/wsl/host-lifecycle/wsl-host-connector-contract.ts
+index 1311dff5545..891700cd81b 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-connector-contract.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-connector-contract.ts
+@@ -41,8 +41,13 @@ export type WslHostConnector = {
+   /** Liveness is deciding whether the distro stopped; its running list may be stale. */
+   isSettling(distro: string): boolean
+   disconnect(distro: string): Promise<void>
+-  /** Ends the host's terminals, orcad and its terminal daemon; never boots a stopped distro. */
+-  stopServer(distro: string, environmentId: string): Promise<WslHostServerStop>
++  /** Ends the host's terminals, orcad and its terminal daemon; never boots a stopped distro. A kept
++   *  chat refuses it before anything ends; `toRestart` refuses an unanswered count there too. */
++  stopServer(
++    distro: string,
++    environmentId: string,
++    options?: { toRestart: boolean }
++  ): Promise<WslHostServerStop>
+   /** The current name by GUID (a rename) or name; false when gone, null when unreadable. Never boots. */
+   resolveDistroName(distro: string, distroId?: string): Promise<string | false | null>
+   releaseHolder(distro: string): Promise<void>
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-connector.ts b/src/main/wsl/host-lifecycle/wsl-host-connector.ts
+index 48afaaaaa8a..9c2e64d9c27 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-connector.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-connector.ts
+@@ -274,7 +274,7 @@ export function createWslHostConnector(options: {
+         ? 'available'
+         : coldReachability(distro, environmentId),
+     disconnect: (distro) => liveness.stop(distro),
+-    stopServer: async (distro, environmentId) => {
++    stopServer: async (distro, environmentId, stopOptions) => {
+       const reachability = await coldReachability(distro, environmentId)
+       if (reachability === 'unavailable') {
+         return {
+@@ -292,6 +292,7 @@ export function createWslHostConnector(options: {
+       const target = targetFor(distro)
+       return stopWslHostServer({
+         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
++        refuseFirst: { unknownCount: stopOptions?.toRestart ?? false },
+         closeBridge: () => liveness.stop(distro),
+         decommission: decommissionWslHostOrcad(
+           target,
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-e2e-fake-connector.ts b/src/main/wsl/host-lifecycle/wsl-host-e2e-fake-connector.ts
+index a4c6d56ba91..ce820829884 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-e2e-fake-connector.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-e2e-fake-connector.ts
+@@ -156,7 +156,7 @@ export function createFakeWslHostConnector(
+     },
+     disconnect: async (distro) => dropBridge(distro, { state: 'closed' }),
+     // Use real terminal RPCs against the headless fixture server for removal proof; fake only decommission.
+-    stopServer: async (distro, environmentId) => {
++    stopServer: async (distro, environmentId, stopOptions) => {
+       // As the real connector: the fake distro always runs, so an unbridged server is reconnected
+       // to stop it, rather than read as stopped (a re-enable connects nothing).
+       if (!active.get(key(distro))) {
+@@ -164,6 +164,7 @@ export function createFakeWslHostConnector(
+       }
+       return stopWslHostServer({
+         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
++        refuseFirst: { unknownCount: stopOptions?.toRestart ?? false },
+         closeBridge: async () => {
+           if (active.delete(key(distro))) {
+             onChange(distro, null, { state: 'closed' })
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-removal.test.ts b/src/main/wsl/host-lifecycle/wsl-host-removal.test.ts
+index 84721cab671..a51a9a4ad62 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-removal.test.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-removal.test.ts
+@@ -8,7 +8,7 @@ import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/
+ import type { WslHostConnector } from './wsl-host-connector-contract'
+ import { pinnedWslHostLinuxUser, pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
+ import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
+-import { decommissionWslHostOrcad } from './wsl-host-server-stop'
++import { decommissionWslHostOrcad, stopWslHostServer } from './wsl-host-server-stop'
+ import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
+ import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
+ 
+@@ -164,6 +164,34 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
+     transport.dispose()
+   })
+ 
++  it.each([
++    { name: 'a kept chat', unknownCount: false, liveSessions: 2, liveRelays: 1 },
++    { name: 'an unanswered count before a restart', unknownCount: true, liveSessions: null }
++  ])('ends no terminal when $name keeps the server from stopping', async ({ name, ...counts }) => {
++    const { unknownCount, ...census } = counts
++    const ended: string[] = []
++    const stop = await stopWslHostServer({
++      peerDesktops: async () => ({ kind: 'none' }),
++      endTerminals: async () => {
++        ended.push(name)
++        return []
++      },
++      census: async () => ({ ...census, startedSinceActivation: 0, daemonProtocolVersion: null }),
++      refuseFirst: { unknownCount },
++      sleep: async () => {},
++      servingRuntimeId: async () => 'runtime',
++      closeBridge: async () => {},
++      decommission: async () => ({
++        outcome: 'refused',
++        verdict: 'live',
++        code: 'orcad_decommission_terminals_running',
++        reason: 'refused'
++      })
++    })
++    expect(stop.stopped).toBe(false)
++    expect(ended).toEqual([])
++  })
++
+   it('forgets it without contacting the distro', async () => {
+     const connector = unreachableConnector()
+     const forgotten = await removeWslHostServer(userDataPath, connector, record, true)
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-server-stop.ts b/src/main/wsl/host-lifecycle/wsl-host-server-stop.ts
+index 96820c54ee8..602aa39106e 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-server-stop.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-server-stop.ts
+@@ -4,7 +4,10 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+ import { errorMessage } from '#shared/errors/error-message'
+ import type { OrcadDecommissionResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-decommission'
+ import { ORCAD_MANAGED_REMOTE_PORT } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+-import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
++import {
++  countOrcadTerminals,
++  type OrcadTerminalCensus
++} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+ import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
+ import { wslHostServerStopReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+ import type { WslHostServerStop } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+@@ -39,6 +42,56 @@ type WslHostServerStopSteps = {
+   sleep?: (ms: number) => Promise<void>
+   /** A census that already waits on its own needs no retries; default 20, 250 ms apart. */
+   censusAttempts?: number
++  /** Before any terminal ends, refuse a stop the decommission would refuse too. */
++  refuseFirst?: { unknownCount: boolean }
++}
++
++async function settledCensus(
++  steps: WslHostServerStopSteps,
++  settled: (census: OrcadTerminalCensus) => boolean
++): Promise<OrcadTerminalCensus> {
++  const sleep = steps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
++  let census = await steps.census()
++  const attempts = steps.censusAttempts ?? CENSUS_ATTEMPTS
++  for (let attempt = 1; attempt < attempts && !settled(census); attempt += 1) {
++    await sleep(CENSUS_INTERVAL_MS)
++    census = await steps.census()
++  }
++  return census
++}
++
++/** A kept chat stays with the terminal daemon, so the server can't stop until the user closes it. */
++async function refusalBeforeEnding(
++  steps: WslHostServerStopSteps
++): Promise<Extract<WslHostServerStop, { stopped: false }> | null> {
++  if (!steps.refuseFirst) {
++    return null
++  }
++  const { unknownCount } = steps.refuseFirst
++  // A chat closed just now takes a moment to leave the count.
++  const census = await settledCensus(steps, ({ liveSessions, liveRelays }) =>
++    liveSessions === null ? !unknownCount : !liveRelays
++  )
++  if (census.liveSessions === null) {
++    return unknownCount
++      ? {
++          stopped: false,
++          verdict: 'unverifiable',
++          reason:
++            'Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.'
++        }
++      : null
++  }
++  const chats = census.liveRelays ?? 0
++  return chats > 0
++    ? {
++        stopped: false,
++        verdict: 'live',
++        reason:
++          `Nothing was ended: this host still has ${chats} open chat${chats === 1 ? '' : 's'}. ` +
++          `Close ${chats === 1 ? 'it' : 'them'} first, then try again. Closed chats stay in history.`
++      }
++    : null
+ }
+ 
+ function describeLeftovers(leftovers: readonly WslHostTerminalLeftover[]): string {
+@@ -48,7 +101,6 @@ function describeLeftovers(leftovers: readonly WslHostTerminalLeftover[]): strin
+ }
+ 
+ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<WslHostServerStop> {
+-  const sleep = steps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+   const problems: string[] = []
+   // Anything proven still running makes the stop `live`; only doubt leaves it `unverifiable`.
+   let provenLive = false
+@@ -73,6 +125,10 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
+       '[wsl-hosts] This WSL host’s server predates the shared-host check; removing it ends its terminals for every Orca using it.'
+     )
+   }
++  const refusal = await refusalBeforeEnding(steps)
++  if (refusal) {
++    return refusal
++  }
+   let leftovers: WslHostTerminalLeftover[] = []
+   try {
+     leftovers = await steps.endTerminals()
+@@ -80,12 +136,8 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
+     problems.push(`Orca couldn’t list the host’s terminals: ${errorMessage(error)}`)
+   }
+   // PTY close is not shell-exit proof; wait for zero-session census.
+-  let census = await steps.census()
+-  const attempts = steps.censusAttempts ?? CENSUS_ATTEMPTS
+-  for (let attempt = 1; attempt < attempts && census.liveSessions !== 0; attempt += 1) {
+-    await sleep(CENSUS_INTERVAL_MS)
+-    census = await steps.census()
+-  }
++  const census = await settledCensus(steps, ({ liveSessions }) => liveSessions === 0)
++  const terminals = countOrcadTerminals(census)
+   const servingRuntimeId = await steps.servingRuntimeId().catch(() => null)
+   await steps.closeBridge()
+   if (leftovers.length > 0) {
+@@ -95,11 +147,12 @@ export async function stopWslHostServer(steps: WslHostServerStopSteps): Promise<
+   if (census.liveSessions !== null && census.liveSessions > 0) {
+     provenLive = true
+   }
+-  if (census.liveSessions !== 0) {
++  // The decommission's own reason counts the chats.
++  if (terminals !== 0) {
+     problems.push(
+-      census.liveSessions === null
++      terminals === null
+         ? 'The terminal daemon did not answer a session count.'
+-        : `${census.liveSessions} terminal session${census.liveSessions === 1 ? '' : 's'} kept running.`
++        : `${terminals} terminal session${terminals === 1 ? '' : 's'} kept running.`
+     )
+   }
+   // Decommission still verifies/refuses live sessions; retain its evidence.
+diff --git a/src/main/wsl/host-lifecycle/wsl-host-user-connect.ts b/src/main/wsl/host-lifecycle/wsl-host-user-connect.ts
+index 797479fcdf9..f66b35130fa 100644
+--- a/src/main/wsl/host-lifecycle/wsl-host-user-connect.ts
++++ b/src/main/wsl/host-lifecycle/wsl-host-user-connect.ts
+@@ -121,7 +121,7 @@ async function connectWslHost(
+   } finally {
+     port.removing.delete(environmentId)
+   }
+-  // The stop closed the bridge even when it refused: reconnect, so the host is never left off.
++  // Most refusals still closed the bridge: reconnect, so the host is never left off.
+   if (!refused) {
+     await port.connector.connect(distro, { endOnStop: true })
+     return
+@@ -134,7 +134,7 @@ async function stopServerForRestart(
+   connector: WslHostConnector,
+   record: WslHostDeploymentRecord
+ ): Promise<void> {
+-  const stop = await connector.stopServer(record.distro, record.environmentId)
++  const stop = await connector.stopServer(record.distro, record.environmentId, { toRestart: true })
+   if (!stop.stopped) {
+     throw new Error(stop.reason)
+   }
