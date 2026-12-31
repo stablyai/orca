@@ -73,8 +73,8 @@ function sharedServerKind(environment: KnownRuntimeEnvironment): WslSharedServer
 /** As Settings lists it: a server managed over SSH goes by its SSH host's name there. */
 function listedServerName(environment: KnownRuntimeEnvironment): string {
   const targetId = getOrcadSshDeployment(environment)?.sshTargetId
-  const target = targetId ? getSshTargetRegistryStore()?.getTarget(targetId) : undefined
-  return target?.label ?? environment.name
+  const targets = targetId ? getSshTargetRegistryStore()?.listTargets() : undefined
+  return targets?.find(({ id }) => id === targetId)?.label ?? environment.name
 }
 
 /** The shared-server refusal for adding `distro`, or null when no paired server shares its orcad. */
