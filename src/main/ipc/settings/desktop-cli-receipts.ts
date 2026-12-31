@@ -1,6 +1,5 @@
 import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { join } from 'node:path'
-import { ipcMain } from 'electron'
 import { evaluateRuntimeStatusCompat } from '#shared/remote-runtime/protocol/protocol-compat'
 import {
   DesktopReceiptInbox,
@@ -15,14 +14,12 @@ import { getPublishedHostDescriptor } from '../../runtime/hosts/platform-probe/h
 import { onRuntimeEnvironmentRemoved } from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { sharedControlConnections } from '../../runtime/environments/connections/runtime-environment-connection-caches'
 import { getRuntimeEnvironmentTransportGeneration as generation } from '../../runtime/environments/connections/runtime-environment-transport-generation'
-import { isFullTrustUIRendererMainFrame } from '../ui'
-import { sendToAllFullWindows } from '../../window/app-window-routing'
 import { receiptFeed } from '../../runtime/environments/status/receipt-feed'
 
-export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
+export function createDesktopReceipts(runtime: OrcaRuntimeService, changed: () => void) {
   const root = getProfileUserDataPath()
-  const active = () => root === getProfileUserDataPath()
-  const changed = () => sendToAllFullWindows('agentCliAutoUpdate:receiptsChanged', null)
+  let disposed = false
+  const active = () => !disposed && root === getProfileUserDataPath()
   const inbox = new DesktopReceiptInbox(join(root, 'cli-notices.json'), changed, active)
   const warn = (e: unknown) => console.warn('[CLI receipts] unavailable', e)
   const local = async () => {
@@ -37,18 +34,18 @@ export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
     }
   }
   void local().catch(warn)
-  onAgentCliUpdateFinished(
+  const stopUpdates = onAgentCliUpdateFinished(
     () =>
       void local()
         .then(() => inbox.invalidate(''))
         .catch(warn)
   )
-  onRuntimeEnvironmentRemoved(
+  const stopRemovals = onRuntimeEnvironmentRemoved(
     (env) => void inbox.connect(env, undefined, undefined, true).catch(warn)
   )
-  receiptFeed.finished = (env) => inbox.invalidate(env)
+  const finished = (env: string) => inbox.invalidate(env)
   const hints = new WeakMap<object, string>()
-  receiptFeed.status = (s) => {
+  const statusChanged: NonNullable<typeof receiptFeed.status> = (s) => {
     const { environmentId: env, status, verification, transport } = s
     if (
       status &&
@@ -110,8 +107,11 @@ export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
     const target = { env, id, current, call, pairing }
     void inbox.connect(env, target, hint).catch(warn)
   }
-  ipcMain.handle('agentCliAutoUpdate:receipts', (event, action, id, parent) => {
-    if (!active() || !isFullTrustUIRendererMainFrame(event)) {
+  receiptFeed.finished = finished
+  receiptFeed.status = statusChanged
+
+  function handle(action: unknown, id?: unknown, parent?: unknown) {
+    if (!active()) {
       throw new Error('Desktop required')
     }
     if (action === 'mute' && typeof id === 'boolean') {
@@ -124,5 +124,18 @@ export function registerDesktopReceipts(runtime: OrcaRuntimeService) {
       throw new Error('Invalid CLI receipt action')
     }
     return inbox.read()
-  })
+  }
+
+  return {
+    handle,
+    dispose() {
+      disposed = true
+      stopUpdates()
+      stopRemovals()
+      if (receiptFeed.status === statusChanged) {
+        delete receiptFeed.status
+        delete receiptFeed.finished
+      }
+    }
+  }
 }

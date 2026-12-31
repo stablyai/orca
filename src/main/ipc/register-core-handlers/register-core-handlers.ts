@@ -1,4 +1,4 @@
-import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
+import { createDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
@@ -181,7 +181,15 @@ export async function registerCoreHandlers({
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
     app.once('will-quit', registerAgentCliAutoUpdate(runtime, store, ipcMain))
-    registerDesktopReceipts(runtime)
+    const receipts = createDesktopReceipts(runtime, () =>
+      sendToAllFullWindows('agentCliAutoUpdate:receiptsChanged', null)
+    )
+    ipcMain.handle('agentCliAutoUpdate:receipts', (event, action, id, parent) => {
+      if (!isFullTrustUIRendererMainFrame(event)) {
+        throw new Error('Desktop required')
+      }
+      return receipts.handle(action, id, parent)
+    })
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
     if (automations) {
