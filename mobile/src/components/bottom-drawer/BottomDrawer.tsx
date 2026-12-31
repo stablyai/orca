@@ -46,6 +46,8 @@ type Props = {
   dismissible?: boolean
   /** Asked for a close `dismissible` holds back, e.g. to offer dropping unsaved edits. */
   onDismissBlocked?: () => void
+  /** Stands in the content's place while set, e.g. whether to drop unsaved edits. */
+  question?: ReactNode
   dragContentToDismiss?: boolean
   contentScrollable?: boolean
   // Stable outer frame keeps docked input above keyboard while results reflow; content-sized sheets move it on every list change.
@@ -64,7 +66,15 @@ type Props = {
 const SHOWN = 'shown'
 const sheetKey = () => SHOWN
 
-export function BottomDrawer({ visible, onClose, onAfterClose, children, ...drawerProps }: Props) {
+export function BottomDrawer({
+  visible,
+  onClose,
+  onAfterClose,
+  question,
+  children: content,
+  ...drawerProps
+}: Props) {
+  const children = question ?? content
   // A closing sheet leaves as it was: its parent has often cleared what the children draw.
   const shown = useRef(children)
   useLayoutEffect(() => {

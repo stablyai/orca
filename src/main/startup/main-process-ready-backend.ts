@@ -7,6 +7,7 @@ import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
 } from '#shared/runtime/desktop-bun-aot-runtime'
+import { forwardBackendAppearance } from '../ipc/runtime-client/backend-appearance'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -350,6 +351,7 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.invalidate()
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
+  const appearanceConnectionChanged = forwardBackendAppearance(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     if (connected && state.deepLinks.hasPendingBotLink()) {
       sendToMainWindow('ui:botLinkPending')
@@ -358,6 +360,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
@@ -434,6 +437,7 @@ export async function initializeBackendOwnedMainProcessReady(
     backendTrayAndQuit.dispose()
     disposePowerSignals()
     disposeFocusAndWslSignals()
+    appearanceConnectionChanged(false)
     disposeUiChromeBridge()
     stopHttp1Sync?.()
     disposeNativeSettingsEffects()
