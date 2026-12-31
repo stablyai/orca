@@ -171,7 +171,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     return false
   })
   const handleFocus = useEffectEvent((view: EditorView, focused: boolean): boolean => {
-    if (!composition.resetting) {
+    // An open sheet takes the focus back before this runs; asking for it again would never end.
+    const taken = focused && document.activeElement !== view.dom
+    if (!composition.resetting && !taken) {
       if (focused) {
         // Register with RN Web so Keyboard.dismiss() blurs this contenteditable field too.
         TextInput.State?.focusTextInput?.(asTextInput(view.dom))
