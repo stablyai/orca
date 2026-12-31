@@ -138,7 +138,7 @@ it('refuses a send over a scrolled terminal draft that no clear can empty', asyn
     const draft = Array.from({ length: lines }, (_, index) => `line ${index + 1}`).join('\r\n  ')
     const written = Promise.withResolvers<void>()
     terminal.write(
-      `\x1b[H\x1b[2J${'─'.repeat(80)}\r\n❯ \x1b7${draft}\r\n─── ↓ 9 more ${'─'.repeat(67)}\x1b8`,
+      `\x1b[H\x1b[2J─── ↑ 1 more ${'─'.repeat(67)}\r\n  \x1b7${draft}\r\n─── ↓ 2 more ${'─'.repeat(67)}\x1b8`,
       written.resolve
     )
     await vi.advanceTimersByTimeAsync(50)
@@ -148,8 +148,8 @@ it('refuses a send over a scrolled terminal draft that no clear can empty', asyn
       .clearInput
   }
   try {
-    expect(await clearFor(18)).toBeNull()
-    expect(await clearFor(3)).toHaveLength(58)
+    expect(await clearFor(13)).toBeNull()
+    expect(await clearFor(10)).toHaveLength(58)
   } finally {
     terminal.dispose()
   }

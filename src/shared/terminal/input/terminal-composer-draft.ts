@@ -39,8 +39,9 @@ export type TerminalComposerDraft = {
   cursorRow: number
   endRow: number
   promptGlyph: '❯' | '›' | '»'
-  /** Claude's composer shows only `text` of a taller draft. */
-  scrolled?: boolean
+  /** Set when Claude's composer shows only `text` of a taller draft: `text`, padded with empty lines for the
+   *  other rows, so that its line count is the whole draft's height. */
+  scrolledText?: string
 }
 
 type TerminalComposerMatch = TerminalComposerDraft & { placeholder: boolean }
@@ -48,8 +49,10 @@ type TerminalComposerMatch = TerminalComposerDraft & { placeholder: boolean }
 const COMPOSER_PROMPT_PREFIX = /^(?:\s*[\u276F\u203A\u00BB]\s?|!(?:\s|$))/
 export const COMPOSER_FRAME_LINE = /^[\u2500\u2501-]{8,}\s*$/
 // Full-screen Claude scrolls a tall draft, prompt glyph included; its rules then count the rows out of view.
-const ROWS_HIDDEN_ABOVE = /^\u2500+ \u2191 \d+ more /
-const ROWS_HIDDEN_BELOW = /^\u2500+ \u2193 \d+ more /
+const ROWS_HIDDEN_ABOVE = /^\u2500+ \u2191 (\d+) more /
+const ROWS_HIDDEN_BELOW = /^\u2500+ \u2193 (\d+) more /
+// More rows than any clear can empty; a higher count, which a screen can fake, says nothing more.
+const MAX_COUNTED_ROWS = 20
 export const COMPOSER_TOP_FRAME_PREFIX = /^(?:[\u2500\u2501-]{8,}|\u2500+ \u2191 \d+ more )/
 // Codex can follow the model with reasoning effort and service tier (`gpt-5.4 high Fast`).
 const CODEX_FOOTER_LINE = /^\s*(?:gpt-\S+|o\d\S*)(?:\s+[\w-]+){0,2}\s+[\u00B7\u2022]\s+\S.*$/i
@@ -287,6 +290,15 @@ function isClaudePrompt(
   )
 }
 
+function hiddenRowCount(rule: RegExp, row = ''): number {
+  return Number(rule.exec(row)?.[1] ?? 0)
+}
+
+function padToRowCount(text: string, rowCount: number): string {
+  const missing = Math.min(rowCount, MAX_COUNTED_ROWS) - text.split('\n').length
+  return text + '\n'.repeat(Math.max(0, missing))
+}
+
 function detectTerminalComposer(
   context: TerminalCursorContext | null | undefined,
   typedOnly = false
@@ -314,12 +326,16 @@ function detectTerminalComposer(
     frameIndex += 1
   }
   const closedByFrame = frameIndex === bottomFrame
-  const hiddenBelow = closedByFrame && ROWS_HIDDEN_BELOW.test(context.rowsBelow[bottomFrame] ?? '')
+  const hiddenBelow = closedByFrame
+    ? hiddenRowCount(ROWS_HIDDEN_BELOW, context.rowsBelow[bottomFrame])
+    : 0
   for (let index = cursorIndex; index >= 0; index -= 1) {
     const row = context.rows[index] ?? ''
     const shell = shellPromptGlyph(context, index, closedByFrame)
-    const hiddenAbove = closedByFrame && ROWS_HIDDEN_ABOVE.test(context.rows[index - 1] ?? '')
-    const scrolled = hiddenAbove || hiddenBelow
+    const hiddenAbove = closedByFrame
+      ? hiddenRowCount(ROWS_HIDDEN_ABOVE, context.rows[index - 1])
+      : 0
+    const scrolled = hiddenAbove + hiddenBelow > 0
     const matched = shell ?? (hiddenAbove ? '❯' : row.match(/^\s*([\u276F\u203A\u00BB])/)?.[1])
     const glyph = (['❯', '›', '»'] as const).find((candidate) => candidate === matched)
     // Why the walk goes on otherwise: a line of the draft can start with a prompt sign too, as a command
@@ -381,6 +397,7 @@ function detectTerminalComposer(
       if (!text && !placeholder && !typedOnly && !scrolled) {
         return null
       }
+      const visibleRows = cursorIndex - index + 1 + bottomFrame
       return {
         text,
         promptRow: context.cursorViewportRow - (cursorIndex - index),
@@ -388,7 +405,9 @@ function detectTerminalComposer(
         endRow: context.cursorViewportRow + continuationRows.length,
         promptGlyph: glyph,
         placeholder: !text && placeholder,
-        scrolled
+        scrolledText: scrolled
+          ? padToRowCount(text, hiddenAbove + visibleRows + hiddenBelow)
+          : undefined
       }
     }
     if (row.length > 0 && context.rowsWrapped?.[index] !== true && !/^\s/.test(row)) {
@@ -415,7 +434,7 @@ export function detectTerminalComposerDraft(
     cursorRow: match.cursorRow,
     endRow: match.endRow,
     promptGlyph: match.promptGlyph,
-    scrolled: match.scrolled
+    scrolledText: match.scrolledText
   }
 }
 
@@ -428,7 +447,7 @@ export function readTerminalComposerTypedText(
     return dsh.text
   }
   const match = detectTerminalComposer(context, true)
-  return match && !match.scrolled ? match.text : null
+  return match && match.scrolledText === undefined ? match.text : null
 }
 
 // Frames the draft reader does not accept: Grok's box, and Muse's rule with its voice hint.

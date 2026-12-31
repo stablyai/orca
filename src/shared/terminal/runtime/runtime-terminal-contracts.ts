@@ -219,7 +219,8 @@ export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tai
   lines: string[]
   /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
   composerDraft?: string
-  /** What the composer shows of a draft too tall to show whole; both draft fields are then left out. */
+  /** What the composer shows of a draft too tall to show whole, with empty lines for the hidden rows; both
+   *  draft fields are then left out. */
   composerScrolledPart?: string
 }
 

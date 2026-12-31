@@ -48,7 +48,7 @@ export function agentComposerHoldsUnsentText(
   }
   // Why the fallback: a draft taller than its composer reads as null typed text (#51750).
   const painted = detectTerminalComposerDraft(context)
-  return painted?.scrolled === true || (agent === 'codex' && Boolean(painted?.text))
+  return painted?.scrolledText !== undefined || (agent === 'codex' && Boolean(painted?.text))
 }
 
 /** `agentComposerHoldsUnsentText` for a refusal with no time limit: text right of the cursor may be

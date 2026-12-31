@@ -9,7 +9,8 @@ import {
 type ReadTerminalDraftOptions = {
   /** Also report '' for empty Grok and Muse boxes, which sends treat as unreadable. */
   detectEmptyFrame?: boolean
-  /** Report the visible part of a draft too tall to show whole, which otherwise reads as null. */
+  /** Report the visible part of a draft too tall to show whole, which otherwise reads as null; empty
+   *  lines stand for its hidden rows. */
   scrolledPart?: boolean
 }
 export type ReadTerminalDraft = (options?: ReadTerminalDraftOptions) => string | null
@@ -68,6 +69,5 @@ export function readTerminalComposerDraft(
   if (options.detectEmptyFrame && isFramedTerminalComposerEmpty(context)) {
     return ''
   }
-  const composer = options.scrolledPart ? detectTerminalComposerDraft(context) : null
-  return composer?.scrolled ? composer.text : null
+  return (options.scrolledPart && detectTerminalComposerDraft(context)?.scrolledText) || null
 }

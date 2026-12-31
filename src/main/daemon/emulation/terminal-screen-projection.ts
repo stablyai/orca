@@ -43,8 +43,8 @@ function projectComposer(
     detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
   // Why not part of a draft: a client sizes its clear by `draft` and would leave the hidden rows behind,
   // and a check before Enter would take that part for the whole.
-  const scrolledPart = composer?.scrolled ? composer.text : undefined
-  const region = composer?.scrolled ? null : composer
+  const scrolledPart = composer?.scrolledText
+  const region = scrolledPart === undefined ? composer : null
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
   // A projection has no agent, so MiniMax Code's editor is known by its rules around the `›` row.
   const typed =

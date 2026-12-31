@@ -72,12 +72,11 @@ it('reads a draft whole, past a prompt sign copied into it, or not at all', asyn
   }
 })
 
-it('hands a phone the visible part of a scrolled draft only when that is too tall to clear', async () => {
+it('hands a phone the visible part of a scrolled draft only when the whole is too tall to clear', async () => {
   const emulator = new HeadlessEmulator({ cols: 80, rows: 40 })
-  const hiddenRows = `─── ↓ 9 more ${'─'.repeat(67)}`
-  const read = async (lines: string[]) => {
+  const read = async (lines: string[], hiddenRows: number) => {
     await emulator.write(
-      `\x1b[H\x1b[2J${FRAME}\r\n❯ \x1b7${lines.join('\r\n  ')}\r\n${hiddenRows}\x1b8`
+      `\x1b[H\x1b[2J${FRAME}\r\n❯ \x1b7${lines.join('\r\n  ')}\r\n─── ↓ ${hiddenRows} more ${'─'.repeat(67)}\x1b8`
     )
     const projection = projectTerminalVisibleLines(emulator)
     // A check before Enter must not take the part for the whole.
@@ -87,8 +86,9 @@ it('hands a phone the visible part of a scrolled draft only when that is too tal
   }
   try {
     const tall = Array.from({ length: 18 }, (_, index) => `line ${index + 1}`)
-    expect((await read(tall)).draft).toBe(tall.join('\n'))
-    expect(await read(tall.slice(0, 3))).not.toHaveProperty('draft')
+    expect((await read(tall, 2)).draft).toBe(`${tall.join('\n')}\n\n`)
+    expect((await read(tall.slice(0, 15), 1)).draft).toBe(`${tall.slice(0, 15).join('\n')}\n`)
+    expect(await read(tall.slice(0, 10), 3)).not.toHaveProperty('draft')
   } finally {
     emulator.dispose()
   }
