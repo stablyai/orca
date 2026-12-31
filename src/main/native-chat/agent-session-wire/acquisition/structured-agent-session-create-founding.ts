@@ -222,7 +222,12 @@ export async function foundConversation(
       if (first) {
         await options.beforeFirstMessage?.()
         const send = () => {
-          assertChatTakesSend(context, sessionId, true)
+          assertChatTakesSend(
+            context,
+            sessionId,
+            true,
+            agentSessionConversationView(candidate.record)
+          )
           return performSend(
             {
               sessionId,

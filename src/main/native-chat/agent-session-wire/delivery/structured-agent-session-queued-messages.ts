@@ -154,7 +154,11 @@ export class StructuredAgentSessionQueuedMessageDrain {
                 card.targetSelection.agent,
                 this.deps.getRecord(sessionId)?.provider
               )
-            if (!updateAllowsSend(this.deps, sessionId, switchesAgent)) {
+            // A pause or an update can land while the claim waits.
+            if (
+              this.deps.chatPaused?.(sessionId) ||
+              !updateAllowsSend(this.deps, sessionId, switchesAgent)
+            ) {
               throw new QueuedMessageAdmissionUnavailableError(
                 new TerminalUpdateAdmissionClosedError()
               )

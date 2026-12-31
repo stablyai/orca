@@ -1,5 +1,6 @@
 // A paused bot's own chats start no turn and take no orchestration mail; resuming delivers what they held.
 import type { Bot } from '#shared/bot-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -17,14 +18,22 @@ type BotMailRuntime = {
 }
 
 /** The paused bot `sessionId` is an own chat of: nothing starts there and its mail waits unread until
- *  the bot is resumed. Workers running in the bot's home go on and keep taking theirs. */
-export function pausedBotOfChat(runtime: BotMailRuntime, sessionId: string): Bot | null {
-  const bot = botOfSession(runtime.parts.bots.records, sessionId)
+ *  the bot is resumed. Workers running in the bot's home go on and keep taking theirs.
+ *  `founding` is the record of a chat not saved yet. */
+export function pausedBotOfChat(
+  runtime: BotMailRuntime,
+  sessionId: string,
+  founding?: AgentSessionConversationView
+): Bot | null {
+  const { records } = runtime.parts.bots
+  const bot = founding
+    ? botOfHomeWorkspace(records.list(), founding.location.workspaceId)
+    : botOfSession(records, sessionId)
   if (!bot?.paused) {
     return null
   }
   const store = readAgentSessionRecordStore()
-  const record = store?.getRecord(sessionId)
+  const record = founding ?? store?.getRecord(sessionId)
   return store &&
     record &&
     isBotOwnChat(record, runtime.parts.orchestration.getOrchestrationDb(), store)

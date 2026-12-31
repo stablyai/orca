@@ -19,9 +19,15 @@ export async function stopPausedBot(
   const open = new Set([...host.loadedSessionIds(), ...host.startingSessionIds()])
   const stops = [...open].map(async (sessionId) => {
     if (loadedBotGroupMemberBotId(runtime, sessionId) === bot.id) {
-      await stopGroupSeat(runtime, host, sessionId, bot.id)
+      const groups = loadedBotGroups(runtime)
+      const seat = groups?.store.memberOf(sessionId)
+      await stopChat(
+        host,
+        sessionId,
+        seat ? () => groups?.stop(seat.group.id, bot.id, seat.threadId) : undefined
+      )
     } else if (pausedBotOfChat(runtime, sessionId)?.id === bot.id) {
-      await stopOwnChat(host, sessionId)
+      await stopChat(host, sessionId)
     }
   })
   for (const stop of await Promise.allSettled(stops)) {
@@ -31,27 +37,17 @@ export async function stopPausedBot(
   }
 }
 
-async function isWorking(host: StructuredAgentSessionHost, sessionId: string): Promise<boolean> {
-  const work = await host.currentWork(sessionId)
-  return work !== null && (work.working() || work.hasActionablePrompt())
-}
-
-async function stopGroupSeat(
-  runtime: OrcaRuntimeService,
+/** `stopSeat` is the group's own Stop, which also settles the round. */
+async function stopChat(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  botId: string
+  stopSeat?: () => unknown
 ): Promise<void> {
-  const groups = loadedBotGroups(runtime)
-  const seat = groups?.store.memberOf(sessionId)
-  if (groups && seat && (await isWorking(host, sessionId))) {
-    await groups.stop(seat.group.id, botId, seat.threadId)
-  }
-}
-
-async function stopOwnChat(host: StructuredAgentSessionHost, sessionId: string): Promise<void> {
-  const working = await isWorking(host, sessionId)
-  if (working || host.hasChildWorkOpen(sessionId)) {
+  const work = await host.currentWork(sessionId)
+  const working = work !== null && (work.working() || work.hasActionablePrompt())
+  if (working && stopSeat) {
+    await stopSeat()
+  } else if (working || host.hasChildWorkOpen(sessionId)) {
     const stops = working ? {} : { scope: 'background-tasks' as const }
     const mutation = envelope(host, { sessionId }, 'agentSession.cancel', stops)
     if (mutation) {

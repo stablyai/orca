@@ -34,7 +34,7 @@ async function pausableChat() {
       workspaceId: folderWorkspaceKey('pip-home'),
       workspaceKind: 'folder'
     },
-    hostDeps: { chatPaused: (id) => pausedBotOfChat(runtime, id) !== null }
+    hostDeps: { chatPaused: (id, founding) => pausedBotOfChat(runtime, id, founding) !== null }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
