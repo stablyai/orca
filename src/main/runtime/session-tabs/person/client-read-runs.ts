@@ -56,7 +56,8 @@ export class ClientReadRuns {
   /** The background run behind a row, whoever reads it, until it gets its tab. */
   runWithoutTab(rowId: string) {
     const run = this.runOf(rowId)
-    return run && !run.reopenedAt ? run : null
+    // A run shown as a tab by an older Orca has no `reopenedAt`.
+    return run && !run.reopenedAt && placeOf(run.sessionId) !== 'tab' ? run : null
   }
 
   close(client: string | undefined, rowId: string): boolean {
