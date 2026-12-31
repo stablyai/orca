@@ -343,7 +343,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
         },
         readFailed: () => syncUnsavedFromLive(created, snapshot(created), true),
         restore: (value) => restore(created, value),
-        adopt: (value) => adoptSavedTabs(source, created, value)
+        adopt: (value) => moveReopened(adoptSavedTabs(source, created, value))
       })
     }
     workspace = created

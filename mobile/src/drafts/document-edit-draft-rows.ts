@@ -3,6 +3,7 @@ import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec
 import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   durableDraftRow,
+  fitsDeviceStore,
   keepDurableDraftRow,
   pageDraftRowBackend,
   releaseDurableDraftRow,
@@ -57,10 +58,11 @@ const bumpDiscardVersion = (key: string): void => {
   }
 }
 
-const adoptedListeners = new Map<string, Set<() => void>>()
+type AdoptedListener = (before: DocumentEditDraft | null, now: DocumentEditDraft | null) => void
+const adoptedListeners = new Map<string, Set<AdoptedListener>>()
 
 /** Tells an open editor that another page changed its saved edits, so it decides again what to offer. */
-export function onDocumentEditDraftAdopted(key: string, listener: () => void): () => void {
+export function onDocumentEditDraftAdopted(key: string, listener: AdoptedListener): () => void {
   const listeners = adoptedListeners.get(key) ?? new Set()
   adoptedListeners.set(key, listeners.add(listener))
   return () => {
@@ -111,13 +113,14 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
           const ours = documentEditDraftSchema.safeParse(before).data ?? null
           const theirs = documentEditDraftSchema.safeParse(value).data ?? null
           // A draft past the store's cap comes back shrunk, which is no other page's doing.
+          const kept = ours && !fitsDeviceStore(ours) ? shrinkDocumentEditDraft(ours) : ours
           if (
             canonicalJson(created.draft) === canonicalJson(ours) &&
-            canonicalJson(theirs) !== canonicalJson(shrinkDocumentEditDraft(ours))
+            canonicalJson(theirs) !== canonicalJson(kept)
           ) {
             created.draft = theirs
             created.offered = null
-            adoptedListeners.get(key)?.forEach((listener) => listener())
+            adoptedListeners.get(key)?.forEach((listener) => listener(ours, theirs))
           }
         }
       })

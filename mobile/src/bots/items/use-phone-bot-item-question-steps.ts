@@ -14,7 +14,7 @@ import {
 } from '#shared/bots/items/use-bot-item-question-steps'
 import { readDurableDraftFields, useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
-import { pairedHostIdOfBotsKey } from '../core/host-bots-key'
+import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
 
 // The item is named first, by the key of its host.
 const SCOPE_PREFIX = botItemHeldAnswersScope('', '').slice(0, -1)

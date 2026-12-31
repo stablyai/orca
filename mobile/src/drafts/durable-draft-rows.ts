@@ -63,9 +63,9 @@ type Row = {
   unconfirmed: Set<string>
   // The last read failed, so the row is not written: it could hold another page's text.
   behind: boolean
-  // Another page is over this one and may be writing the row.
-  covered: boolean
-  // Called once this page is in front again.
+  // Another page may be writing the row now.
+  shared: boolean
+  // Called once it no longer is.
   returns: (() => void)[]
   unfollow: (() => void) | undefined
   // The last write didn't land, so the store may still hold what it was replacing.
@@ -263,25 +263,14 @@ async function adoptOtherPages(row: Row): Promise<void> {
   tried.forEach((hash) => row.unconfirmed.delete(hash))
 }
 
-/** `live` with every field that only another page changed, from `before` to `saved`. */
-export function withOtherPagesFields<T>(
-  live: Readonly<Record<string, T>>,
-  saved: Readonly<Record<string, T>>,
-  before: Readonly<Record<string, T>>
-): Record<string, T> {
-  const taken = Object.entries(saved).filter(([name]) => live[name] === before[name])
-  const own = Object.entries(live).filter(([name, value]) => value !== before[name])
-  return Object.fromEntries([...taken, ...own])
-}
-
 function followOtherPages(row: Row): void {
   row.unfollow?.()
-  row.unfollow = row.backend?.followOtherPages?.((covered) => {
-    row.covered = covered
-    if (covered) {
-      flushPendingDraftRow(row.handle.key)
-    } else {
-      void row.handle.load()
+  row.unfollow = row.backend?.followOtherPages?.((writing) => {
+    row.shared = writing
+    flushPendingDraftRow(row.handle.key)
+    // Not joined to a read already on its way, which may be from before the other page's save.
+    void enqueue(row, () => load(row))
+    if (!writing) {
       row.returns.splice(0).forEach((resolve) => resolve())
     }
   })
@@ -367,7 +356,7 @@ function flush(row: Row, hiding = false): void {
     row.writeQueued = false
     row.hidingQueued = false
     // Going away may leave no time for a read and its reply before the write.
-    if (!queuedHiding || row.state !== 'loaded' || row.behind || row.covered) {
+    if (!queuedHiding || row.state !== 'loaded' || row.behind || row.shared) {
       await load(row, queuedHiding)
     }
     if (row.behind) {
@@ -393,21 +382,21 @@ export function holdsSharedDraftRow(key: string): boolean {
   return rows.get(key)?.backend?.followOtherPages !== undefined
 }
 
-/** Settles once this page is in front and has read what other pages saved; undefined for a row only it writes. */
+/** Settles once no other page writes the row and this one has read it; undefined for a row only it writes. */
 export function catchUpSharedDraftRow(key: string): Promise<void> | undefined {
   const row = rows.get(key)
   if (!row?.backend?.followOtherPages) {
     return undefined
   }
   const catchUp = async (): Promise<void> => {
-    if (row.covered) {
+    if (row.shared) {
       await new Promise<void>((resolve) => row.returns.push(resolve))
     }
-    await row.handle.load()
+    await enqueue(row, () => load(row))
     if (row.behind) {
       await new Promise((resolve) => setTimeout(resolve, READ_RETRY_MS))
     }
-    if (row.covered || row.behind) {
+    if (row.shared || row.behind) {
       await catchUp()
     }
   }
@@ -444,7 +433,7 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
     confirmed: 'null',
     unconfirmed: new Set(),
     behind: false,
-    covered: false,
+    shared: false,
     returns: [],
     unfollow: undefined,
     writeFailed: false,
@@ -474,6 +463,7 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
         row.state === 'loaded' &&
         (row.backend !== MEMORY_BACKEND || value === null || allowMemoryOnly) &&
         !row.writeFailed &&
+        !row.behind &&
         row.latestSnapshot === JSON.stringify(value),
       refreshIfIdle: () => {
         if (
@@ -493,9 +483,11 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
       },
       tryEarlySave: () => {
         // An oversized draft can still block a reload without needing another snapshot.
-        if (!row.steps && !row.behind && !row.covered && (row.timer !== null || row.writeFailed)) {
+        if (!row.steps && !row.behind && !row.shared && (row.timer !== null || row.writeFailed)) {
           // A lost early reply must not block the scheduled save or next edit.
-          row.backend?.startEarlyWrite?.(key, (claim) => write(row, claim))
+          row.backend?.startEarlyWrite?.(splitDraftRowKey(key).storeKey, (claim) =>
+            write(row, claim)
+          )
         }
       },
       save: (timing, edited) => {

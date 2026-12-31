@@ -12,7 +12,6 @@ import {
 } from '../../conversation/mobile-native-chat-eligibility'
 import { isRecord } from '#shared/validation/record'
 import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
-import { pairedHostIdOfBotsKey } from '../../../../bots/core/host-bots-key'
 
 // Bump when a stored shape changes: other versions read as a miss.
 export const STORED_TRANSCRIPT_VERSION = 1
@@ -69,7 +68,8 @@ export function chatIdentityHostId(identity: string): string {
     return ''
   }
   const [hostId] = listIn(source)
-  return typeof hostId === 'string' ? hostId : (pairedHostIdOfBotsKey(source) ?? '')
+  // A group's source is its `hostBotsKey`.
+  return typeof hostId === 'string' ? hostId : (source.split('\n')[0] ?? '')
 }
 
 /** The identity a stored tab's chat reads under, or null when the tab names no chat. */

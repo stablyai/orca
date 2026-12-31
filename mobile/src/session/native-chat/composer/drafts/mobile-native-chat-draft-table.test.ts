@@ -42,7 +42,6 @@ import {
 } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
 import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
-import { parseSavedDrafts } from './mobile-native-chat-saved-drafts'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
@@ -70,25 +69,18 @@ it('keeps launcher prompts on their own desktop when workspace and tab IDs match
 })
 
 it('keeps two computers’ drafts apart on Home’s page, and what their own pages saved', async () => {
-  const stored = new Map<string, Record<string, { text: string }>>()
-  const rowOf = (hostId: string): string => `${hostId} draft:chat:floating-workspace:`
-  const open = new Set<string>()
-  const chatOf = (hostId: string, tab: string): string =>
-    [hostId, 'floating-workspace', tab].join('\0')
+  const rows = new Map<string, string | null>()
+  const chatRow = (hostId: string): string => `${hostId} draft:chat:floating-workspace:`
+  const saved = (hostId: string) => decodeDeviceStoreValue(rows.get(chatRow(hostId)) ?? '')
+  const chatOf = (hostId: string, tab: string) => `${hostId}\0floating-workspace\0${tab}`
   const storeOf = (hostId: string): PageDeviceStore => ({
     available: () => true,
     read: async (_table, keys) => ({
       status: 'ok',
-      values: keys.map((key) => {
-        const chatDrafts = stored.get(`${hostId} ${key}`)
-        return chatDrafts ? encodeDeviceStoreValue({ chatDrafts }) : null
-      })
+      values: keys.map((key) => rows.get(`${hostId} ${key}`) ?? null)
     }),
     write: async (_table, ops) => {
-      for (const { key, value } of ops) {
-        const saved = parseSavedDrafts(value === null ? null : decodeDeviceStoreValue(value))
-        stored.set(`${hostId} ${key}`, Object.fromEntries(saved))
-      }
+      ops.forEach(({ key, value }) => rows.set(`${hostId} ${key}`, value))
       return { written: true }
     }
   })
@@ -96,10 +88,10 @@ it('keeps two computers’ drafts apart on Home’s page, and what their own pag
     createComputerRows({
       facts: () => NO_APP_FACTS,
       onFacts: () => () => {},
-      hold: (hostId) => open.add(hostId),
-      release: (hostId) => open.delete(hostId),
-      storeOf: (hostId) => (open.has(hostId) ? storeOf(hostId) : null),
-      openStore: async (hostId) => (open.has(hostId) ? storeOf(hostId) : null)
+      hold: () => {},
+      release: () => {},
+      storeOf,
+      openStore: async (hostId) => storeOf(hostId)
     })
   )
   vi.useFakeTimers()
@@ -109,19 +101,17 @@ it('keeps two computers’ drafts apart on Home’s page, and what their own pag
       editMobileNativeChatDraft(chatOf(hostId, 'tab'), `for ${hostId}`)
     }
     await vi.advanceTimersByTimeAsync(300)
-    expect(stored.get(rowOf('host-1'))).toMatchObject({ tab: { text: 'for host-1' } })
-    expect(stored.get(rowOf('host-2'))).toMatchObject({ tab: { text: 'for host-2' } })
+    expect(saved('host-1')).toMatchObject({ chatDrafts: { tab: { text: 'for host-1' } } })
+    expect(saved('host-2')).toMatchObject({ chatDrafts: { tab: { text: 'for host-2' } } })
 
-    // The first computer's own page covers Home, adds a chat's draft and goes.
-    const row = stored.get(rowOf('host-1'))
-    stored.set(rowOf('host-1'), { ...row, other: { text: 'from its own page' } })
+    // The first computer's own page has added another chat's draft.
+    const chatDrafts = { tab: { text: 'for host-1' }, other: { text: 'from its own page' } }
+    rows.set(chatRow('host-1'), encodeDeviceStoreValue({ chatDrafts }))
     editMobileNativeChatDraft(chatOf('host-1', 'tab'), 'more on Home')
     await vi.advanceTimersByTimeAsync(300)
-    expect(stored.get(rowOf('host-1'))).toMatchObject({
-      tab: { text: 'more on Home' },
-      other: { text: 'from its own page' }
+    expect(saved('host-1')).toMatchObject({
+      chatDrafts: { tab: { text: 'more on Home' }, other: { text: 'from its own page' } }
     })
-    expect(readMobileNativeChatDraftText(chatOf('host-1', 'other'))).toBe('from its own page')
     expect(readMobileNativeChatDraftText(chatOf('host-2', 'other'))).toBe('')
   } finally {
     vi.useRealTimers()

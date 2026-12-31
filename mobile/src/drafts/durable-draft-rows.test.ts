@@ -81,6 +81,7 @@ it('never saves over another page’s text it could not read, nor takes its own 
   current = 'sent later'
   row.save('immediate')
   await vi.advanceTimersByTimeAsync(0)
+  expect(stored).toBe('sent later')
   replies = true
   current = null
   row.save('immediate')

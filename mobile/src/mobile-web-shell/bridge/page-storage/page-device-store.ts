@@ -30,8 +30,8 @@ export type PageDeviceStore = {
     key: string,
     write: (claim: () => AbortSignal) => Promise<void>
   ) => void
-  // Set where other pages write the same rows: called as one covers this page, and once it may have saved.
-  readonly followOtherPages?: (listener: (covered: boolean) => void) => () => void
+  // Set where other pages write the same rows. Told each time those may have changed, and whether one may still write.
+  readonly followOtherPages?: (listener: (writing: boolean) => void) => () => void
   // A key the store can't hold reads as a miss.
   read(
     table: PageDeviceStoreTable,

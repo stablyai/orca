@@ -35,17 +35,19 @@ export function mobileNativeChatDraftRowKey(scope: string): string {
   return durableDraftRowKey(hostId, 'chat', worktreeId, '')
 }
 
+type AdoptingWorkspace = DraftConversations & {
+  hostId: string
+  worktreeId: string
+  heldBefore: ReadonlyMap<string, MobileNativeChatSavedDraft>
+  tracker: Pick<PersistedDraftTracker, 'rekey'>
+}
+
 /** Takes, tab by tab, what another page saved over what the store held for this one. */
-export function adoptSavedTabs(
+export function adoptSavedTabs<T extends AdoptingWorkspace>(
   source: MobileNativeChatDraftSource | null,
-  workspace: DraftConversations & {
-    hostId: string
-    worktreeId: string
-    heldBefore: ReadonlyMap<string, MobileNativeChatSavedDraft>
-    tracker: Pick<PersistedDraftTracker, 'rekey'>
-  },
+  workspace: T,
   value: unknown
-): void {
+): T {
   const { closedHere, heldBefore, hostId, worktreeId } = workspace
   const saved = workspace.tracker.rekey(parseSavedDrafts(value))
   rememberSavedConversations(workspace, saved)
@@ -56,4 +58,5 @@ export function adoptSavedTabs(
       source?.adopt(scope, saved.get(tabId), heldBefore.get(tabId))
     }
   }
+  return workspace
 }

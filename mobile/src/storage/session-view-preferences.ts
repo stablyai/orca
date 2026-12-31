@@ -122,7 +122,7 @@ function sessionViewRow(hostId: string, worktreeId: string) {
 async function readSessionViewOverridesStorage(
   hostId: string,
   worktreeId: string
-): Promise<SessionViewOverridesPreference & { rowHeld?: boolean }> {
+): Promise<SessionViewOverridesPreference & { row?: 'held' | 'empty' | 'unread' }> {
   const row = sessionViewRow(hostId, worktreeId)
   try {
     const [raw, kept] = await Promise.all([
@@ -137,9 +137,10 @@ async function readSessionViewOverridesStorage(
       overrides.delete(tabId)
       overrides.set(tabId, view)
     }
+    const state = kept?.status === 'unavailable' ? 'unread' : value === null ? 'empty' : 'held'
     // Home's page has the row alone, so there an unreadable one is not an empty one.
-    const unread = kept?.status === 'unavailable' && row?.store.followOtherPages !== undefined
-    return { overrides, loaded: !unread, rowHeld: value !== null }
+    const loaded = state !== 'unread' || row?.store.followOtherPages === undefined
+    return { overrides, loaded, row: state }
   } catch {
     return { overrides: new Map(), loaded: false }
   }
@@ -225,13 +226,14 @@ export async function updateSessionViewOverride(
       throw new Error('Session view overrides could not be read')
     }
     const value = boundedSessionViewOverrides(current.overrides, tabId, view)
-    const row = sessionViewRow(hostId, worktreeId)
+    // An unread row may hold choices missing here, so it is left alone.
+    const row = current.row === 'unread' ? null : sessionViewRow(hostId, worktreeId)
     const [stored, kept] = await Promise.all([
       persistMirroredReadBack(key, value),
       row?.store.write('draft', [{ key: row.key, value: encodeDeviceStoreValue(value) }])
     ])
     // A row left as it was would win over this choice at the next read.
-    if (kept?.written === false && (stored !== value || current.rowHeld)) {
+    if (kept?.written === false && (stored !== value || current.row === 'held')) {
       throw new Error('Session view override could not be saved')
     }
   })

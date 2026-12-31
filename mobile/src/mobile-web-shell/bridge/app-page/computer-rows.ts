@@ -62,10 +62,8 @@ export function createComputerRows(
           }
           covered = !focused
           clearTimeout(again)
-          if (covered) {
-            listener(true)
-          } else {
-            listener(false)
+          listener(true)
+          if (focused) {
             again = setTimeout(() => listener(false), LEAVING_PAGE_SAVES_WITHIN_MS)
           }
         })

@@ -1,9 +1,9 @@
 import * as z from 'zod'
+import { canonicalJson } from '#shared/json/canonical-json'
 import {
   durableDraftRow,
   durableDraftRowKey,
   pageDraftRowBackend,
-  withOtherPagesFields,
   type DurableDraftRow
 } from '../drafts/durable-draft-rows'
 import type { AutomationDraft } from './automation-draft'
@@ -42,7 +42,9 @@ type Slot = {
   // Dropped since the editor opened: that editor's later typing is not saved (its automation may exist now).
   closed: boolean
   // The open editor, told whenever a read (the first or a retried one) brings saved edits.
-  onRestore: ((edits: AutomationDraftEdits, replaced?: AutomationDraftEdits) => void) | null
+  onRestore: ((edits: AutomationDraftEdits) => void) | null
+  // The same editor, told when another page changed the edits it shows.
+  onReplace: ((edits: AutomationDraftEdits) => void) | null
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
@@ -61,20 +63,15 @@ export function automationEditorDraftKey(
   )
 }
 
-/** Lays saved edits over the form, except on fields the user has changed since it opened, or since `replaced`. */
+/** Lays saved edits over the form, except on fields the user has changed since it opened. */
 export function laySavedEdits(
   form: AutomationDraft,
   original: AutomationDraft,
-  edits: AutomationDraftEdits,
-  replaced: AutomationDraftEdits = {}
+  edits: AutomationDraftEdits
 ): AutomationDraft {
-  const before = new Map(Object.entries({ ...original, ...replaced }))
+  const before = new Map(Object.entries(original))
   const now = new Map(Object.entries(form))
-  // An edit another page dropped goes back to what the form opened on.
-  const dropped = Object.entries(original).filter(([key]) => key in replaced && !(key in edits))
-  const untouched = [...dropped, ...Object.entries(edits)].filter(
-    ([key]) => now.get(key) === before.get(key)
-  )
+  const untouched = Object.entries(edits).filter(([key]) => now.get(key) === before.get(key))
   return untouched.length ? { ...form, ...Object.fromEntries(untouched) } : form
 }
 
@@ -86,6 +83,7 @@ function slotFor(key: string): Slot {
       dropped: false,
       closed: false,
       onRestore: null,
+      onReplace: null,
       row: durableDraftRow(key, {
         backend: () => pageDraftRowBackend(key),
         snapshot: () => created.edits,
@@ -98,12 +96,12 @@ function slotFor(key: string): Slot {
           created.edits = { ...parsed.data, ...created.edits }
           created.onRestore?.(created.edits)
         },
+        // As a whole: a setup from one page and a workspace from the other wouldn't fit together.
         adopt: (saved, before) => {
-          const theirs = editsSchema.safeParse(saved).data ?? {}
-          const ours = editsSchema.safeParse(before).data ?? {}
-          const edits = editsSchema.parse(withOtherPagesFields(created.edits ?? {}, theirs, ours))
-          created.edits = Object.keys(edits).length > 0 ? edits : null
-          created.onRestore?.(theirs, ours)
+          if (canonicalJson(created.edits) === canonicalJson(before)) {
+            created.edits = editsSchema.safeParse(saved).data ?? null
+            created.onReplace?.(created.edits ?? {})
+          }
         }
       })
     }
@@ -121,15 +119,18 @@ export function readAutomationEditorDraft(key: string): AutomationDraftEdits | n
 /** Opens the row for an editor: reads it if it hasn't been, and hands saved edits to `onRestore`. */
 export function watchAutomationEditorDraft(
   key: string,
-  onRestore: NonNullable<Slot['onRestore']>
+  onRestore: (edits: AutomationDraftEdits) => void,
+  onReplace: (edits: AutomationDraftEdits) => void
 ): () => void {
   const slot = slotFor(key)
   slot.closed = false
   slot.onRestore = onRestore
+  slot.onReplace = onReplace
   void slot.row.load()
   return () => {
     if (slot.onRestore === onRestore) {
       slot.onRestore = null
+      slot.onReplace = null
     }
   }
 }

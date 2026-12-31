@@ -283,6 +283,19 @@ export function settleMobileNativeChatOfflineSend(scope: string, id: string, sen
   })
 }
 
+function restoredSend(send: MobileNativeChatSavedQueuedSend): MobileNativeChatOfflineSend {
+  return {
+    ...send,
+    images: restoredImages(send.images),
+    files: restoredFiles(send.files),
+    id: createUuidV4(),
+    seq: 0,
+    ...(send.paused || queuedSendIdStands(send.clientMessageId)
+      ? {}
+      : { paused: 'closed' as const })
+  }
+}
+
 /** Messages left with the page go by themselves for a day; after that, not without a tap. */
 export function restoreMobileNativeChatOfflineSends(
   scope: string,
@@ -295,50 +308,38 @@ export function restoreMobileNativeChatOfflineSends(
     // Live sends start at zero, even in a reopened tab this queue may move to.
     const first = Math.min(0, ...current.map((send) => send.seq).filter(Number.isFinite))
     const restored = saved.map((send, index) => ({
-      ...send,
-      images: restoredImages(send.images),
-      files: restoredFiles(send.files),
-      id: createUuidV4(),
-      seq: first - saved.length + index,
-      ...(send.paused || queuedSendIdStands(send.clientMessageId)
-        ? {}
-        : { paused: 'closed' as const })
+      ...restoredSend(send),
+      seq: first - saved.length + index
     }))
     return [...current, ...restored].sort((a, b) => a.seq - b.seq)
   })
 }
 
-/** Follows another page: drops what it sent or deleted, unless it is going out or being edited here, and adds the rest. */
+/** Follows another page through the queue it saved, keeping what was queued, paused or removed here since `before`. */
 export function adoptMobileNativeChatOfflineSends(
   scope: string,
   saved: readonly MobileNativeChatSavedQueuedSend[],
   before: readonly MobileNativeChatSavedQueuedSend[]
 ): void {
-  const current = readMobileNativeChatOfflineSends(scope)
-  const savedAs = ({ clientMessageId, text }: { clientMessageId?: string; text: string }) =>
-    clientMessageId ?? text
-  const busy = current.some((send) => send.sending || send.editKey)
-  const same =
-    current.length === before.length &&
-    current.every((send, at) => savedAs(send) === savedAs(before[at]!))
-  const has = (sends: readonly MobileNativeChatSavedQueuedSend[], id: string) =>
-    sends.some((send) => savedAs(send) === id)
-  if (same && !busy) {
-    // Nothing changed here, so its order and pauses come along.
-    dropMobileNativeChatOfflineSends(scope)
-    restoreMobileNativeChatOfflineSends(scope, saved)
-    return
-  }
-  write(scope, (sends) =>
-    sends.filter(
-      (send) =>
-        send.sending || send.editKey || !has(before, savedAs(send)) || has(saved, savedAs(send))
+  type Named = { readonly clientMessageId?: string; readonly text: string }
+  const named = <T extends Named>(sends: readonly T[], { clientMessageId, text }: Named) =>
+    sends.find((send) => (send.clientMessageId ?? send.text) === (clientMessageId ?? text))
+  write(scope, (current) => {
+    const followed = saved.flatMap((send) => {
+      const live = named(current, send)
+      const was = named(before, send)
+      if (!live) {
+        return was ? [] : [restoredSend(send)]
+      }
+      const own = live.sending || live.editKey || live.paused !== was?.paused
+      return [own ? live : { ...live, paused: send.paused }]
+    })
+    // One going out or being edited here stays until that ends.
+    const kept = current.filter(
+      (send) => !named(saved, send) && (send.sending || send.editKey || !named(before, send))
     )
-  )
-  restoreMobileNativeChatOfflineSends(
-    scope,
-    saved.filter((send) => !has(before, savedAs(send)))
-  )
+    return [...followed, ...kept].map((send, at, all) => ({ ...send, seq: at - all.length }))
+  })
 }
 
 /** Its tab was closed, so what still waits goes out only on a tap. */
