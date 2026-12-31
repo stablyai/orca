@@ -15,7 +15,10 @@ import {
 import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '#shared/workspace/lifecycle/workspace-sleep'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { terminalSleepClientEvents } from './worktree-terminal-sleep-events'
 
@@ -23,6 +26,7 @@ import { terminalSleepClientEvents } from './worktree-terminal-sleep-events'
 export class WorktreeTerminalLeases {
   private readonly lock = new WorktreeTerminalMutationLock()
   readonly sleepStates = new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
+  private readonly lateEndsByWorktree = new Map<string, number>()
 
   constructor(private readonly emitClientEvent: (event: RuntimeClientEvent) => void) {}
 
@@ -89,6 +93,25 @@ export class WorktreeTerminalLeases {
     }
     const state = this.sleepStates.get(hostSleepKey(hostId, worktreeId))
     return !!state && !(state.workerRelease?.stopped && awake)
+  }
+
+  localSleepGeneration(worktreeId: string): number | undefined {
+    return this.sleepStates.get(hostSleepKey(LOCAL_EXECUTION_HOST_ID, worktreeId))?.generation
+  }
+
+  noteLateSleepEnd(worktreeId: string): void {
+    const key = worktreeIdentityKey(worktreeId)
+    this.lateEndsByWorktree.set(key, this.lateSleepEnds(worktreeId) + 1)
+  }
+
+  /** Terminals that ended only after their sleep was given up, in this run of the app. */
+  lateSleepEnds(worktreeId: string): number {
+    return this.lateEndsByWorktree.get(worktreeIdentityKey(worktreeId)) ?? 0
+  }
+
+  /** Forgets this computer's sleep of a workspace whose terminals now open on another host. */
+  forgetLocalSleep(worktreeId: string): void {
+    this.sleepStates.delete(hostSleepKey(LOCAL_EXECUTION_HOST_ID, worktreeId))
   }
 
   /** Resolves once a sleep of the worktree in flight has finished stopping its terminals. */

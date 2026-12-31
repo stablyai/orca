@@ -21,6 +21,7 @@ export type FreshSpawnStartSession = KeptCodexRestartSettleSession &
     | 'keepResumeRecordAfterColdRestoreSpawn'
     | 'reconcilePtySizeAfterSpawn'
     | 'pendingSpawnKey'
+    | 'tab'
     | 'terminalRecoveryGeneration'
     | 'terminalRecoveryInstance'
   >

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotChatRow } from '../../../shared/bots/bot-chat-row'
+import type { Bot } from '#shared/bot-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import {
   botMentionContext,
   botMentionTokens,
@@ -9,10 +9,10 @@ import {
   mentionedClientBots,
   mentionedServerBots,
   type BotMentionChat
-} from '../../../shared/bots/turns/bot-mention-context'
-import { soulSpecialty } from '../../../shared/bot-roster'
+} from '#shared/bots/turns/bot-mention-context'
+import { soulSpecialty } from '#shared/bot-roster'
 import { botHomeFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
-import { messageWords } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { KnownPairedBotRoster } from '../hosts/paired-bot-rosters'
 
 /** A picked chat as the host's own list has it: `--chat` only for one of the bot's chats that takes

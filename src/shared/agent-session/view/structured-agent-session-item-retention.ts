@@ -40,6 +40,25 @@ export function trimRetainedItems(
   return start === 0 ? items : items.slice(start)
 }
 
+/** The own-row limit whose window, 4 rows per own one, holds every row from `sequence` on, up to the cap. */
+export function ownItemLimitFrom(
+  items: readonly AgentJournalRenderItem[],
+  sequence: number
+): number {
+  let own = 0
+  let total = 0
+  // 4 rows round up to one own row, so the last 3 of the cap cannot raise the limit.
+  while (total < Math.min(items.length, MAX_RETAINED_ITEMS - 3) && own < MAX_RETAINED_OWN_ITEMS) {
+    const item = items[items.length - 1 - total]!
+    if (item.sequence < sequence) {
+      break
+    }
+    total += 1
+    own += isRootAgentJournalItem(item) ? 1 : 0
+  }
+  return Math.max(own, Math.ceil(total / 4))
+}
+
 function retainedStart(
   items: readonly AgentJournalRenderItem[],
   ownLimit: number,
@@ -82,13 +101,40 @@ function wholeSequenceStart(items: readonly AgentJournalRenderItem[], start: num
 
 const MAX_RETAINED_SUBMISSIONS = 256
 
+export type HistoryPageOrder = 'stale' | 'current'
+
+// A split batch can publish a dispatch before its cursor advances. A page cannot undo that progress.
+function wouldRewindDispatch(prior: AgentJournalSubmission, next: AgentJournalSubmission): boolean {
+  if (next.dispatchState === 'accepted' || next.dispatchState === 'rejected') {
+    return false
+  }
+  if (prior.dispatchState === 'accepted' || prior.dispatchState === 'rejected') {
+    return true
+  }
+  if (prior.fence !== next.fence) {
+    return prior.fence > next.fence
+  }
+  if ((prior.handedOverAt === undefined) !== (next.handedOverAt === undefined)) {
+    return next.handedOverAt === undefined
+  }
+  return (
+    prior.dispatchState === 'unknown' &&
+    (next.dispatchState === 'pending' || (prior.recovered === true && !next.recovered))
+  )
+}
+
 export function mergeSubmissions(
   current: readonly AgentJournalSubmission[],
   incoming: readonly AgentJournalSubmission[],
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  pageOrder?: HistoryPageOrder
 ): AgentJournalSubmission[] {
   const byId = new Map(current.map((submission) => [submission.clientMessageId, submission]))
   for (const submission of incoming) {
+    const prior = pageOrder && byId.get(submission.clientMessageId)
+    if (prior && (pageOrder === 'stale' || wouldRewindDispatch(prior, submission))) {
+      continue
+    }
     byId.set(submission.clientMessageId, submission)
   }
   const sorted = [...byId.values()].sort((left, right) => left.submittedAt - right.submittedAt)

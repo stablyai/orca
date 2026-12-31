@@ -35,7 +35,7 @@ export type GitHubPRAutoMergeActionIntent =
   | 'merge_when_ready'
   | 'enable_auto_merge'
 
-export type GitHubPRMergeStateDecision = {
+type GitHubPRMergeStateDecision = {
   kind: GitHubPRMergeStateKind
   directMergeAvailable: boolean
   autoMergeAction: GitHubPRAutoMergeActionIntent | null

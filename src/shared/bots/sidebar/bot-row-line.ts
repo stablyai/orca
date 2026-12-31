@@ -2,7 +2,7 @@
 // own chats and threads, else what it waits for; a wait is passive and can last days, so it never hides activity.
 // The desktop sidebar and the phone's Bots list both pick it here, each reading its own agent rows.
 import {
-  CONNECTOR_SOURCE_NAMES,
+  connectorSourceName,
   type ConnectorSource,
   type ExternalConversationLink
 } from '../../connectors/external-conversation-link'
@@ -10,7 +10,7 @@ import type { BotListWait } from '../automations/bot-list-waits'
 import { newestBotActivity } from './bot-row-activity'
 import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
 import { chatPaneKey, chatPaneKeySessionId } from '../../agent-session/view/chat-pane-address'
-import { isBotGroupMemberSession } from '../bot-group'
+import { isBotGroupMemberSession } from '../groups/bot-group'
 
 /** Where a turn is: a thread's service and place as people name it, or (no service) a group chat's room. */
 export type BotRowPlace = { source: ConnectorSource | null; label: string }
@@ -29,6 +29,7 @@ export type BotRowLine =
       kind: 'activity'
       place: BotRowPlace | null
       text: string
+      isMessage?: boolean
       at: number | null
       paneKey?: string
     }
@@ -42,7 +43,7 @@ export type BotRowLine =
 /** What the line reads of a thread's link: which pane is the thread's, and where it is. */
 export type BotRowLineLink = Pick<
   ExternalConversationLink,
-  'source' | 'sessionId' | 'paneKey' | 'title' | 'place' | 'lastTurn'
+  'source' | 'appName' | 'sessionId' | 'paneKey' | 'title' | 'place' | 'lastTurn'
 >
 
 /** One of the bot's own side chats or group chat seats, as its host classed it (`bots.chats.own`). */
@@ -64,8 +65,9 @@ export type BotRowLineReader<R> = {
   /** Stopped on a question or approval for the owner. */
   needsYou: (row: R) => boolean
   updatedAt: (row: R) => number
-  /** What the agent itself reported, or null when it has said nothing yet. */
+  /** A tool or program status takes precedence over the assistant's Markdown. */
   status: (row: R, now: number) => string | null
+  message: (row: R) => string | null | undefined
   at: (row: R) => number | null
 }
 
@@ -101,7 +103,7 @@ const LINEAR_KEY = /^[A-Z][A-Z0-9]*-\d+\b/
 /** Its kept place, else what an older link can say: a Linear key, or the service's name. */
 function threadPlace(link: BotRowLineLink): BotRowPlace {
   const key = link.source === 'linear' ? LINEAR_KEY.exec(link.title ?? '')?.[0] : undefined
-  return { source: link.source, label: link.place ?? key ?? CONNECTOR_SOURCE_NAMES[link.source] }
+  return { source: link.source, label: link.place ?? key ?? connectorSourceName(link) }
 }
 
 /** Paused; else what needs the owner, its chats' or threads' first, then the rest's; else what is
@@ -158,9 +160,17 @@ export function selectBotRowLine<R>(
       ({ row }) => read.updatedAt(row)
     )
   const say = (pick: { row: R; place: BotRowPlace | null; paneKey: string }): BotRowLine => {
-    const text = read.status(pick.row, input.now)
+    const status = read.status(pick.row, input.now)
+    const text = status ?? read.message(pick.row)?.trim()
     return text
-      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row), paneKey: pick.paneKey }
+      ? {
+          kind: 'activity',
+          place: pick.place,
+          text,
+          isMessage: status === null,
+          at: read.at(pick.row),
+          paneKey: pick.paneKey
+        }
       : { kind: 'replying', place: pick.place, paneKey: pick.paneKey }
   }
   const asking = newestOf(read.needsYou)
@@ -189,7 +199,7 @@ export function selectBotRowLine<R>(
   // The Home's own rows are always its conversation's: an adopted continuation may reply before its stamp.
   const said = newestOf(
     (row) =>
-      read.status(row, input.now) !== null &&
+      (read.status(row, input.now) !== null || !!read.message(row)?.trim()) &&
       (read.paneKey(row) === chatKey || (read.at(row) ?? read.updatedAt(row)) > chatStartedAt)
   )
   if (said) {

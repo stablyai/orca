@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotSidebarView } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { BotListWaits } from '../../../src/shared/bots/automations/bot-list-waits'
@@ -77,7 +77,7 @@ export type ListedHostBots = {
 }
 
 /** Why an un-listed server cannot show bots right now. */
-export type HostBotUnreachableReason =
+type HostBotUnreachableReason =
   | 'waiting'
   | 'disconnected'
   | 'blocked'
@@ -127,7 +127,7 @@ export function serverHostDownWord(host: MobileRelayHost, t: Translate): string 
   const health = serverHostHealth(host)
   const word =
     serverHostHealthLabel(host, t) ??
-    (health === 'disconnected' ? undefined : getHostHealthBadgeLabel(health))
+    (health === 'disconnected' ? undefined : getHostHealthBadgeLabel(health, t))
   return (
     word ?? (host.relay === 'ready' && health !== 'disconnected' ? undefined : botsOfflineWord(t))
   )
@@ -160,7 +160,7 @@ export function hostBotUnreachableLine(
   }
 }
 
-export type ShownHostBotListingsOptions = {
+type ShownHostBotListingsOptions = {
   confirmedServerHosts?: readonly MobileRelayHost[] | null
   hydratedServerIds?: ReadonlySet<ExecutionHostId>
   failedHostIds?: ReadonlySet<ExecutionHostId>

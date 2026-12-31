@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -15,7 +15,7 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
 )
 
@@ -109,7 +109,7 @@ describe('send-bound in-chat switching edge invariants', () => {
     }
     const batchId = hostTestOperationId()
     expect(
-      await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+      await current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
         envelope: {
           ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', batchId),
           expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
@@ -155,7 +155,7 @@ describe('send-bound in-chat switching edge invariants', () => {
 
     await current.settleAccepted(running, 'running')
     expect(
-      await current.host.queuedMessageDelete(QUEUED_RIG_CALLER, {
+      await current.host.queued.queuedMessageDelete(QUEUED_RIG_CALLER, {
         envelope: current.envelope(
           { messageId: picked.value.queued.messageId },
           'agentSession.queuedMessageDelete',

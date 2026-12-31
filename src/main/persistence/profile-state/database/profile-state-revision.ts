@@ -9,7 +9,7 @@ import {
 } from '../automation-runs/profile-state-automation-runs-model'
 import { ProfileStateDocumentCorruptionError } from '../documents/profile-state-document-validation'
 import { hasProfileStateDocumentPartsTables } from '../document-parts/profile-state-document-parts'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function readProfileStateRevision(db: Database.Database): number {
   const row = db

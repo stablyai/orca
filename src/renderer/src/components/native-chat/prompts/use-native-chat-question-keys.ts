@@ -1,15 +1,14 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import {
-  continuesInterruptedMessage,
-  endInterruptedMessage
-} from './native-chat-prompt-card-draft-handoff'
-import { isInNativeChatPaneOf } from './use-native-chat-prompt-card-focus'
+import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { isInNativeChatPaneOf } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 
 /** Keep question shortcuts scoped to its pane, including when a replaced row drops focus. */
 export function useNativeChatQuestionKeys(
   cardRef: RefObject<HTMLElement | null>,
-  enabled: boolean,
+  /** `card`: only keys pressed inside the card, while the message box below keeps the others. */
+  scope: 'pane' | 'card' | 'none',
   optionCount: number,
   onPick: (optionIndex: number, via: 'digit') => void,
   onStep: (delta: 1 | -1) => boolean
@@ -17,8 +16,6 @@ export function useNativeChatQuestionKeys(
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     const target = event.target instanceof Element ? event.target : null
     const card = cardRef.current
-    // Ahead of the returns below, so that letters count as typing too.
-    const forMessage = card !== null && continuesInterruptedMessage(card, event)
     const isNumberKey = /^[1-9]$/.test(event.key)
     const isArrow = event.key === 'ArrowDown' || event.key === 'ArrowUp'
     const field = card?.querySelector<HTMLTextAreaElement>('[data-native-chat-answer-field]')
@@ -30,7 +27,7 @@ export function useNativeChatQuestionKeys(
       !isInNativeChatPaneOf(card, target) ||
       // A card under an open subagent sheet is out of reach; its digits must not answer it.
       card?.closest('[inert]') ||
-      (!isNumberKey && !card?.contains(target))
+      ((!isNumberKey || scope === 'card') && !card?.contains(target))
     ) {
       return
     }
@@ -40,7 +37,7 @@ export function useNativeChatQuestionKeys(
     const focusedIndex = rows.findIndex((row) => row.contains(target))
     if (
       event.repeat ||
-      event.isComposing ||
+      isImeOwnedKeyboardEvent(event) ||
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||
@@ -50,7 +47,7 @@ export function useNativeChatQuestionKeys(
     }
     if (isNumberKey) {
       const optionIndex = Number(event.key) - 1
-      if (optionIndex >= optionCount || forMessage) {
+      if (optionIndex >= optionCount) {
         return
       }
       event.preventDefault()
@@ -90,17 +87,10 @@ export function useNativeChatQuestionKeys(
     }
   })
   useEffect(() => {
-    if (!enabled) {
+    if (scope === 'none') {
       return
     }
-    const card = cardRef.current
-    // A click on the question's text leaves focus on the card, so the next key cannot tell.
-    const onPointerDown = (): void => endInterruptedMessage(card)
-    card?.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)
-    return () => {
-      card?.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [cardRef, enabled])
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [scope])
 }

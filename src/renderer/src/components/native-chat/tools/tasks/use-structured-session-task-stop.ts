@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
-import type { AgentSessionCancelResult } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionCancelResult } from '#shared/agent-session/agent-session-wire'
 import {
   structuredSessionConfirmedStopsStillListed,
   structuredSessionListedTaskRun,
   type StructuredSessionBackgroundTasksView
-} from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
+} from '#shared/agent-session/view/structured-session-background-tasks-view'
 
 type StoppingBackgroundTasks = {
   sessionId: string

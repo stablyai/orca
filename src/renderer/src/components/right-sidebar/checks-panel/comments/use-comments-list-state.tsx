@@ -6,12 +6,12 @@ import {
   filterPRCommentsByAudience,
   getPRCommentAudienceCounts,
   type PRCommentAudienceFilter
-} from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-audience'
 import {
   getPRCommentGroupId,
   groupPRComments,
   type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import {
   getPRCommentGroupActionState,
   isPRCommentGroupQueueableForAI,
@@ -20,10 +20,7 @@ import {
   sortPRCommentGroupsByRecency
 } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import { getPRCommentPresentationClasses } from './pr-comment-presentation'
-import type {
-  GitHubReactionContent,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import type { GitHubReactionContent, PRComment } from '#shared/github/comments/comment-types'
 import {
   RightPanelCommentComposer,
   type RightPanelCommentSubmitResult
@@ -37,7 +34,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { checksPanelReviewStableKey } from './pr-comments-ai-launch-ack'
 import {
-  discardBlankReviewText,
+  discardBlankReviewTexts,
   useHasUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { PRCommentGroupView } from './comment-group'
@@ -247,6 +244,11 @@ export function useCommentsListState({
     )
   }
 
+  const startReply = (commentId: number): void => {
+    discardBlankReviewTexts(`${reviewKey}::reply:`)
+    setReplyingCommentId(commentId)
+  }
+
   const renderCommentGroup = (group: PRCommentGroup): React.JSX.Element => {
     const groupId = getPRCommentGroupId(group)
     const actionState = getPRCommentGroupActionState(group)
@@ -274,10 +276,7 @@ export function useCommentsListState({
         replyDisabledReason={commentsDisabledReason}
         presentation={presentation}
         onResolve={onResolve}
-        onStartReply={(commentId) => {
-          discardBlankReviewText(`${reviewKey}::reply:${replyingCommentId}`)
-          setReplyingCommentId(commentId)
-        }}
+        onStartReply={startReply}
         onCancelReply={(commentId) =>
           setReplyingCommentId((current) => (current === commentId ? null : current))
         }
@@ -335,6 +334,7 @@ export function useCommentsListState({
     setDisplayMode,
     replyingCommentId,
     setReplyingCommentId,
+    startReply,
     isAddingComment,
     botAuthorOverrides,
     commentCounts,

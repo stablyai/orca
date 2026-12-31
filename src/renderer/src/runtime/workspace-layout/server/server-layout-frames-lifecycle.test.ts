@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
-import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopOverlayPatch
@@ -11,6 +14,21 @@ import {
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { VISIBILITY_INVENTORY_REMOVAL_EPOCH } from '../../web-session-tabs-sync/state'
+import { whileFrameDrawnCloseIsUnanswered } from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
+import {
+  holdWebSessionCloseForReplay,
+  MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS,
+  pairedTerminalTabCloseIntentStoreOf,
+  settleWebSessionCloseReplay,
+  takeDueWebSessionCloseReplays
+} from '../../web-session-tabs-sync/closing/web-session-close-replay'
+import { redrawServerLayoutWorkspace, serverLayoutApplyRoute } from './server-layout-apply-routes'
+import { serverShowsNoTabs } from './awaited-server-frames'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -67,6 +85,8 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   }
 }))
 
+const WSL = 'wsl:ubuntu'
+
 describe('paired server layout frames lifecycle', () => {
   const harness = createServerHarness(mocks)
 
@@ -83,8 +103,10 @@ describe('paired server layout frames lifecycle', () => {
 
   afterEach(() => {
     harness.uninstallAll()
-    setFrameDrawnServerWorkspaces(ENV, new Set())
-    setPureClientServerEnvironment(ENV, null)
+    for (const environmentId of [ENV, WSL]) {
+      setFrameDrawnServerWorkspaces(environmentId, new Set())
+      setPureClientServerEnvironment(environmentId, null)
+    }
     resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
   })
@@ -163,6 +185,176 @@ describe('paired server layout frames lifecycle', () => {
     expect(Object.values(removal?.draftsSet ?? {})).toMatchObject([
       { dirtyDraftContent: 'stored beside it', startedHere: true }
     ])
+  })
+
+  it('keeps a tab closed on a stopped host away from redraws until the host takes or refuses it', async () => {
+    const store = harness.mirroredStore(WSL)
+    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(WSL)
+    const layout = serverLayout(
+      ['host-tab-1', 'host-tab-2'].map((id) => serverTerminalTab(id, LEAF_ID, `pty-${id}`))
+    )
+    mocks.streams!.send(stream, senderSnapshot(mainLayoutFrameSender(), { [WT]: layout }, 1))
+    await settle()
+    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
+    const [first, second] = ['web-terminal-host-tab-1', 'web-terminal-host-tab-2']
+    expect(tabs()).toEqual([first, second])
+
+    store.setState({
+      wslHostStatuses: {
+        [WSL]: { environmentId: WSL, distro: 'Ubuntu', state: 'idle', detail: null }
+      }
+    })
+    // The tab shown next asks to start its terminal; that refusal draws the workspace again.
+    const answer = Promise.withResolvers<void>()
+    store.getState().closeTab(first, { reason: 'user', remoteCloseOwnedByHost: true })
+    const sent = whileFrameDrawnCloseIsUnanswered(
+      WSL,
+      { worktreeId: WT, tabId: 'host-tab-1', reason: 'user' },
+      () => answer.promise
+    )
+    redrawServerLayoutWorkspace(WSL, WT)
+    await settle()
+    expect(tabs()).toEqual([second])
+
+    const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
+    holdWebSessionCloseForReplay(closes, { environmentId: WSL }, WT, ['host-tab-1'])
+    answer.resolve()
+    await sent
+    redrawServerLayoutWorkspace(WSL, WT)
+    await settle()
+    expect(tabs()).toEqual([second])
+
+    for (let attempt = 0; attempt < MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS; attempt++) {
+      const due = takeDueWebSessionCloseReplays(closes, WSL, WT, new Set(['host-tab-1']))
+      settleWebSessionCloseReplay(closes, due[0]!, false)
+    }
+    await settle()
+    expect(tabs()).toEqual([first, second])
+  })
+
+  it('drops a browser tab closed on a running host with the frame that comes before the answer', async () => {
+    const store = harness.mirroredStore(WSL)
+    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(WSL)
+    const sender = mainLayoutFrameSender()
+    const terminal = serverTerminalTab('host-tab-1', LEAF_ID, 'pty-1')
+    const page: PublishedTab = {
+      id: 'web-1',
+      kind: 'browser',
+      entityId: 'web-1',
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal, page]) }, 1))
+    await settle()
+    expect(tabs()).toHaveLength(2)
+
+    const answer = Promise.withResolvers<void>()
+    const close = { worktreeId: WT, tabId: tabs()![1]!, reason: 'user' }
+    const sent = whileFrameDrawnCloseIsUnanswered(WSL, close, () => answer.promise)
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal]) }, 2))
+    await settle()
+    expect(tabs()).toEqual(['web-terminal-host-tab-1'])
+    answer.resolve()
+    await sent
+  })
+
+  it('lets the host end a tab that is still drawn while its close is kept', async () => {
+    const store = harness.mirroredStore(WSL)
+    harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(WSL)
+    const sender = mainLayoutFrameSender()
+    const [closed, open] = ['host-tab-1', 'host-tab-2'].map((id) =>
+      serverTerminalTab(id, LEAF_ID, `pty-${id}`)
+    )
+    const both = serverLayout([closed!, open!])
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: both }, 1))
+    await settle()
+    const closes = pairedTerminalTabCloseIntentStoreOf(store.getState)
+    holdWebSessionCloseForReplay(closes, { environmentId: WSL }, WT, ['host-tab-1'])
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([open!]) }, 2))
+    await settle()
+    expect(store.getState().groupsByWorktree[WT]?.[0]?.tabOrder).toEqual([
+      'web-terminal-host-tab-2'
+    ])
+  })
+
+  it.each<[string, Record<string, PublishedWorkspaceLayout>, boolean]>([
+    ['no layout of the workspace', {}, true],
+    [
+      'a layout without tabs or groups',
+      { [WT]: { ...serverLayout([]), groups: [], groupLayout: undefined } },
+      true
+    ],
+    [
+      'a layout with a tab',
+      { [WT]: serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')]) },
+      false
+    ]
+  ])('knows from the first frame whether a workspace has tabs: %s', async (_, layouts, noTabs) => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    expect(serverShowsNoTabs(ENV, WT)).toBe(false)
+    mocks.streams!.send(stream, senderSnapshot(mainLayoutFrameSender(), layouts, 1))
+    await settle()
+    expect(serverShowsNoTabs(ENV, WT)).toBe(noTabs)
+  })
+
+  it("keeps a selected empty workspace's root group when its server connects after the click", async () => {
+    const store = harness.mirroredStore()
+    const hostId = toRuntimeExecutionHostId(ENV)
+    store.setState({
+      groupsByWorktree: {},
+      layoutByWorktree: {},
+      activeGroupIdByWorktree: {},
+      worktreesByRepo: {
+        repo: [makeWorktree({ id: WT, repoId: 'repo', path: '/worktree', hostId })]
+      }
+    })
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    store
+      .getState()
+      .runtimeStatusByEnvironmentId.get(ENV)!
+      .status!.capabilities!.push(LAYOUT_EMPTY_GROUPS_CAPABILITY)
+    const root = store.getState().ensureWorktreeRootGroup(WT)
+    // On the first connect the mirror's answer can come before any layout frame.
+    mirrorSnapshot(store, ENV, { ...sessionTabs([], 2), activeGroupId: null, activeTabType: null })
+    expect(store.getState().groupsByWorktree[WT]?.map((group) => group.id)).toEqual([root])
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const empty = { ...serverLayout([]), groups: [], groupLayout: undefined }
+    const filled = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
+    const shownGroups = async (layout: PublishedWorkspaceLayout, seq: number) => {
+      mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, seq))
+      await settle()
+      return store.getState().groupsByWorktree[WT]?.map((group) => group.id)
+    }
+    expect(await shownGroups(empty, 1)).toEqual([root])
+    expect(serverLayoutApplyRoute(ENV, WT)?.holdsEmptyGroups).toBe(true)
+    expect(runtimeEnvironmentIdUnlessTwin(store.getState(), WT)).toBe(ENV)
+    expect(store.getState().layoutByWorktree[WT]).toEqual({ type: 'leaf', groupId: root })
+    // A tab opened by another client brings the server's group, without the window's beside it.
+    expect(await shownGroups(filled, 2)).toEqual(['host-group-1'])
+    expect(await shownGroups(empty, 3)).toBeUndefined()
+
+    // A workspace removed on the host loses its root.
+    setFrameDrawnServerWorkspaces(ENV, new Set())
+    store.getState().ensureWorktreeRootGroup(WT)
+    mirrorSnapshot(store, ENV, {
+      ...sessionTabs([], 4),
+      publicationEpoch: VISIBILITY_INVENTORY_REMOVAL_EPOCH
+    })
+    expect(store.getState().groupsByWorktree[WT]).toBeUndefined()
   })
 
   it('shows the text of a tab that comes back to a strip where the file was opened again clean', async () => {

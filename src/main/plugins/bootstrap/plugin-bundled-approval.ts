@@ -1,7 +1,7 @@
 import {
   normalizePluginConsents,
   normalizePluginIdList
-} from '../../../shared/plugins/approval/plugin-consent-state'
+} from '#shared/plugins/approval/plugin-consent-state'
 import type { Store } from '../../persistence/loading-store/store'
 import { enableIfDataPlugin } from '../catalog/plugin-one-click-enable'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'

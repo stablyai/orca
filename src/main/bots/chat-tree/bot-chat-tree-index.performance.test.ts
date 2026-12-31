@@ -2,22 +2,22 @@ import { expect, it, vi } from 'vitest'
 import {
   agentSessionConversationView,
   type AgentSessionConversationView
-} from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/identity/orca-session-address'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { structuredWorkerProcessIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { BotDispatchPlacement } from '../work/bot-chat-dispatches'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 
 const recordIn = (workspaceId: string, sessionId: OrcaSessionId) => {
   const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))

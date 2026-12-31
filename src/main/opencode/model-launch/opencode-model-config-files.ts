@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { ancestry } from '../../native-chat/agent-model-catalog/agent-project-model-override'
 
 type ModelConfigFilesInput = {

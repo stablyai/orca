@@ -13,7 +13,7 @@ import '../../db/attempt-outcome-projection'
 import { noteQuestionEdge, type QuestionEdge } from '../../db/messages/question-edges'
 import { stampQuestionTakes, type MailTaker } from '../../db/messages/mail-taker'
 import { linkWorkerToQuestion } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionKind } from './question-reconcile'
 import { dropReaderlessRunQuestions } from '../../db/questions/readerless-run-questions'
@@ -130,10 +130,15 @@ class World {
       ? this.state[receiver] === 'running'
       : this.workerOf(session)?.state === 'running'
   }
+  awaitsPerson(session: string): boolean {
+    const receiver = this.receiverOf(session)
+    return receiver !== null && this.state[receiver] === 'prompt'
+  }
 
   reads: QuestionPartyReads = {
     liveSession: (root) => root,
-    chatRunning: async (session) => this.running(session),
+    chatRunning: async (session) =>
+      this.awaitsPerson(session) ? 'awaits-person' : this.running(session),
     chatReceiving: (mailbox) => {
       if (mailbox === `run:${this.runId}`) {
         return this.bound && this.receiving(session(COORDINATOR)) ? session(COORDINATOR) : null
@@ -205,6 +210,10 @@ class World {
     const session = taker.slice('session:'.length)
     if (this.running(session) || this.wakePending(session)) {
       return `${taker} is running or about to`
+    }
+    const asked = this.questions.find((q) => q.id === question)
+    if (asked?.kind === 'worker-ask' && this.awaitsPerson(session)) {
+      return `${taker} waits on a person`
     }
     for (const worker of this.workers) {
       if (worker.question !== question || worker.state === 'ended') {
@@ -815,4 +824,17 @@ describe('agent questions: random-ordering invariants', () => {
     expect(found.size, report).toBe(0)
     expect(stats.told, report).toBeGreaterThan(0)
   }, 600_000)
+
+  it('tells a worker nothing while its coordinator waits on a person, then once that ends', async () => {
+    const asked: Op[] = [
+      { op: 'workerAsk', worker: 0 },
+      { op: 'deliver', to: COORDINATOR },
+      { op: 'prompt', who: COORDINATOR }
+    ]
+    expect(await runSequence(asked)).toEqual([])
+    expect(await runSequence([...asked, { op: 'close', who: COORDINATOR }])).toEqual([])
+    expect(
+      await runSequence([...asked, { op: 'crash' }, { op: 'resume', who: COORDINATOR }])
+    ).toEqual([])
+  })
 })

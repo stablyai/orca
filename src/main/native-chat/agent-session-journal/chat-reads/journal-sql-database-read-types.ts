@@ -1,3 +1,4 @@
+import type { JournalConnectorDeliveryCheck } from '../connector-replies/journal-connector-replies-read'
 import type { PRWatchRead, PRWatchReadValues } from '../../../github/pr-watch/pr-watch-storage'
 import type {
   RewindCheckpointRead,
@@ -17,7 +18,10 @@ import type {
   JournalConnectorReplyRow
 } from '../../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from '../output/journal-stored-output-oversized'
-import type { BotMemorySources, BotMemoryAfter } from '../../../../shared/bots/bot-memory-source'
+import type {
+  BotMemorySources,
+  BotMemoryAfter
+} from '../../../../shared/bots/turns/bot-memory-source'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -27,7 +31,7 @@ export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessio
 }
 
 /** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */
-export type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
+type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
 
 export type JournalSqlDatabaseRead =
   | { kind: 'turn-overlaps'; chats: { sessionId: string; openedAt: number | null }[] }
@@ -45,6 +49,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
   | { kind: 'attachment-sessions'; uploadId: string }
+  | { kind: 'session-attachments'; sessionId: string }
   | { kind: 'attachment-sweeps'; after: string | null }
   | { kind: 'legacy-compares'; after: string | null }
   | { kind: 'legacy-absorbed' }
@@ -65,6 +70,7 @@ export type JournalSqlDatabaseRead =
       account?: string
       excludeDeliveryIds?: readonly string[]
     }
+  | { kind: 'connector-delivery-taken'; delivery: JournalConnectorDeliveryCheck }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
   | { kind: 'running-root-chats'; sessionIds: readonly string[] }
@@ -103,10 +109,12 @@ export type JournalSqlDatabaseReadResult =
     }
   | { kind: 'attachment-sweeps'; uploadIds: string[] }
   | { kind: 'attachment-sessions'; sessionIds: string[] }
+  | { kind: 'session-attachments'; uploadIds: string[] }
   | { kind: 'forgotten-chats'; sessionIds: string[] }
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
+  | { kind: 'connector-delivery-taken'; taken: boolean }
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
   | { kind: 'running-root-chats'; sessionIds: string[] | null }

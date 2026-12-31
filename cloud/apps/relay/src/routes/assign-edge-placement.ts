@@ -15,7 +15,7 @@ import {
 import type {
   AssignmentUnavailableCause,
   EdgeAssignmentDirection
-} from '../observability/relay-observability.js'
+} from '../observability/relay-runtime-observer.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import { operationError } from './operation-error.js'
 import type { RelayAppOperations } from './relay-app-operations.js'
@@ -74,7 +74,9 @@ export async function placeOnEdge(
       if (error instanceof EdgeMoveDeferredError) {
         // Nothing moved (old-cell units still held, or the edge did not take the push): today's
         // lanes keep the host where it is, and a later ask moves it. Never a 503 loop.
-        console.warn(JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message }))
+        console.warn(
+          JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message })
+        )
         return { kind: 'elsewhere', leftEdge: false }
       }
       return rejectEdgeAssignment(context, operations, ask, 'enter', error)

@@ -13,7 +13,7 @@ vi.mock('../bots/chats/bot-session-tabs', () => ({
   botOfSession: (_bots: unknown, sessionId: string) =>
     sessionId === 'session-bot1' ? { id: 'bot1', name: 'Reviewer' } : null
 }))
-vi.mock('../bots/bot-chat-session', () => ({
+vi.mock('../bots/chats/bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => {
@@ -41,7 +41,7 @@ import { ConnectorDeliveryAcks } from './connector-delivery-acks'
 import { fakeMachine } from './fake-connector-seam.test-fixture'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 import { leaveLines } from '../external-conversations/external-conversation-leave-lines'
 
 const THREAD = 'T1:C1:1800000000.000100'
@@ -293,26 +293,25 @@ function leaver(
       return answer
     }
   }
+  const bots = {
+    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+    // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
+    getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),
+    getExternalConversationSeam: () => ({
+      replyTarget: () => ({ key: FIRST, turnId: TURN_ID }),
+      // The thread's queue: deliveries ahead of the leave run first.
+      queued:
+        queue ??
+        (async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+          await ahead
+          return void (await work(new AbortController().signal))
+        })
+    }),
+    records: { enabled: () => true }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: leaving reads only these runtime fields.
   const context = {
-    runtime: {
-      bots: { enabled: () => true },
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      requireStore: () => store,
-      // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
-      getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),
-      getExternalConversationSeam: () => ({
-        replyTarget: () => ({ key: FIRST, turnId: TURN_ID }),
-        // The thread's queue: deliveries ahead of the leave run first.
-        queued:
-          queue ??
-          (async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-            await ahead
-            await work(new AbortController().signal)
-            return undefined
-          })
-      })
-    }
+    runtime: { parts: { bots, host: { requireStore: () => store } } }
   } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
   // As Orca verified the caller: the bot's own chat, unless a test names another.
   const leave = (caller = 'session-bot1') =>

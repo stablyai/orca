@@ -1,6 +1,6 @@
 import type { StartupActions } from '../app-shell/startup/startup-actions-selector'
 import { useAppStore } from '../store'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { showKnownLocalWorktrees } from '../store/slices/worktrees/listing/known-local-worktree-fetch'
 import { purgeHydratedWorktrees } from '../store/slices/worktrees/listing/hydrated-worktree-purge'
 import { refreshChangedNonRuntimeRepoWorktrees } from '../store/slices/worktrees/listing/changed-repo-worktree-listing'
@@ -61,7 +61,15 @@ export async function refreshStartupWorktrees(
       timeRendererStartupStep('remote-catalog-refresh', () =>
         actions.fetchReposForAllHosts({
           // Each catalog installs its host's visibility policy before this callback.
-          onHostLoaded: (hostId) => (hostId === 'local' ? localRefresh : refreshHost(hostId))
+          onHostLoaded: (hostId) => {
+            if (hostId !== 'local') {
+              return refreshHost(hostId)
+            }
+            if (!isCancelled()) {
+              useAppStore.setState({ startupLocalProjectsRead: true })
+            }
+            return localRefresh
+          }
         })
       ),
       timeRendererStartupStep('workspace-catalog-refresh', () =>

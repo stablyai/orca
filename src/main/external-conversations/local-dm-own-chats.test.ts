@@ -17,7 +17,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botConversations } from '../bots/chats/bot-conversations'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../lark/lark-credential-store'
@@ -54,6 +54,7 @@ import {
 } from './external-conversation-links'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import { LocalTurnReplyQueue } from './local-turn-reply-queue'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../telegram/telegram-host-service'
@@ -245,8 +246,10 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         }
       }
     },
-    respondToPrompt: async () => ({ ok: true as const }),
-    cancel: async () => ({ ok: true as const })
+    mutations: {
+      respondToPrompt: async () => ({ ok: true as const }),
+      cancel: async () => ({ ok: true as const })
+    }
   } as unknown as ConversationChat
 
   const bots = botConversations({
@@ -268,15 +271,14 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     journal: () => replyJournal,
     onSaved: onFilled
   })
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => orchDb),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
-    enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
-  })
+  const seam = new ExternalConversationSeam(
+    quietSeamDeps({
+      store,
+      receipts: new DeliveryReceipts(() => orchDb),
+      replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
+      enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
+    })
+  )
 
   const completeTurn = (sessionId: string, openerItemId: string, assistantText: string) => {
     const state = ensureSession(sessionId)

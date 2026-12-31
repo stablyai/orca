@@ -1,4 +1,4 @@
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { RemoteComputerRefusal, refusedAsk } from './bot-group-remote-refusal'
 import type { z } from 'zod'
 import {
@@ -8,8 +8,9 @@ import {
   type BotGroupMessage,
   type BotGroupRemoteAsk,
   type BotGroupRemoteMember
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../shared/bot-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import {
   deliverPeerMail,
@@ -104,15 +105,13 @@ export function resolveRemoteMembers(
     })
   ]
   for (const [index, member] of named.entries()) {
-    const folded = member.name.toLocaleLowerCase()
+    const folded = foldSearchText(member.name)
     if (
       member.joining &&
       named.some(
         // The later of two joining namesakes is the one refused.
         (other, at) =>
-          at !== index &&
-          (at < index || !other.joining) &&
-          other.name.toLocaleLowerCase() === folded
+          at !== index && (at < index || !other.joining) && foldSearchText(other.name) === folded
       )
     ) {
       throw new BotFailureError('groupNameTaken', { name: member.name })
@@ -162,7 +161,9 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
   }
   let name = environmentId
   try {
-    name = (await groups.runtime.resolveOrchestrationWorkerServer(environmentId)).name
+    name = (
+      await groups.runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
+    ).name
     return await requirePeerMailServer(groups.runtime, environmentId, true, 'question')
   } catch (error) {
     if (error instanceof OrchestrationError && error.code === 'server_mail_unsupported') {
@@ -196,7 +197,7 @@ export async function deliverRemoteAsks(
   }
   try {
     const group = groups.store.get(message.groupId)
-    const machine = groups.runtime.readMachineName()
+    const machine = groups.runtime.parts.host.readMachineName()
     await Promise.all(
       [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
         async ([environmentId, computerAsks]) => {
@@ -210,7 +211,7 @@ export async function deliverRemoteAsks(
             }
             return
           }
-          const conversation = groups.runtime
+          const conversation = groups.runtime.parts.orchestration
             .getOrchestrationDb()
             .peerMail.openHomePeerMailConversation({
               environmentId: server.environmentId,
@@ -242,7 +243,7 @@ export async function deliverRemoteAsks(
             }
           } finally {
             // Its answers come back on this conversation, even when only the acknowledgement was lost.
-            groups.runtime.ensureOrchestrationPeerMailRelay(server.environmentId)
+            groups.runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId)
           }
         }
       )

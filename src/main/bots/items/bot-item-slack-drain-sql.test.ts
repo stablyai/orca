@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { sanitizeSlackItemAskPayload } from '../../connector-cloud/connector-slack-text'
-import type { BotItemBotActor } from '../bot-items-input'
+import type { BotItemBotActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
@@ -23,7 +23,7 @@ const dirs: string[] = []
 const openStore = () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-drain-sql-'))
   dirs.push(dir)
-  return BotItemsStore.open(join(dir, 'bots.db'), { slackIntentsEnabled: true })
+  return BotItemsStore.open(join(dir, 'bots.db'))
 }
 
 const addNeedsYou = (store: BotItemsStore, title: string, slackOrigin: BotItemSlackOrigin) => {

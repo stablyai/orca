@@ -1,4 +1,4 @@
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath,
@@ -102,25 +102,38 @@ export class LaunchHomePreparation {
     }
     const { wslHomes, legacyWslDrains, wslHistory } = this.deps
     const wslTarget = resolveWslDefaultTarget(target)
+    const requireRunning = options?.requireRunning
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge
     // below would each start a stopped distro. A user act passes and does them all.
-    if (await blockedWslDistroForExec(wslTarget.wslDistro)) {
+    if (!requireRunning && (await blockedWslDistroForExec(wslTarget.wslDistro))) {
       return wslHomes.getSelectedHomePath(wslTarget, { probeHome: false })
     }
+    await requireRunning?.()
     const distro = wslTarget.wslDistro?.trim()
     if (distro && process.platform === 'win32') {
       // Warm the guest-home cache off the main thread, so the sync reads below skip a 5 s wsl.exe.
       await getWslHomeAsync(distro)
+      await requireRunning?.()
     }
-    const homePath = wslHomes.getSelectedHomePath(wslTarget)
-    // Drain potentially fresher retired-home credentials before the first direct-home spawn.
-    await legacyWslDrains.start(wslTarget, { throwOnFailure: true })
-    // Codex must start on linked history (and the guest's sqlite_home line) in this home.
-    await wslHistory.prepare(wslTarget, homePath)
-    // WSL moves aren't counted, but an install with only WSL homes still reports how many.
-    this.deps.historyPasses.reportMoves()
-    await syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath)
-    return homePath
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const homePath = wslHomes.getSelectedHomePath(wslTarget)
+      // Drain potentially fresher retired-home credentials before the first direct-home spawn.
+      await legacyWslDrains.start(wslTarget, { throwOnFailure: true })
+      await requireRunning?.()
+      // Codex must start on linked history (and the guest's sqlite_home line) in this home.
+      await wslHistory.prepare(wslTarget, homePath)
+      // WSL moves aren't counted, but an install with only WSL homes still reports how many.
+      this.deps.historyPasses.reportMoves()
+      await requireRunning?.()
+      await syncWslConfigAndGlobalInstructionsForLaunch(wslTarget, homePath, !requireRunning)
+      // Each step above only logs a stop.
+      await requireRunning?.()
+      // Re-read selection after async prep so a concurrent account switch prepares and returns the new home.
+      if (wslHomes.getSelectedHomePath(wslTarget) === homePath) {
+        return homePath
+      }
+    }
+    throw launchAccountFencedError('the Codex account kept changing while the launch was prepared')
   }
 
   private async prepareHome(

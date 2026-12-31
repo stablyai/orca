@@ -5,12 +5,13 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../store/index'
 
 import { serializeTerminalLayout } from '@/lib/terminal/layout/terminal-layout-dom-serialization'
-import { mergeCapturedLeafState } from '../../snapshots/merge-captured-leaf-state'
+import { shouldEqualizeTerminalSplits } from '@/lib/terminal/layout/terminal-split-preference'
+import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
 } from '@/lib/terminal/layout/terminal-layout-active-leaf'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
@@ -18,7 +19,7 @@ import {
   mergeLayoutTitlesByLeafId,
   retainLayoutScrollback
 } from './terminal-pane-layout-snapshot-merge'
-import { retireLeavesFromTerminalLayout } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
+import { retireLeavesFromTerminalLayout } from '#shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 
 export function useTerminalPaneLayoutPersistence({
   tabSurface,
@@ -100,6 +101,14 @@ export function useTerminalPaneLayoutPersistence({
     if (Object.keys(mergedPtyIds).length > 0) {
       layout.ptyIdsByLeafId = mergedPtyIds
     }
+    const movedPtyIds = mergeCapturedLeafState({
+      prior: existing?.movedPtyIdsByLeafId,
+      fresh: {},
+      currentLeafIds
+    })
+    if (Object.keys(movedPtyIds).length > 0) {
+      layout.movedPtyIdsByLeafId = movedPtyIds
+    }
     const paneStarts = useAppStore.getState().terminalPaneStartsByPaneKey
     layout.activeLeafId = resolveTerminalLayoutActiveLeafId({
       root: layout.root,
@@ -120,7 +129,12 @@ export function useTerminalPaneLayoutPersistence({
     const hostRetiredLeafIds = hostRetiredLeafIdsRef.current
     if (hostRetiredLeafIds.size > 0) {
       // Why: never retire the last pane here; the host drops a whole tab by itself.
-      layout = retireLeavesFromTerminalLayout(layout, hostRetiredLeafIds) ?? layout
+      layout =
+        retireLeavesFromTerminalLayout(
+          layout,
+          hostRetiredLeafIds,
+          shouldEqualizeTerminalSplits()
+        ) ?? layout
     }
     setTabLayout(tabId, layout)
     const hasRemotePane = Object.values(mergedPtyIds).some(

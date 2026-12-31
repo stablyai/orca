@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionStatusSummary } from '../../../shared/agent-session/agent-session-wire'
-import type { BotItemLinkView, BotItemWorkerState } from '../../../shared/bots/items/bot-items'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { BotItemLinkView, BotItemWorkerState } from '#shared/bots/items/bot-items'
 import { type BotItemUsageLimitStore, BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
-import type { BotItemBotActor } from '../bot-items-input'
+import type { BotItemBotActor } from './bot-items-input'
 import type { WorkerRead } from './bot-items-link-join'
 import type { BotItemLinkRecord } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
@@ -149,6 +149,39 @@ describe('usage-limit Waiting', () => {
     expect(note()).toMatch(/usage resets/)
     down.writes = false
     waits.tick(NOW + 60_000)
+    await waits.settled()
+    expect(note()).toBe('working')
+  })
+
+  it('keeps usage-limit waits across rename and empty snapshots until the stop clears or is removed', async () => {
+    const { store, uid, waits, note } = setup({ ctx_a: { session: 'a', state: 'working' } })
+    waits.saw(
+      { type: 'snapshot', sessions: [summary('a', { resetsAt: NOW + HOUR, state: 'off' })] },
+      NOW
+    )
+    await waits.settled()
+    expect(note()).toMatch(/usage resets/)
+
+    // Renaming any chat broadcasts a naming-only snapshot with empty rows.
+    waits.saw(
+      {
+        type: 'snapshot',
+        sessions: [],
+        namingActiveSessionIds: [],
+        conversationNames: [{ sessionId: 'other', conversationName: 'Renamed chat' }]
+      },
+      NOW
+    )
+    await waits.settled()
+    expect(note()).toMatch(/usage resets/)
+
+    // A later empty status snapshot merges like the status fold instead of dropping retained stops.
+    waits.saw({ type: 'snapshot', sessions: [] }, NOW)
+    await waits.settled()
+    expect(note()).toMatch(/usage resets/)
+    expect(store.events(uid, 0, 10).filter((event) => event.kind === 'status')).toHaveLength(1)
+
+    waits.saw({ type: 'removed', sessionIds: ['a'] }, NOW)
     await waits.settled()
     expect(note()).toBe('working')
   })

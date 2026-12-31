@@ -1,6 +1,6 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useState } from 'react'
+import React, { useState, type RefObject } from 'react'
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -10,9 +10,14 @@ import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import { projectViewSourceScope } from '@/store/github/cache/cache-identity'
+import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
+import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { useCountUnsavedEdit } from './use-count-unsaved-edit'
 
 export function CommentsList({
   owner,
@@ -20,6 +25,7 @@ export function CommentsList({
   host,
   comments,
   sourceTarget,
+  unsavedEditsRef,
   onChange
 }: {
   owner: string
@@ -27,6 +33,7 @@ export function CommentsList({
   host?: string
   comments: PRComment[]
   sourceTarget: RuntimeClientTarget
+  unsavedEditsRef: RefObject<number>
   onChange: (update: (current: PRComment[]) => PRComment[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -43,6 +50,7 @@ export function CommentsList({
             owner={owner}
             repo={repo}
             comment={c}
+            unsavedEditsRef={unsavedEditsRef}
             onDelete={async () => {
               const res = await gitHubSlugApiForTarget(sourceTarget).deleteIssueCommentBySlug({
                 owner,
@@ -90,12 +98,14 @@ export function CommentsList({
 
 function CommentRow({
   comment,
+  unsavedEditsRef,
   onDelete,
   onEdit
 }: {
   owner: string
   repo: string
   comment: PRComment
+  unsavedEditsRef: RefObject<number>
   onDelete: () => void | Promise<void>
   onEdit: (next: string) => Promise<boolean>
 }): React.JSX.Element {
@@ -103,6 +113,7 @@ function CommentRow({
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState(comment.body)
+  useCountUnsavedEdit(editing && draft !== comment.body, unsavedEditsRef)
   const card = (
     <div className="rounded border border-border/50 bg-muted/20 p-3">
       <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
@@ -171,23 +182,26 @@ function CommentRow({
 }
 
 export function NewCommentForm({
-  owner,
-  repo,
-  host,
-  number,
+  projectOrigin,
   sourceTarget,
   onAdded
 }: {
-  owner: string
-  repo: string
-  host?: string
-  number: number
+  projectOrigin: GitHubWorkItemProjectOrigin
   sourceTarget: RuntimeClientTarget
   onAdded: (c: PRComment) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [draft, setDraft] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const { owner, repo, host, number, type } = projectOrigin
+  const item = githubWorkItemTargetKey({ repository: projectOrigin, type, number })
+  // Slug requests can use a different GitHub login from a registered repo.
+  const {
+    body: draft,
+    setBody: setDraft,
+    sending: submitting,
+    send
+  } = useUnsentReviewText(
+    `github-project\0${projectViewSourceScope(sourceTarget)}\0${item}\0comment`
+  )
   const field = useCommentField(draft)
   const draftLabel = t(
     'auto.components.github.project.slug.dialog.Comments.1c95937c8b',
@@ -214,8 +228,7 @@ export function NewCommentForm({
             if (bodyState.status !== 'ready') {
               return
             }
-            setSubmitting(true)
-            try {
+            await send(async () => {
               const res = await gitHubSlugApiForTarget(sourceTarget).addIssueCommentBySlug({
                 owner,
                 repo,
@@ -226,13 +239,11 @@ export function NewCommentForm({
               })
               if (!res.ok) {
                 toast.error(projectViewErrorMessage(res.error))
-                return
+                return false
               }
               onAdded(res.comment)
-              setDraft('')
-            } finally {
-              setSubmitting(false)
-            }
+              return true
+            }).catch((err: unknown) => console.error('Failed to post the comment:', err))
           }}
         >
           <Send className="mr-1 size-3.5" />{' '}

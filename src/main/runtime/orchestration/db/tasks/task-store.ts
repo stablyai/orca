@@ -6,6 +6,7 @@ import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
+import { TASK_CREATOR_COLUMN_LIST, taskCreatorJoinSql } from '../task-creator-lineage'
 import {
   countTasksByStatus,
   countTasksWithStatus,
@@ -18,29 +19,16 @@ const TASK_COLUMN_LIST = selectColumns(TASK_COLUMNS)
 
 // Hoist the explicit lineage query to reuse its statement-cache entry.
 const TASK_RUNTIME_LINEAGE_SQL = `SELECT ${selectColumns(TASK_COLUMNS, 't')},
-         creator.id AS creator_dispatch_id,
-         creator.run_id AS creator_dispatch_run_id,
-         creator.assignee_pane_key AS creator_dispatch_pane_key,
-         creator.process_incarnation AS creator_dispatch_process_incarnation
+         ${TASK_CREATOR_COLUMN_LIST}
        FROM tasks t
-       LEFT JOIN dispatch_contexts creator ON creator.rowid = (
-         SELECT candidate.rowid
-         FROM dispatch_contexts candidate
-         WHERE candidate.assignee_handle = t.created_by_terminal_handle
-           AND candidate.run_id = ?
-           AND candidate.status IN ('pending', 'dispatched')
-         ORDER BY candidate.rowid DESC
-         LIMIT 1
-       )
+       ${taskCreatorJoinSql('?')}
        WHERE t.id = ?`
 
 type TaskWithDispatchRow = TaskRow & {
   assignee_handle: string | null
   dispatch_id: string | null
-  /** The latest attempt's outcome, here or on a paired server; all three are null unless that attempt failed. */
+  /** The latest attempt's outcome, here or on a paired server; both are null unless that attempt failed. */
   failed_attempt_status: Extract<DispatchStatus, 'failed' | 'circuit_broken'> | null
-  /** Also null for an attempt on a paired server, which reports no count. */
-  failure_count: number | null
   last_failure: string | null
 }
 
@@ -188,7 +176,6 @@ export class TaskStore extends OrchestrationStore {
       d.assignee_handle AS assignee_handle,
       d.id              AS dispatch_id,
       COALESCE(remote.status, latest.status)             AS failed_attempt_status,
-      latest.failure_count                               AS failure_count,
       COALESCE(remote.last_failure, latest.last_failure) AS last_failure
     FROM tasks t
     LEFT JOIN dispatch_contexts d ON d.rowid = (
@@ -214,7 +201,7 @@ export class TaskStore extends OrchestrationStore {
     ${where}
     ORDER BY t.created_at
   `
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every tasks column plus the five aliased attempt columns.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every tasks column plus the four aliased attempt columns.
     return this.db.prepare(sql).all(...params) as TaskWithDispatchRow[]
   }
 

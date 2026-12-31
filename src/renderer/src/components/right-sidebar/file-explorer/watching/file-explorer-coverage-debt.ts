@@ -1,4 +1,4 @@
-import type { FileExplorerTreeRefreshOutcome } from '../tree/file-explorer-types'
+import type { FileExplorerTreeRefreshOutcome } from '@/lib/files/explorer/file-explorer-types'
 
 export type FileExplorerFullRefreshSettlement = FileExplorerTreeRefreshOutcome | 'dropped'
 

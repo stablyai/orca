@@ -1,12 +1,12 @@
-import type { LegacyBotGroup } from '../../../shared/bots/bot-group-schema'
+import type { LegacyBotGroup } from '#shared/bots/groups/bot-group-schema'
 import Database from '../../sqlite/sync-database'
-import { botGroupRoom } from '../../../shared/bots/bot-group'
+import { botGroupRoom } from '#shared/bots/groups/bot-group'
 import type {
   BotGroup,
   BotGroupLatest,
   BotGroupMember,
   BotGroupMessage
-} from '../../../shared/bots/bot-group'
+} from '#shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   BotGroupDb,
@@ -68,6 +68,12 @@ export class BotGroupStore {
       }
       return { endedAt, reply: turn.reply, before: next.sequence }
     }
+  }
+
+  /** Later tells whether any line was stored since, without a read. */
+  watchAppends(): () => boolean {
+    const next = this.nextPost
+    return () => this.nextPost !== next
   }
 
   reserveReplyOrder(): number {
@@ -192,6 +198,13 @@ export class BotGroupStore {
       )
     })
     return stored
+  }
+
+  /** Stores a line as the room's newest, in place of any saved under its id, and takes its turns
+   *  over from the lines that held them. */
+  repost(message: Omit<BotGroupMessage, 'sequence'>): BotGroupMessage {
+    this.backend.replies.releaseBotGroupMessage(message)
+    return this.append(message)
   }
 
   /** A mail line's next attempt: its one turn moves to the new id, linked to the line, and an

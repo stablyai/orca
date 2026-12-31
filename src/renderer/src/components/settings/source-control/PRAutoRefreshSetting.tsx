@@ -1,17 +1,17 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   normalizePRAutoRefreshCadence,
   type PRAutoRefreshCadence
-} from '../../../../../shared/source-control/hosted-review/review-refresh-policy'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   useHostLacksPRAutoRefresh,
   useHostPRAutoRefreshCadence
@@ -65,7 +65,7 @@ function usePRAutoRefreshHostCadence(
     unsupported,
     update: async (cadence) => {
       try {
-        const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'settings.update',
           { prAutoRefresh: cadence },
@@ -98,12 +98,11 @@ export function PRAutoRefreshSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const environmentId = runtimeTargetEnvironmentId(hostScope.target)
-  const remoteHostName = useAppStateValue((state) =>
-    environmentId
-      ? (state.runtimeEnvironments.find((entry) => entry.id === environmentId)?.name ??
-        t('auto.components.settings.GitPane.prAutoRefreshUnknownHost', 'the selected server'))
-      : null
-  )
+  const savedHostName = useSavedHostName(environmentId)
+  const remoteHostName = environmentId
+    ? (savedHostName ??
+      t('auto.components.settings.GitPane.prAutoRefreshUnknownHost', 'the selected server'))
+    : null
   const { cadence, unsupported, update } = usePRAutoRefreshHostCadence(
     hostScope.target,
     settings,

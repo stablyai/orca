@@ -2,7 +2,8 @@ import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from '
 import {
   orcadManagedStatusOffersUpdate,
   type OrcadManagedRuntimeStatus
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { isSshUserDisconnectedMessage } from '#shared/remote-runtime/ssh/ssh-user-disconnect-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
@@ -14,12 +15,12 @@ import {
   migrationPhaseLabel,
   recoveryLabel,
   terminalCensusLabel
-} from './managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
 import { useServerUnsavedTextsLabel } from '../../../sidebar/host-lifecycle/use-server-unsaved-texts-label'
 import type { ManagedServerLifecycle } from './use-managed-server-lifecycle'
 
 // Unloaded status means unknown; only loaded evidence can claim Not running.
-export function managedServerVersionLabel(
+function managedServerVersionLabel(
   status: OrcadManagedRuntimeStatus | null,
   statusError: string | null,
   t: Translate = translate
@@ -34,6 +35,13 @@ export function managedServerVersionLabel(
   return statusError
     ? t('auto.components.settings.managedServers.row.statusUnknown', 'Status unknown')
     : t('auto.components.settings.managedServers.row.checking', 'Checking…')
+}
+
+/** The status read's failure; a host the user disconnected has none. */
+export function getManagedServerStatusProblem({
+  statusError
+}: Pick<ManagedServerLifecycle, 'statusError'>): string | null {
+  return statusError && !isSshUserDisconnectedMessage(statusError) ? statusError : null
 }
 
 export function getManagedServerSummary(
@@ -66,6 +74,7 @@ export function ManagedServerDetailLines({
 }): React.JSX.Element {
   const t = useTranslate()
   const { status, statusError, recovery } = lifecycle
+  const statusProblem = getManagedServerStatusProblem(lifecycle)
   return (
     <div className="space-y-0.5 text-xs text-muted-foreground">
       <p>
@@ -77,7 +86,7 @@ export function ManagedServerDetailLines({
           }
         )}
       </p>
-      {statusError ? <p className="text-destructive">{statusError}</p> : null}
+      {statusProblem ? <p className="text-destructive">{statusProblem}</p> : null}
       {status ? (
         <>
           <p>{terminalCensusLabel(status.terminals, t)}</p>

@@ -10,13 +10,13 @@ import {
   createStructuredCommandOccurrence,
   markLiveEvidenceOccurrence
 } from './structured-command-occurrence'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import { runtimeBotGroups } from '../../../bots/groups/bot-group-runtime'
 import { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
@@ -28,11 +28,11 @@ import {
 import { republishSubscriberBackgroundTasks } from '../publication/subscribers/agent-session-live-publications'
 import type { Subscriber } from '../publication/subscribers/agent-session-subscribe-input'
 import type { SubscriberDeliveryPort } from '../publication/subscribers/agent-session-subscriber-catch-up'
-import type { AgentSessionSubscribeEvent } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import { setStructuredAgentSessionHost } from '../host/structured-agent-session-registry'
 import { deleteBotGroup } from '../../../bots/groups/bot-group-membership'
 import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
-import { createCommandDetailAuthority } from '../../../../shared/agent-session/view/live-read/command-detail-authority'
+import { createCommandDetailAuthority } from '#shared/agent-session/view/live-read/command-detail-authority'
 
 // Production boundaries for the exact command: the hook server's canonical store and slots,
 // status ownership's landed parent and producer-fence stamping, a record settled by the real
@@ -195,7 +195,9 @@ describe('a quiet, already-credited reader and a real membership writer', () => 
     const orchestration = new OrchestrationDb(':memory:')
     databases.push(orchestration)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: membership reads only the orchestration database
-    const runtime = { getOrchestrationDb: () => orchestration } as unknown as OrcaRuntimeService
+    const runtime = {
+      parts: { orchestration: { getOrchestrationDb: () => orchestration } }
+    } as unknown as OrcaRuntimeService
     const store = runtimeBotGroups(runtime).store
     store.put({
       id: 'group-2',
@@ -274,11 +276,15 @@ describe('a quiet, already-credited reader and a real membership writer', () => 
       queues: new Map(),
       changed: () => {},
       runtime: {
-        ensureStructuredAgentSessionHost: async () => {
-          throw new Error('no host in this test')
+        parts: {
+          bots: { records: { list: () => [] } },
+          orchestration: { getOrchestrationDb: () => orchestration },
+          chatHost: {
+            ensureStructuredAgentSessionHost: async () => {
+              throw new Error('no host in this test')
+            }
+          }
         },
-        getOrchestrationDb: () => orchestration,
-        bots: { list: () => [] },
         deleteFolderWorkspace: async () => {}
       }
     } as unknown as BotGroupRuntime

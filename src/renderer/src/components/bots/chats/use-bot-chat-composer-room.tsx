@@ -5,8 +5,8 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import {
@@ -14,7 +14,7 @@ import {
   crossHostBotMentionToken,
   deriveBotMentionHostBadge,
   orderActiveHostMentionBots
-} from '../../../../../shared/bots/chats/bot-mention-targets'
+} from '#shared/bots/chats/bot-mention-targets'
 import { usePairedServerClientHosts } from '../hosts/use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
@@ -22,7 +22,7 @@ import {
   NativeChatMentionNamesContext
 } from '../../native-chat/native-chat-markdown-mentions'
 import { useBotChatMentionTitle } from './BotChatMentionTitle'
-import { useNativeChatTabOwnerWorktreeId } from '../../native-chat/pane/ownership/use-native-chat-tab-owner'
+import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
 import {
   NativeChatBotChatPickerContext,
   NativeChatBotChatRoomContext,
@@ -30,8 +30,8 @@ import {
   type NativeChatBotChatRoom
 } from '../../native-chat/native-chat-room-context'
 import { useBotChatPicker } from './use-bot-chat-picker'
-import { NativeChatVisualOwnerContext } from '../../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { refreshBotPurposes, useKnownBotPurposes } from '../create/use-bot-purposes'
 import { useBotMentionTargets } from './use-bot-mention-targets'

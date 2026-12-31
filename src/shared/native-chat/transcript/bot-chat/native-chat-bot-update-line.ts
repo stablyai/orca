@@ -32,7 +32,7 @@ export type NativeChatBotUpdateMark =
   | 'context'
   | 'request'
 
-export type NativeChatBotUpdateLine = {
+type NativeChatBotUpdateLine = {
   /** Who it is from: an agent's name or an automation's; null when nothing names one. */
   sender: string | null
   line: string
@@ -73,6 +73,7 @@ function cardMark(kind: NativeChatBotCardKind): NativeChatBotUpdateMark {
     case 'googleSetup':
     case 'importDone':
     case 'importPlan':
+    case 'sentFiles':
     case 'webhook':
       return 'item'
   }

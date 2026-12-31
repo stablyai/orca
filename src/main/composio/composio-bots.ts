@@ -1,5 +1,6 @@
 // Each bot's Composio apps on its host. A bot's sign-ins belong to its own Composio user, and its
 // Composio tool is that user's session MCP server, reached through Orca's relay, which adds the key.
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   composioUserOfBot,
   type ComposioApp,
@@ -7,8 +8,8 @@ import {
   type ComposioConnection,
   type ComposioConnections,
   type ComposioStatus
-} from '../../shared/composio/composio-apps'
-import type { BotToolsHome } from '../bots/bot-tools-host'
+} from '#shared/composio/composio-apps'
+import type { BotToolsHome } from '../bots/tools/bot-tools-host'
 import { removeBotTool } from '../bots/tools/bot-tools-removal'
 import { readBotToolServers } from '../bots/tools/bot-tools-file'
 import { ComposioApi } from './composio-api'
@@ -44,7 +45,8 @@ type ComposioBotsDeps = {
     botId: string,
     app: string,
     connection: ComposioConnection | null,
-    card: ComposioConnectCard
+    card: ComposioConnectCard,
+    by: BotHomeOf | null
   ) => void
   api?: (key: string) => ComposioApi
   now?: () => number
@@ -64,12 +66,12 @@ export class ComposioBots extends ComposioKeyAccess {
     this.waits = new ComposioConnectWaits({
       read: (accountId) => this.withKey((api) => api.connection(accountId)),
       onChange: () => this.deps.onChange(),
-      ended: async (botId, app, connection, card) => {
+      ended: async (botId, app, connection, card, by) => {
         if (connection) {
           await this.dropOtherSignIns(botId, connection)
         }
         this.deps.onChange()
-        this.deps.onConnectEnded?.(botId, app, connection, card)
+        this.deps.onConnectEnded?.(botId, app, connection, card, by)
       },
       now: this.now
     })
@@ -188,16 +190,27 @@ export class ComposioBots extends ComposioKeyAccess {
   async connect(
     botId: string,
     app: string,
+    by: BotHomeOf | null,
     card: ComposioConnectCard = null
   ): Promise<{ url: string }> {
-    const sessionId = await this.ensureTool(botId)
-    const link = await this.withKey((api) => linkWithOwnerSetUp(api, sessionId, app))
-    this.waits.start(botId, app, link, card)
-    return { url: link.url }
+    const release = this.waits.claim(botId, app, by)
+    try {
+      const sessionId = await this.ensureTool(botId)
+      const link = await this.withKey((api) => linkWithOwnerSetUp(api, sessionId, app))
+      this.waits.start(botId, app, by, link, card)
+      return { url: link.url }
+    } finally {
+      release()
+    }
   }
 
-  cancelConnect(botId: string, app: string): void {
-    this.waits.cancel(botId, app)
+  /** Whether the Connect that gave this link still waits, not a newer one of its app. */
+  isConnecting(botId: string, app: string, url: string): boolean {
+    return this.waits.of(botId).some((wait) => wait.app === app && wait.url === url)
+  }
+
+  cancelConnect(botId: string, app: string, by: BotHomeOf | null): void {
+    this.waits.cancel(botId, app, by)
   }
 
   /** Signs the app out at Composio; only one of this bot's own sign-ins. */
@@ -254,8 +267,7 @@ export class ComposioBots extends ComposioKeyAccess {
   /** Before a delete: lists the bot for cleanup in the saved key's project, so a crash
    *  mid-delete still cleans it up. Nothing is removed while the bot is still here. */
   async willDelete(botId: string): Promise<void> {
-    const key = await this.deps.keys.read()
-    await this.cleanup.add({ botId, project: key ? composioProjectOf(key) : null })
+    await this.cleanup.add({ botId, project: await this.project() })
   }
 
   /** After a delete: the bot's waits, and its sign-ins and triggers at Composio, now or once its
@@ -267,8 +279,7 @@ export class ComposioBots extends ComposioKeyAccess {
 
   /** Cleans up deleted bots still listed; at startup, after a key is saved, and on each sweep. */
   async drainCleanup(): Promise<void> {
-    const key = await this.deps.keys.read()
-    if (key && (await this.keyState()) === 'ok' && (await this.cleanup.pending()).length > 0) {
+    if ((await this.keyState()) === 'ok' && (await this.cleanup.pending()).length > 0) {
       const live = this.deps.botExists ?? ((botId) => this.deps.botIds().includes(botId))
       await this.withKey((api, credential) => this.cleanup.drain(api, credential.key, live)).catch(
         (error: unknown) => console.warn('[composio] cleaning up deleted bots failed', error)

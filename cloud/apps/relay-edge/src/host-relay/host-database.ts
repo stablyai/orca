@@ -9,12 +9,17 @@ export class HostDatabase {
   private openBackend: EdgeBackend | null = null
   private pushedCache: boolean | null = null
 
-  constructor(private readonly storage: DurableObjectStorage, private readonly env: Env) {}
+  constructor(
+    private readonly storage: DurableObjectStorage,
+    private readonly env: Env
+  ) {}
 
   get backend(): EdgeBackend {
     this.openBackend ??= edgeBackend(
       this.env,
-      edgeConfig(this.env).backend === 'object' ? { database: this.store.database, assignments: this.store } : undefined
+      edgeConfig(this.env).backend === 'object'
+        ? { database: this.store.database, assignments: this.store }
+        : undefined
     )
     return this.openBackend
   }
@@ -33,9 +38,15 @@ export class HostDatabase {
   // Whether the object holds an assignment row. Read-only: an object nobody pushed has no tables,
   // and this must not create them.
   pushed(): boolean {
-    if (this.pushedCache !== null) { return this.pushedCache }
+    if (this.pushedCache !== null) {
+      return this.pushedCache
+    }
     const sql = this.storage.sql
-    if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edge_assignment'").toArray().length === 0) {
+    if (
+      sql
+        .exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'edge_assignment'")
+        .toArray().length === 0
+    ) {
       this.pushedCache = false
       return false
     }

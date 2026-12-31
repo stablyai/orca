@@ -6,9 +6,9 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { findBotByWorkspace, findBotForChatTab } from '@/components/bots/workspaces/bot-workspace'
+import { findBotByWorkspace, findBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { selectFolderWorkspaceCopies } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceCopies } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -19,15 +19,15 @@ import {
   selectFolderAncestors,
   selectFolderAncestorsByIdentity
 } from '@/components/bots/workspaces/use-worktree-bot'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   activityTabHostsOf,
   resolveActivityExecutionHostId
-} from '../events/activity-event-builder-context'
+} from '@/lib/workspace/activity/activity-tab-hosts'
 
 type WorkspaceRef = Pick<Worktree, 'id' | 'hostId'>
 

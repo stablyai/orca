@@ -6,6 +6,7 @@ import {
   readPairingKeychainItem,
   writePairingKeychainItem
 } from '../host-credentials/pairing-keychain'
+import { ComputerKeys } from './computers/computer-keys'
 
 const KEYCHAIN_KEY = 'orca.phone-account'
 // Without it the keychain is not read. iOS keeps the keychain after the app is deleted; a new install starts signed out.
@@ -33,7 +34,8 @@ const PhoneSession = lazyZodSchema(() =>
     accessTokenLifeMs: z.number(),
     /** This sign-in's own key pair: what a computer seals its pairing code to. */
     phoneKey: z.object({ publicKeyB64: z.string(), secretKeyB64: z.string() }),
-    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional()
+    phonePass: z.object({ token: z.string(), expiresAt: z.number() }).optional(),
+    computerKeys: ComputerKeys.optional().catch(undefined)
   })
 )
 export type PhoneSession = z.infer<typeof PhoneSession>
@@ -43,32 +45,35 @@ const PhoneAccountRecord = lazyZodSchema(() =>
     session: PhoneSession.nullable(),
     attempt: SignInAttempt.nullable(),
     /** Refresh tokens of sign-ins that ended here and that the service has not heard of yet. */
-    ended: z.array(z.string())
+    ended: z.array(z.string()),
+    /** The phone lost what it had stored, so having no session says nothing about a sign-out. */
+    lost: z.literal(true).optional()
   })
 )
 type PhoneAccountRecord = z.infer<typeof PhoneAccountRecord>
 
 const EMPTY: PhoneAccountRecord = { session: null, attempt: null, ended: [] }
 
-/** Null when something was stored and is gone, which says nothing about a sign-out. */
-async function read(): Promise<PhoneAccountRecord | null> {
+const LOST: PhoneAccountRecord = { ...EMPTY, lost: true }
+
+async function read(): Promise<PhoneAccountRecord> {
   if ((await AsyncStorage.getItem(IN_USE_KEY)) === null) {
     return EMPTY
   }
   const raw = await readPairingKeychainItem(KEYCHAIN_KEY)
   if (raw === null) {
-    return null
+    return LOST
   }
   try {
     return PhoneAccountRecord.parse(JSON.parse(raw))
   } catch {
     // A parse error quotes what it read; keep it out of any log.
-    return null
+    return LOST
   }
 }
 
 async function write(record: PhoneAccountRecord): Promise<void> {
-  if (record.session || record.attempt || record.ended.length > 0) {
+  if (record.session || record.attempt || record.ended.length > 0 || record.lost) {
     await writePairingKeychainItem(KEYCHAIN_KEY, JSON.stringify(record))
     // Last: set before a write that fails, it would bring back what an earlier install left there.
     await AsyncStorage.setItem(IN_USE_KEY, '1')
@@ -84,7 +89,6 @@ export class PhoneAccountStore {
   private reading: Promise<boolean> | null = null
   private writes: Promise<void> = Promise.resolve()
   private stored: PhoneAccountRecord | null = null
-  private lost = false
 
   /** Empty until `load` has answered true. */
   get current(): PhoneAccountRecord {
@@ -92,7 +96,7 @@ export class PhoneAccountStore {
   }
 
   signInKey(): string | null | undefined {
-    const none = this.record && !this.lost ? null : undefined
+    const none = this.record && !this.record.lost ? null : undefined
     return this.current.session?.phoneKey.publicKeyB64 ?? none
   }
 
@@ -104,9 +108,8 @@ export class PhoneAccountStore {
     this.reading ??= read()
       .then(
         (record) => {
-          this.lost = record === null
-          this.record = record ?? EMPTY
-          this.stored = this.record
+          this.record = record
+          this.stored = record
           return true
         },
         () => false
@@ -119,9 +122,9 @@ export class PhoneAccountStore {
 
   /** Counts at once, stored or not: a sign-out holds on a phone that can't write. Rejects if it can't. */
   change(change: Partial<PhoneAccountRecord>): Promise<void> {
-    const next = { ...this.current, ...change }
+    // Only a new sign-in or a sign-out settles what was lost.
+    const next = { ...this.current, ...change, ...('session' in change && { lost: undefined }) }
     this.record = next
-    this.lost = false
     const written = this.writes.then(async () => {
       await write(next)
       this.stored = next

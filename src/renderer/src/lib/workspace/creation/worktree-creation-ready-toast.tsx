@@ -6,10 +6,10 @@ import { workspaceNavigationToastAction } from '@/lib/workspace/activation/works
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { resolveIndexedWorktreeOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   pendingCreationOpensNativeChat,
@@ -38,6 +38,17 @@ function createWorktreeCreationReadyToast(
   if (!pending || pendingCreationOpensNativeChat({ phase: pending.phase, request })) {
     return
   }
+  const repo = getIndexedRepoMap(useAppStore.getState().repos).get(worktree.repoId)
+  // Why: a folder repo's workspace is not a git worktree, so its title and button say workspace.
+  showWorkspaceReadyToast(worktree, creationHostId, repo !== undefined && isFolderRepo(repo))
+}
+
+/** Offers the way to a workspace that was finished while the user was elsewhere. */
+export function showWorkspaceReadyToast(
+  worktree: Pick<Worktree, 'id' | 'displayName' | 'branch' | 'path' | 'hostId'>,
+  creationHostId: ExecutionHostId | undefined,
+  isFolder: boolean
+): void {
   const owner = resolveIndexedWorktreeOwner(
     selectWorktreesByRepo(useAppStore.getState()),
     worktree.id
@@ -62,9 +73,6 @@ function createWorktreeCreationReadyToast(
   }
 
   const name = resolveWorktreeDisplayName(worktree)
-  const repo = getIndexedRepoMap(useAppStore.getState().repos).get(worktree.repoId)
-  // Why: a folder repo's workspace is not a git worktree, so its title and button say workspace.
-  const isFolder = repo !== undefined && isFolderRepo(repo)
   const title = isFolder
     ? translate(
         'components.workspace.creation.workspaceReadyToast',

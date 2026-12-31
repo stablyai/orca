@@ -3,7 +3,10 @@ import { disposeCodexServerRequest } from '../prompts/codex-server-request-dispo
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import * as codexRewind from '../threads/codex-structured-rewind'
 import { noteCodexAnswerWriting } from '../turns/codex-answer-writing'
+import { noteCodexGoalTurn } from '../turns/codex-goal-turn'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
+import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
+import { recordCodexBackgroundUsage } from '../../../usage/background-run-usage'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 
 type EmitCodexEvent = (
@@ -22,7 +25,14 @@ export function translateCodexNotification(input: {
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
   codexRewind.observeCodexRewindActivity(session, method, params)
+  noteCodexGoalTurn(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
+  if (session.ephemeral && method === CODEX_TOKEN_USAGE_METHOD) {
+    recordCodexBackgroundUsage(params, session.threadId, {
+      cwd: session.permissions?.cwd,
+      ...session.appliedTurnOptions
+    })
+  }
   return deliverCodexNotification(
     sessionId,
     session,

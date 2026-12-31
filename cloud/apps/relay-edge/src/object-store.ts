@@ -63,7 +63,12 @@ const DEVICE_COLUMNS = [
   'updated_at'
 ] as const
 
-export type StoredAssignment = { userId: string; relayHostId: string; cellId: string; assignmentEpoch: number }
+export type StoredAssignment = {
+  userId: string
+  relayHostId: string
+  cellId: string
+  assignmentEpoch: number
+}
 export type AssignOutcome = 'applied' | 'unchanged' | 'stale' | 'conflict'
 export type AssignResult = { outcome: AssignOutcome; assignmentEpoch: number }
 
@@ -81,8 +86,21 @@ export type RunTransactionSync = <T>(operation: () => T) => T
 // before every move away, so the host may have left and come back with a set changed elsewhere
 // (phones revoked or paired there) even though its departure push never landed here: that push
 // installs its set, as before.
-export function keepsHostData(current: StoredAssignment | null, body: Pick<AssignBody, 'userId' | 'cellId'>, cellId: string, native: boolean, exported: boolean): boolean {
-  return native && !exported && current !== null && current.cellId === cellId && body.cellId === cellId && current.userId === body.userId
+export function keepsHostData(
+  current: StoredAssignment | null,
+  body: Pick<AssignBody, 'userId' | 'cellId'>,
+  cellId: string,
+  native: boolean,
+  exported: boolean
+): boolean {
+  return (
+    native &&
+    !exported &&
+    current !== null &&
+    current.cellId === cellId &&
+    body.cellId === cellId &&
+    current.userId === body.userId
+  )
 }
 
 export class ObjectStore implements AssignmentSource {
@@ -106,8 +124,14 @@ export class ObjectStore implements AssignmentSource {
   }
 
   assignment(): StoredAssignment | null {
-    const row = this.sql.exec('SELECT user_id, relay_host_id, cell_id, assignment_epoch FROM edge_assignment WHERE id = 1').toArray()[0]
-    if (!row) { return null }
+    const row = this.sql
+      .exec(
+        'SELECT user_id, relay_host_id, cell_id, assignment_epoch FROM edge_assignment WHERE id = 1'
+      )
+      .toArray()[0]
+    if (!row) {
+      return null
+    }
     return {
       userId: String(row.user_id),
       relayHostId: String(row.relay_host_id),
@@ -121,27 +145,55 @@ export class ObjectStore implements AssignmentSource {
     return row ? Number(row.updated_at) : null
   }
 
-  async verifyAssignment(userId: string, relayHostId: string, assignmentEpoch: number): Promise<boolean> {
+  async verifyAssignment(
+    userId: string,
+    relayHostId: string,
+    assignmentEpoch: number
+  ): Promise<boolean> {
     const a = this.assignment()
-    if (this.frozen()) { return false }
-    return a !== null && a.userId === userId && a.relayHostId === relayHostId && a.cellId === this.cellId && a.assignmentEpoch === assignmentEpoch
+    if (this.frozen()) {
+      return false
+    }
+    return (
+      a !== null &&
+      a.userId === userId &&
+      a.relayHostId === relayHostId &&
+      a.cellId === this.cellId &&
+      a.assignmentEpoch === assignmentEpoch
+    )
   }
 
   async assignedElsewhere(userId: string, relayHostId: string): Promise<boolean> {
     const a = this.assignment()
-    return a !== null && a.userId === userId && a.relayHostId === relayHostId && (a.cellId !== this.cellId || this.frozen())
+    return (
+      a !== null &&
+      a.userId === userId &&
+      a.relayHostId === relayHostId &&
+      (a.cellId !== this.cellId || this.frozen())
+    )
   }
 
   // Epochs only move forward. A host that moves onto the edge brings its full device set, which
   // replaces the object's host data (the director exported the edge's set before any move away),
   // unless the object keeps it (keepsHostData; `native`, read by the caller before this call).
   // Stale and conflict answers carry the edge's epoch so the director can mint above it.
-  async applyAssignment(body: AssignBody, now = Date.now(), options: { native?: boolean } = {}): Promise<AssignResult> {
+  async applyAssignment(
+    body: AssignBody,
+    now = Date.now(),
+    options: { native?: boolean } = {}
+  ): Promise<AssignResult> {
     return this.runTransactionSync(() => {
       const current = this.assignment()
-      const install = body.cellId === this.cellId && body.devices !== undefined && !this.keepsHostData(body, options.native === true)
-      if (current && current.relayHostId !== body.relayHostId) { throw new Error('edge_assignment_host_mismatch') }
-      if (current && body.assignmentEpoch < current.assignmentEpoch) { return { outcome: 'stale', assignmentEpoch: current.assignmentEpoch } }
+      const install =
+        body.cellId === this.cellId &&
+        body.devices !== undefined &&
+        !this.keepsHostData(body, options.native === true)
+      if (current && current.relayHostId !== body.relayHostId) {
+        throw new Error('edge_assignment_host_mismatch')
+      }
+      if (current && body.assignmentEpoch < current.assignmentEpoch) {
+        return { outcome: 'stale', assignmentEpoch: current.assignmentEpoch }
+      }
       if (current && body.assignmentEpoch === current.assignmentEpoch) {
         // A retried push. Same epoch must mean the same placement.
         if (current.cellId !== body.cellId || current.userId !== body.userId) {
@@ -149,7 +201,9 @@ export class ObjectStore implements AssignmentSource {
         }
         // The move's first push may have landed without the director committing; its retry
         // carries the snapshot again. The director never re-pushes once the host is live here.
-        if (install && body.devices) { this.replaceHostData(body.devices) }
+        if (install && body.devices) {
+          this.replaceHostData(body.devices)
+        }
         this.sql.exec('DELETE FROM edge_move')
         return { outcome: 'unchanged', assignmentEpoch: current.assignmentEpoch }
       }
@@ -164,7 +218,9 @@ export class ObjectStore implements AssignmentSource {
         body.assignmentEpoch,
         now
       )
-      if (install && body.devices) { this.replaceHostData(body.devices) }
+      if (install && body.devices) {
+        this.replaceHostData(body.devices)
+      }
       this.sql.exec('DELETE FROM edge_move')
       return { outcome: 'applied', assignmentEpoch: body.assignmentEpoch }
     })
@@ -199,10 +255,15 @@ export class ObjectStore implements AssignmentSource {
   }
 
   private replaceHostData(devices: DeviceRow[]): void {
-    for (const table of HOST_DATA_TABLES) { this.sql.exec(`DELETE FROM ${table}`) }
+    for (const table of HOST_DATA_TABLES) {
+      this.sql.exec(`DELETE FROM ${table}`)
+    }
     const marks = DEVICE_COLUMNS.map(() => '?').join(', ')
     for (const device of devices) {
-      this.sql.exec(`INSERT INTO relay_devices (${DEVICE_COLUMNS.join(', ')}) VALUES (${marks})`, ...DEVICE_COLUMNS.map((c) => device[c]))
+      this.sql.exec(
+        `INSERT INTO relay_devices (${DEVICE_COLUMNS.join(', ')}) VALUES (${marks})`,
+        ...DEVICE_COLUMNS.map((c) => device[c])
+      )
     }
   }
 
@@ -213,7 +274,9 @@ export class ObjectStore implements AssignmentSource {
       .toArray()
       .map((row) => {
         const out: Record<string, unknown> = {}
-        for (const c of DEVICE_COLUMNS) { out[c] = row[c] === null || typeof row[c] === 'string' ? row[c] : Number(row[c]) }
+        for (const c of DEVICE_COLUMNS) {
+          out[c] = row[c] === null || typeof row[c] === 'string' ? row[c] : Number(row[c])
+        }
         return out as DeviceRow
       })
   }
@@ -222,7 +285,12 @@ export class ObjectStore implements AssignmentSource {
   // its deadline whatever its flag, so only unexpired ones count (a reset splice never clears its own).
   activeBases(now = Date.now()): number {
     return Number(
-      this.sql.exec('SELECT count(*) AS n FROM relay_connection_bases WHERE active = 1 AND deadline > ?', now).toArray()[0]?.n ?? 0
+      this.sql
+        .exec(
+          'SELECT count(*) AS n FROM relay_connection_bases WHERE active = 1 AND deadline > ?',
+          now
+        )
+        .toArray()[0]?.n ?? 0
     )
   }
 }
@@ -232,17 +300,32 @@ export class ObjectStore implements AssignmentSource {
 // rolled-back deploy) refuses it: callers answer 4503 or a failed push, never a wrong read.
 export function openSchema(sql: ObjectSql): void {
   sql.exec(META_DDL)
-  const stored = Number(sql.exec('SELECT schema_version FROM edge_meta WHERE id = 1').toArray()[0]?.schema_version ?? 0)
-  if (stored === OBJECT_SCHEMA_VERSION) { return }
-  if (stored > OBJECT_SCHEMA_VERSION) { throw new Error('edge_object_schema_newer') }
+  const stored = Number(
+    sql.exec('SELECT schema_version FROM edge_meta WHERE id = 1').toArray()[0]?.schema_version ?? 0
+  )
+  if (stored === OBJECT_SCHEMA_VERSION) {
+    return
+  }
+  if (stored > OBJECT_SCHEMA_VERSION) {
+    throw new Error('edge_object_schema_newer')
+  }
   if (stored === 0) {
-    for (const statement of OBJECT_DDL) { sql.exec(statement) }
+    for (const statement of OBJECT_DDL) {
+      sql.exec(statement)
+    }
   } else {
     for (let v = stored + 1; v <= OBJECT_SCHEMA_VERSION; v++) {
       const step = MIGRATIONS[v]
-      if (!step) { throw new Error(`edge_object_schema_no_migration_${v}`) }
-      for (const statement of step) { sql.exec(statement) }
+      if (!step) {
+        throw new Error(`edge_object_schema_no_migration_${v}`)
+      }
+      for (const statement of step) {
+        sql.exec(statement)
+      }
     }
   }
-  sql.exec('INSERT INTO edge_meta (id, schema_version) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET schema_version = excluded.schema_version', OBJECT_SCHEMA_VERSION)
+  sql.exec(
+    'INSERT INTO edge_meta (id, schema_version) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET schema_version = excluded.schema_version',
+    OBJECT_SCHEMA_VERSION
+  )
 }

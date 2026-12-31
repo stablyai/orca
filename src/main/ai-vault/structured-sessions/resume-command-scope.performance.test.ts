@@ -8,16 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   agentSessionConversationView,
   type AgentSessionConversationView
-} from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import * as hostResolution from '../../../shared/execution-host/worktree-execution-host-resolution'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import * as hostResolution from '#shared/execution-host/worktree-execution-host-resolution'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { invalidateWorktreeCatalogForRepo } from '../../workspaces/catalog/repo-worktree-catalog-owner'
 import { setWorktreeCatalogRouteResolver } from '../../workspaces/catalog/repo-worktree-catalog-route'
@@ -98,10 +98,10 @@ function installHostForRuntime(
     deps: {
       resolveWorkspacePath: (workspaceId: string) => {
         onResolveWorkspace?.(workspaceId)
-        return runtime.resolveRuntimeWorkspacePath(workspaceId)
+        return runtime.parts.catalog.resolveRuntimeWorkspacePath(workspaceId)
       },
       createWorkspacePathResolver: () => {
-        const resolve = runtime.createRuntimeWorkspacePathResolver()
+        const resolve = runtime.parts.catalog.createRuntimeWorkspacePathResolver()
         return (workspaceId: string) => {
           onResolveWorkspace?.(workspaceId)
           return resolve(workspaceId)
@@ -166,6 +166,7 @@ describe('claude continue resume-command-scope performance contract', () => {
             return [...repos]
           },
           getRepo: (id) => repoById.get(id),
+          getRepoForHost: (id) => repoById.get(id),
           getRepoRegistrations: (id) => {
             const repo = repoById.get(id)
             return repo ? [repo] : []
@@ -178,18 +179,18 @@ describe('claude continue resume-command-scope performance contract', () => {
       const rowLookupSpy = vi.spyOn(hostResolution, 'createRepoRowExecutionHostLookup')
       const execLookupSpy = vi.spyOn(hostResolution, 'createRepoExecutionHostLookup')
       try {
-        // Cold catalog: scoped lookups share one repo-owner index across all W workspaces without cold Git scans.
+        // Cold catalog: every workspace is found through the store's repo index, without cold Git scans.
         await assertLegacyAiVaultResumeCommandAllowed('claude -c', async () => undefined, {
           cwd: unrelatedCwd,
           wslDistro: null
         })
-        expect(rowLookupSpy).toHaveBeenCalledTimes(1)
+        expect(rowLookupSpy).toHaveBeenCalledTimes(0)
         // One batched getRepoRegistrations wrapper (never rebuilt per workspace in RuntimeWorkspaceFileTargets).
         expect(execLookupSpy).toHaveBeenCalledTimes(1)
         expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
 
         // Warm catalog with indexed getRepoRegistrations: zero full repo-list reads; 1 shared lookup wrapper.
-        await runtime.readAgentWorkspaceSet('nonexistent-bot')
+        await runtime.parts.catalog.readAgentWorkspaceSet('nonexistent-bot')
         getReposCalls = 0
         rowLookupSpy.mockClear()
         execLookupSpy.mockClear()
@@ -213,9 +214,9 @@ describe('claude continue resume-command-scope performance contract', () => {
           cwd: unrelatedCwd,
           wslDistro: null
         })
-        expect(rowLookupSpy).toHaveBeenCalledTimes(1)
+        expect(rowLookupSpy).toHaveBeenCalledTimes(0)
         expect(execLookupSpy).toHaveBeenCalledTimes(1)
-        expect(getReposCalls).toBe(1)
+        expect(getReposCalls).toBe(0)
         expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
 
         // Still blocks an owned workspace dir through the batched path.
