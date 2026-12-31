@@ -174,7 +174,6 @@ function LinkRow({ item, onOpen }: { item: WorkspaceDetailLink; onOpen: (url: st
     <ListRow
       title={item.title ?? item.label}
       subtitle={meta || undefined}
-      subtitleLines={0}
       leading={<LinkIcon item={item} />}
       accessory={url ? <ExternalLink size={14} color={colors.textMuted} /> : undefined}
       onPress={url ? () => onOpen(url) : undefined}
