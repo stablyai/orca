@@ -84,7 +84,11 @@ export function useStartPageChat({
   readPickerInputs: StartPagePlacementArgs['readPickerInputs']
   worktreeId: string | undefined
   repoPath: string | undefined
-}): Pick<StartPageComposerProps, 'modelPill'> & { takesImages: boolean } {
+}): Pick<StartPageComposerProps, 'modelPill'> & {
+  takesImages: boolean
+  /** Picked here or the current default; undefined while no model is named. */
+  chatModel: string | undefined
+} {
   useUiLanguageRevision(!!scope)
   const t = useTranslate()
   const chatAgent = scope && choice?.route === 'structured-native-chat' ? agent : null
@@ -122,6 +126,7 @@ export function useStartPageChat({
   // Until that server answers, only what was picked here is known.
   const seedUnknown = host.unknown && picks?.model === undefined
   return {
+    chatModel: chosenModel,
     takesImages: chatAgent !== null && structuredAgentAcceptsImages(hostAgent, chatAgent),
     modelPill:
       !chatAgent || (!hasModel && !status)
