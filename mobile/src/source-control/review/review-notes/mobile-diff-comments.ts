@@ -4,6 +4,7 @@ import type {
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { isRecord } from '../../../../../src/shared/validation/record'
 
 type CreateMobileDiffCommentInput = {
@@ -133,6 +134,15 @@ export function removeDeliveredMobileDiffComments(
 ): DiffComment[] {
   const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
   return comments.filter((comment) => !wasDelivered(comment))
+}
+
+function withoutCodeExcerpt(comment: DiffComment): DiffComment {
+  return comment.source === 'markdown' ? comment : { ...comment, selectedText: undefined }
+}
+
+/** For text the phone types into a terminal: a shell there would run each line of code. */
+export function formatDiffCommentsForTyping(comments: readonly DiffComment[]): string {
+  return formatDiffComments(comments.map(withoutCodeExcerpt))
 }
 
 export function sendableMobileDiffComments(
