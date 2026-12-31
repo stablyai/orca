@@ -190,11 +190,14 @@ SHARED BUILD  Written before it was started. One signed adhoc build of nwparker/
           that only one PR touches the tree is that PR's head merged with main. Rows, by the rules already written: PANES 2, OLDER, BOTH (final rule) on arm64; NOTICE on both chips;
           SILENT on both chips with BASE = main 5da4c884706 and FIX = this commit. BACK on published v1.4.328. A failure in one PR's rows doesn't block the other unless they share the
           failing file. One build only; if Apple refuses or stalls, stop and report.
+          Build 52888716578 failed before signing, no Apple submission: actions/download-artifact crashed on an empty event file ("Unexpected end of JSON input") in desktop_template,
+          so the draft was never made and every packaging job stopped waiting for it.
 
 BACK    Added before any run, asked for by the coordinator: does turning the experimental setting off and on after a hang bring Bun back? Runs together with the shared build's rows, but
           on published v1.4.328, arm64, because an adhoc build has no Bun file. The setting is changed with the same call as its switch, not by a click.
           Hang on Bun, Restart: Node, marked. Control: app and service started again without touching the setting: still Node. Then off, 5 s, on: the marker is gone, the running service
           and its shell stay. App started again, its Bun file ready within 4 min, Restart: Bun, no marker, a terminal works. Else the block can't be lifted by the user = reported.
+          Run 52888719442 (arm64, v1.4.328): BACK passed whole. The running service and its shell stay; Bun comes back after the next app start and Restart, its file still on disk.
 
 KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
           Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).
