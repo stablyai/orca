@@ -13,7 +13,7 @@ import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { botGroupCompletedText } from '#shared/bots/groups/bot-group'
 import { botGroupTurnItems } from '#shared/bots/groups/bot-group-journal'
-import { openClaudeSessionHarness } from './claude-steer-handoff.test-support'
+import { keptInit, openClaudeSessionHarness } from './claude-steer-handoff.test-support'
 import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 function sentUuid(message: Record<string, unknown> | undefined): string {
@@ -834,27 +834,24 @@ it('leaves a pre-reopen send in doubt when Claude repeats queued and then cancel
   expect(c.settlements()).toMatchObject([{ clientMessageId: 'job', state: 'unknown' }])
 })
 
-const keptInit = (...capabilities: string[]) =>
-  JSON.stringify({ type: 'system', subtype: 'init', capabilities })
-
 it.each([
-  { claude: 'old', initLine: keptInit('interrupt_receipt_v1'), held: false },
-  { claude: 'current', initLine: keptInit('msg_lifecycle_v1'), held: true },
-  { claude: 'unknown', initLine: undefined, held: true }
-])(
-  'holds a pre-reopen send past an unmatched echo and idle: $held for a Claude whose confirmed init is $claude',
-  async ({ initLine, held }) => {
-    const c = await reopenKeptClaude([{ id: 'job' }], initLine)
-    c.mintedEcho('A background task finished.')
-    c.idle()
-    expect(c.holds()).toBe(held)
-    expect(c.settlements()).toHaveLength(held ? 0 : 1)
+  { claude: 'old', earlier: 0, initLine: keptInit('interrupt_receipt_v1'), held: false },
+  { claude: 'old', earlier: 64, initLine: keptInit('interrupt_receipt_v1'), held: false },
+  { claude: 'current', earlier: 0, initLine: keptInit('msg_lifecycle_v1'), held: true },
+  { claude: 'current', earlier: 64, initLine: keptInit('msg_lifecycle_v1'), held: true },
+  { claude: 'unknown', earlier: 0, initLine: undefined, held: true }
+])('holds past idle: $held ($claude, $earlier lost)', async ({ earlier, initLine, held }) => {
+  const lost = Array.from({ length: earlier }, (_, i) => `${i}`)
+  const sends = lost.map((id) => ({ id, state: 'unknown' as const }))
+  const c = await reopenKeptClaude([...sends, { id: 'job' }], initLine)
+  c.mintedEcho('A background task finished.')
+  c.idle()
+  expect(c.holds()).toBe(held)
+  expect(c.settlements()).toHaveLength(held ? 0 : 1)
 
-    c.ends('job', 'queued')
-    c.started('job')
-    c.echo('job')
-    c.output('m1')
-    c.result('job')
-    expect(c.turns().some(({ opener }) => opener === keptOpenerKey('job'))).toBe(held)
-  }
-)
+  c.ends('job', 'queued')
+  c.started('job')
+  c.echo('job')
+  c.result('job')
+  expect(c.turns().some(({ opener }) => opener === keptOpenerKey('job'))).toBe(held)
+})

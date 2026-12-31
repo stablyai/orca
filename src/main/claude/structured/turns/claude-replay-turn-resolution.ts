@@ -135,12 +135,12 @@ export function resolveClaudeReplayTurn(
 
   if (isUserReplay) {
     // Older CLIs may mint replay UUIDs; join by content only when exactly one send, live or retired, has it.
+    const replayContentKey = claudeDispatchContentKey(envelope.content)
+    const sentSameContent = (candidate: ClaudeDispatchWaiter) =>
+      candidate.replayContentKey === replayContentKey
+    const live = session.dispatchWaiters.filter(sentSameContent)
+    const late = session.retiredDispatchWaiters.filter(sentSameContent)
     if (!session.replayContentFallbackBlocked) {
-      const replayContentKey = claudeDispatchContentKey(envelope.content)
-      const sentSameContent = (candidate: ClaudeDispatchWaiter) =>
-        candidate.replayContentKey === replayContentKey
-      const live = session.dispatchWaiters.filter(sentSameContent)
-      const late = session.retiredDispatchWaiters.filter(sentSameContent)
       if (live.length === 1 && late.length === 0) {
         return settleLiveDispatch(session, live[0]!, uuid, true, onSettledLate)
       }
@@ -148,14 +148,14 @@ export function resolveClaudeReplayTurn(
         forgetRetiredWaiter(session, late[0]!)
         recoverLateIdentity(session, late[0]!, uuid, true, onSettledLate)
       }
-      // This may be a pre-reopen send under a new UUID: idle then releases those with no reported state.
-      if (
-        live.length + late.length === 0 &&
-        message.isReplay === true &&
-        keptClaudeAgentRelay(session.connection)?.reportsMessageStates === false
-      ) {
-        session.latestReadDispatchSequence = Math.max(session.latestReadDispatchSequence, 1)
-      }
+    }
+    // This may be a pre-reopen send under a new UUID: idle then releases those with no reported state.
+    if (
+      live.length + late.length === 0 &&
+      message.isReplay === true &&
+      keptClaudeAgentRelay(session.connection)?.reportsMessageStates === false
+    ) {
+      session.latestReadDispatchSequence = Math.max(session.latestReadDispatchSequence, 1)
     }
     return null
   }

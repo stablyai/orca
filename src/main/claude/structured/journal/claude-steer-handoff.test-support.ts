@@ -30,6 +30,9 @@ type KeptClaudeHarnessState = {
   initLine?: string
 }
 
+export const keptInit = (...capabilities: string[]) =>
+  JSON.stringify({ type: 'system', subtype: 'init', capabilities })
+
 function keptRelayChild(initLine: string | undefined): RelayedProviderChild {
   const kept = initLine === undefined ? [] : [{ name: `l:${CLAUDE_RELAY_KEEP.lines[0]}`, seq: 1 }]
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader uses only attachResult and kept.
