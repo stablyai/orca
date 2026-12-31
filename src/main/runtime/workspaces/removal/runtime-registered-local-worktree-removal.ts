@@ -117,13 +117,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const canonicalPath = registeredWorktree.path
   const {
     hooks,
+    assertArchiveApproved,
     linkedPaths: initialLinks,
     archiveOnlyInCheckout
-  } = await readWorktreeRemovalConfig(
-    repo,
-    canonicalPath,
-    args.runHooks ? args.approvedArchiveHash : undefined
-  )
+  } = await readWorktreeRemovalConfig(repo, canonicalPath)
   let warning: string | undefined
   // Archive refusal precedes refresh, preflights, PTY stop and Git deletion; failure must leave them untouched (#19334).
   let archiveHookOverride: ArchiveHookOverride | undefined
@@ -156,6 +153,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
+      assertArchiveApproved(args.approvedArchiveHash)
       archiveHookOverride = await runRegisteredArchiveHook({
         registeredWorktree,
         repo,

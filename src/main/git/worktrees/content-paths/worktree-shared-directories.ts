@@ -145,16 +145,13 @@ function combineLinkPaths(repo: Pick<Repo, 'symlinkPaths'>, configured: readonly
   return [...new Set([...(repo.symlinkPaths ?? []), ...configured])]
 }
 
-export async function readWorktreeRemovalConfig(
-  repo: Repo,
-  worktreePath: string,
-  approvedArchiveHash?: string
-) {
+export async function readWorktreeRemovalConfig(repo: Repo, worktreePath: string) {
   const root = await readHooksFileAsync(repo.path)
-  // The hooks returned here are the ones that run, so nothing can change after this check.
-  assertApprovedArchiveScript(repo, root.hooks, approvedArchiveHash)
   return {
     hooks: getEffectiveHooksFromConfig(repo, root.hooks),
+    // Checks the same read that `hooks` runs from, so the file cannot change in between.
+    assertArchiveApproved: (approvedArchiveHash: string | undefined) =>
+      assertApprovedArchiveScript(repo, root.hooks, approvedArchiveHash),
     archiveOnlyInCheckout: await hasCheckoutOnlyArchiveHook(repo, worktreePath, root),
     linkedPaths: combineLinkPaths(repo, root.hooks?.worktree?.sharedDirectories ?? [])
   }

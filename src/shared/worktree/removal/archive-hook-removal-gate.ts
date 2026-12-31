@@ -83,7 +83,7 @@ export function isArchiveHookRemovalError(error: string): boolean {
 
 // Matched by text on the client: Electron forwards only an error's message.
 export const ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR =
-  'Archive script changed after it was approved, so it did not run and this workspace was kept.'
+  'Archive script changed after it was approved, so it did not run and this workspace was kept. Delete it again to review the new script.'
 
 export function isArchiveHookChangedError(error: string): boolean {
   return error.includes(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)

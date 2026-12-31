@@ -131,7 +131,8 @@ export function createRemoveWorktree(
           outcome,
           archiveChangedSinceApproval
         })
-      })
+        // Nested worktrees may be gone already, so the approved list no longer fits a second attempt.
+      }, !options?.approvedNestedWorktrees)
       if (trackOutcome && result.ok) {
         emitDelete(true, get, (m, t) =>
           m.recordDeleteResult(t, options, policy.options, outcome, result)
