@@ -64,8 +64,8 @@ export function watchSettledWorkerUsage(
     timer.unref?.()
   }
   const notice = db.workerStatusListener
-  db.workerStatusListener = (dispatchId, change) => {
-    notice?.(dispatchId, change)
+  db.workerStatusListener = (dispatchId, change, workerSessionId) => {
+    notice?.(dispatchId, change, workerSessionId)
     if (change === 'written') {
       rechecks = 0
       arm(FIRST_PASS_DELAY_MS)

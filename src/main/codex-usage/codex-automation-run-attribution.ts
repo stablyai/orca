@@ -57,7 +57,10 @@ export async function resolveCodexAutomationRunUsage(
     return unavailable('no_matching_session', 'No Codex usage session matched this run.')
   }
 
-  const scanState = await refreshForAutomationUsageAttribution(deps, input.completedAt)
+  const scanState = await refreshForAutomationUsageAttribution(
+    deps,
+    input.scanStartedAfter ?? input.completedAt
+  )
   if (scanState.lastScanError) {
     return unavailable('scan_failed', scanState.lastScanError)
   }

@@ -121,6 +121,10 @@ export type OrchestrationReads = {
     args: { now: number }
     value: WorkerDispatchUsage[]
   }
+  remoteAttachmentSharesTerminal: {
+    args: { dispatchId: string; until: number | null }
+    value: boolean
+  }
   linkedWorkerReportsAndReasons: {
     args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }
     value: {

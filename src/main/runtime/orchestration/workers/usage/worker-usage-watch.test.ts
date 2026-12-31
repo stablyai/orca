@@ -85,6 +85,14 @@ it("records a structured worker's usage after its worker_done, with no report op
   })
 })
 
+it('hands an earlier listener everything it is told, the worker session included', () => {
+  const heard: unknown[] = []
+  db.workerStatusListener = (...change) => heard.push(change)
+  watchSettledWorkerUsage(db, () => null)
+  db.workerStatusListener?.('ctx-1', 'written', workerChat)
+  expect(heard).toEqual([['ctx-1', 'written', workerChat]])
+})
+
 it('retries a failed read after its cool-down, though no Dispatch was written since', async () => {
   const taskId = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Read a file' }).id
   const { dispatch } = db.workerStarts.createStartingWorkerDispatch({

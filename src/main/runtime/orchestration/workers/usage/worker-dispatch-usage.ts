@@ -193,6 +193,37 @@ export function readWorkerDispatchesAwaitingUsage(
   return { dispatches, settling }
 }
 
+/** Whether the terminal a paired home's Dispatch ran in also served another Dispatch by `until`:
+ *  this server's own, or one of any paired home. */
+export function readRemoteAttachmentSharesTerminal(
+  { db }: OrchestrationDbConnection,
+  { dispatchId, until }: { dispatchId: string; until: number | null }
+): boolean {
+  const own: Row | undefined = db
+    .prepare(
+      'SELECT terminal_handle, pane_key FROM remote_dispatch_attachments WHERE dispatch_id = ?'
+    )
+    .get(dispatchId)
+  const handle = text(own?.terminal_handle)
+  const pane = text(own?.pane_key)
+  const before = until === null ? null : toSqliteUtcTimestamp(until)
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM remote_dispatch_attachments
+          WHERE dispatch_id <> ? AND (terminal_handle = ? OR pane_key = ?)
+            AND (? IS NULL OR julianday(created_at) <= julianday(?))
+         UNION ALL
+         SELECT 1 FROM dispatch_contexts
+          WHERE id <> ? AND (assignee_handle = ? OR assignee_pane_key = ?)
+            AND (? IS NULL OR julianday(created_at) <= julianday(?))
+         LIMIT 1`
+      )
+      .get(dispatchId, handle, pane, before, before, dispatchId, handle, pane, before, before) !==
+    undefined
+  )
+}
+
 function parseUsage(value: string | null): WorkerDispatchUsage | null {
   if (!value) {
     return null

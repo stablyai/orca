@@ -126,7 +126,10 @@ export async function resolveAutomationRunUsage(
     return unavailable('no_matching_session', NO_MATCH)
   }
 
-  const scanState = await refreshForAutomationUsageAttribution(access, input.completedAt)
+  const scanState = await refreshForAutomationUsageAttribution(
+    access,
+    input.scanStartedAfter ?? input.completedAt
+  )
   if (scanState.lastScanError) {
     return unavailable('scan_failed', scanState.lastScanError)
   }

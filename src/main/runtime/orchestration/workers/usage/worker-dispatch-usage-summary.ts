@@ -40,6 +40,9 @@ export type WorkerDispatchAwaitingUsage = {
 /** Rows are recorded after settling, so the agent's usage log has its last turn (#30337) and the
  *  responses after its report are in. */
 export const SETTLE_DELAY_MS = 90_000
+/** When a usage scan must have started to hold a settled Dispatch's last turn. */
+export const settledScanFloor = (completedAt: number | null): number | null =>
+  completedAt === null ? null : completedAt + SETTLE_DELAY_MS
 /** How long after a Dispatch ends a whole-session meter still takes the session as its. */
 export const SESSION_METER_TAIL_MS = 5 * 60_000
 

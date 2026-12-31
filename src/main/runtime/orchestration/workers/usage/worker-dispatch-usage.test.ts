@@ -143,6 +143,10 @@ describe('worker Dispatch usage', () => {
     // Read: the first Dispatch, its fresh follow-up, the reuse start, the retried one (twice) and the raced one.
     expect(inputs.filter((input) => input.startedAt === flakyStart)).toHaveLength(2)
     expect(inputs).toHaveLength(6)
+    // A scan from before the settle delay may lack the worker's last turn.
+    expect(inputs.map((input) => (input.scanStartedAfter ?? 0) - (input.completedAt ?? 0))).toEqual(
+      inputs.map(() => 90_000)
+    )
     const byAgent = new Map(
       summarizeWorkerPromptCache(readWorkerDispatchUsage(db, { now: NOW })).map((entry) => [
         entry.agent,

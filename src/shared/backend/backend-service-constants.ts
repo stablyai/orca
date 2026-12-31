@@ -216,6 +216,8 @@ export type AutomationUsageInput = {
   completedAt: number | null
   /** Null asks for exact turn evidence when the reused chat's turn couldn't be proved. */
   claudeChatTurn?: AutomationClaudeChatTurn | null
+  /** Only a scan started at or after this holds the run's last responses; `completedAt` when absent. */
+  scanStartedAfter?: number | null
 }
 export type AutomationUsageClient = {
   getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage>

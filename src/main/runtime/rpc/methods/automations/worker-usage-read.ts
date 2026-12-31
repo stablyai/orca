@@ -22,6 +22,9 @@ export async function recordAndReadWorkerUsage(
     pass,
     new Promise<true>((resolve) => setTimeout(() => resolve(true), 2_000).unref?.())
   ])
-  const recorded = await orchestrationReader().read(db, 'workerDispatchUsage', { now: Date.now() })
-  return { recorded, pending }
+  // A failed read must not hide the automations' numbers.
+  const recorded = await orchestrationReader()
+    .read(db, 'workerDispatchUsage', { now: Date.now() })
+    .catch(() => null)
+  return { recorded: recorded ?? [], pending: pending || recorded === null }
 }

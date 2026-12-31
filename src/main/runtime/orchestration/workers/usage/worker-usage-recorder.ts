@@ -11,6 +11,7 @@ import {
 } from '../../../../usage/agent-window/agent-window-usage'
 import {
   SESSION_METER_TAIL_MS,
+  settledScanFloor,
   type WorkerDispatchAwaitingUsage
 } from './worker-dispatch-usage-summary'
 import { writeWorkerDispatchUsage } from './worker-dispatch-usage-write'
@@ -55,7 +56,7 @@ function coolDown(dispatchId: string, now: number): void {
 
 /** Claude's and Codex's usage stores total a whole provider session, so a session shared with
  *  another Dispatch would count that Dispatch's turns too. */
-function sharedSessionUsage(
+export function sharedSessionUsage(
   provider: 'claude' | 'codex'
 ): ReturnType<typeof unavailableAgentUsage> {
   return unavailableAgentUsage(
@@ -134,7 +135,8 @@ function collect(
       terminalSessionId: null,
       providerSessionId: chatProviderSessionId(dispatch.orcaSessionId, provider),
       startedAt: dispatch.startedAt,
-      completedAt: dispatch.completedAt
+      completedAt: dispatch.completedAt,
+      scanStartedAfter: settledScanFloor(dispatch.completedAt)
     },
     clients
   )

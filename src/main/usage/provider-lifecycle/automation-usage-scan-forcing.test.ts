@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { resolveAutomationRunUsage } from '../../claude-usage/claude-usage-automation-attribution'
+import { resolveCodexAutomationRunUsage } from '../../codex-usage/codex-automation-run-attribution'
 import { refreshForAutomationUsageAttribution } from './automation-usage-scan-forcing'
 
 const COMPLETED_AT = 1_000_000
@@ -64,4 +66,40 @@ describe('refreshForAutomationUsageAttribution', () => {
     )
     expect(fresh.refreshes()).toBe(1)
   })
+})
+
+it('rescans for a worker whose last scan started before its log settled', async () => {
+  for (const resolve of [resolveAutomationRunUsage, resolveCodexAutomationRunUsage]) {
+    const state = {
+      schemaVersion: 1,
+      worktreeFingerprint: null,
+      processedFiles: [],
+      sessions: [],
+      dailyAggregates: [],
+      scanState: {
+        enabled: true,
+        lastScanStartedAt: COMPLETED_AT + 10_000,
+        lastScanCompletedAt: COMPLETED_AT + 11_000,
+        lastScanError: null
+      }
+    }
+    const forced: boolean[] = []
+    const access = {
+      getState: () => state,
+      isScanning: () => false,
+      refresh: async (force: boolean) => {
+        forced.push(force)
+        state.scanState.lastScanStartedAt = COMPLETED_AT + 100_000
+        return state.scanState
+      }
+    }
+    const run = {
+      worktreeId: 'wt-1',
+      terminalSessionId: null,
+      startedAt: COMPLETED_AT - 60_000,
+      completedAt: COMPLETED_AT
+    }
+    await resolve({ ...run, scanStartedAfter: COMPLETED_AT + 90_000 }, access)
+    expect(forced).toEqual([true])
+  }
 })

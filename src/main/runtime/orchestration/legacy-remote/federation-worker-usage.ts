@@ -4,11 +4,19 @@ import type { AutomationRunUsage } from '#shared/automations/history/automation-
 import {
   agentUsageProvider,
   collectAgentWindowUsage,
-  unavailableAgentUsage
+  unavailableAgentUsage,
+  type AgentUsageClients
 } from '../../../usage/agent-window/agent-window-usage'
 import { requireHomeAttachment } from './federation-attachment-observation'
+import type { OrchestrationDbConnection } from '../db/orchestration-db'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
-import { BEFORE_BRIEF_STAGES } from '../workers/usage/worker-dispatch-usage-summary'
+import { orchestrationReader } from '../db/reader-worker/orchestration-reader-client'
+import {
+  BEFORE_BRIEF_STAGES,
+  SESSION_METER_TAIL_MS,
+  settledScanFloor
+} from '../workers/usage/worker-dispatch-usage-summary'
+import { sharedSessionUsage } from '../workers/usage/worker-usage-recorder'
 
 /** Start stages a federated attachment can fail in before any agent got its brief; a worktree kept
  *  from such a start holds only earlier sessions. */
@@ -26,6 +34,46 @@ export function federatedAttachmentRanAgent(
     attachment.worktree_id !== null &&
     !(attachment.state === 'failed' && FEDERATED_BEFORE_BRIEF_STAGES.has(attachment.stage))
   )
+}
+
+/** This server's usage for an attachment's worker, unknown when its terminal also served another
+ *  Dispatch: Claude's and Codex's stores only total a whole session. */
+export async function collectAttachmentUsage(
+  connection: OrchestrationDbConnection,
+  clients: AgentUsageClients | null,
+  attachment: RemoteDispatchAttachmentRow,
+  window: { agent: string; startedAt: number | null; completedAt: number | null }
+): Promise<AutomationRunUsage> {
+  if (!federatedAttachmentRanAgent(attachment)) {
+    return unavailableAgentUsage(
+      Date.now(),
+      agentUsageProvider(window.agent),
+      'no_matching_session',
+      'This worker never started an agent.'
+    )
+  }
+  const usage = await collectAgentWindowUsage(
+    window.agent,
+    {
+      worktreeId: attachment.worktree_id,
+      terminalSessionId: null,
+      providerSessionId: null,
+      startedAt: window.startedAt,
+      completedAt: window.completedAt,
+      scanStartedAfter: settledScanFloor(window.completedAt)
+    },
+    clients ?? { claudeUsage: null, codexUsage: null }
+  )
+  const { provider } = usage
+  if (usage.status !== 'known' || (provider !== 'claude' && provider !== 'codex')) {
+    return usage
+  }
+  // After collecting, so a Dispatch admitted meanwhile counts too.
+  const shared = await orchestrationReader().read(connection, 'remoteAttachmentSharesTerminal', {
+    dispatchId: attachment.dispatch_id,
+    until: window.completedAt === null ? null : window.completedAt + SESSION_METER_TAIL_MS
+  })
+  return shared ? sharedSessionUsage(provider) : usage
 }
 
 /** A paired home's settled worker Dispatch that ran on this server: its usage, from this server's
@@ -46,24 +94,11 @@ export const ORCHESTRATION_FEDERATION_WORKER_USAGE_METHOD = defineOrchestrationM
       params.dispatchId,
       authenticatedCallerFingerprint
     )
-    if (!federatedAttachmentRanAgent(attachment)) {
-      return unavailableAgentUsage(
-        Date.now(),
-        agentUsageProvider(params.agent),
-        'no_matching_session',
-        'This worker never started an agent.'
-      )
-    }
-    return collectAgentWindowUsage(
-      params.agent,
-      {
-        worktreeId: attachment.worktree_id,
-        terminalSessionId: null,
-        providerSessionId: null,
-        startedAt: params.startedAt,
-        completedAt: params.completedAt
-      },
-      runtime.parts.orchestration.agentUsageClients() ?? { claudeUsage: null, codexUsage: null }
+    return collectAttachmentUsage(
+      runtime.parts.orchestration.getOrchestrationDb(),
+      runtime.parts.orchestration.agentUsageClients(),
+      attachment,
+      params
     )
   }
 })

@@ -70,6 +70,9 @@ const IN_PLACE: {
   workerDispatchUsage: () => {
     throw new Error('workerDispatchUsage needs an orchestration database file')
   },
+  remoteAttachmentSharesTerminal: () => {
+    throw new Error('remoteAttachmentSharesTerminal needs an orchestration database file')
+  },
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
