@@ -31,6 +31,7 @@ import {
   QUEUED_RIG_CALLER
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { manualPickChat } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
+import { reading } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -69,7 +70,8 @@ afterEach(async () => {
 /** A bot's Home whose first message waits at a usage limit, or behind a running turn. */
 async function busyHome(waitsAt: 'limit' | 'turn') {
   if (waitsAt === 'limit') {
-    return (await manualPickChat({ continueOn: false })).current
+    const limited = await manualPickChat({ continueOn: false })
+    return { rig: limited.current, limited }
   }
   const rig = await createQueuedMessageTestRig({ restartable: true })
   onTestFinished(() => rig.dispose())
@@ -78,11 +80,11 @@ async function busyHome(waitsAt: 'limit' | 'turn') {
   const userItemId = agentJournalSubmissionKey(work)
   await appendRunningTurn(rig.journal(), { fence: 1, name: 'work', userItemId })
   await rig.settleAccepted(work, 'work')
-  return rig
+  return { rig, limited: null }
 }
 
 async function eventBot(waitsAt: 'limit' | 'turn') {
-  const rig = await busyHome(waitsAt)
+  const { rig, limited } = await busyHome(waitsAt)
   setStructuredAgentSessionHost(rig.host)
   let bot: Bot = { ...savedBot, agent: 'codex', chatSessionId: OLD_HOME }
   const { store, automation } = await storeWith({
@@ -240,8 +242,25 @@ async function eventBot(waitsAt: 'limit' | 'turn') {
   const statusOf = (id: string) =>
     store.listAutomationRuns(automation.id).find((run) => run.id === id)?.status
 
+  const passTo = (offset: number) => limited!.pass(offset, reading(0, NOW + offset))
+
   return {
     chats,
+    /** A person moves the chat to an account with room, which frees agent mail but no event. */
+    pickAccountWithRoom: async () => {
+      await limited!.pickB(1000)
+      await passTo(1000)
+      await passTo(20_000)
+    },
+    /** The limit's reset passes with nobody continuing, until `run` has its answer. */
+    finishAfterReset: (run: AutomationRun) => {
+      let offset = 2 * 3_600_000
+      return eventually(async () => {
+        await passTo((offset += 60_000))
+        await answerPrompts()
+        expect(statusOf(run.id)).toBe('completed')
+      })
+    },
     /** The next comment on the same pull request; returns the run that took it. */
     comment: async (): Promise<AutomationRun> => {
       events += 1
@@ -334,6 +353,24 @@ it.each([
     expect(home.delivered()).toEqual([
       [second.id, `${second.id} in old Home`],
       [first.id, `${first.id} in old Home`]
+    ])
+  }
+)
+
+it.each([{ account: 'the limited account' }, { account: 'a hand-picked account with room' }])(
+  'with automatic resume off, two events of one subject at a limit on $account each get a run and an answer',
+  async ({ account }) => {
+    const home = await eventBot('limit')
+    const first = await home.comment()
+    if (account !== 'the limited account') {
+      await home.pickAccountWithRoom()
+    }
+    const second = await home.comment()
+    expect(second.id).not.toBe(first.id)
+    await home.finishAfterReset(second)
+    expect(home.delivered()).toEqual([
+      [first.id, `${first.id} in old Home`],
+      [second.id, `${second.id} in old Home`]
     ])
   }
 )

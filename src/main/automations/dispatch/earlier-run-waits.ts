@@ -29,14 +29,14 @@ async function runWaitsAtLimit(run: Pick<AutomationRun, 'chatSessionId'>): Promi
   )
 }
 
-/** Whether a later event needs its own run: this one waits at a limit, or unsent in a closed chat. */
+/** Whether a later event needs its own run: this one waits at a limit, or in a closed chat. */
 export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
   if (await runWaitsAtLimit(open)) {
     return true
   }
   const host = getStructuredAgentSessionHost()
   const chat = open.chatSessionId
-  if (!host || !chat || isUsageLimitChatOpen(host.deps.store, chat)) {
+  if (!host || !chat) {
     return false
   }
   const { queuedMessages } = (await host.conversation(chat)).journal
@@ -44,7 +44,12 @@ export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
     automationRunOperationId(open, sentAs)
   )
   const cards = await Promise.all(ids.map((id) => queuedMessages.get(id)))
-  return cards.some((card) => card?.state === 'waiting')
+  const closed = !isUsageLimitChatOpen(host.deps.store, chat)
+  const pauses = await queuedMessages.pauses()
+  return cards.some(
+    (card) =>
+      card?.state === 'waiting' && (closed || queuePauseHolding(pauses, card)?.usageLimit === true)
+  )
 }
 
 /** Whether the last scheduled run still waits at a usage limit, or in its chat for a card or a
