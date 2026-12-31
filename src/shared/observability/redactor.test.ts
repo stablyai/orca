@@ -621,6 +621,14 @@ describe('redactor — secret passed as its own argument', () => {
     [
       `sh -c 'tool --token ${key}' || echo "x --token ${key}": failed`,
       `sh -c 'tool --token ${mark}' || echo "x --token ${mark}": failed`
+    ],
+    [
+      String.raw`"cmd":"x --token ${key}\" y" --token ${key}\path`,
+      String.raw`"cmd":"x --token ${mark}\" y" --token ${key}\path`
+    ],
+    [
+      String.raw`x --token \"${key}\" y --token '${key}'\''z'`,
+      String.raw`x --token \"${mark}\" y --token '${key}'\''z'`
     ]
   ])('hides only a whole token-shaped value after a credential flag %#', (input, expected) => {
     expect(redactString(input)).toBe(expected)
