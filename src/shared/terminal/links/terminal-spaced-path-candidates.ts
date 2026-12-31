@@ -19,6 +19,8 @@ const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 const MAX_PATH_NAME_LENGTH = 255
 const FILENAME_PATTERN =
   /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
+// `Folder/`, but not a sibling path (`lib/util/`), the end of a code comment (`*/`) or a parent (`Folder/..`).
+const SPACED_FOLDER_END_PATTERN = /^[^\\/*?]+[\\/][.:]?$/
 
 // Tested on the two characters before a word: line start, a column gap, or a `label: `.
 const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/
@@ -60,7 +62,7 @@ function growLeftSpacedPathRange(
   return null
 }
 
-/** Rooted: one reading per following word, up to ten; relative: its first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
+/** Rooted: one reading per following word, up to ten; relative: its first filename or folder end, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
 function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
@@ -88,6 +90,8 @@ function growSpacedPathRanges(
   if (relative && FILENAME_PATTERN.test(path.text + continuation)) {
     return { ranges, wordEndIndex }
   }
+  // Why: `src/ lib/` and `bin/a bin/b lib/` list several paths, and each guess costs a host file check.
+  let mayEndFolder = relative && !/[\\/]$/.test(path.text)
   SPACED_PATH_WORD_REGEX.lastIndex = wordEndIndex
   let match: RegExpExecArray | null
   for (
@@ -100,7 +104,8 @@ function growSpacedPathRanges(
     words += 1
   ) {
     const filename = FILENAME_PATTERN.test(match[1])
-    if (relative && !filename) {
+    if (relative && !filename && !(mayEndFolder && SPACED_FOLDER_END_PATTERN.test(match[1]))) {
+      mayEndFolder &&= !hasPathSeparator(match[1]) && !match[1].startsWith('-')
       continue
     }
     const range = trimTerminalPathBoundaryPunctuation(
