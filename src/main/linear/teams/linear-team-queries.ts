@@ -23,6 +23,13 @@ import {
   fetchAllTeamStates
 } from './linear-team-pages'
 
+// Every client reads teams in one order, whatever language the serving host's OS uses; the default
+// locale would reorder Turkish-i and Swedish-vowel names (ırak vs iraq) from one host to the next.
+const teamNameCollator = new Intl.Collator('en')
+
+const byTeamName = (a: LinearTeam, b: LinearTeam): number =>
+  teamNameCollator.compare(a.name, b.name)
+
 export async function listTeams(
   workspaceId?: LinearWorkspaceSelection | null
 ): Promise<LinearTeam[]> {
@@ -58,7 +65,7 @@ export async function listTeams(
   if (!completed && firstFailure) {
     throw firstFailure
   }
-  return results.flat().sort((a, b) => a.name.localeCompare(b.name))
+  return results.flat().sort(byTeamName)
 }
 
 /** Reads again with the saved login that takes over when Linear refuses the workspace's API key. */
@@ -109,7 +116,7 @@ export async function listTeamsOrThrow(
       }
     })
   )
-  return { teams: results.flat().sort((a, b) => a.name.localeCompare(b.name)), authError }
+  return { teams: results.flat().sort(byTeamName), authError }
 }
 
 export async function listTeamsForAgent(
@@ -141,7 +148,7 @@ export async function listTeamsForAgent(
     })
   )
   return {
-    teams: results.flatMap((result) => result.teams).sort((a, b) => a.name.localeCompare(b.name)),
+    teams: results.flatMap((result) => result.teams).sort(byTeamName),
     errors: results.flatMap((result) => (result.error ? [result.error] : []))
   }
 }
