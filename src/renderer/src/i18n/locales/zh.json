@@ -14767,7 +14767,7 @@
           "signInAgain": "重新登录",
           "signIn": "登录 Orca",
           "howToTitle": "如何分享技能",
-          "howToDescription": "通过一个链接发布单个技能或包含多个技能的技能包",
+          "howToDescription": "通过一个链接发布单个技能或技能包，例如包含 30 个技能的集合",
           "openSkillsDescription": "发布技能包、从链接安装，或管理已安装和已分享的技能",
           "searchDescription": "通过不公开列出的链接分享技能，任何拥有链接的人都可以安装",
           "linksReconnect": "请重新登录以管理分享链接",
@@ -22362,6 +22362,7 @@
         "waitForBackgroundTasks": "请等待后台任务完成",
         "messagesUnsettled": "你之前发送的一条消息尚未确认",
         "settleEarlierMessage": "请等待之前的消息送达，或重试该消息",
+        "botPaused": "这个机器人已暂停",
         "queueTooLarge": "队列中等待的文本过多",
         "shrinkQueue": "请删除一条排队的消息，或等待其送达，然后重试",
         "messageTooLarge": "超过了单条消息 256 KB 的上限",
@@ -24326,7 +24327,8 @@
         "rewindStays": "已发布到 Slack 的消息会保留在 Slack 中",
         "switch": "将此聊天发布到 Slack",
         "tooltipOff": "你的消息只留在 Orca 中",
-        "tooltipOn": "你的消息和 {{bot}} 的回复也会发布到此 Slack 话题"
+        "tooltipOn": "你的消息和 {{bot}} 的回复也会发布到此 Slack 话题",
+        "changeFailed": "无法更改 Slack 发布设置。请重试。"
       },
       "typedBy": {
         "anotherComputer": "另一台电脑",
