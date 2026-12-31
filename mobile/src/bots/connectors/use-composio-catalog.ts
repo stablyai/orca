@@ -49,11 +49,10 @@ export function useComposioCatalog(
       const reading = new AbortController()
       pending.current = reading
       setState((before) => ({
-        client,
-        botId,
-        search: query,
-        apps: cursor ? before.apps : [],
-        cursor: cursor ? before.cursor : null,
+        // Reading the same search again keeps its apps on screen meanwhile.
+        ...(before.client === client && before.botId === botId && before.search === query
+          ? before
+          : { client, botId, search: query, apps: [], cursor: null }),
         loading: true,
         failed: false
       }))
