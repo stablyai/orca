@@ -16,7 +16,8 @@ import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-reques
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
 import { useClientState } from '../query/host-mutation'
-import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../query/host-query'
+import { setScreenReadAhead } from '../query/screen-read-ahead'
 import { useHostEventRouter } from '../query/host-event-router'
 import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
 import { isHostNotConnectedError } from '../query/host-query-errors'
@@ -70,6 +71,10 @@ const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalo
   refetchOnWindowFocus: true,
   signal: { events: ['automationsChanged'] }
 })
+
+setScreenReadAhead('automations', (queryClient, host) =>
+  prefetchHostQuery(queryClient, automationCatalogQuery, host, PAIRED_TARGET, NO_INPUT)
+)
 
 const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
   ...automationCatalogQuery,
