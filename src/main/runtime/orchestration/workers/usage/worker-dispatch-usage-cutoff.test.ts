@@ -27,7 +27,11 @@ import {
   workerPaneKey
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { observeTerminalWorkerExit } from '../lifecycle/worker-exit-observation'
-import { readRunningDispatchUsage, stopWorkerOverUsage } from './worker-dispatch-usage-cutoff-host'
+import {
+  hostWorkerDispatchUsageCutoff,
+  readRunningDispatchUsage,
+  stopWorkerOverUsage
+} from './worker-dispatch-usage-cutoff-host'
 import {
   DISPATCH_MAX_COST_USD_ENV,
   DISPATCH_MAX_TOKENS_ENV,
@@ -125,6 +129,7 @@ function watched(
     orcaSessionId: null,
     terminalHandle: 'term_worker',
     startedAt: 0,
+    stopUnproven: false,
     ...overrides
   }
 }
@@ -219,7 +224,7 @@ describe('readDispatchUsageCutoffConfig', () => {
 })
 
 describe('readRunningWorkerDispatchesForUsageCutoff', () => {
-  it('lists only running local workers on the reader thread, reading dispatched_at as UTC', () => {
+  it('lists only local workers running or left by an unproven cutoff stop, reading dispatched_at as UTC', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'orca-usage-cutoff-'))
     dirs.push(dir)
     const filename = path.join(dir, 'orchestration.db')
@@ -239,6 +244,12 @@ describe('readRunningWorkerDispatchesForUsageCutoff', () => {
     db.db
       .prepare(`UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?`)
       .run(stopping)
+    const [cutoffStop, userStop] = [runningDispatch(db), runningDispatch(db)]
+    for (const id of [cutoffStop, userStop]) {
+      db.workerStops.beginWorkerStop(id, 'epoch')
+      db.workerStops.markWorkerStopUnknown(id, 'close refused')
+    }
+    db.workerStops.namePendingWorkerStop(cutoffStop, 'usage_kill_switch:max_tokens')
 
     const response = handleOrchestrationRead({
       id: 1,
@@ -255,8 +266,10 @@ describe('readRunningWorkerDispatchesForUsageCutoff', () => {
           agent: 'codex',
           orcaSessionId: null,
           terminalHandle: null,
-          startedAt: Date.parse('2026-06-01T12:00:00Z')
-        }
+          startedAt: Date.parse('2026-06-01T12:00:00Z'),
+          stopUnproven: false
+        },
+        expect.objectContaining({ id: cutoffStop, stopUnproven: true })
       ]
     })
   })
@@ -595,6 +608,76 @@ describe('stopWorkerOverUsage', () => {
     reportSession(runtime, 'codex', 'session-after-clear')
     await halt()
     expect(worker()).toMatchObject({ state: 'ready', last_error: null })
+  })
+})
+
+describe('a cutoff stop whose terminal close failed', () => {
+  async function overLimitWorker() {
+    const { runtime, db, startWorker } = createWorkerReleaseFixture()
+    dbs.push(db)
+    const { dispatchId } = await startWorker()
+    reportSession(runtime, 'codex', 'measured-session')
+    vi.useFakeTimers()
+    vi.stubEnv(DISPATCH_MAX_TOKENS_ENV, '50000')
+    vi.stubEnv(DISPATCH_USAGE_CUTOFF_POLL_MS_ENV, '5000')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // The reader thread opens files only; this database is in memory.
+    vi.spyOn(orchestrationReader(), 'read').mockImplementation(async () =>
+      readRunningWorkerDispatchesForUsageCutoff(db)
+    )
+    const getAutomationRunUsage = vi.fn(async () =>
+      usage({ totalTokens: 90_000, providerSessionId: 'measured-session' })
+    )
+    const close = vi.mocked(runtime.parts.tabClose.closeTerminal)
+    close.mockRejectedValue(new Error('close refused'))
+    const stopWatching = hostWorkerDispatchUsageCutoff(runtime, {
+      claude: null,
+      codex: { getAutomationRunUsage }
+    })
+    return {
+      close,
+      getAutomationRunUsage,
+      stopWatching,
+      worker: () => db.workerDispatches.getWorkerDispatch(dispatchId)
+    }
+  }
+
+  it('is retried at each check until proven, and still names the cap', async () => {
+    const { close, stopWatching, worker } = await overLimitWorker()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(worker()).toMatchObject({ state: 'stop_unknown', last_error: 'close refused' })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(worker()?.state).toBe('stop_unknown')
+
+    close.mockResolvedValue({ handle: 'term_worker', tabId: 'tab-worker', ptyKilled: true })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(worker()).toMatchObject({
+      state: 'stopped',
+      last_error: 'usage_kill_switch:max_tokens'
+    })
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(close).toHaveBeenCalledTimes(3)
+    stopWatching()
+  })
+
+  it('is given up after five retries', async () => {
+    const { close, stopWatching, worker } = await overLimitWorker()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(close).toHaveBeenCalledTimes(6)
+    expect(worker()).toMatchObject({ state: 'stop_unknown', last_error: 'close refused' })
+    stopWatching()
+  })
+
+  it('is not retried while the worker is not measured over its limit', async () => {
+    const { close, getAutomationRunUsage, stopWatching } = await overLimitWorker()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(close).toHaveBeenCalledTimes(1)
+    getAutomationRunUsage.mockResolvedValue(
+      usage({ totalTokens: 10_000, providerSessionId: 'measured-session' })
+    )
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(close).toHaveBeenCalledTimes(1)
+    stopWatching()
   })
 })
 

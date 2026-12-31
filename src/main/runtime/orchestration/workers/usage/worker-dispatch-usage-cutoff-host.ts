@@ -19,11 +19,15 @@ import {
   type DispatchUsageBreach
 } from './worker-dispatch-usage-cutoff'
 import type { RunningWorkerDispatchForCutoff } from '../../db/worker-dispatch/running-worker-dispatches-read'
+import { readPendingStopReason } from '../../db/worker-dispatch/pending-stop-reason'
 
 export type DispatchUsageClients = {
   claude: AutomationUsageClient | null
   codex: AutomationUsageClient | null
 }
+
+/** Tries per Dispatch, one per usage check, after a cutoff stop that was not proven. */
+export const MAX_CUTOFF_STOP_RETRIES = 5
 
 /** Use armWorkerDispatchUsageCutoff, which keeps one watcher per process. */
 export function hostWorkerDispatchUsageCutoff(
@@ -38,20 +42,41 @@ export function hostWorkerDispatchUsageCutoff(
     // Names no run, so it reads whether tracking is on and scans nothing.
     void client?.getAutomationRunUsage(NO_RUN).catch(() => {})
   }
+  const retries = new Map<string, number>()
   return watchWorkerDispatchUsageCutoff({
     listRunning: () => {
       // Not open means no worker was started or recovered in this process.
       const db = runtime.parts.orchestration.openedDb
-      return db ? orchestrationReader().read(db, 'runningWorkerDispatchesForUsageCutoff', {}) : null
+      return db
+        ? orchestrationReader()
+            .read(db, 'runningWorkerDispatchesForUsageCutoff', {})
+            .then((listed) =>
+              listed.filter(
+                ({ id, stopUnproven }) =>
+                  !stopUnproven || (retries.get(id) ?? 0) < MAX_CUTOFF_STOP_RETRIES
+              )
+            )
+        : null
     },
     readUsage: (dispatch, measuredAt) =>
       readRunningDispatchUsage(runtime, measured, dispatch, measuredAt),
     halt: (dispatch, reason, usage) => {
-      void stopWorkerOverUsage(runtime, dispatch, reason, usage.providerSessionId).catch(
-        (error: unknown) => {
+      const retry = dispatch.stopUnproven ? (retries.get(dispatch.id) ?? 0) + 1 : 0
+      retries.set(dispatch.id, retry)
+      void stopWorkerOverUsage(runtime, dispatch, reason, usage.providerSessionId)
+        .catch((error: unknown) => {
           console.warn('[orchestration] per-dispatch usage cutoff stop failed', dispatch.id, error)
-        }
-      )
+        })
+        .then(() => {
+          const worker = runtime.parts.orchestration.openedDb?.workerDispatches.getWorkerDispatch(
+            dispatch.id
+          )
+          if (retry === MAX_CUTOFF_STOP_RETRIES && worker?.state === 'stop_unknown') {
+            console.warn(
+              `[orchestration] usage cutoff gave up stopping ${dispatch.id} after ${retry} retries; it may still be running`
+            )
+          }
+        })
     }
   })
 }
@@ -93,13 +118,22 @@ export async function stopWorkerOverUsage(
 ): Promise<void> {
   const db = runtime.parts.orchestration.openedDb
   // While its usage was read it may have settled, begun another stop, or moved on with /clear.
+  const worker = db?.workerDispatches.getWorkerDispatch(dispatch.id)
+  const retriesCutoffStop =
+    worker?.state === 'stop_unknown' && readPendingStopReason(worker.start_options) !== null
   if (
-    db?.workerDispatches.getWorkerDispatch(dispatch.id)?.state !== 'ready' ||
+    !db ||
+    (worker?.state !== 'ready' && !retriesCutoffStop) ||
     workerProviderSession(runtime, dispatch)?.id !== measuredSessionId
   ) {
     return
   }
   const stopping = stopWorkerAndHelpers(runtime, dispatch.id, undefined)
+  if (retriesCutoffStop) {
+    // The row still holds the reason its first stop was given.
+    await stopping
+    return
+  }
   // Named before any await: a stop pending on a worker that was ready a moment ago is this one.
   try {
     db.workerStops.namePendingWorkerStop(dispatch.id, usageCutoffStopReason(reason))

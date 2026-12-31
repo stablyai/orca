@@ -109,6 +109,8 @@ export class WorkerStopStore extends OrchestrationStore {
             `Dispatch ${dispatchId} cannot stop from ${worker.state}.`
           )
         }
+        const retriesOwnStop =
+          worker.state === 'stop_unknown' && readPendingStopReason(worker.start_options) !== null
         transitionLifecycleWithDb(this.db, {
           entity: 'worker',
           id: dispatchId,
@@ -117,8 +119,8 @@ export class WorkerStopStore extends OrchestrationStore {
           projection: {
             stage: isStopTurnUnproven(worker) ? worker.stage : 'stop_requested',
             runtime_epoch: runtimeEpoch,
-            // An earlier stop's reason never names this one.
-            ...forgetPendingStopReason(worker.start_options),
+            // An earlier stop's reason never names this one, unless this one retries it.
+            ...(retriesOwnStop ? {} : forgetPendingStopReason(worker.start_options)),
             updated_at: new Date().toISOString()
           }
         })

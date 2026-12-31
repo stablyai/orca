@@ -2,6 +2,7 @@
 import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { exposeUtcTimestamp } from '../utc-timestamp'
+import { readPendingStopReason } from './pending-stop-reason'
 
 export type RunningWorkerDispatchForCutoff = {
   id: string
@@ -9,6 +10,8 @@ export type RunningWorkerDispatchForCutoff = {
   orcaSessionId: string | null
   terminalHandle: string | null
   startedAt: number
+  /** The cutoff already stopped it, but that stop was not proven. */
+  stopUnproven: boolean
 }
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
@@ -30,17 +33,18 @@ function startOptionsAgent(startOptions: string | null): string | null {
   }
 }
 
-/** Running local workers only: federated and remote-host workers keep their usage on that host. */
+/** Local workers running or left by an unproven cutoff stop; other hosts keep their own workers' usage. */
 export function readRunningWorkerDispatchesForUsageCutoff(
   connection: OrchestrationDbConnection
 ): RunningWorkerDispatchForCutoff[] {
   const rows: Record<string, unknown>[] = connection.db
     .prepare(
       `SELECT d.id, d.dispatched_at, d.assignee_orca_session_id, d.host_scope,
-              w.start_options, w.agent_terminal_handle
+              w.start_options, w.agent_terminal_handle, w.state
          FROM dispatch_contexts d
          JOIN worker_dispatches w ON w.dispatch_id = d.id
-        WHERE d.status = 'dispatched' AND w.state = 'ready' AND w.worktree_id IS NOT NULL
+        WHERE d.status = 'dispatched' AND w.state IN ('ready', 'stop_unknown')
+          AND w.worktree_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = d.id)
         ORDER BY d.rowid`
     )
@@ -60,15 +64,22 @@ export function readRunningWorkerDispatchesForUsageCutoff(
     if (scope?.kind === 'remote' || scope?.kind === 'unreadable') {
       return []
     }
+    const startOptions = typeof row.start_options === 'string' ? row.start_options : null
+    const stopUnproven = row.state === 'stop_unknown'
+    // A stop someone else began is theirs to retry.
+    if (stopUnproven && (!startOptions || readPendingStopReason(startOptions) === null)) {
+      return []
+    }
     return [
       {
         id,
-        agent: startOptionsAgent(typeof row.start_options === 'string' ? row.start_options : null),
+        agent: startOptionsAgent(startOptions),
         orcaSessionId:
           typeof row.assignee_orca_session_id === 'string' ? row.assignee_orca_session_id : null,
         terminalHandle:
           typeof row.agent_terminal_handle === 'string' ? row.agent_terminal_handle : null,
-        startedAt
+        startedAt,
+        stopUnproven
       }
     ]
   })
