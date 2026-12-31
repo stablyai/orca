@@ -5,7 +5,9 @@ import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenFileResult,
-  ShellOpenLocalPathResult
+  ShellOpenLocalPathResult,
+  ShellOpenRemoteMappedLocalRequest,
+  ShellOpenRemoteMappedLocalResult
 } from '../../../shared/shell/opening/shell-open-types'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
 import type {
@@ -35,6 +37,10 @@ export type ShellApi = {
     htmlHash?: string
   ) => Promise<boolean>
   openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
+  /** Desktop only: verifies a remote path against saved client-local path mappings and opens/reveals the local copy. */
+  openRemoteMappedLocalPath?: (
+    request: ShellOpenRemoteMappedLocalRequest
+  ) => Promise<ShellOpenRemoteMappedLocalResult>
   pathsExist?: (paths: string[]) => Promise<ShellPathExistence[]>
   /** `wakeWslDistro`: a click, a user act that may start a stopped WSL distro. */
   pathExists: (path: string, options?: { wakeWslDistro?: boolean }) => Promise<boolean>

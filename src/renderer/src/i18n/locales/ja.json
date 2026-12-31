@@ -782,6 +782,41 @@
         "streaming": "ストリーミング",
         "egress": "エグレス",
         "traffic": "トラフィック"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "リモートサーバー",
+        "sshDetail": "SSH",
+        "editMapping": "マッピングを編集",
+        "removeMapping": "マッピングを削除",
+        "openLocallyByDefault": "デフォルトでローカルを開く",
+        "addMapping": "マッピングを追加",
+        "emptyState": "リモートパスマッピングはまだありません。Google Drive、Dropbox、OneDrive などの同期フォルダーのマッピングを追加してください。",
+        "defaultBadge": "デフォルト",
+        "errorSelectHost": "リモートホストを選択してください。",
+        "errorHostPrefix": "「..」セグメントを含まない、リモートホスト上の絶対フォルダーパスを入力してください。",
+        "errorLocalPrefix": "「..」セグメントを含まない、このコンピュータ上の絶対フォルダーパスを入力してください。",
+        "hostLabel": "リモートホスト",
+        "hostPlaceholder": "リモートホストを選択",
+        "noRemoteHosts": "ペアリングされたリモートホストはまだありません",
+        "hostPrefixLabel": "リモートホストのフォルダープレフィックス",
+        "localPrefixLabel": "このコンピュータのローカルフォルダー",
+        "browse": "参照…",
+        "openLocallyByDefaultDescription": "一致するリンクをクリックすると、ローカルコピーが存在する場合はデフォルトのアプリで開き、存在しない場合はリモートホストにフォールバックします。",
+        "cancel": "キャンセル",
+        "save": "保存",
+        "title": "リモートファイルパスマッピング",
+        "description": "ファイルリンクからローカルコピーを開けるように、リモートホストのフォルダーをこのコンピュータのローカル同期フォルダーにマッピングします。このコンピュータにのみ保存されます。",
+        "keywords": {
+          "remote": "リモート",
+          "pathMapping": "パスマッピング",
+          "localCopy": "ローカルコピー",
+          "openOnThisComputer": "このコンピュータで開く",
+          "syncedFolder": "同期フォルダー",
+          "fileLinks": "ファイルリンク",
+          "prefix": "プレフィックス"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
       }
     },
     "agents": {
@@ -3973,6 +4008,14 @@
       },
       "workspacePorts": {
         "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。"
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "「{{value0}}」はマッピングされたローカルフォルダー外を参照するため開けませんでした。",
+          "notFound": "ローカルコピーが見つかりません: {{value0}}",
+          "revealFailed": "このコンピュータで「{{value0}}」を表示できませんでした。",
+          "openFailed": "このコンピュータで「{{value0}}」を開けませんでした。"
+        }
       }
     },
     "hooks": {
@@ -6251,7 +6294,8 @@
             "download": "ダウンロード…",
             "downloadAlreadyLocal": "「{{value0}}」はすでにこのコンピュータ上にあります。",
             "downloadFolderUnsupported": "フォルダー「{{value0}}」はこのホストからダウンロードできません。",
-            "openFailed": "「{{value0}}」を開けませんでした。"
+            "openFailed": "「{{value0}}」を開けませんでした。",
+            "openOnThisComputer": "このコンピュータで開く"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "ホストを利用できません",

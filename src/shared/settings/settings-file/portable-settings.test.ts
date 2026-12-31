@@ -42,6 +42,7 @@ describe('portable settings', () => {
       'nativeChatShellEnvironmentVariables',
       'openInApplications',
       'pluginConsents',
+      'remotePathMappings',
       'settingsFileState',
       'telemetry',
       'terminalDefaultShell',

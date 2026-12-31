@@ -2086,6 +2086,41 @@
         "streaming": "streaming",
         "egress": "egress",
         "traffic": "traffic"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "Remote server",
+        "sshDetail": "SSH",
+        "editMapping": "Edit mapping",
+        "removeMapping": "Remove mapping",
+        "openLocallyByDefault": "Open locally by default",
+        "addMapping": "Add mapping",
+        "emptyState": "No remote path mappings yet. Add a mapping for a synced folder such as Google Drive, Dropbox, or OneDrive.",
+        "defaultBadge": "Default",
+        "errorSelectHost": "Select a remote host.",
+        "errorHostPrefix": "Enter an absolute folder path on the remote host without “..” segments.",
+        "errorLocalPrefix": "Enter an absolute folder path on this computer without “..” segments.",
+        "hostLabel": "Remote host",
+        "hostPlaceholder": "Select a remote host",
+        "noRemoteHosts": "No remote hosts paired yet",
+        "hostPrefixLabel": "Remote host folder prefix",
+        "localPrefixLabel": "Local folder on this computer",
+        "browse": "Browse…",
+        "openLocallyByDefaultDescription": "Clicking a matching link opens the local copy in its default app when it exists, falling back to the remote host otherwise.",
+        "cancel": "Cancel",
+        "save": "Save",
+        "title": "Remote file path mappings",
+        "description": "Map remote host folders to local synced folders on this computer so file links can open your local copy. Saved on this computer only.",
+        "keywords": {
+          "remote": "remote",
+          "pathMapping": "path mapping",
+          "localCopy": "local copy",
+          "openOnThisComputer": "open on this computer",
+          "syncedFolder": "synced folder",
+          "fileLinks": "file links",
+          "prefix": "prefix"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
       }
     },
     "agents": {
@@ -5305,6 +5340,14 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Workspace ports are unavailable for this execution host."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "Blocked opening '{{value0}}' because it resolves outside the mapped local folder.",
+          "notFound": "Local copy not found: {{value0}}",
+          "revealFailed": "Failed to reveal '{{value0}}' on this computer.",
+          "openFailed": "Failed to open '{{value0}}' on this computer."
+        }
       }
     },
     "hooks": {
@@ -7434,7 +7477,8 @@
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
             "openInNewTab": "Open in new tab",
-            "openFailed": "Failed to open '{{value0}}'."
+            "openFailed": "Failed to open '{{value0}}'.",
+            "openOnThisComputer": "Open on this computer"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk Space Analyzer",

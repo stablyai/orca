@@ -10,6 +10,7 @@ import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
+import { tryOpenRemoteSourceOwnerLinkLocally } from '@/lib/files/os-open/remote-mapped-local-open'
 import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-source-local-open-owner'
 import { translate } from '@/i18n/i18n'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
@@ -194,6 +195,18 @@ export async function handleMarkdownPreviewLinkClick({
 
   const isCurrent = beginFileOpen()
   if (!isCurrent()) {
+    return
+  }
+  if (
+    await tryOpenRemoteSourceOwnerLinkLocally({
+      settings: useAppStore.getState().settings,
+      sourceOwner,
+      remotePath: absolutePath,
+      lineTarget,
+      anchor,
+      isCurrent
+    })
+  ) {
     return
   }
   const targetWorktree =

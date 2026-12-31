@@ -38,6 +38,7 @@ let script = ''
 function openFilePath(location?: { line: number }): Promise<unknown> | undefined {
   const core: ShellCorePort = {
     getOpenInApplications: () => undefined,
+    getRemotePathMappings: () => undefined,
     permitNetworkPaths: async (paths) => paths.map(() => false),
     getSshTarget: () => undefined,
     approveUncHost: () => true

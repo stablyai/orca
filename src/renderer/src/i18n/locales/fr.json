@@ -1569,6 +1569,41 @@
         "streaming": "diffusé",
         "egress": "sortie",
         "traffic": "trafic"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "Serveur distant",
+        "sshDetail": "SSH",
+        "editMapping": "Modifier le mappage",
+        "removeMapping": "Supprimer le mappage",
+        "openLocallyByDefault": "Ouvrir localement par défaut",
+        "addMapping": "Ajouter un mappage",
+        "emptyState": "Aucun mappage de chemin distant pour le moment. Ajoutez un mappage pour un dossier synchronisé comme Google Drive, Dropbox ou OneDrive.",
+        "defaultBadge": "Par défaut",
+        "errorSelectHost": "Sélectionnez un hôte distant.",
+        "errorHostPrefix": "Saisissez un chemin absolu de dossier sur l’hôte distant sans segment « .. ».",
+        "errorLocalPrefix": "Saisissez un chemin absolu de dossier sur cet ordinateur sans segment « .. ».",
+        "hostLabel": "Hôte distant",
+        "hostPlaceholder": "Sélectionner un hôte distant",
+        "noRemoteHosts": "Aucun hôte distant jumelé pour le moment",
+        "hostPrefixLabel": "Préfixe de dossier sur l’hôte distant",
+        "localPrefixLabel": "Dossier local sur cet ordinateur",
+        "browse": "Parcourir…",
+        "openLocallyByDefaultDescription": "Cliquer sur un lien correspondant ouvre la copie locale dans son application par défaut lorsqu’elle existe, ou revient à l’hôte distant sinon.",
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "title": "Mappages de chemins de fichiers distants",
+        "description": "Associez des dossiers d’hôtes distants à des dossiers synchronisés locaux sur cet ordinateur pour ouvrir votre copie locale depuis les liens de fichiers. Enregistré uniquement sur cet ordinateur.",
+        "keywords": {
+          "remote": "distant",
+          "pathMapping": "mappage de chemin",
+          "localCopy": "copie locale",
+          "openOnThisComputer": "ouvrir sur cet ordinateur",
+          "syncedFolder": "dossier synchronisé",
+          "fileLinks": "liens de fichiers",
+          "prefix": "préfixe"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
       }
     },
     "agents": {
@@ -4822,6 +4857,14 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "Ouverture de « {{value0}} » bloquée car le chemin pointe en dehors du dossier local mappé.",
+          "notFound": "Copie locale introuvable : {{value0}}",
+          "revealFailed": "Impossible d’afficher « {{value0}} » sur cet ordinateur.",
+          "openFailed": "Impossible d’ouvrir « {{value0}} » sur cet ordinateur."
+        }
       }
     },
     "hooks": {
@@ -6972,7 +7015,8 @@
             "openLinkInThisGroupRefused": "Impossible d’ouvrir le lien dans ce groupe",
             "openInNewTab": "Ouvrir dans un nouvel onglet",
             "openInThisGroupRefused": "Impossible d'ouvrir {{value0}} dans ce groupe",
-            "openFailed": "Impossible d’ouvrir « {{value0}} »."
+            "openFailed": "Impossible d’ouvrir « {{value0}} ».",
+            "openOnThisComputer": "Ouvrir sur cet ordinateur"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analyse de l’espace disque",

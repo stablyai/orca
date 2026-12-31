@@ -22,6 +22,8 @@ import { BrowserUseSetup } from './use/BrowserUsePane'
 import { BrowserSearchEngineSetting } from './BrowserSearchEngineSetting'
 import { BrowserLinkRoutingGroup } from './routing/BrowserLinkRoutingGroup'
 import { BrowserTerminalLinkActionsSetting } from './routing/BrowserTerminalLinkActionsSetting'
+import { RemotePathMappingsSetting } from './routing/RemotePathMappingsSetting'
+import { getRemotePathMappingsSearchEntry } from './routing/remote-path-mappings-search'
 import { BrowserLocalhostWorktreeLabelsSetting } from './routing/BrowserLocalhostWorktreeLabelsSetting'
 import { BrowserClientHostedRemoteSetting } from './routing/BrowserClientHostedRemoteSetting'
 import { BrowserSshWorkspaceRoutingSetting } from './routing/BrowserSshWorkspaceRoutingSetting'
@@ -125,6 +127,9 @@ export function BrowserPane({
   const showLinkRouting = matchesSettingsSearch(searchQuery, [browserSearchEntries[3]])
   const showLinkRoutingModifier = matchesSettingsSearch(searchQuery, [browserSearchEntries[4]])
   const showTerminalLinkActions = matchesSettingsSearch(searchQuery, [browserSearchEntries[5]])
+  const showRemotePathMappings =
+    !isWebClientLocation() &&
+    matchesSettingsSearch(searchQuery, [getRemotePathMappingsSearchEntry()])
   const showLocalhostLabels = matchesSettingsSearch(searchQuery, [browserSearchEntries[6]])
   const showCookies = matchesSettingsSearch(searchQuery, [browserSearchEntries[7]])
   const showClientHostedRemote = matchesSettingsSearch(searchQuery, [browserSearchEntries[8]])
@@ -325,6 +330,10 @@ export function BrowserPane({
           isMac={isMac}
           updateSettings={updateSettings}
         />
+      ) : null}
+
+      {showRemotePathMappings ? (
+        <RemotePathMappingsSetting settings={settings} updateSettings={updateSettings} />
       ) : null}
 
       {showLocalhostLabels || showProfileScope ? (

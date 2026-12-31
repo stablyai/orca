@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { BuiltInEditorId } from '../../editor/launch/open-in-applications'
+import type { RuntimeFileOpenPosition } from '../../file-access/runtime-editor-file-open'
 
 export type ShellOpenExternalEditorRequest = {
   path: string
@@ -46,3 +47,21 @@ export type ShellOpenExternalEditorResult =
  * because it is a script or launcher that is readable text; the caller shows it in Orca instead.
  */
 export type ShellOpenFileResult = 'opened' | 'revealed' | 'open-in-editor' | 'failed'
+
+export type ShellOpenRemoteMappedLocalRequest = {
+  hostId: ExecutionHostId
+  remotePath: string
+  mode: 'open' | 'reveal'
+  /** When true, main requires the matched saved mapping to have `openLocallyByDefault` enabled. */
+  requireDefaultEnabled?: boolean
+  location?: RuntimeFileOpenPosition
+  htmlHash?: string
+}
+
+export type ShellOpenRemoteMappedLocalResult =
+  | { status: 'opened'; localPath: string }
+  | { status: 'revealed'; localPath: string }
+  | { status: 'not-found'; localPath: string }
+  | { status: 'outside-mapping'; localPath: string }
+  | { status: 'unmapped' }
+  | { status: 'failed'; localPath?: string }

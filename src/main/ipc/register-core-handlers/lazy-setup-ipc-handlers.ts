@@ -42,6 +42,7 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openMailto',
   'shell:openFilePath',
   'shell:openFileUri',
+  'shell:openRemoteMappedLocalPath',
   'shell:pathsExist',
   'shell:pathExists',
   'shell:confirmUncHostAccess',

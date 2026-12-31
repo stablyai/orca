@@ -59,6 +59,7 @@ export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
       window.open(uri, '_blank', 'noopener,noreferrer')
       return Promise.resolve('opened')
     },
+    openRemoteMappedLocalPath: () => Promise.resolve({ status: 'unmapped' }),
     pathExists: async (path) => pathExistsOnRuntime(path),
     // Without this the fallback proxy answers `undefined` and the caller's batch rejects.
     pathsExist: (paths) => Promise.all(paths.map((path) => pathExistsOnRuntime(path))),

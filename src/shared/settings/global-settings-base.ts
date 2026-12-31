@@ -62,6 +62,7 @@ import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
 import type { AutomaticAccountSwitchSettings } from './host-owned-settings'
 import type { GeminiUsageSettings } from '../agent-usage/gemini-usage-settings'
 import type { UncHostGlobalSettings } from '../file-access/unc-host'
+import type { RemotePathMappingSettings } from '../file-access/remote-path-mapping'
 import type {
   WslBridgeRemovalNoticeSetting,
   WslDriveLegacyGitSetting,
@@ -88,6 +89,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PairingInterfaceSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &
+  RemotePathMappingSettings &
   TerminalDividerSettings &
   TerminalPredictiveEchoGlobalSettings &
   GeminiUsageSettings &

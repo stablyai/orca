@@ -2100,6 +2100,41 @@
         "streaming": "gestreamt",
         "egress": "Ausgang",
         "traffic": "Datenverkehr"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "Remote-Server",
+        "sshDetail": "SSH",
+        "editMapping": "Zuordnung bearbeiten",
+        "removeMapping": "Zuordnung entfernen",
+        "openLocallyByDefault": "Standardmäßig lokal öffnen",
+        "addMapping": "Zuordnung hinzufügen",
+        "emptyState": "Noch keine Remote-Pfadzuordnungen. Fügen Sie eine Zuordnung für einen synchronisierten Ordner wie Google Drive, Dropbox oder OneDrive hinzu.",
+        "defaultBadge": "Standard",
+        "errorSelectHost": "Wählen Sie einen Remote-Host aus.",
+        "errorHostPrefix": "Geben Sie einen absoluten Ordnerpfad auf dem Remote-Host ohne „..“-Segmente ein.",
+        "errorLocalPrefix": "Geben Sie einen absoluten Ordnerpfad auf diesem Computer ohne „..“-Segmente ein.",
+        "hostLabel": "Remote-Host",
+        "hostPlaceholder": "Remote-Host auswählen",
+        "noRemoteHosts": "Noch keine Remote-Hosts gekoppelt",
+        "hostPrefixLabel": "Ordnerpräfix auf dem Remote-Host",
+        "localPrefixLabel": "Lokaler Ordner auf diesem Computer",
+        "browse": "Durchsuchen…",
+        "openLocallyByDefaultDescription": "Ein Klick auf einen passenden Link öffnet die lokale Kopie in der Standard-App, sofern vorhanden, und fällt andernfalls auf den Remote-Host zurück.",
+        "cancel": "Abbrechen",
+        "save": "Speichern",
+        "title": "Remote-Dateipfadzuordnungen",
+        "description": "Ordnen Sie Ordner auf Remote-Hosts lokal synchronisierten Ordnern auf diesem Computer zu, damit Dateilinks Ihre lokale Kopie öffnen können. Wird nur auf diesem Computer gespeichert.",
+        "keywords": {
+          "remote": "remote",
+          "pathMapping": "pfadzuordnung",
+          "localCopy": "lokale kopie",
+          "openOnThisComputer": "auf diesem computer öffnen",
+          "syncedFolder": "synchronisierter ordner",
+          "fileLinks": "dateilinks",
+          "prefix": "präfix"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
       }
     },
     "agents": {
@@ -5291,6 +5326,14 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "Öffnen von „{{value0}}“ blockiert, da der Pfad außerhalb des zugeordneten lokalen Ordners liegt.",
+          "notFound": "Lokale Kopie nicht gefunden: {{value0}}",
+          "revealFailed": "„{{value0}}“ konnte auf diesem Computer nicht angezeigt werden.",
+          "openFailed": "„{{value0}}“ konnte auf diesem Computer nicht geöffnet werden."
+        }
       }
     },
     "hooks": {
@@ -7420,7 +7463,8 @@
             "download": "Herunterladen…",
             "downloadAlreadyLocal": "„{{value0}}“ befindet sich bereits auf diesem Computer.",
             "downloadFolderUnsupported": "Der Ordner „{{value0}}“ kann von diesem Host nicht heruntergeladen werden.",
-            "openFailed": "„{{value0}}“ konnte nicht geöffnet werden."
+            "openFailed": "„{{value0}}“ konnte nicht geöffnet werden.",
+            "openOnThisComputer": "Auf diesem Computer öffnen"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Speicheranalyse",

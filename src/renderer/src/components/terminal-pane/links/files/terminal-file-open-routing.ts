@@ -20,8 +20,41 @@ import {
 } from '../../host-files/terminal-file-path-mapping'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  getConnectionExecutionHostId
+  getConnectionExecutionHostId,
+  type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { tryOpenRemoteMappedLocalDefault } from '@/lib/files/os-open/remote-mapped-local-open'
+
+async function tryOpenTerminalLinkLocally(
+  deps: TerminalFileOpenDeps,
+  explicitGroupRequest: boolean,
+  hostId: ExecutionHostId,
+  remotePath: string,
+  line: number | null,
+  column: number | null,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  if (
+    deps.confineTo ||
+    deps.downloadOnly ||
+    deps.skipRemotePathMapping ||
+    deps.explicitDestination ||
+    explicitGroupRequest
+  ) {
+    return false
+  }
+  return (
+    (await tryOpenRemoteMappedLocalDefault({
+      settings: useAppStore.getState().settings,
+      hostId,
+      remotePath,
+      line,
+      column,
+      htmlHash: deps.htmlHash,
+      isCurrent
+    })) === 'handled'
+  )
+}
 import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
@@ -93,6 +126,19 @@ export function openDetectedFilePath(
     let hostGrant: ResolvedTerminalOpenState['hostGrant'] = null
     let clientLocal = false
     if (refuseUnresolvedTerminalHost(fileContext, deps, refuseExplicitNonEditorRoute)) {
+      return
+    }
+    if (
+      await tryOpenTerminalLinkLocally(
+        deps,
+        explicitGroupRequest,
+        sourceFileHostId,
+        mappedFilePath,
+        line,
+        column,
+        isCurrentRequest
+      )
+    ) {
       return
     }
     if (!openWithSystemDefault && !deps.confineTo) {
