@@ -231,7 +231,8 @@ function stripDesktopFlags(args: readonly string[], commandIndex: number): strin
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!
     if (index < boundary) {
-      if (DESKTOP_FLAGS.has(arg)) {
+      // The CLI has no such flag, and pins X11 itself for serve.
+      if (DESKTOP_FLAGS.has(arg) || arg.startsWith('--ozone-platform=')) {
         continue
       }
       if (DESKTOP_VALUE_FLAGS.has(flagName(arg))) {
