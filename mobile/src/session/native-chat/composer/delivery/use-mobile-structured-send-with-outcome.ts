@@ -223,9 +223,11 @@ export function useMobileStructuredSendWithOutcome(args: {
           : null
       const pickedModeSkill =
         parsedInteraction !== null &&
-        pickedSkills?.some(
-          (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
-        ) === true
+        (intent?.skillOrigin?.toLowerCase() === parsedInteraction.token ||
+          // A rewound message brings back its skill files, not which one led it.
+          pickedSkills?.some(
+            (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
+          ) === true)
       const interactionModePrefix =
         parsedInteraction?.prompt &&
         !pickedModeSkill &&
