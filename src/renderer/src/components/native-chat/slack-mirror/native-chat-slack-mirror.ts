@@ -19,6 +19,7 @@ import { useAppStore } from '@/store'
 import { botHostTarget, callBotRpc, isSameBot } from '@/lib/bot-hosts'
 import { readBots } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { isLostHostAnswer } from '@/runtime/provider-accounts/sign-in/host-sign-in-lost-answers'
 import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { readFolderFromHost } from '@/store/folder-workspaces/folder-workspace-host-read'
@@ -102,7 +103,8 @@ export function useNativeChatSlackMirror(
           on,
           send: async () => (await call('connector.slackMirror.set', { sessionId, on })).ok,
           readBack: readLink,
-          mayHaveRun: (error) => !isRuntimeRequestUnsent(error)
+          failureOf: (error) =>
+            isRuntimeRequestUnsent(error) ? 'unsent' : isLostHostAnswer(error) ? 'lost' : 'refused'
         }),
       post: (itemId, action) =>
         ok(call('connector.slackMirror.post', { sessionId, itemId, action })),

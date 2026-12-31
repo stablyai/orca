@@ -9,6 +9,7 @@ import { readHostMethodReply } from '../../../host-screen/sidebar-feed/host-side
 import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
 import { setSlackMirrorSwitch } from '#shared/connectors/slack-mirror-switch'
+import { isHostNotConnectedError } from '../../../query/host-query-errors'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import {
   slackMirrorLinksRead,
@@ -126,7 +127,12 @@ export function useMobileSlackMirror(
             return ok
           },
           readBack: readRef.current,
-          mayHaveRun: isRpcDeliveryUnknown
+          failureOf: (error) =>
+            isRpcDeliveryUnknown(error)
+              ? 'lost'
+              : isHostNotConnectedError(error)
+                ? 'unsent'
+                : 'refused'
         }),
       post: (itemId, action) =>
         slackMirrorPost.request(client, { sessionId, itemId, action }).then(reread, reread),

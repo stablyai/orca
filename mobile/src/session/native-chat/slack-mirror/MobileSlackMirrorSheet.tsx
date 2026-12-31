@@ -1,5 +1,5 @@
 // The chat's Slack sheet on the phone: the desktop menu's switch, audience line and Open in Slack.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { failToast } from '../../../components/feedback/fail-toast'
 import { TransientToast, useTransientToast } from '../../../components/feedback/TransientToast'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
@@ -22,16 +22,12 @@ export function MobileSlackMirrorSheet({
   mirror: MobileSlackMirror | null
   open: boolean
   onClose: () => void
-  /** The chat's own toast, for a failure that lands once the sheet no longer covers it. */
+  /** The chat's own toast, which the open sheet covers. */
   showChatToast: (message: string) => void
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const say = useMobileSlackMirrorCopy()
   const { message, showToast } = useTransientToast()
-  const openRef = useRef(open)
-  useLayoutEffect(() => {
-    openRef.current = open
-  }, [open])
   const statusKey = mirror
     ? `${mirror.link.bot.botId}\u0000${mirror.link.sessionId}\u0000${mirror.link.externalId}`
     : null
@@ -65,13 +61,13 @@ export function MobileSlackMirrorSheet({
   }
   const setOn = async (on: boolean): Promise<void> => {
     if (!(await mirror.setOn(on))) {
-      failToast(
-        openRef.current ? showToast : showChatToast,
-        t(
-          'components.native-chat.slackMirror.changeFailed',
-          "Couldn't change Slack posting. Try again."
-        )
+      const failed = t(
+        'components.native-chat.slackMirror.changeFailed',
+        "Couldn't change Slack posting. Try again."
       )
+      // Both: the sheet covers the chat's toast, and may close or lose its thread first.
+      failToast(showChatToast, failed)
+      showToast({ message: failed, spoken: true })
     }
   }
   const status = statusState?.key === statusKey ? statusState.status : null
