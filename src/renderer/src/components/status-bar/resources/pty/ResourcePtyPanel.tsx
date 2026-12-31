@@ -260,6 +260,7 @@ export function ResourcePtyPanel({
       }
       const rows = targets.filter((row) => isStillInScope(scope, row))
       const protectAgents = scope.kind === 'unbound'
+      const selected = scope.kind === 'selection'
       const { runningCount, unverifiableCount } = countEndAllRunningWork(
         rows,
         observations,
@@ -267,14 +268,14 @@ export function ResourcePtyPanel({
       )
       if (runningCount > 0 || unverifiableCount > 0) {
         onConfirmEndAll({
-          selection: scope.kind === 'selection',
+          selection: selected,
           rows,
           runningCount,
           unverifiableCount,
           confirm: () => confirmEndAll(scope, rows, protectAgents)
         })
       } else {
-        void endMany(rows, { idle: true, protectAgents })
+        void endMany(rows, { idle: true, protectAgents, selected })
       }
     }
   )
@@ -360,7 +361,13 @@ export function ResourcePtyPanel({
               count: selection.selectedItems.length
             })}
           </span>
-          <span className="flex-1" />
+          <span
+            role="status"
+            className="min-w-0 flex-1 truncate text-right text-2xs text-muted-foreground"
+          >
+            {checkingKey === RESOURCE_PTY_SELECTION_SCOPE.key &&
+              t('resourceManager.pty.checkingProcesses', 'Checking processes…')}
+          </span>
           <Button
             variant="ghost"
             size="xs"

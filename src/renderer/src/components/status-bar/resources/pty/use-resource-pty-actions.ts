@@ -16,8 +16,22 @@ const MAX_CONCURRENT_TERMINATIONS = 4
 
 type TerminationTarget = { identity: string; request: PtyFencedTerminationRequest }
 type TerminationBatch = { pending: number; unpublished: number; resolve: () => void }
-type QueuedTermination = TerminationTarget & { batch: TerminationBatch; protectAgent: boolean }
+type QueuedTermination = TerminationTarget & {
+  batch: TerminationBatch
+  protectAgent: boolean
+  selected: boolean
+}
 type TerminationCompletion = QueuedTermination & { remove: boolean; error?: ResourcePtyEndError }
+
+function refusalError(
+  { protectAgent, selected }: QueuedTermination,
+  reason: ResourcePtyEndError
+): ResourcePtyEndError {
+  if (protectAgent && reason === 'claimed') {
+    return 'agent_running'
+  }
+  return selected && reason === 'running_work' ? 'selected_running_work' : reason
+}
 
 export function ptyTerminationReason(
   reason: ResourcePtyEndError,
@@ -27,7 +41,9 @@ export function ptyTerminationReason(
     case 'agent_running':
       return t('resourceManager.pty.agentRunning', 'Agent running')
     case 'running_work':
-      return t('resourceManager.pty.workStarted', 'Work started.')
+      return t('resourceManager.pty.workStarted', 'Work started. Use End all again to review.')
+    case 'selected_running_work':
+      return t('resourceManager.pty.selectedWorkStarted', 'Work started.')
     case 'claimed':
       return t(
         'resourceManager.pty.claimed',
@@ -112,8 +128,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
         ) {
           completion.remove = true
         } else if (result.outcome === 'refused') {
-          completion.error =
-            target.protectAgent && result.reason === 'claimed' ? 'agent_running' : result.reason
+          completion.error = refusalError(target, result.reason)
         }
       } catch {
         completion.error = 'unverifiable'
@@ -161,7 +176,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
   const endMany = useCallback(
     async (
       rows: readonly ResourcePtyRow[],
-      options: { idle?: boolean; protectAgents?: boolean } = {}
+      options: { idle?: boolean; protectAgents?: boolean; selected?: boolean } = {}
     ): Promise<void> => {
       if (unverifiable || !mounted.current) {
         return
@@ -169,6 +184,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
       const targets: TerminationTarget[] = []
       const idleCheckSinceMs = options.idle ? Date.now() : undefined
       const protectAgent = options.protectAgents === true
+      const selected = options.selected === true
       const identities = new Set<string>()
       for (const row of rows) {
         if (
@@ -202,7 +218,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
           resolve
         }
         for (const target of targets) {
-          queue.current.items.push({ ...target, batch, protectAgent })
+          queue.current.items.push({ ...target, batch, protectAgent, selected })
         }
         drain()
       })
