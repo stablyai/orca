@@ -7,7 +7,6 @@ import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
 import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
 import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
-import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import { notifyEditorFileChosen } from './editor-file-chosen'
 import { isTabShownElsewhere } from './open-in-window-showing-file'
 import { applyOpenFileToState } from './open-file-apply'
@@ -49,14 +48,13 @@ function watchTypingInPanes(
     field,
     stop,
     groupId: () => (typesInPane() ? typedGroupId : undefined),
-    /** The tab would cover the field; the start page lies over every group. */
+    /** The tab would cover the field. */
     wouldBeCovered: (): boolean =>
       typesInPane() &&
       (!openingGroupId ||
         !typedGroupId ||
         (typedGroupId === openingGroupId &&
-          (!typedTabId || !!groupWithId(typedGroupId)?.tabOrder.includes(typedTabId))) ||
-        isGroupUnderStartPage(get(), worktreeId))
+          (!typedTabId || !!groupWithId(typedGroupId)?.tabOrder.includes(typedTabId))))
   }
 }
 
