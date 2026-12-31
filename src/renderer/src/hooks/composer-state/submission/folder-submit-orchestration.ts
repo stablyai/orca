@@ -210,7 +210,7 @@ export function useFolderSubmitOrchestration(
             }
           }
         })
-        if (!folderWorkspaceCreated && !isSubmissionCancelled()) {
+        if (!folderWorkspaceCreated) {
           setCreateError({
             title: translate(
               'auto.hooks.useComposerState.folderWorkspaceCreateFailedTitle',

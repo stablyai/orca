@@ -50,7 +50,7 @@ export async function submitFolderWorkspaceCreate(
   )
   // Planning can wait for a paired host's settings, and creating also runs setup.
   if (params.isCancelled?.()) {
-    return false
+    throw new DOMException('Folder workspace create cancelled', 'AbortError')
   }
   const { agentArgs, sessionOptions } = launch
   // Show pending rename only when the submitted prompt can produce a naming message.
