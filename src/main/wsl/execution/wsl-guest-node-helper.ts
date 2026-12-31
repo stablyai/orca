@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { ensureWslPinnedRuntime } from './wsl-pinned-runtime'
 import { relayBundleCandidates } from './relay-bundle-paths'
 import { describeWslProcessFailure } from './wsl-process-failure'
@@ -56,6 +56,7 @@ export async function runWslGuestNodeHelper(args: {
   /** Names the helper in the error when the bundle lacks it. */
   helperLabel: string
   helperArgs: readonly string[]
+  input?: string
   timeoutMs: number
   maxOutputBytes?: number
   /** Throws once the distro stopped; `wsl -d` would boot it again. */
@@ -78,6 +79,7 @@ export async function runWslGuestNodeHelper(args: {
       {
         program: '/usr/bin/env',
         args: ['-u', 'NODE_OPTIONS', node, guestHelper, ...args.helperArgs],
+        input: args.input,
         loginPath: 'none'
       },
       args.timeoutMs,

@@ -1,3 +1,7 @@
+import {
+  hasAgentShortcutContexts,
+  rendererKeybindings
+} from '../../../../window/renderer-focus-mirror'
 import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 import { isAgentInjectingInput } from '../../../cdp/input/agent-input-injection'
 import {
@@ -66,8 +70,6 @@ export function setupGuestShortcutForwarding(args: {
     isLocalRenderer,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,
-    getKeybindings,
-    getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
     forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
@@ -108,7 +110,14 @@ export function setupGuestShortcutForwarding(args: {
       return
     }
     const { browserTabId } = forwardContext
-    const keybindings = getKeybindings?.()
+    const overrides = getKeybindings?.()
+    const keybindings = hasAgentShortcutContexts()
+      ? rendererKeybindings(
+          resolveRenderer(browserTabId),
+          overrides,
+          resolveWorktreeId?.(browserTabId)
+        )
+      : overrides
     if (
       input.type === 'keyDown' &&
       matchesRecentTabSwitcherChord(input, process.platform, keybindings)
@@ -153,7 +162,8 @@ export function setupGuestShortcutForwarding(args: {
           resolveWindowShortcutAction(doubleTapInput, process.platform, keybindings, {
             context: 'app',
             floatingWorkspaceShortcutsActive: floatingWorkspaceShortcutsActive()
-          })
+          }),
+          keybindings
         )
         return
       }
@@ -166,7 +176,7 @@ export function setupGuestShortcutForwarding(args: {
     const action = resolveWindowShortcutAction(input, process.platform, keybindings, {
       floatingWorkspaceShortcutsActive: floatingWorkspaceShortcutsActive()
     })
-    forwardGuestShortcutInput(forwardContext, event, input, action)
+    forwardGuestShortcutInput(forwardContext, event, input, action, keybindings)
   }
 
   const zoomCommandHandler = (

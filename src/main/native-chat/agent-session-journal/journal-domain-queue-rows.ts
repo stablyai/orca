@@ -1,13 +1,13 @@
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionCommandTurnIdentity } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { QueuedMessageRow, QueuedMessageState } from './queued-messages/queued-message-table'
 import {
   extractJournalQueueCardOwner,
   hydrateJournalQueueCardOwner
-} from './journal-item-owner-column'
+} from './items/journal-item-owner-column'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -24,6 +24,10 @@ export function readJournalDomainQueueRow(
 ): JournalDomainQueueRow {
   const parsed: QueuedMessageRow = JSON.parse(String(row.payload_json))
   const card = hydrateJournalQueueCardOwner(parsed, row.item_owner_json)
+  // Older hosts copied the next message’s staged switch onto queued conversation commands.
+  if (card.body.command && card.targetSelection) {
+    delete card.targetSelection
+  }
   return {
     card: {
       ...card,

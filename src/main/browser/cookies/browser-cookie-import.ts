@@ -1,12 +1,13 @@
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { cookieImportSite } from '../../../shared/browser/cookies/cookie-import-sites'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
 import type { DetectedBrowser } from './sources/browser-cookie-source-profiles'
 import type { CookieImportOptions } from './imports/cookie-import-contracts'
 import { importChromiumCookies } from './chromium/import-cookies'
 import { importCookiesFromFirefox } from './sources/browser-cookie-firefox-import'
 import { importCookiesFromSafari } from './sources/browser-cookie-safari-import'
 import { saveSessionCookiesAfterImport } from './session-restore/browser-session-cookie-save-now'
+import { isTeamBrowserCookieImportBlocked } from '../browser-team-policy'
 import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
@@ -16,6 +17,12 @@ export async function importCookiesFromBrowser(
   targetPartition: string,
   options: CookieImportOptions = {}
 ): Promise<BrowserCookieImportResult> {
+  if (isTeamBrowserCookieImportBlocked()) {
+    return browserCookieImportFailure('blockedByTeamPolicy')
+  }
+  if (browser.privacyDenied) {
+    return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
+  }
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
   }
@@ -55,7 +62,7 @@ export async function importCookiesFromBrowser(
   const { prepareCookieRefresh, finishCookieRefresh, recordBrowserCookieImport } =
     await import('./refresh/browser-cookie-refresh')
   const refreshPlan = options.refresh
-    ? await prepareCookieRefresh(browser, targetPartition, options.refresh.includeChanged)
+    ? await prepareCookieRefresh(browser, targetPartition, options.refresh)
     : null
   if (refreshPlan && 'result' in refreshPlan) {
     return refreshPlan.result

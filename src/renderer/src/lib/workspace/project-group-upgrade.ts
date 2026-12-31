@@ -1,12 +1,13 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { transitionLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-transition'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { transitionLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-transition'
 import {
   buildLocalFolderUpgradeRenameState,
   hasRemoteFolderTwin
 } from '@/store/slices/worktrees/session/local-folder-upgrade-migration'
+import { withRenamedPreviewOwners } from '@/store/slices/editor/file-ids/markdown-preview-owner-rename'
 import { useAppStore } from '@/store'
 
-export type MultiRepoProjectUpgradeResult = {
+type MultiRepoProjectUpgradeResult = {
   upgraded: boolean
   projectId?: string
   repoId?: string
@@ -34,7 +35,12 @@ export async function applyMultiRepoProjectUpgradeResult(
     const latestState = useAppStore.getState()
     if (hasRemoteFolderTwin(latestState, oldWorktreeId)) {
       useAppStore.setState((s) => {
-        const patch = buildLocalFolderUpgradeRenameState(s, oldWorktreeId, newWorktreeId)
+        const patch = withRenamedPreviewOwners(
+          s,
+          buildLocalFolderUpgradeRenameState(s, oldWorktreeId, newWorktreeId),
+          oldWorktreeId,
+          newWorktreeId
+        )
         return Object.keys(patch).length > 0 ? patch : s
       })
     } else {

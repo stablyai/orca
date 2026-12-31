@@ -2,11 +2,10 @@ import type {
   AntigravityChatAuth,
   AntigravityChatSignInIntent,
   AntigravityChatSignInState,
-  AntigravityChatSignInStartResult,
   AntigravityChatSignInStatus
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { onRuntimeEnvironmentsRetired } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { forgetHostModelCatalogSnapshots } from '../../native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
@@ -52,11 +51,12 @@ type Local = {
   owner: RuntimeClientTarget
   observers: number
   /** The flow this client started while shown, whose link it handles once. */
-  opens: { flowId: string; copy?: (url: string) => void } | null
+  opens: string | null
   starts: number
   /** Settled sign-in and catalog-refresh counters per host. */
   versions: AntigravityAuthVersions
   notes: Notes
+  retrySignInAgain: boolean
 }
 
 const hostKey = (owner: RuntimeClientTarget): string =>
@@ -103,7 +103,8 @@ function localFor(owner: RuntimeClientTarget): Local {
       opens: null,
       starts: 0,
       versions: initialAntigravityAuthVersions(),
-      notes: NO_NOTES
+      notes: NO_NOTES,
+      retrySignInAgain: false
     }
     locals.set(hostKey(owner), local)
   }
@@ -128,18 +129,14 @@ const message = (cause: unknown): string => (cause instanceof Error ? cause.mess
 function openStartedLinks(): void {
   for (const local of locals.values()) {
     const flow = flowOf(local.owner)
-    const link = local.opens
-    if (link && flow?.flowId === link.flowId && flow.phase === 'waiting' && flow.url) {
+    const openId = local.opens
+    if (openId && flow?.flowId === openId && flow.phase === 'waiting' && flow.url) {
       local.opens = null
-      if (link.copy) {
-        link.copy(flow.url)
-        continue
-      }
       if (local.owner.kind === 'local' && !isWebClientLocation() && flow.hostOpenedBrowser) {
         continue
       }
       void window.api.shell.openUrl(flow.url).catch(() => {
-        if (flowOf(local.owner)?.flowId === link.flowId) {
+        if (flowOf(local.owner)?.flowId === openId) {
           note(local, { openFailed: true })
         }
       })
@@ -160,6 +157,7 @@ onRuntimeEnvironmentsRetired((ids) => {
       local.starts += 1
       local.opens = null
       local.versions.lastSettled = null
+      local.retrySignInAgain = false
       note(local, NO_NOTES)
     }
   }
@@ -169,9 +167,10 @@ onRuntimeEnvironmentsRetired((ids) => {
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
   intent: AntigravityChatSignInIntent,
-  copy?: (url: string) => void
+  options: { openBrowser?: boolean; signInAgain?: boolean; retry?: boolean } = {}
 ): Promise<void> {
   const local = localFor(owner)
+  const repeat = options.signInAgain ?? (options.retry === true && local.retrySignInAgain)
   const ticket = ++local.starts
   const baseline = stateFor(owner)
   const attempt = {
@@ -186,11 +185,10 @@ export async function startAntigravityChatSignIn(
     : (endedFlowKey(baseline?.flow) ?? local.notes.dismissedFlow ?? null)
   note(local, { ...NO_NOTES, dismissedFlow, attempt })
   try {
-    const { result, _meta } = await callAntigravityChatSignIn<AntigravityChatSignInStartResult>(
-      owner,
-      'Start',
-      { intent }
-    )
+    const { result, _meta } = await callAntigravityChatSignIn(owner, 'Start', {
+      intent,
+      ...(repeat && owner.kind === 'local' ? { signInAgain: true } : {})
+    })
     if (ticket === local.starts) {
       const current = observed(owner)
       if (
@@ -201,7 +199,9 @@ export async function startAntigravityChatSignIn(
         note(local, { attempt: null })
         return
       }
-      local.opens = local.observers > 0 ? { flowId: result.flowId, copy } : null
+      local.retrySignInAgain =
+        result.flowId === attempt.previousFlow ? local.retrySignInAgain : repeat
+      local.opens = options.openBrowser !== false && local.observers > 0 ? result.flowId : null
       note(local, {
         attempt: {
           ...attempt,

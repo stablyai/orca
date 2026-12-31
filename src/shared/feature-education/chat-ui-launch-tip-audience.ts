@@ -1,8 +1,10 @@
-export const CHAT_UI_LAUNCH_TIP_MEMBERSHIPS = ['eligible', 'excluded'] as const
-export type ChatUiLaunchTipMembership = (typeof CHAT_UI_LAUNCH_TIP_MEMBERSHIPS)[number]
+import { isPlainRecord } from '../validation/plain-record'
+
+const CHAT_UI_LAUNCH_TIP_MEMBERSHIPS = ['eligible', 'excluded'] as const
+type ChatUiLaunchTipMembership = (typeof CHAT_UI_LAUNCH_TIP_MEMBERSHIPS)[number]
 
 /** Why a profile landed in or out of the audience for the tip announcing Chat UI to everyone. */
-export const CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES = [
+const CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES = [
   /** An existing profile whose new agent launches opened in the terminal. */
   'chat-ui-off',
   /** An existing profile that had already opted into Chat UI. */
@@ -10,7 +12,7 @@ export const CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES = [
   'new-profile',
   'unreadable-record'
 ] as const
-export type ChatUiLaunchTipAudienceBasis = (typeof CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES)[number]
+type ChatUiLaunchTipAudienceBasis = (typeof CHAT_UI_LAUNCH_TIP_AUDIENCE_BASES)[number]
 
 /** Fixed from the saved profile on the first load after Chat UI left Experimental, never recomputed from live settings. */
 export type ChatUiLaunchTipAudience = {
@@ -40,7 +42,7 @@ export function chatUiLaunchTipVariant(
 }
 
 export function parseChatUiLaunchTipAudience(value: unknown): ChatUiLaunchTipAudience | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const membership = CHAT_UI_LAUNCH_TIP_MEMBERSHIPS.find((entry) => entry === value.membership)
@@ -49,8 +51,4 @@ export function parseChatUiLaunchTipAudience(value: unknown): ChatUiLaunchTipAud
     return null
   }
   return { version: 1, membership, basis }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  decodeStructuredValue,
   encodeStructuredValue,
   parseStructuredJson,
   stringifyStructuredJson
@@ -160,9 +159,12 @@ describe('structured-json-codec', () => {
     expect(() => encodeStructuredValue(cyclic)).toThrow(TypeError)
   })
 
-  it('keeps plain JSON-safe objects and arrays zero-allocation (identity-preserving)', () => {
-    const plain = { type: 'json-message', json: '{"ok":true}', more: false, seq: 42, tags: ['a'] }
-    expect(encodeStructuredValue(plain)).toBe(plain)
-    expect(decodeStructuredValue(plain)).toBe(plain)
+  it('decodes unicode-escaped sentinel keys instead of bypassing decoding on the fast path', () => {
+    const escaped = '{"\\u005f_orca_sc__":"Set","v":["a","b"]}'
+    const decoded = parseStructuredJson(escaped)
+    expect(decoded).toBeInstanceOf(Set)
+    if (decoded instanceof Set) {
+      expect([...decoded]).toEqual(['a', 'b'])
+    }
   })
 })

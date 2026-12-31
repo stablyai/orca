@@ -85,11 +85,6 @@ const Lifetime = createContext<PaneLifetime | null>(null)
 const PaneVisible = createContext(true)
 const PaneShown = createContext(true)
 
-/** Whether the pane is on screen; false for a pane kept connected while a workspace hands off to it. */
-export function useNativeChatPaneShown(): boolean {
-  return useContext(PaneShown)
-}
-
 /** Whether the enclosing chat pane is currently visible (false while hidden under Activity). */
 export function useNativeChatPaneVisible(): boolean {
   return useContext(PaneVisible)

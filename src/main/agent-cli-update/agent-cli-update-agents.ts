@@ -9,6 +9,7 @@ import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cl
 import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
+import { parseAntigravityCliVersion } from '../antigravity/antigravity-cli-version'
 import {
   deliveringKeg,
   homebrewOwner,
@@ -122,6 +123,14 @@ const opencodePackage = (installed: string): string =>
 
 export function isNpmInstall(realPath: string): boolean {
   return /[/\\]node_modules[/\\]/.test(realPath)
+}
+
+const DSH_NPM = npm('@deepseek-ai/dsh')
+
+function isDshDesktopAppBinaryPath(realPath: string): boolean {
+  return /\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(
+    realPath.replaceAll('\\', '/')
+  )
 }
 
 function isUnifiedGrokBinary(realPath: string): boolean {
@@ -283,19 +292,23 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: {
+    parseVersion: parseAntigravityCliVersion,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
   },
   // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
   dsh: {
-    latest: () => npm('@deepseek-ai/dsh'),
+    latest: (installed, realPath) =>
+      isDshDesktopAppBinaryPath(realPath)
+        ? { kind: 'bundled', installed, release: DSH_NPM }
+        : DSH_NPM,
     plan: (_installed, realPath) => {
       const normalized = realPath.replaceAll('\\', '/')
       const owner = homebrewOwner(normalized)
       if (owner?.keg === 'deepseek-harness') {
         return { runnable: false, command: homebrewUpgradeCommand(owner) }
       }
-      if (/\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(normalized)) {
+      if (isDshDesktopAppBinaryPath(normalized)) {
         return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }

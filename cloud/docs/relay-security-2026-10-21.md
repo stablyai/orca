@@ -18,17 +18,17 @@ exploits. Container and provider scans target Linux amd64, matching the current
 Cloud deployment. Trivy's advisory database was updated at
 `2026-10-21T19:18:22Z`.
 
-| Surface | Scanner | Before | After |
-| --- | --- | --- | --- |
-| Cloud production and development dependency graph | pnpm audit | 0 | 0 |
-| Dependency graph, independent advisory source | OSV Scanner 2.7.0 | 0 | 0 (174 packages) |
-| Relay runtime image | Trivy 0.76.1 | 12 | 0 |
-| Push runtime image | Trivy 0.76.1 | Not captured | 0 |
-| Fence broker runtime image | Trivy 0.76.1 | Vulnerable Debian, npm, Python and Terraform dependencies | 1 UNKNOWN, no fix |
-| Cloud SQL Auth Proxy | Trivy 0.76.1 | 109 | 3: 1 HIGH, 2 UNKNOWN |
-| Installed Terraform providers | Trivy 0.76.1 rootfs | 241 | 49: 12 HIGH, 32 MEDIUM, 3 LOW, 2 UNKNOWN |
-| Cloud source snapshot secrets | Gitleaks 8.30.1 | 0 | 0 |
-| Cloud source static security analysis | Semgrep 1.181.0 | 0 | 0 |
+| Surface                                           | Scanner             | Before                                                    | After                                    |
+| ------------------------------------------------- | ------------------- | --------------------------------------------------------- | ---------------------------------------- |
+| Cloud production and development dependency graph | pnpm audit          | 0                                                         | 0                                        |
+| Dependency graph, independent advisory source     | OSV Scanner 2.7.0   | 0                                                         | 0 (174 packages)                         |
+| Relay runtime image                               | Trivy 0.76.1        | 12                                                        | 0                                        |
+| Push runtime image                                | Trivy 0.76.1        | Not captured                                              | 0                                        |
+| Fence broker runtime image                        | Trivy 0.76.1        | Vulnerable Debian, npm, Python and Terraform dependencies | 1 UNKNOWN, no fix                        |
+| Cloud SQL Auth Proxy                              | Trivy 0.76.1        | 109                                                       | 3: 1 HIGH, 2 UNKNOWN                     |
+| Installed Terraform providers                     | Trivy 0.76.1 rootfs | 241                                                       | 49: 12 HIGH, 32 MEDIUM, 3 LOW, 2 UNKNOWN |
+| Cloud source snapshot secrets                     | Gitleaks 8.30.1     | 0                                                         | 0                                        |
+| Cloud source static security analysis             | Semgrep 1.181.0     | 0                                                         | 0                                        |
 
 The final Semgrep scan ran `p/security-audit`, `p/javascript`, and
 `p/typescript`: 101 applicable rules, 668 files, approximately 99.9% parsing.
@@ -101,13 +101,13 @@ The proxy's affected `crypto/x509.Certificate.Verify` symbol is linked. These
 checks establish linked code, not runtime exploitability or a production call
 trace; the original Trivy findings remain visible.
 
-| Binary | Unique Go advisories at module level | With affected linked symbols |
-| --- | --- | --- |
-| Terraform 1.17.0 | 1 | 1 |
-| Cloud SQL Proxy 2.26.2 | 2 | 1 |
-| Google provider 8.8.0 | 10 | 9 |
-| External provider 2.4.2 | 13 | 13 |
-| Random provider 3.9.1 | 14 | 14 |
+| Binary                  | Unique Go advisories at module level | With affected linked symbols |
+| ----------------------- | ------------------------------------ | ---------------------------- |
+| Terraform 1.17.0        | 1                                    | 1                            |
+| Cloud SQL Proxy 2.26.2  | 2                                    | 1                            |
+| Google provider 8.8.0   | 10                                   | 9                            |
+| External provider 2.4.2 | 13                                   | 13                           |
+| Random provider 3.9.1   | 14                                   | 14                           |
 
 CI retains unfiltered JSON and CycloneDX inventories for every runtime image and
 installed Terraform providers, including these findings. Runtime image checks

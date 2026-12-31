@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
-import { Check, CircleAlert, Download, Mic } from 'lucide-react'
+import { Check, ChevronDown, CircleAlert, Download, Mic } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
+import * as Menu from '@/components/ui/dropdown-menu'
+import { openVoiceSettings } from './dictation-toasts'
 import { Progress } from '@/components/ui/progress'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -14,7 +16,7 @@ import { isPlainEscapeKeyEvent } from '../terminal-pane/input/keyboard/agent-int
 import type { DictationPillAnchor } from './dictation-pill-anchor'
 import { DictationPillCloseButton } from './DictationPillFailure'
 import { DictationPillShell } from './DictationPillShell'
-import type { SpeechModelUpdateTarget } from './speech-model-update-target'
+import { setupPhase, type SpeechModelUpdateTarget } from './speech-model-update-target'
 import { useSpeechModelUpdateDownload } from './use-speech-model-update-download'
 
 const DONE_AUTO_HIDE_MS = 4000
@@ -50,7 +52,9 @@ export function DictationSetupPill({
   const t = useTranslate()
   const shortcut = useShortcutKeyDetails('voice.dictation')
   const download = useSpeechModelUpdateDownload(target, onClose)
-  const { phase, percent } = download
+  const { percent } = download
+  const { inline } = target
+  const phase = setupPhase(inline?.phase, download.phase)
   const retired = Boolean(target.retired)
 
   useEscCloses(phase !== 'downloading', onClose)
@@ -76,7 +80,11 @@ export function DictationSetupPill({
     announced = t('speechModelUpdate.pill.downloading', 'Setting up dictation')
     closeLabel = t('speechModelUpdate.pill.cancelDownload', 'Cancel download')
     close = () => {
-      download.cancel()
+      if (inline) {
+        inline.cancel()
+      } else {
+        download.cancel()
+      }
       onClose()
     }
     message = (
@@ -106,7 +114,7 @@ export function DictationSetupPill({
         <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
           <Trans
             i18n={i18n}
-            defaults={t('speechModelUpdate.pill.ready', 'Dictation is ready. Press <kbd></kbd>')}
+            defaults={t('speechModelUpdate.pill.ready', 'Dictation is ready · Press <kbd></kbd>')}
             components={{
               kbd: <ShortcutKeyCombo keys={shortcut.keys} doubleTap={shortcut.doubleTap} />
             }}
@@ -131,7 +139,11 @@ export function DictationSetupPill({
     announced = t('speechModelUpdate.pill.failed', 'Download stopped. Check your connection.')
     message = <span className="min-w-0 flex-1 truncate">{announced}</span>
     actions = (
-      <Button type="button" size="xs" onClick={download.start}>
+      <Button
+        type="button"
+        size="xs"
+        onClick={inline ? () => inline.select(target.model.id) : download.start}
+      >
         {t('speechModelUpdate.pill.tryAgain', 'Try again')}
       </Button>
     )
@@ -170,8 +182,69 @@ export function DictationSetupPill({
       <span aria-hidden className="flex min-w-0 flex-1 items-center">
         {message}
       </span>
+      {inline && phase !== 'done' && <LanguagePreset target={target} anchor={anchor} />}
       {actions}
       <DictationPillCloseButton label={closeLabel} onClick={close} />
     </DictationPillShell>
+  )
+}
+
+function LanguagePreset({
+  target,
+  anchor
+}: {
+  target: SpeechModelUpdateTarget
+  anchor: DictationPillAnchor | null
+}) {
+  const t = useTranslate()
+  const presets = [
+    ['parakeet-unified-en-0.6b', t('speechModelUpdate.pill.english', 'English')],
+    ['parakeet-tdt-0.6b-v3-int8', t('speechModelUpdate.pill.european', '25 European')],
+    ['qwen3-asr-0.6b', t('speechModelUpdate.pill.cjk', 'CJK + English')],
+    ['whisper-large-v3-turbo', t('speechModelUpdate.pill.allLanguages', 'All ~100 languages')]
+  ] as const
+  const selected = target.model.id
+  return (
+    <Menu.DropdownMenu modal={false}>
+      <Menu.DropdownMenuTrigger asChild>
+        <Button variant="secondary-pill" size="xs" className="max-w-40">
+          <span className="truncate">
+            {presets.find(([id]) => id === selected)?.[1] ?? target.model.label}
+          </span>
+          <ChevronDown className="size-3" />
+        </Button>
+      </Menu.DropdownMenuTrigger>
+      <Menu.DropdownMenuContent
+        side="top"
+        align="start"
+        onCloseAutoFocus={(event) => {
+          if (anchor?.field?.() === document.activeElement) {
+            event.preventDefault()
+          }
+        }}
+      >
+        {presets.map(([id, label]) => (
+          <Menu.DropdownMenuItem
+            key={id}
+            onSelect={() => {
+              if (id !== selected) {
+                target.inline?.select(id)
+              }
+              anchor?.field?.()?.focus({ preventScroll: true })
+            }}
+          >
+            {label}
+            {id === selected && <Check className="ml-auto size-3.5" />}
+          </Menu.DropdownMenuItem>
+        ))}
+        <Menu.DropdownMenuSeparator />
+        <Menu.DropdownMenuItem onSelect={openVoiceSettings}>
+          {t(
+            'speechModelUpdate.pill.advanced',
+            'Settings → Chat & voice → Voice · Cloud and advanced'
+          )}
+        </Menu.DropdownMenuItem>
+      </Menu.DropdownMenuContent>
+    </Menu.DropdownMenu>
   )
 }

@@ -1,7 +1,7 @@
 import type { EditorView } from '@tiptap/pm/view'
 import { useAppStore } from '@/store/index'
-import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
-import { resolveMarkdownLinkTarget } from '../../markdown/link-routing/markdown-internal-links'
+import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 import {
   classifyHtmlSuperscriptLinkAction,
   type RichMarkdownHtmlSuperscriptLinkContext
@@ -15,7 +15,8 @@ export function getClickedLinkHref(view: EditorView, event: MouseEvent): string 
         ? event.target.parentElement
         : null
   const link = target?.closest('a')
-  if (!link || !view.dom.contains(link)) {
+  // A broken image's fallback link is uneditable and opens the image itself.
+  if (!link || link.contentEditable === 'false' || !view.dom.contains(link)) {
     return ''
   }
   // The rendered href is blanked for file:, drive-path and custom schemes, so read the mark instead.
@@ -64,7 +65,7 @@ export function getClickedAnyLinkHref(
   return getClickedLinkHref(view, event)
 }
 
-export function resolveRichMarkdownDomEventPos(view: EditorView, event: MouseEvent): number | null {
+function resolveRichMarkdownDomEventPos(view: EditorView, event: MouseEvent): number | null {
   const fromCoords = view.posAtCoords({ left: event.clientX, top: event.clientY })
   if (fromCoords) {
     return fromCoords.pos
@@ -88,7 +89,7 @@ export function resolveRichMarkdownDomEventPos(view: EditorView, event: MouseEve
   }
 }
 
-export function isRichMarkdownActionableLinkTarget(
+function isRichMarkdownActionableLinkTarget(
   view: EditorView,
   event: MouseEvent,
   htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
@@ -96,7 +97,7 @@ export function isRichMarkdownActionableLinkTarget(
   return Boolean(getClickedAnyLinkHref(view, event, htmlSuperscriptLinkContext))
 }
 
-export function handleRichMarkdownEditorAuxClick({
+function handleRichMarkdownEditorAuxClick({
   event,
   filePath,
   htmlSuperscriptLinkContext,

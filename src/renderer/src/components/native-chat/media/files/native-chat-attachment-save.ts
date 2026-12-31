@@ -1,5 +1,5 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { attachmentTextBytes } from '../../../../../../shared/attachment-text/attachment-text-source'
+import { attachmentTextBytes } from '#shared/attachment-text/attachment-text-source'
 
 /** Save dialog on desktop, a download in the web client; chunks are bytes or base64 that decodes alone.
  *  `assertCurrent` throws once the preview closed. */
@@ -14,15 +14,7 @@ export async function saveNativeChatAttachment(
       parts.push(typeof chunk === 'string' ? attachmentTextBytes(chunk) : new Uint8Array(chunk))
     }
     assertCurrent()
-    const url = URL.createObjectURL(new Blob(parts))
-    try {
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = name
-      anchor.click()
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 30_000)
-    }
+    downloadNativeChatBlob(new Blob(parts), name)
     return
   }
   const output = await window.api.fs.startDownloadedFile({ suggestedName: name })
@@ -51,5 +43,18 @@ export async function saveNativeChatAttachment(
     if (!finished) {
       await window.api.fs.cancelDownloadedFile({ transferId: output.transferId }).catch(() => {})
     }
+  }
+}
+
+/** Hands a blob to the browser's downloads as `name`. */
+export function downloadNativeChatBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob)
+  try {
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = name
+    anchor.click()
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }
 }

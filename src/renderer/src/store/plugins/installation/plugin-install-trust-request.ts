@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { PluginInstallTrustPrompt } from '@/components/plugins/presentation/plugin-install-trust'
+import type { PluginInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 
 type PendingPluginInstallTrust = {
   prompt: PluginInstallTrustPrompt

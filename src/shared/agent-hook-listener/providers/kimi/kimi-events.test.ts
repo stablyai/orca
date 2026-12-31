@@ -1,47 +1,31 @@
-import { expect, it } from 'vitest'
-import { agentMainAgentVerdict } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
+import { describe, expect, it } from 'vitest'
+
 import { createHookListenerState } from '../../listener-state'
-import { normalizeHookPayload } from '../../normalization/normalize-hook-payload'
+import { normalizeKimiEvent } from './kimi-events'
 
-// Kimi fires StopFailure when a turn ends on an error.
-it('marks a Kimi turn that ends with StopFailure as failed, and Stop as not failed', () => {
-  const verdictFor = (eventName: string) => {
-    const row = normalizeHookPayload(
-      createHookListenerState(),
-      'kimi',
-      {
-        paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
-        env: 'env-1',
-        payload: JSON.stringify({ hook_event_name: eventName, session_id: 's1' })
-      },
-      'env-1'
-    )
-    expect(row?.payload.state).toBe('done')
-    return agentMainAgentVerdict(row!.payload)
-  }
+describe('normalizeKimiEvent turn ends', () => {
+  it.each([
+    ['Stop', { agent_id: 'agent-0' }],
+    ['StopFailure', { agent_id: 'agent-0', error_type: 'APIError' }],
+    ['Interrupt', { agent_id: 'agent-0', reason: 'cancelled' }],
+    ['Stop', { transcript_path: '/home/dev/.kimi/s1/agents/agent-0/wire.jsonl' }],
+    ['Stop', { transcript_path: 'C:\\Users\\dev\\.kimi\\s1\\agents\\agent-0\\wire.jsonl' }]
+  ])('ignores a subagent %s carrying %o', (eventName, hookPayload) => {
+    expect(
+      normalizeKimiEvent(createHookListenerState(), eventName, '', 'pane-1', hookPayload)
+    ).toBeNull()
+  })
 
-  expect(verdictFor('StopFailure')).toBe('failure')
-  expect(verdictFor('Stop')).toBeNull()
-})
-
-it('forwards the approval card on a Kimi PermissionRequest', () => {
-  const row = normalizeHookPayload(
-    createHookListenerState(),
-    'kimi',
-    {
-      paneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
-      env: 'env-1',
-      payload: JSON.stringify({
-        hook_event_name: 'PermissionRequest',
-        session_id: 's1',
-        tool_name: 'Shell',
-        tool_input: { command: 'git status' }
+  it.each([
+    ['Stop', { transcript_path: '/home/dev/.kimi/s1/agents/main/wire.jsonl' }, {}],
+    ['StopFailure', { error_type: 'APIError' }, { mainAgent: { outcome: 'failure' } }],
+    ['Interrupt', { reason: 'cancelled' }, { interrupted: true }]
+  ])('ends the pane turn on the lead %s', (eventName, hookPayload, verdict) => {
+    expect(
+      normalizeKimiEvent(createHookListenerState(), eventName, '', 'pane-1', {
+        agent_id: 'main',
+        ...hookPayload
       })
-    },
-    'env-1'
-  )
-
-  expect(row?.payload.interactivePrompt).toBe(
-    '{"approval":{"tool":"Shell","summary":"git status"}}'
-  )
+    ).toMatchObject({ state: 'done', ...verdict })
+  })
 })

@@ -1,27 +1,27 @@
 import {
   extractAllOscTitles,
   extractAllOscTitleEntries
-} from '../../../../../../shared/agent-status/title/osc-title-extraction'
-import { extractOpenOscTitleTail } from '../../../../../../shared/agent-status/title/osc-title-scan-tail'
+} from '#shared/agent-status/title/osc-title-extraction'
+import { extractOpenOscTitleTail } from '#shared/agent-status/title/osc-title-scan-tail'
 import {
   createAgentStatusOscProcessor,
   type ProgramActivityChange
-} from '../../../../../../shared/agent-status/transport/agent-status-osc'
-import { createProgramStatusSideEffectScanner } from '../../../../../../shared/program-status/terminal-agent-status-processor'
+} from '#shared/agent-status/transport/agent-status-osc'
+import { createProgramStatusSideEffectScanner } from '#shared/program-status/terminal-agent-status-processor'
 
-import { placeProgramActivityAmongTitles } from '../../../../../../shared/program-status/title-activity-order'
+import { placeProgramActivityAmongTitles } from '#shared/program-status/title-activity-order'
 import {
   enqueueOrderedPtyEffects,
   removeSuppressedCursorNativeTitles
 } from './pty-output-effect-ordering'
-import { createBellDetector } from '../../../../../../shared/terminal/output/terminal-bell-detector'
+import { createBellDetector } from '#shared/terminal/output/terminal-bell-detector'
 import type { PtyDataMeta } from '../delivery/pty-dispatcher'
 import {
   createPtyOutputSideEffectQueue,
   type PendingPtySideEffect
 } from './pty-output-side-effect-queue'
 import { createPtyOutputTitleObserver } from './pty-output-title-observer'
-import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
 
 type PtyOutputCallbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
@@ -41,7 +41,6 @@ export type PtyOutputProcessorOptions = Pick<
 export type ProcessPtyOutputOptions = {
   replayingBufferedData?: boolean
   suppressAttentionEvents?: boolean
-  clearBeforeReplay?: boolean
   pendingEscapeTailAnsi?: string
   kittyKeyboardFlags?: number
   snapshotSeq?: number
@@ -202,7 +201,6 @@ export function createPtyOutputProcessor({
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
       const replayMeta = {
-        ...(options.clearBeforeReplay === false ? { clearBeforeReplay: false } : {}),
         ...(options.pendingEscapeTailAnsi
           ? { pendingEscapeTailAnsi: options.pendingEscapeTailAnsi }
           : {}),
@@ -231,7 +229,7 @@ export function createPtyOutputProcessor({
     } else {
       callbacks.onData?.(data)
     }
-    if (options.replayingBufferedData && options.clearBeforeReplay !== false) {
+    if (options.replayingBufferedData) {
       titleScanTail = ''
     }
     // Why only activity: the execution host owns OSC 7501 rows, their lifetime and hook precedence.
@@ -257,9 +255,7 @@ export function createPtyOutputProcessor({
       sideEffects.pause()
       titleObserver.clearStaleTitleTimer()
     },
-    clearStaleTitleTimer: titleObserver.clearStaleTitleTimer,
     flushPendingSideEffects: sideEffects.flush,
-    resetBellDetector: () => bellDetector.reset(),
     resetAgentStatusCarry: () => {
       processAgentStatusChunk = createAgentStatusOscProcessor()
       scanProgramStatus = createProgramStatusSideEffectScanner()

@@ -5,7 +5,7 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { withUserAskSettled } from './wsl-move-orchestrator-record-compare'
 
 /** The record in a new state, stamped now; shared with the user- and host-event transitions. */
@@ -16,7 +16,14 @@ export function withWslMoveOrchestratorState(
   changes: Partial<
     Pick<
       WslMoveOrchestratorRecord,
-      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt' | 'notice'
+      | 'attempts'
+      | 'oneMoreTryUsed'
+      | 'lostMove'
+      | 'appVersion'
+      | 'answer'
+      | 'userAsked'
+      | 'userAskedAt'
+      | 'notice'
     >
   > = {}
 ): WslMoveOrchestratorRecord {

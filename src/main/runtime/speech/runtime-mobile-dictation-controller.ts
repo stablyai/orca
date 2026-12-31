@@ -1,6 +1,8 @@
-import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
-import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../shared/rpc-contract/speech/speech-params'
-import { speechModelNotReadyError } from '../../../shared/speech/models/speech-model-retirement'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
+import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '#shared/rpc-contract/speech/speech-params'
+import { speechModelNotReadyError } from '#shared/speech/models/speech-model-retirement'
 import { getSpeechModelManager, getSpeechSttService } from '../../speech/speech-runtime-service'
 import { getCatalogModel, isLocalSpeechModel } from '../../speech/model-catalog'
 import {
@@ -13,19 +15,18 @@ import {
 } from './mobile-dictation-chunk-order'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { hostDictationTerms } from './runtime-dictation-terms'
-import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dictation-cleanup'
-import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
+import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
+import type { DictationTerm } from '#shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
-import {
-  DictationTranscript,
-  type DictationTranscriptSnapshot
-} from '../../../shared/speech/dictation/dictation-transcript'
+import { DictationTranscript } from '#shared/speech/dictation/dictation-transcript'
 
 type MobileDictationSession = {
   id: string
   owner: string
   clientId: string
+  /** The model it was transcribed with, which can differ from the stored one; cleanup writes for it too. */
+  modelId: string
   /** The dictionary it was transcribed with, which cleanup spells by too. */
   terms: DictationTerm[]
   state: 'starting' | 'active' | 'closing'
@@ -40,9 +41,12 @@ type MobileDictationSession = {
   abandonTimer?: ReturnType<typeof setTimeout>
 }
 
+type ChunkReply = RpcResultByMethod['speech.dictation.chunk']
+
 export class RuntimeMobileDictationController {
   // One per phone (or web client); the speech service bounds how many run at once.
   private readonly sessions = new Map<string, MobileDictationSession>()
+  private readonly preparing = new Map<string, { id: string; cancel: () => void }>()
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
@@ -65,18 +69,37 @@ export class RuntimeMobileDictationController {
     if (manifest && isLocalSpeechModel(manifest) && !hasLocalSpeechRecognizer()) {
       throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)
     }
-    const modelState = await getSpeechModelManager(store).getModelState(modelId)
-    if (modelState.status !== 'ready') {
-      throw new Error(speechModelNotReadyError(modelState))
-    }
     const clientId = params.clientId
     if (!clientId) {
       throw new Error('dictation_requires_mobile_client')
     }
-    const previous = this.sessions.get(clientId)
-    if (previous && previous.state !== 'closing') {
-      // A phone runs one dictation at a time, so its new start retires one it lost track of (app relaunch inside the grace).
-      await this.stopSession(previous, { discard: true })
+    // A canceled start waiting on a model must not resume later and stop a newer recording.
+    const preparation = new AbortController()
+    const attempt = {
+      id: params.dictationId,
+      cancel: () => preparation.abort(new Error('dictation_canceled'))
+    }
+    this.preparing.get(clientId)?.cancel()
+    this.preparing.set(clientId, attempt)
+    try {
+      const modelState = await waitForPromiseWithSignal(
+        getSpeechModelManager(store).getModelState(modelId),
+        preparation.signal
+      )
+      preparation.signal.throwIfAborted()
+      if (modelState.status !== 'ready') {
+        throw new Error(speechModelNotReadyError(modelState))
+      }
+      const previous = this.sessions.get(clientId)
+      if (previous && previous.state !== 'closing') {
+        // A phone can lose its previous session during a relaunch inside the reconnect grace.
+        await this.stopSession(previous, { discard: true })
+        preparation.signal.throwIfAborted()
+      }
+    } finally {
+      if (this.preparing.get(clientId) === attempt) {
+        this.preparing.delete(clientId)
+      }
     }
 
     const owner = `mobile:${clientId}:${params.dictationId}`
@@ -85,6 +108,7 @@ export class RuntimeMobileDictationController {
       id: params.dictationId,
       owner,
       clientId,
+      modelId,
       terms,
       state: 'starting',
       transcript: new DictationTranscript(),
@@ -128,7 +152,7 @@ export class RuntimeMobileDictationController {
     sampleRate: number
     seq?: number
     clientId?: string
-  }): { dictationId: string; audioLimitReached?: true } & Partial<DictationTranscriptSnapshot> {
+  }): ChunkReply {
     const session = this.requireOwnedSession(params)
     if (session.state !== 'active') {
       throw new Error('dictation_stream_closing')
@@ -144,8 +168,8 @@ export class RuntimeMobileDictationController {
     }
     // Repeated on every reply, so a reply lost to a drop cannot hide it.
     const reply = session.audioLimitReached
-      ? { dictationId: params.dictationId, audioLimitReached: true as const }
-      : { dictationId: params.dictationId }
+      ? ({ dictationId: params.dictationId, audioLimitReached: true as const } satisfies ChunkReply)
+      : ({ dictationId: params.dictationId } satisfies ChunkReply)
     // The text so far lets the phone keep it if the connection never comes back; resent each second in case a reply was lost.
     const now = Date.now()
     const { revision } = session.transcript
@@ -174,7 +198,7 @@ export class RuntimeMobileDictationController {
     // The phone waits out cleanup inside its finish deadline; on any failure it gets the words as heard.
     const store = this.requireStore()
     const cleaned = await cleanUpDictatedText(
-      { text: heard, terms: session.terms },
+      { text: heard, terms: session.terms, modelId: session.modelId },
       { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
     )
     return {
@@ -187,6 +211,10 @@ export class RuntimeMobileDictationController {
     dictationId: string
     clientId?: string
   }): Promise<{ dictationId: string }> {
+    const pending = params.clientId ? this.preparing.get(params.clientId) : undefined
+    if (pending?.id === params.dictationId) {
+      pending.cancel()
+    }
     const session = params.clientId ? this.sessions.get(params.clientId) : undefined
     if (session?.id === params.dictationId) {
       await this.stopSession(session, { discard: true })

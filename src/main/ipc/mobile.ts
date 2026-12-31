@@ -1,9 +1,8 @@
 import { formatDeviceKeyFingerprint } from '../runtime/rpc/server/pairing/device-key-fingerprint'
 import { usesLegacyE2EE } from '../runtime/rpc/server/pairing/device-sighting'
-import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
-import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from './lazy-ipc-group'
 import type { RuntimeAccessGrant } from '../../shared/remote-runtime/host-catalog/runtime-access-grants'
-import type { MobilePairingConnectionMode } from '../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { coordinateMobileQrRequests } from './mobile-qr-request'
 import type { RuntimePairingReach } from '../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import {
   isPairedMobileDevice,
@@ -16,21 +15,15 @@ import {
 } from '../runtime/rpc/server/pairing/pairing-offer-requests'
 import {
   getPairingNetworkInterfaces,
-  type DefaultRouteInterfaceLookup,
   type NetworkInterface
 } from '../runtime/rpc/server/pairing/network/pairing-network-interfaces'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
-import type { MobileRelayStatusDetail } from '../../shared/remote-runtime/relay/mobile-relay-status'
-import {
-  encodeMobilePairingQr,
-  type MobilePairingQrResult
-} from '../runtime/rpc/server/pairing/mobile-pairing-qr'
+import { encodeMobilePairingQr } from '../runtime/rpc/server/pairing/mobile-pairing-qr'
 import { usesOlderPairingMethod } from '../runtime/rpc/server/pairing/pairing-ticket-exchange'
 import {
   MOBILE_PAIRING_OFFER_TTL_MS,
   RUNTIME_PAIRING_OFFER_TTL_MS
 } from '../runtime/rpc/server/pairing/pairing-offer-expiry'
-import { getWindowsDefaultRouteInterfaceNames } from '../runtime/rpc/server/pairing/network/windows-default-route-interfaces'
 import {
   getWebSocketPort,
   inspectWindowsMobileFirewall,
@@ -48,65 +41,42 @@ function toRuntimeAccessGrant(
     createdAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt > 0 ? device.lastSeenAt : null,
     usesLegacyEncryption: usesLegacyE2EE(device),
-    ...(usesOlderPairingMethod(device, devices) ? { olderPairingMethod: true as const } : {})
+    ...(usesOlderPairingMethod(device, devices) ? { olderPairingMethod: true as const } : {}),
+    // Rows from before single-use links never had a ticket, and theirs still work.
+    ...(device.ticketFirstSeenAt !== undefined && device.ticket !== true
+      ? { linkUsedUp: true as const }
+      : {})
   }
-}
-
-export type MobileHandlerDependencies = {
-  firewallEnvironment?: WindowsMobileFirewallEnvironment
-  openWindowsNetworkSettings?: () => Promise<void>
-  getRelayStatus?: () => MobileRelayStatusDetail
-  consumePendingUnpairedDeviceAuthFailure?: (webContentsId: number) => boolean
-  encodePairingQr?: (pairingUrl: string) => Promise<MobilePairingQrResult>
-  getDefaultRouteInterfaceNames?: DefaultRouteInterfaceLookup
 }
 
 export function registerMobileHandlers(
   rpcServer: OrcaRuntimeRpcServer,
-  dependencies: MobileHandlerDependencies = {},
-  ipc: IpcHandleRegistrar = ipcMain
+  firewallEnvironment: WindowsMobileFirewallEnvironment,
+  isWindowRenderer: (sender: Parameters<IpcHandleListener>[0]['sender']) => boolean,
+  ipc: IpcHandleRegistrar
 ): void {
-  const firewallEnvironment = dependencies.firewallEnvironment ?? {
-    platform: process.platform,
-    isPackaged: app.isPackaged,
-    executablePath: process.execPath,
-    systemRoot: process.env.SystemRoot
-  }
-  const getDefaultRouteInterfaceNames =
-    dependencies.getDefaultRouteInterfaceNames ?? getWindowsDefaultRouteInterfaceNames
   ipc.handle(
     'mobile:listNetworkInterfaces',
     async (): Promise<{ interfaces: NetworkInterface[] }> => ({
-      interfaces: await getPairingNetworkInterfaces(
-        rpcServer.getNetworkExposureBindHost(),
-        getDefaultRouteInterfaceNames
-      )
+      interfaces: await getPairingNetworkInterfaces(rpcServer.getNetworkExposureBindHost())
     })
   )
 
   ipc.handle(
     'mobile:getPairingQR',
-    async (
-      _event,
-      args?: {
-        address?: string
-        connectionMode?: MobilePairingConnectionMode
-        /** Relay only: false advertises no direct address, so the listener stays on loopback. */
-        localPath?: boolean
-        rotate?: boolean
+    coordinateMobileQrRequests(async (args, isCurrent) => {
+      const offer = await requestMobilePairingOffer(rpcServer, {
+        address: args.address,
+        connectionMode: args.connectionMode,
+        localPath: args.localPath,
+        rotate: args.rotate,
+        rotateFromDeviceId: args.rotateFromDeviceId,
+        isCurrent,
+        offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
+      })
+      if (!isCurrent()) {
+        return { available: false as const }
       }
-    ) => {
-      const offer = await requestMobilePairingOffer(
-        rpcServer,
-        {
-          address: args?.address,
-          connectionMode: args?.connectionMode,
-          localPath: args?.localPath,
-          rotate: args?.rotate,
-          offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
-        },
-        getDefaultRouteInterfaceNames
-      )
       if (!offer.available) {
         // Preserve relay mint failures instead of silently presenting a LAN offer under the Relay label.
         return {
@@ -117,7 +87,7 @@ export function registerMobileHandlers(
         }
       }
 
-      const qr = await (dependencies.encodePairingQr ?? encodeMobilePairingQr)(offer.pairingUrl)
+      const qr = await encodeMobilePairingQr(offer.pairingUrl)
 
       return {
         available: true as const,
@@ -130,22 +100,18 @@ export function registerMobileHandlers(
         connectionMode: offer.connectionMode,
         expiresAt: offer.offerExpiresAt
       }
-    }
+    })
   )
 
   ipc.handle(
     'mobile:getRuntimePairingUrl',
     async (_event, args?: { address?: string; rotate?: boolean; reach?: RuntimePairingReach }) => {
-      const direct = await requestRuntimePairingOffer(
-        rpcServer,
-        {
-          address: args?.address,
-          rotate: args?.rotate,
-          reach: args?.reach,
-          offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS
-        },
-        getDefaultRouteInterfaceNames
-      )
+      const direct = await requestRuntimePairingOffer(rpcServer, {
+        address: args?.address,
+        rotate: args?.rotate,
+        reach: args?.reach,
+        offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS
+      })
       const offer = direct.available ? await rpcServer.withTestRelayInvite(direct) : direct
       if (!offer.available) {
         // Preserve actionable widening failure guidance rather than generic unavailability.
@@ -182,6 +148,7 @@ export function registerMobileHandlers(
             pairedAt: d.pairedAt,
             lastSeenAt: d.lastSeenAt,
             usesLegacyEncryption: usesLegacyE2EE(d),
+            ...(d.accountPhone ? { signedIn: true as const } : {}),
             ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {}),
             ...(keyFingerprint ? { keyFingerprint } : {})
           }
@@ -210,7 +177,7 @@ export function registerMobileHandlers(
     if (!registry) {
       return { revoked: false }
     }
-    const revoked = await rpcServer.revokeMobileDevice(args.deviceId)
+    const { revoked, ...rest } = await rpcServer.revokeMobileDevice(args.deviceId)
     if (
       !revoked &&
       registry.isReadable() &&
@@ -218,7 +185,7 @@ export function registerMobileHandlers(
     ) {
       return { revoked: false, alreadyRevoked: true }
     }
-    return { revoked }
+    return { revoked, ...rest }
   })
 
   ipc.handle('mobile:revokeRuntimeAccess', (_event, args: { deviceId: string }) => {
@@ -242,41 +209,12 @@ export function registerMobileHandlers(
     return inspectWindowsMobileFirewall(port, args?.address, firewallEnvironment)
   })
 
-  ipc.handle('mobile:repairWindowsFirewall', (event: IpcMainInvokeEvent) => {
-    if (!isWindowRenderer(event)) {
+  ipc.handle('mobile:repairWindowsFirewall', (event) => {
+    if (!isWindowRenderer(event.sender)) {
       return { ok: false as const, reason: 'unsupported' as const }
     }
     // Firewall repair derives privileged inputs from runtime state, never renderer payloads.
     const port = getWebSocketPort(rpcServer.getWebSocketEndpoint())
     return repairWindowsMobileFirewall(port, firewallEnvironment)
   })
-
-  ipc.handle('mobile:openWindowsNetworkSettings', async (event: IpcMainInvokeEvent) => {
-    if (!isWindowRenderer(event) || firewallEnvironment.platform !== 'win32') {
-      return false
-    }
-    const openSettings =
-      dependencies.openWindowsNetworkSettings ??
-      (() => shell.openExternal('ms-settings:network-status'))
-    await openSettings()
-    return true
-  })
-
-  ipc.handle(
-    'mobile:getRelayStatus',
-    (): MobileRelayStatusDetail => dependencies.getRelayStatus?.() ?? { status: 'offline' }
-  )
-
-  if (ipc === ipcMain) {
-    ipc.handle('mobile:consumePendingUnpairedDeviceAuthFailure', (event) => {
-      if (!isWindowRenderer(event)) {
-        return false
-      }
-      return dependencies.consumePendingUnpairedDeviceAuthFailure?.(event.sender.id) ?? false
-    })
-  }
-}
-
-function isWindowRenderer(event: IpcMainInvokeEvent): boolean {
-  return !event.sender.isDestroyed() && event.sender.getType() === 'window'
 }

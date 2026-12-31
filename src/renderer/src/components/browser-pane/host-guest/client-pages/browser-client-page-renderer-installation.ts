@@ -1,9 +1,9 @@
-import type { BrowserGuestIdleDiscardToken } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type { BrowserGuestIdleDiscardToken } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type {
   BrowserClientPageRendererOutcome,
   BrowserClientPageRendererRequest,
   BrowserClientPageRetiredGuest
-} from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { BrowserClientPageRetainedRegistry } from './browser-client-page-retained-registry'
 import type { BrowserClientPageRendererMemoryProfile } from './browser-client-page-retained-memory-profile'
 import type { BrowserClientPageVisibleAttachment } from './browser-client-page-visible-attachment'
@@ -11,8 +11,8 @@ import {
   beginBrowserClientPageDiscard,
   noteBrowserClientPageMounted
 } from './browser-client-page-freed-pages'
-import { preserveBrowserGuestRequestedDocument } from '../metadata/browser-guest-metadata-cache'
-import { requestBrowserGuestDiscard } from '../browser-guest-page-retention'
+import { preserveBrowserGuestRequestedDocument } from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { requestBrowserGuestDiscard } from '@/lib/browser/guest/browser-guest-page-retention'
 
 type PageKey = Pick<
   BrowserClientPageRendererRequest['page'],
@@ -26,11 +26,12 @@ type RendererPageRegistry = {
   ): BrowserClientPageVisibleAttachment
   dispose(): void
   findAttachedWebview?(browserPageId: string): Electron.WebviewTag | null
+  guestDestroyed?(webContentsId: number): void
   hasAttachedPage?(page: PageKey): boolean
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
   mountPage(
     page: BrowserClientPageRendererRequest['page'],
-    metadataRevision?: number
+    restoresHistory?: boolean
   ): Promise<{ webContentsId: number }>
   rekeyPage(
     previous: BrowserClientPageRendererRequest['page'],
@@ -56,6 +57,10 @@ export function attachBrowserClientPageToViewport(
 /** The retained guest of a This-device page; these never enter the pane webview registry. */
 export function findBrowserClientPageWebview(browserPageId: string): Electron.WebviewTag | null {
   return activeRendererPageRegistry?.findAttachedWebview?.(browserPageId) ?? null
+}
+
+export function hasAttachedBrowserClientPage(page: PageKey): boolean {
+  return activeRendererPageRegistry?.hasAttachedPage?.(page) ?? false
 }
 
 /** Hands a hidden This-device page to main, which retires its guest while the server keeps it. */
@@ -97,7 +102,8 @@ export async function freeBrowserClientPage(
 export function wakeBrowserClientPage(
   page: PageKey,
   onMounted: () => void,
-  onUnavailable: () => void
+  onUnavailable: () => void,
+  options?: { freedOnly?: boolean }
 ): () => void {
   let active = true
   let wakeSettled = false
@@ -130,7 +136,8 @@ export function wakeBrowserClientPage(
   void (
     window.api?.browser.wakeClientPage?.({
       browserPageId: page.browserPageId,
-      pageHostGeneration: page.pageHostGeneration
+      pageHostGeneration: page.pageHostGeneration,
+      ...(options?.freedOnly ? { freedOnly: true } : {})
     }) ?? Promise.resolve(false)
   )
     .catch(() => false)
@@ -154,7 +161,7 @@ type RendererRequestSubscriber = (
   ) => BrowserClientPageRendererOutcome | Promise<BrowserClientPageRendererOutcome>
 ) => () => void
 
-export type BrowserClientPageRendererInstallation = {
+type BrowserClientPageRendererInstallation = {
   dispose(): void
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
 }
@@ -172,11 +179,8 @@ export function installBrowserClientPageRenderer(
   ) {
     return null
   }
-  const subscribe =
-    options.subscribe ??
-    (typeof window === 'undefined'
-      ? undefined
-      : (window as unknown as { api?: Window['api'] }).api?.browser.onClientPageRendererRequest)
+  const browser = typeof window === 'undefined' ? undefined : window.api?.browser
+  const subscribe = options.subscribe ?? browser?.onClientPageRendererRequest
   if (typeof subscribe !== 'function') {
     return null
   }
@@ -192,6 +196,9 @@ export function installBrowserClientPageRenderer(
       }
     })
   const unsubscribe = subscribe((request) => handleRequest(registry, request))
+  const unsubscribeDestroyed = browser?.onClientPageGuestDestroyed?.((id) =>
+    registry.guestDestroyed?.(id)
+  )
   activeRendererPageRegistry = registry
   let disposed = false
   return {
@@ -201,6 +208,7 @@ export function installBrowserClientPageRenderer(
       }
       disposed = true
       unsubscribe()
+      unsubscribeDestroyed?.()
       if (activeRendererPageRegistry === registry) {
         activeRendererPageRegistry = null
       }
@@ -216,7 +224,7 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(request.page, request.metadataRevision)
+      const mounted = await registry.mountPage(request.page, request.restoresHistory)
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {

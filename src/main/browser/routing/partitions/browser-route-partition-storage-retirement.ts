@@ -3,7 +3,7 @@ import type { BrowserRoutePartitionStorageClear } from './browser-route-partitio
 // Allow late page teardown before retrying the clear.
 const DEFAULT_LIVE_PARTITION_RETRY_MS = 500
 
-export type BrowserRoutePartitionStorageRetirement = {
+type BrowserRoutePartitionStorageRetirement = {
   environmentId: string
   whenClientHostClosed: Promise<unknown>
   clearStorage(environmentId: string): Promise<BrowserRoutePartitionStorageClear>

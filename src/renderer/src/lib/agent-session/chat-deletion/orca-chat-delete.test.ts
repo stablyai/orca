@@ -6,7 +6,7 @@ import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-re
 import { useDeleteOrcaChat } from './orca-chat-delete'
 
 const calls = vi.hoisted((): unknown[] => [])
-vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
+vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
 }))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({

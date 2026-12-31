@@ -4,13 +4,13 @@ import type { PreloadApi } from '../../api-types'
 import {
   ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
   ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
-} from '../../../shared/orca-profiles/orca-profile-channels'
+} from '#shared/orca-profiles/orca-profile-channels'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileListResult,
   SwitchOrcaProfileResult,
   TransferOrcaProfileProjectResult
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
@@ -60,7 +60,7 @@ export const orcaProfilesApi = {
   signInProgress: () => ipcRenderer.invoke('orcaProfiles:signInProgress'),
   cancelSignIn: () => ipcRenderer.invoke('orcaProfiles:cancelSignIn'),
   refreshAuth: () => ipcRenderer.invoke('orcaProfiles:refreshAuth'),
-  signOutCurrent: () => ipcRenderer.invoke('orcaProfiles:signOutCurrent'),
+  signOutCurrent: (args) => ipcRenderer.invoke('orcaProfiles:signOutCurrent', args),
   selectOrg: (args) => ipcRenderer.invoke('orcaProfiles:selectOrg', args),
   openCloudConsole: (args) => ipcRenderer.invoke('orcaProfiles:openCloudConsole', args),
   accountDeletionPreview: () => ipcRenderer.invoke('orcaProfiles:accountDeletionPreview'),

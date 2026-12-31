@@ -1,6 +1,6 @@
 const PARTS_HASH_CHUNK_SHIFT = 6
 /** Number of leaf entries grouped into one cached UTF-8 Buffer chunk (aligned with MIN_CHECKPOINT_STRIDE). */
-export const PARTS_HASH_CHUNK_KEYS = 1 << PARTS_HASH_CHUNK_SHIFT
+const PARTS_HASH_CHUNK_KEYS = 1 << PARTS_HASH_CHUNK_SHIFT
 
 /** One stored part: its canonical JSON text and that text's hash. */
 export type PartsLeaf = { readonly payload: string; readonly hash: string }
@@ -27,7 +27,7 @@ export function partsNodeKeys(node: PartsNode): readonly string[] {
 }
 
 /** True iff every direct child of `node` is a `PartsLeaf`, memoized on `node.flatLeaves`. */
-export function isFlatLeafPartsNode(node: PartsNode, keys: readonly string[]): boolean {
+function isFlatLeafPartsNode(node: PartsNode, keys: readonly string[]): boolean {
   if (node.flatLeaves !== undefined) {
     return node.flatLeaves
   }
@@ -41,8 +41,16 @@ export function isFlatLeafPartsNode(node: PartsNode, keys: readonly string[]): b
   return true
 }
 
+function flatLeaf(node: PartsNode, key: string): PartsLeaf {
+  const child = node.children[key]!
+  if (isPartsNode(child)) {
+    throw new Error('Expected flat leaf entry in cached chunk')
+  }
+  return child
+}
+
 /** Builds the exact UTF-8 JSON fragment for leaf entries `[start, end)` of a flat container. */
-export function buildFlatLeafChunkBuffer(
+function buildFlatLeafChunkBuffer(
   node: PartsNode,
   keys: readonly string[],
   start: number,
@@ -51,17 +59,35 @@ export function buildFlatLeafChunkBuffer(
   let text = ''
   for (let i = start; i < end; i++) {
     const key = keys[i]!
-    const child = node.children[key]!
-    if (isPartsNode(child)) {
-      throw new Error('Expected flat leaf entry in cached chunk')
-    }
+    const child = flatLeaf(node, key)
     text +=
       i > 0 ? `,${JSON.stringify(key)}:${child.payload}` : `${JSON.stringify(key)}:${child.payload}`
   }
-  return Buffer.from(text, 'utf8')
+  if (text.length < 1024 * 1024) {
+    return Buffer.from(text, 'utf8')
+  }
+  // Avoid flattening megabytes of JSON into a single, potentially two-byte string.
+  const fragments: string[] = []
+  let bytes = 0
+  for (let i = start; i < end; i++) {
+    const key = keys[i]!
+    const { payload } = flatLeaf(node, key)
+    const prefix = `${i > 0 ? ',' : ''}${JSON.stringify(key)}:`
+    fragments.push(prefix, payload)
+    bytes += Buffer.byteLength(prefix) + Buffer.byteLength(payload)
+  }
+  const result = Buffer.alloc(bytes)
+  let offset = 0
+  for (const fragment of fragments) {
+    offset += result.write(fragment, offset, 'utf8')
+  }
+  if (offset !== bytes) {
+    throw new Error('Incomplete JSON chunk')
+  }
+  return result
 }
 
-export function ensurePartsNodeKeyIndex(node: PartsNode, keys: readonly string[]): void {
+function ensurePartsNodeKeyIndex(node: PartsNode, keys: readonly string[]): void {
   if (node.keyIndex) {
     return
   }

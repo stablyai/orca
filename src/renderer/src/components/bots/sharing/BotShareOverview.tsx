@@ -17,8 +17,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { botShareCheckSummary } from './bot-share-flags'
-import { allMemory, pickedOf } from '../../../../../shared/bots/bot-share-pick-lists'
-import { unpackableSkills } from '../../../../../shared/bots/bot-share-skill-picks'
+import { allMemory, pickedOf } from '#shared/bots/sharing/bot-share-pick-lists'
+import { unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
 import {
   pickedSkills,
   type BotShareContext,
@@ -69,6 +69,7 @@ function PartRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const opens = Boolean(onOpen) && !empty
+  const shown = empty ? t('bots.share.none', 'None') : value
   return (
     <div
       data-inset-row=""
@@ -100,7 +101,7 @@ function PartRow({
       </span>
       <span
         className={cn(
-          'flex min-w-0 flex-1 items-center justify-end gap-1.5 truncate text-xs',
+          'flex min-w-0 flex-1 items-center justify-end gap-1.5 overflow-hidden text-xs',
           tone === 'secret'
             ? 'text-destructive'
             : tone === 'warning'
@@ -108,7 +109,13 @@ function PartRow({
               : 'text-muted-foreground'
         )}
       >
-        {empty ? t('bots.share.none', 'None') : value}
+        {typeof shown === 'string' ? (
+          <span dir="auto" className="truncate">
+            {shown}
+          </span>
+        ) : (
+          shown
+        )}
       </span>
       {trailing ? (
         // A switch on the row acts on its own; it never opens the page.
@@ -136,7 +143,7 @@ function partValue(
   t: ReturnType<typeof useTranslate>
 ): string {
   return picked.length === all && all > 0
-    ? picked.join(', ')
+    ? [...new Set(picked)].join(', ')
     : t('bots.share.countOf', '{{picked}} of {{all}}', { picked: picked.length, all })
 }
 
@@ -273,7 +280,7 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
               ) : (
                 <Check className="size-3 shrink-0" />
               )}
-              {botShareCheckSummary(ctx.spots)}
+              <span className="truncate">{botShareCheckSummary(ctx.spots)}</span>
             </>
           }
           onOpen={ctx.spots.length > 0 ? list('check') : undefined}

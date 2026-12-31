@@ -1,4 +1,4 @@
-import { feedback, layout, spacing, type, typography } from '../../theme/mobile-theme'
+import { layout, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
@@ -30,9 +30,6 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
   // A translucent wash: bgRaised is the page's own colour in light mode and on sheets.
   rowPressed: {
     backgroundColor: colors.translucentFill
-  },
-  rowDisabled: {
-    opacity: feedback.disabledOpacity
   },
   // The folder's disclosure, trailing; files keep it empty so the git letters line up.
   disclosureSlot: {
@@ -72,10 +69,6 @@ export const fileExplorerStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.sm,
     paddingRight: layout.screenInset
-  },
-  inlineStatusText: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
   },
   inlineStatusFill: {
     flex: 1,

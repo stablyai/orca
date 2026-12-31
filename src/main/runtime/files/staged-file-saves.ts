@@ -11,9 +11,9 @@ import { join } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
-import { restrictWindowsDirectory } from '../../../shared/secure-storage/secure-path-windows-acl'
-import { STAGED_FILE_SAVE_LIMITS } from '../../../shared/file-write/staged-file-save'
+} from '#shared/file-write/file-write-disk-precondition'
+import { restrictWindowsDirectory } from '#shared/secure-storage/secure-path-windows-acl'
+import { STAGED_FILE_SAVE_LIMITS } from '#shared/file-write/staged-file-save'
 import { writeLocalTextFileWithDiskPrecondition } from '../../filesystem/local-file-io/local-disk-write-precondition'
 import { createLocalFileFromSource } from '../../filesystem/local-file-io/filesystem-create-path'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -41,7 +41,7 @@ type StagedSave = {
   idleTimer: ReturnType<typeof setTimeout>
 }
 
-export type StagedFileSavesDeps = {
+type StagedFileSavesDeps = {
   /** The profile's private staging folder; null refuses staged saves. */
   stagingDir: () => string | null
   limits?: typeof STAGED_FILE_SAVE_LIMITS
@@ -155,12 +155,27 @@ export class StagedFileSaves {
     owner: string,
     saveId: string,
     precondition: FileWriteDiskPrecondition | undefined,
-    authorize: (requestedPath: string) => Promise<string>
+    authorize: (requestedPath: string) => Promise<string>,
+    beforeEditorSave?: (path: string) => Promise<((saved: string) => void) | null>
   ): Promise<FileWriteResult> {
     return this.finish(owner, saveId, 'save', authorize, async (save) => {
       const content = (await readFile(save.tempPath)).toString('utf8')
+      let saved: ((saved: string) => void) | null | undefined
       // The same write a one-request save makes: same locks, compare, and file kept in place.
-      return writeLocalTextFileWithDiskPrecondition(save.targetPath, content, precondition)
+      const result = await writeLocalTextFileWithDiskPrecondition(
+        save.targetPath,
+        content,
+        precondition,
+        beforeEditorSave
+          ? async (path) => {
+              saved = await beforeEditorSave(path)
+            }
+          : undefined
+      )
+      if (result.ok) {
+        saved?.(content)
+      }
+      return result
     })
   }
 
@@ -211,6 +226,8 @@ export class StagedFileSaves {
       } finally {
         try {
           await rm(save.tempPath, { force: true })
+        } catch (error) {
+          console.warn('[files] Could not remove staged save:', error)
         } finally {
           this.release(saveId, save)
         }

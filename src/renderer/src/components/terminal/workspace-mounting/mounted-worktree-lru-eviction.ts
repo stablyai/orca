@@ -1,15 +1,16 @@
 import { useAppStore } from '../../../store/index'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { isEvictionExemptTerminalTab } from '../../terminal-pane/parking/retention/terminal-eviction-exempt-tabs'
 import {
   getTerminalPaneSplitMountLeaseTabIds,
   hasAnyTerminalPaneSplitMountLeaseForWorktree
 } from '../../terminal-pane/layout/split/terminal-pane-split-request-routing'
+import { terminalProviderAllowsParking } from '../provider-snapshots/terminal-provider-snapshot-capability'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import {
   clearPreservedParkedWatcherEviction,
   preserveParkedWatcherOnEviction
-} from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
+} from '@/store/terminals/parking/parked-watcher-eviction-preservation'
 import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getClientHostedBrowserRows } from '../../../runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { layoutHoldsOnlyOverlayViews } from '../workbench/released-layout-eligibility'
@@ -23,7 +24,7 @@ import {
   syncActiveTrackerSubscription,
   type EvictedWorktreeCoverageTracker
 } from './evicted-worktree-coverage'
-import { MountedTerminalWorktrees } from './split-group-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
 // Keep recently visited worktrees mounted beyond hot-retain; evict older cold-parked shells in LRU order.
@@ -243,7 +244,7 @@ export function reconcileMountedWorktreeLruEviction(
           controller.pendingStartupByTabId[tab.id] !== undefined ||
           controller.evictionExemptTerminalTabIds.has(tab.id) ||
           hasRegisteredRuntimeTerminalTab(tab.id, id) ||
-          isEvictionExemptTerminalTab(tab, id) ||
+          isEvictionExemptTerminalTab(tab, id, terminalProviderAllowsParking) ||
           !canWatcherCoverParkedTerminalTab(id, tab)
       )
     ) {

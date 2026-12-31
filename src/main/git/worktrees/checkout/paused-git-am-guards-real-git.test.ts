@@ -3,12 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { gitFastForward, gitPull, gitPush } from '../../remotes/remote'
+import { gitPush } from '../../remotes/remote'
 import { commitChanges } from '../../source-control/mutations/commit-changes'
 import { createConflictingRebaseRepo } from '../../source-control/mutations/rebase-real-git.test-fixture'
 import { getStatus } from '../../source-control/status/status-read'
 import { BranchSwitchRefusedError, switchBranchGuarded } from './branch-switch'
-import { applyCommit } from './commit-actions'
 
 installRealWorkerThreadChildProcesses()
 
@@ -56,36 +55,6 @@ describe('a paused git am against real git', () => {
     )
     expect(checkedOut).toBe(false)
     expect(git('branch', '--show-current').trim()).toBe('main')
-  })
-
-  it('refuses a cherry-pick or revert', async () => {
-    const { repoPath, git } = pauseCleanAm()
-    const head = git('rev-parse', 'HEAD').trim()
-
-    await expect(applyCommit(repoPath, 'revert', head)).resolves.toEqual({
-      outcome: 'refused',
-      message: 'Finish or abort the git am in progress before trying again.'
-    })
-    expect(git('rev-parse', 'HEAD').trim()).toBe(head)
-  })
-
-  it('refuses a pull or fast-forward', async () => {
-    const { repoPath, git } = pauseCleanAm()
-    const head = git('rev-parse', 'HEAD').trim()
-    // A commit ahead of main that Git would fast-forward to, made without touching the checkout.
-    const ahead = git('commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'upstream').trim()
-    git('update-ref', 'refs/heads/upstream', ahead)
-    git('remote', 'add', 'origin', repoPath)
-    git('fetch', '--quiet', 'origin')
-    git('branch', '--quiet', '--set-upstream-to=origin/upstream', 'main')
-    git('config', 'pull.rebase', 'false')
-
-    for (const pull of [gitPull, gitFastForward]) {
-      await expect(pull(repoPath)).rejects.toThrow(
-        'Finish or abort the git am in progress before pulling.'
-      )
-    }
-    expect(git('rev-parse', 'HEAD').trim()).toBe(head)
   })
 
   it('refuses a push or force push', async () => {

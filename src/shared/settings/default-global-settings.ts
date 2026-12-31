@@ -18,6 +18,7 @@ import {
   DEFAULT_LEFT_SIDEBAR_TINT_OPACITY
 } from '../sidebar-list/appearance/left-sidebar-appearance'
 import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../source-control/listing/source-control-group-order'
+import { DECLARED_DEFAULTS } from './declared-settings'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../terminal/replay/terminal-scrollback-policy'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import { getDefaultWorkspaceCleanupRules } from '../workspace-cleanup/workspace-cleanup-policy'
@@ -39,6 +40,7 @@ export function buildDefaultSettings(args: {
   return {
     workspaceDir: args.workspaceDir,
     worktreeVisibilityDefaults: { external: 'hide' },
+    // New profiles only; saved profiles without a choice keep botWorkspaces off (keepBotWorkspacesCleanupOffForExistingProfiles).
     workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,
     workspaceDirHistory: [],
@@ -70,6 +72,7 @@ export function buildDefaultSettings(args: {
     editorAutoSaveDelayMs: args.editorAutoSaveDelayMs,
     editorMinimapEnabled: false,
     editorInlineBlame: false,
+    editorHighlightAmbiguousCharacters: true,
     // Why empty: the editor keeps following the terminal font unless the user opts in.
     editorFontFamily: '',
     editorWordWrap: true,
@@ -93,7 +96,7 @@ export function buildDefaultSettings(args: {
     terminalTuiScrollSensitivityDefaultedToOne: true,
     // Why: "auto" uses WebGL when supported, falling back to DOM on renderer failure or software/unknown GPU.
     terminalGpuAcceleration: 'auto',
-    // Why 'auto': enable ligatures only for known ligature fonts, never forced. Resolver in shared/terminal-ligatures.ts.
+    // Why 'auto': enable ligatures only for known ligature fonts, never forced. Resolver in src/shared/terminal/appearance/terminal-ligatures.ts.
     terminalLigatures: 'auto',
     // Lazy image addon stays off the critical path and creates canvas layers only on first image; decoder setup still has overhead.
     terminalInlineImages: true,
@@ -112,6 +115,8 @@ export function buildDefaultSettings(args: {
     terminalInactivePaneOpacity: args.terminalInactivePaneOpacity,
     terminalActivePaneOpacity: 1,
     terminalPaneOpacityTransitionMs: 140,
+    terminalAnimateSplits: false,
+    terminalEqualizeSplits: true,
     terminalDividerThicknessPx: 3,
     // Why: Windows paste-on-right-click matches native convention; macOS/Linux keep right-click for the context menu.
     terminalRightClickToPaste: args.terminalRightClickToPaste,
@@ -174,7 +179,7 @@ export function buildDefaultSettings(args: {
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,
     showSkillsButton: false,
-    showPluginsButton: false,
+    showPluginsButton: true,
     // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
     showMobileButton: false,
     showPinnedWorktreesInGroups: false,
@@ -193,10 +198,7 @@ export function buildDefaultSettings(args: {
     diffDefaultView: 'inline',
     diffGuessFileEncoding: true,
     diffFileEncoding: 'utf8',
-    diffWordWrap: false,
-    diffShowWhitespace: false,
-    diffCollapseUnchangedRegions: false,
-    combinedDiffFileTreeVisibleByDefault: false,
+    ...DECLARED_DEFAULTS,
     prBotAuthorOverrides: [],
     promptCacheTimerEnabled: false,
     promptCacheTtlMs: 300_000,
@@ -232,12 +234,11 @@ export function buildDefaultSettings(args: {
     alwaysForceDeleteWorktrees: false,
     alwaysForceDeletePreservedBranches: false,
     skipCloseTerminalWithRunningProcessConfirm: false,
+    skipDeleteThreadConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
-    skipForcePushConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
-    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
@@ -281,7 +282,8 @@ export function buildDefaultSettings(args: {
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,
-    // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess. See docs/mobile-fit-hold.md.
+    mobileEmulatorIosClipboardSync: false,
+    // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess.
     mobileAutoRestoreFitMs: null,
     // Why: Anywhere (Relay + local) is the default; local-only is written only on explicit same-network choice.
     mobilePairingConnectionMode: 'automatic',

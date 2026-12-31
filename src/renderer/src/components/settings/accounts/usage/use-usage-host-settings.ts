@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The usage settings the host's own poller reads beside its saved MiniMax/GLM keys. */
-export type UsageHostSettings = Partial<
+type UsageHostSettings = Partial<
   Pick<
     GlobalSettings,
     'minimaxEndpoint' | 'minimaxGroupId' | 'minimaxUsageModels' | 'zcodePlanSite'
@@ -19,7 +20,7 @@ export type UsageHostSettingsModel = {
   update: (updates: UsageHostSettings) => Promise<void>
 }
 
-function pickUsageHostSettings(settings: Partial<GlobalSettings>): UsageHostSettings {
+function pickUsageHostSettings(settings: UsageHostSettings): UsageHostSettings {
   return {
     minimaxEndpoint: settings.minimaxEndpoint,
     minimaxGroupId: settings.minimaxGroupId,
@@ -47,7 +48,7 @@ export function useUsageHostSettings(
       return
     }
     let current = true
-    void callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+    void callRuntimeRpc(
       { kind: 'environment', environmentId: ownerEnvironmentId },
       'settings.get',
       undefined,
@@ -80,7 +81,7 @@ export function useUsageHostSettings(
     settings: remote?.environmentId === ownerEnvironmentId ? remote.settings : null,
     update: async (updates) => {
       try {
-        const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId: ownerEnvironmentId },
           'settings.update',
           updates,
@@ -102,7 +103,7 @@ export function useUsageHostSettings(
                 'auto.components.settings.useUsageHostSettings.updateFailedNoName',
                 'Could not update the setting on the remote server.'
               ),
-          { description: error instanceof Error ? error.message : String(error) }
+          { description: errorMessage(error) }
         )
       }
     }

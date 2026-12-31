@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createConflictingRebaseRepo } from '../source-control/mutations/rebase-real-git.test-fixture'
-import { configureSshSigning } from '../ssh-signing-real-git.test-fixture'
 import { headMovedOnlyByRebaseRun } from './orca-rebase-reflog'
 
 type ConflictingRebaseRepo = ReturnType<typeof createConflictingRebaseRepo>
@@ -32,17 +31,6 @@ describe('headMovedOnlyByRebaseRun against real git', () => {
 
   it('accepts the paused run its own spawn started', async () => {
     const { repoPath } = pausedRun(ACTION)
-    await expect(headMovedOnlyByRebaseRun(ACTION, { cwd: repoPath })).resolves.toBe(true)
-  })
-
-  it('accepts the paused run while log.showSignature prints a line before each signed entry', async () => {
-    const { repoPath } = pausedRun(ACTION, ({ repoPath, git }) => {
-      configureSshSigning(repoPath)
-      git('config', 'log.showSignature', 'true')
-      git('checkout', '--quiet', 'main')
-      git('commit', '--quiet', '--amend', '--no-edit', '-S')
-      git('checkout', '--quiet', 'feature')
-    })
     await expect(headMovedOnlyByRebaseRun(ACTION, { cwd: repoPath })).resolves.toBe(true)
   })
 

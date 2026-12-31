@@ -7,7 +7,7 @@ import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-backgro
 import {
   parseExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 const HOST_MENU_CHOICE_MS = 5_000
 let hostMenuChoice: { scope: ExecutionHostScope; at: number } | null = null
@@ -28,8 +28,4 @@ export function isAiVaultScopeListAskedByPerson(
   }
   const host = parseExecutionHostId(scope)
   return host?.kind === 'runtime' && hasRecentUserGestureFor(host.environmentId)
-}
-
-export function resetAiVaultHostScopeChoiceForTests(): void {
-  hostMenuChoice = null
 }

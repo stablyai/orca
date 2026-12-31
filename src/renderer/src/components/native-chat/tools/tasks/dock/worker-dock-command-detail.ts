@@ -1,23 +1,23 @@
 // One dialog instance's exact command: an opening on the reader's credit, one bounded read, and a
 // Copy that re-validates at the click. Anything unproven shows the preview with no Copy.
 
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
-import type { CommandDetailOpening } from '../../../../../../../shared/agent-session/view/live-read/command-detail-authority'
-import { findStructuredAgentSessionReadOwner } from '../../../session/structured/read/structured-agent-session-read-owner-registry'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionCommandDetailTuple } from '#shared/agent-session/background-tasks/agent-session-command-details'
+import type { CommandDetailOpening } from '#shared/agent-session/view/live-read/command-detail-authority'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { callRuntimeRpcResponse } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { observedRuntimeEnvironmentRuntimeId } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
   readRuntimeStatuses,
   subscribeAppStoreWithStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { lastVerifiedRuntimeStatus } from '../../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
-export const WORKER_DOCK_COMMAND_DETAIL_METHOD = 'agentSession.backgroundCommand'
+const WORKER_DOCK_COMMAND_DETAIL_METHOD = 'agentSession.backgroundCommand'
 /** Local IPC has no timeout of its own; a reply after this is discarded. */
-export const WORKER_DOCK_COMMAND_DETAIL_TIMEOUT_MS = 10_000
+const WORKER_DOCK_COMMAND_DETAIL_TIMEOUT_MS = 10_000
 
 export type WorkerDockCommandDetail = {
   readonly opening: CommandDetailOpening
@@ -143,7 +143,7 @@ export function openWorkerDockCommandDetail(input: {
     })
     try {
       const reply = await Promise.race([
-        call<{ command: unknown }>(
+        call(
           target,
           WORKER_DOCK_COMMAND_DETAIL_METHOD,
           {

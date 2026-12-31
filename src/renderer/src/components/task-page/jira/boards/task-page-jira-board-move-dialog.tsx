@@ -9,12 +9,8 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { JiraTransitionFieldsForm } from '../issue-workspace/jira-transition-fields-form'
-import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
-import type {
-  JiraIssue,
-  JiraIssueUpdate,
-  JiraTransition
-} from '../../../../../../shared/jira/jira-types'
+import { classifyTransitionRequirements } from '#shared/jira/jira-transition-fields'
+import type { JiraIssue, JiraIssueUpdate, JiraTransition } from '#shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export type JiraBoardMovePrompt = {
@@ -28,17 +24,22 @@ export type JiraBoardMovePrompt = {
 
 type Props = {
   prompt: JiraBoardMovePrompt | null
+  issueScope: string | null
   pending: boolean
   onClose: () => void
+  /** Back to the transition list when there is more than one to choose from. */
+  onBack: () => void
   onChoose: (transition: JiraTransition) => void
-  onSubmit: (updates: JiraIssueUpdate) => Promise<void>
+  onSubmit: (updates: JiraIssueUpdate) => Promise<boolean>
   onRetry: () => void
 }
 
 export function JiraBoardMoveDialog({
   prompt,
+  issueScope,
   pending,
   onClose,
+  onBack,
   onChoose,
   onSubmit,
   onRetry
@@ -54,7 +55,7 @@ export function JiraBoardMoveDialog({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent scrollable>
         <DialogHeader>
           <DialogTitle>
             {t('jira.board.moveTitle', 'Move {{key}} to {{column}}', {
@@ -107,8 +108,9 @@ export function JiraBoardMoveDialog({
           <JiraTransitionFieldsForm
             key={prompt.selected.id}
             transition={prompt.selected}
+            issueScope={issueScope}
             pending={pending}
-            onBack={onClose}
+            onBack={prompt.transitions.length > 1 ? onBack : onClose}
             onSubmit={onSubmit}
           />
         ) : null}
@@ -117,19 +119,8 @@ export function JiraBoardMoveDialog({
             <Button variant="ghost" disabled={pending} onClick={onClose}>
               {t('jira.board.cancel', 'Cancel')}
             </Button>
-            {requirement?.kind === 'none' ? (
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() => {
-                  if (prompt?.selected) {
-                    onChoose(prompt.selected)
-                  }
-                }}
-              >
-                {t('jira.transitions.retry', 'Retry')}
-              </Button>
-            ) : !prompt.selected && prompt.transitions.length === 0 ? (
+            {requirement?.kind === 'none' ||
+            (!prompt.selected && prompt.transitions.length === 0) ? (
               <Button variant="secondary" disabled={pending || prompt.loading} onClick={onRetry}>
                 {t('jira.transitions.retry', 'Retry')}
               </Button>

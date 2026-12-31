@@ -1,3 +1,5 @@
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { AddSettingsProjectButton } from '../repository/project/AddSettingsProjectButton'
 import { ProjectGroupHooksSection } from '../repository/hooks/ProjectGroupHooksSection'
 import { RepoIconGlyph } from '../../repo/repo-icon'
 import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -27,6 +29,10 @@ export function renderProjectSettingsSections(
   t: Translate = translate
 ): React.ReactNode {
   const { model, navigation, terminal, view, interactions, actions } = context
+  const canAddProject = isMainWindow()
+  const fallbackHostId = model.settingsHostScope
+    ? getRuntimeTargetHostId(model.settingsHostScope.target)
+    : undefined
   const subPage =
     model.projectSubPage && !model.settingsSearchQuery.trim() ? model.projectSubPage : null
   const projectSettingsBack = {
@@ -45,6 +51,11 @@ export function renderProjectSettingsSections(
           'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
         )}
         searchEntries={navigation.getSectionSearchEntries(PROJECT_SETTINGS_SECTION_ID)}
+        headerAction={
+          canAddProject && (
+            <AddSettingsProjectButton key={fallbackHostId} defaultHostId={fallbackHostId} />
+          )
+        }
       >
         {view.isSectionMounted(PROJECT_SETTINGS_SECTION_ID) ? (
           <ProjectSettingsOverviewPane
@@ -84,9 +95,6 @@ export function renderProjectSettingsSections(
           model.settingsProjectHostSelection,
           model.settingsProjectSetupSelection
         )
-        const fallbackHostId = model.settingsHostScope
-          ? getRuntimeTargetHostId(model.settingsHostScope.target)
-          : undefined
         const repo = getSettingsProjectHostRepo(
           settingsProject,
           model.repos,

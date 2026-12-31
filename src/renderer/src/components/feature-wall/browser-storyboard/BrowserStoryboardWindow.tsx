@@ -12,6 +12,7 @@ import {
   type BrowserVisualState,
   type BrowserVisualTargetRefs
 } from './browser-animated-visual-phase'
+import { CursorIcon } from '@/components/feature-wall/storyboard-interaction/storyboard-glyphs'
 
 const TOUR_FLOATING_SURFACE_CLASS =
   'border border-black/14 bg-[rgba(255,255,255,0.82)] text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl dark:border-white/14 dark:bg-[rgba(0,0,0,0.72)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
@@ -352,27 +353,6 @@ function GlobeGlyph(): JSX.Element {
     >
       <circle cx={8} cy={8} r={5.5} />
       <path d="M2.5 8h11M8 2.5c2 1.7 2 9.3 0 11M8 2.5c-2 1.7-2 9.3 0 11" />
-    </svg>
-  )
-}
-
-function CursorIcon(): JSX.Element {
-  return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 16 16"
-      aria-hidden
-      focusable="false"
-      className="drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]"
-    >
-      <path
-        d="M2 1.5 L2 12 L5 9 L7.2 14.5 L9.5 13.6 L7.3 8 L11.5 8 Z"
-        fill="#fff"
-        stroke="#18181b"
-        strokeWidth={1}
-        strokeLinejoin="round"
-      />
     </svg>
   )
 }

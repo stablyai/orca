@@ -1,10 +1,11 @@
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type {
   WindowListEntry,
   WindowOwnershipListResult
-} from '../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { rejectNonlocalSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -14,7 +15,7 @@ function formatWindowLine(entry: WindowListEntry, keyWidth: number): string {
   return `${focusMark} ${entry.windowKey.padEnd(keyWidth)}  ${entry.kind.padEnd(9)}  ${entry.title}${liveLabel}`
 }
 
-export function formatWindowList(result: WindowOwnershipListResult): string {
+function formatWindowList(result: WindowOwnershipListResult): string {
   if (result.windows.length === 0) {
     return 'No open windows.'
   }
@@ -72,16 +73,25 @@ export function resolveWindowFocusKey(
   )
 }
 
+function rejectRemoteWindowSelection(flags: ReadonlyMap<string, string | boolean>): void {
+  rejectNonlocalSelectionFlags(
+    flags,
+    '`orca window` commands; they act only on the Orca windows of this computer. Drop the flag, or run the command on the other computer.'
+  )
+}
+
 export const WINDOW_HANDLERS: Record<string, CommandHandler> = {
-  'window list': async ({ client, json }) => {
-    const response = await client.call<WindowOwnershipListResult>('window.list')
+  'window list': async ({ flags, client, json }) => {
+    rejectRemoteWindowSelection(flags)
+    const response = await client.call('window.list')
     printResult(response, json, formatWindowList)
   },
   'window focus': async ({ flags, client, json }) => {
+    rejectRemoteWindowSelection(flags)
     const selector = getRequiredStringFlag(flags, 'window')
-    const listed = await client.call<WindowOwnershipListResult>('window.list')
+    const listed = await client.call('window.list')
     const target = resolveWindowFocusKey(listed.result.windows, selector)
-    const response = await client.call<{ focused: boolean }>('window.focus', {
+    const response = await client.call('window.focus', {
       windowKey: target.windowKey
     })
     if (!response.result.focused) {

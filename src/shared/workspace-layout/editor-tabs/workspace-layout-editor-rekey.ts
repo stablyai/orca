@@ -4,7 +4,7 @@ import { applied, refuse, type Applied } from '../commands/workspace-layout-comm
 import type { CommandOf } from '../workspace-layout-command-types'
 import type { LayoutEditorFile, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { withWorkspace } from '../commands/workspace-layout-removal'
-import { EDITOR_KINDS } from './workspace-layout-workspace-move'
+import { EDITOR_KINDS } from './workspace-layout-group-files'
 
 type Renames = CommandOf<'renameEditorFiles'>['renames']
 

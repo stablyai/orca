@@ -1,7 +1,7 @@
 import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { remoteTerminalViewer } from './terminal-remote-viewer'
 import { defineStreamingMethod } from '../../core'
-import { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
+import { TerminalSubscribe } from '#shared/rpc-contract/terminal/terminal-stream-params'
 import { isTerminalReadPayloadIncomplete } from './terminal-stream-replay'
 import { runTerminalBinarySubscription } from './terminal-subscribe-binary'
 import {
@@ -11,16 +11,17 @@ import {
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { registerTerminalSubscription } from './terminal-subscription-registration'
 import { recordMobileViewOpened } from '../../../../telemetry/mobile-client-telemetry'
+import { desktopBrowserBridgeRequesterPeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export const TERMINAL_SUBSCRIBE_METHODS = [
   defineStreamingMethod({
     name: 'terminal.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSubscribe,
-    handler: async (
-      params,
-      {
+    handler: async (params, context, emit) => {
+      const {
         runtime,
         connectionId,
         requestId,
@@ -31,9 +32,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         pairedDeviceId,
         clientId: viewerDeviceId,
         clientCapabilities
-      },
-      emit
-    ) => {
+      } = context
       const isMobile = params.client?.type === 'mobile'
       const useBinaryStream = params.capabilities?.terminalBinaryStream === 1 && Boolean(sendBinary)
       // Validate before registration so impossible requests cannot evict a live stream.
@@ -43,9 +42,9 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       if (signal?.aborted) {
         return
       }
-      let leaf = runtime.resolveLeafForHandle(params.terminal)
+      let leaf = runtime.parts.records.resolveLeafForHandle(params.terminal)
       const serializerGenerationBeforeAnyMount = isMobile
-        ? (runtime.getRendererTerminalSerializerGenerationForHandle?.(params.terminal) ?? 0)
+        ? runtime.parts.screens.rendererTerminalSerializer.getGenerationForHandle(params.terminal)
         : 0
       let rendererMountRequestedBeforePty = false
       const rawClientId = params.client?.id
@@ -64,9 +63,10 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
       })
       try {
         if (!leaf?.ptyId && params.client) {
-          rendererMountRequestedBeforePty = runtime.requestRendererTerminalTabMount(params.terminal)
-          const ptyId = await runtime
-            .waitForLeafPtyId(params.terminal, 10_000, registration.signal)
+          rendererMountRequestedBeforePty =
+            runtime.parts.screens.rendererTerminalSerializer.requestTabMount(params.terminal)
+          const ptyId = await runtime.parts.records.paneWaits
+            .waitForPtyId(params.terminal, 10_000, registration.signal)
             .catch(() => null)
           if (registration.released) {
             return
@@ -75,10 +75,10 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         }
         if (isMobile && leaf?.ptyId) {
           // Opening a terminal counts as workspace use for cleanup.
-          runtime.sidebarFacts?.terminalUse.noteTerminalUse(leaf.ptyId, Date.now())
+          runtime.parts.sidebar.sidebarFacts?.terminalUse.noteTerminalUse(leaf.ptyId, Date.now())
         }
         if (!leaf?.ptyId) {
-          const read = await runtime.readTerminal(params.terminal)
+          const read = await runtime.parts.queries.readTerminal(params.terminal)
           if (registration.released) {
             return
           }
@@ -98,7 +98,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         }
         const missingHeadlessStateBeforeMobileFit =
           isMobile &&
-          (rendererMountRequestedBeforePty || runtime.hasHeadlessTerminalState?.(ptyId) === false)
+          (rendererMountRequestedBeforePty ||
+            runtime.parts.screens.hasHeadlessTerminalState(ptyId) === false)
         const args: TerminalSubscriptionArgs = {
           params: canonicalParams,
           runtime,
@@ -110,6 +111,8 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           clientId,
           viewer: remoteTerminalViewer(viewerDeviceId, clientCapabilities),
           pairedDeviceId,
+          getDesktopBridgeRequesterPeerKey: () =>
+            desktopBrowserBridgeRequesterPeerKey(context, params.clientInstanceId),
           isMobile,
           supportsDesktopViewportClaims: params.capabilities?.desktopViewportClaims === 1,
           supportsWriteUnavailable: params.capabilities?.writeUnavailable === 1,
@@ -120,7 +123,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
               {
                 surface: 'terminal',
                 viewKey: `terminal:${ptyId}`,
-                agent: () => runtime.getPaneTerminalAgent(ptyId)
+                agent: () => runtime.parts.agents.getPaneTerminalAgent(ptyId)
               }
             ),
           rendererMountRequestedBeforePty,
@@ -128,7 +131,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           serializerGenerationBeforeMobileFit: missingHeadlessStateBeforeMobileFit
             ? rendererMountRequestedBeforePty
               ? serializerGenerationBeforeAnyMount
-              : runtime.getRendererTerminalSerializerGeneration(ptyId)
+              : runtime.parts.screens.rendererTerminalSerializer.getGeneration(ptyId)
             : 0
         }
         if (isMobile && params.capabilities?.mobileInputLeaseOnly === 1 && Boolean(clientId)) {

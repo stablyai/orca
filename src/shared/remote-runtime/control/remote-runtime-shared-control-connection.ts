@@ -29,7 +29,7 @@ type LogicalSubscription = SharedControlTypes.SharedControlLogicalSubscription<u
 export class RemoteRuntimeSharedControlConnection {
   private state: SharedControlTypes.SharedControlConnectionState = 'closed'
   private channel: AuthenticatedRuntimeChannel | null = null
-  private readonly reconnect = new SharedControlReconnectScheduler()
+  readonly reconnect = new SharedControlReconnectScheduler()
   private readonly readiness: SharedControlReadinessTimer
   private intentionallyClosed = false
   private readonly diagnostics: SharedControlDiagnosticsTracker
@@ -75,7 +75,10 @@ export class RemoteRuntimeSharedControlConnection {
       isOpen: () => this.channel?.state() === 'open',
       resetAttempt: () => this.reconnect.resetAttempt(),
       retire: this.handleSocketClosed,
-      probe: (timeoutMs) => this.request('status.get', { probe: true }, timeoutMs),
+      probe: (timeoutMs) =>
+        this.request('status.get', { probe: true }, timeoutMs, undefined, undefined, {
+          idlePassive: true
+        }),
       onHealthChanged: this.publishDiagnostics
     })
     this.binaryChannels = controlBinaryChannels(this, {
@@ -86,6 +89,14 @@ export class RemoteRuntimeSharedControlConnection {
     })
   }
   request<TResult>(...args: Parameters<SharedControlRequests['request']>) {
+    if (this.options.handleRequest) {
+      return this.options.handleRequest<TResult>(
+        <T>(...rawArgs: Parameters<SharedControlRequests['request']>) =>
+          this.requests.request<T>(...rawArgs),
+        () => this.socketGeneration.captureReady(() => this.isReady()),
+        ...args
+      )
+    }
     return this.requests.request<TResult>(...args)
   }
   subscribe<TResult>(
@@ -100,7 +111,7 @@ export class RemoteRuntimeSharedControlConnection {
     return this.requests.subscribe<TResult>(method, params, timeoutMs, callbacks, signal, stream)
   }
   close(error?: Error): void {
-    releaseControlOneLink(this)
+    releaseControlOneLink(this, this.options)
     this.intentionallyClosed = true
     this.opening = null
     this.retryEpoch += 1
@@ -114,6 +125,7 @@ export class RemoteRuntimeSharedControlConnection {
     this.publishDiagnostics()
   }
   readonly retryNow = (): boolean => this.reconnect.retryNow()
+  readonly probeNow = (): void => this.readiness.probeNow()
   pauseStandingRetry(): void {
     if (this.subscriptions.size === 0) {
       this.retryEpoch += 1

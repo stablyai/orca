@@ -21,9 +21,14 @@ import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
-import { teamSharePersonName, type TeamSharePerson } from '../team-share/bot-team-share-people'
-import { BotConnectorPageRow } from '../BotConnectorPageRow'
-import type { BotConnectorStatus } from '../bot-connector-row-parts'
+import {
+  teamSharePersonName,
+  teamShareResendable,
+  teamShareWaitingStatus,
+  type TeamSharePerson
+} from '../team-share/bot-team-share-people'
+import { BotConnectorPageRow } from '../connectors/BotConnectorPageRow'
+import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 
 export function WaitingPersonRow({
   person,
@@ -41,22 +46,21 @@ export function WaitingPersonRow({
     destructive: true,
     onSelect: () => list.onRemove(person)
   }
-  const ask: PersonAction | null =
-    person.kind === 'invite'
+  const ask: PersonAction | null = teamShareResendable(person)
+    ? {
+        key: 'resend',
+        label: t('bots.teamShare.resendInvite', 'Resend invite'),
+        icon: <Mail />,
+        onSelect: () => list.onResend(person)
+      }
+    : declined
       ? {
-          key: 'resend',
-          label: t('bots.teamShare.resendInvite', 'Resend invite'),
-          icon: <Mail />,
-          onSelect: () => list.onResend(person)
+          key: 'share-again',
+          label: t('bots.teamShare.shareAgain', 'Share again'),
+          icon: <UserPlus />,
+          onSelect: () => void list.onShareAgain(person)
         }
-      : declined
-        ? {
-            key: 'share-again',
-            label: t('bots.teamShare.shareAgain', 'Share again'),
-            icon: <UserPlus />,
-            onSelect: () => void list.onShareAgain(person)
-          }
-        : null
+      : null
   return (
     <PersonRow
       rowKey={person.key}
@@ -68,11 +72,7 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      status={
-        declined
-          ? { label: t('bots.teamShare.declined', 'Declined'), tone: 'warning' }
-          : { label: t('bots.teamShare.invited', 'Invited'), tone: 'neutral' }
-      }
+      status={{ label: teamShareWaitingStatus(person, t), tone: declined ? 'warning' : 'neutral' }}
       onOpen={null}
       muted
       actions={ask ? [ask, remove] : [remove]}
@@ -80,7 +80,7 @@ export function WaitingPersonRow({
   )
 }
 
-export type PersonAction = {
+type PersonAction = {
   key: string
   label: string
   icon: React.ReactNode

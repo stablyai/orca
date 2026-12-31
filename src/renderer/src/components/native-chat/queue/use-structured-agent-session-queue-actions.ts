@@ -6,8 +6,8 @@ import { structuredSessionOperationId } from '../session/structured/writes/struc
 import {
   AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QUEUE_BATCH_METHOD,
   createQueueBatchOffer,
@@ -15,8 +15,8 @@ import {
   queueBatchClientBlock,
   queueBatchLive,
   type QueueBatchAttempt
-} from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+} from '#shared/agent-session/view/structured-agent-session-queue-batch'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { QueuedMessageReorder } from './use-structured-agent-session-queued-reorder'
 import { unconfirmedSendAwaitsHost } from './structured-agent-session-sending-queued-cards'
 import type { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
@@ -65,7 +65,7 @@ export function useStructuredAgentSessionQueueBatch(
     stopping: args.stopping,
     prompt: args.hasPendingPrompt,
     editing,
-    working: (args.isWorking && !joinsTurn) || busy || unconfirmed,
+    working: (args.sendsWait && !joinsTurn) || busy || unconfirmed,
     unavailable:
       !batchCurrent ||
       !args.enabled ||

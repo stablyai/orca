@@ -1,11 +1,12 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { join } from 'node:path'
-import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
-} from '../../shared/native-chat/native-chat-agent-support'
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+} from '#shared/native-chat/native-chat-agent-support'
+import { resolveMuseSessionsDir } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,
@@ -13,6 +14,7 @@ import {
   ompSessionsRootDirs,
   uniqueDirs
 } from '../ai-vault/discovery/session-scanner-roots'
+import { archivedCodexRolloutPath } from '../codex/history/resume/codex-rollout-layout'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import { resolveGrokSessionTiers } from './transcript-discovery/session-file-resolver-grok-tiers'
 import {
@@ -28,6 +30,7 @@ import {
 } from './transcript-discovery/host-readable-transcript-path'
 import type { SessionIdLookupAgent } from './transcript-discovery/session-file-id-layouts'
 import { findWslSessionPath } from './transcript-discovery/wsl-session-path-scan'
+import { findClaudeCwdSessionFile } from './transcript-discovery/session-file-resolver-claude-probe'
 import {
   findHostSessionFile,
   type HostSessionLookupOptions
@@ -68,6 +71,8 @@ export type ResolveSessionFileOptions = {
   claudeProjectsDir?: string
   /** Claude and Grok: probe this cwd's project bucket or session group first in each host root. */
   cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
   /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
   /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
@@ -75,6 +80,7 @@ export type ResolveSessionFileOptions = {
   copilotSessionsDir?: string
   grokSessionsDir?: string
   ompSessionsDir?: string
+  museSessionsDir?: string
   /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
   transcriptPath?: string
   /** Restrict exact-path resolution to this attested guest. */
@@ -149,6 +155,22 @@ export async function resolveSessionFilePath(
     wslTier,
     signal
   )
+  // A live copy anywhere outranks the one Codex moved to its archive.
+  const archivedPath =
+    !resolved && transcriptAgent === 'codex' && jsonlHookPath
+      ? archivedCodexRolloutPath(jsonlHookPath)
+      : null
+  const archived =
+    archivedPath &&
+    (await resolveHookTranscriptPath(
+      archivedPath,
+      allowCompressedCodex,
+      (candidate) => toHostReadableTranscriptPath(candidate, { signal }),
+      signal
+    ))
+  if (archived) {
+    return archived
+  }
   if (!resolved && unavailable) {
     throw unavailable
   }
@@ -176,6 +198,7 @@ async function resolveSessionFileById(
     return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
       wslTier: wslTier && !override,
       cwd: options.cwd,
+      cwdBucketOnly: options.cwdBucketOnly,
       signal,
       assertCurrent: options.assertCurrent,
       strictErrors: options.strictErrors
@@ -223,6 +246,13 @@ async function resolveSessionFileById(
       strictErrors: options.strictErrors
     })
   }
+  if (transcriptAgent === 'muse') {
+    return resolveTiered('muse', trimmedId, [resolveMuseSessionsDir(options.museSessionsDir)], {
+      wslTier: false,
+      signal,
+      strictErrors: options.strictErrors
+    })
+  }
   transcriptAgent satisfies never
   return null
 }
@@ -244,7 +274,8 @@ async function resolveTiered(
   }
   const accountDirs = (options.accountDirs?.() ?? []).filter((dir) => !hostDirs.includes(dir))
   const accountHit = await findFirstInDirs(agent, sessionId, accountDirs, options)
-  if (accountHit || !options.wslTier) {
+  // Muse has no WSL tier: its root follows XDG_DATA_HOME.
+  if (accountHit || !options.wslTier || agent === 'muse') {
     return accountHit
   }
   signal?.throwIfAborted()
@@ -252,6 +283,21 @@ async function resolveTiered(
   const wslDirs = (await wslAgentSessionsDirs(agent)).filter((dir) => !hostDirs.includes(dir))
   signal?.throwIfAborted()
   return findFirstInDirs(agent, sessionId, wslDirs, options)
+}
+
+async function findWslDirSessionFile(
+  agent: SessionIdLookupAgent,
+  dir: string,
+  sessionId: string,
+  options: HostSessionLookupOptions
+): Promise<string | null> {
+  if (agent === 'claude') {
+    const cwdHit = await findClaudeCwdSessionFile(dir, sessionId, options)
+    if (cwdHit || options.cwdBucketOnly) {
+      return cwdHit
+    }
+  }
+  return findWslSessionPath(agent, dir, sessionId, options.signal, options.includeCompressed)
 }
 
 // Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
@@ -267,7 +313,7 @@ async function findFirstInDirs(
   for (const dir of dirs) {
     try {
       const hit = isWslUncPath(dir)
-        ? await findWslSessionPath(agent, dir, sessionId, signal, options.includeCompressed)
+        ? await findWslDirSessionFile(agent, dir, sessionId, options)
         : await findHostSessionFile(agent, dir, sessionId, options)
       if (hit) {
         const resolved = resolveHit ? await resolveHit(hit, dir) : hit

@@ -1,6 +1,6 @@
 import { createOutOfProcessLauncher } from '../launch/daemon-out-of-process-launcher'
 import { isDaemonRestartInFlight } from '../providers/lifecycle/daemon-restart-state'
-import { isHostUninstallFenced } from '../../startup/quit/host-shutdown-state'
+import { isHostUninstallFenced } from '../../host/host-shutdown-state'
 import { relayRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
 import { probeDaemonSocket } from '../launch/daemon-launch-paths'
 import { launchRelayDaemon, openRelayClient, relayLaunchPolicy } from './lazy-relay-launch'

@@ -1,5 +1,8 @@
 import * as z from 'zod'
-import { BOT_REQUEST_CARD_COPY, sentRequestHeading } from '../../../bots/bot-request-card-view'
+import {
+  BOT_REQUEST_CARD_COPY,
+  sentRequestHeading
+} from '../../../bots/requests/bot-request-card-view'
 import { lazyZodSchema } from '../../../schema/lazy-zod-schema'
 import type { AgentJournalPlainStatusItem } from '../../../agent-session/journal/agent-session-journal-types'
 

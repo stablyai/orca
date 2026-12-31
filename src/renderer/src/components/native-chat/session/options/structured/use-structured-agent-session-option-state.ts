@@ -3,34 +3,35 @@ import {
   structuredSessionSelectionController
 } from '../../../../../lib/agent-session/options/structured-agent-session-selection-controller'
 import { useStructuredSessionSelectionReads } from './use-structured-session-selection-reads'
-import { applyRuntimePermissionReport } from '../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { applyRuntimePermissionReport } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useStructuredAgentSessionPermissionStatus } from '../../status/structured-agent-session-status-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { usesInstalledAgentModelCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import type { StructuredAgentSessionOptionState } from '../../../../../../../shared/agent-session/options/structured-agent-session-options'
-import { structuredAgentSessionReportsAtFence } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-runtime-reports'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { structuredAgentSessionOptionView } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentSessionOptionCatalog } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { usesInstalledAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import type { StructuredAgentSessionOptionState } from '#shared/agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionReportsAtFence } from '#shared/agent-session/options/reconciliation/structured-agent-session-runtime-reports'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { structuredAgentSessionOptionView } from '#shared/agent-session/options/view/structured-agent-session-option-view'
 import {
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY
-} from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   useStructuredAgentSessionHostCapability,
   useStructuredAgentSessionOwnPermissionState,
   structuredAgentSessionHostKey
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { readRegisteredAgentPermissionModes } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recomputeOn } from '@/lib/recompute-on'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
-import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
+import { createStructuredAgentSessionOptionsReadOwner } from '#shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
 
-import { firstFrameOptionState } from './structured-agent-session-option-first-frame'
+import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 
 /** The picker's option state for one session: seeded, kept across its fences, re-read each turn. */
 export function useStructuredAgentSessionOptionState(args: {
@@ -162,12 +163,7 @@ export function useStructuredAgentSessionOptionState(args: {
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
         request: () =>
           controller.request((options) =>
-            callStructuredAgentSession<AgentSessionOptionsResult>(
-              target,
-              'agentSession.options',
-              { sessionId },
-              options
-            )
+            callStructuredAgentSession(target, 'agentSession.options', { sessionId }, options)
           )
       }),
     [
@@ -223,6 +219,8 @@ export function useStructuredAgentSessionOptionState(args: {
   const permissionOwnSupport = useStructuredAgentSessionOwnPermissionState(target)
   const permissionOwnSupported =
     permissionOwnSupport === 'unknown' ? null : permissionOwnSupport === 'supported'
+  useHostStructuredAgentsVersion()
+  const registeredPermissionModes = readRegisteredAgentPermissionModes(args.agent, orderHostId)
   const optionView = useCallback(
     (
       state: StructuredAgentSessionOptionState,
@@ -239,6 +237,7 @@ export function useStructuredAgentSessionOptionState(args: {
         ),
         permissionReport
       ),
+      ...(registeredPermissionModes ? { permissionModes: registeredPermissionModes } : {}),
       ...(launchPermissionMode === undefined ? {} : { launchPermissionMode }),
       ...(runningPermissionMode === undefined ? {} : { runningPermissionMode }),
       permissionOwnSupported
@@ -248,6 +247,7 @@ export function useStructuredAgentSessionOptionState(args: {
       owner,
       controller,
       permissionReport,
+      registeredPermissionModes,
       launchPermissionMode,
       runningPermissionMode,
       fence,

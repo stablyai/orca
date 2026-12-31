@@ -1,13 +1,16 @@
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
-import { assertLocalCwdWorktreeSelector } from '../hosts/local-environment-selector'
+import {
+  assertLocalCwdWorktreeSelector,
+  isLocalEnvironmentSelector,
+  LOCAL_ENVIRONMENT
+} from '../hosts/local-environment-selector'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
-import { hasStructuredSessionMarker } from '../../shared/agent-launch/environment/structured-session-marker'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/structured-session-marker'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   getBrowserWorktreeSelector,
   normalizeWorktreeSelectorForCaller,
@@ -49,8 +52,7 @@ async function getEnforceableExpectUrl(
   if (expectUrl === undefined) {
     return undefined
   }
-  const capabilities =
-    runtimeCapabilities ?? (await client.call<RuntimeStatus>('status.get')).result.capabilities
+  const capabilities = runtimeCapabilities ?? (await client.call('status.get')).result.capabilities
   if (!capabilities?.includes(requiredCapability)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
@@ -64,20 +66,24 @@ async function getEnforceableExpectUrl(
 export async function getScopedBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient
+  client: RuntimeClient,
+  options?: Parameters<typeof getBrowserWorktreeSelector>[3] & { withoutPage?: boolean }
 ): Promise<string | undefined> {
-  const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
+  const worktree = await getBrowserWorktreeSelector(flags, cwd, client, options)
   if (worktree !== undefined) {
     return worktree
   }
   // Why: chat agents have no terminal workspace (#41282), so outside a workspace folder they would drive the user's tab.
   if (!client.isRemote && (hasStructuredSessionMarker() || readInjectedAgentSessionId())) {
+    const localPin = isLocalEnvironmentSelector(flags.get('environment'))
+      ? ` --environment ${LOCAL_ENVIRONMENT}`
+      : ''
     throw new RuntimeClientError(
       'invalid_argument',
       'This browser command names no workspace or page, so it would act on the tab the user is looking at. Nothing was sent.',
       {
         nextSteps: [
-          'Run it from your workspace folder or pass --worktree <selector>; page commands also take --page <browserPageId> from `orca tab list --json`.'
+          `Run it from your workspace folder or pass --worktree <selector>; page commands also take --page <browserPageId> from \`orca browser tab list${localPin} --json\`.`
         ]
       }
     )
@@ -87,12 +93,23 @@ export async function getScopedBrowserWorktreeSelector(
     const remote = environment
       ? ` --environment ${quoteCliCommandArgument(environment)}`
       : ' --pairing-code <the same code>'
+    if (options?.withoutPage) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'On a remote server this command needs a server-side --worktree <selector> (not `all`); without one it would act on the workspace the user is looking at. Nothing was sent.',
+        {
+          nextSteps: [
+            `Find the workspace with \`orca worktree ps${remote}\` and pass its --worktree selector.`
+          ]
+        }
+      )
+    }
     throw new RuntimeClientError(
       'invalid_argument',
       'Remote browser commands need --page <browserPageId> or a server-side --worktree <selector> (not `all`); without one they would act on the tab the user is looking at. Nothing was sent.',
       {
         nextSteps: [
-          `Find the page with \`orca tab list${remote} --json\` and pass its browserPageId as --page.`
+          `Find the page with \`orca browser tab list${remote} --json\` and pass its browserPageId as --page.`
         ]
       }
     )

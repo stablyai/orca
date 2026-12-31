@@ -1,19 +1,17 @@
 // macOS's own record of a terminal-host folder denial: tccd decisions and kernel sandbox denies.
 
 import type { runProcess } from '@orca/process-host'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { MacTccFolderClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
+import type { MacTccFolderClass } from '#shared/telemetry/daemon-adoption-telemetry'
 import type {
   TccAsked,
   TccAuthReason,
   TccAuthValue,
   TccLogAccess,
+  KernelDeny,
   RequirementFailure,
-  TccService,
-  YesNo
-} from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
-import { TCC_AUTH_REASONS } from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
+  TccService
+} from '#shared/terminal/daemon/daemon-tcc-denial-capture'
+import { TCC_AUTH_REASONS } from '#shared/terminal/daemon/daemon-tcc-denial-capture'
 
 // A prompted request logs its attribution long before its result; 30 s keeps both in one window.
 const LOG_LOOKBACK_MS = 30_000
@@ -23,17 +21,17 @@ const LOG_TIMEOUT_MS = 5_000
 const LOG_MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 const LOG_PREDICATE = '(subsystem == "com.apple.TCC") OR (sender == "Sandbox")'
 
-export type TccLogVerdict = {
+type TccLogVerdict = {
   logAccess: TccLogAccess
   tccdAsked: TccAsked
   authValue: TccAuthValue
   authReason: TccAuthReason
   service: TccService
   requirementFailure: RequirementFailure
-  kernelDeny: YesNo
+  kernelDeny: KernelDeny
 }
 
-export type TccLogSubject = {
+type TccLogSubject = {
   helperPid: number
   /** Helper executable path; tccd names it in attribution lines. */
   helperPath: string | null
@@ -50,11 +48,6 @@ type MsgGroup = {
   result: { authValue: string; authReason: string } | null
 }
 
-const LOG_ENTRY_SCHEMA = lazyZodSchema(() =>
-  z.object({
-    eventMessage: z.string()
-  })
-)
 const MSG_ID_PATTERN = /\bmsgID=(\d+\.\d+)/
 const ANY_PID_PATTERN = /\bpid=\d+/
 const SERVICE_PATTERN = /\bservice=kTCCService(\w+)/
@@ -84,11 +77,15 @@ function toRecord(rawLine: string): LogRecord | null {
   } catch {
     return null
   }
-  const entry = LOG_ENTRY_SCHEMA.safeParse(parsed)
-  if (!entry.success) {
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !('eventMessage' in parsed) ||
+    typeof parsed.eventMessage !== 'string'
+  ) {
     return null
   }
-  const message = entry.data.eventMessage
+  const message = parsed.eventMessage
   return { message, msgId: MSG_ID_PATTERN.exec(message)?.[1] ?? null }
 }
 
@@ -118,7 +115,7 @@ function authReasonOf(raw: string | undefined): TccAuthReason {
 }
 
 /** Derive enums from lines about the helper; raw `log show --style ndjson` text is never kept. */
-export function parseTccLogVerdict(
+function parseTccLogVerdict(
   stdout: string,
   subject: TccLogSubject,
   logAccess: TccLogAccess
@@ -129,9 +126,9 @@ export function parseTccLogVerdict(
   const namesHelper = (message: string): boolean =>
     pidPattern.test(message) ||
     (!ANY_PID_PATTERN.test(message) && pathNeedles.some((needle) => message.includes(needle)))
-  // Sandbox coalesces repeats as "N duplicate reports for Sandbox: …"; folder denies add "System Policy:".
-  const sandboxDeny = new RegExp(
-    `Sandbox: [^\\n]*?\\(${subject.helperPid}\\) (?:System Policy: )?deny\\(`
+  // Folder denies start "System Policy:"; TCC.db denies are Orca's own Full Disk Access test.
+  const kernelDenyPattern = new RegExp(
+    `(?:Sandbox|System Policy): [^\\n]*?\\(${subject.helperPid}\\) (?:System Policy: )?deny\\((?!.*/com\\.apple\\.TCC/TCC\\.db)`
   )
 
   const records = stdout
@@ -157,7 +154,7 @@ export function parseTccLogVerdict(
   let requirementFailure: RequirementFailure = 'no'
   for (const record of records) {
     const inRelevantGroup = record.msgId !== null && groups.get(record.msgId)?.relevant === true
-    const deny = sandboxDeny.test(record.message)
+    const deny = kernelDenyPattern.test(record.message)
     const helperRecord = inRelevantGroup || namesHelper(record.message)
     const requirement = isIdentityRequirementFailure(record.message, subject)
     if (!helperRecord && !deny && !requirement) {
@@ -197,7 +194,8 @@ export function parseTccLogVerdict(
     authReason: authReasonOf(chosen?.result?.authReason),
     service: serviceName === null ? 'none' : (SERVICE_BY_NAME[serviceName] ?? 'other'),
     requirementFailure,
-    kernelDeny: kernelDeny ? 'yes' : 'no'
+    // macOS does not always store these lines, so a missing one is not proof of no denial.
+    kernelDeny: kernelDeny ? 'yes' : 'not_seen'
   }
 }
 

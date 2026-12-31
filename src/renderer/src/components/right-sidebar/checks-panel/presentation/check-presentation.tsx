@@ -9,8 +9,8 @@ import {
   CircleMinus,
   GitPullRequest
 } from 'lucide-react'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 export const PullRequestIcon = GitPullRequest
 
@@ -38,7 +38,7 @@ export const CHECK_COLOR: Record<string, string> = {
   success: 'text-status-success',
   failure: 'text-destructive',
   pending: 'text-status-warning-text',
-  cancelled: 'text-muted-foreground/60',
+  cancelled: 'text-muted-foreground opacity-60 forced-colors:opacity-100',
   skipped: 'text-muted-foreground/60',
   neutral: 'text-muted-foreground',
   timed_out: 'text-destructive',

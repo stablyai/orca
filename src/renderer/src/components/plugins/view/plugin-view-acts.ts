@@ -4,14 +4,12 @@ import {
   listElements,
   matchesQuery,
   type TestElement
-} from '../../../../../shared/plugins/declarative/testing/testing-tree'
-import { visibleElements } from '../../../../../shared/plugins/declarative/testing/testing-visibility'
-import { optionsOf } from '../../../../../shared/plugins/declarative/testing/testing-panel-actions'
-import { isControlValue } from '../../../../../shared/plugins/declarative/testing/testing-value-controls'
-import type {
-  PluginShotAct,
-  PluginShotActResult
-} from '../../../../../shared/plugins/view/plugin-shot-acts'
+} from '#shared/plugins/declarative/testing/testing-tree'
+import { visibleElements } from '#shared/plugins/declarative/testing/testing-visibility'
+import { optionsOf } from '#shared/plugins/declarative/testing/testing-panel-actions'
+import { isControlValue } from '#shared/plugins/declarative/testing/testing-value-controls'
+import type { PluginShotAct, PluginShotActResult } from '#shared/plugins/view/plugin-shot-acts'
+import { errorMessage } from '#shared/errors/error-message'
 import type { PluginDeclarativeActTarget } from '../declarative/plugin-declarative-act-targets'
 import {
   callbackId,
@@ -19,8 +17,6 @@ import {
   type PluginPanelActContext,
   type PluginPanelActDeps
 } from './plugin-view-data-acts'
-
-export type { PluginPanelActDeps } from './plugin-view-data-acts'
 
 const NOT_RUN = 'not run: an earlier action failed'
 
@@ -165,7 +161,7 @@ export async function runPluginPanelActs(
       }
       results.push({ ok: true })
     } catch (error) {
-      results.push({ ok: false, error: error instanceof Error ? error.message : String(error) })
+      results.push({ ok: false, error: errorMessage(error) })
     }
   }
   return results

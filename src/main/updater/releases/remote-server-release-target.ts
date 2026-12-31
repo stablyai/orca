@@ -1,8 +1,4 @@
-import {
-  getVersionChannel,
-  hasDedicatedReleaseRepo,
-  normalizeTagToVersion
-} from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion, publishesServerBuild } from '#shared/updater/release-channel'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import { isPerfPrereleaseTag } from './updater-prerelease-feed'
 import { isTagOldEnoughForDelay, validatePinnedInstallPolicy } from './updater-pinned-remote-target'
@@ -18,7 +14,7 @@ import {
   type ServerCheckOptions
 } from './remote-server-release-policy'
 
-export type RemoteServerTargetValidation =
+type RemoteServerTargetValidation =
   | RemoteServerReleaseResolution
   | {
       kind: 'refused'
@@ -44,8 +40,7 @@ export async function validateRemoteServerReleaseTarget(
 ): Promise<RemoteServerTargetValidation> {
   const currentVersion = target.currentVersion.trim()
   const version = normalizeTagToVersion(requestedTag.trim())
-  const channel = getVersionChannel(version)
-  if (!isValidVersion(version) || !channel || hasDedicatedReleaseRepo(channel)) {
+  if (!isValidVersion(version) || !publishesServerBuild(version)) {
     return { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
   }
   if (hasReachedRequestedTarget(requestedTag, currentVersion)) {
@@ -78,6 +73,7 @@ export async function validateRemoteServerReleaseTarget(
       minimumVersion: selection.minimumVersion,
       hostPlatform: target.hostPlatform,
       installMode: target.installMode,
+      distribution: target.distribution,
       fetchReleaseTags: deps.fetchReleaseTags,
       now: deps.now,
       signal: deps.signal

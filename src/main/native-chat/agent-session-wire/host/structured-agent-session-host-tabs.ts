@@ -4,8 +4,8 @@ import type { StructuredAgentSessionHostDeps } from './structured-agent-session-
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
@@ -36,13 +36,20 @@ export async function setStructuredAgentSessionTabVisibility(
     ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, options)
     : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
   if (!visible) {
-    void host.restartResume.dismiss([sessionId]).catch(() => {
-      host.deps.logger.warn('forgetting recovery records on chat close failed', {
-        scope: 'tab-close-recovery-dismiss',
-        sessionId
-      })
-    })
+    dismissRecovery(host, [sessionId])
   }
+}
+
+function dismissRecovery(
+  host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0],
+  sessionIds: readonly string[]
+): void {
+  void host.restartResume.dismiss(sessionIds).catch(() => {
+    host.deps.logger.warn('forgetting recovery records on chat close failed', {
+      scope: 'tab-close-recovery-dismiss',
+      sessionId: sessionIds[0]
+    })
+  })
 }
 
 export type StructuredAgentSessionTab = {
@@ -80,7 +87,7 @@ export function syncStructuredSessionLocationFromStore(
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
-    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now'> & {
+    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now' | 'onSessionAtRest'> & {
       store: Pick<
         AgentSessionRecordStore,
         | 'getVisibleSessionTabIndex'
@@ -107,7 +114,47 @@ export function createStructuredAgentSessionTabSurface(
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
+  const visibilityListeners = new Set<(id: string) => void>()
+  function publishVisibility(sessionId: string, visible: boolean, background = false): void {
+    for (const listener of visibilityListeners) {
+      try {
+        listener(sessionId)
+      } catch (error) {
+        host.deps.logger.warn('tab listener failed', { scope: 'tab-visibility', sessionId, error })
+      }
+    }
+    delivery.publishStatus(sessionId)
+    // Tab visibility and handle closure jointly determine status-row lifetime.
+    if (!visible && !sessions.get(sessionId)?.child) {
+      const removed =
+        !background &&
+        !sessions.has(sessionId) &&
+        removeClosedChatStatus(host.deps.store, delivery, sessionId)
+      if (!removed) {
+        delivery.forgetStatus(sessionId)
+      }
+    }
+  }
+
   return {
+    onVisibilityChanged(listener: (id: string) => void) {
+      visibilityListeners.add(listener)
+      return () => visibilityListeners.delete(listener)
+    },
+    finishHiddenSessionTabs: (ids: readonly string[]) => {
+      dismissRecovery(host, ids)
+      for (const id of ids) {
+        try {
+          publishVisibility(id, false)
+        } catch (error) {
+          host.deps.logger.warn('publishing a closed chat failed', {
+            scope: 'tab-close-hide',
+            sessionId: id,
+            error
+          })
+        }
+      }
+    },
     rekeyWorkspaceLocations: (sessionIds: readonly string[]): void => {
       const atRest: { conversation: AgentSessionConversationView; markerAt?: number }[] = []
       for (const sessionId of sessionIds) {
@@ -167,7 +214,7 @@ export function createStructuredAgentSessionTabSurface(
       host.deps.store.getSessionTabId(sessionId),
     showSessionTabs: async (sessionIds: readonly string[]) => {
       const result = await host.deps.store.showSessionTabs(sessionIds)
-      sessionIds.forEach(delivery.publishStatus)
+      sessionIds.forEach((id) => publishVisibility(id, true))
       return result
     },
     notifySessionTabHidden: (sessionId: string, tabId?: string): void =>
@@ -197,22 +244,10 @@ export function createStructuredAgentSessionTabSurface(
         background: options?.background,
         ...(visible ? { now: host.deps.now?.() ?? Date.now() } : {})
       })
-      if (!visible) {
-        if (!options?.deferHiddenNotice) {
-          notifyTabHidden(host, sessionId, actualId ?? undefined)
-        }
+      if (!visible && !options?.deferHiddenNotice) {
+        notifyTabHidden(host, sessionId, actualId ?? undefined)
       }
-      delivery.publishStatus(sessionId)
-      // Tab visibility and handle closure jointly determine status-row lifetime.
-      if (!visible && !sessions.get(sessionId)?.child) {
-        const removed =
-          !options?.background &&
-          !sessions.has(sessionId) &&
-          removeClosedChatStatus(host.deps.store, delivery, sessionId)
-        if (!removed) {
-          delivery.forgetStatus(sessionId)
-        }
-      }
+      publishVisibility(sessionId, visible, options?.background)
     },
     /** Closing a chat with neither a tab nor a background run removes its row; before
      *  `closeSession`, so that close skips `revokeLive` while still cancelling queued publishes. */
@@ -221,6 +256,8 @@ export function createStructuredAgentSessionTabSurface(
         removeClosedChatStatus(host.deps.store, delivery, sessionId)
       }
       delivery.closeSession(sessionId, options)
+      // Told here too: work still counted as running when the chat closes reports no end.
+      host.deps.onSessionAtRest?.(sessionId)
     }) satisfies StructuredAgentSessionClientDelivery['closeSession']
   }
 }

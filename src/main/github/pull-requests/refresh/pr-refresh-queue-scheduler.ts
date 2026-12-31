@@ -1,8 +1,9 @@
+import { automaticDueAt } from './pr-refresh-automatic-due'
 import type {
   GitHubPRRefreshAlias,
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PreparedPRBranchRead } from '../../client/lookup/pr-for-branch-outcome'
 import type {
   PRBranchReadProducer,
@@ -10,11 +11,9 @@ import type {
 } from '../../client/lookup/pr-branch-read-resources'
 import {
   aliasFromCandidate,
-  automaticDueAt,
   candidateReadRequest,
   freshRetryAt,
   isBudgetedBackground,
-  isMergeabilityPendingOutcome,
   refreshKey,
   sameAliasRequestIdentity,
   visibleCandidateAfterOutcome
@@ -63,7 +62,7 @@ export class PRRefreshQueueScheduler {
     priority: number,
     aliases: GitHubPRRefreshAlias[],
     windowId?: number,
-    options?: { pendingMergeabilityDelayMs?: number; plannedRetryAt?: number }
+    options?: { plannedRetryAt?: number }
   ): void {
     if (outcome.kind === 'upstream-error') {
       const retryCandidate = this.visibility.candidate(key, candidate)
@@ -92,15 +91,10 @@ export class PRRefreshQueueScheduler {
     }
     const followUpCandidate = this.visibility.candidate(key, refreshed)
     // Before this outcome goes stale, a follow-up would only be served it again from the exact cache.
-    const regularDueAt = Math.max(
+    const dueAt = Math.max(
       automaticDueAt(followUpCandidate) ?? Number.POSITIVE_INFINITY,
       freshRetryAt(visibleCandidateAfterOutcome(followUpCandidate, outcome)) ?? 0
     )
-    const pendingDueAt =
-      options?.pendingMergeabilityDelayMs !== undefined && isMergeabilityPendingOutcome(outcome)
-        ? outcome.fetchedAt + options.pendingMergeabilityDelayMs
-        : null
-    const dueAt = pendingDueAt === null ? regularDueAt : Math.min(regularDueAt, pendingDueAt)
     if (!Number.isFinite(dueAt)) {
       const pending = this.queue.get(key)
       if (
@@ -122,7 +116,6 @@ export class PRRefreshQueueScheduler {
       priority,
       dueAt,
       queuedAt: this.queue.nextOrder(),
-      bypassBackgroundBudget: pendingDueAt !== null,
       followUp: true,
       windowId
     })
@@ -256,17 +249,15 @@ export class PRRefreshQueueScheduler {
     return this.queue.ordered((a, b) => this.pacing.activeOrder(a, b))
   }
 
-  nextQueuedWakeDelay(excludedKey: string): number | null {
+  /** `startable` leaves out rows a running group holds back; that group wakes the queue itself. */
+  nextWakeDelay(startable: readonly PRRefreshQueueEntry[]): number {
     const now = Date.now()
     let nextDelay = Number.POSITIVE_INFINITY
-    for (const entry of this.queue.values()) {
-      if (entry.key === excludedKey) {
-        continue
-      }
+    for (const entry of startable) {
       const delay = entry.dueAt > now ? entry.dueAt - now : this.pacing.entryDelay(entry)
       nextDelay = Math.min(nextDelay, delay)
     }
-    return Number.isFinite(nextDelay) ? Math.max(0, nextDelay) : null
+    return Math.max(0, nextDelay)
   }
 
   notePacingDelay(entry: PRRefreshQueueEntry): void {

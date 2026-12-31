@@ -1,0 +1,21 @@
+diff --git a/build/views/Sitemap.js b/build/views/Sitemap.js
+index 18d9d1e8ba358f8d461ef471e3a8407475bec4c5..bf0bee21415db0fb7998943c7ee78fe0b83bfb04 100644
+--- a/build/views/Sitemap.js
++++ b/build/views/Sitemap.js
+@@ -124,6 +124,7 @@
+     return /*#__PURE__*/ (0, _jsxruntime().jsx)(Wrapper, {
+         style: styles.container,
+         testID: "expo-router-sitemap",
++        onLayout: _reactnative().Platform.OS === 'web' ? undefined : require("../utils/splash").hide,
+         children: /*#__PURE__*/ (0, _jsxruntime().jsxs)(_reactnative().ScrollView, {
+             contentContainerStyle: styles.scroll,
+             automaticallyAdjustContentInsets: true,
+@@ -307,7 +308,7 @@
+         }
+         return HERMES_VERSION;
+     };
+-    const locationOrigin = window.location.origin;
++    const locationOrigin = window.location?.origin;
+     const expoSdkVersion = _expoconstants().default.expoConfig?.sdkVersion || 'Unknown';
+     const hermesVersion = getHermesVersion();
+     return /*#__PURE__*/ (0, _jsxruntime().jsxs)(_reactnative().View, {

@@ -5,8 +5,11 @@ import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createIdentityFilteredAgent } from './ssh-agent-identity-filter'
 import { loadSsh2 } from './ssh2-module-load'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
-import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
-import { readSshIdentityFileSync } from './ssh-identity-file-read'
+import {
+  isOpenSshConfigBackedTarget,
+  targetIdentityFiles
+} from '../system-transport/system-ssh-args'
+import { readSshIdentityFile, readSshIdentityFileSync } from './ssh-identity-file-read'
 import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 
 // ssh2 discovers no keys itself; probe regular/FIDO2 default paths for users without agents.
@@ -17,10 +20,23 @@ const DEFAULT_KEY_PATHS = DEFAULT_KEY_NAMES.map((name) => `~/.ssh/${name}`)
 const DEFAULT_IDENTITY_PATHS = [...DEFAULT_KEY_NAMES, ...DEFAULT_SECURITY_KEY_NAMES].map(
   (name) => `~/.ssh/${name}`
 )
+// Newer `ssh -G` defaults that ssh2 cannot parse, so Orca never probes for them.
+const UNPROBED_DEFAULT_IDENTITY_PATHS = [
+  'id_ecdsa384_sk',
+  'id_mldsa44_ed25519',
+  'id_mldsa87_p384'
+].map((name) => `~/.ssh/${name}`)
 const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
 // IdentityFile paths were already expanded; compare expanded defaults too.
-const EXPANDED_DEFAULT_KEY_PATHS = DEFAULT_IDENTITY_PATHS.map(resolveSshConfigHomePath)
+const EXPANDED_DEFAULT_KEY_PATHS = [
+  ...DEFAULT_IDENTITY_PATHS,
+  ...UNPROBED_DEFAULT_IDENTITY_PATHS
+].map(resolveSshConfigHomePath)
+// ssh -G prints its defaults (which vary by OpenSSH version) only when no IdentityFile is set.
+const ALWAYS_IMPLICIT_IDENTITY_PATHS = ['id_rsa', 'id_ecdsa', 'id_ed25519'].map((name) =>
+  resolveSshConfigHomePath(`~/.ssh/${name}`)
+)
 
 export type PrivateKeyFile = { path: string; contents: Buffer }
 
@@ -97,9 +113,14 @@ function resolveExplicitPrivateKeyPaths(
     return resolvedIdentities
   }
   if (target.identityFile) {
-    return [target.identityFile]
+    return targetIdentityFiles(target)
   }
   return resolvedIdentities
+}
+
+/** Whether expanded identity paths are the implicit default set `ssh -G` prints when none is configured. */
+export function isImplicitDefaultIdentityList(paths: readonly string[]): boolean {
+  return ALWAYS_IMPLICIT_IDENTITY_PATHS.every((path) => paths.includes(path))
 }
 
 export function resolveIdentityFilePaths(
@@ -110,7 +131,7 @@ export function resolveIdentityFilePaths(
     return resolved.identityFile
   }
   if (target.identityFile) {
-    return [target.identityFile]
+    return targetIdentityFiles(target)
   }
   return resolved?.identityFile ?? []
 }
@@ -182,6 +203,13 @@ export function resolvePrivateKeys(
   return defaultKey ? [defaultKey] : []
 }
 
+export const LOCKED_IDENTITY_FILE_PROBLEM = 'it could not be unlocked'
+
+/** True when a key was missing or unreadable, not just locked behind a passphrase nobody typed. */
+export function hasUnreadableIdentityFile(skipped: SkippedIdentityFiles): boolean {
+  return [...skipped.values()].some((problem) => problem !== LOCKED_IDENTITY_FILE_PROBLEM)
+}
+
 /** Add skipped key paths/reasons to otherwise generic authentication errors. */
 export function withSkippedIdentityFileDetail(
   error: unknown,
@@ -215,6 +243,25 @@ export function resolveUnencryptedExplicitPrivateKeys(
   )
 }
 
+/** Unencrypted identity files an agent dial leaves out because they are on a default path. */
+export async function readHeldBackUnencryptedKeys(
+  target: SshTarget,
+  resolved: SshResolvedConfig | null
+): Promise<PrivateKeyFile[]> {
+  const explicitPaths = resolveExplicitPrivateKeyPaths(target, resolved)
+  const keys: PrivateKeyFile[] = []
+  for (const path of resolveIdentityFilePaths(target, resolved)) {
+    if (explicitPaths.includes(path)) {
+      continue
+    }
+    const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(path))
+    if (contents && isUnencryptedPrivateKey(contents)) {
+      keys.push({ path, contents })
+    }
+  }
+  return keys
+}
+
 export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
   const { utils } = loadSsh2()
   for (const key of keys) {
@@ -226,16 +273,22 @@ export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | un
   return undefined
 }
 
+// ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply.
+export function isIdentitiesOnlyInEffect(
+  target: SshTarget,
+  resolved: Pick<SshResolvedConfig, 'identitiesOnly'> | null
+): boolean {
+  return isOpenSshConfigBackedTarget(target)
+    ? (resolved?.identitiesOnly ?? target.identitiesOnly ?? false)
+    : target.identitiesOnly === true || resolved?.identitiesOnly === true
+}
+
 export function resolveAgentConfigValue(
   agentSocket: string,
   target: SshTarget,
   resolved: SshResolvedConfig | null
 ): BaseAgent | string | undefined {
-  // ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply.
-  const identitiesOnly = isOpenSshConfigBackedTarget(target)
-    ? (resolved?.identitiesOnly ?? target.identitiesOnly ?? false)
-    : target.identitiesOnly === true || resolved?.identitiesOnly === true
-  if (!identitiesOnly) {
+  if (!isIdentitiesOnlyInEffect(target, resolved)) {
     return agentSocket
   }
 

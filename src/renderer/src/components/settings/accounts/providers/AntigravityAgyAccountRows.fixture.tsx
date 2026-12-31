@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
+import { AntigravityAccountSignIn } from './AntigravityAccountSignIn'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
   AntigravityAgyAccountRows,
@@ -59,6 +60,7 @@ function rows(
   return (
     <div className="bg-background p-6">
       <SettingsGroup title="Antigravity">
+        {options.signIn && <AntigravityAccountSignIn signIn={options.signIn} busy={false} />}
         <AntigravityAgyAccountRows
           state={state}
           error={
@@ -73,7 +75,7 @@ function rows(
             editingId: null,
             pendingIds: new Set(),
             start: () => {},
-            save: () => {},
+            save: async () => {},
             cancel: () => {}
           }}
           {...(options.signIn ? { signIn: options.signIn } : {})}
@@ -340,6 +342,21 @@ export const saveFailedOnCurrentLogin = defineFixture({
         signIn: signInControls(),
         error: 'Could not reach Google to identify the Antigravity account; nothing was saved.'
       }
+    )
+})
+
+export const adcRefreshFailed = defineFixture({
+  width,
+  render: () =>
+    rows(
+      {
+        accounts: [],
+        activeAccountId: null,
+        selectedAccountId: null,
+        agyAdcAuth: true,
+        currentAccount: null
+      },
+      { error: 'Antigravity accounts could not be loaded.', signIn: signInControls() }
     )
 })
 

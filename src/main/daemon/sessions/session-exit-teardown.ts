@@ -1,6 +1,7 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { PtyOwnerBackend } from '#shared/terminal/pty/lifecycle/pty-owner-backend'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { buildHandoverSessionRecord, type HandoverSessionRecord } from './session-handover-state'
 import type { RustPtySubprocessMeta } from './session-subprocess-handle'
 import type { SessionOutputPlane } from './session-output-plane'
@@ -9,6 +10,7 @@ import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SessionTerminationController } from './session-termination-controller'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import type { createSessionInitialOutput } from './session-initial-output'
+import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { SessionState } from '../protocol/daemon-rpc-contract'
 import { withWslShellReportedExit } from './session-wsl-shell-exit-marker'
 
@@ -98,6 +100,7 @@ export async function exportSessionHandoverRecord(
     readonly incarnationId: string
     readonly terminalHandle: string | null
     readonly launchAgent: TuiAgent | null
+    readonly launchNote: { forHandover: DaemonLaunchNote | null }
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
   },
@@ -121,7 +124,9 @@ export async function exportSessionHandoverRecord(
         sessionId: session.sessionId,
         incarnationId: session.incarnationId,
         terminalHandle: session.terminalHandle,
+        ...openCodeTerminalProfile(session),
         launchAgent: session.launchAgent,
+        launchNote: session.launchNote.forHandover,
         wslDistro: session.wslDistro,
         ownerBackend: session.ownerBackend,
         appliedSize: outputPlane.getAppliedSize(),

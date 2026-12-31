@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, relative, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 
 async function realpathIfPresent(path: string): Promise<string | null> {
   try {

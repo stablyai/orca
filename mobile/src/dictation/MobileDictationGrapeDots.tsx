@@ -4,8 +4,8 @@ import Animated, {
   useSharedValue,
   type SharedValue
 } from 'react-native-reanimated'
-import { DICTATION_GRAPES } from '../../../src/shared/speech/dictation/dictation-audio-meter'
-import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
+import { DICTATION_GRAPES } from '#shared/speech/dictation/dictation-audio-meter'
+import type { MobileDictationMeter } from './recording/mobile-dictation-meter'
 import { grapeDotStyle, grapeLift, grapeScale, type DictationGrape } from './dictation-grape-motion'
 
 /** The nine dots, moved by the meter's level on the UI thread; React renders only for colour. */

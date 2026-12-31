@@ -1,11 +1,11 @@
-import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import { isJsonStructureLimitError } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { RUNTIME_RPC_REPLY_TOO_LARGE_CODE } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { isJsonStructureLimitError } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import {
   SERVER_FETCH_TIMEOUT_MS,
   fetchServerWorktreeRows,
   fetchServerWorktreeSnapshot,
+  type FetchedServerWorktreeRows,
   type FetchedServerWorktreeSnapshot
 } from './server-worktree-fetch'
 import type {
@@ -24,7 +24,12 @@ import {
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 
-type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string }
+const failedAt = new WeakMap<AbortSignal, number>()
+
+type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string; contact: AbortSignal }
+
+// A phone's retryTooLarge reads a marked server at most once per this window, however often it is sent.
+const TOO_LARGE_RETRY_COOLDOWN_MS = 30_000
 
 /** A server's pairing, runtime (a restart is a new one), protocol version and capabilities. */
 function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRelayHost): string {
@@ -35,14 +40,13 @@ function serverRowsEpoch(listing: MobileDesktopRelayListing, host: DescribedRela
 
 /** The rows under this pairing fetched last, exact or coarse; exact on a tie. */
 export function newerServerRows(
-  serverRows: Pick<ServerWorktreeRows, 'sentAt' | 'rows'>,
+  serverRows: Pick<ServerWorktreeRows, 'cached' | 'separateModeSlots'>,
   environmentId: string,
   fence: string
-): readonly MobileRelayServerWorktreeRow[] | null {
-  const coarser =
-    (serverRows.sentAt(environmentId, fence, 'coarse') ?? -1) >
-    (serverRows.sentAt(environmentId, fence) ?? -1)
-  return serverRows.rows(environmentId, fence, coarser ? 'coarse' : 'exact')
+): FetchedServerWorktreeRows | null {
+  const exact = serverRows.cached(environmentId, fence)
+  const coarse = serverRows.separateModeSlots && serverRows.cached(environmentId, fence, 'coarse')
+  return coarse && (!exact || coarse.sentAt > exact.sentAt) ? coarse : exact
 }
 
 /** Fetch only on phone requests; preserve last-known rows between them. */
@@ -57,6 +61,8 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
   // Why: such a server pays a full scan per read and still answers nothing, so a notice must not read it again.
   // Only a new epoch or a phone's retryTooLarge (its user opened the server's screen) reads it once more.
   private readonly tooLargeEpochs = new Map<string, string>()
+  // When each server's last retry was admitted, oldest first; expired ones go at the next admission, not in sync.
+  private readonly tooLargeRetriedAt = new Map<string, number>()
   // The reader fails every call on a link for one frame past its JSON structure limit, so that refusal marks a
   // server only when its next read in the same epoch gets it too.
   private readonly structureRefusals = new Map<string, string>()
@@ -100,7 +106,21 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     if (inFlight) {
       return inFlight
     }
-    if (!retryTooLarge && this.tooLargeEpochs.has(host.environmentId)) {
+    const marked = this.tooLargeEpochs.has(host.environmentId)
+    const retryAt = retryTooLarge && marked ? performance.now() : null
+    if (
+      retryAt !== null &&
+      retryAt - (this.tooLargeRetriedAt.get(host.environmentId) ?? -Infinity) >=
+        TOO_LARGE_RETRY_COOLDOWN_MS
+    ) {
+      for (const [retriedId, retriedAt] of this.tooLargeRetriedAt) {
+        if (retryAt - retriedAt < TOO_LARGE_RETRY_COOLDOWN_MS) {
+          break
+        }
+        this.tooLargeRetriedAt.delete(retriedId)
+      }
+      this.tooLargeRetriedAt.set(host.environmentId, retryAt)
+    } else if (marked) {
       const listing = await this.hosts.list()
       const joined = this.refreshing.get(key)
       if (joined) {
@@ -125,23 +145,23 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     return true
   }
 
-  rows(
+  cached(
     environmentId: string,
     fence: string,
     mode: ServerRowsMode = 'exact'
-  ): readonly MobileRelayServerWorktreeRow[] | null {
+  ): FetchedServerWorktreeRows | null {
     const cached = this.slots[mode].get(environmentId)
-    return cached && cached.fence === fence ? cached.rows : null
+    return cached?.fence === fence ? cached : null
   }
 
-  sentAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
-    const cached = this.slots[mode].get(environmentId)
-    return cached && cached.fence === fence ? cached.sentAt : null
-  }
-
-  receivedAt(environmentId: string, fence: string, mode: ServerRowsMode = 'exact'): number | null {
-    const cached = this.slots[mode].get(environmentId)
-    return cached && cached.fence === fence ? cached.receivedAt : null
+  rowsInContact(id: string, rows: FetchedServerWorktreeRows['rows'] | null): boolean {
+    const exact = this.slots.exact.get(id)
+    const cached = exact?.rows === rows ? exact : this.slots.coarse.get(id)
+    return (
+      cached?.rows === rows &&
+      !cached.contact.aborted &&
+      cached.sentAt > (failedAt.get(cached.contact) ?? -1)
+    )
   }
 
   private async fetchAsDesktop(
@@ -156,6 +176,8 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     const epoch = serverRowsEpoch(await this.hosts.list(), host)
     let refusal: 'size' | 'structure' | undefined
     try {
+      const contact = this.reads.contactSignal(host.environmentId)
+      let sentAt = performance.now()
       const read = this.reads.forServer(
         host.environmentId,
         (method, params, options) =>
@@ -165,13 +187,16 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             expected: host.identity,
             ...options,
             // A phone's row poll or a row notice, never a person's call: it must not wake an
-            // idle-stopped WSL host, reset its status wake allowance, or count as its use (E9).
+            // idle-stopped WSL host, reset its status wake allowance, or count as its use.
             background: true
           }),
         SERVER_FETCH_TIMEOUT_MS
       )
       const call: ServerRowReader = (method, params, beforeSend) =>
-        read(method, params, beforeSend).then(
+        read(method, params, () => {
+          sentAt = performance.now()
+          beforeSend?.()
+        }).then(
           // The server built its whole list and could not send it: over its reply size, or over
           // this reader's JSON limit.
           (response) => {
@@ -194,11 +219,15 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             )
           : await fetchServerWorktreeRows(host.environmentId, call)
       if (!fetched) {
+        const withdrawThrough = () => {
+          failedAt.set(contact, Math.max(sentAt, failedAt.get(contact) ?? -1))
+          return sentAt
+        }
         // A refusal from an epoch that has since changed says nothing about the server now.
         if (refusal && serverRowsEpoch(await this.hosts.list(), host) === epoch) {
           if (refusal === 'structure' && this.structureRefusals.get(host.environmentId) !== epoch) {
             this.structureRefusals.set(host.environmentId, epoch)
-            return undefined
+            return { published: false, withdrawThrough }
           }
           const published = this.tooLargeEpochs.get(host.environmentId) !== epoch
           this.tooLargeEpochs.set(host.environmentId, epoch)
@@ -209,7 +238,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
           }
           return { published }
         }
-        return undefined
+        return { published: false, withdrawThrough }
       }
       const postListing = await this.hosts.list()
       const marked = this.tooLargeEpochs.get(host.environmentId)
@@ -234,12 +263,15 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         return { published: false, listing: postListing }
       }
       // A late reply never replaces an entry it was not sent against.
+      // Only a reply becoming newest takes over the pending icon notice across slots.
+      const newest = () => newerServerRows(this, host.environmentId, fence)?.rows ?? null
+      const prior = newest()
       const published = slot.get(host.environmentId) === held
       if (published) {
         // Capture identity before dispatch; transport checks cannot see later re-pairing.
-        slot.set(host.environmentId, { fence, ...fetched })
+        slot.set(host.environmentId, { fence, contact, ...fetched })
       }
-      return { published, listing: postListing }
+      return { published, listing: postListing, snapshot: newest() === fetched.rows ? prior : null }
     } catch {
       return undefined
     }

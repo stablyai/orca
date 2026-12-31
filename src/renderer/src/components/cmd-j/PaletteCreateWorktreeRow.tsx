@@ -5,7 +5,7 @@ import { JiraIcon } from '@/components/icons/JiraIcon'
 import { CommandItem } from '@/components/ui/command'
 import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJTaskUrlCreatePreview } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
-import type { LinearIssue } from '../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 function TaskUrlProviderIcon({
@@ -150,8 +150,8 @@ export function PaletteCreateWorktreeRow({
         </>
       ) : (
         <>
-          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-dashed border-border/60 bg-muted/25 text-muted-foreground/70">
-            <Plus size={13} aria-hidden="true" />
+          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-dashed border-border/60 bg-muted/25 text-muted-foreground">
+            <Plus size={13} className="opacity-70 forced-colors:opacity-100" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[14px] font-semibold tracking-[-0.01em] text-foreground">

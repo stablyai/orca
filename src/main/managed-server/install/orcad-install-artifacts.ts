@@ -1,14 +1,14 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadAgentBrowserNativeName } from '../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { orcadAgentBrowserNativeName } from '#shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
 import {
   isOrcadExecutableArtifact,
   orcadArtifactFilenames
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
-import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneArtifactFilenames } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+import { orcadStandaloneExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import {
   joinRemotePath,
@@ -23,6 +23,7 @@ import {
   lockLocalInstallDescriptor,
   lockLocalInstallGate
 } from './remote-install-local-gate'
+import { openPosixLockDescriptor } from './posix-lock-descriptor'
 
 export const ORCAD_LOCAL_UPLOAD_DIR = '.local-uploads'
 
@@ -82,7 +83,7 @@ function sweepLocalInstallStagesCommand(host: RemoteHostPlatform, slot: string):
     `[ ! -L ${uploads} ] || exit 1;`,
     `for owner in ${uploads}/.local-upload-*.owner; do`,
     '[ -f "$owner" ] && [ ! -L "$owner" ] || continue;',
-    `( { command exec 9<>"$owner"; } || { ${lockError}; };`,
+    `( ${openPosixLockDescriptor(9, '<>', '"$owner"', false)} || { ${lockError}; };`,
     lockLocalInstallDescriptor(9, lockError, 'exit 0', false),
     'rm -rf -- "${owner%.owner}" && rm -f -- "$owner" ) || exit 1; done;'
   ].join(' ')

@@ -4,13 +4,19 @@ import {
   MarkdownPreviewImage,
   MarkdownPreviewPictureSource
 } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
+import { MarkdownPreviewTable } from '../../markdown-preview/render-tree/MarkdownPreviewTable'
 import { isExternalUrl } from '../../document-images/useLocalImageSrc'
+import {
+  reservedImageBoxStyle,
+  type ImageBox
+} from '@/components/editor/document-images/reserved-image-box'
 import { observeIpynbImageVisibility } from './ipynb-image-visibility'
 import {
   isIpynbAttachmentSrc,
   resolveIpynbAttachmentImageDataUri,
   sameIpynbAttachments
 } from './ipynb-markdown-attachments'
+import { IpynbMarkdownLink } from './IpynbMarkdownLink'
 
 type Attachments = Record<string, unknown> | undefined
 type ImageProps = React.ComponentProps<'img'> & ExtraProps
@@ -51,23 +57,10 @@ function IpynbAttachmentImage({
   return <img {...props} src={dataUri} alt={alt ?? ''} />
 }
 
-type ImageBox = { width: number; height: number }
-
 function renderedImageBox(image: HTMLImageElement): ImageBox | undefined {
   const { offsetWidth: width, offsetHeight: height } = image
   const shown = image.hasAttribute('src') && image.complete && width > 0 && height > 0
   return shown ? { width, height } : undefined
-}
-
-// Why: a source-less <img> with alt text lays out as inline text and ignores its size. An
-// inline-block with clipped overflow sits on the line exactly as the loaded image did.
-function reservedImageBoxStyle(box: ImageBox): React.CSSProperties {
-  return {
-    display: 'inline-block',
-    overflow: 'hidden',
-    width: box.width,
-    aspectRatio: `${box.width} / ${box.height}`
-  }
 }
 
 function IpynbViewportLocalImage({
@@ -88,9 +81,10 @@ function IpynbViewportLocalImage({
       return
     }
     return observeIpynbImageVisibility(node, (isVisible) => {
-      const box = isVisible ? undefined : renderedImageBox(node)
+      const box = renderedImageBox(node)
       if (box) {
-        setReservedBox(box)
+        // An image that returns before it was unloaded fires no load event to release its box.
+        setReservedBox(isVisible ? undefined : box)
       }
       setInViewport(isVisible)
     })
@@ -102,6 +96,7 @@ function IpynbViewportLocalImage({
       ref={imgRef}
       src={inViewport ? props.src : undefined}
       style={reservedBox ? { ...style, ...reservedImageBoxStyle(reservedBox) } : style}
+      onSourceFailed={() => setReservedBox(undefined)}
       onLoad={(event) => {
         setReservedBox(undefined)
         onLoad?.(event)
@@ -131,5 +126,7 @@ function IpynbMarkdownImage({ node: _node, ...props }: ImageProps): React.JSX.El
 // Why: a stable component set, so edits don't rebuild the markdown pipeline or remount images.
 export const IPYNB_MARKDOWN_CELL_COMPONENTS: Components = {
   img: IpynbMarkdownImage,
-  source: MarkdownPreviewPictureSource
+  source: MarkdownPreviewPictureSource,
+  a: IpynbMarkdownLink,
+  table: MarkdownPreviewTable
 }

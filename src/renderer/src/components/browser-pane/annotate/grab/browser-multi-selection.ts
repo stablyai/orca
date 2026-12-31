@@ -1,8 +1,8 @@
 import {
   GRAB_BUDGET,
   type BrowserGrabPayload
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export function elementSelectionKey(payload: BrowserGrabPayload): string {
   const fullPath = payload.target.fullPath

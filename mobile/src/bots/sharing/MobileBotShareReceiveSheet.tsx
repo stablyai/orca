@@ -1,12 +1,19 @@
 // New bot › From a link on the phone: paste a link, read its review, then make your copy. Nothing is
 // created until Create. The desktop's BotShareReceiveFlow, review and New bot from a link.
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import { Text, View } from 'react-native'
-import type { BotAgent } from '../../../../src/shared/bot-types'
-import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
+import type { BotAgent } from '#shared/bot-types'
+import { reviewFlagSpots } from '#shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -17,10 +24,10 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { ListedBot, PhoneBot } from '../host-bots-operations'
+import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botShareDate, botShareErrorMessage } from './bot-share-copy'
 import { MobileBotSharePasteLink } from './MobileBotSharePasteLink'
 import {
@@ -36,6 +43,7 @@ import {
 } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
 import { keptToolTicks } from './bot-share-tool-ticks'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Step =
   | { kind: 'paste' }
@@ -57,6 +65,8 @@ export function MobileBotShareReceiveSheet(props: {
   pickerNote: ReactNode
   /** The computer is reachable and has said which agents it has. */
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onBack: () => void
   onClose: () => void
   onAfterClose?: () => void
@@ -137,15 +147,17 @@ export function MobileBotShareReceiveSheet(props: {
   }, [client])
 
   // Back walks up: a page, then the review, then the paste field, then New bot.
-  const back = permissionsOpen
-    ? () => setPermissionsOpen(false)
-    : nav.length > 0
-      ? () => setNav((current) => current.slice(0, -1))
-      : step.kind === 'create'
-        ? () => setStep({ kind: 'review', review: step.review, updated: false })
-        : step.kind === 'paste'
-          ? null
-          : () => setStep({ kind: 'paste' })
+  const back = props.creating
+    ? () => {}
+    : permissionsOpen
+      ? () => setPermissionsOpen(false)
+      : nav.length > 0
+        ? () => setNav((current) => current.slice(0, -1))
+        : step.kind === 'create'
+          ? () => setStep({ kind: 'review', review: step.review, updated: false })
+          : step.kind === 'paste'
+            ? null
+            : () => setStep({ kind: 'paste' })
   // Only while shown: a picker over it holds Back, and it claims again when it comes back.
   const claim = props.visible ? back : null
   useBottomDrawerModalHostBackClaim(claim)
@@ -166,7 +178,10 @@ export function MobileBotShareReceiveSheet(props: {
         <MobileBotSharePasteLink
           reachable={client !== null}
           value={link}
-          setValue={setLink}
+          setValue={(link) => {
+            setError(null)
+            setLink(link)
+          }}
           error={error}
           onBack={props.onBack}
           onLink={(shareId) => {
@@ -183,12 +198,11 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.fromLink', 'From a link')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
-          <View style={styles.loading}>
-            <LoadingSpinner size={20} color={colors.textMuted} />
-          </View>
+          <WaitSpinner color={colors.textMuted} style={styles.loading} />
         </>
       )
       break
@@ -233,7 +247,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.stopped', 'This link no longer works')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <SettingsNote>
@@ -261,6 +276,8 @@ export function MobileBotShareReceiveSheet(props: {
           pickerRows={props.pickerRows}
           pickerNote={props.pickerNote}
           ready={props.ready}
+          creating={props.creating}
+          setCreating={props.setCreating}
           onStep={setStep}
           onReviewAgain={reviewAgain}
           onCreated={props.onCreated}
@@ -268,14 +285,16 @@ export function MobileBotShareReceiveSheet(props: {
       )
       break
   }
+  const page = `${step.kind}:${nav.length}:${permissionsOpen}`
   return (
     <BottomDrawer
       visible={props.visible}
+      dismissible={!props.creating}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
-      scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}
+      scrollResetKey={page}
     >
-      {body}
+      <Fragment key={page}>{body}</Fragment>
     </BottomDrawer>
   )
 }
@@ -296,6 +315,8 @@ function ReviewSteps(props: {
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onStep: (step: Step) => void
   onReviewAgain: (shareId: string) => void
   onCreated: (bot: PhoneBot) => void
@@ -303,7 +324,7 @@ function ReviewSteps(props: {
   const t = useMobileTranslation()
   const { step, nav } = props
   const { review } = step
-  const spots = useMemo(() => reviewFlagSpots(review), [review])
+  const spots = useMemo(() => reviewFlagSpots(review, t), [review, t])
   const ctx = {
     review,
     spots,
@@ -326,6 +347,8 @@ function ReviewSteps(props: {
         pickerRows={props.pickerRows}
         pickerNote={props.pickerNote}
         ready={props.ready}
+        creating={props.creating}
+        setCreating={props.setCreating}
         onBack={() => props.onStep({ kind: 'review', review, updated: false })}
         onMoved={(why) =>
           props.onStep(
@@ -364,7 +387,8 @@ function ReviewSteps(props: {
         title={t('bots.share.receive.sharedBot', 'Shared bot')}
         onBack={{
           label: t('bots.share.receive.fromLink', 'From a link'),
-          onPress: () => props.onStep({ kind: 'paste' })
+          onPress: () => props.onStep({ kind: 'paste' }),
+          disabled: props.creating
         }}
       />
       <MobileBotShareReviewOverview

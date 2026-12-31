@@ -1,5 +1,5 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { TerminalInputAckKind } from '../../../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { TerminalInputAckKind } from '#shared/terminal/stream/terminal-stream-protocol'
 import type { RemoteRuntimeMultiplexedTerminal } from '../../../../../runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
 import {
   isSameRemoteRuntimeInputEndpoint,
@@ -7,19 +7,19 @@ import {
 } from './remote-runtime-recovery-input-hold'
 
 // Bound retained outage input; dropping its prefix also forbids replaying later command suffixes.
-export const REMOTE_RUNTIME_INPUT_JOURNAL_MAX_CODE_UNITS = 1024 * 1024
+const REMOTE_RUNTIME_INPUT_JOURNAL_MAX_CODE_UNITS = 1024 * 1024
 
 // Back off host refusals because each retry costs a round trip while the PTY is unwritable.
-export const REMOTE_RUNTIME_INPUT_RESEND_BACKOFF_MS: readonly number[] = [
+const REMOTE_RUNTIME_INPUT_RESEND_BACKOFF_MS: readonly number[] = [
   100, 250, 500, 1000, 2000, 4000, 8000
 ]
 // Resend stalled ACKs safely because the host deduplicates by sequence.
-export const REMOTE_RUNTIME_INPUT_ACK_STALL_MS = 5000
+const REMOTE_RUNTIME_INPUT_ACK_STALL_MS = 5000
 // Persistent unwritable/stale handles need remount after the bounded refusal ladder.
-export const REMOTE_RUNTIME_INPUT_REFUSAL_ROUNDS_BEFORE_ESCALATION =
+const REMOTE_RUNTIME_INPUT_REFUSAL_ROUNDS_BEFORE_ESCALATION =
   REMOTE_RUNTIME_INPUT_RESEND_BACKOFF_MS.length + 1
 
-export type RemoteRuntimeInputStream = Pick<
+type RemoteRuntimeInputStream = Pick<
   RemoteRuntimeMultiplexedTerminal,
   'sendInput' | 'inputLedgerId'
 >
@@ -32,7 +32,7 @@ export type RemoteRuntimeInputSegment = {
 }
 
 /** Replay unacked input in order from cumulative host ACKs across stream replacement/stalls; withdrawn, stale-reply or over-budget slots resend empty so later sequence numbers can advance. */
-export type RemoteRuntimeInputJournal = {
+type RemoteRuntimeInputJournal = {
   readonly sessionId: string
   /** Assigns the next sequences to `segments` and sends them, after any input `stream` still owes. */
   send: (
@@ -62,6 +62,8 @@ export function createRemoteRuntimeInputJournal(deps: {
   } | null
   /** Called once per stall when the host keeps refusing input with no progress. */
   onRefusalsPersist?: () => void
+  /** The next stream belongs to another terminal or a restarted host, which never gets earlier input. */
+  onHostReplaced?: (droppedInput: boolean) => void
 }): RemoteRuntimeInputJournal {
   const sessionId = createBrowserUuid()
   let bound: { endpoint: RemoteRuntimeInputEndpoint; ledgerId: string } | null = null
@@ -82,6 +84,8 @@ export function createRemoteRuntimeInputJournal(deps: {
     waiters.delete(seq)
   }
 
+  const hasUnacknowledgedInput = (): boolean => entries.some((entry) => entry.text.length > 0)
+
   const dropEntries = (): void => {
     for (const entry of entries) {
       settle(entry.seq, false)
@@ -100,8 +104,10 @@ export function createRemoteRuntimeInputJournal(deps: {
       (!isSameRemoteRuntimeInputEndpoint(bound.endpoint, endpoint) || bound.ledgerId !== ledgerId)
     ) {
       // New terminal/runtime ledgers lack dedup history; skip old writes and start their sequence at fresh input to avoid duplicates (#10065).
+      const droppedInput = hasUnacknowledgedInput()
       dropEntries()
       ackedSeq = nextSeq - 1
+      deps.onHostReplaced?.(droppedInput)
     }
     bound = { endpoint, ledgerId }
   }
@@ -245,9 +251,7 @@ export function createRemoteRuntimeInputJournal(deps: {
         waiters.set(seq, resolve)
       })
     },
-    hasUnacknowledgedInput() {
-      return entries.some((entry) => entry.text.length > 0)
-    },
+    hasUnacknowledgedInput,
     cancel(seq) {
       const index = entries.findIndex((entry) => entry.seq === seq)
       if (index !== -1) {

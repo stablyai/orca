@@ -2,13 +2,16 @@ import { performance } from 'node:perf_hooks'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
-import { DAEMON_ENDPOINT_LOST_MESSAGE } from '../endpoint/publication/daemon-endpoint-ownership'
+import { DaemonConnectionError } from '../protocol/daemon-connection-error'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type {
   DaemonPtySpawnPreparations,
   PendingPtySpawnPreparation
 } from './daemon-pty-spawn-preparations'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyDaemonSessionFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import type { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
@@ -16,17 +19,17 @@ import type {
   CreateOrAttachOptions,
   CreateOrAttachResult
 } from '../terminal-host/terminal-host-create-contract'
+import { setXtermFastPath } from '../emulation/xterm-fast-path-switch'
 import type { TerminalHost } from '../terminal-host/terminal-host'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import '../../../shared/terminal/pty/ingress/pty-startup-ingress'
-import { parsePtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { parsePtyStartupIngressIntent } from '#shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import {
   isAgentSessionExecutionClaim,
   isAgentSessionSurfaceBinding
-} from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
-import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { getLastRustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
 import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
@@ -74,7 +77,7 @@ export class DaemonTerminalAdmission {
   async createOrAttach(clientId: string, request: CreateOrAttachRequest): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     if (!this.options.isAcceptingWork()) {
-      throw new Error('Daemon temporarily unavailable; reconnect')
+      throw new DaemonConnectionError('daemon_unavailable')
     }
     if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
       throw new Error('Daemon client connection is incomplete; reconnect')
@@ -83,7 +86,7 @@ export class DaemonTerminalAdmission {
     const attachOnly = payload.attachOnly === true
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
       this.options.requestEndpointRetirement()
-      throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
+      throw new DaemonConnectionError('endpoint_lost')
     }
     this.createOrAttachInFlight++
     let routedSessionId = payload.sessionId
@@ -115,6 +118,9 @@ export class DaemonTerminalAdmission {
           : payload.historySeed !== undefined
             ? [payload.historySeed]
             : undefined
+      if (typeof payload.xtermFastPath === 'boolean') {
+        setXtermFastPath(payload.xtermFastPath)
+      }
       result = await this.options.host.createOrAttach({
         sessionId: payload.sessionId,
         cols: payload.cols,
@@ -165,15 +171,28 @@ export class DaemonTerminalAdmission {
     }
 
     routedSessionId = result.agentSessionEnsure?.owner.ptyId ?? payload.sessionId
+    const previousClientId = this.options.attachments.clientIdForSession(routedSessionId)
     if (
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
       client.streamSocket === null
     ) {
       this.options.host.detach(routedSessionId, result.attachToken)
+      notifyDaemonSessionFocusInvalidated(
+        this.options.streamDataBatcher,
+        previousClientId,
+        clientId,
+        routedSessionId
+      )
       throw new TerminalAttachCanceledError(routedSessionId)
     }
     this.options.attachments.attach(routedSessionId, clientId, result.attachToken)
+    notifyDaemonSessionFocusInvalidated(
+      this.options.streamDataBatcher,
+      previousClientId,
+      clientId,
+      routedSessionId
+    )
     this.options.streamDataBatcher.refreshSessionDroppability(routedSessionId)
     if (this.options.transientFactRelay.isBackgrounded(routedSessionId)) {
       this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {

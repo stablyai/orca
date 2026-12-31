@@ -1,4 +1,4 @@
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createKeyedTrailingEdgeCoalescer,
   type KeyedTrailingEdgeCoalescer
@@ -14,9 +14,9 @@ import { HeldNotices, type HeldNotice, type RowNoticeGate } from './mobile-relay
 const ROWS_FLUSH_MS = 500
 const ROWS_MAX_WAIT_MS = 2000
 // An active Home observer re-reads within its 3 s floor; no follow-up read means no phone is watching.
-export const UNACKNOWLEDGED_NOTICE_RELEASE_MS = 15_000
+const UNACKNOWLEDGED_NOTICE_RELEASE_MS = 15_000
 // A phone without row notices polls a server's rows every 3 s; this spans one missed poll.
-export const PLAIN_POLL_WINDOW_MS = 10_000
+const PLAIN_POLL_WINDOW_MS = 10_000
 
 /** The phone connection reading a server's rows, and where its release runs when it closes. */
 export type RelayPhoneReader = {
@@ -43,6 +43,8 @@ type OpenWatch = {
   // performance.now() of its ready or last heard change; null until ready.
   quietSince: number | null
 }
+
+export type RelayRowsWatch = Readonly<Pick<WatchedServer, 'host'>>
 
 type WatchedServer = {
   host: DescribedRelayHost
@@ -81,7 +83,7 @@ export class RelayHostRowsAnnouncer {
         if (!server) {
           return
         }
-        const held = this.sources.noticeGate?.(environmentId, this.heldByPlainReader(server.host))
+        const held = this.sources.noticeGate?.(server.host, this.heldByPlainReader(server.host))
         if (held) {
           this.announceAfterRead(server.host, held, true)
         } else {
@@ -198,6 +200,15 @@ export class RelayHostRowsAnnouncer {
     })
   }
 
+  watchFor(id: string, state: 'held' | 'live'): RelayRowsWatch | undefined {
+    const server = this.servers.get(id)
+    return server && (state === 'held' || this.watching(server)) ? server : undefined
+  }
+
+  iconNotice(host: DescribedRelayHost, action: 'schedule' | 'cancel' | 'flush' = 'schedule'): void {
+    this.coalescer[action](host.environmentId)
+  }
+
   private announce(server: WatchedServer): void {
     this.changed(toRuntimeExecutionHostId(server.host.environmentId))
     this.armUnacknowledgedRelease(server.host.environmentId, server)
@@ -244,10 +255,12 @@ export class RelayHostRowsAnnouncer {
       (described) => {
         for (const [key, server] of dropped) {
           const host = described.find((entry) => entry.environmentId === key)
-          if (host?.health === 'available' && this.servers.get(key) === server) {
-            if (!this.watching(server)) {
-              this.open(server, host, true)
-            }
+          if (
+            host?.health === 'available' &&
+            this.servers.get(key) === server &&
+            !this.watching(server)
+          ) {
+            this.open(server, host, true)
           }
         }
       },

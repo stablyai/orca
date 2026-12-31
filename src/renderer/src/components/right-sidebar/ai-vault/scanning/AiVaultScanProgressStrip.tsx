@@ -11,9 +11,8 @@ import { cn } from '@/lib/class-names'
 import type {
   AiVaultScanAgentProgress,
   AiVaultScanProgress
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-progress'
-import '../session-list/ai-vault-session-filters'
-import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+} from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { agentLabel } from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import { formatTimeAgo } from '../session-list/ai-vault-session-time'
 
 // Why: interpolated so locales place the emphasized count; U+0000 never appears in copy.
@@ -45,16 +44,12 @@ function databaseCountLabel(count: number, t: Translate = translate, intlLocale?
 function stripSentence(progress: AiVaultScanProgress, t: Translate = translate): string {
   const value0 = EMPHASIS_TOKEN
   switch (progress.stage) {
+    // Names the session list, so the count never reads as full-text indexing.
     case 'finding':
-      return t(
-        'auto.components.right.sidebar.AiVaultScanProgressStrip.scanning',
-        'Scanning {{value0}}',
-        { value0 }
-      )
     case 'reading':
       return t(
-        'auto.components.right.sidebar.AiVaultScanProgressStrip.checking',
-        'Checking {{value0}}',
+        'auto.components.right.sidebar.AiVaultScanProgressStrip.loadingSessions',
+        'Loading sessions: {{value0}}',
         { value0 }
       )
     case 'finished':

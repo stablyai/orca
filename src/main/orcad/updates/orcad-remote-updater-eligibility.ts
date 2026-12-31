@@ -1,5 +1,5 @@
 // Cheap install facts only: nothing here may import the archive, staging or updater graph.
-import { access, constants, mkdir, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { access, constants, mkdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
@@ -24,12 +24,13 @@ import {
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
 import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
 import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
-import type {
-  gcStandaloneOrcadSlots,
-  stageAndPreflightOrcadRelease
-} from './orcad-remote-updater-staging'
+import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
+import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
+import {
+  setRemoteServerUpdaterUnavailable,
+  type RemoteServerUpdateScheduleHost
+} from '../../runtime/hosts/management/remote-server-updater'
 import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
@@ -73,7 +74,7 @@ export async function probeOrcadRemoteStoreWritable(
   }
 }
 
-/** Node base tarballs, a desktop package's unpacked server (`package-template`) and `activated-slot` are eligible for supervised updates; `standalone-bun` and `none` are not. */
+/** Every kind but `none` is eligible for supervised updates. */
 export type StandaloneOrcadInstallKind =
   | 'node-tarball'
   | 'package-template'
@@ -133,6 +134,8 @@ export type OrcadRemoteUpdaterController = {
     runtimeId: string,
     options?: RemoteServerUpdateInstallOptions
   ) => Promise<RemoteServerUpdateInstallResult>
+  /** Keeps itself updated from now until close. */
+  startSchedule: (host: RemoteServerUpdateScheduleHost) => void
   close: () => Promise<void>
 }
 
@@ -203,10 +206,7 @@ export async function configureOrcadRemoteUpdaterForLaunch(
   }
   try {
     const kind = await classifyStandaloneOrcadInstall(options.installRoot, options.userDataPath)
-    if (
-      (kind !== 'node-tarball' && kind !== 'package-template' && kind !== 'activated-slot') ||
-      !(await probeOrcadRemoteStoreWritable(options.userDataPath))
-    ) {
+    if (kind === 'none' || !(await probeOrcadRemoteStoreWritable(options.userDataPath))) {
       markManualStandalone()
       return false
     }
@@ -247,6 +247,26 @@ export async function readInitialOrcadUpdateStatus(userDataPath: string): Promis
     // No readable notice: nothing failed that a client is waiting on.
   }
   return { state: 'idle' }
+}
+
+/** Every version that failed to install here. A client's check clears the note above, so they are kept
+ *  apart: a self-updating server must not restart onto one again. */
+export async function rememberFailedOrcadVersion(
+  userDataPath: string,
+  initial: UpdateStatus
+): Promise<ReadonlySet<string>> {
+  const path = join(userDataPath, ORCAD_REMOTE_DIRNAME, 'failed-update-versions')
+  const saved = await readFile(path, 'utf8').catch(() => '')
+  const versions = new Set(saved.split('\n').filter(Boolean))
+  if (initial.state === 'error' && initial.version && !versions.has(initial.version)) {
+    versions.add(initial.version)
+    await writeFile(path, `${[...versions].join('\n')}\n`, { mode: 0o600 }).catch(
+      (error: unknown) => {
+        console.warn('[orcad] Could not remember the version that failed to install:', error)
+      }
+    )
+  }
+  return versions
 }
 
 /** Durable before the reply: the supervisor acts on this file once this server has stopped. */

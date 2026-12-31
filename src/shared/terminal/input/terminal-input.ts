@@ -13,16 +13,6 @@ export function getTerminalInputByteLength(text: string): number {
   return measureUtf8ByteLength(text).byteLength
 }
 
-export function assertTerminalInputWithinLimit(
-  text: string,
-  maxBytes = TERMINAL_INPUT_MAX_BYTES
-): string {
-  if (isTerminalInputTooLarge(text, maxBytes)) {
-    throw new Error(TERMINAL_INPUT_TOO_LARGE_ERROR)
-  }
-  return text
-}
-
 export function isTerminalInputTooLarge(
   text: string,
   maxBytes = TERMINAL_INPUT_MAX_BYTES

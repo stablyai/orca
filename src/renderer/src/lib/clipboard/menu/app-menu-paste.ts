@@ -1,7 +1,7 @@
 import {
   isClipboardTextTooLargeError,
   type ReadClipboardTextOptions
-} from '../../../../../shared/clipboard/clipboard-text'
+} from '#shared/clipboard/clipboard-text'
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '../../text-input/paste/text-control-paste-model'
 import { pasteTextIntoTextControl } from '../../text-input/paste/text-control-paste'
 import { createTextControlRejectedResult } from '../../text-input/paste/text-control-paste-diagnostics'
@@ -14,7 +14,7 @@ export const APP_MENU_PASTE_EVENT = 'orca-app-menu-paste'
 
 type ResolvedTargetNativePasteReason = 'clipboard-read-failed' | 'no-clipboard-text' | 'small-text'
 
-export type AppMenuPasteRequestResult =
+type AppMenuPasteRequestResult =
   | { status: 'handled'; target: 'terminal' | 'text-control' }
   | { status: 'native-fallback'; reason: 'no-owned-target' | ResolvedTargetNativePasteReason }
   | {
@@ -24,7 +24,7 @@ export type AppMenuPasteRequestResult =
       redactedDiagnostic: string
     }
 
-export type AppMenuPasteRequestDeps = {
+type AppMenuPasteRequestDeps = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
   dispatchOwnedPasteEvent?: (mode: 'paste' | 'paste-and-match-style') => boolean

@@ -1,18 +1,43 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { availableParallelism } from 'node:os'
+import { join, posix } from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
-import { baseRuleId, scanAstGrep } from '../../structural-scan/ast-grep-scan.mjs'
+import { parse, parseAllDocuments } from 'yaml'
+import {
+  AST_GREP_CONFIG,
+  AST_GREP_SCAN_PATHS,
+  baseRuleId,
+  scanAstGrep
+} from '../../structural-scan/ast-grep-scan.mjs'
 import { resolvePullRequestDiffBase } from '../../../git/pr-diff-base/git-pull-request-diff-base.mjs'
-import { listTrackedFiles, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  listTrackedFiles,
+  parseCountBaseline,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Count each flaky-test rule per file so fixing one pattern cannot pay for adding another.
 
 const BASELINE_PATH = 'config/flaky-test-pattern-baseline.txt'
 const RULE_FILTER = '^test-'
 const FLAKY_RULE = new RegExp(RULE_FILTER)
+// A change to any of these can move counts in files the change did not touch.
+const FULL_SCAN_INPUTS = [
+  BASELINE_PATH,
+  AST_GREP_CONFIG,
+  'config/ast-grep',
+  'config/scripts/git/pr-diff-base',
+  'config/scripts/static-analysis/ratchet-baseline',
+  'config/scripts/static-analysis/ratchets/test-quality',
+  'config/scripts/static-analysis/structural-scan'
+]
+// Windows caps a command line near 32K characters; past this, scan the whole tree.
+const MAX_PATH_ARGUMENT_CHARS = 24_000
+// Concurrent agents share a host; ast-grep otherwise takes every core.
+const LOCAL_SCAN_THREADS = Math.min(4, availableParallelism())
 const HEADER = [
   '# Flaky-test pattern findings per rule and file (config/ast-grep/rules/flaky-tests).',
   '# This is a RATCHET: counts may only go DOWN. Run `pnpm lint:ast-grep:flaky-tests` to list them.',
@@ -32,14 +57,128 @@ export function countFindings(matches, isTracked = () => true) {
   return counts
 }
 
+/** Globs covering every `test-*` rule's `files`; null when one is unscoped or cannot be a `--globs` value. */
+function flakyRuleGlobs(root) {
+  const { ruleDirs } = parse(readFileSync(join(root, AST_GREP_CONFIG), 'utf8'))
+  const globs = new Set()
+  for (const ruleDir of ruleDirs) {
+    const directory = join(root, posix.dirname(AST_GREP_CONFIG), ruleDir)
+    const names = readdirSync(directory, { recursive: true }).map(String)
+    for (const name of names.filter((file) => /\.ya?ml$/.test(file))) {
+      for (const document of parseAllDocuments(readFileSync(join(directory, name), 'utf8'))) {
+        const rule = document.toJS()
+        if (!FLAKY_RULE.test(rule?.id)) {
+          continue
+        }
+        // `--globs` anchors a pattern with a slash, so only `**/` means the same in both places.
+        if (!rule.files?.length || !rule.files.every((glob) => glob?.startsWith?.('**/'))) {
+          return null
+        }
+        rule.files.forEach((glob) => globs.add(glob))
+      }
+    }
+  }
+  return globs.size > 0 ? [...globs] : null
+}
+
+/** Tracked files ast-grep's own walk reaches; `--globs` and explicit paths bypass its ignore rules. */
+function listWalkedFiles(root, pathspecs) {
+  const ignored = new Set(
+    listTrackedFiles(root, ['--cached', '--ignored', '--exclude-standard', '--', ...pathspecs])
+  )
+  return new Set(
+    listTrackedFiles(root, ['--', ...pathspecs]).filter(
+      (file) => !ignored.has(file) && !/(?:^|\/)\./.test(file)
+    )
+  )
+}
+
 /** `matches` may come from an unfiltered scan another gate shares; only `test-*` rules count. */
 export function collectFlakyTestPatternCounts(root = process.cwd(), matches = undefined) {
-  // Tracked files only, so untracked scratch never changes the baseline.
-  const tracked = new Set(listTrackedFiles(root, []))
-  const flaky = (matches ?? scanAstGrep(root, { filter: RULE_FILTER })).filter((match) =>
-    FLAKY_RULE.test(match.ruleId)
+  if (matches) {
+    // Tracked files only, so untracked scratch never changes the baseline.
+    const tracked = new Set(listTrackedFiles(root, []))
+    return countFindings(
+      matches.filter((match) => FLAKY_RULE.test(match.ruleId)),
+      (file) => tracked.has(file)
+    )
+  }
+  const found = scanAstGrep(root, {
+    filter: RULE_FILTER,
+    globs: flakyRuleGlobs(root) ?? [],
+    threads: process.env.CI ? undefined : LOCAL_SCAN_THREADS
+  })
+  const walked = listWalkedFiles(root, AST_GREP_SCAN_PATHS)
+  return countFindings(found, (file) => walked.has(file))
+}
+
+function isRegularFile(path) {
+  try {
+    return lstatSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** Fresh counts for changed files over the baseline's own rows; null when only a full scan will do. */
+function collectChangedFileCounts(root, change) {
+  if (process.env.CI || !change || changesFullScanInput(root, change)) {
+    return null
+  }
+  const globs = flakyRuleGlobs(root) ?? ['**']
+  const candidates = [...change.files.keys()].filter(
+    (file) =>
+      AST_GREP_SCAN_PATHS.some((directory) => file.startsWith(`${directory}/`)) &&
+      globs.some((glob) => posix.matchesGlob(file, glob)) &&
+      isRegularFile(join(root, file))
   )
-  return countFindings(flaky, (file) => tracked.has(file))
+  if (candidates.reduce((total, file) => total + file.length + 1, 0) > MAX_PATH_ARGUMENT_CHARS) {
+    return null
+  }
+  const walked =
+    candidates.length > 0
+      ? listWalkedFiles(
+          root,
+          candidates.map((file) => `:(literal)${file}`)
+        )
+      : new Set()
+  const paths = candidates.filter((file) => walked.has(file))
+  // With no path argument ast-grep would scan the whole directory.
+  const found =
+    paths.length > 0
+      ? scanAstGrep(root, { filter: RULE_FILTER, paths, threads: LOCAL_SCAN_THREADS })
+      : []
+  const baseline = parseCountBaseline(readFileSync(join(root, BASELINE_PATH), 'utf8'))
+  return new Map([
+    ...[...baseline].filter(([key]) => !change.files.has(keyFile(key))),
+    ...countFindings(found)
+  ])
+}
+
+function astGrepVersion(packageJson) {
+  return JSON.parse(packageJson).devDependencies?.['@ast-grep/cli']
+}
+
+function changesFullScanInput(root, { base, files }) {
+  const isInput = (file) =>
+    FULL_SCAN_INPUTS.some((input) => file === input || file.startsWith(`${input}/`))
+  // `git diff` omits untracked files, but ast-grep already loads an untracked rule.
+  if (
+    [...files.keys()].some(isInput) ||
+    listTrackedFiles(root, ['--others', '--exclude-standard', '--', ...FULL_SCAN_INPUTS]).length > 0
+  ) {
+    return true
+  }
+  if (!files.has('package.json')) {
+    return false
+  }
+  try {
+    const previous = git(root, ['show', `${base}:package.json`])
+    const current = readFileSync(join(root, 'package.json'), 'utf8')
+    return astGrepVersion(previous) !== astGrepVersion(current)
+  } catch {
+    return true
+  }
 }
 
 function git(root, args, options = {}) {
@@ -53,7 +192,14 @@ function git(root, args, options = {}) {
   })
 }
 
+// Loaded on demand: most changes never need a parse.
+let typescript
+function loadTypeScript() {
+  return (typescript ??= createRequire(import.meta.url)('typescript-api'))
+}
+
 function maskStaticImportPaths(file, bytes) {
+  const ts = loadTypeScript()
   const text = bytes.toString('utf8')
   if (!Buffer.from(text).equals(bytes)) {
     return null
@@ -89,7 +235,7 @@ function changesOnlyStaticImportPaths(root, base, file) {
 }
 
 // Scope enforcement to changed files so unrelated merges cannot invalidate every PR's baseline.
-export function listChangedFiles(root = process.cwd()) {
+function resolveChange(root) {
   if (process.env.ORCA_FLAKY_TEST_RATCHET_ALL === '1') {
     return null
   }
@@ -109,32 +255,48 @@ export function listChangedFiles(root = process.cwd()) {
     return null
   }
   const entries = git(root, ['diff', '--name-status', '--no-renames', '-z', base]).split('\0')
-  const changed = new Set()
+  const files = new Map()
   for (let index = 0; index + 1 < entries.length; index += 2) {
-    const status = entries[index]
-    const file = entries[index + 1]
-    if (status !== 'M' || !changesOnlyStaticImportPaths(root, base, file)) {
-      changed.add(file)
-    }
+    files.set(entries[index + 1], entries[index])
   }
-  return changed
+  return { base, files }
 }
 
-export function changedFileScope(changed) {
-  if (!changed) {
+function keyFile(key) {
+  return key.slice(key.indexOf(':') + 1)
+}
+
+// Parses a file only when one of its rows is compared, since few changed files have one.
+function changedFileScope(root, change) {
+  if (!change) {
     return undefined
   }
-  return (key) => changed.has(key.slice(key.indexOf(':') + 1))
+  const { base, files } = change
+  const inScope = new Map()
+  return (key) => {
+    const file = keyFile(key)
+    if (!files.has(file)) {
+      return false
+    }
+    if (!inScope.has(file)) {
+      inScope.set(file, files.get(file) !== 'M' || !changesOnlyStaticImportPaths(root, base, file))
+    }
+    return inScope.get(file)
+  }
 }
 
 export function main(root = process.cwd(), arg = undefined, matches = undefined) {
+  // Pruning rewrites the whole baseline, so it needs every file's count.
+  const change = arg === '--prune' ? null : resolveChange(root)
   return runCountRatchet(
     {
       name: 'flaky-test-pattern',
       baselinePath: BASELINE_PATH,
       header: HEADER,
-      collect: (dir) => collectFlakyTestPatternCounts(dir, matches),
-      scope: (dir) => changedFileScope(listChangedFiles(dir)),
+      collect: (dir) =>
+        (matches ? null : collectChangedFileCounts(dir, change)) ??
+        collectFlakyTestPatternCounts(dir, matches),
+      scope: (dir) => changedFileScope(dir, change),
       unit: 'flaky-test finding(s)',
       fix: [
         'Wait on the condition (expect.poll, vi.waitFor, locator assertions) instead of sleeping or',

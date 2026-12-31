@@ -2,16 +2,16 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import {
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { resolveWorkspaceCleanupRemovalHostId } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/execution-host/execution-host'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import { resolveWorkspaceCleanupRemovalHostId } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   resolveWorktreeOperationRouteForHost,
   type WorktreeOperationRouteState
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import { resolveSshWorkspaceForget } from '@/components/sidebar/workspace-actions/deletion/ssh-workspace-forget-resolution'
 
-export type WorkspaceCleanupForgetEligibilityState = WorktreeOperationRouteState & {
+type WorkspaceCleanupForgetEligibilityState = WorktreeOperationRouteState & {
   sshTargetLabels: ReadonlyMap<string, string>
 }
 

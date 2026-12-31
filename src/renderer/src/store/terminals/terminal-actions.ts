@@ -1,5 +1,7 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalState } from './terminal-state'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabSplitTarget } from '../slices/tabs/tabs-slice-contract'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -23,15 +25,14 @@ import type {
 import type {
   NativeChatLaunchDraft,
   NativeChatLaunchPrompt
-} from '@/components/native-chat/drafts/native-chat-launch-prompt'
-import type { AgentStatusWorktreeShutdownReason } from '../slices/agent-status/contracts/agent-status-contract'
+} from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import type {
   TerminalTabCloseReason,
   TerminalTabRetirementPlan
 } from './retirement/terminal-tab-retirement'
 import type {
   AccountRestartAgent,
-  TerminalTabCreateOptions,
+  TerminalCreationExecutionFacts,
   AutomaticAgentResumeClaim,
   CodexRestartConsent,
   CodexRestartNotice,
@@ -42,6 +43,8 @@ import type {
 export type HostTerminalStop =
   | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
   | { failed: true; stoppedPtyIds: readonly string[] }
+
+export type RetainedTerminalWorkspace = 'shared' | 'replaced'
 
 export type TerminalActions = {
   setTerminalStartupRestorationReady: (value: boolean) => void
@@ -74,12 +77,39 @@ export type TerminalActions = {
     worktreeId: string,
     targetGroupId?: string,
     shellOverride?: string,
-    options?: TerminalTabCreateOptions
+    options?: {
+      pendingActivationSpawn?: boolean
+      initialPtyId?: string
+      executionFacts?: TerminalCreationExecutionFacts
+      /** Stable leaf identity: an already-live pane's, or a host launch's pane before its process. */
+      initialLeafId?: string
+      /** Published atomically with the tab so its first mount cannot spawn a bare shell. */
+      pendingStartup?: TerminalState['pendingStartupByTabId'][string]
+      /** The first terminal's cwd only, published with the tab so whoever starts it reads it. */
+      initialCwd?: string
+      /** Published atomically with pendingStartup for automatic resume ownership. */
+      automaticResumeClaim?: AutomaticAgentResumeClaim
+      activate?: boolean
+      /** Places the new tab immediately after this in-group tab on initial draw and in main. */
+      afterTabId?: string
+      /** Creates the tab in a new split group instead of targetGroupId. */
+      split?: TabSplitTarget
+      recordInteraction?: boolean
+      id?: string
+      /** `id` is a mirrored host tab's `web-terminal-` id, minted here and never taken from IPC. */
+      mirroredHostTab?: boolean
+      launchAgent?: TuiAgent
+      /** The pane a host `agent.launch` laid out before its agent existed, while its fate is open. */
+      agentLaunchPane?: TerminalTab['agentLaunchPane']
+      quickCommandLabel?: string | null
+      viewMode?: Tab['viewMode']
+      startupCwd?: string
+      forceHostRuntime?: boolean
+      /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
+      drawLocally?: boolean
+    }
   ) => TerminalTab
-  openNewTerminalTabInActiveWorkspace: (
-    groupId: string,
-    options?: { autoFocus?: boolean }
-  ) => Promise<void>
+  openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (
     tabId: string,
@@ -150,16 +180,17 @@ export type TerminalActions = {
   /** Awaited verified shutdown; unlike closeTab, physical teardown gates the state commit. */
   shutdownWorktreeTerminals: (
     worktreeId: string,
-    opts?: {
-      keepIdentifiers?: boolean
-      shutdownReason?: AgentStatusWorktreeShutdownReason
-      sleepingPaneKeys?: string[]
-      expectedRuntimePtyIds?: string[]
-      backendOwnsPtyTeardown?: boolean
-      /** Main stops these terminals itself: the window only guards and then commits its panes. */
-      hostStop?: Promise<HostTerminalStop>
-      onAdmitted?: () => void
-    }
+    opts:
+      | {
+          /** Sleep: main stops the terminals; the window only guards and then commits its panes. */
+          hostStop: Promise<HostTerminalStop>
+          preserveWorkspace?: undefined
+        }
+      | {
+          /** Removal: the backend already stopped the terminals. */
+          preserveWorkspace: () => RetainedTerminalWorkspace | undefined
+          hostStop?: undefined
+        }
   ) => Promise<void>
   /** Captures resumable pane evidence and publishes suppression before exact physical teardown. */
   shutdownCompletedAgentPaneForHibernation: (
@@ -285,7 +316,6 @@ export type TerminalActions = {
   } | null
   setCacheTimerStartedAt: (key: string, ts: number | null) => void
   recordTerminalInput: (paneKey: string, timestamp?: number) => void
-  seedCacheTimersForIdleTabs: () => void
   setDeferredSshReconnectTargets: (targetIds: string[]) => void
   removeDeferredSshReconnectTarget: (targetId: string) => void
   removeDeferredSshSessionId: (tabId: string) => void

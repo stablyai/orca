@@ -1,3 +1,4 @@
+import { useFieldError } from '@/components/ui/field-error'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import {
@@ -15,6 +16,7 @@ import {
   useTeamMembers
 } from '@/lib/work-items/linear/useIssueMetadata'
 import { useImmediateMutation } from '@/hooks/useImmediateMutation'
+import { useQueuedPicks, withPick } from '@/hooks/useQueuedPicks'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { translate } from '@/i18n/i18n'
 import { formatLinearEstimateInput } from '@/components/task-page/linear/item-drawer/linear-item-drawer-edit-controls'
@@ -32,25 +34,34 @@ export function useLinearIssueEditController({
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const { isPending, run } = useImmediateMutation()
+  const { pick: pickLabel, shown: pickedLabelIds } = useQueuedPicks<string[]>()
 
   const {
     state: localState,
     priority: localPriority,
     estimate: localEstimate,
-    assignee: localAssignee,
-    labelIds: localLabelIds,
-    labels: localLabels
+    assignee: localAssignee
   } = editState
+  const [estimateError, setEstimateError] = useState<string | null>(null)
+  const estimateField = useFieldError(estimateError)
   const [estimateInput, setEstimateInput] = useState(() => formatLinearEstimateInput(localEstimate))
 
   const teamId = issue.team?.id || null
   const states = useTeamStates(teamId, providerSettings, issue.workspaceId)
   const labels = useTeamLabels(teamId, providerSettings, issue.workspaceId)
   const members = useTeamMembers(teamId, providerSettings, issue.workspaceId)
+  const labelNames = useCallback(
+    (ids: string[]) =>
+      ids.map((id) => labels.data.find((l) => l.id === id)?.name).filter((n): n is string => !!n),
+    [labels.data]
+  )
+  const localLabelIds = pickedLabelIds ?? editState.labelIds
+  const localLabels = pickedLabelIds ? labelNames(pickedLabelIds) : editState.labels
 
   const handleEstimatePopoverOpenChange = useCallback(
     (open: boolean) => {
       setEstimatePopoverOpen(open)
+      setEstimateError(null)
       if (open) {
         setEstimateInput(formatLinearEstimateInput(localEstimate))
       }
@@ -65,7 +76,12 @@ export function useLinearIssueEditController({
         return
       }
 
-      const stateValue = { name: newState.name, type: newState.type, color: newState.color }
+      const stateValue = {
+        name: newState.name,
+        type: newState.type,
+        color: newState.color,
+        position: newState.position
+      }
 
       const scope = getLinearSourceScope(providerSettings)
       run('state', {
@@ -134,7 +150,7 @@ export function useLinearIssueEditController({
 
     const estimate = Number(trimmed)
     if (!Number.isInteger(estimate) || estimate < 0) {
-      toast.error(
+      setEstimateError(
         translate(
           'auto.components.LinearItemDrawer.0be31fef8e',
           'Estimate must be a non-negative integer'
@@ -175,39 +191,43 @@ export function useLinearIssueEditController({
 
   const handleLabelToggle = useCallback(
     (labelId: string) => {
-      const prevLabelIds = localLabelIds
-      const isRemoving = prevLabelIds.includes(labelId)
-      const newLabelIds = isRemoving
-        ? prevLabelIds.filter((id) => id !== labelId)
-        : [...prevLabelIds, labelId]
-      const newLabels = newLabelIds
-        .map((id) => labels.data.find((l) => l.id === id)?.name)
-        .filter((n): n is string => !!n)
-
+      const isRemoving = localLabelIds.includes(labelId)
       const scope = getLinearSourceScope(providerSettings)
-      run('labels', {
-        mutate: () =>
+      pickLabel(localLabelIds, (ids) => withPick(ids, labelId, !isRemoving), {
+        mutate: (labelIds, savedLabelIds) =>
           writeLinearIssue(
-            { ...issue, ...editState },
-            { labelIds: newLabelIds, labels: newLabels },
+            {
+              ...issue,
+              ...editState,
+              ...(savedLabelIds === editState.labelIds
+                ? {}
+                : { labelIds: savedLabelIds, labels: labelNames(savedLabelIds) })
+            },
+            { labelIds, labels: labelNames(labelIds) },
             providerSettings,
             () =>
               linearUpdateIssue(
                 providerSettings,
                 issue.id,
-                { labelIds: newLabelIds },
+                {
+                  // An older host ignores the single change and saves the whole list.
+                  labelIds,
+                  ...(isRemoving ? { removedLabelIds: [labelId] } : { addedLabelIds: [labelId] })
+                },
                 issue.workspaceId
               )
           ),
         onSuccess: () => {
-          useAppStore.getState().invalidateLinearIssueLists({ scope })
           useAppStore.getState().recordFeatureInteraction('linear-tasks')
+        },
+        onSaved: () => {
+          useAppStore.getState().invalidateLinearIssueLists({ scope })
         },
         formatError: taskProviderErrorMessage,
         onError: (err) => toast.error(taskProviderErrorText(err))
       })
     },
-    [issue, editState, localLabelIds, providerSettings, labels.data, run]
+    [issue, editState, localLabelIds, providerSettings, labelNames, pickLabel]
   )
 
   const currentStateId = states.data.find(
@@ -217,7 +237,7 @@ export function useLinearIssueEditController({
   const priorityPending = isPending('priority')
   const estimatePending = isPending('estimate')
   const assigneePending = isPending('assignee')
-  const labelsPending = isPending('labels')
+  const labelsPending = pickedLabelIds !== null
   const labelSummary =
     localLabels.length === 0
       ? '+ Label'
@@ -250,7 +270,11 @@ export function useLinearIssueEditController({
     localLabelIds,
     localLabels,
     estimateInput,
-    setEstimateInput,
+    estimateField,
+    setEstimateInput: (value: string) => {
+      setEstimateError(null)
+      setEstimateInput(value)
+    },
     states,
     labels,
     members,

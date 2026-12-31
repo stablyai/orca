@@ -1,4 +1,4 @@
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import { isEditorTabContentType } from './editor-tab-content-type'
@@ -8,7 +8,10 @@ const indexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
 export function openFileIndex(files: readonly OpenFile[]): ReadonlyMap<string, OpenFile> {
   let index = indexes.get(files)
   if (!index) {
-    index = new Map(files.map((file) => [file.id, file]))
+    index = new Map<string, OpenFile>()
+    for (const file of files) {
+      index.set(file.id, file)
+    }
     indexes.set(files, index)
   }
   return index
@@ -39,13 +42,20 @@ export function workspaceEditorFiles(
   tabs: readonly Tab[] | undefined
 ): OpenFile[] {
   const index = openFileIndex(files)
-  const ids = new Set(
-    (tabs ?? []).filter((tab) => isEditorTabContentType(tab.contentType)).map((tab) => tab.entityId)
-  )
-  return [...ids].flatMap((id) => {
-    const file = index.get(id)
-    return file ? [file] : []
+  const ids = new Set<string>()
+  tabs?.forEach((tab) => {
+    if (isEditorTabContentType(tab.contentType)) {
+      ids.add(tab.entityId)
+    }
   })
+  const result: OpenFile[] = []
+  for (const id of ids) {
+    const file = index.get(id)
+    if (file) {
+      result.push(file)
+    }
+  }
+  return result
 }
 export function editorContentIsReferenced(
   state: Pick<AppState, 'unifiedTabsByWorktree'>,

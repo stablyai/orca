@@ -1,4 +1,4 @@
-export type SelectionEnds = {
+type SelectionEnds = {
   fromNode: Node | null
   fromOffset: number
   toNode: Node | null

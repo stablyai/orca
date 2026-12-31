@@ -27,6 +27,7 @@ import {
 } from '../../agent-launch/startup/tui-agent-startup-shell'
 import {
   getTuiAgentLaunchCommand,
+  isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../agent-launch/catalog/tui-agent-config'
 import { assertOpenCodeCopyUsesLocalStore } from '../../agent-launch/startup/opencode-launch-command'
@@ -40,7 +41,14 @@ export type AiVaultResumeCommandSession = Pick<
   'agent' | 'sessionId' | 'cwd' | 'codexHome'
 > &
   Partial<
-    Pick<AiVaultSession, 'executionHostId' | 'executionHostPlatform' | 'resumeCommand' | 'filePath'>
+    Pick<
+      AiVaultSession,
+      | 'executionHostId'
+      | 'executionHostPlatform'
+      | 'resumeCommand'
+      | 'filePath'
+      | 'installedAgentCommand'
+    >
   >
 
 export type AiVaultResumeStartup = {
@@ -51,6 +59,8 @@ export type AiVaultResumeStartup = {
   envToDelete?: string[]
   launchConfig?: SleepingAgentLaunchConfig
   providerSession?: AgentProviderSessionMetadata
+  /** What `command` asks a new conversation; a paired host starts it from this instead. */
+  prompt?: string
 }
 
 export type AiVaultResumeLaunchSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> &
@@ -99,10 +109,14 @@ export function getAiVaultAgentProviderSession(
 function resumeCommandOverrides(
   args: AiVaultResumeStartupArgs
 ): NonNullable<GlobalSettings['agentCmdOverrides']> {
-  return {
-    ...args.settings?.agentCmdOverrides,
-    ...(args.commandOverride?.trim() ? { [args.session.agent]: args.commandOverride } : {})
+  const { agent, installedAgentCommand } = args.session
+  const overrides = args.settings?.agentCmdOverrides
+  if (!isTuiAgent(agent)) {
+    return { ...overrides }
   }
+  const command =
+    args.commandOverride?.trim() || overrides?.[agent]?.trim() || installedAgentCommand
+  return { ...overrides, ...(command ? { [agent]: command } : {}) }
 }
 
 /** A resume run on the host itself: no prebuilt remote command. */
@@ -163,6 +177,7 @@ export function buildAiVaultLocalResumeStartup(
         ...(dshHome ? { DSH_HOME: dshHome } : {})
       },
       resumeInLaunchCwd: true,
+      keepForkArg: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
     })
     if (startupPlan) {
@@ -273,7 +288,11 @@ export function assertAiVaultCopiedSessionStoreAllowed(args: AiVaultResumeStartu
     return
   }
   const { platform, liveShell } = args.host
-  for (const agent of CLI_CONVERSATION_ADOPTING_AGENTS[row]) {
+  const adopting =
+    row === 'opencode'
+      ? CLI_CONVERSATION_ADOPTING_AGENTS.opencode
+      : CLI_CONVERSATION_ADOPTING_AGENTS.opencode2
+  for (const agent of adopting) {
     const command =
       (agent === row ? args.commandOverride?.trim() : undefined) ||
       args.settings?.agentCmdOverrides?.[agent] ||

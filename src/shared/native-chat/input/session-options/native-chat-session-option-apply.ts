@@ -128,11 +128,14 @@ function finish(
 
 async function handleAgentPicker(
   ctx: SessionOptionApplyContext,
-  midSession: Extract<CatalogMidSessionApply, { kind: 'agent-picker' }>
+  midSession: Extract<CatalogMidSessionApply, { kind: 'agent-picker' }>,
+  optionId: string
 ): Promise<SessionOptionSetResult> {
-  await (midSession.delivery
-    ? ctx.dispatchCommand(midSession.command, { delivery: midSession.delivery })
-    : ctx.dispatchCommand(midSession.command))
+  await ctx.dispatchCommand(midSession.command, {
+    delivery: midSession.delivery,
+    keepUnsentText: optionId === 'effort' || midSession.delivery === 'type',
+    optionId
+  })
   ctx.clearModelTruth()
   const snapshot = ctx.publish()
   ctx.onAgentPicker?.()
@@ -177,7 +180,10 @@ async function dispatchLiveCommand(
         detectAgentInteraction,
         expectedChoiceLabel
       })
-    : await ctx.dispatchCommand(command)
+    : await ctx.dispatchCommand(command, {
+        keepUnsentText: args.optionId === 'effort',
+        optionId: args.optionId
+      })
 }
 
 function applyDispatchOutcome(
@@ -249,11 +255,13 @@ async function applySetOption(
   const record = ctx.getRecord()
   if (id === 'model' && previousModelId !== value) {
     record.model = undefined
-    if (ctx.mode === 'live' && typeof value === 'string') {
-      // Model switches can reset destination effort and toggles; a report during dispatch is newer.
-      if (record.valuesByModel[value] === destinationBeforeDispatch) {
-        delete record.valuesByModel[value]
-      }
+    // Model switches can reset destination effort and toggles; a report during dispatch is newer.
+    if (
+      ctx.mode === 'live' &&
+      typeof value === 'string' &&
+      record.valuesByModel[value] === destinationBeforeDispatch
+    ) {
+      delete record.valuesByModel[value]
     }
   }
 
@@ -267,11 +275,13 @@ async function applySetOption(
     return finish(ctx, { modelId: previousModelId, optionId: id, value, skipPersist: true })
   }
 
-  if (ctx.mode === 'live' && id !== 'model') {
-    // Newer model/option records supersede this dispatch; never persist its value under the new model.
-    if (supersededDuringDispatch(record, trackedModelBeforeDispatch, id, trackedBeforeDispatch)) {
-      return finish(ctx, { modelId: previousModelId, optionId: id, value, skipPersist: true })
-    }
+  // Newer model/option records supersede this dispatch; never persist its value under the new model.
+  if (
+    ctx.mode === 'live' &&
+    id !== 'model' &&
+    supersededDuringDispatch(record, trackedModelBeforeDispatch, id, trackedBeforeDispatch)
+  ) {
+    return finish(ctx, { modelId: previousModelId, optionId: id, value, skipPersist: true })
   }
 
   if (id === 'model' && previousModelId === value && typeof value === 'string') {
@@ -294,7 +304,7 @@ async function applyInvokeAction(
     if (ctx.mode !== 'live') {
       throw new SessionOptionApplyError('afterStartOnly')
     }
-    return handleAgentPicker(ctx, apply.midSession)
+    return handleAgentPicker(ctx, apply.midSession, id)
   }
   if (!isFlipOnlyMidSession(apply.midSession)) {
     throw new SessionOptionApplyError('valueRequired')

@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 /** One open viewer, across the images it steps through (each mounts its own body): where focus was
  *  when it opened, the opener's ancestors (to find its replacement), and how many bodies are
  *  mounted. */
-export type NativeChatMediaViewerFocusSession = {
+type NativeChatMediaViewerFocusSession = {
   opener: Element | null
   around: Element[]
   bodies: number
@@ -44,16 +44,15 @@ function enterBody(session: NativeChatMediaViewerFocusSession): () => void {
 
 // The control the pointer last pressed. A mouse click on a tile may leave focus on the page (macOS
 // does not focus buttons on click), and that control is still what opened the viewer.
-let pressed: WeakRef<Element> | null = null
+let pressed: Element | null = null
 if (typeof document !== 'undefined') {
   document.addEventListener(
     'pointerdown',
     (event) => {
-      const control =
+      pressed =
         event.target instanceof Element
           ? event.target.closest('button, a[href], [tabindex]:not([tabindex="-1"])')
           : null
-      pressed = control ? new WeakRef(control) : null
     },
     true
   )
@@ -63,13 +62,12 @@ if (typeof document !== 'undefined') {
 // image over, so neither focus nor the last pressed control (in the closed set) is its tile.
 let nominated: Element | null = null
 
-// The draft image that took the opener's place (the marked copy that replaced a reopened chip):
-// focus goes to it by its attachment id, whatever number or label it now shows.
-let replacement: string | null = null
+// The message box that took the viewer's notes: they are sent from there, so focus goes to it.
+let focusNotesBox: (() => boolean) | null = null
 
-/** The marked copy that replaced this viewer's chip: closing returns focus to it. */
-export function nominateNativeChatMediaViewerReplacement(attachmentId: string | undefined): void {
-  replacement = attachmentId ?? null
+/** What the closing viewer gives focus to instead of its opener. */
+export function focusAfterNativeChatMediaViewer(focus: () => boolean): void {
+  focusNotesBox = focus
 }
 
 /** The control the next viewer to open returns focus to on close. */
@@ -86,9 +84,7 @@ function openBody(session: NativeChatMediaViewerFocusSession, event: Event): voi
   // The first image records the opener; a stepped-to image finds focus already inside the viewer.
   if (session.opener === null) {
     const active = document.activeElement
-    session.opener =
-      nominated ?? (active && active !== document.body ? active : (pressed?.deref() ?? null))
-    pressed = null
+    session.opener = nominated ?? (active && active !== document.body ? active : pressed)
     nominated = null
     session.around = []
     for (
@@ -112,20 +108,18 @@ function closeBody(session: NativeChatMediaViewerFocusSession, event: Event): vo
   const around = session.around
   session.opener = null
   session.around = []
-  const replacementId = replacement
-  replacement = null
-  if (event.defaultPrevented) {
+  const focusBox = focusNotesBox
+  focusNotesBox = null
+  if (focusBox?.()) {
+    event.preventDefault()
     return
   }
-  const replacedBy = replacementId
-    ? document.querySelector<HTMLElement>(
-        `[data-native-chat-attachment-id="${CSS.escape(replacementId)}"]`
-      )
-    : null
   const target =
     previous instanceof HTMLElement && previous.isConnected
       ? previous
-      : (replacedBy ?? (previous ? replacementFor(previous, around) : null))
+      : previous
+        ? replacementFor(previous, around)
+        : null
   if (target) {
     event.preventDefault()
     target.focus({ preventScroll: true })

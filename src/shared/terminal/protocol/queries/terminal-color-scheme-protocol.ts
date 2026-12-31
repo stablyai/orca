@@ -1,4 +1,6 @@
 import type { GlobalSettings } from '../../../settings/global-settings-types'
+import { ownRetainedString } from '../../../text/own-retained-string'
+import { shouldDetachTerminalTail, terminalModeScanTail } from '../escape/terminal-mode-scan-tail'
 
 export type TerminalColorSchemeMode = 'dark' | 'light'
 
@@ -17,7 +19,7 @@ export function resolveTerminalColorSchemeMode(
   return theme === 'system' ? (systemPrefersDark ? 'dark' : 'light') : theme
 }
 
-export type Mode2031ScanResult = {
+type Mode2031ScanResult = {
   subscribe: boolean
   unsubscribe: boolean
   finalState: 'subscribed' | 'unsubscribed' | null
@@ -31,9 +33,9 @@ export type Mode2031ReplyScanState = {
   pendingSubscribe: boolean
 }
 
-export type Mode2031ReplyDecision = 'subscribed' | 'unsubscribed' | null
+type Mode2031ReplyDecision = 'subscribed' | 'unsubscribed' | null
 
-export type Mode2031ReplyScanResult = {
+type Mode2031ReplyScanResult = {
   decision: Mode2031ReplyDecision
   state: Mode2031ReplyScanState
 }
@@ -56,7 +58,7 @@ const NO_MODE_2031_SEQUENCE: Mode2031ScanResult = {
   tailMayResolveToMode2031: false
 }
 
-export function scanMode2031Sequences(previousTail: string, data: string): Mode2031ScanResult {
+function scanMode2031Sequences(previousTail: string, data: string): Mode2031ScanResult {
   if (!previousTail && !data.includes('\x1b') && !data.includes('\x9b')) {
     return NO_MODE_2031_SEQUENCE
   }
@@ -70,14 +72,14 @@ export function scanMode2031Sequences(previousTail: string, data: string): Mode2
     tailMayResolveToMode2031: tailCouldStillBeMode2031(tail)
   }
   // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
-  const privateModeRe = /\x1b\[\?([0-9;]+)([hl])|\x9b\?([0-9;]+)([hl])/g
+  const modeChangeRe = /\x1bc|(?:\x1b\[|\x9b)(?:!p|\?([0-9;]+)([hl]))/g
   let match: RegExpExecArray | null
-  while ((match = privateModeRe.exec(input)) !== null) {
-    const params = match[1] ?? match[3]
-    if (!hasMode2031(params)) {
+  while ((match = modeChangeRe.exec(input)) !== null) {
+    // Full (RIS) and soft (DECSTR) resets carry no params and clear every private mode.
+    if (match[1] !== undefined && !hasMode2031(match[1])) {
       continue
     }
-    if ((match[2] ?? match[4]) === 'h') {
+    if (match[2] === 'h') {
       result.subscribe = true
       result.finalState = 'subscribed'
     } else {
@@ -123,28 +125,25 @@ export function scanMode2031ReplyDecision(
 }
 
 function hasMode2031(params: string): boolean {
+  if (params.length <= 4) {
+    return params === '2031'
+  }
   return params.split(';').some((param) => Number(param) === 2031)
 }
 
 function extractPrivateModeScanTail(input: string): string {
-  const start = Math.max(input.lastIndexOf('\x1b'), input.lastIndexOf('\x9b'))
-  if (start === -1) {
-    return ''
-  }
-  const tail = input.slice(start)
-  if (tail.length > MODE_2031_SCAN_TAIL_LIMIT) {
-    return ''
-  }
-  if (tail === '\x1b' || tail === '\x1b[' || tail === '\x9b') {
+  const tail = terminalModeScanTail(input, MODE_2031_SCAN_TAIL_LIMIT)
+  // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
+  if (!tail || /^(?:\x1b|(?:\x1b\[|\x9b)!?)$/.test(tail)) {
     return tail
   }
-  if (tail.startsWith('\x1b[?')) {
-    return isIncompletePrivateModeParams(tail.slice(3)) ? tail : ''
+  const paramsStart = tail.startsWith('\x1b[?') ? 3 : tail.startsWith('\x9b?') ? 2 : 0
+  if (!paramsStart || !isIncompletePrivateModeParams(tail.slice(paramsStart))) {
+    return ''
   }
-  if (tail.startsWith('\x9b?')) {
-    return isIncompletePrivateModeParams(tail.slice(2)) ? tail : ''
-  }
-  return ''
+  // Match the replay tracker's budget, including its normalization of 8-bit CSI to ESC [.
+  const retainedLength = tail.length + (paramsStart === 2 ? 1 : 0)
+  return shouldDetachTerminalTail(input, tail, retainedLength) ? ownRetainedString(tail) : tail
 }
 
 function isIncompletePrivateModeParams(params: string): boolean {
