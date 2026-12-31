@@ -51,7 +51,8 @@ function stallableMain() {
 
 async function advance(ms: number): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms)
-  await vi.advanceTimersByTimeAsync(0)
+  // yieldToEventLoop() uses setTimeout(resolve, 0), which Vitest fake timers clamp to 1 ms.
+  await vi.advanceTimersByTimeAsync(1)
 }
 
 describe('createPanelWatchdog', () => {
@@ -102,9 +103,9 @@ describe('createPanelWatchdog', () => {
     expect(onUnresponsive).not.toHaveBeenCalled()
     await advance(5_000)
     expect(onUnresponsive).not.toHaveBeenCalled()
-    await advance(4_999)
+    await advance(4_990)
     expect(onUnresponsive).not.toHaveBeenCalled()
-    await advance(1)
+    await advance(10)
 
     expect(onUnresponsive).toHaveBeenCalledTimes(1)
     expect(park.listeners.size).toBe(0)
