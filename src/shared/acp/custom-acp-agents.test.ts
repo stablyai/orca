@@ -125,8 +125,12 @@ describe('custom-acp-agents', () => {
 
   it('round-trips quoted shell args and parses KEY=value env blocks', () => {
     const args = ['--model', 'claude 3.7', '--prompt=hello "world"', 'acp']
-    expect(parseCustomAcpArgsText(formatCustomAcpArgsText(args))).toEqual(args)
-    expect(parseCustomAcpArgsText("acp --note 'two words'")).toEqual(['acp', '--note', 'two words'])
+    expect(parseCustomAcpArgsText(formatCustomAcpArgsText(args), 'linux')).toEqual(args)
+    expect(parseCustomAcpArgsText("acp --note 'two words'", 'linux')).toEqual([
+      'acp',
+      '--note',
+      'two words'
+    ])
 
     const parsedEnv = parseCustomAcpEnvText(
       '# comment\nAPI_KEY=abc=123\nEMPTY=\nBAD LINE\n1BAD=val\n'
@@ -134,5 +138,32 @@ describe('custom-acp-agents', () => {
     expect(parsedEnv.env).toEqual({ API_KEY: 'abc=123', EMPTY: '' })
     expect(parsedEnv.invalidLines).toEqual(['BAD LINE', '1BAD=val'])
     expect(formatCustomAcpEnvText(parsedEnv.env)).toBe('API_KEY=abc=123\nEMPTY=')
+  })
+
+  it('reads an env value pasted from a .env file without its quotes', () => {
+    // Why: the agent got `"sk-abc"`, quotes included, as its key.
+    const pasted = ['API_KEY="sk-abc"', "BASE_URL= 'https://x.test' ", 'PAIR="a" "b"', 'OPEN="a']
+    expect(parseCustomAcpEnvText(pasted.join('\r\n'))).toEqual({
+      env: { API_KEY: 'sk-abc', BASE_URL: 'https://x.test', PAIR: '"a" "b"', OPEN: '"a' },
+      invalidLines: []
+    })
+
+    // A value that has quotes of its own is written inside the other kind, so a save keeps it.
+    const literal = { JSON_TEXT: '"x"', NAME: "'y'", PLAIN: 'a b', MIXED: `"it's"` }
+    expect(formatCustomAcpEnvText(literal)).toBe(
+      `JSON_TEXT='"x"'\nNAME="'y'"\nPLAIN=a b\nMIXED='"it's"'`
+    )
+    expect(parseCustomAcpEnvText(formatCustomAcpEnvText(literal)).env).toEqual(literal)
+  })
+
+  it('keeps the backslashes of bare paths on a Windows host only', () => {
+    const typed = String.raw`C:\tools\a.json \\server\share\ {\"a\":1}`
+    const args = ['C:\\tools\\a.json', '\\\\server\\share\\', '{"a":1}']
+    expect(parseCustomAcpArgsText(typed, 'win32')).toEqual(args)
+    expect(parseCustomAcpArgsText(formatCustomAcpArgsText(args), 'win32')).toEqual(args)
+    expect(parseCustomAcpArgsText(String.raw`my\ file \$HOME`, 'linux')).toEqual([
+      'my file',
+      '$HOME'
+    ])
   })
 })

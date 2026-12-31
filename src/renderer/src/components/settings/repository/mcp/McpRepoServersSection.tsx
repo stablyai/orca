@@ -8,9 +8,9 @@ import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   setMcpServerWorkspaces,
   type McpServerView

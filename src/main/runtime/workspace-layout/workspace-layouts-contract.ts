@@ -19,8 +19,6 @@ import type { TerminalQueries } from '../terminal/query/terminal-queries-contrac
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../terminal/stop/terminal-stops-contract'
 import type { MainSurfaces } from '../terminal/surface/main-surfaces-contract'
-import type { LayoutStreamSubscription } from '../terminal/surface/remote-layout-subscription-pool'
-import type { LayoutListener } from '../terminal/surface/window-layout-subscription-pool'
 import type {
   WorkspaceLayoutReads,
   WorkspaceLayoutStream
@@ -37,12 +35,7 @@ export type WorkspaceLayouts = {
   /** Split workspaces in main: layout reads, `layout.apply` shares, command routing across owners and placement. */
   readonly splitWorkspaces: RuntimeSplitWorkspaces
   /** Read-only layout stream; layout.subscribe is not advertised yet. */
-  readonly subscribeWorkspaceLayouts: (
-    listener: LayoutListener,
-    options?: {
-      remote?: boolean
-    }
-  ) => LayoutStreamSubscription
+  readonly subscribeWorkspaceLayouts: WorkspaceLayoutStream['subscribe']
   /** Current main-owned layout projection, independent of window availability. */
   readonly workspaceLayoutReads: WorkspaceLayoutReads
   /** Answers a layout-changing request once the writes it queued commit, naming the frame that shows them. */

@@ -1,4 +1,5 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
+import { claimedGreeting } from '../local-connectors/claim-codes'
 import type { Bot } from '#shared/bot-types'
 import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '#shared/text/regex-escaping'
@@ -49,6 +50,8 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
+  /** The name its private topic gets from this, its first message. */
+  topicName?: string
 }
 
 export type TelegramRoutedCallback = {
@@ -245,7 +248,8 @@ export function findStrippableMentions(
   entities: readonly TelegramMessageEntity[] = []
 ): { at: number; end: number }[] {
   const mentionRe = new RegExp(
-    `(?<![a-z0-9_/])@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
+    // Telegram writes the bot onto a command picked in a group: `/compact@bot`.
+    `(?:(?<![a-z0-9_/])|(?<=^\\s*/(?:new|compact)))@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
     'gi'
   )
   const code = entities.filter(({ type }) => type === 'code' || type === 'pre')
@@ -324,7 +328,7 @@ export const telegramGreetingNotice = (
   botRef,
   chatId,
   ...(messageThreadId !== undefined ? { messageThreadId } : {}),
-  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+  text: claimedGreeting(name, botName)
 })
 
 export const telegramTurnAwayNotice = (

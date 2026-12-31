@@ -20,7 +20,7 @@ export type BrowserWheelEmitter = (
   singleTouch: boolean
 ) => void
 
-export type BrowserWheelBatcher = {
+type BrowserWheelBatcher = {
   /** Starts a new gesture; true when it caught a running glide. */
   nextGesture: () => boolean
   queueDrag: (

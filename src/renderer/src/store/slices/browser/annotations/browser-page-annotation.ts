@@ -1,8 +1,8 @@
 import {
   GRAB_BUDGET,
   type BrowserPageAnnotation
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 
 function sanitizeAnnotationPayload(
   payload: BrowserPageAnnotation['payload']

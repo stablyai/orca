@@ -149,6 +149,7 @@ export class BotItemsStore {
     this.reads.nextWaitingCheckBackAt(...args)
   itemsLinking: BotItemsReads['itemsLinking'] = (...args) => this.reads.itemsLinking(...args)
   reportFact: BotItemsReads['reportFact'] = (...args) => this.reads.reportFact(...args)
+  titleWhen: BotItemsReads['titleWhen'] = (...args) => this.reads.titleWhen(...args)
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
@@ -255,6 +256,8 @@ export class BotItemsStore {
   slackIntentsForItem: BotItemSlackIntentQueue['forItem'] = (...args) =>
     this.slackIntents.forItem(...args)
   ackSlackIntent: BotItemSlackIntentQueue['ack'] = (...args) => this.slackIntents.ack(...args)
+  setSlackIntentCard: BotItemSlackIntentQueue['setCard'] = (...args) =>
+    this.slackIntents.setCard(...args)
   retireSlackIntents: BotItemSlackIntentQueue['retire'] = (...args) =>
     this.slackIntents.retire(...args)
   reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>

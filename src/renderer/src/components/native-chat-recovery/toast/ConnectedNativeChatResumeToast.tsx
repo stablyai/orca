@@ -101,6 +101,20 @@ export function ConnectedNativeChatResumeToast({
       : activateAiVaultStructuredSession(session))
   }
 
+  // The store drops a dismissal that meets another, so Dismiss all waits for the rows' own.
+  const rowDismissals = useRef<Promise<void>>(undefined)
+  const dismissRow = (sessionId: string): void => {
+    const dismissal = store.dismissNativeChatRestartOffer([sessionId])
+    rowDismissals.current = Promise.allSettled([rowDismissals.current, dismissal]).then(
+      () => undefined
+    )
+  }
+  const dismissAll = async (): Promise<void> => {
+    close()
+    await rowDismissals.current
+    await store.dismissNativeChatRestartOffer()
+  }
+
   // The wrapper always renders, so its size is observed from the first paint.
   return (
     <div
@@ -117,14 +131,8 @@ export function ConnectedNativeChatResumeToast({
           nameFor={nameFor}
           onResume={(ids) => void store.continueNativeChatRestartOffer(ids)}
           onOpen={onOpen}
-          onDismissAll={
-            remote
-              ? undefined
-              : () => {
-                  close()
-                  void store.dismissNativeChatRestartOffer()
-                }
-          }
+          onDismiss={remote ? undefined : dismissRow}
+          onDismissAll={remote ? undefined : () => void dismissAll()}
           onClose={close}
         />
       )}
