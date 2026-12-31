@@ -39,6 +39,7 @@ type Props = {
   onClose: () => void
   onDismissChange?: (dismissing: boolean) => void
   onAfterClose?: () => void
+  onLeave?: MountedBottomDrawerProps['onLeave']
   children: ReactNode
   /** False while a commit is in flight: no swipe, backdrop tap or Back closes it. */
   dismissible?: boolean
