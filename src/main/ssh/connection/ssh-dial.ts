@@ -162,6 +162,7 @@ function credentialFallbackHost(
     setCachedPassword: (value) => signIn.cachePassword(value),
     markCachedPasswordRefused: () => signIn.markCachedPasswordRefused(),
     isKeyboardInteractiveCancelled: () => signIn.isChallengeCancelled,
+    isLastQuestionDeclined: () => signIn.isLastQuestionDeclined,
     isCurrentAttempt,
     connect: (config) => ssh2.connect(config, connectGeneration),
     respawnProxy: (config, proxy) => ssh2.respawnProxy(config, proxy, connectGeneration),

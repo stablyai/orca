@@ -12,6 +12,7 @@ import { sleep } from '#shared/timers/sleep'
 type SshInitialConnectHost = {
   attempts: Pick<SshConnectAttempts, 'isDisposed' | 'claim' | 'isCurrent' | 'assertCurrent'>
   dial: (connectGeneration: number) => Promise<void>
+  isLastQuestionDeclined: () => boolean
   onConnected: () => void
   setState: (status: SshConnectionStatus, error?: string) => void
 }
@@ -20,6 +21,7 @@ type SshInitialConnectHost = {
 export async function connectSshWithRetries({
   attempts,
   dial,
+  isLastQuestionDeclined,
   onConnected,
   setState
 }: SshInitialConnectHost): Promise<void> {
@@ -53,7 +55,8 @@ export async function connectSshWithRetries({
         throw lastError
       }
 
-      if (!isTransientError(lastError)) {
+      // After Cancel the user is not kept waiting for retries that may not ask again.
+      if (!isTransientError(lastError) || isLastQuestionDeclined()) {
         setState('error', lastError.message)
         throw lastError
       }

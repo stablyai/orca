@@ -57,6 +57,7 @@ export type Ssh2CredentialFallbackHost = {
   /** The host refused the cached password, so its next password question goes to the user. */
   markCachedPasswordRefused: () => void
   isKeyboardInteractiveCancelled: () => boolean
+  isLastQuestionDeclined: () => boolean
   isCurrentAttempt: () => boolean
   connect: (config: ConnectConfig) => Promise<void>
   respawnProxy: (config: ConnectConfig, proxy: EffectiveProxy) => void
@@ -483,8 +484,11 @@ export async function recoverFailedSsh2Attempt(
       if (!keylessError) {
         return
       }
-      // The host's challenge asked for the password and refused it, so that is the failure to report.
-      if (host.cachedPassword()) {
+      // Report a refused password, or why the host could not be reached after a declined passphrase.
+      if (
+        host.cachedPassword() ||
+        (host.isLastQuestionDeclined() && !isAgentFallbackError(keylessError))
+      ) {
         authError = keylessError
       }
     }

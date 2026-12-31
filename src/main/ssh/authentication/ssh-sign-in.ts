@@ -178,7 +178,9 @@ export class SshSignIn {
           this.promptAbortController.signal,
           abandoned
         )
-      this.lastQuestionDeclined = answer === null
+      if (this.host.attempts.isCurrent(connectGeneration)) {
+        this.lastQuestionDeclined = answer === null
+      }
       return answer
     } finally {
       this.openPrompts -= 1
@@ -231,6 +233,13 @@ export class SshSignIn {
       prompts,
       onPromptStart
     )
-    return isCurrent() ? responses : null
+    if (!isCurrent()) {
+      return null
+    }
+    if (responses) {
+      // A cached password answers without a question; the host may still refuse it.
+      this.lastQuestionDeclined = false
+    }
+    return responses
   }
 }
