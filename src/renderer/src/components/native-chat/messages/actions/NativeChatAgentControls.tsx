@@ -5,6 +5,7 @@ import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReplyAction } from './NativeChatReplyAction'
 import { NativeChatMessageTimestamp } from '../rows/NativeChatMessageTimestamp'
+import { NativeChatReadAloudButton } from './NativeChatReadAloudButton'
 import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 
 export function NativeChatAgentControls({
@@ -48,6 +49,9 @@ export function NativeChatAgentControls({
         />
       ) : null}
       {action}
+      {markdown.length > 0 ? (
+        <NativeChatReadAloudButton text={withoutNativeChatVisualDirectiveLines(markdown)} />
+      ) : null}
       <Tooltip>
         <TooltipTrigger asChild aria-describedby={undefined}>
           <button
