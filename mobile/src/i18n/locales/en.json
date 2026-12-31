@@ -10666,7 +10666,13 @@
       "body": "Agents that need you, finished turns and bot asks show up here."
     },
     "filter": {
-      "unread": "Unread"
+      "unread": "Unread",
+      "allBots": "All bots",
+      "bots": "Bots",
+      "chooseBots": "{{label}}, choose bots",
+      "botsSelected_one": "{{count}} bot",
+      "botsSelected_other": "{{count}} bots",
+      "noBots": "No bots available"
     }
   },
   "artifacts": {

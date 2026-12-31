@@ -1,6 +1,11 @@
 import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { HostProfileSchema } from './host-profile'
-import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
+import type {
+  HostCatalogEntry,
+  HostCatalogRead,
+  HostProfile,
+  StoredHostProfile
+} from './host-profile'
 
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
@@ -52,8 +57,17 @@ export const peekHosts = (): HostProfile[] | null =>
   hostListLoads.peekSettledHostList()?.profiles ?? null
 export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
+export const loadHostCatalogWithAuthority = async (): Promise<HostCatalogRead> => {
+  const snapshot = await loadHostListSnapshot()
+  return {
+    catalog: snapshot.catalog,
+    authoritative: snapshot.catalogAuthoritative,
+    pairedHostIds: snapshot.catalog.map(({ id }) => id)
+  }
+}
 /** A page's own copy must ask the app first; here every load reads them. */
 export const rereadHostCatalog = loadHostCatalog
+export const rereadHostCatalogWithAuthority = loadHostCatalogWithAuthority
 
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
   // Wait for full serialized mutations so loads cannot read half-written state.

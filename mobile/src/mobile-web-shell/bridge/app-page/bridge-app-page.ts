@@ -60,6 +60,10 @@ export const BridgeAppFactsSchema = z.object({
   focused: z.boolean().catch(true),
   /** Null until the paired list could be read, which is not the same as none paired. */
   computers: salvagingArray(BridgeAppComputerSchema).nullable(),
+  /** False while the app cannot prove the list (e.g. unreadable sign-in or local host storage). */
+  computersAuthoritative: z.boolean().catch(false).optional(),
+  /** Stored pairing membership before display filtering, for deletion-safe pruning. */
+  computersPairedHostIds: z.array(hostIdSchema).nullable().catch(null).optional(),
   /** Computers the user disconnected by hand; a list never dials these. */
   disconnected: z.array(hostIdSchema).catch([]),
   /** An app release to offer; null when there is none or it was dismissed. */
@@ -78,6 +82,8 @@ export type BridgeAppFacts = z.infer<typeof BridgeAppFactsSchema>
 export const NO_APP_FACTS: BridgeAppFacts = {
   focused: true,
   computers: null,
+  computersAuthoritative: false,
+  computersPairedHostIds: null,
   disconnected: [],
   returns: 0
 }

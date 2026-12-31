@@ -1,11 +1,24 @@
 import { useCallback, useState } from 'react'
+import {
+  clearActivityBotFilter,
+  toggleActivityBotFilter,
+  useActivityBotFilter
+} from '../../activity/activity-bot-filter'
 
-/** Activity's computer filter; Feed's "N more waiting" clears it to all computers. */
-export function useHomeActivityHost(openTab: () => void) {
+/** Activity's computer and bot filters. */
+export function useHomeActivityHost() {
   const [hostId, setHostId] = useState<string | null>(null)
-  const seeAllAsks = useCallback(() => {
+  const botKeys = useActivityBotFilter()
+  const clearFilters = useCallback(() => {
     setHostId(null)
-    openTab()
-  }, [openTab])
-  return { hostId, setHostId, seeAllAsks }
+    clearActivityBotFilter()
+  }, [])
+  return {
+    hostId,
+    setHostId,
+    botKeys,
+    toggleBot: toggleActivityBotFilter,
+    clearBots: clearActivityBotFilter,
+    clearFilters
+  }
 }

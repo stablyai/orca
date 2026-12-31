@@ -33,6 +33,8 @@ export function MobileHomeTabHeader(props: {
   /** Words beside the title, cut short before it. */
   note?: ReactNode
   computer?: HomeTabComputer | null
+  /** Extra filter control under the title, beside the computer line. */
+  filters?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
@@ -58,9 +60,14 @@ export function MobileHomeTabHeader(props: {
               </View>
             ) : null}
           </View>
-          {props.computer ? (
+          {props.computer || props.filters ? (
             <View style={styles.subtitleRow}>
-              <MobileHomeTabComputerLine computer={props.computer} />
+              {props.computer ? <MobileHomeTabComputerLine computer={props.computer} /> : null}
+              {props.filters ? (
+                <View style={[styles.filterSlot, props.computer && styles.filtersBeside]}>
+                  {props.filters}
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -112,6 +119,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: -spacing.xs,
     paddingBottom: spacing.xxs
   },
+  filterSlot: { flexShrink: 1, minWidth: 0 },
+  filtersBeside: { marginLeft: spacing.sm },
   divider: {
     position: 'absolute',
     left: 0,

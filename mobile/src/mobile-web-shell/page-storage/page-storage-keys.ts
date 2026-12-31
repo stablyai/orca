@@ -99,6 +99,7 @@ const APP_PAGE_STORAGE_KEYS = [
   'orca:homeWorkspaceView',
   'orca:agentListView',
   'orca:activityItemClears:v1',
+  'orca:activityBotFilter:v1',
   'orca.bots.chatFolds',
   ...TERMINAL_SETTINGS_STORAGE_KEYS
 ] as const
@@ -143,6 +144,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',
+  'orca:activityBotFilter:v1',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

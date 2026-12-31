@@ -2,6 +2,7 @@
 // built from reads Home already holds plus each asking bot's Needs you items.
 import { botItemActivityAt, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
 import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   agentStatusGroup,
   asTopLevel,
@@ -36,6 +37,10 @@ type ActivityList = {
 
 type ActivityListOptions = {
   hostFilter: string | null
+  /** Selected bot row keys; empty keeps every bot. */
+  botFilter: readonly string[]
+  /** Every bot row, so bot-chat agent entries can match a selected bot's key too. */
+  botRows: readonly ActivityBotRow[]
   now: number
 }
 
@@ -77,15 +82,70 @@ export const activityEntryNeedsYou = (entry: ActivityEntry): boolean =>
 export const activityEntryUnread = (entry: ActivityEntry): boolean =>
   entry.kind !== 'agent' || rowNeedsYou(entry.row) || entry.row.unread === true
 
+const activityBotIdentity = (hostId: string, executionHost: string, botId: string): string =>
+  `${hostId}\n${executionHost}\n${botId}`
+
+/** Both Activity filters: a bot row must match the selected computer and selected bots. */
+export function activityBotMatchesFilters(
+  bot: ActivityBotRow,
+  hostFilter: string | null,
+  botFilter: readonly string[]
+): boolean {
+  return (
+    (hostFilter === null || bot.pairedHostId === hostFilter) &&
+    (botFilter.length === 0 || botFilter.includes(bot.key))
+  )
+}
+
+/** The bot identities selected by key, so agent entries from those bots stay in a bot-filtered list. */
+export function activitySelectedBotIdentities(
+  botRows: readonly ActivityBotRow[],
+  botFilter: readonly string[]
+): ReadonlySet<string> | null {
+  if (botFilter.length === 0) {
+    return null
+  }
+  const selected = new Set(botFilter)
+  const identities = new Set<string>()
+  for (const bot of botRows) {
+    if (selected.has(bot.key)) {
+      identities.add(activityBotIdentity(bot.pairedHostId, bot.executionHost, bot.bot.id))
+    }
+  }
+  return identities
+}
+
+/** Agent entries under the host and bot filters; a bot filter drops non-bot agents and other bots' agents. */
+export function activityAgentMatchesFilters(
+  row: AgentListRow,
+  hostFilter: string | null,
+  selectedBotIdentities: ReadonlySet<string> | null
+): boolean {
+  if (hostFilter !== null && row.hostId !== hostFilter) {
+    return false
+  }
+  if (selectedBotIdentities === null) {
+    return true
+  }
+  const botId = row.entry.bot?.id
+  return (
+    botId !== undefined &&
+    selectedBotIdentities.has(
+      activityBotIdentity(row.hostId, row.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID, botId)
+    )
+  )
+}
+
 export function buildActivityList(
   agents: AgentListInput,
   bots: readonly ActivityBotRow[],
   itemsOf: (bot: ActivityBotRow) => readonly BotItem[] | undefined,
   options: ActivityListOptions
 ): ActivityList {
-  const { hostFilter, now } = options
+  const { hostFilter, botFilter, botRows, now } = options
   const entries: ActivityEntry[] = []
   let anyLive = false
+  const selectedBotIdentities = activitySelectedBotIdentities(botRows, botFilter)
   for (const host of agents.hosts) {
     if (hostFilter !== null && host.id !== hostFilter) {
       continue
@@ -96,13 +156,16 @@ export function buildActivityList(
     }
     anyLive = true
     for (const row of everyRow(read.roots)) {
+      if (!activityAgentMatchesFilters(row, hostFilter, selectedBotIdentities)) {
+        continue
+      }
       if (rowNeedsYou(row) || isUpdate(row)) {
         entries.push({ kind: 'agent', key: row.key, at: row.timeAt, row: asTopLevel(row) })
       }
     }
   }
   for (const bot of bots) {
-    if (hostFilter !== null && bot.pairedHostId !== hostFilter) {
+    if (!activityBotMatchesFilters(bot, hostFilter, botFilter)) {
       continue
     }
     for (const item of itemsOf(bot) ?? []) {

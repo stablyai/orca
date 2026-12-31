@@ -4,6 +4,7 @@ import { createListenerSet } from '#shared/collections/listener-set'
 export type HostListSnapshot = {
   catalog: HostCatalogEntry[]
   profiles: HostProfile[]
+  catalogAuthoritative: boolean
 }
 
 // Share slow keychain reads until durable writes invalidate them (#8791).

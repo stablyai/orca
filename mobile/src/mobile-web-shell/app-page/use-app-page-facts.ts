@@ -17,7 +17,7 @@ import {
   subscribeHostListLoadRevision
 } from '../../host-catalog/host-list-load-sharing'
 import { recomputeOn } from '../../hooks/recompute-on'
-import { loadHostCatalog } from '../../host-catalog/host-store'
+import { loadHostCatalogWithAuthority } from '../../host-catalog/host-store'
 import {
   MAX_SENT_ON_PAGE,
   useSentWorkspaces,
@@ -88,6 +88,9 @@ export function useAppPageFacts(
   const [stored, setCatalog] = useState<HostCatalogEntry[] | null>(
     () => peekSettledHostList()?.catalog ?? null
   )
+  const [catalogAuthoritative, setCatalogAuthoritative] = useState(
+    () => peekSettledHostList()?.catalogAuthoritative ?? false
+  )
   // The page learns of, and so reaches, only the computers a person sees.
   const catalog = useShown(stored)
   const signInKey = useSignInKey()
@@ -106,7 +109,7 @@ export function useAppPageFacts(
   const latestRead = useRef<Promise<BridgeAppComputer[] | null> | null>(null)
   const reread = useRef((): Promise<BridgeAppComputer[] | null> => {
     // A failed read proves nothing about the computers, so the ones already shown stay.
-    const read: Promise<BridgeAppComputer[] | null> = loadHostCatalog()
+    const read: Promise<BridgeAppComputer[] | null> = loadHostCatalogWithAuthority()
       .catch(() => null)
       .then((next) => {
         // One that waited on the keystore may come back after a computer it still names was removed.
@@ -114,9 +117,14 @@ export function useAppPageFacts(
           return latestRead.current
         }
         if (next !== null) {
-          setCatalog(next)
+          setCatalog(next.catalog)
+          setCatalogAuthoritative(next.authoritative)
+        } else {
+          setCatalogAuthoritative(false)
         }
-        return next && shownNow(next).map((entry) => appComputer(entry, canRemoveNow(entry)))
+        return (
+          next && shownNow(next.catalog).map((entry) => appComputer(entry, canRemoveNow(entry)))
+        )
       })
     latestRead.current = read
     return read
@@ -137,6 +145,8 @@ export function useAppPageFacts(
       recomputeOn([connectionsTick], () => ({
         focused,
         computers: catalog?.map((entry) => appComputer(entry, canRemove(entry, account))) ?? null,
+        computersAuthoritative: catalogAuthoritative,
+        computersPairedHostIds: stored?.map(({ id }) => id) ?? null,
         disconnected: (catalog ?? []).flatMap(({ id }) =>
           connections.getExistingClient(id) === null &&
           connections.getKnownState(id) === 'disconnected'
@@ -153,6 +163,7 @@ export function useAppPageFacts(
     [
       account,
       catalog,
+      catalogAuthoritative,
       connections,
       connectionsTick,
       focused,
@@ -161,6 +172,7 @@ export function useAppPageFacts(
       returns,
       sent,
       settings,
+      stored,
       version
     ]
   )

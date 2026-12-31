@@ -7,6 +7,7 @@ import {
   activityEntryNeedsYou,
   activityEntryUnread,
   buildActivityList,
+  type ActivityBotRow,
   type ActivityEntry
 } from '../../activity/activity-entries'
 import {
@@ -42,6 +43,8 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors, useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import type { MobileHomeData } from '../use-mobile-home-data'
+import type { HomeBotRow } from '../bots/home-bot-rows'
+import { useHomeActivityBotFilter } from './MobileHomeActivityBotFilter'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
@@ -53,6 +56,28 @@ const ALL_COMPUTERS = ''
 // Revalidate on Activity open so a replaced same-count question updates without losing Feed/Bots caching.
 const ACTIVITY_BOT_ITEMS_OPTIONS = { staleTime: 0 } as const
 
+function useActivityBotRows(
+  allRows: readonly HomeBotRow[],
+  active: boolean,
+  botFilter: readonly string[]
+) {
+  const botRows = useWhileActive(allRows, active)
+  const activityBotRows = useMemo(
+    () => botRows.filter((row): row is ActivityBotRow => row.kind === 'bot'),
+    [botRows]
+  )
+  const queryBotRows = useMemo(
+    () =>
+      botFilter.length === 0
+        ? botRows
+        : botRows.filter(
+            (row): row is ActivityBotRow => row.kind === 'bot' && botFilter.includes(row.key)
+          ),
+    [botRows, botFilter]
+  )
+  return { activityBotRows, queryBotRows }
+}
+
 /** Everything that waits on the user and every finished turn, across computers: one inbox. */
 export function MobileHomeActivityTab(props: {
   data: MobileHomeData
@@ -60,8 +85,13 @@ export function MobileHomeActivityTab(props: {
   /** Home is on screen and this tab is showing: only then does the list follow its reads and are
    *  bots' items read. */
   active: boolean
-  pickedHost: string | null
-  onPickHost: (hostId: string | null) => void
+  filters: {
+    hostId: string | null
+    setHostId: (hostId: string | null) => void
+    botKeys: readonly string[]
+    toggleBot: (key: string) => void
+    clearBots: () => void
+  }
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -69,7 +99,8 @@ export function MobileHomeActivityTab(props: {
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openBotHome = useOpenBotHome({ standalone: true })
-  const { data, agentHandlers, pickedHost, onPickHost } = props
+  const { data, agentHandlers } = props
+  const { hostId: pickedHost, setHostId: onPickHost, botKeys: botFilter } = props.filters
   const hosts = data.sortedHosts
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -77,6 +108,11 @@ export function MobileHomeActivityTab(props: {
   const moreRef = useRef<HostInstance>(null)
   const tabTitle = useMobileHomeTabTitle()
   const hostFilter = hosts.some((host) => host.id === pickedHost) ? pickedHost : null
+  const { activityBotRows, queryBotRows } = useActivityBotRows(
+    data.bots.rows,
+    props.active,
+    botFilter
+  )
 
   const {
     askingBots,
@@ -85,12 +121,20 @@ export function MobileHomeActivityTab(props: {
     failed,
     refetch: refetchItems
   } = useActivityBotItems(
-    useWhileActive(data.bots.rows, props.active),
+    queryBotRows,
     data.allClients,
     props.active,
     hostFilter,
     ACTIVITY_BOT_ITEMS_OPTIONS
   )
+
+  const botFilterControl = useHomeActivityBotFilter({
+    botRows: activityBotRows,
+    hostFilter,
+    selectedKeys: botFilter,
+    onToggleBot: props.filters.toggleBot,
+    onClearBots: props.filters.clearBots
+  })
 
   const clears = useActivityItemClears()
   const agentList = useWhileActive(data.agentList, props.active)
@@ -103,10 +147,12 @@ export function MobileHomeActivityTab(props: {
           itemsByBot.get(bot.key)?.filter((item) => !isActivityItemCleared(clears, bot, item)),
         {
           hostFilter,
+          botFilter,
+          botRows: activityBotRows,
           now: agentList.now
         }
       ),
-    [agentList, askingBots, clears, itemsByBot, hostFilter]
+    [agentList, activityBotRows, askingBots, botFilter, clears, hostFilter, itemsByBot]
   )
   const orderHold = useOrderHold(props.active, tabTitle.scrollProps.onScroll)
   const ordered = useStillWhileHeld(useActivityOrder(list.entries, props.active), orderHold.holding)
@@ -299,6 +345,7 @@ export function MobileHomeActivityTab(props: {
         title={t('home.tabs.activity', 'Activity')}
         tabTitle={tabTitle}
         computer={hosts.length > 1 ? computer : null}
+        filters={botFilterControl.trigger}
         trailing={
           <NavBarButton
             ref={moreRef}
@@ -358,6 +405,7 @@ export function MobileHomeActivityTab(props: {
         bottomInset={barSpace + ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg}
       />
       {picker}
+      {botFilterControl.picker}
     </>
   )
 }
