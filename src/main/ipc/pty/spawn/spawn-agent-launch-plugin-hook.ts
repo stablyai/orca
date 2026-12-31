@@ -1,4 +1,4 @@
-import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
+import { PLUGIN_HOOK_SPECS, pluginHookModelId } from '#shared/plugins/events/plugin-hook-payloads'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -33,7 +33,8 @@ type AgentSpawnArgs = {
  */
 export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   args: Args,
-  runtime: ChatHostRuntime | undefined
+  runtime: ChatHostRuntime | undefined,
+  requestedModel?: string | boolean
 ): Promise<Args> {
   const { launchAgent, command } = args
   if (
@@ -55,6 +56,7 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,
     {
       agent: launchAgent,
+      modelId: pluginHookModelId(requestedModel),
       workspaceId: kind && kind !== 'floating' ? (args.worktreeId ?? null) : null,
       workspaceKind: kind === 'folder' ? 'folder' : kind === 'git-worktree' ? 'worktree' : null,
       ...(args.preAllocatedHandle ? { terminalId: args.preAllocatedHandle } : {}),

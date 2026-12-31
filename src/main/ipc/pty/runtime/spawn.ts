@@ -39,7 +39,11 @@ export async function spawnPtyFromRuntimeController(
       if (!pluginHookApplied) {
         pluginHookApplied = true
         const planned = ctx.args.command
-        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        ctx.args = await applyAgentLaunchPluginHook(
+          ctx.args,
+          deps.runtime,
+          launchSessionOptions?.model
+        )
         if (!ctx.args.connectionId && ctx.args.launchAgent === 'codex') {
           codexAccountRestart = takeRuntimeCodexAccountRestart(
             ptySpawnPaneFromIds(ctx.args)?.paneKey

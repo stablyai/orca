@@ -15,6 +15,8 @@ import {
   TerminalPluginHookOrder,
   terminalSendHookApplies
 } from './terminal-send-plugin-hook'
+import type { PtyHookRows } from '../query/pty-hook-rows'
+import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalResumeScopes } from './terminal-resume-scopes'
 
 type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean }
@@ -22,6 +24,7 @@ type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean 
 type PluginHookedTerminalInputHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLivePty(handle: string): RuntimePtyWorktreeRecord | undefined
+  readHookRows: PtyHookRows['read']
   getPtyId(handle: string): string | undefined
   issueHandle(pty: RuntimePtyWorktreeRecord): string
   /** Writes the text once plugin hooks decided. */
@@ -81,12 +84,26 @@ export class PluginHookedTerminalInput {
       prompt,
       (value) => {
         const pty = this.host.getLivePty(handle)
+        const agent = pty?.foregroundAgent ?? pty?.launchAgent ?? null
+        const join = pty && agent ? this.host.readHookRows(pty.ptyId, handle) : null
+        const row = join && selectFreshExplicitAgentStatusRow(join)
+        const model =
+          row &&
+          row.agentType === agent &&
+          !row.agentEnded &&
+          !row.paneSleep &&
+          !row.structuredHost &&
+          (!row.terminalHandle || join?.handles.includes(row.terminalHandle)) &&
+          (!row.launchToken || row.launchToken === pty?.launchToken)
+            ? row.model
+            : undefined
         return runAgentPromptPluginHook(
           {
             handle,
             prompt: value,
             inputKind: options.inputKind,
-            agent: pty?.foregroundAgent ?? pty?.launchAgent ?? null
+            agent,
+            model
           },
           (text) => this.resumeScopes.assertRewrittenTextAllowed(text, this.host.getPtyId(handle))
         )
