@@ -8,6 +8,7 @@ import {
 import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
 import type { LanguageImportMatch } from './language-import-resolvers'
 import { scanSameFileDefinitions } from './navigation-worker-client'
+import { withLineContent } from './parsed-source-lines'
 import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
 import { resolvePythonStarReexport } from './python-star-reexport-resolver'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
@@ -57,11 +58,16 @@ export async function resolvePythonFromImport(
     // An unparsable __init__.py hides its defs and re-exports, not the package's submodules.
     const parentSource =
       data && !data.isBinary && data.content.length <= MAX_PARSE_BYTES ? data.content : null
+    let importStatementsText: string | null = null
     if (parentSource !== null) {
-      const sites = await params.findDefs('python', parentSource, importedName)
+      const scan = await scanSameFileDefinitions('python', parentSource, importedName, 1, 1, {
+        moduleScopeOnly: true
+      })
       if (signal?.aborted) {
         return []
       }
+      importStatementsText = scan.importStatementsText
+      const sites = withLineContent(scan.sites, parentSource)
       if (sites.length > 0) {
         return sites.map((site) => ({ filePath, relativePath: parentPath, ...site }))
       }
@@ -86,6 +92,7 @@ export async function resolvePythonFromImport(
         ? await followModuleScopeReexport(
             parentPath,
             parentSource,
+            importStatementsText,
             importedName,
             params,
             followReexport
@@ -139,6 +146,7 @@ export async function resolvePythonFromImport(
 async function followModuleScopeReexport(
   initRelativePath: string,
   initContent: string,
+  importStatementsText: string | null,
   importedName: string,
   params: ResolveDirectImportParams,
   followReexport: FollowReexport
@@ -147,17 +155,6 @@ async function followModuleScopeReexport(
     filePath: joinWorktreePath(params.worktreePath, initRelativePath),
     relativePath: initRelativePath,
     content: initContent
-  }
-  const { importStatementsText } = await scanSameFileDefinitions(
-    'python',
-    initContent,
-    importedName,
-    1,
-    1,
-    { moduleScopeOnly: true }
-  )
-  if (params.signal?.aborted) {
-    return []
   }
   const binding =
     importStatementsText &&
