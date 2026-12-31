@@ -272,8 +272,8 @@ async function checkPendingAttachments(
       runWorker(index === LOCAL_ATTACHMENT_INTAKE_CONCURRENCY - 1)
     )
   )
-  // A transient owner change can stop all workers before the final owner check.
-  return onDistro.length || local.length ? null : outcomes
+  // Ownership can change after a worker dequeues a file, while its mount check is pending.
+  return outcomes.includes(undefined) ? null : outcomes
 }
 
 function settleAttachmentOutcomes(
