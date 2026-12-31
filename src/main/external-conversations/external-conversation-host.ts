@@ -1,8 +1,8 @@
 import type { SlackNotice } from './external-conversation-reply-recovery'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-contract'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ConnectorActsFor } from '#shared/connectors/connector-cloud-contract'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
 import type { ConversationPlaceNamer } from './external-conversation-place'
@@ -82,6 +82,10 @@ export type ExternalConversationSeamDeps = {
   /** A delivery was admitted to this chat through the reply outbox. */
   replyAdmitted: (sessionId: string) => void
   slackMirror: () => SlackMirror | null
+  /** The reply outbox took an answer of Orca's own: wakes whoever posts it. */
+  repliesFilled: () => void
+  /** Saves pending store writes to disk; one that fails is tried again by the store. */
+  flush: () => Promise<void>
   /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
    *  among them) are told now. */
   watched: () => void

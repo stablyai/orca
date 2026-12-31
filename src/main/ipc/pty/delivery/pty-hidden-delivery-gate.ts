@@ -17,7 +17,7 @@ import {
 } from './pty-hidden-delivery-tail'
 import { visibleRendererPtys, visibleRendererPtySince } from './visibility-state'
 
-export type HiddenPtyDeliveryGateSettings = Pick<
+type HiddenPtyDeliveryGateSettings = Pick<
   GlobalSettings,
   | 'terminalMainSideEffectAuthority'
   | 'terminalHiddenDeliveryGate'
@@ -345,7 +345,7 @@ export function clearHiddenRendererPtyDeliveryState(id: string): void {
   hiddenDeliveryRecords.delete(id)
 }
 
-export type HiddenRendererPtyDeliveryDebug = {
+type HiddenRendererPtyDeliveryDebug = {
   hiddenDeliveryGatedPtyCount: number
   deliveryInterestPtyCount: number
   hiddenDeliveryDroppedChars: number

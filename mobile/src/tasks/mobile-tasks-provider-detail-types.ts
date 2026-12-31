@@ -1,13 +1,13 @@
-import type { GitLabProjectRef } from '../../../src/shared/gitlab/gitlab-types'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { GitRemoteIdentity } from '../../../src/shared/git/remotes/git-remote-identity'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
 import type {
   GitHubPRMergeMethodSettings,
   ProviderCheckSummary
-} from '../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../src/shared/github/repositories/repository-identity'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { HostedReviewDecision } from '../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewDecision } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 export type RepoSummary = {
   id: string
@@ -162,6 +162,10 @@ export type DetailComment = {
   /** Signed addresses of its private pictures, by the address in the text. */
   bodyImageUrls?: Record<string, string>
   createdAt?: string
+  /** Written here and not yet confirmed by the computer. */
+  sending?: boolean
+  /** When this phone heard that its own comment was saved. */
+  savedAt?: number
   url?: string
   // Preserve provider tokens: GitHub sends +1/-1/etc.; GitLab may omit content.
   reactions?: Array<{
@@ -238,8 +242,6 @@ export type DetailPayload =
       issueTypeName: string
       priorityName?: string
     }
-
-export type GitHubDetailPayload = Extract<DetailPayload, { provider: 'github' }>
 
 export function detailPayloadBody(payload: DetailPayload): string {
   return payload.provider === 'linear' || payload.provider === 'jira'

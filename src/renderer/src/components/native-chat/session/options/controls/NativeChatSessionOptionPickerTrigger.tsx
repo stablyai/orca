@@ -71,7 +71,7 @@ export function NativeChatSessionOptionPickerTrigger({
           >
             {/* Why: -mx-0.5 keeps the px-1.5 inset a direct svg child used to give xs buttons. */}
             <span data-composer-label className="-mx-0.5 flex min-w-0 items-center gap-1">
-              {props.agentIcon && isTuiAgent(props.agentIcon) ? (
+              {props.agentIcon ? (
                 <span
                   data-agent-icon={props.agentIcon}
                   aria-hidden

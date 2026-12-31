@@ -280,6 +280,37 @@ describe('missing base with real Git', () => {
       expect(await git(clone, 'tag', '--list')).toBe('only-tag')
     }
   )
+
+  it('fetches a missing tag from the recorded remote when multiple remotes exclude origin', async () => {
+    const { root, repoPath } = await fixture()
+    const fork = join(root, 'fork')
+    await git(root, 'clone', '--quiet', repoPath, fork)
+    const clone = join(root, 'clone')
+    await git(
+      root,
+      'clone',
+      '--quiet',
+      '-o',
+      'upstream',
+      '--single-branch',
+      '--branch',
+      'main',
+      repoPath,
+      clone
+    )
+    await git(clone, 'remote', 'add', 'fork', fork)
+    await git(repoPath, 'tag', 'only-tag')
+    const taggedCommit = await git(repoPath, 'rev-parse', 'refs/tags/only-tag')
+    const repo = {
+      path: clone,
+      gitRemoteIdentity: { canonicalKey: 'acme/app', remoteName: 'upstream', remoteUrl: repoPath }
+    }
+    const fetches = new RuntimeRemoteFetchController()
+    expect(await git(clone, 'tag', '--list')).toBe('')
+    expect((await resolveBase(repo, 'only-tag', fetches)).baseBranch).toBe('only-tag')
+    expect(await git(clone, 'tag', '--list')).toBe('only-tag')
+    expect(await git(clone, 'rev-parse', 'refs/tags/only-tag')).toBe(taggedCommit)
+  })
 })
 
 describe('saved base with real Git', () => {

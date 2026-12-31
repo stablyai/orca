@@ -1,12 +1,12 @@
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   NATIVE_CHAT_EMPTY_TURN_FOLD,
   nativeChatTurnFold,
   nativeChatTurnFoldRow,
   type NativeChatTurnFold,
   type NativeChatTurnFoldRow
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
+} from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
 import { mobileNativeChatOutlivesTurn } from './mobile-native-chat-turn-summary'
 
@@ -24,6 +24,16 @@ export const EMPTY_MOBILE_NATIVE_CHAT_FOLD_BASE: MobileNativeChatFoldBase = {
   wouldFoldRows: new Set(),
   wouldFoldTurnKeys: new Set(),
   turnsContiguous: true
+}
+
+export type MobileNativeChatTurnFold = NativeChatTurnFold & {
+  /** Steps still shown past their turn's end, for a reader who is up in them. */
+  keptOpenRows: ReadonlySet<number>
+}
+
+export const EMPTY_MOBILE_NATIVE_CHAT_TURN_FOLD: MobileNativeChatTurnFold = {
+  ...NATIVE_CHAT_EMPTY_TURN_FOLD,
+  keptOpenRows: new Set()
 }
 
 function mobileNativeChatFoldRow(
@@ -85,10 +95,11 @@ export function mobileNativeChatTurnFold(
   turnKeys: readonly (string | undefined)[],
   foldBase: MobileNativeChatFoldBase,
   settledTurnKeys: ReadonlySet<string>,
-  expandedTurnKeys: ReadonlySet<string>
-): NativeChatTurnFold {
+  expandedTurnKeys: ReadonlySet<string>,
+  keptOpenTurnKeys: ReadonlySet<string>
+): MobileNativeChatTurnFold {
   if (settledTurnKeys.size === 0) {
-    return NATIVE_CHAT_EMPTY_TURN_FOLD
+    return EMPTY_MOBILE_NATIVE_CHAT_TURN_FOLD
   }
   const foldableTurnKeys = new Set<string>()
   for (const turnKey of foldBase.wouldFoldTurnKeys) {
@@ -97,32 +108,28 @@ export function mobileNativeChatTurnFold(
     }
   }
   const foldedRows = new Set<number>()
+  const keptOpenRows = new Set<number>()
   if (foldableTurnKeys.size > 0) {
     for (const index of foldBase.wouldFoldRows) {
       const turnKey = turnKeys[index]
       if (turnKey !== undefined && settledTurnKeys.has(turnKey) && !expandedTurnKeys.has(turnKey)) {
-        foldedRows.add(index)
+        const into = keptOpenTurnKeys.has(turnKey) ? keptOpenRows : foldedRows
+        into.add(index)
       }
     }
   }
   // One command, one row: a task row goes while the step that started it shows as its own line.
-  let hasExpandedSettled = false
-  for (const turnKey of expandedTurnKeys) {
-    if (settledTurnKeys.has(turnKey)) {
-      hasExpandedSettled = true
-      break
-    }
-  }
-  if (hasExpandedSettled) {
-    const told = mobileNativeChatRowsToldBySteps(
-      rows,
-      turnKeys,
-      foldedRows,
-      (turnKey) => expandedTurnKeys.has(turnKey) && settledTurnKeys.has(turnKey)
+  const openTurnKeys = new Set(
+    [...expandedTurnKeys, ...keptOpenTurnKeys].filter((turnKey) => settledTurnKeys.has(turnKey))
+  )
+  if (openTurnKeys.size > 0) {
+    const told = mobileNativeChatRowsToldBySteps(rows, turnKeys, foldedRows, (turnKey) =>
+      openTurnKeys.has(turnKey)
     )
     for (const index of told) {
       foldedRows.add(index)
+      keptOpenRows.delete(index)
     }
   }
-  return { foldedRows, foldableTurnKeys }
+  return { foldedRows, foldableTurnKeys, keptOpenRows }
 }

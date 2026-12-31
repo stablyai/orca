@@ -1,6 +1,7 @@
 import { optionalSettingsRead } from '../../../settings/mobile-settings-read-operations'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { RpcAcceptedResult } from '../../../transport/rpc/rpc-accepted-result'
 import { readAcrossReconnect } from '../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -14,7 +15,7 @@ import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders,
   type TaskProvider
-} from '../../../../../src/shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 import {
   readJiraConnectionProbeReply,
   type MobileJiraConnection
@@ -54,6 +55,11 @@ type OwnedRuntimeContext = {
   linearWorkspaceId: string | null
 }
 
+// Shown at once on the next opening, until that one's own read lands.
+const lastSettings = new Map<string, NewWorktreeRuntimeSettings>()
+const settingsKey = (hostId: string | undefined, serverId: string | undefined) =>
+  `${hostId ?? ''}\n${serverId ?? ''}`
+
 export function useNewWorkspaceRuntimeContext(
   client: RpcClient | null,
   visible: boolean,
@@ -78,7 +84,7 @@ export function useNewWorkspaceRuntimeContext(
   // changes. A fresh owner per selection keeps A -> B -> A from reviving the first A's callbacks.
   const [context, setContext] = useState<OwnedRuntimeContext>(() => ({
     owner: { hostId, serverId },
-    runtimeSettings: null,
+    runtimeSettings: lastSettings.get(settingsKey(hostId, serverId)) ?? null,
     settingsPending: true,
     defaultWorktreeHostId: null,
     defaultWorktreeHostAccepted: false,
@@ -91,7 +97,7 @@ export function useNewWorkspaceRuntimeContext(
   if (!matchesOwner) {
     setContext({
       owner: { hostId, serverId },
-      runtimeSettings: null,
+      runtimeSettings: lastSettings.get(settingsKey(hostId, serverId)) ?? null,
       settingsPending: true,
       defaultWorktreeHostId: null,
       defaultWorktreeHostAccepted: false,
@@ -113,9 +119,11 @@ export function useNewWorkspaceRuntimeContext(
     [owner]
   )
   const setRuntimeSettings = useCallback(
-    (settings: NewWorktreeRuntimeSettings) =>
-      publish({ runtimeSettings: settings, settingsPending: false }),
-    [publish]
+    (settings: NewWorktreeRuntimeSettings) => {
+      lastSettings.set(settingsKey(owner.hostId, owner.serverId), settings)
+      publish({ runtimeSettings: settings, settingsPending: false })
+    },
+    [owner, publish]
   )
   const setTrustedOrcaHooks = useCallback(
     (trust: PersistedTrustedOrcaHooks) => publish({ trustedOrcaHooks: trust }),
@@ -206,7 +214,7 @@ export function useNewWorkspaceRuntimeContext(
           'installed'
         ) === true
       const linearStatus = settledValue(linearRes, taskLinearStatusRead.interpret)
-      const linearConnected = linearStatus?.connected === true
+      const linearConnected = linearStatus != null && hasUsableLinearAccess(linearStatus)
       const linearWorkspaceId = linearConnected
         ? resolveLinearStatusWorkspaceId(linearStatus)
         : null

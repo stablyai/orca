@@ -313,7 +313,7 @@ describe('report turn continuation keeps its connector thread link', () => {
         readLoadedCut: async () => cut,
         host: {
           adapter: {
-            usageLimitWork: () => (scheduled ? 'schedule-or-workflow' : undefined)
+            usageLimitWork: () => (scheduled ? { command: false, schedule: true } : undefined)
           },
           store: {
             hostId: 'local',

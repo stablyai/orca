@@ -13,7 +13,7 @@ import {
 import { hasWslHostRuntimeEnvironment } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { selectBotComputerLabel } from './use-bot-host-label'
 
-export function botSignInWhereText(
+function botSignInWhereText(
   input: {
     agent: string
     /** The bot's computer by name; null when it is this computer or its name isn't known. */
