@@ -816,7 +816,8 @@
           "prefix": "プレフィックス"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "リモートパスマッピングを保存できませんでした。"
       }
     },
     "agents": {
@@ -4014,7 +4015,8 @@
           "outsideMapping": "「{{value0}}」はマッピングされたローカルフォルダー外を参照するため開けませんでした。",
           "notFound": "ローカルコピーが見つかりません: {{value0}}",
           "revealFailed": "このコンピュータで「{{value0}}」を表示できませんでした。",
-          "openFailed": "このコンピュータで「{{value0}}」を開けませんでした。"
+          "openFailed": "このコンピュータで「{{value0}}」を開けませんでした。",
+          "unconfirmed": "このコンピュータで「{{value0}}」を開いています。システムの起動確認がまだ完了していません。"
         }
       }
     },

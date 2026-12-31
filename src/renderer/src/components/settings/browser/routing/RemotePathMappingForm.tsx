@@ -29,13 +29,17 @@ export type RemotePathMappingDraft = {
 type RemotePathMappingFormProps = {
   initialDraft: RemotePathMappingDraft
   hostOptions: readonly HostComboboxOption[]
-  onSave: (mapping: RemotePathMapping) => void
+  isSaving?: boolean
+  saveError?: string | null
+  onSave: (mapping: RemotePathMapping) => void | Promise<void>
   onCancel: () => void
 }
 
 export function RemotePathMappingForm({
   initialDraft,
   hostOptions,
+  isSaving = false,
+  saveError = null,
   onSave,
   onCancel
 }: RemotePathMappingFormProps): React.JSX.Element {
@@ -78,18 +82,19 @@ export function RemotePathMappingForm({
     if (!canonicalHost) {
       return
     }
-    onSave({
+    // Preserve exact host/local prefix characters (including trailing spaces on POSIX folders).
+    void onSave({
       id: initialDraft.id,
       hostId: canonicalHost,
-      hostPrefix: hostPrefix.trim(),
-      localPrefix: localPrefix.trim(),
+      hostPrefix,
+      localPrefix,
       ...(openLocallyByDefault ? { openLocallyByDefault: true } : {})
     })
   }
 
   const handleBrowseLocalFolder = async (): Promise<void> => {
     const picked = await window.api.shell.pickDirectory({
-      defaultPath: localPrefix.trim() || undefined
+      defaultPath: localPrefix.trim().length > 0 ? localPrefix : undefined
     })
     if (picked) {
       setLocalPrefix(picked)
@@ -215,17 +220,17 @@ export function RemotePathMappingForm({
         />
       </div>
 
-      {validationError ? (
+      {validationError || saveError ? (
         <p role="alert" className="text-xs text-destructive">
-          {validationError}
+          {validationError ?? saveError}
         </p>
       ) : null}
 
       <div className="flex items-center justify-end gap-2 pt-1">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={isSaving}>
           {t('settings.browser.remotePathMappings.cancel', 'Cancel')}
         </Button>
-        <Button type="button" variant="default" size="sm" onClick={handleSave}>
+        <Button type="button" variant="default" size="sm" onClick={handleSave} disabled={isSaving}>
           {t('settings.browser.remotePathMappings.save', 'Save')}
         </Button>
       </div>

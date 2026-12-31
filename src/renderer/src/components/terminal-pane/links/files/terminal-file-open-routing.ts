@@ -23,31 +23,77 @@ import {
   getConnectionExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { hasRemotePathMappingForHost } from '#shared/file-access/remote-path-mapping'
 import { tryOpenRemoteMappedLocalDefault } from '@/lib/files/os-open/remote-mapped-local-open'
+import {
+  findPathFromTerminalCwd,
+  type HostWorkspaceFile
+} from '@/lib/files/open/terminal-host-workspace-file'
 
-async function tryOpenTerminalLinkLocally(
+const LIVE_CWD_MAPPING_LOOKUP_MS = 2_000
+
+async function resolveTargetPathForRemoteMapping(
+  fileContext: ReturnType<typeof getTerminalFileContext>,
   deps: TerminalFileOpenDeps,
-  explicitGroupRequest: boolean,
-  hostId: ExecutionHostId,
-  remotePath: string,
-  line: number | null,
-  column: number | null,
+  fallbackPath: string
+): Promise<string> {
+  if (!isLiveCwdLink(deps)) {
+    return fallbackPath
+  }
+  try {
+    const livePath = await findPathFromTerminalCwd(fileContext, deps.relativeLinkPath, {
+      terminalHandle: deps.terminalHandle,
+      cwd: deps.relativeLinkCwd,
+      timeoutMs: LIVE_CWD_MAPPING_LOOKUP_MS
+    })
+    return livePath ?? fallbackPath
+  } catch {
+    return fallbackPath
+  }
+}
+
+async function tryOpenTerminalLinkLocally({
+  fileContext,
+  deps,
+  explicitGroupRequest,
+  hostId,
+  remotePath,
+  line,
+  column,
+  isCurrent
+}: {
+  fileContext: ReturnType<typeof getTerminalFileContext>
+  deps: TerminalFileOpenDeps
+  explicitGroupRequest: boolean
+  hostId: ExecutionHostId
+  remotePath: string
+  line: number | null
+  column: number | null
   isCurrent: () => boolean
-): Promise<boolean> {
+}): Promise<boolean> {
   if (
     deps.confineTo ||
     deps.downloadOnly ||
+    deps.openWithSystemDefault ||
     deps.skipRemotePathMapping ||
     deps.explicitDestination ||
     explicitGroupRequest
   ) {
     return false
   }
+  const settings = useAppStore.getState().settings
+  if (!hasRemotePathMappingForHost(settings?.remotePathMappings, hostId, { defaultOnly: true })) {
+    return false
+  }
+  const targetRemotePath = await resolveTargetPathForRemoteMapping(fileContext, deps, remotePath)
+  if (!isCurrent()) {
+    return true
+  }
   return (
     (await tryOpenRemoteMappedLocalDefault({
       settings: useAppStore.getState().settings,
       hostId,
-      remotePath,
+      remotePath: targetRemotePath,
       line,
       column,
       htmlHash: deps.htmlHash,
@@ -55,7 +101,6 @@ async function tryOpenTerminalLinkLocally(
     })) === 'handled'
   )
 }
-import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -67,6 +112,7 @@ import { htmlPageDestination, isHtmlFilePath } from '@/lib/files/open/local-html
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
+  isLiveCwdLink,
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   resolveOrStatTerminalFile,
@@ -128,19 +174,6 @@ export function openDetectedFilePath(
     if (refuseUnresolvedTerminalHost(fileContext, deps, refuseExplicitNonEditorRoute)) {
       return
     }
-    if (
-      await tryOpenTerminalLinkLocally(
-        deps,
-        explicitGroupRequest,
-        sourceFileHostId,
-        mappedFilePath,
-        line,
-        column,
-        isCurrentRequest
-      )
-    ) {
-      return
-    }
     if (!openWithSystemDefault && !deps.confineTo) {
       const worktreeRootLink = resolveKnownWorktreeRootPathLink(
         mappedFilePath,
@@ -161,6 +194,20 @@ export function openDetectedFilePath(
         })
         return
       }
+    }
+    if (
+      await tryOpenTerminalLinkLocally({
+        fileContext,
+        deps,
+        explicitGroupRequest,
+        hostId: sourceFileHostId,
+        remotePath: mappedFilePath,
+        line,
+        column,
+        isCurrent: isCurrentRequest
+      })
+    ) {
+      return
     }
 
     // Every route below asks the link's host; a distro last seen stopped is not asked. Only a

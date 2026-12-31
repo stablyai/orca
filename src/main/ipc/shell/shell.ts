@@ -21,7 +21,11 @@ import {
   repoIconPickFailure,
   type RepoIconPickResult
 } from '#shared/repository/appearance/repo-icon-pick-failure-copy'
-import { approvePickedUncPaths, type ShellCorePort } from './shell-core-port'
+import {
+  approvePickedUncPaths,
+  permitShellNetworkPaths,
+  type ShellCorePort
+} from './shell-core-port'
 import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
@@ -45,7 +49,7 @@ import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-tar
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 import { openInFileManager } from './shell-file-manager-open'
-import { openRemoteMappedLocalPath } from './shell-remote-mapped-local-open'
+import { openRemoteMappedLocalPath } from '../../system/remote-mapped-local-open'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
@@ -236,7 +240,15 @@ export function registerShellHandlers(
     (
       _event,
       request: ShellOpenRemoteMappedLocalRequest
-    ): Promise<ShellOpenRemoteMappedLocalResult> => openRemoteMappedLocalPath(core, request)
+    ): Promise<ShellOpenRemoteMappedLocalResult> =>
+      openRemoteMappedLocalPath(
+        {
+          getRemotePathMappings: () => core.getRemotePathMappings(),
+          permitNetworkPaths: (paths) => permitShellNetworkPaths(paths, core),
+          inspectFile: inspectLinkedFile
+        },
+        request
+      )
   )
 
   registerShellPathExistenceHandlers(ipc, core)

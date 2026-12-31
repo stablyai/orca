@@ -60,6 +60,7 @@ export type ShellOpenRemoteMappedLocalRequest = {
 
 export type ShellOpenRemoteMappedLocalResult =
   | { status: 'opened'; localPath: string }
+  | { status: 'unconfirmed'; localPath: string }
   | { status: 'revealed'; localPath: string }
   | { status: 'not-found'; localPath: string }
   | { status: 'outside-mapping'; localPath: string }

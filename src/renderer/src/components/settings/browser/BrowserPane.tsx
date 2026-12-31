@@ -332,9 +332,7 @@ export function BrowserPane({
         />
       ) : null}
 
-      {showRemotePathMappings ? (
-        <RemotePathMappingsSetting settings={settings} updateSettings={updateSettings} />
-      ) : null}
+      {showRemotePathMappings ? <RemotePathMappingsSetting settings={settings} /> : null}
 
       {showLocalhostLabels || showProfileScope ? (
         <SettingsGroup>

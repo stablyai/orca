@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
+import type { ShellOpenRemoteMappedLocalResult } from '#shared/shell/opening/shell-open-types'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import { resolveHostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
+import {
+  findPathFromTerminalCwd,
+  resolveHostWorkspaceFile
+} from '@/lib/files/open/terminal-host-workspace-file'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { openDetectedFolder } from './terminal-folder-open'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -17,8 +23,16 @@ import { openDetectedFilePath } from './terminal-file-open-routing'
 vi.mock('@/lib/files/access/user-opened-local-path', () => ({ statUserOpenedPath: vi.fn() }))
 vi.mock('@/lib/files/open/terminal-host-workspace-file', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
-  return { ...actual, resolveHostWorkspaceFile: vi.fn(async () => null) }
+  return {
+    ...actual,
+    findPathFromTerminalCwd: vi.fn(async () => null),
+    resolveHostWorkspaceFile: vi.fn(async () => null)
+  }
 })
+vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
+  activateAndRevealWorkspace: vi.fn(),
+  activateAndRevealWorktree: vi.fn()
+}))
 vi.mock('./terminal-worktree-path-link', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, resolveKnownWorktreeRootPathLink: vi.fn(() => null) }
@@ -127,5 +141,94 @@ describe('openDetectedFilePath confineTo invariants', () => {
     expect(openDetectedFolder).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
+  })
+})
+
+describe('openDetectedFilePath remote path mapping precedence', () => {
+  const openRemoteMappedLocalPath = vi.fn<() => Promise<ShellOpenRemoteMappedLocalResult>>()
+
+  beforeEach(() => {
+    vi.stubGlobal('window', { api: { shell: { openRemoteMappedLocalPath } } })
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({
+        remotePathMappings: [
+          {
+            id: 'srv-project',
+            hostId: 'runtime:paired-studio',
+            hostPrefix: '/srv/bots',
+            localPrefix: '/Users/me/bots',
+            openLocallyByDefault: true
+          }
+        ]
+      })
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('resolves paired relative terminal links against live terminal cwd before applying remote path mappings', async () => {
+    vi.mocked(findPathFromTerminalCwd).mockResolvedValueOnce('/srv/bots/cos/sub/report.txt')
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'opened',
+      localPath: '/Users/me/bots/cos/sub/report.txt'
+    })
+
+    openDetectedFilePath('/srv/bots/cos/report.txt', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio',
+      terminalHandle: 'term-1',
+      relativeLinkPath: 'report.txt',
+      relativeLinkCwd: '/srv/bots/cos'
+    })
+    await flush()
+
+    expect(findPathFromTerminalCwd).toHaveBeenCalledTimes(1)
+    expect(openRemoteMappedLocalPath).toHaveBeenCalledWith({
+      hostId: 'runtime:paired-studio',
+      remotePath: '/srv/bots/cos/sub/report.txt',
+      mode: 'open',
+      requireDefaultEnabled: true
+    })
+  })
+
+  it('switches workspace for a known remote worktree root instead of opening the mapped local folder', async () => {
+    vi.mocked(resolveKnownWorktreeRootPathLink).mockReturnValueOnce({
+      id: 'folder:fw-remote',
+      path: '/srv/bots/cos',
+      executionHostId: 'runtime:paired-studio'
+    })
+
+    openDetectedFilePath('/srv/bots/cos', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio'
+    })
+    await flush()
+
+    expect(activateAndRevealWorktree).toHaveBeenCalledWith('folder:fw-remote', {
+      executionHostId: 'runtime:paired-studio'
+    })
+    expect(openRemoteMappedLocalPath).not.toHaveBeenCalled()
+  })
+
+  it('keeps Download & open with default app (openWithSystemDefault) on the remote route even when openLocallyByDefault is enabled', async () => {
+    vi.mocked(statUserOpenedPath).mockResolvedValueOnce({
+      isDirectory: false,
+      escapesWorktree: false
+    })
+
+    openDetectedFilePath('/srv/bots/cos/report.docx', null, null, {
+      worktreeId: 'folder:fw-remote',
+      worktreePath: '/srv/bots/cos',
+      runtimeEnvironmentId: 'paired-studio',
+      openWithSystemDefault: true
+    })
+    await flush()
+
+    expect(openRemoteMappedLocalPath).not.toHaveBeenCalled()
+    expect(downloadAndOpenRemoteTerminalFile).toHaveBeenCalledTimes(1)
   })
 })

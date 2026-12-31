@@ -9,6 +9,7 @@ import {
   resolveRemotePathMapping,
   type ResolvedRemotePathMapping
 } from '#shared/file-access/remote-path-mapping'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ShellOpenRemoteMappedLocalResult } from '#shared/shell/opening/shell-open-types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -50,6 +51,16 @@ function showRemoteMappedOpenFailureToast(
   mode: 'open' | 'reveal'
 ): void {
   if (result.status === 'opened' || result.status === 'revealed') {
+    return
+  }
+  if (result.status === 'unconfirmed') {
+    toast.info(
+      translate(
+        'auto.lib.files.remoteMappedLocalOpen.unconfirmed',
+        "Opening '{{value0}}' on this computer. The system opener has not confirmed launch yet.",
+        { value0: displayNameForPath(remotePath) }
+      )
+    )
     return
   }
   if (result.status === 'outside-mapping') {
@@ -123,6 +134,7 @@ export async function openRemoteMappedLocalFile({
     typeof line === 'number' && Number.isInteger(line) && line > 0
       ? { line, ...(typeof column === 'number' && column > 0 ? { column } : {}) }
       : undefined
+  const forwardedHtmlHash = htmlHash && isHtmlFilePath(remotePath) ? htmlHash : undefined
   let result: ShellOpenRemoteMappedLocalResult
   try {
     result = await openMapped({
@@ -130,7 +142,7 @@ export async function openRemoteMappedLocalFile({
       remotePath,
       mode,
       ...(location ? { location } : {}),
-      ...(htmlHash ? { htmlHash } : {})
+      ...(forwardedHtmlHash ? { htmlHash: forwardedHtmlHash } : {})
     })
   } catch {
     result = { status: 'failed' }
@@ -177,7 +189,8 @@ export async function tryOpenRemoteMappedLocalDefault({
     typeof line === 'number' && Number.isInteger(line) && line > 0
       ? { line, ...(typeof column === 'number' && column > 0 ? { column } : {}) }
       : undefined
-  let result: ShellOpenRemoteMappedLocalResult
+  const forwardedHtmlHash = htmlHash && isHtmlFilePath(remotePath) ? htmlHash : undefined
+  let result: ShellOpenRemoteMappedLocalResult | undefined
   try {
     result = await openMapped({
       hostId,
@@ -185,7 +198,7 @@ export async function tryOpenRemoteMappedLocalDefault({
       mode: 'open',
       requireDefaultEnabled: true,
       ...(location ? { location } : {}),
-      ...(htmlHash ? { htmlHash } : {})
+      ...(forwardedHtmlHash ? { htmlHash: forwardedHtmlHash } : {})
     })
   } catch {
     return isCurrent() ? 'fallback' : 'handled'
@@ -193,7 +206,14 @@ export async function tryOpenRemoteMappedLocalDefault({
   if (!isCurrent()) {
     return 'handled'
   }
-  if (result.status === 'opened' || result.status === 'revealed') {
+  if (!result) {
+    return 'fallback'
+  }
+  if (
+    result.status === 'opened' ||
+    result.status === 'revealed' ||
+    result.status === 'unconfirmed'
+  ) {
     return 'handled'
   }
   if (result.status === 'outside-mapping') {

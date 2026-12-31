@@ -2880,7 +2880,8 @@
           "prefix": "prefixo"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Falha ao salvar o mapeamento de caminho remoto."
       }
     },
     "sidebarSections": {
@@ -6651,7 +6652,8 @@
           "outsideMapping": "Abertura de '{{value0}}' bloqueada porque ela aponta para fora da pasta local mapeada.",
           "notFound": "Cópia local não encontrada: {{value0}}",
           "revealFailed": "Falha ao mostrar '{{value0}}' neste computador.",
-          "openFailed": "Falha ao abrir '{{value0}}' neste computador."
+          "openFailed": "Falha ao abrir '{{value0}}' neste computador.",
+          "unconfirmed": "Abrindo '{{value0}}' neste computador. O inicializador do sistema ainda não confirmou a abertura."
         }
       }
     },

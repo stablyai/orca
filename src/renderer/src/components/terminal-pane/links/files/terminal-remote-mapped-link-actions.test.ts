@@ -4,7 +4,17 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { RemotePathMapping } from '#shared/file-access/remote-path-mapping'
 import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import type { ShellOpenRemoteMappedLocalResult } from '#shared/shell/opening/shell-open-types'
+import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspace-file'
+import { openDetectedFilePath } from './terminal-file-open-routing'
 import { buildFileLinkActions } from './terminal-file-link-actions'
+
+vi.mock('@/lib/files/open/terminal-host-workspace-file', async (orig) => {
+  const actual = await orig<Record<string, unknown>>()
+  return { ...actual, findPathFromTerminalCwd: vi.fn(async () => null) }
+})
+vi.mock('./terminal-file-open-routing', () => ({
+  openDetectedFilePath: vi.fn()
+}))
 
 const openRemoteMappedLocalPath = vi.fn<() => Promise<ShellOpenRemoteMappedLocalResult>>()
 const initialState = useAppStore.getState()
@@ -134,5 +144,101 @@ describe('buildFileLinkActions with remote path mappings', () => {
     expect(
       actions.secondaryActions?.some((action) => action.label === 'Open on this computer') ?? false
     ).toBe(false)
+  })
+
+  it('resolves live terminal cwd before opening or revealing relative paired terminal links from popover actions', async () => {
+    vi.mocked(findPathFromTerminalCwd)
+      .mockResolvedValueOnce('G:\\My Drive\\sub\\report.docx')
+      .mockResolvedValueOnce('G:\\My Drive\\sub\\report.docx')
+    openRemoteMappedLocalPath
+      .mockResolvedValueOnce({ status: 'opened', localPath: '/Users/me/My Drive/sub/report.docx' })
+      .mockResolvedValueOnce({
+        status: 'revealed',
+        localPath: '/Users/me/My Drive/sub/report.docx'
+      })
+
+    setRemotePathMappings([
+      {
+        id: 'gdrive',
+        hostId: 'runtime:win-box',
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: '/Users/me/My Drive',
+        openLocallyByDefault: false
+      }
+    ])
+
+    const actions = buildFileLinkActions(
+      'G:\\My Drive\\report.docx',
+      null,
+      null,
+      {
+        worktreeId: 'folder:fw-win',
+        worktreePath: 'C:\\dev\\project',
+        runtimeEnvironmentId: 'win-box',
+        terminalHandle: 'term-1',
+        relativeLinkPath: 'report.docx',
+        relativeLinkCwd: 'G:\\My Drive'
+      },
+      { kind: 'runtime', runtimeEnvironmentId: 'win-box' }
+    )
+
+    const openLocal = actions.secondaryActions?.find(
+      (action) => action.label === 'Open on this computer'
+    )
+    const revealLocal = actions.secondaryActions?.find(
+      (action) => action.label === 'Reveal in Finder'
+    )
+    expect(openLocal).toBeDefined()
+    expect(revealLocal).toBeDefined()
+
+    await openLocal?.run()
+    expect(openRemoteMappedLocalPath).toHaveBeenLastCalledWith({
+      hostId: 'runtime:win-box',
+      remotePath: 'G:\\My Drive\\sub\\report.docx',
+      mode: 'open'
+    })
+
+    await revealLocal?.run()
+    expect(openRemoteMappedLocalPath).toHaveBeenLastCalledWith({
+      hostId: 'runtime:win-box',
+      remotePath: 'G:\\My Drive\\sub\\report.docx',
+      mode: 'reveal'
+    })
+  })
+
+  it('passes skipRemotePathMapping on Download & open with default app when openLocallyByDefault is true', () => {
+    setRemotePathMappings([
+      {
+        id: 'gdrive',
+        hostId: 'runtime:win-box',
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: '/Users/me/My Drive',
+        openLocallyByDefault: true
+      }
+    ])
+
+    const actions = buildFileLinkActions(
+      'G:\\My Drive\\report.docx',
+      null,
+      null,
+      {
+        worktreeId: 'folder:fw-win',
+        worktreePath: 'C:\\dev\\project',
+        runtimeEnvironmentId: 'win-box'
+      },
+      { kind: 'runtime', runtimeEnvironmentId: 'win-box' }
+    )
+
+    expect(actions.alternate?.label).toBe('Download & open with default app')
+    void actions.alternate?.run()
+    expect(openDetectedFilePath).toHaveBeenCalledWith(
+      'G:\\My Drive\\report.docx',
+      null,
+      null,
+      expect.objectContaining({
+        openWithSystemDefault: true,
+        skipRemotePathMapping: true
+      })
+    )
   })
 })

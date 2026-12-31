@@ -100,6 +100,78 @@ describe('resolveRemotePathMapping', () => {
     ).toBe('D:\\Synced\\Shared\\specs\\v2\\design.pdf')
   })
 
+  it('preserves trailing whitespace on POSIX prefixes without silently collapsing paths', () => {
+    const normalized = normalizeRemotePathMappings([
+      {
+        id: 'trailing-space',
+        hostId: LINUX_HOST,
+        hostPrefix: '/srv/synced ',
+        localPrefix: '/home/me/synced '
+      }
+    ])
+
+    expect(normalized).toEqual([
+      {
+        id: 'trailing-space',
+        hostId: LINUX_HOST,
+        hostPrefix: '/srv/synced ',
+        localPrefix: '/home/me/synced '
+      }
+    ])
+    expect(isValidRemotePathPrefix('/home/me/synced ')).toBe(true)
+
+    expect(
+      resolveRemotePathMapping({
+        mappings: normalized,
+        hostId: LINUX_HOST,
+        remotePath: '/srv/synced /notes.md'
+      })?.localPath
+    ).toBe('/home/me/synced /notes.md')
+
+    expect(
+      resolveRemotePathMapping({
+        mappings: normalized,
+        hostId: LINUX_HOST,
+        remotePath: '/srv/synced/notes.md'
+      })
+    ).toBeNull()
+  })
+
+  it('preserves distinct Unicode codepoints when matching POSIX prefixes', () => {
+    const composedPrefix = '/srv/caf\u00e9'
+    const decomposedPrefix = '/srv/cafe\u0301'
+    const mappings: RemotePathMapping[] = [
+      makeMapping({
+        id: 'nfc',
+        hostId: LINUX_HOST,
+        hostPrefix: composedPrefix,
+        localPrefix: '/Users/me/cafe-composed'
+      }),
+      makeMapping({
+        id: 'nfd',
+        hostId: LINUX_HOST,
+        hostPrefix: decomposedPrefix,
+        localPrefix: '/Users/me/cafe-decomposed'
+      })
+    ]
+
+    const resolvedComposed = resolveRemotePathMapping({
+      mappings,
+      hostId: LINUX_HOST,
+      remotePath: `${composedPrefix}/menu.md`
+    })
+    const resolvedDecomposed = resolveRemotePathMapping({
+      mappings,
+      hostId: LINUX_HOST,
+      remotePath: `${decomposedPrefix}/menu.md`
+    })
+
+    expect(resolvedComposed?.mapping.id).toBe('nfc')
+    expect(resolvedComposed?.localPath).toBe('/Users/me/cafe-composed/menu.md')
+    expect(resolvedDecomposed?.mapping.id).toBe('nfd')
+    expect(resolvedDecomposed?.localPath).toBe('/Users/me/cafe-decomposed/menu.md')
+  })
+
   it('maps Windows UNC host prefixes cleanly', () => {
     const mappings: RemotePathMapping[] = [
       makeMapping({
@@ -362,8 +434,8 @@ describe('remote path mapping validation and normalization', () => {
       {
         id: 'm1',
         hostId: 'runtime:win:1',
-        hostPrefix: ' G:\\My Drive\\ ',
-        localPrefix: ' /Users/me/Drive/ ',
+        hostPrefix: 'G:\\My Drive\\',
+        localPrefix: '/Users/me/Drive/',
         openLocallyByDefault: true
       },
       {

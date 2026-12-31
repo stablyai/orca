@@ -794,7 +794,8 @@
           "prefix": "접두사"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "원격 경로 매핑을 저장하지 못했습니다."
       }
     },
     "agents": {
@@ -4014,7 +4015,8 @@
           "outsideMapping": "'{{value0}}'이(가) 매핑된 로컬 폴더 바깥을 가리키므로 열기가 차단되었습니다.",
           "notFound": "로컬 복사본을 찾을 수 없음: {{value0}}",
           "revealFailed": "이 컴퓨터에서 '{{value0}}'을(를) 표시하지 못했습니다.",
-          "openFailed": "이 컴퓨터에서 '{{value0}}'을(를) 열지 못했습니다."
+          "openFailed": "이 컴퓨터에서 '{{value0}}'을(를) 열지 못했습니다.",
+          "unconfirmed": "이 컴퓨터에서 '{{value0}}'을(를) 여는 중입니다. 시스템 실행기가 아직 실행을 확인하지 않았습니다."
         }
       }
     },

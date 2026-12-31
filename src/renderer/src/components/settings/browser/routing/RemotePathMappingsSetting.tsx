@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
   canonicalExecutionHostId,
@@ -9,7 +9,6 @@ import {
 } from '#shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
-  normalizeRemotePathMappings,
   REMOTE_PATH_MAPPINGS_MAX,
   type RemotePathMapping
 } from '#shared/file-access/remote-path-mapping'
@@ -22,11 +21,13 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { RemotePathMappingForm, type RemotePathMappingDraft } from './RemotePathMappingForm'
+import { createRemotePathMappingWriteQueue } from './remote-path-mapping-writes'
 import {
   getRemotePathMappingsDescription,
   getRemotePathMappingsSearchEntry,
@@ -35,10 +36,28 @@ import {
 
 type RemotePathMappingsSettingProps = {
   settings: Pick<GlobalSettings, 'remotePathMappings' | 'hostSettingOverrides'>
-  updateSettings: (updates: Partial<GlobalSettings>) => void
 }
 
 const EMPTY_MAPPINGS: readonly RemotePathMapping[] = []
+
+async function persistRemotePathMapping(
+  enqueue: (
+    mutate: (current: readonly RemotePathMapping[]) => readonly RemotePathMapping[]
+  ) => Promise<RemotePathMapping[]>,
+  saved: RemotePathMapping
+): Promise<boolean> {
+  try {
+    await enqueue((current) => {
+      const exists = current.some((entry) => entry.id === saved.id)
+      return exists
+        ? current.map((entry) => (entry.id === saved.id ? saved : entry))
+        : [...current, saved]
+    })
+    return true
+  } catch {
+    return false
+  }
+}
 
 function createEmptyDraft(defaultHostId: string): RemotePathMappingDraft {
   return {
@@ -202,15 +221,25 @@ function RemotePathMappingRow({
 }
 
 export function RemotePathMappingsSetting({
-  settings,
-  updateSettings
+  settings
 }: RemotePathMappingsSettingProps): React.JSX.Element {
   const t = useTranslate()
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const mappings = settings.remotePathMappings ?? EMPTY_MAPPINGS
   const [draft, setDraft] = useState<RemotePathMappingDraft | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const isAtLimit = mappings.length >= REMOTE_PATH_MAPPINGS_MAX
+  const [writeQueue] = useState(() =>
+    createRemotePathMappingWriteQueue(mappings, (next) =>
+      appStoreActions.updateSettingsOrThrow({ remotePathMappings: next })
+    )
+  )
+
+  useEffect(() => {
+    writeQueue.syncExternal(mappings)
+  }, [writeQueue, mappings])
 
   const hostOptions = useMemo<HostComboboxOption[]>(
     () => buildRemoteHostOptions({ settings, runtimeEnvironments, sshTargetLabels, mappings, t }),
@@ -222,50 +251,62 @@ export function RemotePathMappingsSetting({
     [hostOptions]
   )
 
-  const commitMappings = (next: RemotePathMapping[]): void => {
-    updateSettings({ remotePathMappings: normalizeRemotePathMappings(next) ?? [] })
-  }
+  const saveFailedMessage = t(
+    'settings.browser.remotePathMappings.errorSaveFailed',
+    'Failed to save remote path mapping.'
+  )
 
-  const handleSave = (saved: RemotePathMapping): void => {
-    const exists = mappings.some((entry) => entry.id === saved.id)
-    const next = exists
-      ? mappings.map((entry) => (entry.id === saved.id ? saved : entry))
-      : [...mappings, saved]
-    commitMappings(next)
-    setDraft(null)
+  const handleSave = async (saved: RemotePathMapping): Promise<void> => {
+    setIsSaving(true)
+    setSaveError(null)
+    const savedOk = await persistRemotePathMapping(writeQueue.enqueue, saved)
+    setIsSaving(false)
+    if (savedOk) {
+      setDraft(null)
+    } else {
+      setSaveError(saveFailedMessage)
+    }
   }
 
   const handleToggleDefault = (id: string, checked: boolean): void => {
-    commitMappings(
-      mappings.map((entry) =>
-        entry.id === id
-          ? {
-              id: entry.id,
-              hostId: entry.hostId,
-              hostPrefix: entry.hostPrefix,
-              localPrefix: entry.localPrefix,
-              ...(checked ? { openLocallyByDefault: true } : {})
-            }
-          : entry
+    setSaveError(null)
+    void writeQueue
+      .enqueue((current) =>
+        current.map((entry) =>
+          entry.id === id
+            ? {
+                id: entry.id,
+                hostId: entry.hostId,
+                hostPrefix: entry.hostPrefix,
+                localPrefix: entry.localPrefix,
+                ...(checked ? { openLocallyByDefault: true } : {})
+              }
+            : entry
+        )
       )
-    )
+      .catch(() => setSaveError(saveFailedMessage))
   }
 
   const handleRemove = (id: string): void => {
-    commitMappings(mappings.filter((entry) => entry.id !== id))
-    if (draft?.id === id) {
-      setDraft(null)
-    }
+    setSaveError(null)
+    void writeQueue
+      .enqueue((current) => current.filter((entry) => entry.id !== id))
+      .then(() => {
+        setDraft((current) => (current?.id === id ? null : current))
+      })
+      .catch(() => setSaveError(saveFailedMessage))
   }
 
   const handleStartAdd = (): void => {
     if (isAtLimit) {
       return
     }
+    setSaveError(null)
     setDraft(createEmptyDraft(hostOptions.length === 1 ? (hostOptions[0]?.id ?? '') : ''))
   }
 
   const handleStartEdit = (mapping: RemotePathMapping): void => {
+    setSaveError(null)
     setDraft({
       id: mapping.id,
       hostId: canonicalExecutionHostId(mapping.hostId) ?? mapping.hostId,
@@ -273,6 +314,11 @@ export function RemotePathMappingsSetting({
       localPrefix: mapping.localPrefix,
       openLocallyByDefault: mapping.openLocallyByDefault === true
     })
+  }
+
+  const handleCancelDraft = (): void => {
+    setSaveError(null)
+    setDraft(null)
   }
 
   const title = getRemotePathMappingsTitle(t)
@@ -332,8 +378,10 @@ export function RemotePathMappingsSetting({
               key={mapping.id}
               initialDraft={draft}
               hostOptions={hostOptions}
+              isSaving={isSaving}
+              saveError={saveError}
               onSave={handleSave}
-              onCancel={() => setDraft(null)}
+              onCancel={handleCancelDraft}
             />
           ) : (
             <RemotePathMappingRow
@@ -356,9 +404,19 @@ export function RemotePathMappingsSetting({
             key={draft.id}
             initialDraft={draft}
             hostOptions={hostOptions}
+            isSaving={isSaving}
+            saveError={saveError}
             onSave={handleSave}
-            onCancel={() => setDraft(null)}
+            onCancel={handleCancelDraft}
           />
+        ) : null}
+
+        {draft === null && saveError ? (
+          <div data-settings-row="" className="py-2.5">
+            <p role="alert" className="text-xs text-destructive">
+              {saveError}
+            </p>
+          </div>
         ) : null}
       </SettingsGroup>
     </SearchableSetting>

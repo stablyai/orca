@@ -7,6 +7,13 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 // Electron's Linux shell.openPath drops its completion callback.
 export const LINUX_OPEN_PATH_SETTLE_BOUND_MS = 1_500
 
+export const LINUX_OPEN_PATH_UNCONFIRMED_MESSAGE =
+  'The system opener has not confirmed the file was opened. It may still open.'
+
+export function isUnconfirmedSystemDefaultOpen(errorMessage: string): boolean {
+  return errorMessage === LINUX_OPEN_PATH_UNCONFIRMED_MESSAGE
+}
+
 /** Linux opens must reply without treating an unknown launcher outcome as success. */
 export function openPathWithSystemDefault(
   targetPath: string,
@@ -58,7 +65,7 @@ export function openWithXdg(target: string | URL, onOpened?: () => void): Promis
     null
   ).then((result) => {
     if (result === null) {
-      return 'The system opener has not confirmed the file was opened. It may still open.'
+      return LINUX_OPEN_PATH_UNCONFIRMED_MESSAGE
     }
     if ('error' in result) {
       throw result.error

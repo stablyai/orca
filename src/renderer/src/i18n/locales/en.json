@@ -2120,7 +2120,8 @@
           "prefix": "prefix"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Failed to save remote path mapping."
       }
     },
     "agents": {
@@ -5346,7 +5347,8 @@
           "outsideMapping": "Blocked opening '{{value0}}' because it resolves outside the mapped local folder.",
           "notFound": "Local copy not found: {{value0}}",
           "revealFailed": "Failed to reveal '{{value0}}' on this computer.",
-          "openFailed": "Failed to open '{{value0}}' on this computer."
+          "openFailed": "Failed to open '{{value0}}' on this computer.",
+          "unconfirmed": "Opening '{{value0}}' on this computer. The system opener has not confirmed launch yet."
         }
       }
     },

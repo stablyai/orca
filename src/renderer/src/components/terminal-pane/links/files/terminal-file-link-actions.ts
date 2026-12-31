@@ -208,7 +208,8 @@ export function buildFileLinkActions(
               run: () =>
                 openDetectedFilePath(filePath, line, column, {
                   ...deps,
-                  openWithSystemDefault: true
+                  openWithSystemDefault: true,
+                  skipRemotePathMapping: true
                 })
             }
   // Why: a paired web client has no local disk to save into.

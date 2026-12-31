@@ -4,20 +4,45 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import type { Translate } from '@/i18n/use-translate'
+import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspace-file'
 import { getRevealInFileManagerLabel } from '@/lib/files/os-open/reveal-in-file-manager'
 import {
   findRemotePathMappingForHost,
   openRemoteMappedLocalFile
 } from '@/lib/files/os-open/remote-mapped-local-open'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { useAppStore } from '@/store/index'
 import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFileLinkActionDeps } from './terminal-file-link-actions'
+import { isLiveCwdLink } from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import { terminalFileSourceHost } from './terminal-worktree-path-link'
 
 type LinkActionRows = {
   primary: LinkAction
   alternate?: LinkAction
+}
+
+const LIVE_CWD_ACTION_LOOKUP_MS = 2_000
+
+async function resolvePopoverRemotePath(
+  fileContext: TerminalFileContext,
+  deps: TerminalFileLinkActionDeps,
+  fallbackPath: string
+): Promise<string> {
+  if (!isLiveCwdLink(deps)) {
+    return fallbackPath
+  }
+  try {
+    const livePath = await findPathFromTerminalCwd(fileContext, deps.relativeLinkPath, {
+      terminalHandle: deps.terminalHandle,
+      cwd: deps.relativeLinkCwd,
+      timeoutMs: LIVE_CWD_ACTION_LOOKUP_MS
+    })
+    return livePath ?? fallbackPath
+  } catch {
+    return fallbackPath
+  }
 }
 
 /**
@@ -64,31 +89,32 @@ export function applyRemoteMappedFileLinkActions({
     return { rows, secondaryActions }
   }
 
+  const runLocalAction = async (mode: 'open' | 'reveal'): Promise<void> => {
+    const isCurrent = beginLinkOpenRequest()
+    const targetRemotePath = await resolvePopoverRemotePath(fileContext, deps, mappedPath)
+    if (!isCurrent()) {
+      return
+    }
+    await openRemoteMappedLocalFile({
+      hostId: remoteHostId,
+      remotePath: targetRemotePath,
+      mode,
+      ...(mode === 'open' ? { line, column, htmlHash: deps.htmlHash } : {})
+    })
+  }
+
   const openLocalRow: LinkAction = {
     external: true,
     label: t(
       'auto.components.terminal.pane.TerminalLinkActionPopover.openOnThisComputer',
       'Open on this computer'
     ),
-    run: () =>
-      void openRemoteMappedLocalFile({
-        hostId: remoteHostId,
-        remotePath: mappedPath,
-        mode: 'open',
-        line,
-        column,
-        htmlHash: deps.htmlHash
-      })
+    run: () => runLocalAction('open')
   }
   const revealLocalRow: LinkAction = {
     external: true,
     label: getRevealInFileManagerLabel(t),
-    run: () =>
-      void openRemoteMappedLocalFile({
-        hostId: remoteHostId,
-        remotePath: mappedPath,
-        mode: 'reveal'
-      })
+    run: () => runLocalAction('reveal')
   }
 
   if (matched.mapping.openLocallyByDefault) {

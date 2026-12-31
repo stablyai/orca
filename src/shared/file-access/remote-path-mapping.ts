@@ -176,8 +176,8 @@ function formatParsedPath(
 }
 
 function compareSegmentKey(segment: string, caseInsensitive: boolean): string {
-  const nfc = segment.normalize('NFC')
-  return caseInsensitive ? nfc.toLowerCase() : nfc
+  // Preserve distinct POSIX Unicode codepoints (e.g., NFC vs NFD) instead of collapsing them.
+  return caseInsensitive ? segment.toLowerCase() : segment
 }
 
 function matchHostPrefix(
@@ -212,19 +212,18 @@ export function isValidRemotePathPrefix(value: unknown): value is string {
   if (typeof value !== 'string') {
     return false
   }
-  const trimmed = value.trim()
-  if (!trimmed || hasUnsafeControlChars(trimmed)) {
+  // Preserve leading/trailing whitespace on valid POSIX directory names; reject blank-only values.
+  if (value.trim().length === 0 || hasUnsafeControlChars(value)) {
     return false
   }
-  return parseRawAbsolutePath(trimmed) !== null
+  return parseRawAbsolutePath(value) !== null
 }
 
-function trimCleanPrefix(value: string): string | null {
-  const trimmed = value.trim()
-  if (!trimmed || hasUnsafeControlChars(trimmed)) {
+function normalizeCleanPrefix(value: string): string | null {
+  if (value.trim().length === 0 || hasUnsafeControlChars(value)) {
     return null
   }
-  const parsed = parseRawAbsolutePath(trimmed)
+  const parsed = parseRawAbsolutePath(value)
   return parsed ? formatParsedPath(parsed) : null
 }
 
@@ -272,9 +271,9 @@ export function normalizeRemotePathMappings(value: unknown): RemotePathMapping[]
     }
     const canonicalHostId = canonicalExecutionHostId(entry.hostId)
     const hostPrefix =
-      typeof entry.hostPrefix === 'string' ? trimCleanPrefix(entry.hostPrefix) : null
+      typeof entry.hostPrefix === 'string' ? normalizeCleanPrefix(entry.hostPrefix) : null
     const localPrefix =
-      typeof entry.localPrefix === 'string' ? trimCleanPrefix(entry.localPrefix) : null
+      typeof entry.localPrefix === 'string' ? normalizeCleanPrefix(entry.localPrefix) : null
     if (!canonicalHostId || !hostPrefix || !localPrefix) {
       continue
     }
@@ -288,6 +287,27 @@ export function normalizeRemotePathMappings(value: unknown): RemotePathMapping[]
     })
   }
   return normalized.length > 0 ? normalized : undefined
+}
+
+export function hasRemotePathMappingForHost(
+  mappings: readonly RemotePathMapping[] | null | undefined,
+  hostId: string | null | undefined,
+  options?: { defaultOnly?: boolean }
+): boolean {
+  if (!mappings || mappings.length === 0 || !isValidRemotePathMappingHostId(hostId)) {
+    return false
+  }
+  const canonicalHostId = canonicalExecutionHostId(hostId)
+  if (!canonicalHostId) {
+    return false
+  }
+  const requireDefault = options?.defaultOnly === true
+  return mappings.some(
+    (mapping) =>
+      isValidRemotePathMappingHostId(mapping.hostId) &&
+      canonicalExecutionHostId(mapping.hostId) === canonicalHostId &&
+      (!requireDefault || mapping.openLocallyByDefault === true)
+  )
 }
 
 /**
@@ -335,8 +355,8 @@ export function resolveRemotePathMapping({
     if (canonicalExecutionHostId(mapping.hostId) !== canonicalHostId) {
       continue
     }
-    const parsedHostPrefix = parseRawAbsolutePath(mapping.hostPrefix.trim())
-    const parsedLocalPrefix = parseRawAbsolutePath(mapping.localPrefix.trim())
+    const parsedHostPrefix = parseRawAbsolutePath(mapping.hostPrefix)
+    const parsedLocalPrefix = parseRawAbsolutePath(mapping.localPrefix)
     if (!parsedHostPrefix || !parsedLocalPrefix) {
       continue
     }

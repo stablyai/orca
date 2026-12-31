@@ -2134,7 +2134,8 @@
           "prefix": "ön ek"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Uzak yol eşlemesi kaydedilemedi."
       }
     },
     "agents": {
@@ -5332,7 +5333,8 @@
           "outsideMapping": "'{{value0}}' eşlenen yerel klasörün dışına çözümlendiği için açılması engellendi.",
           "notFound": "Yerel kopya bulunamadı: {{value0}}",
           "revealFailed": "'{{value0}}' bu bilgisayarda gösterilemedi.",
-          "openFailed": "'{{value0}}' bu bilgisayarda açılamadı."
+          "openFailed": "'{{value0}}' bu bilgisayarda açılamadı.",
+          "unconfirmed": "'{{value0}}' bu bilgisayarda açılıyor. Sistem başlatıcısı henüz açılışı doğrulamadı."
         }
       }
     },

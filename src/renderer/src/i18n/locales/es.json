@@ -819,7 +819,8 @@
           "prefix": "prefijo"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "No se pudo guardar la asignación de ruta remota."
       }
     },
     "agents": {
@@ -4079,7 +4080,8 @@
           "outsideMapping": "Se bloqueó la apertura de '{{value0}}' porque se resuelve fuera de la carpeta local asignada.",
           "notFound": "Copia local no encontrada: {{value0}}",
           "revealFailed": "No se pudo mostrar '{{value0}}' en este equipo.",
-          "openFailed": "No se pudo abrir '{{value0}}' en este equipo."
+          "openFailed": "No se pudo abrir '{{value0}}' en este equipo.",
+          "unconfirmed": "Abriendo '{{value0}}' en este equipo. El lanzador del sistema aún no ha confirmado la apertura."
         }
       }
     },

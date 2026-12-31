@@ -2242,7 +2242,8 @@
           "prefix": "префикс"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Не удалось сохранить сопоставление удалённого пути."
       }
     },
     "agents": {
@@ -5586,7 +5587,8 @@
           "outsideMapping": "Открытие «{{value0}}» заблокировано, так как путь ведёт за пределы сопоставленной локальной папки.",
           "notFound": "Локальная копия не найдена: {{value0}}",
           "revealFailed": "Не удалось показать «{{value0}}» на этом компьютере.",
-          "openFailed": "Не удалось открыть «{{value0}}» на этом компьютере."
+          "openFailed": "Не удалось открыть «{{value0}}» на этом компьютере.",
+          "unconfirmed": "Открытие «{{value0}}» на этом компьютере. Системное средство запуска ещё не подтвердило открытие."
         }
       }
     },

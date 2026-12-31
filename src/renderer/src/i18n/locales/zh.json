@@ -816,7 +816,8 @@
           "prefix": "前缀"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "无法保存远程路径映射。"
       }
     },
     "agents": {
@@ -4014,7 +4015,8 @@
           "outsideMapping": "已阻止打开“{{value0}}”，因为它解析到了映射的本地文件夹之外。",
           "notFound": "未找到本地副本：{{value0}}",
           "revealFailed": "无法在此电脑上显示“{{value0}}”。",
-          "openFailed": "无法在此电脑上打开“{{value0}}”。"
+          "openFailed": "无法在此电脑上打开“{{value0}}”。",
+          "unconfirmed": "正在此电脑上打开“{{value0}}”。系统打开程序尚未确认启动。"
         }
       }
     },

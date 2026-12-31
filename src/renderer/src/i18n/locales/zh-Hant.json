@@ -2133,7 +2133,8 @@
           "prefix": "前綴"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "無法儲存遠端路徑對應。"
       }
     },
     "agents": {
@@ -5331,7 +5332,8 @@
           "outsideMapping": "已封鎖開啟「{{value0}}」，因為它解析至已對應的本機資料夾之外。",
           "notFound": "找不到本機副本：{{value0}}",
           "revealFailed": "無法在此電腦上顯示「{{value0}}」。",
-          "openFailed": "無法在此電腦上開啟「{{value0}}」。"
+          "openFailed": "無法在此電腦上開啟「{{value0}}」。",
+          "unconfirmed": "正在此電腦上開啟「{{value0}}」。系統開啟程式尚未確認啟動。"
         }
       }
     },

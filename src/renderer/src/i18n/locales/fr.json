@@ -1603,7 +1603,8 @@
           "prefix": "préfixe"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Impossible d’enregistrer le mappage de chemin distant."
       }
     },
     "agents": {
@@ -4863,7 +4864,8 @@
           "outsideMapping": "Ouverture de « {{value0}} » bloquée car le chemin pointe en dehors du dossier local mappé.",
           "notFound": "Copie locale introuvable : {{value0}}",
           "revealFailed": "Impossible d’afficher « {{value0}} » sur cet ordinateur.",
-          "openFailed": "Impossible d’ouvrir « {{value0}} » sur cet ordinateur."
+          "openFailed": "Impossible d’ouvrir « {{value0}} » sur cet ordinateur.",
+          "unconfirmed": "Ouverture de « {{value0}} » sur cet ordinateur. Le lanceur système n’a pas encore confirmé l’ouverture."
         }
       }
     },

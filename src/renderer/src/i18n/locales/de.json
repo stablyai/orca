@@ -2134,7 +2134,8 @@
           "prefix": "präfix"
         },
         "hostPrefixPlaceholder": "G:\\My Drive",
-        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive"
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Remote-Pfadzuordnung konnte nicht gespeichert werden."
       }
     },
     "agents": {
@@ -5332,7 +5333,8 @@
           "outsideMapping": "Öffnen von „{{value0}}“ blockiert, da der Pfad außerhalb des zugeordneten lokalen Ordners liegt.",
           "notFound": "Lokale Kopie nicht gefunden: {{value0}}",
           "revealFailed": "„{{value0}}“ konnte auf diesem Computer nicht angezeigt werden.",
-          "openFailed": "„{{value0}}“ konnte auf diesem Computer nicht geöffnet werden."
+          "openFailed": "„{{value0}}“ konnte auf diesem Computer nicht geöffnet werden.",
+          "unconfirmed": "„{{value0}}“ wird auf diesem Computer geöffnet. Der Systemstarter hat den Start noch nicht bestätigt."
         }
       }
     },

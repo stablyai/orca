@@ -142,4 +142,74 @@ describe('remote-mapped-local-open', () => {
     ).resolves.toBe(false)
     expect(openRemoteMappedLocalPath).not.toHaveBeenCalled()
   })
+
+  it('treats an unconfirmed Linux launch as handled without remote fallback or error toast', async () => {
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'unconfirmed',
+      localPath: '/Users/me/My Drive/report.docx'
+    })
+    await expect(
+      tryOpenRemoteMappedLocalDefault({
+        settings: { remotePathMappings: [defaultMapping] },
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.docx'
+      })
+    ).resolves.toBe('handled')
+    expect(toast.error).not.toHaveBeenCalled()
+
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'unconfirmed',
+      localPath: '/Users/me/My Drive/report.docx'
+    })
+    await expect(
+      openRemoteMappedLocalFile({
+        hostId: WIN_HOST,
+        remotePath: 'G:\\My Drive\\report.docx',
+        mode: 'open'
+      })
+    ).resolves.toEqual({ status: 'unconfirmed', localPath: '/Users/me/My Drive/report.docx' })
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.info).toHaveBeenCalledTimes(1)
+  })
+
+  it('forwards htmlHash only for HTML targets and omits heading anchors for Markdown files', async () => {
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'opened',
+      localPath: '/Users/me/My Drive/guide.md'
+    })
+    await expect(
+      tryOpenRemoteSourceOwnerLinkLocally({
+        settings: { remotePathMappings: [defaultMapping] },
+        sourceOwner: { kind: 'runtime', runtimeEnvironmentId: 'win-desktop' },
+        remotePath: 'G:\\My Drive\\guide.md',
+        anchor: 'setup'
+      })
+    ).resolves.toBe(true)
+    expect(openRemoteMappedLocalPath).toHaveBeenLastCalledWith({
+      hostId: WIN_HOST,
+      remotePath: 'G:\\My Drive\\guide.md',
+      mode: 'open',
+      requireDefaultEnabled: true
+    })
+
+    openRemoteMappedLocalPath.mockResolvedValueOnce({
+      status: 'opened',
+      localPath: '/Users/me/My Drive/report.html'
+    })
+    await expect(
+      tryOpenRemoteSourceOwnerLinkLocally({
+        settings: { remotePathMappings: [defaultMapping] },
+        sourceOwner: { kind: 'runtime', runtimeEnvironmentId: 'win-desktop' },
+        remotePath: 'G:\\My Drive\\report.html',
+        anchor: 'section'
+      })
+    ).resolves.toBe(true)
+    expect(openRemoteMappedLocalPath).toHaveBeenLastCalledWith({
+      hostId: WIN_HOST,
+      remotePath: 'G:\\My Drive\\report.html',
+      mode: 'open',
+      requireDefaultEnabled: true,
+      htmlHash: '#section'
+    })
+  })
 })

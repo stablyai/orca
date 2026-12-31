@@ -3,8 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RemotePathMapping } from '#shared/file-access/remote-path-mapping'
-import type { ShellCorePort } from './shell-core-port'
-import { openRemoteMappedLocalPath } from './shell-remote-mapped-local-open'
+import { LINUX_OPEN_PATH_UNCONFIRMED_MESSAGE } from '../system-default-open-path'
+import {
+  openRemoteMappedLocalPath,
+  type RemoteMappedLocalOpenPort
+} from './remote-mapped-local-open'
 
 const WIN_HOST = 'runtime:win-desktop' as const
 
@@ -13,13 +16,15 @@ let mappedDir = ''
 let outsideDir = ''
 let siblingPrefixDir = ''
 
-function createCore(mappings: readonly RemotePathMapping[] | undefined): ShellCorePort {
+function createPort(
+  mappings: readonly RemotePathMapping[] | undefined,
+  overrides: Partial<RemoteMappedLocalOpenPort> = {}
+): RemoteMappedLocalOpenPort {
   return {
-    getOpenInApplications: () => undefined,
     getRemotePathMappings: () => mappings,
     permitNetworkPaths: async (paths) => paths.map(() => true),
-    getSshTarget: () => undefined,
-    approveUncHost: () => true
+    inspectFile: async () => 'open',
+    ...overrides
   }
 }
 
@@ -44,7 +49,7 @@ describe('openRemoteMappedLocalPath', () => {
     await writeFile(localFile, 'quarterly notes\n')
     const openInDefaultApp = vi.fn(async () => '')
     const showInFolder = vi.fn()
-    const core = createCore([
+    const port = createPort([
       {
         id: 'gdrive',
         hostId: WIN_HOST,
@@ -54,32 +59,63 @@ describe('openRemoteMappedLocalPath', () => {
     ])
 
     const result = await openRemoteMappedLocalPath(
-      core,
+      port,
       {
         hostId: WIN_HOST,
         remotePath: 'G:\\My Drive\\project\\report.txt',
         mode: 'open'
       },
       {
-        inspectFile: async () => 'open',
         openInDefaultApp,
         openInCodeEditor: async () => false,
         showInFolder
       }
     )
 
-    expect(result.status).toBe('opened')
-    if (result.status === 'opened') {
-      expect(result.localPath).toBe(localFile)
-    }
+    expect(result).toEqual({ status: 'opened', localPath: localFile })
     expect(openInDefaultApp).toHaveBeenCalledTimes(1)
     expect(showInFolder).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes an unconfirmed Linux xdg-open launch from a definitive launch failure', async () => {
+    const localFile = join(mappedDir, 'project', 'report.txt')
+    await writeFile(localFile, 'quarterly notes\n')
+    const port = createPort([
+      {
+        id: 'gdrive',
+        hostId: WIN_HOST,
+        hostPrefix: 'G:\\My Drive',
+        localPrefix: mappedDir
+      }
+    ])
+
+    const unconfirmed = await openRemoteMappedLocalPath(
+      port,
+      { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\project\\report.txt', mode: 'open' },
+      {
+        openInDefaultApp: async () => LINUX_OPEN_PATH_UNCONFIRMED_MESSAGE,
+        openInCodeEditor: async () => false,
+        showInFolder: vi.fn()
+      }
+    )
+    expect(unconfirmed).toEqual({ status: 'unconfirmed', localPath: localFile })
+
+    const failed = await openRemoteMappedLocalPath(
+      port,
+      { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\project\\report.txt', mode: 'open' },
+      {
+        openInDefaultApp: async () => 'The system default application could not open this path.',
+        openInCodeEditor: async () => false,
+        showInFolder: vi.fn()
+      }
+    )
+    expect(failed).toEqual({ status: 'failed', localPath: localFile })
   })
 
   it('returns not-found cleanly when the mapped local copy does not exist', async () => {
     const openInDefaultApp = vi.fn(async () => '')
     const showInFolder = vi.fn()
-    const core = createCore([
+    const port = createPort([
       {
         id: 'gdrive',
         hostId: WIN_HOST,
@@ -89,14 +125,13 @@ describe('openRemoteMappedLocalPath', () => {
     ])
 
     const result = await openRemoteMappedLocalPath(
-      core,
+      port,
       {
         hostId: WIN_HOST,
         remotePath: 'G:\\My Drive\\project\\not-synced-yet.docx',
         mode: 'open'
       },
       {
-        inspectFile: async () => 'open',
         openInDefaultApp,
         openInCodeEditor: async () => false,
         showInFolder
@@ -116,7 +151,7 @@ describe('openRemoteMappedLocalPath', () => {
     await writeFile(localFile, 'hello\n')
     const openInDefaultApp = vi.fn(async () => '')
     const showInFolder = vi.fn()
-    const core = createCore([
+    const port = createPort([
       {
         id: 'gdrive',
         hostId: WIN_HOST,
@@ -125,7 +160,6 @@ describe('openRemoteMappedLocalPath', () => {
       }
     ])
     const deps = {
-      inspectFile: async () => 'open' as const,
       openInDefaultApp,
       openInCodeEditor: async () => false,
       showInFolder
@@ -133,7 +167,7 @@ describe('openRemoteMappedLocalPath', () => {
 
     await expect(
       openRemoteMappedLocalPath(
-        core,
+        port,
         {
           hostId: WIN_HOST,
           remotePath: 'C:\\Windows\\System32\\drivers\\etc\\hosts',
@@ -145,7 +179,7 @@ describe('openRemoteMappedLocalPath', () => {
 
     await expect(
       openRemoteMappedLocalPath(
-        core,
+        port,
         {
           hostId: 'runtime:other-host',
           remotePath: 'G:\\My Drive\\project\\report.txt',
@@ -157,7 +191,7 @@ describe('openRemoteMappedLocalPath', () => {
 
     await expect(
       openRemoteMappedLocalPath(
-        core,
+        port,
         { hostId: 'local', remotePath: 'G:\\My Drive\\project\\report.txt', mode: 'open' },
         deps
       )
@@ -165,8 +199,12 @@ describe('openRemoteMappedLocalPath', () => {
 
     await expect(
       openRemoteMappedLocalPath(
-        core,
-        { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\..\\outside\\secret.txt', mode: 'open' },
+        port,
+        {
+          hostId: WIN_HOST,
+          remotePath: 'G:\\My Drive\\..\\outside\\secret.txt',
+          mode: 'open'
+        },
         deps
       )
     ).resolves.toEqual({ status: 'unmapped' })
@@ -179,7 +217,7 @@ describe('openRemoteMappedLocalPath', () => {
     const localFile = join(mappedDir, 'project', 'report.txt')
     await writeFile(localFile, 'hello\n')
     const openInDefaultApp = vi.fn(async () => '')
-    const coreDisabled = createCore([
+    const portDisabled = createPort([
       {
         id: 'gdrive',
         hostId: WIN_HOST,
@@ -189,7 +227,6 @@ describe('openRemoteMappedLocalPath', () => {
       }
     ])
     const deps = {
-      inspectFile: async () => 'open' as const,
       openInDefaultApp,
       openInCodeEditor: async () => false,
       showInFolder: vi.fn()
@@ -197,7 +234,7 @@ describe('openRemoteMappedLocalPath', () => {
 
     await expect(
       openRemoteMappedLocalPath(
-        coreDisabled,
+        portDisabled,
         {
           hostId: WIN_HOST,
           remotePath: 'G:\\My Drive\\project\\report.txt',
@@ -209,7 +246,7 @@ describe('openRemoteMappedLocalPath', () => {
     ).resolves.toEqual({ status: 'unmapped' })
     expect(openInDefaultApp).not.toHaveBeenCalled()
 
-    const coreEnabled = createCore([
+    const portEnabled = createPort([
       {
         id: 'gdrive',
         hostId: WIN_HOST,
@@ -220,7 +257,7 @@ describe('openRemoteMappedLocalPath', () => {
     ])
     await expect(
       openRemoteMappedLocalPath(
-        coreEnabled,
+        portEnabled,
         {
           hostId: WIN_HOST,
           remotePath: 'G:\\My Drive\\project\\report.txt',
@@ -238,7 +275,7 @@ describe('openRemoteMappedLocalPath', () => {
     await writeFile(localFile, '#!/bin/sh\necho hi\n')
     const openInDefaultApp = vi.fn(async () => '')
     const showInFolder = vi.fn()
-    const core = createCore([
+    const port = createPort([
       {
         id: 'gdrive',
         hostId: WIN_HOST,
@@ -248,10 +285,9 @@ describe('openRemoteMappedLocalPath', () => {
     ])
 
     const revealed = await openRemoteMappedLocalPath(
-      core,
+      port,
       { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\project\\script.sh', mode: 'reveal' },
       {
-        inspectFile: async () => 'open',
         openInDefaultApp,
         openInCodeEditor: async () => false,
         showInFolder
@@ -263,10 +299,19 @@ describe('openRemoteMappedLocalPath', () => {
 
     showInFolder.mockClear()
     const blockedLaunch = await openRemoteMappedLocalPath(
-      core,
+      createPort(
+        [
+          {
+            id: 'gdrive',
+            hostId: WIN_HOST,
+            hostPrefix: 'G:\\My Drive',
+            localPrefix: mappedDir
+          }
+        ],
+        { inspectFile: async () => 'reveal' }
+      ),
       { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\project\\script.sh', mode: 'open' },
       {
-        inspectFile: async () => 'reveal',
         openInDefaultApp,
         openInCodeEditor: async () => false,
         showInFolder
@@ -275,6 +320,82 @@ describe('openRemoteMappedLocalPath', () => {
     expect(blockedLaunch).toEqual({ status: 'revealed', localPath: localFile })
     expect(showInFolder).toHaveBeenCalledTimes(1)
     expect(openInDefaultApp).not.toHaveBeenCalled()
+  })
+
+  it('rejects a symlink targeting an unapproved UNC path BEFORE calling realpath or stat on the target (CWE-918)', async () => {
+    for (const uncTarget of [
+      '\\\\evil-host\\share\\doc.txt',
+      '//evil-host/share/doc.txt',
+      '\\\\?\\UNC\\evil-host\\share\\doc.txt'
+    ]) {
+      const realpathMock = vi.fn(async (filePath: string) => {
+        if (filePath === 'C:\\Users\\me\\Sync') {
+          return 'C:\\Users\\me\\Sync'
+        }
+        throw new Error(`Unexpected realpath call on ${filePath}`)
+      })
+      const statMock = vi.fn(async (filePath: string) => {
+        if (filePath === 'C:\\Users\\me\\Sync') {
+          return { isDirectory: () => true }
+        }
+        throw new Error(`Unexpected stat call on ${filePath}`)
+      })
+      const lstatMock = vi.fn(async (filePath: string) => ({
+        isSymbolicLink: () => filePath === 'C:\\Users\\me\\Sync\\project\\evil.docx',
+        isDirectory: () => filePath !== 'C:\\Users\\me\\Sync\\project\\evil.docx'
+      }))
+      const readlinkMock = vi.fn(async () => uncTarget)
+      const openInDefaultApp = vi.fn(async () => '')
+      const showInFolder = vi.fn()
+
+      const port = createPort(
+        [
+          {
+            id: 'gdrive',
+            hostId: WIN_HOST,
+            hostPrefix: 'G:\\My Drive',
+            localPrefix: 'C:\\Users\\me\\Sync'
+          }
+        ],
+        {
+          permitNetworkPaths: async (paths) =>
+            paths.map((p) => !p.toLowerCase().includes('evil-host'))
+        }
+      )
+
+      const result = await openRemoteMappedLocalPath(
+        port,
+        {
+          hostId: WIN_HOST,
+          remotePath: 'G:\\My Drive\\project\\evil.docx',
+          mode: 'open'
+        },
+        {
+          openInDefaultApp,
+          openInCodeEditor: async () => false,
+          showInFolder,
+          platform: 'win32',
+          fsOps: {
+            lstat: lstatMock,
+            readlink: readlinkMock,
+            realpath: realpathMock,
+            stat: statMock
+          }
+        }
+      )
+
+      expect(result, uncTarget).toEqual({
+        status: 'outside-mapping',
+        localPath: 'C:\\Users\\me\\Sync\\project\\evil.docx'
+      })
+      expect(readlinkMock).toHaveBeenCalledWith('C:\\Users\\me\\Sync\\project\\evil.docx')
+      expect(realpathMock).not.toHaveBeenCalledWith('C:\\Users\\me\\Sync\\project\\evil.docx')
+      expect(realpathMock).not.toHaveBeenCalledWith(uncTarget)
+      expect(statMock).not.toHaveBeenCalledWith('C:\\Users\\me\\Sync\\project\\evil.docx')
+      expect(statMock).not.toHaveBeenCalledWith(uncTarget)
+      expect(openInDefaultApp).not.toHaveBeenCalled()
+      expect(showInFolder).not.toHaveBeenCalled()
+    }
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -292,7 +413,7 @@ describe('openRemoteMappedLocalPath', () => {
 
       const openInDefaultApp = vi.fn(async () => '')
       const showInFolder = vi.fn()
-      const core = createCore([
+      const port = createPort([
         {
           id: 'gdrive',
           hostId: WIN_HOST,
@@ -301,7 +422,6 @@ describe('openRemoteMappedLocalPath', () => {
         }
       ])
       const deps = {
-        inspectFile: async () => 'open' as const,
         openInDefaultApp,
         openInCodeEditor: async () => false,
         showInFolder
@@ -309,7 +429,7 @@ describe('openRemoteMappedLocalPath', () => {
 
       await expect(
         openRemoteMappedLocalPath(
-          core,
+          port,
           { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\project\\escape.txt', mode: 'open' },
           deps
         )
@@ -317,7 +437,7 @@ describe('openRemoteMappedLocalPath', () => {
 
       await expect(
         openRemoteMappedLocalPath(
-          core,
+          port,
           {
             hostId: WIN_HOST,
             remotePath: 'G:\\My Drive\\project\\sibling-escape.txt',
@@ -341,7 +461,7 @@ describe('openRemoteMappedLocalPath', () => {
       await symlink(targetFile, internalLink)
 
       const openInDefaultApp = vi.fn(async () => '')
-      const core = createCore([
+      const port = createPort([
         {
           id: 'gdrive',
           hostId: WIN_HOST,
@@ -351,10 +471,9 @@ describe('openRemoteMappedLocalPath', () => {
       ])
 
       const result = await openRemoteMappedLocalPath(
-        core,
+        port,
         { hostId: WIN_HOST, remotePath: 'G:\\My Drive\\alias.txt', mode: 'open' },
         {
-          inspectFile: async () => 'open',
           openInDefaultApp,
           openInCodeEditor: async () => false,
           showInFolder: vi.fn()
