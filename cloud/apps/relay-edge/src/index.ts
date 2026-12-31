@@ -12,7 +12,7 @@ import { objectHealth } from './health'
 import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
 import { fromTokenSource, readIngress, type Ingress } from './ingress'
-import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, InspectBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
+import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, InspectBodySchema, USER_INDEX_ADMIN_OPS, UserlessExportBodySchema, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
 import { handleUserIndexAdmin } from './admin-user-index'
 import { dialledHostname, directorConfig } from './director-config'
 import { handleDirector, type DirectorContext } from './director'
@@ -110,9 +110,10 @@ async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise
     }
   }
   if (op === 'export') {
-    const body = ExportBodySchema.safeParse(verified.body)
+    const body = ExportBodySchema.or(UserlessExportBodySchema).safeParse(verified.body)
     if (!body.success) { return reject(400) }
-    const result = await host(body.data.relayHostId).adminExport(replay)
+    const userId = 'userId' in body.data ? body.data.userId : undefined
+    const result = await host(body.data.relayHostId).adminExport(replay, userId)
     return Response.json(result, { status: result.outcome === 'exported' ? 200 : 409 })
   }
   if (op === 'drain') {

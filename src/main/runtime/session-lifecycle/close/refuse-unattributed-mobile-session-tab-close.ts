@@ -8,7 +8,7 @@ import type {
   RuntimeMobileSessionTabsResult
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-/** The list a close names, resolved once (`sessionTabCloseTarget`): a watched list's person's, or the
+/** The list a close names, resolved once (`resolveSessionTabTarget`): a watched list's person's, or the
  *  caller's own on their device. */
 export type SessionTabCloseTarget = {
   person: TabPerson

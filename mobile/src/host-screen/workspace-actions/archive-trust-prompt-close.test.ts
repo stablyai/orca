@@ -214,7 +214,7 @@ beforeEach(async () => {
           : null
     })
   })
-  await settle(() => void deletes.handleDeleteWorktree(row))
+  await settle(() => void deletes.handleDeleteWorktree(row, true))
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()
