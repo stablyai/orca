@@ -20,7 +20,7 @@ jobs:
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
         run: |
-          set=$(jq -r .seeds lab/plan.json); count=10; if [ "$set" = trial ] || [ "$set" = name ]; then count=1; fi
+          set=$(jq -r .seeds lab/plan.json); count=10; if [ "$set" = trial ] || [ "$set" = try ] || [ "$set" = name ]; then count=1; fi
           { echo "set=$set"; echo "count=$count"; if [ "$set" = none ]; then echo 'jobs=[]'; else echo "jobs=$(jq -nc "[range($count)]")"; fi; } | tee -a "$GITHUB_OUTPUT"
           if [ "$set" != none ]; then python3 lab/seeds/units.py "$set" 0; fi
   seeds:
