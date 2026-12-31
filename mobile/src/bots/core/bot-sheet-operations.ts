@@ -1,12 +1,9 @@
 import * as z from 'zod'
-import {
-  BotActivityViewSchema,
-  type BotActivityView
-} from '../../../../src/shared/bots/work/bot-activity-schema'
+import { BotActivityViewSchema, type BotActivityView } from '#shared/bots/work/bot-activity-schema'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
-import { botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
+import { botMemberSource, type BotMember } from '#shared/bot-types'
 
 export type SheetBot = PhoneBot
 

@@ -131,7 +131,7 @@ export function workerApprovalOption(
   return matching.length === 1 ? matching[0] : null
 }
 
-export function workerApprovalActions(
+function workerApprovalActions(
   options: readonly AgentJournalPromptOption[]
 ): WorkerApprovalDecision[] {
   return (['allow', 'deny'] as const).filter((decision) =>
@@ -139,9 +139,7 @@ export function workerApprovalActions(
   )
 }
 
-export function workerApprovalAllowsForSession(
-  options: readonly AgentJournalPromptOption[]
-): boolean {
+function workerApprovalAllowsForSession(options: readonly AgentJournalPromptOption[]): boolean {
   return Boolean(workerApprovalOption(options, 'allowForSession'))
 }
 
