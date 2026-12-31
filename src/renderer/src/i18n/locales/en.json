@@ -2122,6 +2122,7 @@
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",
+      "choiceSaveUnconfirmed": "Orca couldn’t confirm that your choice was saved.",
       "hostDefaults": "Defaults for new agents on the selected host.",
       "defaultOpensAs": "Open {{value0}} as",
       "defaultOpensAsChat": "Chat",
@@ -28127,7 +28128,9 @@
     },
     "looseFilesAcrossDrives": "Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.",
     "looseFilesUnavailable": "Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.",
-    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again."
+    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again.",
+    "wslHomeUnreadable": "Could not read the home folder of WSL distro {{distro}}, where new worktrees of this project go. Try again, or set “Worktree location” in the project’s settings to a relative path such as ../worktrees.",
+    "wslHomeUnreadableRetry": "Could not read the home folder of WSL distro {{distro}}, where new worktrees of this project go. Try again."
   },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
@@ -31752,6 +31755,21 @@
       "replaceDetails": "This replaces the automation’s name, prompt, schedule and grace period.",
       "discardNamed": "Changes to “{{name}}” will be lost.",
       "discardDetails": "Closing the editor will delete this draft."
+    },
+    "batch": {
+      "failed": "Couldn’t change {{names}}: {{reason}}",
+      "deleteTitle_one": "Delete {{count}} automation?",
+      "deleteTitle_other": "Delete {{count}} automations?",
+      "deleteDescription": "Deletes their run history. Workspaces stay.",
+      "more": "and {{count}} more",
+      "deleteConfirm_one": "Delete {{count}} automation",
+      "deleteConfirm_other": "Delete {{count}} automations",
+      "pause_one": "Pause {{count}} Automation",
+      "pause_other": "Pause {{count}} Automations",
+      "resume_one": "Resume {{count}} Automation",
+      "resume_other": "Resume {{count}} Automations",
+      "delete_one": "Delete {{count}} Automation…",
+      "delete_other": "Delete {{count}} Automations…"
     }
   },
   "codeHost": {
@@ -32209,7 +32227,8 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
-      "permissionNeeded": "Permission needed"
+      "permissionNeeded": "Permission needed",
+      "deleteDescriptionNoPath": "Its folder stays on {{host}}, with its soul and memory."
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -33460,7 +33479,8 @@
       "picked": "{{count}} picked",
       "filter": "Filter bots",
       "pickTwo": "Pick 2 or more bots",
-      "sameComputer": "Bots in a group must be on the same computer.",
+      "changeOnGroupComputer": "To add or remove bots that aren't on {{host}}, open this group in Orca there.",
+      "notChangeableHere": "Bots that aren't on the group's computer can't be changed from here.",
       "pairedComputersOnly": "Groups can add bots only from paired computers.",
       "relayedWslUnsupported": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "needsLocalBot": "This group needs at least one bot on this computer.",
@@ -35616,7 +35636,13 @@
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
-      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
+      "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
+      "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
+      "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
+      "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
+      "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
+      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
@@ -35813,12 +35839,31 @@
       "deleteCount_other": "Delete {{count}} Bots…",
       "deleteTitle_one": "Delete {{count}} bot?",
       "deleteTitle_other": "Delete {{count}} bots?",
-      "deleteDescription": "Their folders stay on disk, with their soul and memory: {{names}}.",
       "deleteConfirm_one": "Delete {{count}} bot",
       "deleteConfirm_other": "Delete {{count}} bots",
       "andMore": "{{names}} and {{count}} more",
       "muteCount": "Mute Notifications for {{count}}",
-      "unmuteCount": "Unmute Notifications for {{count}}"
+      "unmuteCount": "Unmute Notifications for {{count}}",
+      "trash": "Their files move to the Trash.",
+      "recycleBin": "Their files move to the Recycle Bin.",
+      "noTrash": "Their files stay on that computer.",
+      "deleted": "Deleted: {{names}}.",
+      "notDeleted": "Not deleted: {{names}}.",
+      "unclear_other": "Couldn't confirm that {{names}} were deleted.",
+      "unclear_one": "Couldn't confirm that {{names}} was deleted.",
+      "chats_one": "This permanently deletes this bot and all its chats.",
+      "chats_other": "This permanently deletes these {{count}} bots and all their chats.",
+      "chatsShared_one": "This permanently deletes this bot and everyone's chats with it.",
+      "chatsShared_other": "This permanently deletes these {{count}} bots and everyone's chats with them.",
+      "botsOnly_one": "This permanently deletes this bot.",
+      "botsOnly_other": "This permanently deletes these {{count}} bots.",
+      "bothBins": "Their files move to the Trash or Recycle Bin.",
+      "filesStay": "Their files stay where they are.",
+      "someFilesStay": "Some of their files stay where they are.",
+      "olderStay": "Their chats and files stay.",
+      "olderExcept": "Their chats go too, except on computers with an older Orca.",
+      "changed": "Something changed, so these bots weren't deleted yet.",
+      "olderExceptShared": "Everyone's chats with them go too, except on computers with an older Orca."
     },
     "discord": {
       "connect": {
@@ -36501,6 +36546,18 @@
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
+    },
+    "delete": {
+      "chats": "This permanently deletes {{name}} and all its chats.",
+      "trash": "Its files move to the Trash.",
+      "recycleBin": "Its files move to the Recycle Bin.",
+      "chatsShared": "This permanently deletes {{name}} and everyone's chats with it.",
+      "noTrash": "Its files stay on that computer.",
+      "inUse": "Its folder stays, because a project or workspace is inside.",
+      "notItsOwn": "Its folder stays, because something else may use it.",
+      "changed": "Something changed, so {{name}} wasn't deleted yet.",
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "wish": {
       "you": "you",

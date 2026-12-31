@@ -2,6 +2,7 @@ import { OrchestrationStore } from '../orchestration-store'
 import type { DispatchBriefContext, DispatchBriefRowFields } from './dispatch-brief-record'
 import {
   distinctAskers,
+  isOnePerson,
   OWNER_ACTS_FOR,
   type BotRequestAsker
 } from '#shared/bots/access/bot-acts-for'
@@ -92,6 +93,7 @@ export class DispatchBriefStore extends OrchestrationStore {
     people: readonly BotRequestAsker[],
     finished = false
   ): void {
+    this.keepAnswerWithAsker(dispatchId, people)
     this.orchestration.withoutWorkerStatusNotice(() => {
       const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
       if (!dispatch || !(finished || ['pending', 'dispatched'].includes(dispatch.status))) {
@@ -100,6 +102,16 @@ export class DispatchBriefStore extends OrchestrationStore {
       const now = this.workersActedFor(dispatchId)
       this.updateDispatch(dispatchId, 'acts_for', distinctAskers([...now, ...people]))
     })
+  }
+
+  /** A Dispatch's report answers a request only while whoever asked it alone writes to the worker. */
+  keepAnswerWithAsker(dispatchId: string, writers: readonly BotRequestAsker[]): void {
+    if (isOnePerson([...this.workersActedFor(dispatchId), ...writers])) {
+      return
+    }
+    this.orchestration.withoutWorkerStatusNotice(() =>
+      this.updateDispatch(dispatchId, 'creator_answer_delivery_id', null)
+    )
   }
 
   /** Whom these Dispatches act for, together; no stamp is the owner's. */
@@ -139,10 +151,14 @@ export class DispatchBriefStore extends OrchestrationStore {
     return row?.value ?? null
   }
 
-  private updateDispatch(id: string, column: 'brief_context' | 'acts_for', value: unknown): void {
+  private updateDispatch(
+    id: string,
+    column: 'brief_context' | 'acts_for' | 'creator_answer_delivery_id',
+    value: object | null
+  ): void {
     this.db
       .prepare(`UPDATE dispatch_contexts SET ${column} = ? WHERE id = ?`)
-      .run(JSON.stringify(value), id)
+      .run(value && JSON.stringify(value), id)
   }
 
   recordDispatchBriefFetched(dispatchId: string, at?: string): string {
