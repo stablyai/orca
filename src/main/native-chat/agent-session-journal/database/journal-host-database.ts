@@ -24,6 +24,14 @@ export function journalDomainDatabasePath(stateDirectory: string): string {
   return join(stateDirectory, 'agent-session-domain.db')
 }
 
+/** Left by a journal worker that meets a damaged page; the next open checks the file and repairs it. */
+export function journalDamageMarkPath(stateDirectory: string): string {
+  return `${journalDomainDatabasePath(stateDirectory)}.damaged`
+}
+
+/** Names this start of the app to its workers, so a repair that failed is not tried again in it. */
+export const JOURNAL_HOST_START = 'orca-journal-host-start'
+
 /** The Orca version that copied this profile; its original journal stays until a later version runs. */
 export const JOURNAL_LEGACY_CONVERTED_BY = 'journal.legacy-converted-by.v1'
 

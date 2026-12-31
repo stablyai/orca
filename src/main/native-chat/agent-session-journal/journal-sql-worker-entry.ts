@@ -17,6 +17,7 @@ import {
   runJournalSqlWorkerWrites
 } from './sql-writer/journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
+import { journalSqlStorageFailure } from './sql-writer/journal-sql-full-disk'
 import type { JournalSqlRequest, JournalSqlResponse } from './sql-writer/journal-sql-protocol'
 import { tryFoldJournalTextTails } from './text-tail/journal-text-tail'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
@@ -95,7 +96,7 @@ async function open(): Promise<void> {
       type: 'failed',
       outcome: 'not-dispatched',
       fatal: true,
-      error: journalSqlFailure(error)
+      error: journalSqlStorageFailure(error, stateDirectory)
     })
     discardLegacyCustody()
     db?.close()
