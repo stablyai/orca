@@ -1642,6 +1642,7 @@
       "destinationChanged": "The automation destination changed before this run could launch.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "endpointProfileClosedToAutomations": "The endpoint profile this chat runs on no longer allows automations, so Orca withdrew this queued prompt.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
@@ -2098,7 +2099,6 @@
       "youAndOthers_other": "You and {{count}} others"
     },
     "share": {
-      "ownersComputer": "{{name}}’s computer",
       "review": {
         "files_one": "{{count}} file",
         "files_other": "{{count}} files"
@@ -3157,6 +3157,7 @@
         "answerFirst": "Answer the question or approval first.",
         "attachmentExpired": "This attachment expired.",
         "backgroundTasksRunning": "Background tasks are still running.",
+        "botPaused": "This bot is paused.",
         "cancelNotSaved": "Couldn't cancel this question or approval.",
         "cannotRunHere": "Orca can't run this agent in a chat here.",
         "capacity": "Orca on the computer running this chat has hit a request limit. Update Orca there, then try again.",
@@ -3705,6 +3706,11 @@
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
   },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "The computer this WSL host runs on is disconnected."
+    }
+  },
   "resourceManager": {
     "cleanup": {
       "orphanCount_one": "{{count}} orphan terminal",
@@ -4168,18 +4174,19 @@
         "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
-        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
-        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
         "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
         "nodeDownloadNoMirror": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
+        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
+        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
       },
       "statusDetails": {
+        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
         "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
         "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "guestUnanswered": "The distro is running but didn’t answer Orca’s check.",
@@ -4191,14 +4198,13 @@
         "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
+        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
+        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
         "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
-        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
-        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
-        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideHolderUnproven": "Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.",

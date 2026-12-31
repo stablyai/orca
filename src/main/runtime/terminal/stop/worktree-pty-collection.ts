@@ -9,7 +9,7 @@ import {
   type WorktreePtyHostFence
 } from '../../workspaces/removal/worktree-pty-host-fence'
 
-type WorktreePtyCollectionRecord = Pick<
+export type WorktreePtyCollectionRecord = Pick<
   RuntimePtyWorktreeRecord,
   'ptyId' | 'worktreeId' | 'connectionId' | 'connected' | 'worktreeInferredFromCwd'
 >

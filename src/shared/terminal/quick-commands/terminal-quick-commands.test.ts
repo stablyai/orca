@@ -350,6 +350,21 @@ it.each<[string, string[], string]>([
     'escaped backslash before a closing quote',
     ["printf '%s' 'first", "second' '\\\\'", 'ls'],
     "printf '%s' 'first\nsecond' '\\\\'; ls"
+  ],
+  [
+    'backslash at a line end in single quotes',
+    ["sed '1i\\", "header' file", 'ls'],
+    "sed '1i\\\nheader' file; ls"
+  ],
+  [
+    'line continuations in double quotes and outside quotes',
+    ['echo "a \\', 'b" \\', 'c', 'ls'],
+    'echo "a b" c; ls'
+  ],
+  [
+    'line continuation after an apostrophe in double quotes',
+    ['echo "it\'s \\', 'b"', 'ls'],
+    'echo "it\'s b"; ls'
   ]
 ])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
@@ -636,4 +651,18 @@ it('matches a composed query against a decomposed macOS path in a quick command 
   expect(searchTerminalQuickCommands(commands, 'ログ').map((c) => c.id)).toEqual(['logs'])
   const named = { id: 'n', label: 'ロク\u3099', command: 'echo', appendEnter: true }
   expect(searchTerminalQuickCommands([named], 'ログ').map((c) => c.id)).toEqual(['n'])
+})
+
+it('folds Turkish I, typographic apostrophes, and final sigma in quick command searches', () => {
+  const commands: TerminalQuickCommand[] = [
+    { id: 'istanbul', label: 'İstanbul deploy', command: 'echo deploy', appendEnter: true },
+    { id: 'isik', label: 'Işık build', command: 'echo isik', appendEnter: true },
+    { id: 'alex', label: 'Alex’s build', command: 'npm run build', appendEnter: true },
+    { id: 'odysseus', label: 'Οδυσσεύς build', command: 'echo odysseus', appendEnter: true }
+  ]
+
+  expect(searchTerminalQuickCommands(commands, 'istanbul').map((c) => c.id)).toEqual(['istanbul'])
+  expect(searchTerminalQuickCommands(commands, 'işik').map((c) => c.id)).toEqual(['isik'])
+  expect(searchTerminalQuickCommands(commands, "alex's").map((c) => c.id)).toEqual(['alex'])
+  expect(searchTerminalQuickCommands(commands, 'οδυσσεύσ').map((c) => c.id)).toEqual(['odysseus'])
 })

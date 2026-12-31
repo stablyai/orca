@@ -15,6 +15,8 @@ import { readJournalTurnOpenerRows } from '../agent-session-journal/items/journa
 export type StructuredAgentSessionTurnContextPlan = {
   /** Goes ahead of the person's words, before any automation results. */
   text: string
+  /** The changed standing instructions in `text` (SOUL.md, Orca's rules), and `text` without them. */
+  standing?: { text?: string; rules?: string; rest: string }
   /** A row for the turn, if any; written, like `given`, only once the agent took the turn. */
   note?: AgentJournalPlainStatusItem
   /** The row's own id, for a note the chat gets once; absent, the row is this turn's. */
@@ -53,7 +55,9 @@ export type StructuredAgentSessionTurnContext = {
     sessionId: string,
     message: AgentJournalMessageItem,
     held?: HeldInstructions,
-    clientMessageId?: string
+    clientMessageId?: string,
+    /** `agentSessionInstructionsContext` when the turn was planned. */
+    context?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** What the agent has yet to learn (a launch's leftovers, a later link, outside changes to the
    *  bot's files) for a turn `plan` doesn't ride (a worker's report, an attachment); `plan` carries
@@ -62,7 +66,9 @@ export type StructuredAgentSessionTurnContext = {
     sessionId: string,
     message: AgentJournalMessageItem,
     held?: HeldInstructions,
-    clientMessageId?: string
+    clientMessageId?: string,
+    /** `agentSessionInstructionsContext` when the turn was planned. */
+    context?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */

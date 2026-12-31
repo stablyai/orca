@@ -260,9 +260,10 @@ export function useMobileStructuredAgentSession(
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
+      askers: state.askers,
       status,
       transcriptLoading: status === 'loading' || savedAt !== null,
-      ...useMobileStructuredReadError(state),
+      ...useMobileStructuredReadError(state, sessionState.retryRead),
       clearing,
       hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,
       olderPages: sessionState.olderPages,

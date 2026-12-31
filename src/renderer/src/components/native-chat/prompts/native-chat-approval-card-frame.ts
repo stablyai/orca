@@ -18,7 +18,7 @@ const APPROVAL_SLOT_BOTTOM_GAP =
 /** The approval card's wrapper classes for where it sits: the chat's own slot, a stacked card,
  *  joined inside the worker dock, which draws the frame and scrolls, or a subagent sheet's prompt
  *  slot, whose own gutter already matches its rows. */
-function approvalCardFrameClasses({
+export function approvalCardFrameClasses({
   stacked,
   joined,
   quiet,
