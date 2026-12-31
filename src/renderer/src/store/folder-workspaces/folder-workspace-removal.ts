@@ -251,10 +251,11 @@ type FolderWorkspaceOwnerRemovalOutcome = {
 function refuseUnreadableFolder(
   approval: HookTrustApproval,
   refusalKey: string,
+  startedAt: number,
   options?: FolderWorkspaceDeleteOptions
 ): void {
   if (approval.unreadable && !options?.automatic && !options?.allowFailedArchiveHook) {
-    refuseUnreadableArchiveOnce(refusalKey)
+    refuseUnreadableArchiveOnce(refusalKey, startedAt)
   }
 }
 
@@ -267,6 +268,7 @@ async function deleteFolderWorkspaceOnOwner(
   ownerHostId: ExecutionHostId,
   options: FolderWorkspaceDeleteOptions | undefined
 ): Promise<FolderWorkspaceOwnerRemovalOutcome> {
+  const startedAt = performance.now()
   const workspace = findFolderWorkspaceOwner(state, folderWorkspaceId, ownerHostId)
   const group =
     workspace &&
@@ -285,7 +287,7 @@ async function deleteFolderWorkspaceOnOwner(
   // Folders of one group share its orca.yaml, so a group delete is refused once per file.
   const fileId = options?.deletingGroupId ? owner?.id : folderWorkspaceId
   const refusalKey = `${ownerHostId}|${fileId}`
-  refuseUnreadableFolder(archiveApproval, refusalKey, options)
+  refuseUnreadableFolder(archiveApproval, refusalKey, startedAt, options)
   const runHooks = supported && archiveApproval.decision === 'run'
   const thread = options?.threadDelete
   const proof =

@@ -258,11 +258,12 @@ export async function prepareWorktreeArchiveHookRemoval(
   approvedArchiveHash: string | undefined
   warn: (removalResult: ArchiveRemovalResult | undefined) => boolean
 }> {
+  const startedAt = performance.now()
   const archiveApproval: HookTrustApproval = forgetLocalOnly
     ? { decision: 'skip' }
     : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
   if (archiveApproval.unreadable && refusalKey) {
-    refuseUnreadableArchiveOnce(refusalKey)
+    refuseUnreadableArchiveOnce(refusalKey, startedAt)
   }
   return {
     skipArchive: archiveApproval.decision === 'skip',

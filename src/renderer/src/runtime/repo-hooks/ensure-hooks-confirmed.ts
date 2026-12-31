@@ -240,11 +240,7 @@ export async function ensureHooksApproved(
         const groupId = group?.id
         const args = { state, repoId, scriptKind, inspectedHostId, groupId, pairing }
         const content = await readHookScriptContentForApproval(args)
-        if (content.ok) {
-          return content.unreadable ? { ...trusted, unreadable: true } : trusted
-        }
-        // The trust came from the pairing that was asked.
-        return pairing && !pairing.isCurrent() ? content.approval : trusted
+        return content.ok && content.unreadable ? { ...trusted, unreadable: true } : trusted
       }
     }
     const trustRepos = [...reposForPairedHookTrustHost(state.repos, inspectedHostId)]
