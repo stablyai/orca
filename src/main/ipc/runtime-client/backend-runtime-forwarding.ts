@@ -17,9 +17,13 @@ import {
 import type { BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
 import type { BackendControlCallOptions } from '../../backend-desktop/backend-held-calls'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import {
+  backendRoleMessages,
+  isBackendUnavailable
+} from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
-import { isPersonsAct } from './backend-repeatable-reads'
+import { canSendAgain, isPersonsAct, lostAnswerMessage } from './backend-repeatable-reads'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 import { DesktopRuntimeSenderLifecycle } from '../../window/desktop-runtime-sender-lifecycle'
 
@@ -129,6 +133,7 @@ export function createBackendRuntimeForwarder(
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           }
           const lifetime = abortWhenRendererGone(event.sender)
+          const dispatch: BackendRpcDispatch = {}
           try {
             const params = {
               method: args.method,
@@ -143,12 +148,16 @@ export function createBackendRuntimeForwarder(
                 ? backend.readRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, lifetime.signal)
                 : backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, undefined, {
                     waitSignal: lifetime.signal,
-                    holdUntilBack: isPersonsAct(args.method)
+                    dispatch,
+                    holdUntilBack: isPersonsAct(args.method),
+                    sendAgain: canSendAgain(args.method)
                   })
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
             return (await response) as RuntimeRpcResponse<unknown>
-          } catch {
-            return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
+          } catch (error) {
+            const lost =
+              dispatch.sent && isBackendUnavailable(error) && lostAnswerMessage(args.method)
+            return backendRuntimeUnavailableResponse('desktop-ipc', lost || disconnectedMessage)
           } finally {
             lifetime.dispose()
           }

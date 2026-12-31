@@ -93,6 +93,32 @@ export function waitForOrca(): Promise<boolean> {
   })
 }
 
+/** A deadline that counts only while Orca is here, because the call it limits waits out a gap. */
+export function startDeadlineWhileOrcaIsHere(act: () => void, ms: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let wasAway: boolean | undefined
+  const follow = ({ away }: OrcaAwayStatus): void => {
+    if (away !== wasAway) {
+      wasAway = away
+      clearTimeout(timer)
+      timer = away ? undefined : setTimeout(act, ms)
+    }
+  }
+  const stop = status.subscribe(follow)
+  follow(status.getState())
+  return () => {
+    stop()
+    clearTimeout(timer)
+  }
+}
+
+/** Waits out a running gap, at most as long as the main process holds a call. */
+export async function untilOrcaIsHere(): Promise<void> {
+  if (status.getState().away) {
+    await Promise.race([waitForOrca(), new Promise((resolve) => setTimeout(resolve, 20_000))])
+  }
+}
+
 export function retryOrcaNow(): void {
   void api?.retry().catch(() => undefined)
 }

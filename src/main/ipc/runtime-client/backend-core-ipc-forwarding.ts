@@ -30,7 +30,12 @@ import {
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { coreIpcError } from '#shared/backend/backend-document-ipc'
-import { isRepeatableRead, isPersonsAct } from './backend-repeatable-reads'
+import {
+  canSendAgain,
+  isPersonsAct,
+  isRepeatableRead,
+  lostAnswerMessage
+} from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -269,7 +274,8 @@ export function createBackendCoreIpcForwarder(
         controller.signal,
         {
           dispatch,
-          holdUntilBack: isPersonsAct(channel)
+          holdUntilBack: isPersonsAct(channel),
+          sendAgain: canSendAgain(channel)
         }
       )
       if (
@@ -303,6 +309,14 @@ export function createBackendCoreIpcForwarder(
         if (await confirmInterruptedEditorSave(backend, channel, args[0], controller.signal)) {
           return { ok: true }
         }
+      }
+      const lost =
+        dispatch.sent &&
+        isBackendUnavailable(error) &&
+        !('code' in error) &&
+        lostAnswerMessage(channel)
+      if (lost) {
+        throw coreIpcError(new Error(lost))
       }
       // Only a provision posted to the core may have allocated provider resources.
       throw channel === 'ephemeralVm:provision' && !dispatch.sent ? error : coreIpcError(error)

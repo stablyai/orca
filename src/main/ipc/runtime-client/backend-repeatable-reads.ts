@@ -4,6 +4,11 @@ import {
   FILESYSTEM_GIT_INDEX_CHANNELS
 } from '#shared/backend/backend-filesystem-ipc-channels'
 import { UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-runtime-ipc-channels'
+import { BACKEND_OUTCOME_UNKNOWN_MESSAGE } from '#shared/backend/backend-document-ipc'
+import {
+  GITHUB_PR_MUTATION_CHANNELS,
+  GITHUB_PR_REVIEW_CHANNELS
+} from '#shared/github/github-ipc-channels'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 const repeatableReads = new Set<BackendCoreIpcInvokeChannel>([
@@ -41,6 +46,15 @@ const repeatableReads = new Set<BackendCoreIpcInvokeChannel>([
   'worktrees:listKnownForExecutionHost'
 ])
 
+/** Accepted in one write with the chat's own receipt, so a second send only reads the answer. */
+const recordedActs = [
+  'agentSession.cancel',
+  'agentSession.respondToApproval',
+  'agentSession.respondToQuestion',
+  'agentSession.queuedMessageSend',
+  'agentSession.queuedMessageDelete'
+]
+
 /**
  * What a person does waits out an outage. Anything not named here behaves as if nothing could wait,
  * so never add what windows repeat by themselves: on return, on focus or on a timer.
@@ -49,6 +63,22 @@ const personsActs = new Set<string>([
   ...UNINTERRUPTED_WRITE_CHANNELS,
   ...FILESYSTEM_GIT_INDEX_CHANNELS,
   ...FILESYSTEM_GIT_COMMIT_CHANNELS,
+  // Not git:syncFork, which windows also send by themselves.
+  'git:fetch',
+  'git:push',
+  'git:pull',
+  'git:fastForward',
+  'git:rebaseFromBase',
+  // Not worktrees:create: its Cancel ends only the window's wait, so the window waits before it sends.
+  'worktrees:remove',
+  'folderWorkspaces:delete',
+  // Not the sign-ins, whose Cancel would not reach a held one.
+  'claudeAccounts:select',
+  'claudeAccounts:remove',
+  'claudeAccounts:rename',
+  'codexAccounts:select',
+  'codexAccounts:remove',
+  'codexAccounts:rename',
   'settings:set',
   'preflight:detectAgents',
   'terminal.create',
@@ -58,10 +88,72 @@ const personsActs = new Set<string>([
   'layout.subscribe',
   'agentSession.createSupport',
   'agentSession.create',
-  'agentSession.cancel'
+  ...recordedActs
 ])
 
 export const isPersonsAct = (name: string): boolean => personsActs.has(name)
+
+/** Asks before an act: neither changes anything. */
+const questions = new Set(['preflight:detectAgents', 'agentSession.createSupport'])
+
+export const canSendAgain = (name: string): boolean =>
+  questions.has(name) || recordedActs.some((act) => act === name)
+
+const changesOutsideTheHold = new Set<string>([
+  ...GITHUB_PR_REVIEW_CHANNELS,
+  ...GITHUB_PR_MUTATION_CHANNELS,
+  'gh:createIssue',
+  'gh:updateIssue',
+  'gh:addIssueComment',
+  'gh:setPRCommentReaction',
+  'gh:resolveReviewThread',
+  'gh:updateProjectItemField',
+  'gh:clearProjectItemField',
+  'gh:updateIssueBySlug',
+  'gh:updatePullRequestBySlug',
+  'gh:addIssueCommentBySlug',
+  'gh:updateIssueCommentBySlug',
+  'gh:deleteIssueCommentBySlug',
+  'gh:updateIssueTypeBySlug',
+  'hostedReview:create',
+  'hostedReview:createStacked',
+  'gitlab:createIssue',
+  'gitlab:updateIssue',
+  'gitlab:addIssueComment',
+  'gitlab:closeMR',
+  'gitlab:reopenMR',
+  'gitlab:mergeMR',
+  'gitlab:updateMR',
+  'gitlab:updateMRReviewers',
+  'gitlab:addMRComment',
+  'gitlab:addMRInlineComment',
+  'gitlab:resolveMRDiscussion',
+  'gitlab:retryJob',
+  'jira:createIssue',
+  'jira:updateIssue',
+  'jira:addIssueComment',
+  'linear:createIssue',
+  'linear:updateIssue',
+  'linear:addIssueComment',
+  'linear:createProject',
+  'git:continueRebase',
+  'git:abortMerge',
+  'git:abortRebase',
+  'worktrees:create',
+  'worktrees:forgetLocal',
+  'worktrees:forceDeletePreservedBranch',
+  'folderWorkspaces:create',
+  'claudeAccounts:add',
+  'claudeAccounts:reauthenticate',
+  'codexAccounts:add',
+  'codexAccounts:reauthenticate'
+])
+
+/** After a lost answer, such a change may have been done. A name not listed keeps the usual text. */
+export const lostAnswerMessage = (name: string): string | null =>
+  changesOutsideTheHold.has(name) || (personsActs.has(name) && !questions.has(name))
+    ? BACKEND_OUTCOME_UNKNOWN_MESSAGE
+    : null
 
 export function isRepeatableRead(channel: BackendCoreIpcInvokeChannel, args: unknown[]): boolean {
   if (channel === 'session:get') {

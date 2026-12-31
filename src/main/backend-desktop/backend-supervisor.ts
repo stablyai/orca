@@ -213,8 +213,8 @@ export class BackendSupervisor {
     options?: BackendControlCallOptions
   ): Promise<unknown> =>
     options?.holdUntilBack
-      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt) =>
-          this.sendRuntimeControl(method, params, signal, attempt)
+      ? this.heldCalls.run(false, options, signal ?? options.waitSignal, (attempt, again) =>
+          this.sendRuntimeControl(method, again ? withoutWslWake(params) : params, signal, attempt)
         )
       : this.sendRuntimeControl(method, params, signal, options)
 
@@ -239,7 +239,12 @@ export class BackendSupervisor {
           signal && options?.waitSignal
             ? AbortSignal.any([signal, options.waitSignal])
             : (signal ?? options?.waitSignal)
-        await waitForPromiseWithSignal(this.openDocument(senderId, documentId), waitSignal)
+        const opening = this.openDocument(senderId, documentId)
+        if ('channel' in params && params.channel === 'settings:set') {
+          // The later change wins, whichever window's document opens first.
+          await waitForPromiseWithSignal(Promise.allSettled(this.opened.values()), waitSignal)
+        }
+        await waitForPromiseWithSignal(opening, waitSignal)
         if (this.control !== control) {
           throw new Error(backendRoleMessages(this.role).disconnected)
         }

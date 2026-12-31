@@ -27577,6 +27577,7 @@
       }
     },
     "toastFallbacks": {
+      "orcaRestartedMayBeDone": "Orca wurde neu gestartet, bevor es dies bestätigen konnte. Möglicherweise wurde es ausgeführt.",
       "worktreeCreateFailed": "Worktree konnte nicht erstellt werden.",
       "missingBaseBranchHelp": "Erstelle einen ersten Commit (zum Beispiel auf main) oder wähle unter „Erstellen aus“ einen vorhandenen Branch aus und versuche es erneut.",
       "baseBranchLookupFailedTitle": "Basis-Branch konnte nicht ermittelt werden",

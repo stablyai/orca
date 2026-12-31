@@ -50,6 +50,14 @@ function isTrustedTerminalAttentionSender(
   )
 }
 
+/** Only a person closing a terminal marks its check; the timed checks on this channel never wait. */
+const isCloseCheck = (channel: BackendTerminalInvokeChannel, arg: unknown): boolean =>
+  channel === 'pty:inspectProcess' &&
+  typeof arg === 'object' &&
+  arg !== null &&
+  'closing' in arg &&
+  arg.closing === true
+
 /**
  * Forwards terminal process identity, spawn/attach, inspection, and restoration IPC channels
  * from Electron main to the backend utility process behind `ORCA_DESKTOP_CORE_OWNER=backend`.
@@ -112,7 +120,7 @@ export function createBackendTerminalForwarder(
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
         controller.signal,
-        { holdUntilBack: isPersonsAct(channel) }
+        { holdUntilBack: isPersonsAct(channel) || isCloseCheck(channel, args[0]) }
       )
     } catch (error) {
       if (

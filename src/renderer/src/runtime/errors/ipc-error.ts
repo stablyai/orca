@@ -1,4 +1,5 @@
 import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { BACKEND_OUTCOME_UNKNOWN_MESSAGE } from '#shared/backend/backend-document-ipc'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
@@ -50,6 +51,13 @@ export function unwrapIpcErrorMessage(
   const detail = message.replace(IPC_INVOKE_PREFIX, '').replace(IPC_HANDLER_PREFIX, '').trim()
   // Strip class names only from unwrapped main errors; preserve local TypeError identity.
   const unwrapped = wrapped ? detail.replace(ERROR_CLASS_PREFIX, '').trim() : detail
+  // Electron puts the error's code before its text.
+  if (unwrapped.endsWith(BACKEND_OUTCOME_UNKNOWN_MESSAGE)) {
+    return t(
+      'components.toastFallbacks.orcaRestartedMayBeDone',
+      'Orca restarted before it could confirm this. It may have been done.'
+    )
+  }
   switch (unwrapped) {
     case OPENCODE_MODEL_VERSION_REFUSAL:
       return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)

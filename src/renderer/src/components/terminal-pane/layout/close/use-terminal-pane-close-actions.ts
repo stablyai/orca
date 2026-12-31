@@ -9,6 +9,7 @@ import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-termi
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { closeWebRuntimeTerminal } from '@/runtime/hosted-terminals/actions/web-runtime-terminal-close'
 import { resolveLeafCloseCopyKind } from '../../../terminal/tab-lifecycle/terminal-close-copy-kind'
+import { startDeadlineWhileOrcaIsHere } from '@/runtime/orca-away/orca-away-status'
 import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '../../../terminal/tab-lifecycle/terminal-close-ptys'
 import { probePtyRunningWork } from '../../../terminal/tab-lifecycle/pty-running-work-probe'
 import { clearPaneTerminalError } from '../../errors/terminal-error-accumulation'
@@ -177,7 +178,9 @@ export function useTerminalPaneCloseActions({
       }
       const settings = useAppStore.getState().settings
       const close = (): void => {
-        if (!pending || pending.isCurrent()) {
+        // An earlier press may have closed it while this check waited.
+        const isOpen = managerRef.current?.getPanes().some((pane) => pane.id === paneId)
+        if (isOpen && (!pending || pending.isCurrent())) {
           executeClosePane(paneId, 'user')
         }
       }
@@ -199,7 +202,7 @@ export function useTerminalPaneCloseActions({
           copyKind: getCloseDialogCopyKind(paneId)
         })
       }
-      const probeTimeout = setTimeout(
+      const cancelProbeTimeout = startDeadlineWhileOrcaIsHere(
         () =>
           decide(
             pending && settings?.skipCloseTerminalWithRunningProcessConfirm ? close : confirmClose
@@ -209,10 +212,11 @@ export function useTerminalPaneCloseActions({
       // Reuse tab-close admission so unanswered-host behavior cannot drift between split and tab closes.
       void probePtyRunningWork([ptyId], {
         timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS,
-        leaveStoppedHost: true
+        leaveStoppedHost: true,
+        closing: true
       })
         .then((probes) => {
-          clearTimeout(probeTimeout)
+          cancelProbeTimeout()
           decide(() => {
             if (
               probes[0]?.verdict === 'exited' ||
@@ -225,7 +229,7 @@ export function useTerminalPaneCloseActions({
           })
         })
         .catch(() => {
-          clearTimeout(probeTimeout)
+          cancelProbeTimeout()
           decide(
             pending && !settings?.skipCloseTerminalWithRunningProcessConfirm ? confirmClose : close
           )

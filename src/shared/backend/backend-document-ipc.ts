@@ -136,7 +136,11 @@ export function isDocumentPushChannel(channel: string): boolean {
   return pushes.has(channel)
 }
 
+export const BACKEND_OUTCOME_UNKNOWN_MESSAGE =
+  'Orca restarted before it could confirm this. It may have been done.'
+
 const unavailableMessages = new Set([
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
   ...Object.values(backendRoleMessages('runtime')),
   'Orca disconnected. Try again after it reconnects.'
 ])
