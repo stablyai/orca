@@ -2,13 +2,15 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Database from '../sqlite/sync-database'
+import * as jsonlOffsets from '../usage/source-input/jsonl/jsonl-line-offsets'
 import { scanAntigravityUsageFiles } from './scanner'
 
 let tempRoots: string[] = []
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(tempRoots.map((root) => rm(root, { recursive: true, force: true })))
   tempRoots = []
 })
@@ -229,6 +231,36 @@ describe('scanAntigravityUsageFiles', () => {
       primaryWorktreeId: 'wt-parent',
       primaryProjectLabel: 'parent-wt',
       totalTokens: 140
+    })
+  })
+
+  it('rolls back claimed event keys when parsing fails partway through so fallback transcript yields them', async () => {
+    const root = await createTempRoot()
+    const cliBrainDir = join(root, 'cli', 'brain')
+    const logsDir = join(cliBrainDir, 'conv-partial', '.system_generated', 'logs')
+    await mkdir(logsDir, { recursive: true })
+
+    await writeFile(join(logsDir, 'transcript.jsonl'), `${plannerLine(0, 100, 50, 20)}\n`)
+    await writeFile(join(logsDir, 'transcript_full.jsonl'), `${plannerLine(0, 100, 50, 20)}\n`)
+
+    const originalVisit = jsonlOffsets.visitJsonlLinesFromOffset
+    vi.spyOn(jsonlOffsets, 'visitJsonlLinesFromOffset').mockImplementation(
+      async (filePath, offset, onLine) => {
+        if (filePath.endsWith('transcript.jsonl')) {
+          await onLine(plannerLine(0, 100, 50, 20))
+          throw new Error('EIO')
+        }
+        return originalVisit(filePath, offset, onLine)
+      }
+    )
+
+    const result = await scanAntigravityUsageFiles([], [], undefined, { cliBrainDir })
+
+    expect(result.sessions).toHaveLength(1)
+    expect(result.sessions[0]).toMatchObject({
+      sessionId: 'conv-partial',
+      eventCount: 1,
+      totalTokens: 170
     })
   })
 })
