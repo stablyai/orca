@@ -76,11 +76,6 @@ export const mobileTasksWorkspaceReviewStylesSheet = themedStyleSheet((colors) =
     color: colors.textPrimary,
     fontWeight: '600'
   },
-  detailLine: {
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.textSecondary
-  },
   pipelineStatusChip: {
     flexShrink: 0,
     borderWidth: 1,
