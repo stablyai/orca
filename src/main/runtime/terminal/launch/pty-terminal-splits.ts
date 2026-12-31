@@ -7,6 +7,7 @@ import { spawnInAdmittedPane, withdrawRuntimePane } from './runtime-pane-admissi
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
 import { resolveLaunchCommandPaneAgent } from './runtime-agent-launch-resolution'
 import { recordFreshLaunch } from './launch-evidence'
+import { customCliAgentIdFromEnv } from '#shared/agent-launch/custom-cli-agents'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { ownerSurfacing } from './terminal-presentation'
@@ -155,6 +156,7 @@ export class PtyTerminalSplits {
     if (!controller?.spawn) {
       throw new Error('runtime_unavailable')
     }
+    const launchStart = this.starts.launchRecords.startNow()
     const result = await spawnInAdmittedPane(this.host.getStore(), controller, splitArgs)
     this.starts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
     const createdPty = this.starts.spawned.record(result.id)
@@ -164,6 +166,11 @@ export class PtyTerminalSplits {
       createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
       if (!result.isReattach) {
         recordFreshLaunch(createdPty)
+        this.starts.launchRecords.recordCustomCli(
+          createdPty,
+          customCliAgentIdFromEnv(opts.env),
+          launchStart
+        )
         awaitTerminalLaunchPaint(createdPty, opts.command)
       }
       this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
