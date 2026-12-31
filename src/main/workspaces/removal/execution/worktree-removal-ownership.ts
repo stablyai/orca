@@ -6,14 +6,16 @@ import { settleTerminalServiceStart } from '../../../runtime/workspaces/removal/
 import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 import { parseWorktreeId } from '../../paths/worktree-logic'
-import { resolveRepoForExecutionHost } from '../repo-host-ownership'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
 import type { Repo } from '#shared/repository/repo-types'
-import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../worktree-removal-repo-owner'
+import {
+  hasWorktreeRemovalRepoOwnerOnOtherHost,
+  resolveWorktreeRemovalRepoOwner
+} from '../worktree-removal-repo-owner'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { removeWorktreeMetaRow } from '../../../persistence/host-qualified-worktree-meta'
@@ -24,21 +26,27 @@ import {
   pruneRemovedWorktreeSnapshots
 } from '../worktree-removal-process-cleanup'
 
-/** Call before every other check, as if the request had come later. A workspace recreated under the
- *  same id during the wait is not the one asked for. */
-export async function settleTerminalServiceForRemoval(
-  { store, runtime }: WorktreeRemovalContext,
-  { worktreeId, hostId: askedHostId }: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId'>
-): Promise<void> {
-  const { repoId, worktreePath } = parseWorktreeId(worktreeId)
-  const repo = resolveRepoForExecutionHost(store, repoId, askedHostId)
-  const hostId = repo ? getRepoExecutionHostId(repo) : askedHostId
-  const asked = worktreeHostIdentity(store, worktreeId, hostId)
+/** Call before every other check, as if the request had come later, and go on with the answer: it
+ *  names the host the request meant. A workspace recreated under the same id is not the one asked for. */
+export async function settleTerminalServiceForRemoval<
+  T extends Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId'>
+>({ store, runtime }: WorktreeRemovalContext, args: T): Promise<T> {
+  const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
+  let { hostId } = args
+  if (!hostId) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, repoId)
+    if (owner.kind === 'ambiguous') {
+      return args
+    }
+    hostId = owner.kind === 'resolved' ? getRepoExecutionHostId(owner.repo) : undefined
+  }
+  const asked = worktreeHostIdentity(store, args.worktreeId, hostId)
   await settleTerminalServiceStart(runtime, asked.hostId)
-  const { identityKey } = worktreeHostIdentity(store, worktreeId, hostId)
+  const { identityKey } = worktreeHostIdentity(store, args.worktreeId, hostId)
   if (asked.identityKey && identityKey && identityKey !== asked.identityKey) {
     throw differentCheckoutAtPathError(worktreePath)
   }
+  return hostId ? { ...args, hostId } : args
 }
 
 export async function stopPtysForDestructiveWorktreeRemoval(

@@ -66,9 +66,9 @@ export function registerWorktreeForgetHandlers(
     'worktrees:forgetLocal',
     async (
       _event,
-      args: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
+      request: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
     ): Promise<RemoveWorktreeResult> => {
-      await settleTerminalServiceForRemoval(context, args)
+      const args = await settleTerminalServiceForRemoval(context, request)
       const { repoId } = parseWorktreeId(args.worktreeId)
       const repoOwner = resolveWorktreeRemovalRepoOwner(store, repoId, args.hostId)
       if (!args.hostId && repoOwner.kind === 'ambiguous') {

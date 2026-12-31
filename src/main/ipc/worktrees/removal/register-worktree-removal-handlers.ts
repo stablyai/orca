@@ -56,8 +56,8 @@ export function registerWorktreeRemovalHandlers(
     return previewNestedWorktreeRemoval(context, repo, worktreePath, getRepoExecutionHostId(repo))
   })
 
-  const remove = async (args: RemoveWorktreeArgs): Promise<RemoveWorktreeResult> => {
-    await settleTerminalServiceForRemoval(context, args)
+  const remove = async (request: RemoveWorktreeArgs): Promise<RemoveWorktreeResult> => {
+    const args = await settleTerminalServiceForRemoval(context, request)
     const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
     const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
     if (!repo) {
