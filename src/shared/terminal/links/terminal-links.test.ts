@@ -1,4 +1,6 @@
+import { Terminal } from '@xterm/headless'
 import { describe, expect, it } from 'vitest'
+import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
 import { classifyTerminalOscLinkTarget } from './terminal-osc-link-target'
 import {
   extractTerminalFileLinks,
@@ -63,6 +65,16 @@ describe('terminal path helpers', () => {
     expect(
       extractTerminalFileLinks('fatal: bad config line 4 in file src/foo.ts(9):')
     ).toMatchObject([{ pathText: 'src/foo.ts', line: 9, column: null }])
+  })
+
+  it.each([
+    ['Parse error near line 2 of query.sql: no such table: missing', 'query.sql', 2],
+    ['Runtime error near line 3 of ./query.sql: integer overflow', './query.sql', 3],
+    ['Error near line 3 of query.sql: integer overflow', 'query.sql', 3],
+    ['awk: syntax error at source line 3 source file src/report.awk', 'src/report.awk', 3],
+    ['awk: syntax error at source line 3 in function foo source file ./f.awk', './f.awk', 3]
+  ])('reads the line SQLite and macOS awk print before the path in %s', (text, pathText, line) => {
+    expect(extractTerminalFileLinks(text)).toMatchObject([{ pathText, line, column: null }])
   })
 
   it('links a relative folder with a trailing separator, but no root, dots or folder with a line', () => {
@@ -289,6 +301,26 @@ describe('terminal path helpers', () => {
   })
 
   it.each([
+    [
+      '我更新了 package.json、tsconfig.json 和 README.md。',
+      ['package.json', 'tsconfig.json', 'README.md']
+    ],
+    ['修改（.env）：见「設定.md」，或“config.yaml”', ['.env', '設定.md', 'config.yaml']],
+    ['└─a.ts', ['a.ts']],
+    ['notes.md:12:3个文件，共5', ['notes.md']],
+    ['报告（终稿）.md', []],
+    ['docker-entrypoint.s…', []]
+  ])('ends a bare file name at prose punctuation: %s', (lineText, expected) => {
+    expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(expected)
+  })
+
+  it('reads no column from a grep match that starts with a number before prose punctuation', () => {
+    expect(extractTerminalFileLinks('notes.md:12:3个文件，共5')).toMatchObject([
+      { pathText: 'notes.md', line: 12, column: null }
+    ])
+  })
+
+  it.each([
     ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
     ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
     ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
@@ -329,6 +361,57 @@ describe('terminal path helpers', () => {
     (lineText, column, pathText, line, lineColumn) => {
       const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
       expect(readings).toEqual([{ pathText, line, column: lineColumn }])
+    }
+  )
+
+  it.each([
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      40,
+      '/home/u/app/package.json',
+      8,
+      1
+    ],
+    [
+      "Failed to load '/home/u/app/pyproject.toml': Invalid statement (at line 9, column 1)",
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'package.json: Failed to json decode (Expecting value: line 8 column 1 (char 122))',
+      3,
+      'package.json',
+      8,
+      1
+    ],
+    [
+      'Invalid TOML file /home/u/app/pyproject.toml: Empty key at line 9 col 0',
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    ['see docs/a.md: the table (line 3, column 2)', 8, 'docs/a.md', null, null]
+  ])(
+    'reads the location a JSON or TOML parser prints for the file it names in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
 
@@ -391,5 +474,42 @@ describe('terminal path helpers', () => {
         allowedUncHost: 'fileserver'
       })
     ).not.toBeNull()
+  })
+
+  it.each([
+    [['see src/components/Butt', `${' '.repeat(11)}on.tsx:2`, '     3  src/a.ts:4'], 2],
+    [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123],
+    // xterm itself wrapped before `6  error`.
+    [[`src/components/Button.tsx:${'0'.repeat(20)}126  error`], 126]
+  ])('reads the line number of the path hard-wrapped as %j', async (rows, line) => {
+    const terminal = new Terminal({ cols: 24, rows: 3, allowProposedApi: true })
+    await new Promise<void>((resolve) => terminal.write(rows.join('\r\n'), resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 2, y: 2 },
+      terminal.cols
+    )
+    expect(links[0]).toMatchObject({ pathText: 'src/components/Button.tsx', line, column: null })
+    terminal.dispose()
+  })
+})
+
+describe('paths across full-width marks', () => {
+  it.each([
+    ['「/tmp/【共有】資料/a.md」を確認', '/tmp/【共有】資料/a.md'],
+    ['docs/一覧（最新）.md:12を確認', 'docs/一覧（最新）.md'],
+    ['/tmp/a【b　c d】.md', '/tmp/a【b　c d】.md']
+  ])('offers the whole path in %s', (lineText, whole) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toContain(whole)
+  })
+
+  it.each([
+    ['（/tmp/a.txt）を確認：/tmp/b.txt', ['/tmp/a.txt', '/tmp/b.txt']],
+    ['(/tmp/a【b】.md)【note】', ['/tmp/a', '/tmp/a【b】', '/tmp/a【b】.md']],
+    ['/tmp/a【b　c) d】.md', ['/tmp/a']],
+    ['/tmp/a　deploy@host:docs/a.ts', ['/tmp/a']],
+    ['src/a.ts　src/b.ts', ['src/a.ts', 'src/b.ts']]
+  ])('never crosses an unmatched bracket or a remote target in %s', (lineText, paths) => {
+    expect(allReadings(lineText).map((reading) => reading.pathText)).toEqual(paths)
   })
 })
