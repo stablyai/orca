@@ -48,6 +48,7 @@ export function beginMobileNativeChatInFlightSend(
   extra: {
     clientMessageId?: string
     command?: boolean
+    skillOrigin?: string | null
     // Its chips (only those this send took); a queued message also brings its own skills and id, so it is saved once.
     intent?: MobileNativeChatSendIntent
   } = {}
@@ -79,6 +80,7 @@ export function beginMobileNativeChatInFlightSend(
       kind,
       text,
       skills: queued?.skills ?? inputs.skills,
+      ...(extra.skillOrigin ? { skillOrigin: extra.skillOrigin } : {}),
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
       sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
