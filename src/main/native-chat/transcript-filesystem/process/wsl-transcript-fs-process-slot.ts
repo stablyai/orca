@@ -13,7 +13,7 @@ export function markStructuredJsonWslTranscriptFsChild(child: ChildProcess): voi
 
 export type SlotDisposition = 'idle' | 'pin' | 'pinned' | 'close'
 
-export type ActiveCall = {
+type ActiveCall = {
   id: number
   resolve: (value: unknown) => void
   reject: (error: unknown) => void

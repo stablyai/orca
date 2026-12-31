@@ -21,7 +21,6 @@ export function useMobileSessionStartup(
     | 'gestureQueues'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
     | 'feedback'
     | 'subscriptions'
     | 'terminalList'
@@ -44,8 +43,6 @@ export function useMobileSessionStartup(
   const { readLastSessionTabs, watchLastSessionTabs, ensureSessionTabs } = scope.tabReconciliation
   const { setMarkdownDocs, setFileDocs } = scope.documents
   const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
-  const { sessionTabActionSheetKeyboardHideSubRef, sessionTabActionSheetRequestSeqRef } =
-    scope.deferredActions
   const { initializedHandlesRef, terminalDiagnosticsRef } = scope.streams
   const { terminalResume, clearTerminalCache } = scope.subscriptions
   const {
@@ -62,9 +59,6 @@ export function useMobileSessionStartup(
   const { fetchTerminals } = scope.terminalList
   useEffect(() => {
     // Reset reused-route state so the next workspace cannot inherit stale UI or snapshot gates.
-    sessionTabActionSheetRequestSeqRef.current += 1
-    sessionTabActionSheetKeyboardHideSubRef.current?.remove()
-    sessionTabActionSheetKeyboardHideSubRef.current = null
     clearTerminalCache()
     setSplitTerminalHandles(null)
     terminalPaneViewportsRef.current.clear()
@@ -89,7 +83,7 @@ export function useMobileSessionStartup(
     setTerminals([])
     terminalsRef.current = []
     // Paint the last strip, from memory or the phone's store, until the host's snapshot replaces it (which treats
-    // it as the previous strip). Nothing is active yet, so the body still says connecting or offline.
+    // it as the previous strip). Nothing is active yet: use-mobile-session-stored-tab opens what the phone holds.
     const lastTabs = readLastSessionTabs()
     setSessionTabs(lastTabs ? withoutSessionTabHostOwnership(lastTabs) : [])
     // A strip read from the store after this mount (a slow boot read, an in-page open) still paints while
@@ -113,8 +107,6 @@ export function useMobileSessionStartup(
     return () => {
       stopLateTabs?.()
       tabSwitchSeqRef.current += 1
-      sessionTabActionSheetRequestSeqRef.current += 1
-      sessionTabActionSheetKeyboardHideSubRef.current?.remove()
       clearPendingLiveInputCommit()
       clearDelayedActionTimers()
     }

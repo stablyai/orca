@@ -7,6 +7,7 @@ import {
   EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS,
   EdgeMoveBusyError,
   EdgeMoveDeferredError,
+  EdgeOwnerConflictError,
   classifyEdgeAssignmentFailure,
   inEdgeCohort,
   mapEpochFloor,
@@ -15,7 +16,7 @@ import {
 import type {
   AssignmentUnavailableCause,
   EdgeAssignmentDirection
-} from '../observability/relay-observability.js'
+} from '../observability/relay-runtime-observer.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import { operationError } from './operation-error.js'
 import type { RelayAppOperations } from './relay-app-operations.js'
@@ -78,6 +79,13 @@ export async function placeOnEdge(
           JSON.stringify({ event: 'orca_relay_edge_move_deferred', reason: error.message })
         )
         return { kind: 'elsewhere', leftEdge: false }
+      }
+      if (error instanceof EdgeOwnerConflictError) {
+        console.warn(JSON.stringify({ event: 'orca_relay_edge_owner_conflict' }))
+        return {
+          kind: 'rejected',
+          response: context.json({ error: 'host_owner_conflict' }, 403)
+        }
       }
       return rejectEdgeAssignment(context, operations, ask, 'enter', error)
     }

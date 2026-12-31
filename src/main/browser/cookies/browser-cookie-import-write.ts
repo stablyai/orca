@@ -37,11 +37,11 @@ export type ImportedCookieFields = {
   priority?: CookiePriority
 }
 
-export type ImportWritePlan =
+type ImportWritePlan =
   | { status: 'write'; identity: CookieClearIdentity }
   | { status: 'skip'; reason: string }
 
-export function importedCookieIdentity(
+function importedCookieIdentity(
   cookie: ImportedCookieFields,
   partitionKey: CookieClearPartitionKey | undefined
 ): CookieClearIdentity {
@@ -66,7 +66,7 @@ export function importedCookieIdentity(
   }
 }
 
-export function planImportedCookieWrite(
+function planImportedCookieWrite(
   cookie: ImportedCookieFields,
   partition: SourcePartitionRead
 ): ImportWritePlan {

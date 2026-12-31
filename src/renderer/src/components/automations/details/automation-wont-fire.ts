@@ -3,6 +3,7 @@ import type { Bot } from '#shared/bot-types'
 import {
   automationUnheardSources,
   cloudEventRules,
+  unheardEventTriggers,
   type BotConnectors
 } from '#shared/bot-event-sources'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
@@ -14,23 +15,30 @@ import {
 
 type ListedBot = BotConnectors & Pick<Bot, 'id'> & { hostId?: ExecutionHostId }
 
-/** "Won't run: needs the Slack connector" when the bot lacks a connector its events come through,
+/** "Won't run: needs the Slack connector" when the bot lacks every connector its events come through,
  *  or its host's Orca Cloud doesn't take webhooks. `webhooks` is the host's word; an older host
  *  says nothing, and then its webhooks are taken to fire. `signedOut`: this computer is signed out
- *  of Orca, so its bots hear nothing through Orca Cloud. */
+ *  of Orca, so its bots hear nothing through Orca Cloud. `teamsEvents`: false where the host's Orca
+ *  Cloud sends none of Teams. */
 export function automationWontFire<B extends ListedBot>(
   automation: Parameters<typeof automationUnheardSources>[0],
   bots: readonly B[],
   webhooks?: boolean,
-  signedOut = false
+  signedOut = false,
+  teamsEvents?: boolean
 ): { bot: B; label: string; needsConnector: boolean } | null {
   // Signed out, the real reason, not a missing connector or unsupported webhooks.
   const owner = bots.find((entry) => entry.id === automation.bot?.botId)
+  const rules = automation.on ?? []
+  const cloudRules = cloudEventRules(rules)
+  const localRules = rules.filter((rule) => !cloudRules.includes(rule))
   if (
     signedOut &&
     owner &&
     (owner.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID &&
-    cloudEventRules(automation.on ?? []).length > 0
+    cloudRules.length > 0 &&
+    // One that needs no Orca Cloud (Telegram, Lark, Google) can still start it.
+    unheardEventTriggers(owner, localRules).length === localRules.length
   ) {
     const label = hasAutomationSchedule(automation)
       ? translate(
@@ -42,7 +50,11 @@ export function automationWontFire<B extends ListedBot>(
   }
   const unheard = automationUnheardSources(
     automation,
-    webhooks === undefined ? bots : bots.map((bot) => ({ ...bot, webhooks }))
+    bots.map((bot) => ({
+      ...bot,
+      ...(webhooks === undefined ? {} : { webhooks }),
+      ...(teamsEvents === undefined ? {} : { teamsEvents })
+    }))
   )
   if (!unheard) {
     return null

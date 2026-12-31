@@ -37,7 +37,7 @@ import { readRepoCommonDirFromGit } from '../../worktrees/catalog/worktree-list-
 // Maintain native/WSL repos locally; SSH maintenance belongs on its execution host.
 
 type RepoMaintenanceActivityProbe = () => boolean
-export type RepoMaintenanceRepoAgentBusyProbe = (repoPath: string, repoKey: string) => boolean
+type RepoMaintenanceRepoAgentBusyProbe = (repoPath: string, repoKey: string) => boolean
 
 const REPO_BUSY_PROBE_MAX = 64
 

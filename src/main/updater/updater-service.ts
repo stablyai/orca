@@ -80,8 +80,8 @@ export function downloadUpdate(): void {
   updater.downloadUpdate()
 }
 
-export function quitAndInstall(): QuitAndInstallAdmission {
-  return updater.quitAndInstall('manual')
+export function quitAndInstall(options?: { afterDownload?: boolean }): QuitAndInstallAdmission {
+  return updater.quitAndInstall(options?.afterDownload ? 'after-download' : 'manual')
 }
 
 export function getInstallReadiness(expectedVersion?: string): InstallReadiness {

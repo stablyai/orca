@@ -1,10 +1,9 @@
 import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
-import { useRef, useCallback, useLayoutEffect, useState } from 'react'
+import { useRef, useCallback, useLayoutEffect } from 'react'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useSessionRouteRequest } from '../../../session/use-session-route-request'
 import type { MobileDisplayMode } from '../mobile-terminal-model'
 import * as streamSub from './mobile-terminal-stream-subscribe'
-import { TerminalResumeState } from './terminal-stream-resume'
 
 export function useMobileSessionTerminalSubscriptionFoundation(
   scope: Pick<
@@ -32,11 +31,11 @@ export function useMobileSessionTerminalSubscriptionFoundation(
     viewportResubscribeBudgetRef,
     webReadyHandlesRef,
     subscribeSeqRef,
-    layoutSeqRef
+    layoutSeqRef,
+    terminalResume
   } = scope.streams
   const { activeHandleRef } = scope.selection
   const { nativeChatInputLeaseReadyRef, clearNativeChatInputLease } = scope.nativeChat
-  const [terminalResume] = useState(() => new TerminalResumeState())
   const terminalModesRef = useRef<Map<string, MobileDisplayMode>>(new Map())
   const openIntentRequest = useSessionRouteRequest(BRIDGE_OPEN_INTENT_ROUTE_PARAM)
   const awaitingInitialRouteOpenRef = useRef<boolean | string>(false)

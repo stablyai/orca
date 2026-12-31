@@ -3,7 +3,7 @@ import type { AcpTurnFlightContext } from './acp-turn-flight-context'
 
 /** Short settle delay after `usage_update` so pre-tool narration's immediate `tool_call` cancels
  *  the boundary before a queued follow-up drains. Matches `DEFERRED_SETTLED_DELAY_MS`. */
-export const ACP_QUEUE_BOUNDARY_SETTLE_MS = 150
+const ACP_QUEUE_BOUNDARY_SETTLE_MS = 150
 
 /** Tracks when a prompt-steering, step-bounded agent is settled at a model-step boundary while
  *  live background work keeps `session/prompt` open. */

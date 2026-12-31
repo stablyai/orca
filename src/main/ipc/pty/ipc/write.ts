@@ -1,6 +1,7 @@
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { TerminalInputPausedError } from '../../../runtime/terminal/input/terminal-input-admission'
 import { createPtyWriteInput } from '../delivery/write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
@@ -72,10 +73,11 @@ export function installPtyWriteIpcHandlers(deps: {
       void run()
       return
     }
-    const reply = (ok: boolean): void => {
+    const reply = (ok: boolean, error?: unknown): void => {
       try {
         if (!event.sender.isDestroyed()) {
-          event.sender.send('pty:inputSettled', { id, seq, ok })
+          const paused = error instanceof TerminalInputPausedError
+          event.sender.send('pty:inputSettled', paused ? { id, seq, ok, paused } : { id, seq, ok })
         }
       } catch {
         // A retired document accounts for its unanswered writes on port loss.
@@ -86,27 +88,44 @@ export function installPtyWriteIpcHandlers(deps: {
       if (typeof result === 'boolean') {
         reply(result)
       } else {
-        void result.then(reply, () => reply(false))
+        void result.then(reply, (error) => reply(false, error))
       }
-    } catch {
-      reply(false)
+    } catch (error) {
+      reply(false, error)
     }
   })
-  ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
-    if (
-      isActiveManagedAuthBlocked() ||
-      !isPtyWritePayload(args) ||
-      !isHoldingWindowForPty(event, args.id)
-    ) {
-      return false
+  ipcMain.handle(
+    'pty:writeAccepted',
+    (
+      event,
+      args: unknown
+    ): boolean | { ok: false; paused: true } | Promise<boolean | { ok: false; paused: true }> => {
+      if (
+        isActiveManagedAuthBlocked() ||
+        !isPtyWritePayload(args) ||
+        !isHoldingWindowForPty(event, args.id)
+      ) {
+        return false
+      }
+      const pausedReply = (error: unknown): { ok: false; paused: true } => {
+        if (error instanceof TerminalInputPausedError) {
+          return { ok: false, paused: true }
+        }
+        throw error
+      }
+      try {
+        const result = runAfterHeldInput(args.id, () => {
+          const claimTail = hostViewportClaimTails.get(args.id)
+          return claimTail
+            ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
+            : writePtyInputAccepted(args)
+        })
+        return typeof result === 'boolean' ? result : result.catch(pausedReply)
+      } catch (error) {
+        return pausedReply(error)
+      }
     }
-    return runAfterHeldInput(args.id, () => {
-      const claimTail = hostViewportClaimTails.get(args.id)
-      return claimTail
-        ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
-        : writePtyInputAccepted(args)
-    })
-  })
+  )
   ipcMain.removeHandler('pty:evaluateDraftHook')
   ipcMain.handle(
     'pty:evaluateDraftHook',

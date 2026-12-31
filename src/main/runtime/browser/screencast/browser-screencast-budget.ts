@@ -69,7 +69,7 @@ export function clampInteger(
   return Math.min(max, Math.max(min, Math.round(value)))
 }
 
-export function clampOptionalInteger(
+function clampOptionalInteger(
   value: number | undefined,
   min: number,
   max: number

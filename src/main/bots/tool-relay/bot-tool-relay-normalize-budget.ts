@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import type { ServerResponse } from 'node:http'
 
 export const MAX_NORMALIZED_BODY_BYTES = 2 * 1024 * 1024
-export const MAX_HOST_NORMALIZE_BYTES = 16 * 1024 * 1024
+const MAX_HOST_NORMALIZE_BYTES = 16 * 1024 * 1024
 /** Worst-case JSON expansion (`{"type":"array"}` -> +26 B) is 2.625x; reserve 3x, then shrink to output. */
 export const OUTPUT_EXPANSION_FACTOR = 3
 export const INITIAL_CHUNKED_RESERVE_BYTES = 256 * 1024

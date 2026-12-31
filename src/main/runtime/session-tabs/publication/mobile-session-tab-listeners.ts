@@ -6,7 +6,7 @@ import type { WindowGraphAuthority } from '../../session-graph/window-graph-auth
 import type { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type { MobileSessionTabSubscription } from '../../construction/mobile-session-tab-subscription'
 
-export type MobileSessionTabListenersHost = {
+type MobileSessionTabListenersHost = {
   readonly reconciliation: Pick<
     ClientHostedPageReconciliationWindow,
     'observe' | 'forgetObservation'

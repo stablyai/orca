@@ -26,6 +26,7 @@ export function HostWorkspaceListStates(
     onShowPausedBots?: () => void
     onClearSearch: () => void
     onReconnect: () => void
+    redialing: boolean
     /** A workspace can start here, from the bar's +. */
     canCreate: boolean
     /** The computer has no project to start one in. */
@@ -68,7 +69,13 @@ export function HostWorkspaceListStates(
             'Check that your computer is awake and Orca is running'
           )
         }
-        action={{ label: t('common.offline.reconnect', 'Reconnect'), onPress: props.onReconnect }}
+        action={{
+          label: props.redialing
+            ? t('connection.connectionHealth.connecting', 'Connecting…')
+            : t('common.offline.reconnect', 'Reconnect'),
+          onPress: props.onReconnect,
+          disabled: props.redialing
+        }}
         bottomInset={bottomInset}
       />
     )
