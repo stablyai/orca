@@ -51,6 +51,7 @@ export async function resolveThroughBarrelReexports(
     const {
       links,
       localExport,
+      importStatementsText,
       sites,
       exportedSites,
       defaultExportLine = []
@@ -66,9 +67,14 @@ export async function resolveThroughBarrelReexports(
     const explicitLinks = links.filter((link) => !link.isWildcard)
     // `import { Order } from './impl'; export { Order }` re-exports the imported binding locally.
     if (explicitLinks.length === 0 && localExport && sites.length === 0) {
-      const localImport = findLocalSymbolImport(currentContent, localExport, 'ecmascript', {
-        allowNonRelative: true
-      })
+      const localImport = findLocalSymbolImport(
+        importStatementsText ?? currentContent,
+        localExport,
+        'ecmascript',
+        {
+          allowNonRelative: true
+        }
+      )
       if (localImport) {
         explicitLinks.push({
           specifier: localImport.specifier,

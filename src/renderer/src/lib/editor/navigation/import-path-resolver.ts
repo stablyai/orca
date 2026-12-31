@@ -13,7 +13,7 @@ import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
 import { stripInlineTypeModifier } from './named-reexport-specifiers'
 import { resolveTsconfigAliasTarget } from './tsconfig-paths-resolver'
-import { stripModuleCommentsAndTemplates } from '#shared/text/script-comment-stripping'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
@@ -189,7 +189,7 @@ export function findLocalSymbolImport(
     return null
   }
   if (family === 'ecmascript') {
-    const code = stripModuleCommentsAndTemplates(sourceText)
+    const code = stripScriptComments(sourceText, false)
     for (const match of code.matchAll(ES_NAMED_IMPORT_STATEMENT)) {
       const clause = match[1]?.trim()
       const specifier = match[2]

@@ -177,14 +177,15 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     clearTsconfigPathsCache()
   })
 
-  it('follows compact imports through a star re-export for definition and hover', async () => {
+  it.each([
+    "export*from'./utils'",
+    "export const example = `\nexport*from'./example'\n`\nexport*from'./utils'",
+    "function pattern() { return /`/ }\nexport*from'./utils'",
+    "const example = `${\n  `abc //`\n}`\nimport{format}from'./utils'\nexport{format}",
+    "const text = `\nimport{format}from'./example'\n`\nimport{format}from'./utils'\nexport{format}"
+  ])('follows compact imports through actual statements in %s', async (barrel) => {
     const files: Record<string, string> = {
-      '/repo/src/index.ts': [
-        'export const example = `',
-        "export*from'./example'",
-        '`',
-        "export*from'./utils'"
-      ].join('\n'),
+      '/repo/src/index.ts': barrel,
       '/repo/src/example.ts': 'export function format() {}',
       '/repo/src/utils.ts':
         '// shared utility\nexport function format(input: string) { return input }'
@@ -210,7 +211,7 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
       'src/utils.ts:2'
     ])
     const hover = await resolveSymbolHoverPreview(request, host, () => 'typescript')
-    expect(hover?.signature).toContain('function format(')
+    expect(hover?.signature).toContain('function format(input')
   })
 
   it('follows 2-hop export * and aliased named re-exports without workspace ripgrep and terminates on cycles', async () => {
