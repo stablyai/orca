@@ -24,6 +24,15 @@ export class AcpSteerReadPoint {
   private text = false
   /** Tool calls starting now belong to a step the waiting steers missed, such as a worker's report. */
   private missedCalls = false
+  /** Set when `steerSent` marked `reached` right after a text step's `usage_update`, before seeing
+   *  whether that step also emits a tool call (pre-tool narration). */
+  private reachedAfterText = false
+  /** Whether the in-flight steer took the after-text branch (restored on refusal). */
+  private afterTextBeforeSteer = false
+  /** A background call completion or `user_message_chunk` opened a wakeup step. */
+  private wakeupOpen = false
+  /** A wakeup arrived while the current step was still generating and had not closed on `usage_update`. */
+  private pendingWakeup = false
   /** The last step's running calls; an older one still running is background work. */
   private readonly calls = new Set<string>()
   /** This prompt's running tool calls, added only at a start, so bounded by those running. */
@@ -60,6 +69,10 @@ export class AcpSteerReadPoint {
     this.replyOpen = false
     this.text = false
     this.missedCalls = false
+    this.reachedAfterText = false
+    this.afterTextBeforeSteer = false
+    this.wakeupOpen = false
+    this.pendingWakeup = false
     this.boundaryReady = false
     this.boundaryBeforeSteer = false
     this.calls.clear()
@@ -76,6 +89,7 @@ export class AcpSteerReadPoint {
   /** No steer waits any longer: released, refused, settled by a Stop, or ended. */
   cleared(): void {
     this.point = 'none'
+    this.reachedAfterText = false
   }
 
   /** The first steer waiting sets the point; the agent reads later ones with it, never later. A
@@ -84,10 +98,19 @@ export class AcpSteerReadPoint {
    *  of the running prompt end its turn. */
   steerSent(first: boolean): void {
     if (first || this.point === 'none') {
-      this.point = !this.replyOpen && this.text ? 'reached' : this.generating ? 'held' : 'anchored'
+      const afterText = !this.replyOpen && this.text
+      this.point = afterText ? 'reached' : this.generating ? 'held' : 'anchored'
       this.missedCalls = true
+      this.reachedAfterText = afterText
+      this.afterTextBeforeSteer = afterText
       this.boundaryBeforeSteer = this.boundaryReady
       this.boundaryReady = false
+      if (afterText) {
+        // The idle agent starts a new step for this steer, so a follow-up steer waits for it.
+        this.generating = true
+        this.wakeupOpen = true
+        this.text = false
+      }
     }
   }
 
@@ -96,6 +119,12 @@ export class AcpSteerReadPoint {
     if (this.boundaryBeforeSteer) {
       this.boundaryReady = true
       this.boundaryBeforeSteer = false
+    }
+    if (this.afterTextBeforeSteer) {
+      this.generating = false
+      this.wakeupOpen = false
+      this.text = true
+      this.afterTextBeforeSteer = false
     }
   }
 
@@ -106,12 +135,13 @@ export class AcpSteerReadPoint {
     }
     const kind = update.sessionUpdate
     if (kind === 'usage_update') {
-      if (this.point === 'anchored') {
+      this.reachedAfterText = false
+      if (this.point === 'anchored' || this.point === 'reached') {
         this.missedCalls = false
       }
-      if (this.output) {
+      if (this.output || this.wakeupOpen) {
         this.output = false
-        this.generating = false
+        this.wakeupOpen = false
         this.replyOpen = false
         for (const id of this.calls) {
           this.priorStepCalls.add(id)
@@ -120,15 +150,26 @@ export class AcpSteerReadPoint {
         if (this.point === 'held') {
           this.point = 'anchored'
         }
-        this.boundaryReady = this.point === 'none' || this.point === 'reached'
-        this.boundaryBeforeSteer = false
+        if (this.pendingWakeup) {
+          this.pendingWakeup = false
+          this.wakeupOpen = true
+          this.generating = true
+          this.text = false
+          this.boundaryReady = false
+          this.boundaryBeforeSteer = false
+        } else {
+          this.generating = false
+          const open = this.point === 'none' || this.point === 'reached'
+          this.boundaryReady = open
+          this.boundaryBeforeSteer = !open
+        }
+        this.afterTextBeforeSteer = false
       }
       return false
     }
     if (kind === 'user_message_chunk') {
       // A background task / timer wakeup delivered inside the open prompt starts a new model step.
-      this.boundaryReady = false
-      this.boundaryBeforeSteer = false
+      this.noteWakeup()
       return false
     }
     if (kind === 'tool_call' || kind === 'tool_call_update') {
@@ -157,7 +198,24 @@ export class AcpSteerReadPoint {
     }
     this.boundaryReady = false
     this.boundaryBeforeSteer = false
+    this.afterTextBeforeSteer = false
     return this.outputSeen()
+  }
+
+  private noteWakeup(): void {
+    this.boundaryReady = false
+    this.boundaryBeforeSteer = false
+    this.afterTextBeforeSteer = false
+    if (this.output && (this.generating || this.calls.size === 0)) {
+      this.pendingWakeup = true
+      this.generating = true
+      return
+    }
+    this.text = false
+    if (this.calls.size === 0) {
+      this.wakeupOpen = true
+      this.generating = true
+    }
   }
 
   private observeCall(
@@ -170,10 +228,13 @@ export class AcpSteerReadPoint {
     const done = update.status === 'completed' || update.status === 'failed'
     if (done) {
       this.seen.delete(id)
-      this.priorStepCalls.delete(id)
+      const priorDone = this.priorStepCalls.delete(id)
       // With its last call done, the agent starts its next step.
       if ((this.calls.delete(id) || starts) && this.calls.size === 0) {
         this.generating = true
+      }
+      if (priorDone && update.status === 'completed') {
+        this.noteWakeup()
       }
     } else if (starts) {
       this.seen.add(id)
@@ -181,6 +242,7 @@ export class AcpSteerReadPoint {
         this.calls.add(id)
         this.boundaryReady = false
         this.boundaryBeforeSteer = false
+        this.afterTextBeforeSteer = false
       }
       if (this.point === 'held' && unseen && this.generating) {
         // A step's calls follow its end, even one whose usage came before any output.
@@ -195,6 +257,12 @@ export class AcpSteerReadPoint {
     if (!unseen || !starts) {
       return false
     }
+    if (this.reachedAfterText && this.missedCalls) {
+      // The text step did not end after all: this call belongs to it, so waiting steers missed it.
+      this.point = 'anchored'
+      this.reachedAfterText = false
+      this.text = false
+    }
     return this.outputSeen(!this.missedCalls)
   }
 
@@ -203,6 +271,8 @@ export class AcpSteerReadPoint {
     this.replyOpen = true
     this.boundaryReady = false
     this.boundaryBeforeSteer = false
+    this.afterTextBeforeSteer = false
+    this.reachedAfterText = false
     if (this.point !== 'anchored' || !showsNextStep) {
       return false
     }
