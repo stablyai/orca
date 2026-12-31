@@ -20,7 +20,6 @@ import { ProjectChip } from '@/components/repo/project-chip'
 import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityThreadClickEvent } from './use-activity-thread-selection'
-import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 
 function ActivityThreadRowAction({
   label,
@@ -153,7 +152,7 @@ export const ActivityThreadRow = React.memo(function ActivityThreadRow({
             {statusLine ? (
               showMarkdownStatus ? (
                 <CommentMarkdown
-                  content={openFoldedQuotes(statusLine)}
+                  content={statusLine}
                   singleTildeStrikethrough={false}
                   className={cn(
                     'min-w-0 break-words text-[13px] leading-5 text-foreground/80',

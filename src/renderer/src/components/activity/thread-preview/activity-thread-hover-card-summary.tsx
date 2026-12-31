@@ -28,7 +28,6 @@ import {
 } from '../threads/activity-thread-presentation'
 import { ACTIVITY_THREAD_PREVIEW_MARKDOWN_CLASS } from '../threads/activity-thread-preview-markdown-class'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
-import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 
 const STATUS_TEXT_CLASS: Record<AgentListStatus, string> = {
   working: 'text-agent-working-text',
@@ -206,7 +205,7 @@ export function ActivityThreadHoverCardSummary({
 
       {thread.responsePreview ? (
         <CommentMarkdown
-          content={openFoldedQuotes(thread.responsePreview)}
+          content={thread.responsePreview}
           singleTildeStrikethrough={false}
           className={cn(
             'line-clamp-3 break-words text-xs leading-relaxed text-foreground/80',

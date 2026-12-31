@@ -5,7 +5,6 @@ import type {
   ConnectorTurnFor
 } from '#shared/connectors/connector-cloud-contract'
 import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
-import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 import { postWithRetries } from './connector-replies'
@@ -47,11 +46,9 @@ export function postConnectorAction(
   random: () => number = Math.random,
   proceed?: () => boolean
 ): Promise<ConnectorResult<ConnectorActionResponse>> {
-  const { args } = request
-  const text = args.text === undefined ? {} : { text: openFoldedQuotes(args.text) }
   const call = {
     path: CONNECTOR_ACTIONS_PATH,
-    body: { v: 1, ...request, args: { ...args, ...text } },
+    body: { v: 1, ...request },
     schema: ConnectorActionResponse
   }
   // A set whose answer was lost may have changed the issue; sending it again could undo a change made since.

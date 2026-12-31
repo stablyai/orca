@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { nativeChatMarkdownSource } from '#shared/native-chat/native-chat-markdown-source'
+import { quoteClaudeInsights } from '#shared/markdown/claude-insight-quotes'
 import { MobileMarkdown } from '../../../../components/markdown/MobileMarkdown'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 
@@ -11,7 +11,7 @@ export function MobileNativeChatMarkdown(
   return (
     <MobileMarkdown
       {...props}
-      content={nativeChatMarkdownSource(props.content ?? '', props.growing ?? false)}
+      content={quoteClaudeInsights(props.content ?? '', props.growing ?? false)}
       chatMath
       emojiShortcodes
       onOpenFile={useMobileNativeChatOpenFile()}

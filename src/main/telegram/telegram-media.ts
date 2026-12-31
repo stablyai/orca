@@ -3,7 +3,6 @@ import {
   formatConnectorFileLines,
   isConnectorFileId
 } from '../../shared/connectors/connector-file-line'
-import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { deliveryNote, FORWARDED_NOTE } from '../connector-cloud/connector-delivery-notes'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
@@ -265,7 +264,7 @@ export function sendReplyDocument(
   }
   return p.client.sendDocument({
     chatId: p.target.chatId,
-    document: Buffer.from(openFoldedQuotes(p.markdown), 'utf8'),
+    document: Buffer.from(p.markdown, 'utf8'),
     filename: 'reply.md',
     mimeType: 'text/markdown',
     caption: `${summary}${footer}`,

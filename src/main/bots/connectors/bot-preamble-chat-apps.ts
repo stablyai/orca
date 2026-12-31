@@ -28,7 +28,7 @@ const WRITING_LINES: Partial<Record<ChatAppSource, string>> = {
   teams:
     '- On Microsoft Teams, writing `<@id>` notifies that person: use it only when they need to see it. `orca bot reply --choice` puts buttons under your `--text`, and `--card-file` posts a card (`orca teams post --help` says how). `orca teams react` works only in the waking thread.',
   telegram:
-    '- A quote that starts with `**> ` shows only its first three lines in Telegram; the rest stays hidden until a tap.',
+    '- A quote whose first line has two spaces after `>` shows only its first three lines in Telegram; the rest stays hidden until a tap.',
   lark: '- On Feishu / Lark, writing `<@ou_…>` notifies that person or bot in the chat: use it only when they need to see it.'
 }
 

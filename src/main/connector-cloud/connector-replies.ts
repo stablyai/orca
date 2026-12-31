@@ -14,7 +14,6 @@ import { connectorReviewText } from '#shared/connector-review-text'
 import type { ConnectorResult } from './connector-cloud-request'
 import type { ConnectorTransport } from './connector-machine'
 import { connectorRetryDelayMs } from './connector-outbox'
-import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 import { slackBotPostBody, slackReplyBody } from './connector-slack-text'
 
 const REPLY_ATTEMPTS = 3
@@ -81,7 +80,7 @@ export function postConnectorReply(
     transport,
     {
       path: CONNECTOR_PATHS.replies,
-      body: { v: 1, ...slackReplyBody({ ...body, text: openFoldedQuotes(body.text) }) },
+      body: { v: 1, ...slackReplyBody(body) },
       schema: ConnectorReplyResponse
     },
     signal,
@@ -114,7 +113,7 @@ export async function postConnectorBotMessage(
   signal: AbortSignal,
   random: () => number = Math.random
 ): Promise<ConnectorResult<ConnectorBotPostAnswer>> {
-  const body = slackBotPostBody({ ...written, text: openFoldedQuotes(written.text) })
+  const body = slackBotPostBody(written)
   if ('ref' in body) {
     // The actions route's post, queued once per postId as the bot's other posts are.
     const { postId, ref, text, turnFor } = body

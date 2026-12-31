@@ -17,7 +17,6 @@ import {
   resolveAutomationRunFileLinkContext,
   type AutomationRunLinkTarget
 } from './automation-run-link-context'
-import { openFoldedQuotes } from '#shared/markdown/folded-quote-mark'
 
 export function AutomationRunOutputMarkdown({
   runId,
@@ -94,7 +93,7 @@ export function AutomationRunOutputMarkdown({
     <div ref={rootRef}>
       <CommentMarkdown
         variant="document"
-        content={openFoldedQuotes(content)}
+        content={content}
         allowFileUriLinks={fileLinkContext !== null || allowWorkspaceLessLocalFile}
         onLinkClick={onLinkClick}
         expandImages

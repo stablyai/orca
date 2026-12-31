@@ -56,15 +56,17 @@ describe('telegram-format', () => {
     expect(stripTelegramHtml(html)).toContain('const ok = a < b && c > d')
   })
 
-  it('folds only a quote marked with **>, in every message of a split answer', () => {
-    expect(markdownToTelegramHtml(`${'> line\n'.repeat(11)}\n**> Log\n> **b**`)).toBe(
-      `<blockquote>${'line\n'.repeat(10)}line</blockquote>\n\n<blockquote expandable>Log\n<b>b</b></blockquote>`
+  it('folds only a quote with two spaces after its first >, in every message of a split answer', () => {
+    expect(markdownToTelegramHtml(`${'> line\n'.repeat(11)}\n>  # Log\n> **b**`)).toBe(
+      `<blockquote>${'line\n'.repeat(10)}line</blockquote>\n\n<blockquote expandable><b>Log</b>\n<b>b</b></blockquote>`
     )
-    expect(markdownToTelegramHtml('**> 5 minutes**')).toBe('<b>&gt; 5 minutes</b>')
-    expect(markdownToTelegramHtml('```\n**> x\n```')).toBe('<pre><code>**&gt; x</code></pre>')
-    expect(markdownToTelegramHtml('**> Log', 'plain')).toBe('<blockquote>Log</blockquote>')
+    expect(markdownToTelegramHtml('>  Log', 'plain')).toBe('<blockquote>Log</blockquote>')
+    const literal = '**> 5 minutes**\n\n> ```\n>  x\n> ```\n\n> a\n>  b\n> >  c'
+    expect(markdownToTelegramHtml(literal)).toBe(
+      '<b>&gt; 5 minutes</b>\n\n<pre><code> x</code></pre>\n\n<blockquote>a\n b\n&gt;  c</blockquote>'
+    )
 
-    const chunks = chunkTelegramHtml(markdownToTelegramHtml(`**> ${'x'.repeat(5000)}`))
+    const chunks = chunkTelegramHtml(markdownToTelegramHtml(`>  ${'x'.repeat(5000)}`))
     expect(chunks).toHaveLength(2)
     for (const chunk of chunks) {
       expect(chunk).toMatch(/^<blockquote expandable>x+<\/blockquote>$/)
