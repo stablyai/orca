@@ -25,6 +25,7 @@ import { collectMultiRepoWorkspaceStatus } from './multi-repo-status-aggregator'
 export type MultiRepoStatusRequest = {
   worktreeId?: string
   memberRootPath?: string
+  includeStatusTokens?: boolean
   workspaceRoot: string
   explicitMembers?: TaskFolderMemberCheckout[]
   discoverNested?: boolean
@@ -61,6 +62,10 @@ export async function collectAuthorizedMultiRepoStatus(
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
   if (args.memberRootPath !== undefined && (!args.worktreeId || !args.memberRootPath)) {
     throw new Error('Missing task folder or member repository path')
+  }
+  // The overview verifies checkout identity against the host's registered Task Folder members.
+  if (args.includeStatusTokens === false && !args.worktreeId) {
+    throw new Error('Reading status without tokens requires a Task Folder')
   }
   if (args.wakeWslDistro !== true) {
     return collectStatus(store, args)
@@ -198,6 +203,7 @@ async function collectStatus(
     const snapshot = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: meta.taskFolderRoot,
       explicitMembers: authorizedMembers,
+      includeStatusTokens: args.includeStatusTokens,
       discoverNested: args.memberRootPath === undefined && args.discoverNested,
       discoveryOptions,
       refusedMembers

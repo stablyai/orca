@@ -64,10 +64,12 @@ export function TaskFolderRepoSourceControl({
   children
 }: TaskFolderRepoSourceControlProps): React.JSX.Element {
   const [picked, setPicked] = useState(() => selectedRepoByTask.get(taskKey) ?? null)
-  const taskHost = parseExecutionHostId(activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo))
+  const taskHostId = activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo)
+  const taskHost = parseExecutionHostId(taskHostId)
   const environmentId =
     activeWorktree.runtimeOwnerEnvironmentId ??
     (taskHost?.kind === 'runtime' ? taskHost.environmentId : null)
+  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : taskHostId
   const hostStatus = useRuntimeHostStatusViewSelector(environmentId, (entry) => entry)
   const platform = useAppStoreFields(
     [
@@ -105,18 +107,21 @@ export function TaskFolderRepoSourceControl({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <TaskFolderRepoPicker gitMembers={gitMembers} selected={selected} pick={pick} />
+      <TaskFolderRepoPicker
+        gitMembers={gitMembers}
+        selected={selected}
+        pick={pick}
+        hostId={hostId}
+        worktreeId={activeWorktree.id}
+        workspaceRoot={activeWorktree.taskFolderRoot ?? activeWorktree.path}
+      />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <TaskFolderMemberReview
           key={selected.checkoutPath}
           task={activeWorktree}
           isAnchor={selected === anchor}
           platform={platform}
-          hostId={
-            environmentId
-              ? toRuntimeExecutionHostId(environmentId)
-              : (activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo))
-          }
+          hostId={hostId}
           member={selected}
         >
           {selected === anchor ? (

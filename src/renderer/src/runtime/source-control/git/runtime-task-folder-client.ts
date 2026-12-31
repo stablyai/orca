@@ -53,6 +53,7 @@ export function getTaskFolderStatus(
     workspaceRoot: string
     members: readonly TaskFolderMemberCheckout[]
     memberRootPath?: string
+    includeStatusTokens?: boolean
   },
   wakeWslDistro = false
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
@@ -60,6 +61,7 @@ export function getTaskFolderStatus(
     return window.api.projects.getMultiRepoStatus({
       worktreeId: route.worktreeId,
       memberRootPath: local.memberRootPath,
+      includeStatusTokens: local.includeStatusTokens,
       workspaceRoot: local.workspaceRoot,
       explicitMembers: [...local.members],
       discoverNested: false,
@@ -72,6 +74,7 @@ export function getTaskFolderStatus(
     {
       worktree: toRuntimeWorktreeSelector(route.worktreeId),
       memberRootPath: local.memberRootPath,
+      includeStatusTokens: local.includeStatusTokens,
       ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     },
     { timeoutMs: 30_000 }
