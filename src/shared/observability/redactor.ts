@@ -8,6 +8,7 @@ import {
   redactProviderAndKnownSecrets,
   redactRebuiltKnownSecrets,
   STANDALONE_BEARER,
+  URL_PASSWORD,
   URL_USERINFO
 } from './provider-secret-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
@@ -74,6 +75,7 @@ export function redactProviderTokens(input: string): string {
     redactProviderAndKnownSecrets(input, false)
       .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
       .replace(URL_USERINFO, '$1[redacted]@')
+      .replace(URL_PASSWORD, '$1[redacted]@')
   )
 }
 
@@ -88,7 +90,7 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
 
   // Provider shapes run first to retain specific tags in URL userinfo.
-  out = out.replace(URL_USERINFO, '$1[redacted]@')
+  out = out.replace(URL_USERINFO, '$1[redacted]@').replace(URL_PASSWORD, '$1[redacted]@')
 
   // Labeled redaction wins over coincidental .env-shaped substrings.
   out = redactShortPasswordAssignments(redactEnvironmentLines(out))

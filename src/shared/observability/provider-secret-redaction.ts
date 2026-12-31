@@ -21,6 +21,16 @@ export const STANDALONE_BEARER = new RegExp(
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 // After user: a raw delimiter still belongs to the password; before it, it ends the authority.
 export const URL_USERINFO = /(https?:\/\/)([^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
+// Other schemes keep a bare user (ssh://git@host); only user:password@ goes; the user may hold @.
+// The password may mix @ with # or ?. It goes past the first # or ? to a later @ only when no :
+// or = sits between the @ before that mark and the later @, so a key=value stays whole for the
+// rules that run after this one.
+// Digits are a port only before a character that ends an address in text (redis://c:6379,a@b.c);
+// 12.x or 2024!x is a password. An image tag before @sha256:<hex> stays; @sha256:5432 is a host.
+// The user is a [redacted:x] marker or has no bracket, so no IPv6 host is one; file:// has a drive.
+// A marker holds no /, which keeps a failed scan from running into the rest of the text.
+export const URL_PASSWORD =
+  /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)(?:\[redacted[\w:-]*\]|[^\s/:?#"<>[\]]*):(?!\d{1,5}[,;'`)\]}|&?#\\])(?:(?:[^\s/?#"<>]*@)?[^\s/?#"<>@:=]*[?#][^\s/:="<>]*|[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:(?!\d{1,5}(?:[^0-9a-f]|$)))/gi
 
 // Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
 const GITLAB_PAT_RE =
@@ -126,6 +136,10 @@ export function redactProviderAndKnownSecrets(
   for (const match of input.matchAll(URL_USERINFO)) {
     const start = match.index + match[1]!.length
     spans.push({ start, end: start + match[2]!.length, mask: '[redacted]' })
+  }
+  for (const match of input.matchAll(URL_PASSWORD)) {
+    const start = match.index + match[1]!.length
+    spans.push({ start, end: match.index + match[0].length - 1, mask: '[redacted]' })
   }
   if (assignments) {
     spans.push(...findCredentialAssignmentSpans(input))

@@ -32,7 +32,7 @@ import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad
 import type { OrcadServerRepository } from './orcad-server-repositories'
 
 /** Match only server-local checkouts. Same-id rows can survive earlier moves into stopped-server profiles (#29560); nested remote rows identify different hosts. */
-export function repositoriesHeldByServer(
+function repositoriesHeldByServer(
   incoming: readonly OrcadServerRepository[],
   server: readonly OrcadServerRepository[]
 ): { otherId: string[]; sameId: string[] } {
