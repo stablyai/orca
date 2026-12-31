@@ -2920,7 +2920,7 @@
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
         "daemonsUnverified": "無法確認目前有哪些終端機常駐程式正在執行。",
         "daemonStopUnconfirmed": "無法確認終端機背景行程是否已停止。",
-        "daemonReplaced": "另一個終端機常駐程式已啟動。請重新檢閱解除安裝計畫。",
+        "daemonReplaced": "另一個終端機常駐程式已啟動。請重新審查解除安裝計畫。",
         "retiredMacServiceStopUnconfirmed": "無法確認 macOS 上不再使用的終端機服務是否已停止。",
         "daemonStillRunning": "終端機背景行程仍在執行。",
         "macServicePidUnverified": "無法驗證 macOS 終端機服務的行程 ID",
@@ -2930,7 +2930,7 @@
         "stillUsedByAgents": "{{names}} 仍在使用。",
         "unverifiedDaemon": "Orca 無法驗證行程 ID。請手動停止終端機背景行程。"
       },
-      "planChanged": "解除安裝計畫已變更。請檢閱並再次確認。"
+      "planChanged": "解除安裝計畫已變更。請審查並再次確認。"
     },
     "notifications": {
       "perfNotices": {
@@ -16836,8 +16836,8 @@
         "PluginCardAction": {
           "installed": "已安裝",
           "installing": "正在安裝…",
-          "reviewLabel": "檢閱並安裝 {{value0}}",
-          "review": "檢閱並安裝",
+          "reviewLabel": "審查並安裝 {{value0}}",
+          "review": "審查並安裝",
           "retry": "再試一次"
         },
         "PluginContributionActionLanguage": {
@@ -23406,7 +23406,7 @@
             "send": "傳送",
             "cancel": "取消",
             "title": "要將此檔案傳送給支援團隊嗎？",
-            "message": "這會上傳已檢閱且已遮蔽敏感資訊的應用程式診斷檔案。",
+            "message": "這會上傳已審查且已遮蔽敏感資訊的應用程式診斷檔案。",
             "detail": "診斷 ID：{{id}}\n診斷記錄：{{records}}\n大小：{{sizeKb}} KB"
           }
         }
@@ -29522,7 +29522,7 @@
       "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的簽出目錄還原到原始路徑後重試。"
     },
     "archiveTrust": {
-      "changedKept": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。",
+      "changedKept": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可審查新指令碼。",
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",
       "deletedApproveBody": "工作區已刪除，封存指令碼並未執行。核准後，日後移除工作區時即可執行這個指令碼。只有在信任 <repo/> 存放庫時才核准。",
       "inspectionFailed": "無法載入 orca.yaml 以供核准。",
@@ -29532,7 +29532,7 @@
     },
     "archiveWarning": {
       "orManualHowToRun": "也可以從存放庫手動執行封存指令碼。",
-      "reviewAndApprove": "檢閱並核准",
+      "reviewAndApprove": "審查並核准",
       "failedExited": "刪除前封存指令碼執行失敗（結束代碼 {{exitCode}}）。",
       "failedHowToRun": "刪除作業仍已繼續。請從存放庫手動執行封存指令碼，或檢查「專案設定 › 掛鉤」。",
       "failedToStart": "封存指令碼未執行：刪除前無法啟動或未完成執行。",
