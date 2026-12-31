@@ -8,8 +8,8 @@ import { forgetHostModelCatalogSnapshots } from '@/runtime/native-chat/model-cat
 import { useAppStore } from '@/store/index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
-import { isRemoteServerOlderThanClientVersion } from '../../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import { isAgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { isRemoteServerOlderThanClientVersion } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   AgentLaunchPickerDropdown,
   type AgentLaunchPickerDropdownPick
@@ -17,30 +17,29 @@ import {
 import { retryAgentPickerCatalog } from '../../../../agent/agent-launch-picker-acquisition'
 import { useAgentPickerDraftScope } from '../../../../agent/agent-launch-picker-drafts'
 import { agentLaunchSetupShownChoices } from '../../../../agent/agent-launch-setup-state'
-import { agentPickerOpeningAgent } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { agentPickerOpeningAgent } from '#shared/agent-launch/picker/agent-launch-picker-listing'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   codexChatPickDefaults,
   codexLiveSwitchDefaults,
   type AgentPickerEntry
-} from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-effective-choices'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { agentPickerEffectiveChoices } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
   SessionOptionValue
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
-import {
-  NativeChatModelCliUpdatePrompt,
-  resolveModelCliUpdatePrompt
-} from './NativeChatModelCliUpdatePrompt'
-import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
+import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
+import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
+import { useHarnessSwitcherEntries, type HarnessChatRow } from './use-harness-switcher-entries'
+import { DynamicAgentIcon } from '@/components/agent/icons/AgentIcon'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
@@ -138,6 +137,7 @@ function ClaudeUpdateSettingsButton({
 
 function HarnessSwitcherBody({
   entries,
+  customChats,
   harnessSwitch,
   model,
   options,
@@ -152,6 +152,7 @@ function HarnessSwitcherBody({
   loadingAgents
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
+  customChats?: HarnessChatRow[]
   loadingAgents?: number
   paneAgent: Agent | undefined
   onPaneChange: (agent: Agent) => void
@@ -353,6 +354,34 @@ function HarnessSwitcherBody({
   return (
     <AgentLaunchPickerDropdown
       entries={chatEntries}
+      choices={customChats?.map((row) => {
+        const label = row.displayName ?? row.agent
+        return {
+          id: `custom:${row.agent}`,
+          label,
+          icon: (
+            <DynamicAgentIcon
+              agent={row.agent}
+              executionHostId={row.executionHostId}
+              label={label}
+              size={14}
+            />
+          ),
+          checked: selectedAgent === row.agent,
+          matches: (query) => {
+            const q = query.trim().toLowerCase()
+            return label.toLowerCase().includes(q) || row.agent.toLowerCase().includes(q)
+          },
+          onSelect: () => {
+            if (writing || harnessSwitch.switching || unavailable) {
+              return
+            }
+            onNotePick()
+            lastSwitch.current = harnessSwitch.switchTo(row.agent, undefined, label)
+            close()
+          }
+        }
+      })}
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
       keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
       value={value}
@@ -406,8 +435,8 @@ function ObservedHarnessSwitcherBody(
     onPaneChange: (agent: Agent) => void
   }
 ): React.JSX.Element {
-  const { entries, loadingAgents } = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
-  return <HarnessSwitcherBody {...props} entries={entries} loadingAgents={loadingAgents} />
+  const inventory = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)
+  return <HarnessSwitcherBody {...props} {...inventory} />
 }
 
 /** The launch picker as the composer's agent and model pick; mounted only while open. */

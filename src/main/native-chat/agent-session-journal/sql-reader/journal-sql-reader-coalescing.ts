@@ -2,7 +2,7 @@ import {
   abortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type {
   JournalDomainHistoryFrame,
   JournalDomainHistoryRequest,
@@ -34,10 +34,12 @@ type ReaderDispatch = (
 ) => Promise<JournalSqlReaderResult>
 
 /** Point reads with main-thread side effects or writer backfill loops stay uncoalesced. */
-export function isCoalescablePointRead(operation: JournalSqlPointRead['operation']): boolean {
+function isCoalescablePointRead(operation: JournalSqlPointRead['operation']): boolean {
   return (
     operation.kind !== 'codex-replies' &&
     operation.kind !== 'conversation-outline' &&
+    operation.kind !== 'continuation-transcript' &&
+    operation.kind !== 'continuation-spill' &&
     operation.kind !== 'continuation-context'
   )
 }

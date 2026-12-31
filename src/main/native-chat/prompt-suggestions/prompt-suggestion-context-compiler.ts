@@ -1,5 +1,5 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { AgentSessionJournalReads } from '../agent-session-journal/journal-reads'
 import {
   buildTurnBuckets,
@@ -21,13 +21,13 @@ const MAX_COMMANDS_LISTED = 8
 const MAX_DECISIONS_LISTED = 6
 const MAX_TOTAL_CONTEXT_CHARS = 12_500
 
-export type PromptSuggestionContextInput = {
+type PromptSuggestionContextInput = {
   items: readonly AgentJournalRenderItem[]
   threadGoal?: string | null
   workspaceLabel?: string | null
 }
 
-export type CompiledPromptSuggestionContext = {
+type CompiledPromptSuggestionContext = {
   conversationStateXml: string
   lastUserPrompt: string
   latestTurnId: string | null

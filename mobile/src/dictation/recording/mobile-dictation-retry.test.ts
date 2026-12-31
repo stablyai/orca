@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   createFakeRpcClient,
   rpcSuccess

@@ -1,3 +1,4 @@
+import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
@@ -25,6 +26,7 @@ import { createPreviewGridClaim } from './geometry/preview-grid-claim'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
 import { openStandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import type { StandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { terminalPreviewApiFor } from './transport/terminal-preview-api'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { closeLinkActionRequest } from '@/components/link-actions/link-action-request'
@@ -139,9 +141,27 @@ export function AgentTerminalPreview({
     let standalone: StandaloneTerminal | null = null
     let terminal: Terminal | null = null
     const previewApi = terminalPreviewApiFor(ptyId)
+    const localBackend = !isRemoteRuntimePtyId(ptyId) && !!previewApi.onDeliveryChanged
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
-    const sendInput = (data: string): boolean | Promise<boolean> => previewApi.input(ptyId, data)
+    const sendInput = (data: string): boolean | Promise<boolean> => {
+      if (localBackend && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
+        return false
+      }
+      const result = previewApi.input(ptyId, data)
+      if (!localBackend) {
+        return result
+      }
+      return Promise.resolve(result)
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok && terminal && window.api.pty?.refuseUnboundInput?.(ptyId, data) !== false) {
+            const notify = window.api.pty?.reportLostPreviewInput ?? notifyTerminalInputNotSent
+            notify(ptyId)
+          }
+          return ok
+        })
+    }
     const installLinks = (): void => {
       if (!terminal || !linkSourceRef.current) {
         return

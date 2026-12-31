@@ -1,5 +1,5 @@
 import { ipcOrRuntimeTargetForHostId } from '../../rpc/targets/runtime-client-target'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { isBackendUnavailableError, subscribeWslDistroRunning } from './wsl-distro-running-signal'
 
 /** How often a refused read is re-asked from a host whose running signal cannot reach us. */

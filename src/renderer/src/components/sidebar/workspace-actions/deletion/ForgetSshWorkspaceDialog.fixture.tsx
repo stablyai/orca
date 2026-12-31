@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import { deleteNativeChatComposerDraftsWhere } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'

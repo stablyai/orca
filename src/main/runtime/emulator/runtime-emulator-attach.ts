@@ -1,7 +1,7 @@
-import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
+import type { AndroidGpuMode } from '#shared/emulator/emulator-boot-settings'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
 import { normalizeSimulatorUdid } from '../../emulator/simctl-simulator-devices'
 import {
@@ -9,14 +9,14 @@ import {
   resolveEmulatorOpeningPreference
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
-import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import type { EmulatorTabSplit } from '#shared/emulator/emulator-tab-contracts'
 import { resolveEmulatorTabSplit, type EmulatorSplitRequest } from './emulator-tabs'
 import { assertEmulatorEnabled } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
 import {
   getEmulatorOpeningMode,
   type EmulatorSelectionRequired
-} from '../../../shared/emulator/emulator-opening-preferences'
+} from '#shared/emulator/emulator-opening-preferences'
 import { isWorkspaceSelectorNotFound } from '../workspaces/catalog/workspace-selector-candidates'
 
 export type RuntimeEmulatorAttachParams = {

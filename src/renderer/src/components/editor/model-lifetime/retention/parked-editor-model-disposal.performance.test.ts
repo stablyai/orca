@@ -2,7 +2,7 @@ import { URI } from 'monaco-editor/esm/vs/base/common/uri.js'
 import { expect, it, vi } from 'vitest'
 import { detachedEditorBufferId } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
-import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { disposeParkedEditorModelsBatch } from './parked-editor-model-disposal'
 
 const worktreeId = personWorkspaceKey({

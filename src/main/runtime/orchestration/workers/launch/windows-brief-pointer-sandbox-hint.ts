@@ -5,7 +5,7 @@ import {
 import { windowsSandboxCliEscalationRule } from '#shared/cli/windows-sandbox-cli-escalation'
 import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
 
-export type WindowsDispatchBriefSandboxHint = 'windows-codex'
+type WindowsDispatchBriefSandboxHint = 'windows-codex'
 
 /** Emit the Windows CLI escalation hint only for Codex workers not running on Full access. */
 export function resolveWindowsBriefPointerSandboxHint(args: {

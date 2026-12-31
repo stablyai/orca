@@ -183,15 +183,24 @@ export async function listLfsFilteredPaths(
   return matched
 }
 
-/** Exclude paths that carried an LFS filter in the checkpoint index (unioning extra core.attributesFile rules when supplied). */
-export async function filterNonLfsCheckpointPaths(
-  topTarget: CheckpointGitTarget,
-  paths: readonly string[],
-  lfsFilters: readonly string[],
-  scratchEnv: NodeJS.ProcessEnv,
-  extraGitArgs?: readonly string[],
+type NonLfsPathFilter = {
+  topTarget: CheckpointGitTarget
+  paths: readonly string[]
+  lfsFilters: readonly string[]
+  scratchEnv: NodeJS.ProcessEnv
+  extraGitArgs?: readonly string[]
   exemptExtraPaths?: ReadonlySet<string>
-): Promise<string[]> {
+}
+
+/** Exclude paths that carried an LFS filter in the checkpoint index (unioning extra core.attributesFile rules when supplied). */
+export async function filterNonLfsCheckpointPaths({
+  topTarget,
+  paths,
+  lfsFilters,
+  scratchEnv,
+  extraGitArgs,
+  exemptExtraPaths
+}: NonLfsPathFilter): Promise<string[]> {
   if (paths.length === 0 || lfsFilters.length === 0) {
     return [...paths]
   }

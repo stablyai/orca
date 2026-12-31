@@ -56,7 +56,7 @@ export type PluginHostNewFile = {
   icon?: string
 }
 
-export type PluginHostFont = {
+type PluginHostFont = {
   /** The manifest's family name; clients register it as `pluginFontFamilyName`. */
   family: string
   faces: {

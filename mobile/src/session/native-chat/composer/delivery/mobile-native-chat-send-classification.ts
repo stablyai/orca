@@ -3,11 +3,11 @@
 import {
   getAgentAnsweredNativeChatCommands,
   getNativeChatAgentProfile
-} from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
+} from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import {
   classifyNativeChatSend,
   type NativeChatSendClassification
-} from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
+} from '#shared/native-chat/input/commands/native-chat-slash-commands'
 
 // Terminal mobile chat lacks desktop-owned composer answers.
 

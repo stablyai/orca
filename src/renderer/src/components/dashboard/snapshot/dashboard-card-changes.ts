@@ -1,5 +1,5 @@
-import { KeyedChangeJournal } from '../../../../../shared/collections/keyed-change-journal'
-import type { DashboardCard } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
+import type { DashboardCard } from '#shared/agent-status/presentation/dashboard-snapshot'
 
 type CardOwner = {
   journal: KeyedChangeJournal

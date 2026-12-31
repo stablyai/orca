@@ -4,15 +4,15 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
-import { isRepoHiddenFromProjects } from '../../../../../shared/project/catalog/hidden-projects'
+} from '#shared/execution-host/execution-host'
+import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 import {
   getProjectIdentityKey,
   projectHostSetupProjectionFromRepos
-} from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { resolveNewWorkspaceDialogRepoId } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { resolveNewWorkspaceDialogRepoId } from '#shared/new-workspace/new-workspace-dialog-repo'
 import type {
   WorkspaceCreationTarget,
   WorkspaceCreationTargetResolution

@@ -8,14 +8,14 @@ import {
   AgentQuestionIcon,
   AgentStateDot
 } from '../../agents/presentation/AgentStateDot'
-import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
+import {
+  AgentWorkingSpinner,
+  WORKING_BADGE_SIZE
+} from '../../agents/presentation/AgentWorkingSpinner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import {
-  isConnectorChatOrigin,
-  type BotChatTreeChat
-} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+import { isConnectorChatOrigin, type BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import {
   MobileConnectorSourceIcon,
   SOURCE_ICON_VIEW_BOX
@@ -32,7 +32,12 @@ export const ChatBadgedIcon = memo(function ChatBadgedIcon({
 }: LeadingChat) {
   // Another person's Home Chat draws a house, as the viewer's own does.
   const chat = { origin: homeOf ? 'home' : from, live } as const
-  const badgeSize = chat.live === 'needs-you' ? AGENT_STATE_DOT_SIZE : WORKING_BADGE_SIZE
+  const badgeSize =
+    chat.live === 'needs-you'
+      ? AGENT_STATE_DOT_SIZE
+      : waitsOnBackground
+        ? MONITORING_BADGE_SIZE
+        : WORKING_BADGE_SIZE
   const size = isConnectorChatOrigin(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
   return (
     <View style={{ width: size, height: size }}>
@@ -40,10 +45,10 @@ export const ChatBadgedIcon = memo(function ChatBadgedIcon({
       {chat.live === 'replying' ? (
         waitsOnBackground ? (
           <View style={badgePosition}>
-            <AgentStateDot state="monitoring" size={WORKING_BADGE_SIZE} decorative />
+            <AgentStateDot state="monitoring" size={badgeSize} decorative />
           </View>
         ) : (
-          <AgentWorkingSpinner size={WORKING_BADGE_SIZE} style={badgePosition} />
+          <AgentWorkingSpinner size={badgeSize} style={badgePosition} />
         )
       ) : chat.live === 'needs-you' ? (
         <View style={badgePosition}>
@@ -57,7 +62,7 @@ export const ChatBadgedIcon = memo(function ChatBadgedIcon({
 const SOURCE_SIZE = 14
 const LUCIDE_SIZE = 15
 // The badge sits 2 pt past the icon's corner, with a 1 pt gap cut around it.
-const WORKING_BADGE_SIZE = 7
+const MONITORING_BADGE_SIZE = 7
 const BADGE_OVERHANG = 2
 const badgePosition: ViewStyle = {
   position: 'absolute',
