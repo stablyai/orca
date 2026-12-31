@@ -107,6 +107,8 @@ export type NativeChatContextMenuActions = {
   canExpandPane: boolean
   isPaneExpanded: boolean
   onToggleExpand: () => void
+  /** A bridged chat's hand-off; a structured chat supplies `handOff` instead. */
+  onHandOff?: () => void
   onCopyAgentSessionContext: () => void
   onCopyTerminalId: () => void
   onCopyPaneId: () => void
@@ -177,7 +179,8 @@ export function useNativeChatContextMenu({
     Boolean(target.quoteText ?? target.link ?? target.codeText ?? target.messageText) ||
     (target.rewindItemId !== null && rewind !== undefined) ||
     target.slackPostedItemId !== null
-  const hasSessionItems = onFind !== undefined || showTerminalPaneActions
+  const hasSessionItems =
+    onFind !== undefined || handOff?.available === true || showTerminalPaneActions
   const hasItems =
     hasEditItems || hasSessionItems || chatPane !== undefined || resolveOrcaSessionId !== undefined
 
@@ -320,6 +323,9 @@ export function useNativeChatContextMenu({
                     <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut>
                   ) : null}
                 </DropdownMenuItem>
+              ) : null}
+              {handOff === undefined && actions.onHandOff ? (
+                <AgentSessionContinuationMenuItem onSelect={actions.onHandOff} />
               ) : null}
               <AgentSessionContextCopyMenuItem onSelect={actions.onCopyAgentSessionContext} />
             </>
