@@ -205,7 +205,7 @@ function paragraphEnd(lines: readonly string[], start: number): number {
 }
 
 /** Two spaces after `>`: other Markdown readers draw an ordinary quote, so only Telegram knows this mark. */
-const FOLDED_QUOTE = /^ {0,3}> {2}(?=\S)/
+const FOLDED_QUOTE = /^> {2}(?!```|~~~)(?=\S)/
 
 /** A quote's inside, formatted. Telegram allows no code block in a quote, so the quote closes around it. */
 function formatQuote(quoted: string, layout: ReplyLayout, isFolded: boolean): string {
@@ -269,14 +269,14 @@ export function markdownToTelegramHtml(
     }
     // Telegram has no quote inside a quote; a deeper one keeps its `>`.
     if (!inQuote && /^\s*>\s?/.test(line)) {
-      const isFolded = FOLDED_QUOTE.test(line)
+      const isFolded = layout === 'telegram' && FOLDED_QUOTE.test(line)
       const quoteLines: string[] = []
       while (i < lines.length && /^\s*>\s?/.test(lines[i] ?? '')) {
         quoteLines.push((lines[i] ?? '').replace(/^\s*>\s?/, ''))
         i += 1
       }
       const quoted = quoteLines.join('\n')
-      blocks.push(formatQuote(isFolded ? quoted.trimStart() : quoted, layout, isFolded))
+      blocks.push(formatQuote(isFolded ? quoted.slice(1) : quoted, layout, isFolded))
       continue
     }
     const heading = /^#{1,6}\s+(.+)$/.exec(line)

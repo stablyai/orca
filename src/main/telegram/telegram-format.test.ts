@@ -60,7 +60,13 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml(`${'> line\n'.repeat(11)}\n>  # Log\n> **b**`)).toBe(
       `<blockquote>${'line\n'.repeat(10)}line</blockquote>\n\n<blockquote expandable><b>Log</b>\n<b>b</b></blockquote>`
     )
-    expect(markdownToTelegramHtml('>  Log', 'plain')).toBe('<blockquote>Log</blockquote>')
+    expect(markdownToTelegramHtml('>  # Log', 'plain')).toBe('<blockquote># Log</blockquote>')
+    expect(markdownToTelegramHtml('>  ```\n>  x\n>  ```\n> y')).toBe(
+      '<pre><code>x</code></pre>\n<blockquote>y</blockquote>'
+    )
+    expect(markdownToTelegramHtml('- ```\n  >  a\n  > b')).toBe(
+      '• ```\n<blockquote>a\nb</blockquote>'
+    )
     const literal = '**> 5 minutes**\n\n> ```\n>  x\n> ```\n\n> a\n>  b\n> >  c'
     expect(markdownToTelegramHtml(literal)).toBe(
       '<b>&gt; 5 minutes</b>\n\n<pre><code> x</code></pre>\n\n<blockquote>a\n b\n&gt;  c</blockquote>'
