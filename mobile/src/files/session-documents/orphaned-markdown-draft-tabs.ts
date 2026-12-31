@@ -1,5 +1,5 @@
 import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-scope'
-import { hashMarkdownContent } from '../../../../src/shared/editor/markdown/mobile-markdown-document'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
 import {
   getDocumentEditDraftSnapshot,
   markdownTabDraftKey,

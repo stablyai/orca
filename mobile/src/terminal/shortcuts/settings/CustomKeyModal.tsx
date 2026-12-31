@@ -18,7 +18,7 @@ import {
   terminalSpecialKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { customKeyModalStylesSheet } from './CustomKeyModal.styles'
-import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { updateStoredCustomKeys, type CustomKey } from '../../key-input/terminal-custom-keys'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

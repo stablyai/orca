@@ -9,7 +9,7 @@ import type {
   PendingHostedStateChange,
   PendingProjectGitHubMerge
 } from '../mobile-tasks-project-workspace-types'
-import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
+import { GITHUB_PR_MERGE_METHOD_I18N_KEYS } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
 export function getLinearPriorityLabel(t: Translate, priority: number): string {

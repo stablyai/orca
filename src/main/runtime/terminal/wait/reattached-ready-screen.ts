@@ -39,7 +39,7 @@ function readReattachedReadyScreen(
     : { kind: 'recheck', afterMs: quietRemainingMs + 50 }
 }
 
-export type ReattachedReadyScreenRestore = {
+type ReattachedReadyScreenRestore = {
   agent: TerminalAgent
   readScreen: () => RuledScreen | null
   readOutputClockAt: () => number | null

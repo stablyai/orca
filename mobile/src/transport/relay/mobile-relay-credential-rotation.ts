@@ -2,7 +2,7 @@ import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import type {
   DeviceResumeConfirmed,
   MobileRelayEndpoint
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
 import {
   MobileRelayCredentialBundleSchema,
   type MobileRelayCredentialBundle
@@ -10,10 +10,10 @@ import {
 import {
   hashRelayCredential,
   mintRelayCredential
-} from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
-import { installRelayResumeCredential } from '../../../../src/shared/remote-runtime/relay/client/relay-resume-credential'
+} from '#shared/remote-runtime/relay/relay-credential-hash'
+import { installRelayResumeCredential } from '#shared/remote-runtime/relay/client/relay-resume-credential'
 import type { RpcClient } from '../rpc/rpc-client-contract'
-import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
+import { encodeBase64Url } from '#shared/text/base64-url'
 
 const CREDENTIAL_ROTATION_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 

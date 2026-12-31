@@ -1,4 +1,5 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { Bot } from '#shared/bot-types'
 import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import {
@@ -74,6 +75,7 @@ function isHomeChat(
 
 export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
+  private readonly listRevisions = new BoundedMap<string, symbol>({ maxEntries: 128 })
   readonly itemWrites = new BotItemWriteRevisions()
   readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
@@ -93,7 +95,7 @@ export class BotItemsHost {
       starterBotId: (dispatchId) => dispatchStarterBotId(db(), dispatchId, deps.bots()),
       linksOf: async (item) => (await this.views([item]))[0]?.links,
       sendOwedMail: () => this.sendOwedMail(),
-      changed: (store, uids) => this.changedItems(store, uids),
+      changed: (store, uids, itemWritten) => this.changedItems(store, uids, itemWritten),
       warn
     })
     this.usageLimitWaits = new BotItemUsageLimitWaits({
@@ -169,6 +171,7 @@ export class BotItemsHost {
     await this.existingStore(false)
       .then((store) => store?.forgetBot(botId))
       .catch(warn)
+    this.listRevisions.delete(botId)
     this.eachCardDrain((drain) => drain.nudge())
   }
 
@@ -194,6 +197,7 @@ export class BotItemsHost {
     this.slackDrain?.dispose()
     this.slackDrain = null
     this.itemWrites.closed()
+    this.listRevisions.clear()
     this.usageLimitWaits.stop()
     this.waitingCheckBacks.reset()
     this.stores.clear()
@@ -246,8 +250,8 @@ export class BotItemsHost {
 
   /** These items changed: their bots' lists re-read just them, and one that is now In progress with
    *  a worker already stopped on its usage limit waits. */
-  changed(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
-    this.notifyChanged(items)
+  changed(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[], itemWritten = true): void {
+    this.notifyChanged(items, itemWritten)
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
@@ -255,9 +259,27 @@ export class BotItemsHost {
     }
   }
 
-  private notifyChanged(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
+  listRevision(botId: string): symbol {
+    const revision = this.listRevisions.get(botId)
+    if (revision) {
+      return revision
+    }
+    const next = Symbol()
+    this.listRevisions.set(botId, next)
+    return next
+  }
+
+  private notifyChanged(
+    items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[],
+    itemWritten = true
+  ): void {
     const scope = botItemsChangeScope(items)
     if (scope) {
+      if (itemWritten) {
+        for (const botId of scope.botIds ?? []) {
+          this.listRevisions.delete(botId)
+        }
+      }
       this.deps.notify(scope)
     }
   }
@@ -368,9 +390,13 @@ export class BotItemsHost {
     }
   }
 
-  private async changedItems(store: BotItemsRemote, uids: readonly string[]): Promise<void> {
+  private async changedItems(
+    store: BotItemsRemote,
+    uids: readonly string[],
+    itemWritten: boolean
+  ): Promise<void> {
     if (uids.length > 0) {
-      this.changed((await store.viewRows([...new Set(uids)])).items)
+      this.changed((await store.viewRows([...new Set(uids)])).items, itemWritten)
     }
   }
 }
