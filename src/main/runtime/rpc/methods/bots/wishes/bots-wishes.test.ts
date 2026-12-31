@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { teamShareIdPrefix } from '#shared/bots/sharing/bot-share-role'
 import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
-import { botWishCard } from '#shared/bots/wishes/bot-wish-card'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { createBotMemoryRecord } from '../../../../../bots/soul-memory/bot-memory-record'
 import {
@@ -438,19 +437,56 @@ describe('a wish for the soul or memory', () => {
     await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
   })
 
-  it('shows today’s own words in a conflict too long to compare', async () => {
-    const block = (word: string): string =>
-      Array.from({ length: 300 }, (_line, index) => `${word} ${index}`).join('\n')
-    writeFileSync(soul(), `${block('old')}\n`)
-    const first = await ask({ id: 'w2', edits: [{ old: block('old'), next: block('today') }] })
-    const id = await ask({ edits: [{ old: block('old'), next: block('wanted') }] })
+  it.each([
+    ['a longer change', 'A\nX', [{ old: 'A\nX', next: 'B\nX' }]],
+    [
+      'one of several',
+      'A\nX',
+      [
+        { old: 'A', next: 'B' },
+        { old: 'X', next: 'Y' }
+      ]
+    ],
+    ['a line made two', 'A\nX', [{ old: 'A', next: 'B\nB2' }]]
+  ])('offers no yes over %s approved since', async (_name, was, edits) => {
+    writeFileSync(soul(), `${was}\n`)
+    const first = await ask({ id: 'w2', edits })
+    const id = await ask({ edits: [{ old: 'A', next: 'C' }] })
     vi.setSystemTime(NOW + 1)
     await press(first)
-    const { texts } = botWishCard(await show(id), 'Scout', (_key, text) => text)
-    const added = texts.map(({ lines }) =>
-      lines.flatMap(({ parts }) => parts.flatMap(({ kind, text }) => (kind === 'new' ? text : [])))
-    )
-    expect(added.map((lines) => lines.join('\n'))).toEqual(['', block('today'), block('wanted')])
+    const now = text()
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    expect(text()).toBe(now)
+  })
+
+  it.each([
+    ['soul', soul, (line: string) => line],
+    ['memory', memoryFile, (line: string) => `- 2026-12-01 ${line}`]
+  ] as const)('changes nothing in the %s but the line a conflict shows', async (file, path, as) => {
+    const old = 'Keep red'
+    let offered = 0
+    for (const lines of [[old], ['One', old], [old, '', 'Two'], ['One', '', old, 'Two', 'Two']]) {
+      for (const next of ['Keep green', '', 'One', 'Two']) {
+        await wishes.forget(BOT.id)
+        vi.setSystemTime(NOW)
+        writeFileSync(path(), lines.map((line) => `${line && as(line)}\r\n`).join(''))
+        const first = await ask({ id: 'w2', file, edits: [{ old, next: 'Keep blue' }] })
+        const id = await ask({ file, edits: [{ old, next }] })
+        vi.setSystemTime(NOW + 1)
+        await press(first)
+        const before = text(path()).split('\n')
+        const at = before.findIndex((line) => line.includes('Keep blue'))
+        const { today } = await show(id)
+        offered += today ? 1 : 0
+        await press(id).catch(() => {})
+        const after = text(path()).split('\n')
+        const kept = before.toSpliced(at, 1)
+        expect(today ? after.toSpliced(at, next ? 1 : 0) : after).toEqual(today ? kept : before)
+        expect(!today || !next || after[at]!.includes(next)).toBe(true)
+      }
+    }
+    expect(offered).toBeGreaterThan(6)
   })
 
   it('has no requests of a deleted bot, and follows the profile', async () => {
