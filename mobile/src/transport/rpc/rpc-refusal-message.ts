@@ -1,3 +1,4 @@
+import { unreachableText } from '../../components/feedback/load-error-description'
 import { hostCopyDataCode, hostCopyDataParams } from '#shared/host-copy/host-copy-error'
 import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -28,14 +29,15 @@ export function hostReplyErrorTextOrFallback(value: unknown, fallback: string): 
 }
 
 /** A failed host call's words in the phone's language: the host's `data.hostCopy` code when this
- *  reader knows it, else the message as the host sent it. Takes a thrown error or a refused reply's
- *  `error`. */
+ *  reader knows it, else the message as the host sent it, or plain words where the call never got an
+ *  answer. Takes a thrown error or a refused reply's `error`. */
 export function hostRpcErrorText(error: unknown, t: Translate): string
 export function hostRpcErrorText(reply: { message: string; data?: unknown }, t: Translate): string
 export function hostRpcErrorText(error: unknown, t: Translate): string {
   if (error instanceof Error) {
-    const data = error instanceof RpcRefusedError ? error.data : undefined
-    return hostErrorWords(error.message, data, t)
+    return error instanceof RpcRefusedError
+      ? hostErrorWords(error.message, error.data, t)
+      : (unreachableText(error.message, t) ?? hostErrorWords(error.message, undefined, t))
   }
   if (
     typeof error === 'object' &&

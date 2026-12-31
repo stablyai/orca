@@ -294,7 +294,12 @@ export function AutomationManager(props: {
     <>
       {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
       <RouteOfflineBanner
-        host={{ name: props.hostName, client: props.client, online: catalog.connected }}
+        host={{
+          name: props.hostName,
+          client: props.client,
+          online: catalog.connected,
+          down: props.serverDown
+        }}
         hasData={catalog.loaded}
         // Runs have reads of their own.
         asOf={tab === 'runs' ? null : catalog.revision}

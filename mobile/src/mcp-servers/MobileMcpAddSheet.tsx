@@ -261,7 +261,9 @@ function CatalogRow(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const { entry, added, busy, problem } = props
+  const { entry, added, busy } = props
+  // The add whose answer was lost did go through.
+  const problem = added ? null : props.problem
   return (
     <ListRow
       leading={<McpAppLogo slug={entry.id} />}

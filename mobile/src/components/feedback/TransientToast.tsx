@@ -19,7 +19,7 @@ export function useTransientToast() {
   const [action, setAction] = useState<TransientToastAction | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // A plain toast (such as an unrelated error) queues behind an active action toast so Undo stays reachable.
-  const activeAction = useRef(false)
+  const activeAction = useRef<ToastContent | null>(null)
   const queuedMessage = useRef<ToastContent | null>(null)
   const announce = useToastAnnouncer()
   const generation = useRef(0)
@@ -32,13 +32,13 @@ export function useTransientToast() {
     }
   }, [])
   const present = useCallback(
-    (toast: ToastContent) => {
+    (toast: ToastContent, after: ToastContent | null = null) => {
       const { message: text, action: next } = toast
       clearTimeout(timer.current)
       generation.current += 1
       const gen = generation.current
       const finishAction = () => {
-        activeAction.current = false
+        activeAction.current = null
         const queued = queuedMessage.current
         queuedMessage.current = null
         if (queued !== null) {
@@ -49,11 +49,11 @@ export function useTransientToast() {
         }
       }
       if (next) {
-        activeAction.current = true
+        activeAction.current = toast
         const wrapped: TransientToastAction = {
           label: next.label,
           onPress: () => {
-            activeAction.current = false
+            activeAction.current = null
             clearTimeout(timer.current)
             const before = generation.current
             next.onPress()
@@ -75,15 +75,19 @@ export function useTransientToast() {
         }, 5_000)
         return
       }
-      activeAction.current = false
+      activeAction.current = null
       queuedMessage.current = null
       setMessage(text)
       setAction(null)
       announce(toast)
       timer.current = setTimeout(() => {
         if (generation.current === gen) {
-          setMessage(null)
-          setAction(null)
+          if (after) {
+            present(after)
+          } else {
+            setMessage(null)
+            setAction(null)
+          }
         }
       }, 3_000)
     },
@@ -97,7 +101,7 @@ export function useTransientToast() {
     }
     clearTimeout(timer.current)
     generation.current += 1
-    activeAction.current = false
+    activeAction.current = null
     setMessage(null)
     setAction(null)
   }, [present])
@@ -105,7 +109,9 @@ export function useTransientToast() {
   const showToast = useCallback(
     (toast: string | ToastContent): boolean => {
       const content = toastContent(toast)
-      if (!content.action && activeAction.current) {
+      if (content.failure) {
+        present(content, activeAction.current)
+      } else if (!content.action && activeAction.current) {
         queuedMessage.current = content
       } else {
         present(content)

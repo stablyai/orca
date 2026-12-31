@@ -297,6 +297,8 @@ export function useMcpServersData(
     discovered: discovered.data ?? null,
     agents: agents.data ?? null,
     agentsFailed: agents.isError,
+    agentsReading: agents.isFetching,
+    retryAgents: () => void refetchAgents(),
     workspaces,
     workspacesLoaded,
     problems,

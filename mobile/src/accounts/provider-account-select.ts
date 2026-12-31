@@ -1,7 +1,28 @@
 import { accountPlace } from './account-place'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import type { ProviderKey } from './usage/usage-selectors'
+import { isWriteUnconfirmed } from '../transport/rpc/remembered-write'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
+import { RpcRefusedError } from '../transport/rpc/rpc-refused-error'
+
+const RECONNECT_WAIT_MS = 60_000
+
+/** Picking an account twice is picking it once, so a pick whose answer was lost goes out again once the
+ *  computer is back, instead of reading as refused. */
+export async function sendAccountPick<T>(client: RpcClient, send: () => Promise<T>): Promise<T> {
+  try {
+    return await send()
+  } catch (lost) {
+    if (
+      isWriteUnconfirmed(lost) &&
+      (await waitForRpcClientReconnected(client, RECONNECT_WAIT_MS))
+    ) {
+      return send()
+    }
+    throw lost
+  }
+}
 
 /** Selects a saved Claude or Codex account (null: System default) on the host, for every chat of
  *  that agent there. Throws the host's message when it refuses. */
@@ -26,8 +47,8 @@ export async function requestProviderAccountSelect(
         : 'accounts.selectCodex'
   // Use distinct WSL-targeted RPC: older hosts silently strip unknown fields, so version skew must fail before mutation.
   const params = codexTarget?.runtime === 'wsl' ? { accountId, target: codexTarget } : { accountId }
-  const res = await client.sendRequest(method, params)
+  const res = await sendAccountPick(client, () => client.sendRequest(method, params))
   if (!res.ok) {
-    throw new Error(res.error.message)
+    throw new RpcRefusedError(res.error.code, res.error.message, res.error.data)
   }
 }

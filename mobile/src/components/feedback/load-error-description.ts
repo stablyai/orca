@@ -11,7 +11,7 @@ const TRANSPORT_FAILURE =
   /\bE(CONNRESET|CONNREFUSED|TIMEDOUT|PIPE|NOTFOUND|HOSTUNREACH)\b|socket|connection (closed|lost|reset)|timed out|^not connected\b/i
 // RPC codes and method names ("Unknown method: git.history").
 const PROTOCOL_TEXT =
-  /\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/
+  /\b[a-z]+_(error|not_found|failed)\b|\b[Mm]ethod not found\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/
 // An absolute path, but not one in a link; the last group is its own name.
 const ABSOLUTE_PATH = /(^|[\s'"(`])(?:(?:\/[^\s/'"]+)+\/|[A-Z]:\\(?:[^\s\\'"]+\\)*)([^\s/\\'"]*)/
 // Text for a log, not a sentence a person can act on.
@@ -66,6 +66,14 @@ export function loadErrorLine(error: unknown, t: Translate): string {
   return `${line.charAt(0).toUpperCase()}${line.slice(1, LONGEST)}`
 }
 
+/** Plain words for a call that never got its answer; null for any other failure. Not for a host's own
+ *  refusal, whose "timed out" can be about something else. */
+export function unreachableText(raw: string, t: Translate): string | null {
+  return TRANSPORT_FAILURE.test(raw)
+    ? t('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
+    : null
+}
+
 /** Turns a load failure into one translated sentence, keeping raw text for Details. */
 export function describeLoadError(
   error: unknown,
@@ -77,11 +85,9 @@ export function describeLoadError(
   if (!raw) {
     return { message: generic, details: null }
   }
-  if (TRANSPORT_FAILURE.test(raw)) {
-    return {
-      message: t('common.loadError.unreachable', "Couldn't reach your computer. Try again."),
-      details: raw
-    }
+  const unreachable = unreachableText(raw, t)
+  if (unreachable) {
+    return { message: unreachable, details: raw }
   }
   if (isRaw(raw, longest)) {
     return { message: systemErrorOf(raw, t) ?? generic, details: raw }
