@@ -8,8 +8,6 @@ import {
   useOptionPager,
   type OptionPagerControls
 } from '../../components/bottom-drawer/BottomDrawer'
-import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { mobileTasksFilterCount, resetMobileTasksFilters } from './mobile-tasks-filter-selection'
 import {
@@ -81,7 +79,6 @@ export function MobileTasksFilterSheet({
   const onBack = () => {
     leaveProject()
     pager.close()
-    return true
   }
   const onClose = () => {
     leaveProject()
@@ -98,10 +95,6 @@ export function MobileTasksFilterSheet({
   }, [pager, sources])
   // Linear's and Jira's forms open over this sheet.
   const covered = model.showLinearConnect || model.showJiraConnect
-  const back = pager.page && !covered ? onBack : null
-  // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
-  useBottomDrawerModalHostBackClaim(back)
-  useBackClaim(back)
   return (
     <BottomDrawer
       visible={model.showFilterSheet}
