@@ -4275,7 +4275,7 @@
       "base": "Base",
       "searchBranches": "Buscar branches",
       "branchSearchFailed": "Falha ao buscar branches",
-      "noBranches": "Nenhuma ramificação correspondente",
+      "noBranches": "Nenhuma branch correspondente",
       "title": "Crie {{reviewLabel}}",
       "titleLabel": "Título",
       "descriptionLabel": "Descrição",
