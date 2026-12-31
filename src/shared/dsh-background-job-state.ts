@@ -7,6 +7,7 @@ import {
 import type { NativeChatBackgroundTaskBlock } from './native-chat/native-chat-types'
 import { sliceTailAtCodeUnitLimit } from './text/surrogate-safe-text-slice'
 
+export const DSH_JOB_REGISTERED_METHOD = 'dsh/job_registered'
 export const DSH_JOB_SETTLED_METHOD = 'dsh/job_settled'
 
 const DSH_REPORT_MAX_CHARS = 500
@@ -217,7 +218,7 @@ export function mapDshJobState(
     if (detail && (SIGNAL_PATTERN.test(detail) || SANDBOX_FAILURE_PATTERN.test(detail))) {
       return 'blocked'
     }
-    if (options?.requireExitEvidenceForCompleted && resolvedExit === undefined && !detail?.trim()) {
+    if (options?.requireExitEvidenceForCompleted && resolvedExit === undefined) {
       return 'unverifiable'
     }
     return 'done'

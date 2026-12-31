@@ -221,7 +221,11 @@ export async function acquireAcpStructuredSession(input: {
     slot.open({
       setActivity: acquire.launch?.location.wslDistro ? undefined : sink.setActivity,
       pid: connection.pid,
-      launch: spawnedLaunch,
+      launch: session?.backgroundTaskStop
+        ? { ...spawnedLaunch, backgroundTaskStop: session.backgroundTaskStop }
+        : connection.kept
+          ? { ...spawnedLaunch, backgroundTaskStop: undefined }
+          : spawnedLaunch,
       lane,
       providerSessionId,
       attaching,

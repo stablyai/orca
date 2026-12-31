@@ -43,13 +43,14 @@ export function createAcpReadingControl(
   }
 }
 
-type LaneSlotLaunch = Pick<AcpStructuredLaunch, 'args' | 'env' | 'sessionStoreArgs'> & {
-  cwd?: string
-  spec: Pick<
-    AcpStructuredLaunch['spec'],
-    'observeChildSessions' | 'observeTurnRetries' | 'historyCatchUp'
-  >
-}
+type LaneSlotLaunch = Pick<AcpStructuredLaunch, 'args' | 'env' | 'sessionStoreArgs'> &
+  Partial<Pick<AcpStructuredLaunch, 'backgroundTaskStop'>> & {
+    cwd?: string
+    spec: Pick<
+      AcpStructuredLaunch['spec'],
+      'observeChildSessions' | 'observeTurnRetries' | 'historyCatchUp'
+    >
+  }
 
 /** Holds the active lane, its reattach history buffer, pre-lane queue, and optional observers. */
 export class AcpSessionLaneSlot {
@@ -112,6 +113,7 @@ export class AcpSessionLaneSlot {
         },
         now: input.now,
         isParentTurnOpen: () => input.lane.openTurnId !== null,
+        carriedBackgroundTaskIds: () => input.lane.translator.backgroundTasks.carriedRunningIds,
         onBackgroundCommandsStopped: (stoppedAt) => {
           if (this.lane !== input.lane || this.reattaching) {
             return

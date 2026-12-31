@@ -18,11 +18,14 @@ import { AcpStructuredLane } from '../acp/journal/acp-structured-lane'
 import { probeAcpChildStops, stopAcpChildren } from '../acp/turns/acp-structured-child-stop'
 import type { AcpBackgroundTaskStopBridge } from '../acp/launch/acp-instructions'
 import { acpSpawnedChildFields } from '../acp/session/children/acp-structured-child'
-import { acpRelayLaunchIdentity } from '../acp/process/acp-kept-agent'
-import { createDshJobKillBridge } from './dsh-job-kill-bridge'
+import { acpRelayLaunchIdentity, splitBridgeDirNote } from '../acp/process/acp-kept-agent'
+import { createDshJobKillBridge, dshBridgeEventsPath } from './dsh-job-kill-bridge'
 import { createDshBackgroundJobObserver } from './dsh-background-job-observer'
 import { createDshTranscriptBackgroundTaskTracker } from './dsh-transcript-background-tasks'
 import { DSH_LAUNCH_SPEC } from './dsh-acp-launch-spec'
+import { pathToFileURL } from 'node:url'
+import { agentChildWorkLiveness } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
+import { foldAgentLeadStatus } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 
 const tempFolders: string[] = []
 afterEach(() => {
@@ -319,7 +322,9 @@ describe('DSH background job stop control, live observer, and teardown', () => {
         title: 'bash',
         rawInput: { command: 'ls' }
       })
-      await new Promise((resolve) => setTimeout(resolve, 40))
+      for (let tick = 0; tick < 6; tick += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
       expect(resolveCalls).toBe(0)
       expect(emitted).toEqual([])
 
@@ -367,7 +372,7 @@ describe('DSH background job stop control, live observer, and teardown', () => {
         'utf8'
       )
 
-      await new Promise((resolve) => setTimeout(resolve, 80))
+      await vi.waitFor(() => expect(emitted).toHaveLength(2))
       expect(emitted).toEqual([
         {
           method: DSH_JOB_SETTLED_METHOD,
@@ -657,18 +662,27 @@ describe('DSH background job stop control, live observer, and teardown', () => {
     writeFileSync(utf8Log, lineBytes)
 
     const utf8Emitted: { method: string; params: unknown }[] = []
+    let utf8NowCalls = 0
     const utf8Observer = createDshBackgroundJobObserver(
       {
         launch: { args: [], env: {} },
         providerSessionId: 's-utf8',
         emit: (method, params) => utf8Emitted.push({ method, params }),
-        now: () => 1_000,
+        now: () => {
+          utf8NowCalls += 1
+          return 1_000
+        },
         isParentTurnOpen: () => true
       },
       { pollMs: 15, quietMs: 5_000, resolveLogPath: async () => utf8Log }
     )
     try {
-      utf8Observer.observeBackgroundCommands?.(true)
+      utf8Observer.observeUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bg_utf8',
+        title: 'bash',
+        rawInput: { command: 'echo', run_in_background: true }
+      })
       await vi.waitFor(() => expect(utf8Emitted.length).toBe(1))
       expect(utf8Emitted[0]!.params).toEqual(
         expect.objectContaining({
@@ -694,8 +708,9 @@ describe('DSH background job stop control, live observer, and teardown', () => {
         'utf8'
       )
       const splitAt = emojiLine.indexOf(Buffer.from('🚀', 'utf8')) + 2
+      const pollsBeforeSplit = utf8NowCalls
       appendFileSync(utf8Log, emojiLine.subarray(0, splitAt))
-      await new Promise((resolve) => setTimeout(resolve, 40))
+      await vi.waitFor(() => expect(utf8NowCalls).toBeGreaterThan(pollsBeforeSplit))
       appendFileSync(utf8Log, emojiLine.subarray(splitAt))
       await vi.waitFor(() => expect(utf8Emitted.length).toBe(2))
       expect(utf8Emitted[1]!.params).toEqual(
@@ -789,6 +804,507 @@ describe('DSH background job stop control, live observer, and teardown', () => {
     } finally {
       pauseObserver.dispose()
     }
+
+    // 4. pause() mid-buffer with 300 (> 256) remaining settlements preserves EVERY settlement on resume().
+    const bulkPauseDir = makeTempDir('dsh-obs-pause-300-')
+    const bulkPauseLog = join(bulkPauseDir, 'session.jsonl')
+    const bulkPauseLines: string[] = []
+    for (let i = 0; i < 300; i += 1) {
+      bulkPauseLines.push(
+        JSON.stringify({
+          type: 'job/settled',
+          seq: i + 1,
+          time: 5_000 + i,
+          data: {
+            jobId: `bash-p300-${i}`,
+            kind: 'bash',
+            label: `job ${i}`,
+            status: 'completed',
+            detail: 'exit code: 0',
+            finishedAt: 5_000 + i
+          }
+        })
+      )
+    }
+    writeFileSync(bulkPauseLog, `${bulkPauseLines.join('\n')}\n`, 'utf8')
+    const bulkEmittedIds: string[] = []
+    let pauseAfterFirstBulk = true
+    const bulkPauseObserver = createDshBackgroundJobObserver(
+      {
+        launch: { args: [], env: {} },
+        providerSessionId: 's-pause-300',
+        emit: (_method, params) => {
+          const id =
+            typeof params === 'object' && params !== null && 'jobId' in params
+              ? String(params.jobId)
+              : ''
+          bulkEmittedIds.push(id)
+          if (pauseAfterFirstBulk) {
+            pauseAfterFirstBulk = false
+            bulkPauseObserver.pause?.()
+          }
+        },
+        now: () => 1_000,
+        isParentTurnOpen: () => true
+      },
+      { pollMs: 15, quietMs: 5_000, resolveLogPath: async () => bulkPauseLog }
+    )
+    try {
+      bulkPauseObserver.observeBackgroundCommands?.(true)
+      await vi.waitFor(() => expect(bulkEmittedIds.length).toBe(1))
+      await flushIo()
+      expect(bulkEmittedIds).toEqual(['bash-p300-0'])
+      bulkPauseObserver.resume?.()
+      await vi.waitFor(() => expect(bulkEmittedIds.length).toBe(300))
+      expect(bulkEmittedIds[0]).toBe('bash-p300-0')
+      expect(bulkEmittedIds[1]).toBe('bash-p300-1')
+      expect(bulkEmittedIds[299]).toBe('bash-p300-299')
+    } finally {
+      bulkPauseObserver.dispose()
+    }
+  })
+
+  it('reconciles carried tasks written while detached on reopening=true across both seed and first-poll fallback paths', async () => {
+    const flushIo = async (): Promise<void> => {
+      for (let tick = 0; tick < 8; tick += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+    }
+    const dir = makeTempDir('dsh-obs-reopen-')
+    const logPath = join(dir, 'session.jsonl')
+    writeFileSync(
+      logPath,
+      `${[
+        JSON.stringify({ type: 'session', version: 4, id: 's-reopen', cwd: dir, createdAt: 1 }),
+        JSON.stringify({
+          type: 'job/settled',
+          seq: 2,
+          time: 1_500,
+          data: {
+            jobId: 'bash-old-unrelated',
+            kind: 'bash',
+            label: 'old cmd',
+            status: 'completed',
+            detail: 'exit code: 0',
+            startedAt: 1_000,
+            finishedAt: 1_500
+          }
+        }),
+        JSON.stringify({
+          type: 'job/settled',
+          seq: 3,
+          time: 2_500,
+          data: {
+            jobId: 'bash-carried-1',
+            kind: 'bash',
+            label: 'carried cmd',
+            status: 'completed',
+            detail: 'exit code: 0',
+            startedAt: 2_000,
+            finishedAt: 2_500
+          }
+        })
+      ].join('\n')}\n`,
+      'utf8'
+    )
+
+    // Path A: initial reopen seed finishes BEFORE observeBackgroundCommands(true) runs.
+    const emittedSeed: { method: string; params: unknown }[] = []
+    let carriedA: string[] = []
+    const observerA = createDshBackgroundJobObserver(
+      {
+        launch: { args: [], env: {} },
+        providerSessionId: 's-reopen',
+        emit: (method, params) => emittedSeed.push({ method, params }),
+        now: () => 3_000,
+        reopening: true,
+        carriedBackgroundTaskIds: () => carriedA
+      },
+      { pollMs: 15, quietMs: 5_000, resolveLogPath: async () => logPath }
+    )
+    try {
+      await flushIo()
+      carriedA = ['bash-carried-1']
+      observerA.observeBackgroundCommands?.(true)
+      await vi.waitFor(() => expect(emittedSeed.length).toBe(1))
+      expect(emittedSeed).toEqual([
+        {
+          method: DSH_JOB_SETTLED_METHOD,
+          params: expect.objectContaining({
+            jobId: 'bash-carried-1',
+            status: 'completed',
+            finishedAt: 2_500,
+            knownOnly: true
+          })
+        }
+      ])
+    } finally {
+      observerA.dispose()
+    }
+
+    // Path B: first-poll fallback (seed resolve is slow until after observeBackgroundCommands triggers poll).
+    const gate = Promise.withResolvers<string | null>()
+    let resolveCount = 0
+    const emittedFallback: { method: string; params: unknown }[] = []
+    const observerB = createDshBackgroundJobObserver(
+      {
+        launch: { args: [], env: {} },
+        providerSessionId: 's-reopen',
+        emit: (method, params) => emittedFallback.push({ method, params }),
+        now: () => 3_000,
+        reopening: true,
+        carriedBackgroundTaskIds: () => ['bash-carried-1']
+      },
+      {
+        pollMs: 15,
+        quietMs: 5_000,
+        resolveLogPath: () => {
+          resolveCount += 1
+          return resolveCount === 1 ? gate.promise : Promise.resolve(logPath)
+        }
+      }
+    )
+    try {
+      observerB.observeBackgroundCommands?.(true)
+      await vi.waitFor(() => expect(emittedFallback.length).toBe(1))
+      expect(emittedFallback).toEqual([
+        {
+          method: DSH_JOB_SETTLED_METHOD,
+          params: expect.objectContaining({
+            jobId: 'bash-carried-1',
+            status: 'completed',
+            finishedAt: 2_500,
+            knownOnly: true
+          })
+        }
+      ])
+      gate.resolve(logPath)
+      await flushIo()
+      // Unrelated historical job must never be emitted.
+      expect(emittedFallback.length).toBe(1)
+    } finally {
+      observerB.dispose()
+    }
+  })
+
+  it('surfaces timeout-promoted foreground jobs via structured plugin detached events on adapter tool_call_update without rawOutput', async () => {
+    const dir = makeTempDir('dsh-promo-live-')
+    const sessionLog = join(dir, 'session.jsonl')
+    writeFileSync(
+      sessionLog,
+      `${JSON.stringify({ type: 'session', version: 4, id: 's-promo-live', cwd: dir, createdAt: 1 })}\n`,
+      'utf8'
+    )
+    const unused = async (): Promise<string> => {
+      throw new Error('unused')
+    }
+    const launched = await DSH_LAUNCH_SPEC.instructions?.launch({
+      text: '',
+      fullAccess: false,
+      file: unused,
+      folder: unused,
+      emptyFolder: async () => dir,
+      env: {},
+      cwd: dir,
+      version: null
+    })
+    expect(launched?.backgroundTaskStop).toBeDefined()
+    const plugin = await import(pathToFileURL(join(dir, 'orca-instructions.mjs')).href)
+
+    const listeners: ((event: unknown) => void)[] = []
+    const killedIds: string[] = []
+    let disposer: (() => void) | undefined
+    const jobCtx = {
+      jobs: {
+        kill: (id: string) => {
+          killedIds.push(id)
+          return 'requested'
+        },
+        events: {
+          subscribe: (_filter: unknown, listener: (event: unknown) => void) => {
+            listeners.push(listener)
+            return () => {}
+          }
+        }
+      },
+      effect: (fn: () => () => void) => {
+        disposer = fn()
+      }
+    }
+    plugin.apply({
+      sandboxPolicy: { resolve: () => ({ mode: 'workspace-write' }), overrideOf: () => undefined },
+      approval: { config: { policy: 'ask' }, overrideOf: () => undefined },
+      on: () => () => {},
+      get: () => undefined,
+      provide: () => {},
+      inject: (deps: string[], cb: (ctx: typeof jobCtx) => void) => {
+        if (deps.includes('jobs')) {
+          cb(jobCtx)
+        }
+      }
+    })
+
+    const evidence: AgentChildWorkEvidence[] = []
+    const stops: { subagents: boolean; backgroundTasks: boolean; backgroundTaskBridge: true } = {
+      subagents: false,
+      backgroundTasks: true,
+      backgroundTaskBridge: true
+    }
+    const lane = new AcpStructuredLane({
+      sink: createNoopSink(),
+      sessionId: 'chat-promo',
+      agent: 'dsh',
+      agentName: 'DeepSeek Harness',
+      generation: 'gen-1',
+      providerSessionId: 's-promo-live',
+      dialect: DSH_ACP_DIALECT,
+      logger: createSilentLogger(),
+      onInputAccepted: () => {},
+      onFailed: () => {},
+      childStops: () => stops,
+      onChildWorkEvidence: (items) => evidence.push(...items)
+    })
+
+    const observer = createDshBackgroundJobObserver(
+      {
+        launch: { args: [], env: {}, backgroundTaskStop: launched!.backgroundTaskStop },
+        providerSessionId: 's-promo-live',
+        emit: (method, params) => {
+          lane.apply(lane.translator.notification(method, params, 30_100))
+        },
+        now: () => 30_100,
+        isParentTurnOpen: () => lane.openTurnId !== null
+      },
+      { pollMs: 15, quietMs: 5_000, resolveLogPath: async () => sessionLog }
+    )
+    lane.onBackgroundCommandsChanged = observer.observeBackgroundCommands
+
+    try {
+      lane.translator.openPrompt('m1', 100)
+      const toolCall = {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_fg_promo',
+        title: 'bash',
+        kind: 'other',
+        status: 'in_progress',
+        rawInput: { command: 'sleep 60', description: 'Long sleep' }
+      }
+      lane.apply(
+        lane.translator.notification(
+          'session/update',
+          { sessionId: 's-promo-live', update: toolCall },
+          1_000
+        )
+      )
+      observer.observeUpdate(toolCall)
+
+      // Foreign session detached event must be ignored; matching session detached event must create live card.
+      for (const listener of listeners) {
+        listener({
+          type: 'detached',
+          job: {
+            id: 'bash-foreign-promo',
+            owner: 'other-session',
+            kind: 'bash',
+            label: 'sleep 60',
+            status: 'running',
+            startedAt: 1_000,
+            output: { total: 0, earliest: 0 }
+          }
+        })
+        listener({
+          type: 'detached',
+          job: {
+            id: 'bash-promo-live',
+            owner: 's-promo-live',
+            kind: 'bash',
+            label: 'sleep 60',
+            description: 'Long sleep',
+            status: 'running',
+            startedAt: 1_000,
+            output: { total: 10, earliest: 0, spillPaths: ['/tmp/promo-live.log'] }
+          }
+        })
+      }
+
+      // Adapter-shaped tool_call_update WITHOUT rawOutput.
+      const toolResult = {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_fg_promo',
+        status: 'completed',
+        content: [
+          {
+            type: 'content',
+            content: {
+              type: 'text',
+              text: 'partial\n[still running after 30000ms; moved to background job bash-promo-live]'
+            }
+          }
+        ]
+      }
+      lane.apply(
+        lane.translator.notification(
+          'session/update',
+          { sessionId: 's-promo-live', update: toolResult },
+          30_050
+        )
+      )
+      observer.observeUpdate(toolResult)
+
+      await vi.waitFor(() =>
+        expect(lane.translator.backgroundTasks.runningIds).toEqual(['bash-promo-live'])
+      )
+      expect(dshBridgeEventsPath(dir)).toContain('events.jsonl')
+      lane.apply(lane.translator.promptResult('m1', { stopReason: 'end_turn' }, 30_200))
+      const liveChildren = evidence.filter((e) => e.type === 'live').map((e) => e.child)
+      expect(liveChildren).toContainEqual(
+        expect.objectContaining({
+          handle: { idKind: 'task_id', id: 'acp-task:bash-promo-live' },
+          kind: 'command',
+          state: 'working',
+          stoppable: true
+        })
+      )
+      expect(
+        foldAgentLeadStatus({
+          leadState: 'done',
+          childWorkLiveness: agentChildWorkLiveness(liveChildren)
+        })
+      ).toEqual({
+        stateName: 'working',
+        workingMode: 'monitoring'
+      })
+
+      // Stop works immediately through the kill bridge for the promoted job.
+      const connection = {
+        kept: null,
+        exited: false,
+        closed: false,
+        closeSession: async () => ({}),
+        requestExtension: async () => {
+          throw new AcpAgentError(-32601, 'Method not found')
+        }
+      }
+      await expect(
+        stopAcpChildren(
+          {
+            fence: 1,
+            spec: DSH_LAUNCH_SPEC,
+            childStops: stops,
+            backgroundTaskStop: launched!.backgroundTaskStop,
+            connection,
+            lane
+          },
+          1,
+          ['acp-task:bash-promo-live']
+        )
+      ).resolves.toEqual({ cancelled: true })
+      expect(killedIds).toEqual(['bash-promo-live'])
+    } finally {
+      observer.dispose()
+      lane.dispose()
+      disposer?.()
+      await launched?.release?.()
+    }
+  })
+
+  it('preserves requested kill outcome across transient writeResponse failures and suppresses unhandled rejections on persistent failures', async () => {
+    const dir = makeTempDir('dsh-kill-writefail-')
+    const unused = async (): Promise<string> => {
+      throw new Error('unused')
+    }
+    const launched = await DSH_LAUNCH_SPEC.instructions?.launch({
+      text: '',
+      fullAccess: false,
+      file: unused,
+      folder: unused,
+      emptyFolder: async () => dir,
+      env: {},
+      cwd: dir,
+      version: null
+    })
+    const plugin = await import(pathToFileURL(join(dir, 'orca-instructions.mjs')).href)
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', onUnhandled)
+    let disposer: (() => void) | undefined
+    let writeAttempts = 0
+    let failMode: 'once' | 'always' = 'once'
+    const realFsPromises = await import('node:fs/promises')
+    const realFs = await import('node:fs')
+
+    try {
+      const listeners: ((event: unknown) => void)[] = []
+      const jobCtx = {
+        jobs: {
+          kill: () => 'requested',
+          events: {
+            subscribe: (_filter: unknown, listener: (event: unknown) => void) => {
+              listeners.push(listener)
+              return () => {}
+            }
+          }
+        },
+        effect: (fn: () => () => void) => {
+          disposer = fn()
+        }
+      }
+      plugin.attachOrcaJobKillBridge(
+        {
+          inject: (deps: string[], cb: (ctx: typeof jobCtx) => void) => {
+            if (deps.includes('jobs')) {
+              cb(jobCtx)
+            }
+          }
+        },
+        {
+          appendFileSync: realFs.appendFileSync,
+          mkdirSync: realFs.mkdirSync,
+          watch: realFs.watch,
+          writeFileSync: realFs.writeFileSync,
+          readdir: realFsPromises.readdir,
+          readFile: realFsPromises.readFile,
+          rename: realFsPromises.rename,
+          unlink: realFsPromises.unlink,
+          writeFile: async (...args: Parameters<typeof realFsPromises.writeFile>) => {
+            writeAttempts += 1
+            if (failMode === 'always' || (failMode === 'once' && writeAttempts === 1)) {
+              throw new Error('simulated transient EBUSY')
+            }
+            return realFsPromises.writeFile(...args)
+          }
+        }
+      )
+      // Simulate an active registered job so both watcher and polling drain paths are exercised.
+      for (const listener of listeners) {
+        listener({ type: 'registered', job: { id: 'bash-wf-1', status: 'running' } })
+      }
+
+      // 1. Transient write failure after kill() returned 'requested' must retry and report 'requested' (NOT 'refused').
+      await expect(
+        launched!.backgroundTaskStop!.stop({ sessionId: 's-wf', taskId: 'bash-wf-1' })
+      ).resolves.toBe('requested')
+      expect(writeAttempts).toBeGreaterThanOrEqual(2)
+
+      // 2. Persistent write failure must NOT leak unhandled promise rejections from watcher/poll drain().
+      failMode = 'always'
+      const attemptsBeforeAlwaysFail = writeAttempts
+      await expect(
+        createDshJobKillBridge(dir, 120).stop({ sessionId: 's-wf', taskId: 'bash-wf-2' })
+      ).rejects.toThrow('Timed out stopping DSH background job bash-wf-2')
+      await vi.waitFor(() =>
+        expect(writeAttempts).toBeGreaterThanOrEqual(attemptsBeforeAlwaysFail + 3)
+      )
+      for (let tick = 0; tick < 4; tick += 1) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+      disposer?.()
+      await launched?.release?.()
+    }
   })
 
   it('restores the surviving DSH kill bridge directory across daemon-kept reattach and bounds transcript tool-call retention', async () => {
@@ -805,6 +1321,21 @@ describe('DSH background job stop control, live observer, and teardown', () => {
       'acct-1'
     )
     expect(identity.note).toContain(JSON.stringify(originalDir))
+    // Bridge directory paths containing separator text (" bridge=") must round-trip intact.
+    const trickyBridgeDir = '/tmp/profile bridge=x/sub bridge="quoted"/kill'
+    const trickyIdentity = acpRelayLaunchIdentity(
+      DSH_LAUNCH_SPEC,
+      {
+        fullAccess: false,
+        toolsKey: 'tools-1',
+        backgroundTaskStop: createDshJobKillBridge(trickyBridgeDir)
+      },
+      'acct-1'
+    )
+    expect(splitBridgeDirNote(trickyIdentity.note)).toEqual({
+      note: 'ask tools=tools-1 account="acct-1"',
+      bridgeDir: trickyBridgeDir
+    })
     rmSync(freshDir, { recursive: true, force: true })
 
     const keptConnection = {

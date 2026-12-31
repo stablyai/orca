@@ -139,7 +139,7 @@ const deliverDshInstructions: AcpInstructionsDelivery = {
       const patchPath = join(dir, 'orca-instructions.patch.json')
       const sandboxKeptPath = join(dir, 'sandbox-kept')
       // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
-      const plugin = `import { mkdirSync, watch, writeFileSync } from 'node:fs'
+      const plugin = `import { appendFileSync, mkdirSync, watch, writeFileSync } from 'node:fs'
 import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 ${DSH_MODEL_STARTUP}
 ${dshJobKillPluginSource(dir)}

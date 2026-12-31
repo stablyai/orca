@@ -19,6 +19,7 @@ type RecordIdImportDerivedWindow = {
 
 type RecordIdImportDerivedTracker = {
   onLine: (line: string, fallbackId: string, window: RecordIdImportDerivedWindow) => void
+  onEvict?: (recordId: string) => void
   finalize?: (window: Pick<RecordIdImportDerivedWindow, 'updateInPlace'>) => void
 }
 
@@ -41,7 +42,11 @@ export async function prepareRecordIdTranscriptImport(input: {
   retainedBytes: number
 }): Promise<RecordIdImportResult> {
   try {
-    const retained = createNewestItemWindow(input.retainedBytes)
+    const retained = createNewestItemWindow(input.retainedBytes, (key) => {
+      if (key.startsWith('derived:')) {
+        input.derived?.onEvict?.(key.slice('derived:'.length))
+      }
+    })
     const toItem = (recordId: string, message: NativeChatMessage): JournalReplacementItem =>
       replacementItem(
         message,

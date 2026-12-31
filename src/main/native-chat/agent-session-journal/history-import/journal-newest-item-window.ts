@@ -1,7 +1,7 @@
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 
 /** Keep newest whole items within budget, retaining at least the latest item. */
-export function createNewestItemWindow(maxBytes: number) {
+export function createNewestItemWindow(maxBytes: number, onEvict?: (key: string) => void) {
   const entries = new Map<string, { item: JournalReplacementItem; bytes: number }>()
   let bytes = 0,
     reserved = 0,
@@ -11,6 +11,7 @@ export function createNewestItemWindow(maxBytes: number) {
       const [key, entry] = entries.entries().next().value!
       bytes -= entry.bytes
       entries.delete(key)
+      onEvict?.(key)
     }
   }
   const store = (key: string, item: JournalReplacementItem, extraBytes = 0) => {
@@ -36,7 +37,7 @@ export function createNewestItemWindow(maxBytes: number) {
       existing.item = item
       existing.bytes = nextBytes
       trim()
-      return true
+      return entries.has(key)
     },
     get: (key: string) => entries.get(key)?.item,
     reserve: (value: number) => {

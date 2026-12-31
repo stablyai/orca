@@ -28,6 +28,7 @@ export function mergePendingEarlyUpdate(
   return {
     ...prior,
     ...next,
+    ...(prior.startedAt !== undefined ? { startedAt: prior.startedAt } : {}),
     ...(keepPriorSettledAt ? { settledAt: prior.settledAt } : {}),
     ...(next.summary ? { summary: next.summary } : prior.summary ? { summary: prior.summary } : {}),
     ...(next.error ? { error: next.error } : prior.error ? { error: prior.error } : {}),
@@ -100,10 +101,10 @@ export function applyEarlySettlementToLaunchBlock(
     ...(launchBlock.parentToolUseId !== undefined
       ? { parentToolUseId: launchBlock.parentToolUseId }
       : {}),
-    ...(launchBlock.startedAt !== undefined
-      ? { startedAt: launchBlock.startedAt }
-      : earlyStartedAt !== undefined
-        ? { startedAt: earlyStartedAt }
+    ...(earlyStartedAt !== undefined
+      ? { startedAt: earlyStartedAt }
+      : launchBlock.startedAt !== undefined
+        ? { startedAt: launchBlock.startedAt }
         : {}),
     kind: launchBlock.kind !== 'unknown' ? launchBlock.kind : (earlyKind ?? launchBlock.kind),
     label:

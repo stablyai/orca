@@ -57,6 +57,8 @@ export class AcpBackgroundTaskTimeline {
   private readonly earlySettled = new BoundedMap<string, PendingEarlySettlement>(
     EARLY_SETTLEMENT_BOUNDS
   )
+  /** Tasks restated from saved journal rows across a daemon-kept restart. */
+  private readonly carried = new Set<string>()
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
   constructor(
@@ -81,6 +83,11 @@ export class AcpBackgroundTaskTimeline {
 
   get runningIds(): string[] {
     return [...this.running.keys()]
+  }
+
+  /** Running tasks carried over from a previous Orca run via `restate()`. */
+  get carriedRunningIds(): string[] {
+    return [...this.carried].filter((id) => this.running.has(id))
   }
 
   /** Running tasks pinned from receipts that settle when an unconfirmed reactive wake ends. */
@@ -151,6 +158,7 @@ export class AcpBackgroundTaskTimeline {
     this.settled.clear()
     this.expired.clear()
     this.earlySettled.clear()
+    this.carried.clear()
     this.pendingRemovals.length = 0
   }
 
@@ -234,6 +242,7 @@ export class AcpBackgroundTaskTimeline {
     }
     this.expired.delete(block.taskId)
     this.running.set(block.taskId, block)
+    this.carried.add(block.taskId)
     if (wakePinned) {
       this.wakePinned.set(block.taskId, {
         turn: undefined,
@@ -329,6 +338,7 @@ export class AcpBackgroundTaskTimeline {
   ): void {
     if (isSettledBackgroundTaskState(block.state)) {
       this.running.delete(block.taskId)
+      this.carried.delete(block.taskId)
       this.wakePinned.delete(block.taskId)
       this.expired.delete(block.taskId)
       this.settled.set(block.taskId, { block, thread: join.thread })

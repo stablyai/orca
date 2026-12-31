@@ -47,23 +47,39 @@ function withBridgeDirNote(note: string, bridgeDir: string | undefined): string 
   return bridgeDir ? `${note}${BRIDGE_DIR_NOTE}${JSON.stringify(bridgeDir)}` : note
 }
 
-function splitBridgeDirNote(note: string | undefined): {
+export function splitBridgeDirNote(note: string | undefined): {
   note: string | undefined
   bridgeDir: string | undefined
 } {
-  const at = note?.lastIndexOf(BRIDGE_DIR_NOTE) ?? -1
-  if (note === undefined || at === -1) {
+  if (note === undefined) {
     return { note, bridgeDir: undefined }
   }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(note.slice(at + BRIDGE_DIR_NOTE.length))
-  } catch {
-    return { note, bridgeDir: undefined }
+  let searchEnd = note.length
+  while (searchEnd >= 0) {
+    const at = note.lastIndexOf(BRIDGE_DIR_NOTE, searchEnd)
+    if (at === -1) {
+      break
+    }
+    const candidate = note.slice(at + BRIDGE_DIR_NOTE.length)
+    if (candidate.startsWith('"') && candidate.endsWith('"')) {
+      try {
+        const parsed: unknown = JSON.parse(candidate)
+        if (typeof parsed === 'string') {
+          return {
+            note: note.slice(0, at),
+            bridgeDir: parsed.length > 0 ? parsed : undefined
+          }
+        }
+      } catch {
+        // Separator occurred inside the JSON-encoded path; continue scanning left.
+      }
+    }
+    if (at === 0) {
+      break
+    }
+    searchEnd = at - 1
   }
-  return typeof parsed === 'string' && parsed.length > 0
-    ? { note: note.slice(0, at), bridgeDir: parsed }
-    : { note: note.slice(0, at), bridgeDir: undefined }
+  return { note, bridgeDir: undefined }
 }
 
 export function acpLaunchAppBound(

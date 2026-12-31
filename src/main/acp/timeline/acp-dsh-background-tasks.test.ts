@@ -453,6 +453,65 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
       })
     ])
 
+    // Structured job_list completed with arbitrary non-exit detail must NOT latch done so exit code 3 marks blocked.
+    h.callTool(
+      'call_start_struct_err',
+      'bash',
+      { command: './broken-struct.sh', description: 'Structured broken', run_in_background: true },
+      { text: 'started background job bash-struct-err' },
+      455
+    )
+    const listedStruct = h.callTool(
+      'call_list_struct',
+      'job_list',
+      {},
+      {
+        rawOutput: {
+          jobs: [
+            {
+              id: 'bash-struct-err',
+              kind: 'bash',
+              label: './broken-struct.sh',
+              status: 'completed',
+              detail: 'finished'
+            },
+            {
+              id: 'bash-struct-ok',
+              kind: 'bash',
+              label: './ok-struct.sh',
+              status: 'completed',
+              exitCode: 0
+            }
+          ]
+        }
+      },
+      460
+    )
+    expect(h.blocks(listedStruct)).toEqual([
+      expect.objectContaining({
+        taskId: 'bash-struct-err',
+        state: 'unverifiable'
+      }),
+      expect.objectContaining({
+        taskId: 'bash-struct-ok',
+        state: 'done'
+      })
+    ])
+    const outputStructErr = h.callTool(
+      'call_out_struct_err',
+      'job_output',
+      { job_id: 'bash-struct-err' },
+      { text: 'boom\n[status: completed, exit code: 3]' },
+      470
+    )
+    expect(h.blocks(outputStructErr)).toEqual([
+      expect.objectContaining({
+        taskId: 'bash-struct-err',
+        state: 'blocked',
+        error: expect.stringContaining('exit code: 3')
+      })
+    ])
+
     // Completion notification settles bash-222 directly without job_output!
     const noticed = h.update(
       {
@@ -693,6 +752,260 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
       )
       expect(retainedTaskIds).not.toContain('bash-done-1')
     }
+
+    // 257 background jobs within the 16 MiB window keep metadata for every retained row (none stuck working).
+    const bulkSessionId = 'dsh-bulk-257'
+    const bulkSessionDir = join(root, '.dsh', 'sessions', bucket, bulkSessionId)
+    mkdirSync(bulkSessionDir, { recursive: true })
+    const bulkLog = join(bulkSessionDir, 'session.jsonl')
+    const bulkLines: string[] = [
+      JSON.stringify({
+        type: 'session',
+        version: 4,
+        id: bulkSessionId,
+        cwd,
+        createdAt: 1000
+      })
+    ]
+    let seq = 1
+    for (let i = 0; i < 257; i += 1) {
+      bulkLines.push(
+        JSON.stringify({
+          type: 'tool/call',
+          seq: seq++,
+          time: 1000 + i * 2,
+          data: {
+            turn: 1,
+            step: i,
+            callId: `bulk-${i}`,
+            name: 'bash',
+            arguments: JSON.stringify({
+              command: `echo job-${i}`,
+              description: `Job ${i}`,
+              run_in_background: true
+            })
+          }
+        }),
+        JSON.stringify({
+          type: 'tool/result',
+          seq: seq++,
+          time: 1001 + i * 2,
+          data: {
+            turn: 1,
+            step: i,
+            message: {
+              toolCallId: `bulk-${i}`,
+              isError: false,
+              content: [{ type: 'text', text: `started background job bash-bulk-${i}` }]
+            }
+          }
+        })
+      )
+    }
+    // Explicitly settle the very oldest job (#0) after launch #256; job #1 stays unsettled for finalize().
+    bulkLines.push(
+      JSON.stringify({
+        type: 'job/settled',
+        seq: seq++,
+        time: 9000,
+        data: {
+          jobId: 'bash-bulk-0',
+          owner: bulkSessionId,
+          kind: 'bash',
+          label: 'echo job-0',
+          startedAt: 1001,
+          finishedAt: 9000,
+          status: 'completed',
+          cause: 'producer',
+          producerReported: true,
+          detail: 'exit code: 0'
+        }
+      })
+    )
+    writeFileSync(bulkLog, `${bulkLines.join('\n')}\n`, 'utf8')
+    const bulkImported = await prepareDshImport(
+      bulkSessionId,
+      { filePath: bulkLog },
+      JOURNAL_RUNNING_PREVIEW_LIMITS,
+      16 * 1024 * 1024
+    )
+    expect(bulkImported.ok).toBe(true)
+    if (bulkImported.ok) {
+      const bulkBlocks = bulkImported.items.flatMap((item) =>
+        item.body.kind === 'message' ? item.body.blocks.filter(isBackgroundTaskBlock) : []
+      )
+      expect(bulkBlocks.length).toBe(257)
+      expect(bulkBlocks.find((b) => b.taskId === 'bash-bulk-0')).toEqual(
+        expect.objectContaining({ taskId: 'bash-bulk-0', state: 'done', settledAt: 9000 })
+      )
+      expect(bulkBlocks.find((b) => b.taskId === 'bash-bulk-1')).toEqual(
+        expect.objectContaining({ taskId: 'bash-bulk-1', state: 'unverifiable' })
+      )
+      expect(bulkBlocks.filter((b) => b.state === 'working')).toEqual([])
+    }
+
+    // Timeout-promoted foreground job in transcript import uses structured unsettled job/registered,
+    // while foreground stdout spoofing (where job/settled preceded tool/result) creates zero tasks.
+    const promoSessionId = 'dsh-promo-import'
+    const promoSessionDir = join(root, '.dsh', 'sessions', bucket, promoSessionId)
+    mkdirSync(promoSessionDir, { recursive: true })
+    const promoLog = join(promoSessionDir, 'session.jsonl')
+    const promoLines = [
+      JSON.stringify({
+        type: 'session',
+        version: 4,
+        id: promoSessionId,
+        cwd,
+        createdAt: 1000
+      }),
+      // Spoofed foreground stdout: job/settled lands BEFORE tool/result.
+      JSON.stringify({
+        type: 'tool/call',
+        seq: 1,
+        time: 1010,
+        data: {
+          turn: 1,
+          step: 1,
+          callId: 'fg-spoof',
+          name: 'bash',
+          arguments: JSON.stringify({ command: 'echo fake', run_in_background: false })
+        }
+      }),
+      JSON.stringify({
+        type: 'job/registered',
+        seq: 2,
+        time: 1011,
+        data: {
+          jobId: 'bash-fg-real',
+          owner: promoSessionId,
+          kind: 'bash',
+          label: 'echo fake',
+          startedAt: 1011,
+          toolCall: { callId: 'fg-spoof', rootCallId: 'fg-spoof' }
+        }
+      }),
+      JSON.stringify({
+        type: 'job/settled',
+        seq: 3,
+        time: 1012,
+        data: {
+          jobId: 'bash-fg-real',
+          owner: promoSessionId,
+          kind: 'bash',
+          label: 'echo fake',
+          startedAt: 1011,
+          finishedAt: 1012,
+          status: 'completed',
+          cause: 'producer',
+          producerReported: true,
+          detail: 'exit code: 0'
+        }
+      }),
+      JSON.stringify({
+        type: 'tool/result',
+        seq: 4,
+        time: 1013,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            toolCallId: 'fg-spoof',
+            isError: false,
+            content: [
+              {
+                type: 'text',
+                text: '[still running after 30000ms; moved to background job bash-fake]'
+              }
+            ]
+          }
+        }
+      }),
+      // Real timeout-promoted foreground job: job/registered is STILL unsettled at tool/result time.
+      JSON.stringify({
+        type: 'tool/call',
+        seq: 5,
+        time: 2000,
+        data: {
+          turn: 1,
+          step: 2,
+          callId: 'fg-promo',
+          name: 'bash',
+          arguments: JSON.stringify({ command: 'npm test', description: 'Run tests' })
+        }
+      }),
+      JSON.stringify({
+        type: 'job/registered',
+        seq: 6,
+        time: 2001,
+        data: {
+          jobId: 'bash-promo-imp',
+          owner: promoSessionId,
+          kind: 'bash',
+          label: 'npm test',
+          startedAt: 2001,
+          toolCall: { callId: 'fg-promo', rootCallId: 'fg-promo' }
+        }
+      }),
+      JSON.stringify({
+        type: 'tool/result',
+        seq: 7,
+        time: 32000,
+        data: {
+          turn: 1,
+          step: 2,
+          message: {
+            toolCallId: 'fg-promo',
+            isError: false,
+            content: [
+              {
+                type: 'text',
+                text: 'running...\n[still running after 30000ms; moved to background job bash-promo-imp]'
+              }
+            ]
+          }
+        }
+      }),
+      JSON.stringify({
+        type: 'job/settled',
+        seq: 8,
+        time: 45000,
+        data: {
+          jobId: 'bash-promo-imp',
+          owner: promoSessionId,
+          kind: 'bash',
+          label: 'npm test',
+          startedAt: 2001,
+          finishedAt: 45000,
+          status: 'completed',
+          cause: 'producer',
+          producerReported: true,
+          detail: 'exit code: 0'
+        }
+      })
+    ]
+    writeFileSync(promoLog, `${promoLines.join('\n')}\n`, 'utf8')
+    const promoImported = await prepareDshImport(
+      promoSessionId,
+      { filePath: promoLog },
+      JOURNAL_RUNNING_PREVIEW_LIMITS,
+      1024 * 1024
+    )
+    expect(promoImported.ok).toBe(true)
+    if (promoImported.ok) {
+      const promoBlocks = promoImported.items.flatMap((item) =>
+        item.body.kind === 'message' ? item.body.blocks.filter(isBackgroundTaskBlock) : []
+      )
+      expect(promoBlocks).toEqual([
+        expect.objectContaining({
+          taskId: 'bash-promo-imp',
+          parentToolUseId: 'dsh:1:2:fg-promo',
+          label: 'Run tests',
+          state: 'done',
+          startedAt: 2001,
+          settledAt: 45000
+        })
+      ])
+    }
   })
 
   it('retains an early knownOnly settlement that arrives before its ACP launch receipt', () => {
@@ -749,12 +1062,44 @@ describe('DeepSeek Harness (dsh) native background tasks', () => {
         parentToolUseId: 'call_fast',
         label: 'Quick job',
         state: 'done',
+        startedAt: 100,
         settledAt: 150,
         summary: 'quick ok'
       })
     ])
     expect(h.translator.backgroundTasks.runningIds).toEqual([])
     expect(h.parentStatusAtRest()).toEqual({ stateName: 'done' })
+
+    // When early settlement lacks startedAt, fall back to the launch receipt timestamp.
+    h.apply(
+      h.translator.notification(
+        'dsh/job_settled',
+        {
+          jobId: 'bash-fast-nostart',
+          status: 'completed',
+          detail: 'exit code: 0',
+          finishedAt: 350,
+          knownOnly: true
+        },
+        350
+      ),
+      350
+    )
+    const launchedNoStart = h.callTool(
+      'call_fast_2',
+      'bash',
+      { command: './quick2.sh', description: 'Quick 2', run_in_background: true },
+      { text: 'started background job bash-fast-nostart' },
+      310
+    )
+    expect(h.blocks(launchedNoStart)).toEqual([
+      expect.objectContaining({
+        taskId: 'bash-fast-nostart',
+        state: 'done',
+        startedAt: 311,
+        settledAt: 350
+      })
+    ])
   })
 
   it('wires DSH Cordis job-kill bridge on DSH_LAUNCH_SPEC instructions for Stop control', async () => {

@@ -31,12 +31,19 @@ type TranscriptDerivedWindow = {
 }
 
 const MAX_PENDING_TOOL_CALLS = 64
-const MAX_TRACKED_JOBS = 256
 const MAX_STORED_INPUT_FIELD_CHARS = 2_048
+const BACKGROUND_TASK_RECORD_PREFIX = 'background-task:'
 
 type TrackedCall = {
   name: string
   input: Record<string, unknown>
+}
+
+type OpenRegisteredJob = {
+  jobId: string
+  jobKind: string | null
+  label: string | null
+  startedAt: number | null
 }
 
 type TrackedJob = {
@@ -99,7 +106,7 @@ function backgroundTaskMessage(
   observedAt: number | undefined
 ): NativeChatMessage {
   return {
-    id: `background-task:${block.taskId}`,
+    id: `${BACKGROUND_TASK_RECORD_PREFIX}${block.taskId}`,
     role: 'system',
     timestamp: observedAt ?? null,
     source: 'transcript',
@@ -119,10 +126,156 @@ function setBoundedEntry<K, V>(map: Map<K, V>, key: K, value: V, maxEntries: num
   map.set(key, value)
 }
 
+function promotedUpdateFromRegistered(
+  registered: OpenRegisteredJob,
+  toolName: string,
+  input: Record<string, unknown>,
+  at: number | undefined
+): DshParsedJobUpdate {
+  const description = typeof input.description === 'string' ? input.description.trim() : undefined
+  const command = typeof input.command === 'string' ? input.command.trim() : undefined
+  const fallbackLabel = registered.label?.trim() || command
+  return {
+    taskId: registered.jobId,
+    state: 'working',
+    kind: mapDshJobKind(registered.jobKind ?? toolName),
+    ...(description ? { label: description } : fallbackLabel ? { fallbackLabel } : {}),
+    ...(registered.startedAt !== null
+      ? { startedAt: registered.startedAt }
+      : at !== undefined
+        ? { startedAt: at }
+        : {})
+  }
+}
+
+function buildNextBackgroundTaskBlock(
+  previous: NativeChatBackgroundTaskBlock | undefined,
+  update: DshParsedJobUpdate,
+  observedAt: number | undefined,
+  parentToolUseId?: string
+): NativeChatBackgroundTaskBlock {
+  const settled = isSettledBackgroundTaskState(update.state)
+  const {
+    fallbackLabel,
+    fallbackKind,
+    knownOnly: _knownOnly,
+    startedAt,
+    settledAt,
+    ...fields
+  } = update
+  const nextStartedAt =
+    !settled && previous?.startedAt !== undefined
+      ? previous.startedAt
+      : (startedAt ?? previous?.startedAt)
+  const keepPriorSettledAt =
+    settled &&
+    previous !== undefined &&
+    isSettledBackgroundTaskState(previous.state) &&
+    previous.state !== 'unverifiable' &&
+    previous.settledAt !== undefined
+  const nextSettledAt = settled
+    ? keepPriorSettledAt
+      ? previous.settledAt
+      : (settledAt ?? previous?.settledAt ?? observedAt)
+    : undefined
+  return {
+    type: 'background-task',
+    ...previous,
+    ...fields,
+    taskId: update.taskId,
+    ...(parentToolUseId !== undefined && previous?.parentToolUseId === undefined
+      ? { parentToolUseId }
+      : {}),
+    ...(nextStartedAt === undefined ? {} : { startedAt: nextStartedAt }),
+    ...(nextSettledAt === undefined ? {} : { settledAt: nextSettledAt }),
+    kind: update.kind ?? previous?.kind ?? fallbackKind ?? 'unknown',
+    label: update.label ?? previous?.label ?? fallbackLabel ?? update.taskId,
+    state: update.state
+  }
+}
+
+function recordOpenRegisteredJob(
+  openRegisteredByCallId: Map<string, OpenRegisteredJob>,
+  openRegisteredCallByJobId: Map<string, string>,
+  callId: string,
+  entry: OpenRegisteredJob
+): void {
+  const previous = openRegisteredByCallId.get(callId)
+  if (previous) {
+    openRegisteredCallByJobId.delete(previous.jobId)
+  }
+  while (openRegisteredByCallId.size >= MAX_PENDING_TOOL_CALLS) {
+    const oldestKey = openRegisteredByCallId.keys().next().value
+    if (oldestKey === undefined) {
+      break
+    }
+    const oldest = openRegisteredByCallId.get(oldestKey)
+    openRegisteredByCallId.delete(oldestKey)
+    if (oldest) {
+      openRegisteredCallByJobId.delete(oldest.jobId)
+    }
+  }
+  openRegisteredByCallId.set(callId, entry)
+  openRegisteredCallByJobId.set(entry.jobId, callId)
+}
+
+function parseDshToolResultUpdates(
+  call: TrackedCall,
+  output: string,
+  scopedCallId: string,
+  pendingReg: OpenRegisteredJob | undefined,
+  at: number | undefined
+): { updates: DshParsedJobUpdate[]; parentToolUseId?: string } {
+  const lower = call.name.trim().toLowerCase()
+  if (isDshShellToolName(lower)) {
+    const started =
+      parseDshShellBackgroundStart(lower, call.input, output, undefined, at) ??
+      (pendingReg ? promotedUpdateFromRegistered(pendingReg, lower, call.input, at) : null)
+    return started ? { updates: [started], parentToolUseId: scopedCallId } : { updates: [] }
+  }
+  if (lower === 'job_output') {
+    const parsed = parseDshJobOutputResult(call.input, output, undefined, at)
+    return parsed ? { updates: [parsed] } : { updates: [] }
+  }
+  if (lower === 'job_list') {
+    return { updates: parseDshJobListResult(output, undefined, at) }
+  }
+  if (lower === 'job_kill') {
+    const killed = parseDshJobKillResult(call.input, output, undefined, at)
+    return killed ? { updates: [killed] } : { updates: [] }
+  }
+  return { updates: [] }
+}
+
 /** Projects DSH background job lifecycle events in launch order inside the bounded import window. */
 export function createDshTranscriptBackgroundTaskTracker() {
   const calls = new Map<string, TrackedCall>()
+  const openRegisteredByCallId = new Map<string, OpenRegisteredJob>()
+  const openRegisteredCallByJobId = new Map<string, string>()
+  // Retained 1:1 with derived rows in the newest-item window; pruned immediately via onEvict.
   const jobs = new Map<string, TrackedJob>()
+
+  const dropRegisteredForJob = (jobId: string): void => {
+    const callId = openRegisteredCallByJobId.get(jobId)
+    if (callId !== undefined) {
+      openRegisteredCallByJobId.delete(jobId)
+      if (openRegisteredByCallId.get(callId)?.jobId === jobId) {
+        openRegisteredByCallId.delete(callId)
+      }
+    }
+  }
+
+  const takeRegisteredForCall = (callId: string): OpenRegisteredJob | undefined => {
+    const found = openRegisteredByCallId.get(callId)
+    if (!found) {
+      return undefined
+    }
+    openRegisteredByCallId.delete(callId)
+    if (openRegisteredCallByJobId.get(found.jobId) === callId) {
+      openRegisteredCallByJobId.delete(found.jobId)
+    }
+    return found
+  }
 
   const applyUpdate = (
     update: DshParsedJobUpdate,
@@ -142,49 +295,12 @@ export function createDshTranscriptBackgroundTaskTracker() {
     ) {
       return
     }
-    const settled = isSettledBackgroundTaskState(update.state)
-    const {
-      fallbackLabel,
-      fallbackKind,
-      knownOnly: _knownOnly,
-      startedAt,
-      settledAt,
-      ...fields
-    } = update
-    const nextStartedAt =
-      !settled && previous?.startedAt !== undefined
-        ? previous.startedAt
-        : (startedAt ?? previous?.startedAt)
-    const keepPriorSettledAt =
-      settled &&
-      previous !== undefined &&
-      isSettledBackgroundTaskState(previous.state) &&
-      previous.state !== 'unverifiable' &&
-      previous.settledAt !== undefined
-    const nextSettledAt = settled
-      ? keepPriorSettledAt
-        ? previous.settledAt
-        : (settledAt ?? previous?.settledAt ?? observedAt)
-      : undefined
-    const block: NativeChatBackgroundTaskBlock = {
-      type: 'background-task',
-      ...previous,
-      ...fields,
-      taskId: update.taskId,
-      ...(parentToolUseId !== undefined && previous?.parentToolUseId === undefined
-        ? { parentToolUseId }
-        : {}),
-      ...(nextStartedAt === undefined ? {} : { startedAt: nextStartedAt }),
-      ...(nextSettledAt === undefined ? {} : { settledAt: nextSettledAt }),
-      kind: update.kind ?? previous?.kind ?? fallbackKind ?? 'unknown',
-      label: update.label ?? previous?.label ?? fallbackLabel ?? update.taskId,
-      state: update.state
-    }
-    const recordId = `background-task:${block.taskId}`
+    const block = buildNextBackgroundTaskBlock(previous, update, observedAt, parentToolUseId)
+    const recordId = `${BACKGROUND_TASK_RECORD_PREFIX}${block.taskId}`
     const rowObservedAt = existing?.observedAt ?? observedAt
     const message = backgroundTaskMessage(block, rowObservedAt)
     if (!existing) {
-      setBoundedEntry(jobs, update.taskId, { block, observedAt: rowObservedAt }, MAX_TRACKED_JOBS)
+      jobs.set(update.taskId, { block, observedAt: rowObservedAt })
       window.insert(recordId, message)
       return
     }
@@ -214,8 +330,20 @@ export function createDshTranscriptBackgroundTaskTracker() {
       )
       return
     }
+    if (event.kind === 'job-registered') {
+      if (event.callId) {
+        recordOpenRegisteredJob(openRegisteredByCallId, openRegisteredCallByJobId, event.callId, {
+          jobId: event.jobId,
+          jobKind: event.jobKind,
+          label: event.label,
+          startedAt: event.startedAt
+        })
+      }
+      return
+    }
     if (event.kind === 'tool-result') {
       const call = calls.get(event.scopedCallId)
+      const pendingReg = takeRegisteredForCall(event.callId)
       if (!call) {
         return
       }
@@ -223,36 +351,20 @@ export function createDshTranscriptBackgroundTaskTracker() {
       if (event.isError) {
         return
       }
-      const lower = call.name.trim().toLowerCase()
-      if (isDshShellToolName(lower)) {
-        const started = parseDshShellBackgroundStart(lower, call.input, event.output, undefined, at)
-        if (started) {
-          applyUpdate(started, at, window, event.scopedCallId)
-        }
-        return
-      }
-      if (lower === 'job_output') {
-        const output = parseDshJobOutputResult(call.input, event.output, undefined, at)
-        if (output) {
-          applyUpdate(output, at, window)
-        }
-        return
-      }
-      if (lower === 'job_list') {
-        for (const listed of parseDshJobListResult(event.output, undefined, at)) {
-          applyUpdate(listed, at, window)
-        }
-        return
-      }
-      if (lower === 'job_kill') {
-        const killed = parseDshJobKillResult(call.input, event.output, undefined, at)
-        if (killed) {
-          applyUpdate(killed, at, window)
-        }
+      const parsed = parseDshToolResultUpdates(
+        call,
+        event.output,
+        event.scopedCallId,
+        pendingReg,
+        at
+      )
+      for (const update of parsed.updates) {
+        applyUpdate(update, at, window, parsed.parentToolUseId)
       }
       return
     }
     if (event.kind === 'job-settled') {
+      dropRegisteredForJob(event.jobId)
       const state = mapDshJobState(event.status, event.detail ?? undefined)
       if (!state) {
         return
@@ -285,6 +397,12 @@ export function createDshTranscriptBackgroundTaskTracker() {
     }
   }
 
+  const onEvict = (recordId: string): void => {
+    if (recordId.startsWith(BACKGROUND_TASK_RECORD_PREFIX)) {
+      jobs.delete(recordId.slice(BACKGROUND_TASK_RECORD_PREFIX.length))
+    }
+  }
+
   /** Imported historical jobs cannot still be alive in-process; settle unfinished retained rows as unverifiable. */
   const finalize = (window: Pick<TranscriptDerivedWindow, 'updateInPlace'>): void => {
     for (const { block, observedAt } of jobs.values()) {
@@ -296,11 +414,11 @@ export function createDshTranscriptBackgroundTaskTracker() {
         state: 'unverifiable'
       }
       window.updateInPlace(
-        `background-task:${finalized.taskId}`,
+        `${BACKGROUND_TASK_RECORD_PREFIX}${finalized.taskId}`,
         backgroundTaskMessage(finalized, observedAt)
       )
     }
   }
 
-  return { onLine, finalize }
+  return { onLine, onEvict, finalize }
 }

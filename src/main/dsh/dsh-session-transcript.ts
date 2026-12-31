@@ -57,6 +57,16 @@ export type DshDecodedTranscriptEvent =
       message: NativeChatMessage
     }
   | {
+      kind: 'job-registered'
+      recordId: string
+      jobId: string
+      jobKind: string | null
+      label: string | null
+      startedAt: number | null
+      callId: string | null
+      timestamp: number | null
+    }
+  | {
       kind: 'job-settled'
       recordId: string
       jobId: string
@@ -259,6 +269,24 @@ export function decodeDshTranscriptEvent(
     }
   }
 
+  if (type === 'job/registered') {
+    const jobId = extractString(data.jobId)
+    if (!jobId) {
+      return null
+    }
+    const toolCall = asRecord(data.toolCall)
+    return {
+      kind: 'job-registered',
+      recordId: dshRecordId(record, data, `dsh-job-registered-${jobId}`),
+      jobId,
+      jobKind: extractString(data.kind),
+      label: extractString(data.label),
+      startedAt: finiteNumber(data.startedAt),
+      callId: extractString(toolCall?.callId),
+      timestamp
+    }
+  }
+
   if (type === 'job/settled') {
     const jobId = extractString(data.jobId)
     const status = extractString(data.status)
@@ -364,6 +392,7 @@ export function decodeDshTranscriptLine(
     !event ||
     event.kind === 'header' ||
     event.kind === 'title' ||
+    event.kind === 'job-registered' ||
     event.kind === 'job-settled' ||
     event.kind === 'job-notice' ||
     event.message.blocks.length === 0

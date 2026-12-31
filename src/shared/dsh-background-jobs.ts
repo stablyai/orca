@@ -3,6 +3,7 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { isSettledBackgroundTaskState } from './native-chat/input/task-lists/native-chat-background-task-row'
 import {
   cleanDshJobOutputBody,
+  DSH_JOB_REGISTERED_METHOD,
   DSH_JOB_SETTLED_METHOD,
   extractDshOutputFile,
   formatDshJobReport,
@@ -17,7 +18,6 @@ import {
   type DshParsedJobUpdate
 } from './dsh-background-job-state'
 
-const DSH_JOB_REGISTERED_METHOD = 'dsh/job_registered'
 const DSH_JOB_UPDATED_METHOD = 'dsh/job_updated'
 
 const STARTED_JOB_PATTERN = /^\s*started background job\s+(\S+)/im
