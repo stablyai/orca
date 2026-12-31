@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { transferStagedClaudeCredentials } from '../sign-in/claude-reauth-credentials'
+import { signInReason } from '../../telemetry/sign-in-failure'
 import { PassThrough } from 'node:stream'
 import type * as ChildProcess from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
@@ -34,7 +35,7 @@ vi.mock('../../macos-keychain/write-large-password', () => ({
 
 const login = JSON.stringify({ mcpOAuth: { s: { accessToken: 'x'.repeat(6900) } } })
 const missing = Object.assign(new Error('missing'), { code: 44 })
-const denied = Object.assign(new Error('denied'), { code: 51 })
+const denied: Error = Object.assign(new Error('denied'), { code: 51 })
 function fakeKeychain(dir: string) {
   const service = claudeKeychainService(dir)
   const prompts: {
@@ -43,7 +44,14 @@ function fakeKeychain(dir: string) {
     killed: boolean
   }[] = []
   const items = new Map<string, string>()
-  const state = { prompts, items, refused: '', date: '20200101000000', stored: '' }
+  const state = {
+    prompts,
+    items,
+    refused: '',
+    refusal: denied,
+    date: '20200101000000',
+    stored: ''
+  }
   execFile.mockImplementation((_file, args, _options, answer) => {
     const target = args[args.indexOf('-s') + 1]
     if (args[0] === 'delete-generic-password') {
@@ -53,7 +61,7 @@ function fakeKeychain(dir: string) {
     } else if (args[0] !== '-i' && !args.includes('-w')) {
       answer(null, `"mdat"<timedate>=0x00  "${state.date}Z\\000"`, '')
     } else if (items.has(target)) {
-      answer(target === state.refused ? denied : null, items.get(target), '')
+      answer(target === state.refused ? state.refusal : null, items.get(target), '')
     } else if (state.stored) {
       answer(null, state.stored, '')
     } else {
@@ -206,6 +214,23 @@ it('restores the other spelling after a successful create and denied verificatio
     await rollback()
     expect(items.has(primary)).toBe(false)
     expect(items.get(alias)).toBe(login)
+    state.refused = alias
+    const unanswered = Object.assign(new Error('unanswered'), { code: 'ETIMEDOUT' })
+    for (const [refusal, reason] of [
+      [denied, 'keychain_refused'],
+      [unanswered, 'keychain_timeout']
+    ] as const) {
+      state.refusal = refusal
+      const failure = await transferStagedClaudeCredentials(staging, target, null, true).catch(
+        (error: unknown) => error
+      )
+      expect(failure).toMatchObject({
+        message: 'Could not read the existing macOS Keychain login before updating it.'
+      })
+      expect(signInReason(failure)).toBe(reason)
+      expect(items.has(primary)).toBe(false)
+      expect(items.get(alias)).toBe(login)
+    }
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -10,7 +10,6 @@ import {
 } from '#shared/file-write/windows-transient-lock-removal'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
-import { signInError } from '../../telemetry/account-sign-in-telemetry'
 import { approvalFailure } from '../runtime-auth/keychain-approval-reads'
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
@@ -135,7 +134,8 @@ async function transferDarwinCredentials(
   ).catch((error: unknown) => {
     const message = 'Could not read the existing macOS Keychain login before updating it.'
     const outcome = approvalFailure(error)
-    throw outcome ? signInError(message, outcome) : new Error(message)
+    const failure = new Error(message)
+    throw outcome ? withSignInReason(failure, `keychain_${outcome}`) : failure
   })
   const aliases = [...previous]
     .filter(([dir]) => dir !== realDir)
