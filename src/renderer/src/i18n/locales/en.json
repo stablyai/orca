@@ -36547,7 +36547,8 @@
       "notItsOwn": "Its folder stays, because something else may use it.",
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats."
+      "agentCopies_other": "{{agents}} keep their own copies of the chats.",
+      "copiesLeft": "Some chats may still be in {{agents}}."
     }
   },
   "plugins": {
