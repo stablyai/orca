@@ -6,7 +6,7 @@ import {
   hiddenRendererPtyOwesInlineImage,
   isRuntimeOwnedHiddenRendererPty,
   markRuntimeOwnedHiddenRendererPty
-} from '../delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
