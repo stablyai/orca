@@ -157,6 +157,7 @@ export class TerminalCreation {
             ...(launchToken ? { launchToken } : {}),
             commandDelivery: 'provider',
             startupCommandDelivery: launchOpts.startupCommandDelivery,
+            ...(launchOpts.userWroteCommand ? { userWroteCommand: true } : {}),
             env,
             envToDelete: mergeTerminalEnvDeletionKeys(
               launchOpts.envToDelete,

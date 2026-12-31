@@ -121,6 +121,9 @@ export class DaemonPtySpawnRequest {
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
+        ...(!context.attachOnly && opts.userWroteCommand
+          ? { userWroteCommand: true as const }
+          : {}),
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,

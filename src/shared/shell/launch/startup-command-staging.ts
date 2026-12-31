@@ -36,6 +36,11 @@ const STAGING_SHELLS = new Set(['bash', 'zsh', 'sh', 'dash', 'fish', 'ksh', 'mks
 // ksh sourcing loses the agent’s process group/Ctrl-Z; use /bin/sh for long launches (mksh conservatively follows).
 const SOURCING_SHELLS = new Set(['bash', 'zsh', 'sh', 'dash', 'fish'])
 
+const HISTORY_ADD = new Map([
+  ['zsh', 'print -rs'],
+  // By itself `history -s` adds the line even after `set +o history`.
+  ['bash', 'shopt -oq history && history -s']
+])
 // The zsh of macOS can crash on a history line of about 32 KiB.
 const HISTORY_COMMAND_MAX_BYTES = 8 * 1024
 
@@ -84,7 +89,7 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
 /** Puts a person's command into the shell's history, so Up and Enter run it again after Ctrl+C.
  *  By itself the shell remembers only the name of the script, which is deleted by then. */
 function rememberCommandLine(shellName: string | null, command: string): string {
-  const add = shellName === 'zsh' ? 'print -rs' : shellName === 'bash' ? 'history -s' : null
+  const add = shellName && HISTORY_ADD.get(shellName)
   // A leading space keeps a typed line out of the history where the shell is set up for it.
   return add &&
     !command.startsWith(' ') &&
@@ -99,6 +104,8 @@ export function stageStartupCommand(args: {
   command: string
   shellPath: string | undefined
   orcaBuiltLine?: boolean
+  /** Only such a command goes into the shell's history: a line Orca built can hold a prompt. */
+  userWroteCommand?: boolean
   platform?: NodeJS.Platform
   directory?: string
 }): StartupCommandStaging {
@@ -119,7 +126,7 @@ export function stageStartupCommand(args: {
   )
   const quotedPath = quoteStartupArg(scriptPath, 'posix')
   const body = stripSubmitTerminator(args.command)
-  const remember = args.orcaBuiltLine ? '' : rememberCommandLine(shellName, body)
+  const remember = args.userWroteCommand ? rememberCommandLine(shellName, body) : ''
   try {
     // Unlink before the agent starts; the shell continues reading its open file.
     writeFileSync(scriptPath, `command rm -f -- ${quotedPath}\n${remember}${body}\n`, {
