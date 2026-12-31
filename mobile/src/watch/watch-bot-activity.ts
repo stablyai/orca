@@ -1,13 +1,9 @@
-import { botHasConnector } from '../../../src/shared/bot-types'
-import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
-import type { BotChatTreeChat } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
-import {
-  botItemGroupOf,
-  botItemStaleDays,
-  botItemsByDispatch
-} from '../../../src/shared/bots/bot-item-groups'
-import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import type { PairedServerAskCard } from '../../../src/shared/rpc-contract/paired-server-asks-params'
+import { botHasConnector } from '#shared/bot-types'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botItemGroupOf, botItemStaleDays, botItemsByDispatch } from '#shared/bots/bot-item-groups'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 import { readHostAccessRequests } from '../bots/access/bot-access-request-operations'
 import { hostBotsKey, readHostBots } from '../bots/core/host-bots-read'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
