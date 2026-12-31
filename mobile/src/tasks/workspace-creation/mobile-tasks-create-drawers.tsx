@@ -127,7 +127,11 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
           trailing={{
             label: t('tasks.tasksCreateDrawers.create', 'Create'),
             symbol: 'check',
-            onPress: () => void createTask(),
+            onPress: () => {
+              // Creating it clears the kept text, and the next issue starts with the same repository.
+              keepCreateRepoId(createRepoId)
+              void createTask()
+            },
             disabled: !taskUiReady || !createTitle.trim() || chosenRepoGone,
             busy: creatingTask
           }}
