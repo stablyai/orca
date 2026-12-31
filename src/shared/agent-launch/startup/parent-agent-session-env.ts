@@ -121,7 +121,7 @@ export function stripInheritedAgentSessionEnv(
   stripAutoAppliedWindowsCompatLayers(env, platform)
 }
 
-export type AdoptedVirtualDisplay = {
+type AdoptedVirtualDisplay = {
   readonly display: string
   readonly xauthority: string | null
 }
