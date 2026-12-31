@@ -400,6 +400,9 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       if (session.hiddenRestore.inFlight && restoreAppliesToCurrentPty) {
         session.hiddenRestore.oweAgain()
         session.hiddenRestore.requireFreshSnapshot()
+      } else if (!session.hiddenRestore.needed) {
+        // The restore that this pane waited for has ended; the reveal must ask for another.
+        session.markHiddenOutputRestoreAfterGap(ptyId, streamGeneration)
       }
     } else if (session.shouldSkipHiddenRendererOutput(foreground, orderedRendererData)) {
       session.skipHiddenRendererOutput(orderedRendererData)

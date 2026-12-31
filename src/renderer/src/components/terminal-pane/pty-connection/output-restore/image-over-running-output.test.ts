@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Terminal } from '@xterm/xterm'
+import * as inlineImages from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
 import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import { openEscapeOf } from '#shared/terminal/output/unread-terminal-output'
@@ -7,6 +8,7 @@ import { PANE_TERMINAL_WINDOW_OPTIONS } from '@/lib/pane-manager/pane-terminal-o
 import { TerminalIdleCursorReset } from '../../emulation/terminal-idle-cursor-reset'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
 import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
+import { bindHiddenGraphicsDelivery } from '../output/hidden-graphics-delivery'
 import { RendererOrderedSequence } from '../output/renderer-ordered-sequence'
 import {
   bindHiddenRendererQueryAdmission,
@@ -25,6 +27,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 const COPY = '\x1b]52;c;aGk=\x07'
@@ -91,6 +94,7 @@ async function play(output: string, steps: string) {
   bindHiddenStartupRendererQueryWrite(session)
   bindHiddenRendererQueryAdmission(session)
   installPaneCapabilityReplies(session)
+  const graphics = bindHiddenGraphicsDelivery(session)
   const processor = createPtyOutputProcessor({})
   const callbacks = { onData: session.dataCallback, onReplayData: session.replayDataCallback }
   const imageAt = (seq: number) => {
@@ -134,9 +138,12 @@ async function play(output: string, steps: string) {
       })
     } else if (action === 'hide' || action === 'show') {
       session.deps.isVisibleRef.current = action === 'show'
+      graphics.sync(session.transport.getPtyId(), action === 'hide', true, false)
       session.requestHiddenOutputRestoreIfNeeded()
     } else if (action === 'codex') {
       Object.assign(session, { shouldSnapshotHiddenCodexOutput: true })
+    } else if (action === 'gap') {
+      session.markHiddenOutputRestoreAfterGap()
     } else if (action === 'ask') {
       session.markHiddenOutputRestoreNeeded()
     } else if (action === 'answer') {
@@ -360,6 +367,13 @@ it('joins no halves of two queries across output that was lost while hidden', as
   const steps = 'print 1, codex, hide, print 2, lose 3, show, answer 3, wait, print 4'
 
   expect(await play('o|ne\x1b[6|n two\x1b[|6nend', steps)).toEqual(['one twoend', 'answer'])
+})
+
+it('restores output that a pane with pictures dropped when its restore ended while hidden', async () => {
+  vi.spyOn(inlineImages, 'terminalHasStoredInlineImages').mockReturnValue(true)
+  const steps = 'print 1, hide, gap, show, wait, answer 2, image 2, print 3, hide, pause, pause'
+
+  expect(await play('o|ne|two', `${steps}, show, wait, answer 3`)).toEqual(['onetwo'])
 })
 
 it('leaves an unfinished clipboard write whose end was lost', () => {
