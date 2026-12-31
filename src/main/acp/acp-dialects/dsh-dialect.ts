@@ -136,6 +136,7 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   // A goal's later rounds run after session/prompt resolved.
   reactiveWakeups: true,
   sendsWholeMessages: true,
+  takesPromptsBetweenRounds: true,
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
   unknownModelOption: (error) => /^unknown model option(?::|$)/i.test(dshErrorDetail(error)),
