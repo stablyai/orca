@@ -233,7 +233,7 @@ export function MobileHomeScreen() {
       data.bots.firstListed &&
       data.bots.unavailable.length === 0 &&
       !data.answers.refused &&
-      data.needsYou.asks.length + data.needsYou.unfetchedAsks === 0
+      data.needsYou.asks.length + data.needsYou.awayAsks.length + data.needsYou.unfetchedAsks === 0
   )
 
   if (atStart) {
