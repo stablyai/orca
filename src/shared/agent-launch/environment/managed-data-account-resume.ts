@@ -36,6 +36,13 @@ export const MANAGED_DATA_ACCOUNT_RESUME_ENV = 'ORCA_DATA_ACCOUNT_ID'
 /** Requests the user's own store; older hosts reject it as an unknown account and fall back. */
 export const SYSTEM_DATA_ACCOUNT_RESUME_ID = 'system'
 
+export function managedDataProviderOf(agent?: string): ManagedDataAccountProvider | undefined {
+  if (agent === 'opencode2') {
+    return 'opencode'
+  }
+  return agent === 'opencode' || agent === 'devin' || agent === 'muse' ? agent : undefined
+}
+
 const OPENCODE_ACCOUNT_STORE =
   /[\\/]managed-data-accounts[\\/]opencode[\\/]([0-9a-f-]{36})[\\/]data[\\/]opencode[\\/]/i
 

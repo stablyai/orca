@@ -10964,7 +10964,7 @@
           "6480776a03": "Profils de navigateur pour l'hôte sélectionné.",
           "5e19a692f7": "Hôte",
           "e4aaf8051b": "menu de la barre d'outils.",
-          "cd47bc9622": "Sélectionnez un profil par défaut pour les nouveaux onglets du navigateur. Importez des cookies et changez de profil par onglet via le ",
+          "cd47bc9622": "Sélectionnez un profil par défaut pour les nouveaux onglets du navigateur. Importez des cookies et changez de profil par onglet via le",
           "aa1074bfe9": "Gérez les profils de navigateur et importez les cookies depuis Chrome, Edge, Comet ou d'autres navigateurs.",
           "3e46903ad4": "Utilisé pour les recherches dans la barre d’adresse.",
           "7b225c78f5": "Recherchez depuis la barre d’adresse en saisissant du texte plutôt qu’une URL.",
@@ -15934,7 +15934,7 @@
             "weekly": "Hebdomadaire",
             "mcp": "MCP mensuel"
           },
-          "resetIn": "— se réinitialise dans {{value0}}",
+          "resetIn": " — se réinitialise dans {{value0}}",
           "keySaved": "Clé API du plan de codage GLM enregistrée.",
           "keySaveFailed": "La mise à jour des informations d'identification du plan de codage GLM a échoué.",
           "title": "Plan de codage GLM",
@@ -19304,6 +19304,14 @@
           "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
           "removed": "Téléphone retiré",
           "notRemoved": "Impossible de retirer le téléphone"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca n’a pas pu se connecter au service Relay. Vérifiez votre connexion réseau ou le DNS, ou utilisez le LAN.",
+          "timeout": "Le service Relay n’a pas répondu à temps. Vérifiez votre connexion réseau ou utilisez le LAN.",
+          "proxy": "Orca n’a pas pu appliquer vos paramètres de proxy et ne s’est donc pas connecté à Relay. Vérifiez vos paramètres de proxy ou utilisez le LAN.",
+          "serverError": "Le service Relay a renvoyé une erreur (HTTP {{status}}). Réessayez plus tard ou utilisez le LAN.",
+          "connectionClosed": "La connexion d’Orca au service Relay s’est fermée. Réessayez plus tard ou utilisez le LAN.",
+          "unknown": "Orca Relay n’est pas connecté pour le moment. Réessayez plus tard ou utilisez le LAN."
         }
       },
       "gitlab": {
@@ -23716,7 +23724,6 @@
         "codeLanguagePick": "Langage du bloc de code",
         "retryUpload": "Réessayer le téléversement",
         "uploadFailed": "Échec du téléversement",
-        "uploadingLabel": "Téléversement",
         "waitingForUpload": "En attente de la fin du téléversement…",
         "pasteSaving": "Enregistrement du texte collé…",
         "mentionUnavailable": "Impossible d’envoyer dans ce chat",
@@ -25845,6 +25852,7 @@
         "continuesOn": "Se poursuit sur {{computer}}",
         "connect": "Se connecter",
         "tryAgain": "Réessayer",
+        "continueInCopy": "Continuer dans une copie",
         "keepHere": "Garder ici",
         "notThere": "Le chat n’est pas sur {{computer}}.",
         "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
